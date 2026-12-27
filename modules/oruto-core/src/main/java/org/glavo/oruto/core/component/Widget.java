@@ -862,6 +862,12 @@ public abstract class Widget implements LayoutParticipant {
     /// Vertical document offset for input causality in locally positioned viewports.
     public double viewportOffsetY() { return 0; }
 
+    /// Whether direct children have a local paint and hit order independent of document order.
+    public boolean hasLocalPaintPriority() { return false; }
+
+    /// Nonnegative layer within this container, below global overlays and modal barriers.
+    public int localPaintPriority(Widget child) { return 0; }
+
     /// Ordinary widgets share the enclosing coordinate space.
     @Override
     public boolean isViewportClipBoundary() {

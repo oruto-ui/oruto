@@ -28,9 +28,12 @@ import java.util.Objects;
 @NotNullByDefault
 public final class SliverViewport extends ContainerWidget
         implements ScrollableViewport, OverlayPainter, HoverBoundary, SliverHost {
-    /// Final geometry and constraints used for placement and continuation checks.
-    @NotNullByDefault
-    private record Placement(Sliver sliver, SliverConstraints constraints, SliverGeometry geometry, double start) {}
+    /// Elevated direct slots never enter the global overlay registry.
+    private final IdentityHashMap<Widget, Integer> elevatedSlots = new IdentityHashMap<>();
+    /// Mount and source dependencies, including nested descriptors.
+    private @Unmodifiable List<Sliver> descriptors = List.of();
+    /// Shared window accounting for this composition.
+    private SliverFlow flow = new SliverFlow(List.of());
 
     /// Main axis for all sections.
     private final ScrollAxis axis;
@@ -110,15 +113,20 @@ public final class SliverViewport extends ContainerWidget
     public SliverViewport slivers(List<? extends Sliver> slivers) {
         checkMutation();
         @Unmodifiable List<Sliver> next = List.<Sliver>copyOf(slivers);
-        validateSections(next);
+        var all = new ArrayList<Sliver>();
+        for (var section : next) section.register(all);
+        @Unmodifiable List<Sliver> registered = List.copyOf(all);
+        validateSections(registered);
         if (isMounted()) {
             var retained = new IdentityHashMap<Sliver, Boolean>();
-            for (var section : next) retained.put(section, true);
-            attachSections(next);
+            for (var section : registered) retained.put(section, true);
+            attachSections(registered);
             rememberAnchor();
-            for (var old : sections) if (!retained.containsKey(old)) old.detach(this);
+            for (var old : descriptors) if (!retained.containsKey(old)) old.detach(this);
         }
         sections = next;
+        descriptors = registered;
+        flow = new SliverFlow(next);
         if (isMounted()) {
             revision.inc();
             markDirty(DirtyDomain.LAYOUT);
@@ -141,7 +149,7 @@ public final class SliverViewport extends ContainerWidget
             for (var section : next) section.attach(this);
         } catch (RuntimeException | Error failure) {
             var previous = new IdentityHashMap<Sliver, Boolean>();
-            for (var section : sections) previous.put(section, true);
+            for (var section : descriptors) previous.put(section, true);
             for (var section : next) if (!previous.containsKey(section)) section.detach(this);
             throw failure;
         }
@@ -245,19 +253,8 @@ public final class SliverViewport extends ContainerWidget
 
     /// Compares section candidates in document coordinates.
     private double itemStop(ScrollMetrics metrics, double reference, int direction) {
-        double start = 0;
-        double best = reference;
-        double distance = Double.POSITIVE_INFINITY;
-        for (var section : sections) {
-            double stop = section.findSnapStop(reference - start, direction, viewport, start, metrics.maxScrollExtent());
-            double delta = stop - reference;
-            if ((direction == 0 || direction * delta > 0) && Math.abs(delta) < distance) {
-                best = stop;
-                distance = Math.abs(delta);
-            }
-            start += section.estimatedExtent();
-        }
-        return best;
+        double best = SliverFlow.stop(sections, reference, direction, viewport, 0, metrics.maxScrollExtent());
+        return Double.isFinite(best) ? best : reference;
     }
 
     /// Whether each gesture moves at most one stop.
@@ -440,18 +437,18 @@ public final class SliverViewport extends ContainerWidget
         position.mount(runtime(), initial -> {
             if (!requested) setOffset(initial);
         });
-        validateSections(sections);
-        attachSections(sections);
+        validateSections(descriptors);
+        attachSections(descriptors);
         watchLayout(() -> {
             revision.get();
-            for (var section : sections) section.watchSources();
+            for (var section : descriptors) section.watchSources();
         });
     }
 
     /// Updates retained slot inputs before layout.
     @Override protected void onReconcile() {
         rememberAnchor();
-        for (var section : sections) section.reconcile(this);
+        for (var section : descriptors) section.reconcile(this);
     }
 
     /// Releases motion, subscriptions and all mount-scoped slots.
@@ -459,7 +456,8 @@ public final class SliverViewport extends ContainerWidget
         position.unmount();
         driver.onUnmount();
         bars.reset();
-        for (var section : sections) section.detach(this);
+        for (var section : descriptors) section.detach(this);
+        elevatedSlots.clear();
         clearGenerated();
         viewport = 0;
         content = 0;
@@ -478,11 +476,11 @@ public final class SliverViewport extends ContainerWidget
     /// Restores the same target against estimated and finally measured lengths.
     private void restore(double fallback) {
         double target = fallback;
+        @Nullable Object key = reading == null ? seekSection : reading.sectionKey();
         content = 0;
         for (var section : sections) {
-            if (seekSection != null && section.key().equals(seekSection)) target = content;
-            if (reading != null && section.key().equals(reading.sectionKey())) {
-                double local = section.resolveAnchorOffset(reading.itemKey(), reading.intraItemOffsetDp());
+            if (key != null) {
+                double local = section.locate(key, reading);
                 if (Double.isFinite(local)) target = content + local;
             }
             content += section.estimatedExtent();
@@ -490,49 +488,32 @@ public final class SliverViewport extends ContainerWidget
         moveTo(pinned ? limit() : Math.clamp(target, 0, limit()));
     }
 
-    /// Translates document-wide paint and cache windows into section-local coordinates.
-    private SliverConstraints window(double start, double painted, double overlap) {
-        double local = Math.max(0, offset - start);
-        double cacheOrigin = -Math.min(local, overscan);
-        double cache = viewport == 0 ? 0 : Math.max(0, offset + viewport + overscan - start - (local + cacheOrigin));
-        return new SliverConstraints(axis, local, cross, viewport, Math.max(0, viewport - painted),
-                cacheOrigin, cache, overlap, direction);
+    /// Whether any local header participates in the visual ordering.
+    @Override public boolean hasLocalPaintPriority() { return !elevatedSlots.isEmpty(); }
+
+    /// Local layers affect only painting and hit testing.
+    @Override public int localPaintPriority(Widget child) { return elevatedSlots.getOrDefault(child, 0); }
+
+    /// The document window before translating into individual sections.
+    private SliverConstraints window() {
+        double leading = Math.min(offset, overscan);
+        return new SliverConstraints(axis, offset, cross, viewport, viewport, -leading,
+                viewport == 0 ? 0 : leading + viewport + overscan, 0, direction);
     }
 
     /// Collects the entire slot sequence before applying a single structural change.
     private void realize(VirtualizationScope scope) {
         var realized = new ArrayList<Widget>();
-        double start = 0;
-        int remaining = budget;
-        for (var section : sections) {
-            var constraints = window(start, Math.max(0, start - offset), 0);
-            remaining = section.collectSlots(this, constraints, remaining, realized);
-            start += section.estimatedExtent();
-        }
+        flow.collect(this, window(), budget, realized);
         if (!children().equals(realized)) scope.slots(realized.toArray(Widget[]::new));
     }
 
     /// Resolves overlap and correction requests without remeasuring any widget.
-    private List<Placement> geometry() {
-        var placements = new ArrayList<Placement>(sections.size());
+    private void geometry() {
         for (int pass = 0; pass < 3; pass++) {
-            placements.clear();
-            double start = 0;
-            double laidOut = 0;
-            double paintEnd = 0;
-            for (var section : sections) {
-                var constraints = window(start, laidOut, paintEnd - laidOut);
-                var geometry = section.computeGeometry(constraints);
-                if (geometry.scrollOffsetCorrection() != 0) {
-                    moveTo(Math.clamp(offset + geometry.scrollOffsetCorrection(), 0, limit()));
-                    break;
-                }
-                placements.add(new Placement(section, constraints, geometry, start));
-                start += geometry.scrollExtent();
-                paintEnd = Math.max(paintEnd, laidOut + geometry.paintOrigin() + geometry.paintExtent());
-                laidOut += geometry.layoutExtent();
-            }
-            if (placements.size() == sections.size()) return placements;
+            double correction = flow.compute(window());
+            if (correction == 0) return;
+            moveTo(Math.clamp(offset + correction, 0, limit()));
         }
         throw new IllegalStateException("Sliver scroll corrections did not converge");
     }
@@ -543,6 +524,7 @@ public final class SliverViewport extends ContainerWidget
         rememberAnchor();
         viewport = axis == ScrollAxis.VERTICAL ? size.height() : size.width();
         cross = axis == ScrollAxis.VERTICAL ? size.width() : size.height();
+        for (var section : descriptors) section.prepareLayout(cross, axis);
         double fallback = offset;
         restore(fallback);
         runtime().withVirtualization(this, this::realize);
@@ -551,19 +533,16 @@ public final class SliverViewport extends ContainerWidget
                 : new BoxConstraints(0, Float.POSITIVE_INFINITY, cross, cross);
         for (var section : sections) section.measureRealized(cx, childConstraints, axis);
         restore(fallback);
-        var placements = geometry();
+        geometry();
         pinned = gravity == AnchorGravity.END && offset >= limit();
         reading = null;
         seekSection = null;
         requested = false;
         origin = Math.floor(offset * cx.scaleFactor()) / cx.scaleFactor();
-        boolean more = false;
-        for (var placement : placements) {
-            var section = placement.sliver();
-            section.placeRealized(cx, placement.constraints(), placement.geometry(), placement.start(), origin, axis);
-            more |= section.needsContinuation(placement.constraints());
-        }
-        if (more) cx.requestNextLayout();
+        flow.place(cx, 0, origin, axis, Double.POSITIVE_INFINITY);
+        if (!elevatedSlots.isEmpty()) elevatedSlots.clear();
+        flow.priorities(children(), elevatedSlots);
+        if (flow.needsContinuation()) cx.requestNextLayout();
         position.notifyMetricsChanged();
         return size;
     }

@@ -393,7 +393,7 @@ public final class FocusManager {
     private List<FocusTarget> candidates(HitTestSnapshot snapshot, boolean sequential) {
         @Nullable Widget scope = trap(snapshot);
         var result = new ArrayList<FocusTarget>();
-        for (var e : snapshot.entries()) {
+        for (var e : snapshot.documentEntries()) {
             Widget w = e.widget();
             if (scope != null && !within(w, scope) || sequential && (w.focusScope().tabIndex() < 0 || !w.isTabStop(e.partId()))) continue;
             if (!e.worldBounds().isEmpty() && enabled(snapshot, w, e.partId()) && !snapshot.isBlocked(w, e.partId())

@@ -7,6 +7,7 @@ import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.*;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.input.*;
+import org.glavo.oruto.core.scroll.FixedGridLayout;
 import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.scene.*;
@@ -38,8 +39,8 @@ public final class VirtualGrid<T> extends VirtualCells<T, VirtualGrid<T>> {
     private final BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> builder;
     /// Fixed cell width.
     private final float cellWidth;
-    /// Requested count, or nonpositive for adaptive sizing.
-    private final int fixedColumns;
+    /// Shared fixed-cell geometry for explicit or adaptive columns.
+    private final FixedGridLayout gridLayout;
     /// Pointer tracking the pending gesture.
     private int pointer = -1;
     /// Whether movement exceeded the drag threshold.
@@ -67,8 +68,7 @@ public final class VirtualGrid<T> extends VirtualCells<T, VirtualGrid<T>> {
         key = Objects.requireNonNull(keyExtractor);
         builder = Objects.requireNonNull(cellBuilder);
         this.cellWidth = cellWidth;
-        stride = (double) cellWidth + columnGap;
-        this.fixedColumns = fixedColumns;
+        gridLayout = FixedGridLayout.fixedCellSize(cellWidth, cellHeight, columnGap, rowGap, fixedColumns);
     }
 
     /// Grid role.
@@ -87,7 +87,9 @@ public final class VirtualGrid<T> extends VirtualCells<T, VirtualGrid<T>> {
     /// Fits whole columns, excluding a trailing gap.
     @Override
     void configure() {
-        columns = fixedColumns > 0 ? fixedColumns : Math.max(1, (int) Math.floor((width - cellWidth) / stride) + 1);
+        var resolved = gridLayout.resolve(width);
+        columns = resolved.columns();
+        stride = resolved.crossStride();
     }
 
     /// Cell width excluding gaps.

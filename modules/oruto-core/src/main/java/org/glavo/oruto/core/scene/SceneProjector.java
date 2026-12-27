@@ -197,7 +197,7 @@ public final class SceneProjector {
     /// Combines a widget's local decoration with its spatial descendants in paint order.
     private SceneNode compose(Widget widget, float scale, PaintOrder order) {
         lastProjectedNodes++;
-        var bounds = Objects.requireNonNull(widget.layoutGeometry(), "Missing layout").snappedLogicalBounds();
+        var bounds = PaintOrder.bounds(widget);
         @Nullable Entry prior = retained.get(widget);
         if (prior != null && !widget.subtreePaintDirty()
                 && bounds.equals(prior.bounds()) && scale == prior.scale()) {

@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.internal;
 
+import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import java.util.*;
@@ -54,10 +55,33 @@ public final class PaintOrder {
         return rank;
     }
 
+    /// Preserve fractional origin compensation for locally elevated, independently clipped slots.
+    /// Snapping their origin before the parent scroll translation would make pinned content jitter.
+    public static Rect bounds(Widget widget) {
+        var geometry = Objects.requireNonNull(widget.layoutGeometry(), "Missing layout");
+        if (widget.isViewportClipBoundary()) {
+            @Nullable Widget parent = widget.parent();
+            if (parent != null && parent.hasLocalPaintPriority() && parent.localPaintPriority(widget) > 0) {
+                return geometry.logicalBounds();
+            }
+        }
+        return geometry.snappedLogicalBounds();
+    }
+
     /// Projects overlays and modal barriers last while retaining ancestor transforms.
     public @Unmodifiable List<Widget> children(Widget widget) {
         var children = widget.children();
-        if (children.size() < 2 || !ranks.containsKey(widget)) return children;
+        if (children.size() < 2 || !ranks.containsKey(widget) && !widget.hasLocalPaintPriority()) return children;
+        if (widget.hasLocalPaintPriority()) {
+            var ordered = new ArrayList<>(children);
+            ordered.sort((a, b) -> {
+                int first = ranks.getOrDefault(a, 0);
+                int second = ranks.getOrDefault(b, 0);
+                if (first != 0 || second != 0) return Integer.compare(first, second);
+                return Integer.compare(widget.localPaintPriority(a), widget.localPaintPriority(b));
+            });
+            return List.copyOf(ordered);
+        }
         var result = new ArrayList<Widget>(children.size());
         for (int layer = 0; layer <= 2; layer++) {
             for (var child : children) if (ranks.getOrDefault(child, 0) == layer) result.add(child);

@@ -2,8 +2,6 @@ package org.glavo.oruto.core.widgets;
 
 import org.glavo.oruto.base.reactive.ReadableIntSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
-import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.component.Widget.RowBinding;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
@@ -12,9 +10,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -24,16 +20,12 @@ import java.util.function.Function;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class SliverList<T> extends Sliver {
-    /// Inputs and widget retained together across document edits.
-    @NotNullByDefault
-    private record Row<T>(RowBinding<T> binding, Widget widget) {}
-
     /// Source of immutable documents.
     private final ReadableSignal<List<T>> items;
     /// Stable business identity within this section.
     private final Function<? super T, ?> keyExtractor;
-    /// Creates a widget for each new slot.
-    private final BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> builder;
+    /// Keyed row lifetimes.
+    private final SliverSlots<T> slots;
     /// Logical length before first measurement.
     private final float estimate;
     /// Last indexed source identity.
@@ -42,8 +34,6 @@ public final class SliverList<T> extends Sliver {
     private @Unmodifiable List<T> values = List.of();
     /// Cumulative measured and estimated lengths.
     private VariableExtentIndex extents = VariableExtentIndex.EMPTY;
-    /// Mounted rows in document order.
-    private Map<Object, Row<T>> active = new LinkedHashMap<>();
     /// Optional item stop alignment.
     private ScrollSnapAlign align = ScrollSnapAlign.NONE;
 
@@ -60,7 +50,7 @@ public final class SliverList<T> extends Sliver {
         if (!Float.isFinite(estimate) || estimate <= 0) throw new IllegalArgumentException("Invalid estimated extent");
         this.items = Objects.requireNonNull(items);
         this.keyExtractor = Objects.requireNonNull(keyExtractor);
-        this.builder = Objects.requireNonNull(builder);
+        slots = new SliverSlots<>(builder);
         this.estimate = estimate;
     }
 
@@ -87,8 +77,7 @@ public final class SliverList<T> extends Sliver {
     /// Realized root at this document index, or null outside the mounted window.
     public @Nullable Widget realizedItem(int index) {
         if (index < 0 || index >= itemCount()) return null;
-        @Nullable var row = active.get(extents.keyAt(index));
-        return row == null ? null : row.widget();
+        return slots.widget(extents.keyAt(index));
     }
 
     /// Subscribes the viewport to source replacement.
@@ -102,17 +91,12 @@ public final class SliverList<T> extends Sliver {
         extents = VariableExtentIndex.rebuild(next, keyExtractor, estimate, extents);
         indexed = source;
         values = next;
-        Signal.batch(() -> {
-            for (var entry : active.entrySet()) {
-                @Nullable Integer index = extents.indexOf(entry.getKey());
-                if (index != null) host.updateRow(entry.getValue().binding(), values.get(index), index);
-            }
-        });
+        slots.refresh(host, values, extents::indexOf);
     }
 
     /// Row bindings and axis-specific measurements belong to one mount.
     @Override protected void onUnmount() {
-        active.clear();
+        slots.active.clear();
         values = List.of();
         indexed = null;
         extents = VariableExtentIndex.EMPTY;
@@ -132,29 +116,12 @@ public final class SliverList<T> extends Sliver {
         int start = extents.indexAt(constraints.cacheStart());
         int end = end(constraints, start);
         int pivot = Math.clamp(extents.indexAt(constraints.scrollOffset()), start, end);
-        var next = new LinkedHashMap<Object, Row<T>>();
-        for (int n = 0; n < end - start; n++) {
-            boolean leading = n >= end - pivot;
-            int index = leading ? end - 1 - n : pivot + n;
-            Object key = extents.keyAt(index);
-            @Nullable var row = active.get(key);
-            if (row == null) {
-                if (budget == 0) continue;
-                var binding = host.bindRow(values.get(index), index);
-                row = new Row<>(binding, Objects.requireNonNull(builder.apply(binding.value(), binding.index())));
-                budget--;
-            }
-            if (leading) next.putFirst(key, row);
-            else next.putLast(key, row);
-        }
-        active = next;
-        for (var row : active.values()) sink.add(row.widget());
-        return budget;
+        return slots.collect(host, values, extents::keyAt, start, end, pivot, budget, sink);
     }
 
     /// Updates the common index with each final main-axis length.
     @Override protected void measureRealized(LayoutContext cx, BoxConstraints constraints, ScrollAxis axis) {
-        for (var row : active.values()) {
+        for (var row : slots.active.values()) {
             var size = cx.layout(row.widget(), constraints, false);
             extents.setMeasuredExtent(row.binding().index().peek(),
                     axis == ScrollAxis.VERTICAL ? size.height() : size.width());
@@ -164,7 +131,7 @@ public final class SliverList<T> extends Sliver {
     /// Subtracts the origin in double precision before narrowing any slot coordinate.
     @Override protected void placeRealized(LayoutContext cx, SliverConstraints constraints, SliverGeometry geometry,
                                            double start, double origin, ScrollAxis axis) {
-        for (var row : active.values()) {
+        for (var row : slots.active.values()) {
             float relative = (float) (start + extents.top(row.binding().index().peek()) - origin);
             if (axis == ScrollAxis.VERTICAL) cx.place(row.widget(), 0, relative);
             else cx.place(row.widget(), relative, 0);
@@ -175,9 +142,7 @@ public final class SliverList<T> extends Sliver {
     @Override protected boolean needsContinuation(SliverConstraints constraints) {
         int start = extents.indexAt(constraints.cacheStart());
         int end = end(constraints, start);
-        if (active.size() != end - start) return true;
-        for (int i = start; i < end; i++) if (!active.containsKey(extents.keyAt(i))) return true;
-        return false;
+        return slots.needsContinuation(start, end, extents::keyAt);
     }
 
     /// Captures the first intersecting row by business key.

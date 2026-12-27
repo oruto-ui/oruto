@@ -44,7 +44,7 @@ final class SemanticProjection {
         }
     }
 
-    /// Paint order.
+    /// Accessibility reading order.
     final @Unmodifiable List<SemanticNode> nodes;
     /// Forward and reverse action maps retained for this publication only.
     final @Unmodifiable Map<Long, Target> targets;
@@ -62,7 +62,7 @@ final class SemanticProjection {
         @Nullable HashSet<Long> scrolling = null;
         var parts = new HashMap<Target, Long>();
         long root = 0;
-        for (var hit : hits.entries()) {
+        for (var hit : hits.documentEntries()) {
             var widget = hit.widget();
             long id = widget.nodeId();
             var target = new Target(widget, hit.partId());
@@ -97,7 +97,7 @@ final class SemanticProjection {
         for (var link : links.entrySet()) {
             long id = link.getKey();
             var target = link.getValue();
-            var node = describe(id, hits, hits.entries().get(i++), children.getOrDefault(id, List.of()),
+            var node = describe(id, hits, hits.documentEntries().get(i++), children.getOrDefault(id, List.of()),
                     scrolling != null && scrolling.contains(target.widget().nodeId()));
             @Nullable SemanticNode old = previous == null ? null : previous.byTarget.get(target);
             if (!node.equals(old)) changed.add(node);

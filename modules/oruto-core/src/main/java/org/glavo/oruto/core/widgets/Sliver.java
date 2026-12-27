@@ -78,6 +78,15 @@ public abstract class Sliver {
     /// Drops mount-scoped references.
     protected void onUnmount() {}
 
+    /// Registers this descriptor and any nested sections in document order.
+    void register(List<Sliver> descriptors) { descriptors.add(this); }
+
+    /// Resolves cross-axis dependent lengths after capturing the old reading anchor.
+    protected void prepareLayout(float crossAxisExtent, ScrollAxis axis) {}
+
+    /// Local layer of a direct slot. Ordinary content stays in document order.
+    protected int paintPriority(Widget realizedSlot) { return 0; }
+
     /// Current logical length including estimates for unrealized content.
     protected abstract double estimatedExtent();
 
@@ -90,6 +99,11 @@ public abstract class Sliver {
 
     /// Computes geometry without measuring. May run again after a scroll correction.
     protected SliverGeometry computeGeometry(SliverConstraints constraints) {
+        return estimateGeometry(constraints);
+    }
+
+    /// Predicts paint overlap for later sections without triggering layout corrections.
+    protected SliverGeometry estimateGeometry(SliverConstraints constraints) {
         double extent = estimatedExtent();
         double paint = Math.clamp(extent - constraints.scrollOffset(), 0, constraints.remainingPaintExtent());
         return SliverGeometry.of(extent, paint, paint);
@@ -107,6 +121,12 @@ public abstract class Sliver {
 
     /// Restores a section-local coordinate, returning NaN for an absent item.
     protected double resolveAnchorOffset(Object itemKey, double intraItemOffsetDp) { return Double.NaN; }
+
+    /// Resolves a section seek or a reading anchor within this subtree.
+    double locate(Object sectionKey, @Nullable SliverAnchor anchor) {
+        if (!key.equals(sectionKey)) return Double.NaN;
+        return anchor == null ? 0 : resolveAnchorOffset(anchor.itemKey(), anchor.intraItemOffsetDp());
+    }
 
     /// Finds an absolute document stop, or NaN if the section does not supply stops.
     protected double findSnapStop(double localReference, int direction, float viewportExtent,

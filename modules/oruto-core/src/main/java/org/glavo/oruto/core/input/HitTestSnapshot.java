@@ -70,6 +70,8 @@ public final class HitTestSnapshot {
     private final float scaleFactor;
     /// Each widget is immediately followed by its parts in paint order.
     private final @Unmodifiable List<HitTestEntry> entries;
+    /// Original navigation order when local stacking changes visual traversal.
+    private final @Unmodifiable List<HitTestEntry> documentEntries;
     /// Identity lookup avoids component equality and per-event composite keys.
     private final @Unmodifiable Map<Widget, Position> positions;
     /// Bounds of modal interceptors only.
@@ -116,9 +118,11 @@ public final class HitTestSnapshot {
         parts = Collections.unmodifiableMap(descriptors);
         long priorEpoch = previous == null ? 0 : previous.scrollEpoch;
         boolean moved = false;
+        boolean localOrder = false;
         var modal = new ArrayList<Integer>();
         for (int i = 0; i < list.size(); i++) {
             var e = list.get(i);
+            localOrder |= e.widget().hasLocalPaintPriority();
             if (!moved && e.widget().isViewportClipBoundary()) {
                 var current = Objects.requireNonNull(index.get(e.widget()).scroll());
                 @Nullable ScrollContext prior = previous == null ? null : previous.context(e.widget());
@@ -132,14 +136,31 @@ public final class HitTestSnapshot {
         entries = List.copyOf(list);
         positions = Collections.unmodifiableMap(index);
         barriers = List.copyOf(modal);
+        if (localOrder && root != null) {
+            var document = new ArrayList<HitTestEntry>(entries.size());
+            collectDocument(root, document);
+            documentEntries = List.copyOf(document);
+        } else {
+            documentEntries = entries;
+        }
     }
+
+    /// Reuses the frozen geometry and keeps each control's parts next to its owner.
+    private void collectDocument(Widget widget, List<HitTestEntry> document) {
+        int i = Objects.requireNonNull(positions.get(widget)).index();
+        while (i < entries.size() && entries.get(i).widget() == widget) document.add(entries.get(i++));
+        for (var child : widget.children()) collectDocument(child, document);
+    }
+
+    /// Navigation and accessibility order, independent of local viewport elevation.
+    public @Unmodifiable List<HitTestEntry> documentEntries() { return documentEntries; }
 
     /// Applies exactly one translation at each scroll-space boundary.
     private static void collect(Widget widget, double dx, double dy, Rect clip, boolean disabled,
                                 @Nullable ScrollContext context, List<HitTestEntry> out,
                                 Map<Widget, @Unmodifiable List<SubPart>> descriptors, Map<Widget, Position> index,
                                 PaintOrder order) {
-        var box = Objects.requireNonNull(widget.layoutGeometry()).snappedLogicalBounds();
+        var box = PaintOrder.bounds(widget);
         double x = dx + box.x(), y = dy + box.y();
         var world = new Rect((float) x, (float) y, box.width(), box.height());
         disabled |= widget.isDisabled();
@@ -394,6 +415,7 @@ public final class HitTestSnapshot {
         viewportSize = previous.viewportSize;
         scaleFactor = previous.scaleFactor;
         entries = previous.entries;
+        documentEntries = previous.documentEntries;
         positions = previous.positions;
         barriers = previous.barriers;
         overlays = previous.overlays;
