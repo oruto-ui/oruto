@@ -216,6 +216,8 @@ enum Call {
     EnumDisplayMonitors(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, PTR_INT),
     /// Effective monitor DPI.
     GetDpiForMonitor(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS),
+    /// Restored outer frame in workspace coordinates.
+    GetWindowPlacement(JAVA_INT, ADDRESS, ADDRESS),
     /// Outer window coordinates.
     GetWindowRect(JAVA_INT, ADDRESS, ADDRESS),
     /// Starts a paint and validates its update region.

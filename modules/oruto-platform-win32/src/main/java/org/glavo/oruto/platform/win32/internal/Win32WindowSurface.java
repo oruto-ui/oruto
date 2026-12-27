@@ -22,16 +22,33 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
 /// Top-level client surface with explicitly owned popup lifetimes.
 @NotNullByDefault
 final class Win32WindowSurface extends Win32Surface implements WindowSurface, WindowPlacementCapability, NativeViewHostCapability, PresentationSurfaceResetCapability {
-    /// Outer frame relative to the owning monitor.
+    /// Reports the restored outer frame while minimized, relative to the owning monitor.
     @Override public Rect screenBounds() {
         requireLive();
         try (var a = Arena.ofConfined()) {
-            var r = a.allocate(16,4);
-            GetWindowRect.check(hwnd,r);
-            long id = MonitorFromWindow.pointer(hwnd,2).address();
+            boolean minimized = (GetWindowLongW.number(hwnd, -16) & 0x20000000) != 0; // WS_MINIMIZE
+            IntRect frame;
+            if (minimized) {
+                var placement = a.allocate(44, 4);
+                placement.set(JAVA_INT, 0, (int) placement.byteSize());
+                GetWindowPlacement.check(hwnd, placement);
+                frame = Win32Displays.rect(placement, 28); // WINDOWPLACEMENT.rcNormalPosition
+            } else {
+                var rect = a.allocate(16, 4);
+                GetWindowRect.check(hwnd, rect);
+                frame = Win32Displays.rect(rect, 0);
+            }
+            long id = MonitorFromWindow.pointer(hwnd, 2).address();
             for (int attempt = 0; attempt < 2; attempt++) {
-                for (var d : loop.displays.displays()) if (d.displayId() == id)
-                    return d.logical(Win32Displays.rect(r,0));
+                for (var display : loop.displays.displays()) {
+                    if (display.displayId() != id) continue;
+                    if (!minimized) return display.logical(frame);
+                    // GetWindowPlacement excludes taskbars on the top and left of the monitor.
+                    var work = display.physical(display.logicalWorkArea());
+                    var bounds = display.physicalBounds();
+                    return display.logical(new IntRect(frame.x() + work.x() - bounds.x(),
+                            frame.y() + work.y() - bounds.y(), frame.width(), frame.height()));
+                }
                 if (attempt == 0) loop.displays.refresh();
             }
             throw new IllegalStateException("Monitor disconnected");

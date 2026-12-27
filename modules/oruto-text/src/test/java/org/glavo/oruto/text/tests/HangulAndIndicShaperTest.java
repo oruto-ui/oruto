@@ -52,6 +52,20 @@ final class HangulAndIndicShaperTest {
         check(new TestFontBuilder().script("\u0d9a\u0dca\u0dbb", Map.of()), "\u0d9a\u0dca\u200d\u0dbb", 10, 11, 12);
     }
 
+    /// Khmer keeps the original vowel after a pre-base sign, even when both glyphs are available.
+    @Test void khmerSplitVowels() {
+        for (char vowel : "\u17be\u17bf\u17c0\u17c4\u17c5".toCharArray()) {
+            String text = "\u1780" + vowel;
+            check(new TestFontBuilder().script("\u1780\u17c1" + vowel, Map.of()), text, 11, 10, 12);
+            check(new TestFontBuilder().script(text, Map.of()), text, 10, 11);
+        }
+    }
+
+    /// A missing final Khmer glyph cannot be synthesized from the pre-base sign alone.
+    @Test void missingKhmerSplitVowel() {
+        check(new TestFontBuilder().script("\u1780\u17c1", Map.of()), "\u1780\u17be", 10, 0);
+    }
+
     /// Two-stage split vowels U+0CCB (Kannada) and U+0DDD (Sinhala) decompose recursively into three leaf glyphs.
     @Test void recursiveSplitVowels() {
         check(new TestFontBuilder().script("\u0c95\u0cc6\u0cc2\u0cd5", Map.of()), "\u0c95\u0ccb", 10, 11, 12, 13);

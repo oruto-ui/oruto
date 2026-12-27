@@ -15,23 +15,35 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 final class XcbWindowSurface extends XcbSurface implements WindowSurface, WindowBackdropCapability, WindowPlacementCapability, NativeViewHostCapability {
     /// Resolves the client origin after WM reparenting.
     @Override public Rect screenBounds() {
-        int xy = api.translate(id,api.root,0,0);
-        var reply = api.reply("get_geometry",api.request("get_geometry",id));
-        try {
-            float s = metrics().scaleFactor();
-            return new Rect((xy >> 16)/s,(short)xy/s,XcbApi.u16(reply,16)/s,XcbApi.u16(reply,18)/s);
-        } finally { api.free(reply); }
+        int xy = api.translate(id, api.root, 0, 0);
+        var size = clientSize();
+        return new Rect((xy >> 16) / host.scale, (short) xy / host.scale, size.width(), size.height());
     }
+
+    /// Fixed-size clients must keep their size hints in sync with explicit resizes.
+    private final boolean resizable;
+    /// The window manager takes ownership of placement at the first map.
+    private boolean mappedOnce;
 
     /// Configures all four geometry fields together.
     @Override public void setScreenBounds(Rect bounds) {
-        float s = metrics().scaleFactor();
-        try (var a = java.lang.foreign.Arena.ofConfined()) {
-            api.request("configure_window",id,15,a.allocateFrom(java.lang.foreign.ValueLayout.JAVA_INT,
-                    Math.round(bounds.x()*s),Math.round(bounds.y()*s),Math.max(1,Math.round(bounds.width()*s)),
-                    Math.max(1,Math.round(bounds.height()*s))));
+        int x = Math.round(bounds.x() * host.scale), y = Math.round(bounds.y() * host.scale);
+        int width = Math.max(1, Math.round(bounds.width() * host.scale));
+        int height = Math.max(1, Math.round(bounds.height() * host.scale));
+        if (!mappedOnce || !resizable) setHints(1, x, y, width, height);
+        try (var a = Arena.ofConfined()) {
+            api.request("configure_window", id, 15, a.allocateFrom(ValueLayout.JAVA_INT, x, y, width, height));
             api.request("flush");
         }
+        if (!mappedOnce) resizeClient(new Size(width / host.scale, height / host.scale));
+    }
+
+    /// Preserves the requested position when publishing fixed-size constraints.
+    private void setHints(int positionFlags, int x, int y, int width, int height) {
+        int flags = positionFlags | (resizable ? 0 : 48); // PMinSize | PMaxSize
+        if (flags == 0) return;
+        api.words(id, "WM_NORMAL_HINTS", 41, flags, x, y, width, height,
+                width, height, width, height, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 
     /// Current accepted material.
@@ -47,7 +59,8 @@ final class XcbWindowSurface extends XcbSurface implements WindowSurface, Window
 
     /// Sets properties and applies initial placement hints before the first map.
     XcbWindowSurface(XcbHost host, WindowDescriptor descriptor) {
-        super(host, descriptor.initialLogicalSize(), false);
+        super(host, descriptor.initialLogicalSize());
+        resizable = descriptor.resizable();
         api.words(id, "WM_PROTOCOLS", 4, api.atom("WM_DELETE_WINDOW"));
         if (!descriptor.decorated()) setTitlebarMode(TitlebarMode.MERGED);
         applyInitialPlacement(descriptor);
@@ -57,10 +70,9 @@ final class XcbWindowSurface extends XcbSurface implements WindowSurface, Window
     /// Configures initial position and `WM_NORMAL_HINTS` while preserving non-resizable size hints.
     private void applyInitialPlacement(WindowDescriptor descriptor) {
         var size = metrics().physicalSize();
-        int flags = descriptor.resizable() ? 0 : 48; // PMinSize | PMaxSize
+        int flags = 0;
         int x = 0;
         int y = 0;
-        boolean place = false;
         switch (descriptor.initialPlacement()) {
             case WindowInitialPlacement.Standard s when s.kind() == WindowInitialPlacement.Kind.SYSTEM_DEFAULT -> {}
             case WindowInitialPlacement.Standard _ -> {
@@ -76,28 +88,21 @@ final class XcbWindowSurface extends XcbSurface implements WindowSurface, Window
                     int workH = Math.round(work.height() * s);
                     x = workLeft + Math.max(0, (workW - size.width()) / 2);
                     y = workTop + Math.max(0, (workH - size.height()) / 2);
-                    flags |= 1 << 2; // PPosition
-                    place = true;
+                    flags = 1 << 2; // PPosition
                 }
             }
             case WindowInitialPlacement.Explicit explicit -> {
                 x = Math.round(explicit.logicalOrigin().x() * host.scale);
                 y = Math.round(explicit.logicalOrigin().y() * host.scale);
-                flags |= 1; // USPosition
-                place = true;
+                flags = 1; // USPosition
             }
         }
-        if (place) {
+        if (flags != 0) {
             try (var a = Arena.ofConfined()) {
                 api.request("configure_window", id, 0x03, a.allocateFrom(ValueLayout.JAVA_INT, x, y));
             }
         }
-        if (flags != 0) {
-            int minW = descriptor.resizable() ? 0 : size.width();
-            int minH = descriptor.resizable() ? 0 : size.height();
-            api.words(id, "WM_NORMAL_HINTS", 41, flags, x, y, size.width(), size.height(),
-                    minW, minH, minW, minH, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-        }
+        setHints(flags, x, y, size.width(), size.height());
     }
 
     /// Publishes one EWMH icon in top-down, unpremultiplied ARGB order.
@@ -123,6 +128,12 @@ final class XcbWindowSurface extends XcbSurface implements WindowSurface, Window
 
     /// Requests mapping or unmapping.
     @Override public void setVisible(boolean visible) {
+        if (visible && !mappedOnce) {
+            try (var a = Arena.ofConfined()) {
+                api.request("change_window_attributes", id, 1 << 9, a.allocateFrom(ValueLayout.JAVA_INT, 0));
+            }
+            mappedOnce = true;
+        }
         api.request(visible ? "map_window" : "unmap_window", id);
         api.request("flush");
     }

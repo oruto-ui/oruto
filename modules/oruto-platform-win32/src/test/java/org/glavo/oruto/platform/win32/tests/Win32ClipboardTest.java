@@ -135,6 +135,25 @@ public final class Win32ClipboardTest {
         assertEquals(1, onShutdown.get());
     }
 
+    /// Transient contention can outlast the first five attempts without touching the desktop clipboard.
+    @Test void contendedOpen() {
+        var attempts = new AtomicInteger();
+        Win32Clipboard.openWithRetry(() -> attempts.incrementAndGet() == 6);
+        assertEquals(6, attempts.get());
+    }
+
+    /// An interrupted wait must stop immediately and preserve the caller's interrupt.
+    @Test void interruptedOpen() {
+        Thread.currentThread().interrupt();
+        try {
+            var failure = assertThrows(IllegalStateException.class, () -> Win32Clipboard.openWithRetry(() -> false));
+            assertInstanceOf(InterruptedException.class, failure.getCause());
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
     /// Only ERROR_ACCESS_DENIED when creating an isolated station indicates an unavailable test prerequisite.
     @SuppressWarnings("restricted")
     private static boolean windowStationAccessDenied() throws Throwable {

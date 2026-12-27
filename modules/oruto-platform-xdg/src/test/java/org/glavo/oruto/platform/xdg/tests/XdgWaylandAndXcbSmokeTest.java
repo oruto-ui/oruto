@@ -89,6 +89,56 @@ final class XdgWaylandAndXcbSmokeTest {
         assertTrue(observed.get());
     }
 
+    /// Resizes before mapping must be visible immediately and must not be replayed out of order.
+    @Test void x11InitialBounds() throws InterruptedException {
+        requireDisplay(XdgDisplayBackend.X11);
+        try (var host = new XdgPlatformHost(XdgDisplayBackend.X11);
+             var window = host.createWindow(new WindowDescriptor("Placement", new Size(120, 100), false, false))) {
+            var placement = Objects.requireNonNull(window.queryCapability(WindowPlacementCapability.class));
+            var target = new Rect(60, 80, 240, 180);
+            var earlier = new Rect(30, 40, 200, 160);
+            placement.setScreenBounds(earlier);
+            placement.setScreenBounds(target);
+            float scale = window.metrics().scaleFactor();
+            var actual = placement.screenBounds();
+            assertEquals(Math.round(target.x() * scale), Math.round(actual.x() * scale));
+            assertEquals(Math.round(target.y() * scale), Math.round(actual.y() * scale));
+            var expected = new IntSize(Math.round(target.width() * scale), Math.round(target.height() * scale));
+            assertEquals(expected, window.metrics().physicalSize());
+            assertEquals(actual.size(), window.metrics().logicalSize());
+            var sizes = new ArrayList<IntSize>();
+            window.setEventListener(new SurfaceEventListener() {
+                /// Record changes after the final requested size.
+                @Override public void onMetricsChanged(SurfaceMetrics metrics) {
+                    sizes.add(metrics.physicalSize());
+                }
+            });
+            window.setVisible(true);
+            wake(host);
+            var obsolete = new IntSize(Math.round(earlier.width() * scale), Math.round(earlier.height() * scale));
+            assertFalse(sizes.contains(obsolete), sizes.toString());
+        }
+    }
+
+    /// A frame with obsolete dimensions must not reach a Wayland shared memory buffer.
+    @Test void waylandStaleFrame() {
+        requireDisplay(XdgDisplayBackend.WAYLAND);
+        try (var host = new XdgPlatformHost(XdgDisplayBackend.WAYLAND);
+             var window = host.createWindow(WINDOW)) {
+            window.setVisible(true);
+            var output = Objects.requireNonNull(window.queryCapability(SoftwarePresentCapability.class));
+            var size = window.metrics().physicalSize();
+            try (var frame = Objects.requireNonNull(output.acquireFrame(size.width() + 12, size.height()))) {
+                frame.present();
+                assertEquals(frame.pixels().byteSize(), frame.lastSyncedBytes());
+            }
+            try (var frame = Objects.requireNonNull(output.acquireFrame(size.width(), size.height()))) {
+                frame.present();
+                assertEquals(2 * frame.pixels().byteSize(), frame.lastSyncedBytes());
+            }
+        }
+    }
+
     /// Exercises the retained software path, popup placement and surface lifecycle.
     private static void software(XdgDisplayBackend backend) throws InterruptedException {
         requireDisplay(backend);

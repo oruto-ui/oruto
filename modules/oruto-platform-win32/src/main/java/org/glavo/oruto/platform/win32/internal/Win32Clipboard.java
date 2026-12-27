@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -97,18 +98,20 @@ public final class Win32Clipboard implements ClipboardCapability {
 
     /// Acquires the clipboard lock with brief retries to tolerate transient cross-process contention.
     private void openClipboard() {
-        for (int attempt = 0; attempt < 5; attempt++) {
-            if (OpenClipboard.number(mailbox) != 0) return;
-            if (attempt < 4) {
-                try {
-                    Thread.sleep(2);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    break;
-                }
+        openWithRetry(() -> OpenClipboard.number(mailbox) != 0);
+    }
+
+    /// Bounded backoff for short locks held by clipboard monitors.
+    public static void openWithRetry(BooleanSupplier open) {
+        for (int delay = 2; !open.getAsBoolean(); delay *= 2) {
+            if (delay > 128) throw new IllegalStateException("OpenClipboard failed");
+            try {
+                Thread.sleep(delay);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted while opening the clipboard", interrupted);
             }
         }
-        throw new IllegalStateException("OpenClipboard failed");
     }
 
     /// Registers lazy formats without evaluating their suppliers.

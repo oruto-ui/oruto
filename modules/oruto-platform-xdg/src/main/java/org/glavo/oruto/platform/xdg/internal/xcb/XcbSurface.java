@@ -31,7 +31,7 @@ abstract class XcbSurface extends XdgSurface {
     private @Nullable @Unmodifiable List<Rect> regions;
 
     /// Allocates an unmapped window with the root visual.
-    XcbSurface(XcbHost host, Size size, boolean popup) {
+    XcbSurface(XcbHost host, Size size) {
         super(host.loop, size, host.scale);
         this.host = host;
         api = host.api;
@@ -40,8 +40,9 @@ abstract class XcbSurface extends XdgSurface {
         var extent = metrics().physicalSize();
         try (var a = Arena.ofConfined()) {
             int events = 0x7f | 1 << 15 | 1 << 17 | 1 << 21;
+            // Bypass WM redirection until the top level is ready to map. Popups keep this flag.
             api.request("create_window", 0, id, api.root, 0, 0, extent.width(), extent.height(), 0,
-                    1, 0, 0xa00, a.allocateFrom(JAVA_INT, popup ? 1 : 0, events));
+                    1, 0, 0xa00, a.allocateFrom(JAVA_INT, 1, events));
             api.request("create_gc", gc, id, 0, MemorySegment.NULL);
         }
         xdnd = new XcbXdnd(this);
@@ -144,6 +145,23 @@ abstract class XcbSurface extends XdgSurface {
         }
     }
 
+    /// Keeps the input mask clipped to the client extent, including before the first map.
+    final void resizeClient(Size size) {
+        if (metrics().logicalSize().equals(size)) return;
+        updateMetrics(size, host.scale);
+        if (!isClosed() && regions != null) inputChanged(regions);
+    }
+
+    /// Reads the current client extent, including requests newer than a queued ConfigureNotify.
+    final Size clientSize() {
+        var reply = api.reply("get_geometry", api.request("get_geometry", id));
+        try {
+            return new Size(u16(reply, 16) / host.scale, u16(reply, 18) / host.scale);
+        } finally {
+            api.free(reply);
+        }
+    }
+
     /// Handles geometry, mapping, pointer, focus and protocol events.
     void event(int type, MemorySegment e) {
         switch (type) {
@@ -152,11 +170,9 @@ abstract class XcbSurface extends XdgSurface {
             case 12 -> { if (u16(e, 16) == 0) repaint(); }
             case 18, 19 -> visible(type == 19);
             case 22 -> {
-                var size = new Size(u16(e, 20) / host.scale, u16(e, 22) / host.scale);
-                if (!metrics().logicalSize().equals(size)) {
-                    updateMetrics(size, host.scale);
-                    if (regions != null) inputChanged(regions);
-                }
+                var extent = metrics().physicalSize();
+                if (u16(e, 20) == extent.width() && u16(e, 22) == extent.height()) return;
+                resizeClient(clientSize());
             }
             case 33 -> {
                 int atom = e.get(JAVA_INT, 8);

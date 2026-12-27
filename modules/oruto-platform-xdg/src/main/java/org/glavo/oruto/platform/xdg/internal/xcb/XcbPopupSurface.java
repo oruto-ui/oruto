@@ -17,7 +17,7 @@ final class XcbPopupSurface extends XcbSurface implements PopupSurface {
 
     /// Places the popup before mapping.
     XcbPopupSurface(XcbWindowSurface owner, PopupAnchor anchor, Size size) {
-        super(owner.host, size, true);
+        super(owner.host, size);
         this.owner = owner;
         this.anchor = anchor;
         api.words(id, "WM_TRANSIENT_FOR", 33, owner.id);
@@ -42,7 +42,7 @@ final class XcbPopupSurface extends XcbSurface implements PopupSurface {
         int screenW = XcbApi.u16(api.screen, 20);
         int screenH = XcbApi.u16(api.screen, 22);
         var rect = XdgPopupPositioner.position(rootAnchor, size, new Size(screenW / host.scale, screenH / host.scale));
-        updateMetrics(rect.size(), host.scale);
+        resizeClient(rect.size());
         var extent = metrics().physicalSize();
         int x = Math.clamp(Math.round(rect.x() * host.scale), 0, Math.max(0, screenW - extent.width()));
         int y = Math.clamp(Math.round(rect.y() * host.scale), 0, Math.max(0, screenH - extent.height()));
