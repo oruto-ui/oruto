@@ -7,7 +7,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public sealed interface CompositionTrack permits RotationTrack, TranslationTrack, ScaleTrack, OpacityTrack,
-        MotionOpacityTrack, MotionTransformTrack {
+        MotionOpacityTrack, MotionTransformTrack, MotionClipTrack {
     /// Target decorator.
     long slotId();
 
@@ -16,9 +16,14 @@ public sealed interface CompositionTrack permits RotationTrack, TranslationTrack
         return this instanceof OpacityTrack || this instanceof MotionOpacityTrack;
     }
 
+    /// Whether this track supplies a local clipping shape.
+    default boolean isClipTrack() {
+        return this instanceof MotionClipTrack;
+    }
+
     /// Whether this track supplies an affine transform.
     default boolean isTransformTrack() {
-        return !isOpacityTrack();
+        return !isOpacityTrack() && !isClipTrack();
     }
 
     /// Time origin of the shared traversal, in nanoseconds.

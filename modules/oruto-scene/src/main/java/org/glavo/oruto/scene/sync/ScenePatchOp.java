@@ -68,7 +68,12 @@ public sealed interface ScenePatchOp {
 
     /// Local clipping shape.
     @NotNullByDefault
-    record Clip(ClipShape clip, NodeKey child) implements NodeData {}
+    record Clip(ClipShape clip, long compositionSlot, NodeKey child) implements NodeData {
+        /// Describes a static decorator.
+        public Clip(ClipShape clip, NodeKey child) {
+            this(clip, 0, child);
+        }
+    }
 
     /// Isolated compositing parameters.
     @NotNullByDefault

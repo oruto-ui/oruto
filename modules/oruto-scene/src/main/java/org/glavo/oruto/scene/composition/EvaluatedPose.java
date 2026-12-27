@@ -14,6 +14,8 @@ public final class EvaluatedPose {
     private static final byte KIND_TRANSFORM = 1;
     /// Layer opacity discriminator.
     private static final byte KIND_OPACITY = 2;
+    /// Rectangular or uniformly rounded clip discriminator.
+    private static final byte KIND_CLIP = 3;
     /// Sorted identities.
     private final long[] slotIds;
     /// Value discriminators.
@@ -22,6 +24,8 @@ public final class EvaluatedPose {
     private final boolean[] settled;
     /// Matrix components and alpha in slot order.
     private final float[] m00, m01, m02, m10, m11, m12, opacity;
+    /// Local clip geometry in slot order.
+    private final float[] clipX, clipY, clipW, clipH, clipRadius;
     /// Whether any traversal still needs sampling.
     private boolean active;
 
@@ -37,6 +41,11 @@ public final class EvaluatedPose {
         m11 = new float[size];
         m12 = new float[size];
         opacity = new float[size];
+        clipX = new float[size];
+        clipY = new float[size];
+        clipW = new float[size];
+        clipH = new float[size];
+        clipRadius = new float[size];
     }
 
     /// Detaches all channels from the alternating presentation workspaces.
@@ -51,6 +60,11 @@ public final class EvaluatedPose {
         m11 = source.m11.clone();
         m12 = source.m12.clone();
         opacity = source.opacity.clone();
+        clipX = source.clipX.clone();
+        clipY = source.clipY.clone();
+        clipW = source.clipW.clone();
+        clipH = source.clipH.clone();
+        clipRadius = source.clipRadius.clone();
         active = source.active;
     }
 
@@ -96,6 +110,14 @@ public final class EvaluatedPose {
             active |= !settled[i];
             kind[i] = KIND_TRANSFORM;
             switch (track) {
+                case MotionClipTrack c -> {
+                    kind[i] = KIND_CLIP;
+                    clipX[i] = value(c.left(), now, endpoints);
+                    clipY[i] = value(c.top(), now, endpoints);
+                    clipW[i] = Math.max(0, value(c.right(), now, endpoints) - clipX[i]);
+                    clipH[i] = Math.max(0, value(c.bottom(), now, endpoints) - clipY[i]);
+                    clipRadius[i] = Math.max(0, value(c.cornerRadius(), now, endpoints));
+                }
                 case MotionOpacityTrack o -> {
                     kind[i] = KIND_OPACITY;
                     opacity[i] = Math.clamp(value(o.opacity(), now, endpoints), 0f, 1f);
@@ -201,6 +223,36 @@ public final class EvaluatedPose {
         return kind[i] == KIND_OPACITY;
     }
 
+    /// Whether the slot contains clip geometry.
+    public boolean isClip(int i) {
+        return kind[i] == KIND_CLIP;
+    }
+
+    /// Sampled left edge.
+    public float clipX(int i) {
+        return clipX[i];
+    }
+
+    /// Sampled top edge.
+    public float clipY(int i) {
+        return clipY[i];
+    }
+
+    /// Non-negative sampled width.
+    public float clipWidth(int i) {
+        return clipW[i];
+    }
+
+    /// Non-negative sampled height.
+    public float clipHeight(int i) {
+        return clipH[i];
+    }
+
+    /// Non-negative uniform radius before fitting it to the clip bounds.
+    public float clipRadius(int i) {
+        return clipRadius[i];
+    }
+
     /// Sampled m00 component.
     public float m00(int i) {
         return m00[i];
@@ -255,6 +307,13 @@ public final class EvaluatedPose {
     private boolean equal(int i, EvaluatedPose other, int j) {
         if (kind[i] != other.kind[j]) return false;
         if (isOpacity(i)) return Float.compare(opacity[i], other.opacity[j]) == 0;
+        if (isClip(i)) {
+            return Float.compare(clipX[i], other.clipX[j]) == 0
+                    && Float.compare(clipY[i], other.clipY[j]) == 0
+                    && Float.compare(clipW[i], other.clipW[j]) == 0
+                    && Float.compare(clipH[i], other.clipH[j]) == 0
+                    && Float.compare(clipRadius[i], other.clipRadius[j]) == 0;
+        }
         return Float.compare(m00[i], other.m00[j]) == 0
                 && Float.compare(m01[i], other.m01[j]) == 0
                 && Float.compare(m02[i], other.m02[j]) == 0

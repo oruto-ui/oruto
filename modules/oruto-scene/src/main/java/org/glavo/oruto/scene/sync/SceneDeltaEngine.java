@@ -203,7 +203,7 @@ public final class SceneDeltaEngine {
                     yield new Group(children);
                 }
                 case TransformNode n -> new Transform(n.transform(), n.compositionSlot(), visit(n.child(), counts));
-                case ClipNode n -> new Clip(n.clip(), visit(n.child(), counts));
+                case ClipNode n -> new Clip(n.clip(), n.compositionSlot(), visit(n.child(), counts));
                 case LayerNode n -> new Layer(n.spec(), n.compositionSlot(), visit(n.child(), counts));
                 case ScrollNode n -> new Scroll(n.viewport(), n.scrollX(), n.scrollY(), visit(n.child(), counts));
                 case DisplayListNode n -> new Picture(n.offset(), n.displayList());
@@ -223,7 +223,7 @@ public final class SceneDeltaEngine {
                     yield new GroupNode(id, children);
                 }
                 case Transform n -> new TransformNode(id, n.transform(), build(n.child()), n.compositionSlot());
-                case Clip n -> new ClipNode(id, n.clip(), build(n.child()));
+                case Clip n -> new ClipNode(id, n.clip(), build(n.child()), n.compositionSlot());
                 case Layer n -> new LayerNode(id, n.spec(), build(n.child()), n.compositionSlot());
                 case Scroll n -> new ScrollNode(id, n.viewport(), n.scrollX(), n.scrollY(), build(n.child()));
                 case Picture n -> new DisplayListNode(id, n.offset(), n.displayList());

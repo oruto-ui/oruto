@@ -280,8 +280,8 @@ final class Commands extends CommandTable {
 
     /// Recorded bounds include all finite writes except custom, dynamically resolved artwork.
     @Override
-    protected boolean visible(Rect bounds) {
-        return planning || !localGlyphs || visible(bounds, 0, 0, 0);
+    protected boolean visible(float x, float y, float width, float height) {
+        return planning || !localGlyphs || visible(x, y, width, height, 0);
     }
 
     /// Tests local control bounds after stroke expansion and baseline translation.

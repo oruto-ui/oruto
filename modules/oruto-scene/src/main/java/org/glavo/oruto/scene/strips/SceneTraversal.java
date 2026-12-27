@@ -56,6 +56,11 @@ public abstract class SceneTraversal implements DisplayListSink {
 
     /// Allows a backend to reject bounded subtrees using the current transform.
     protected boolean visible(Rect bounds) {
+        return visible(bounds.x(), bounds.y(), bounds.width(), bounds.height());
+    }
+
+    /// Tests sampled bounds without constructing a rectangle.
+    protected boolean visible(float x, float y, float width, float height) {
         return true;
     }
 
@@ -85,8 +90,16 @@ public abstract class SceneTraversal implements DisplayListSink {
                 popTransform();
             }
             case ClipNode n -> {
-                if (!visible(n.clip().bounds())) return;
-                switch (n.clip()) {
+                int i = pose == null || n.compositionSlot() == 0 ? -1 : pose.indexOf(n.compositionSlot());
+                if (i >= 0 && pose.isClip(i)) {
+                    float x = pose.clipX(i), y = pose.clipY(i), w = pose.clipWidth(i), h = pose.clipHeight(i);
+                    if (w == 0 || h == 0 || !visible(x, y, w, h)) return;
+                    float r = Math.min(pose.clipRadius(i), Math.min(w, h) * .5f);
+                    if (r <= 0) pushRectClip(x, y, w, h);
+                    else pushRoundedRectClip(x, y, w, h, r, r, r, r);
+                } else if (!visible(n.clip().bounds())) {
+                    return;
+                } else switch (n.clip()) {
                     case RectClip rect -> clip(rect.rect());
                     case RoundedRectClip round -> {
                         var box = round.roundedRect();

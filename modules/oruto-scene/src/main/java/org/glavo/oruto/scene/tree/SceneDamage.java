@@ -57,7 +57,7 @@ public final class SceneDamage {
                 for (int i = 0; i < children.size(); i++) lenses(children.get(i), space, pose, damage);
             }
             case TransformNode n -> lenses(n.child(), space.transform(n, pose), pose, damage);
-            case ClipNode n -> lenses(n.child(), space.clip(n.clip().bounds()), pose, damage);
+            case ClipNode n -> lenses(n.child(), space.clip(n.effectiveClipBounds(pose)), pose, damage);
             case LayerNode n -> {
                 var inner = space.clip(n.spec().bounds());
                 float blur = n.spec().backdropBlurRadius();
@@ -111,8 +111,10 @@ public final class SceneDamage {
                 compare(a.child(), b.child(), space.transform(a, before), before, after, damage);
                 return;
             }
-            if (old instanceof ClipNode a && next instanceof ClipNode b && a.clip().equals(b.clip())) {
-                compare(a.child(), b.child(), space.clip(a.clip().bounds()), before, after, damage);
+            if (old instanceof ClipNode a && next instanceof ClipNode b
+                    && a.clip().equals(b.clip()) && a.compositionSlot() == b.compositionSlot()
+                    && (a.compositionSlot() == 0 || !after.hasSlotChanged(a.compositionSlot(), before))) {
+                compare(a.child(), b.child(), space.clip(a.effectiveClipBounds(before)), before, after, damage);
                 return;
             }
             if (old instanceof LayerNode a && next instanceof LayerNode b
@@ -266,7 +268,7 @@ public final class SceneDamage {
                 }
             }
             case TransformNode n -> extent(n.child(), space.transform(n, pose), pose, damage);
-            case ClipNode n -> extent(n.child(), space.clip(n.clip().bounds()), pose, damage);
+            case ClipNode n -> extent(n.child(), space.clip(n.effectiveClipBounds(pose)), pose, damage);
             case LayerNode n -> {
                 var spec = n.spec();
                 var inner = space.clip(spec.bounds());
