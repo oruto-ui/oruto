@@ -1,0 +1,433 @@
+package org.glavo.oruto.core.input;
+
+import org.glavo.oruto.core.MountId;
+import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.control.PartId;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.Objects;
+import java.util.function.Predicate;
+
+/// Arbitrates independent pointer sequences for one input dispatcher on its UI thread.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class GestureArenaManager {
+    /// Writer and source of the latest committed geometry for delayed resolutions.
+    private final UiRuntime runtime;
+    /// Raw capture owner.
+    private final InputDispatcher dispatcher;
+    /// A handful of simultaneous contacts, indexed without boxing device ids.
+    private final ArrayList<PointerArena> arenas = new ArrayList<>();
+    /// Shared ancestors already visited during this press, including filtered registrations.
+    private @Nullable IdentityHashMap<Widget, Boolean> visited;
+    /// Whether the current press used the shared traversal buffer.
+    private boolean enrolling;
+    /// Unique even across simultaneous contacts and reused ids.
+    private long nextSequence = 1;
+
+    /// Binds arbitration to the dispatcher's writer.
+    GestureArenaManager(UiRuntime runtime, InputDispatcher dispatcher) {
+        this.runtime = runtime;
+        this.dispatcher = dispatcher;
+    }
+
+    /// Whether any sequence is collecting, competing, held or owned.
+    public boolean hasAnyActiveArena() {
+        return !arenas.isEmpty();
+    }
+
+    /// Finds a contact without allocating a map key.
+    private @Nullable PointerArena find(int pointerId) {
+        for (int i = 0; i < arenas.size(); i++) {
+            var arena = arenas.get(i);
+            if (arena.pointerId == pointerId) return arena;
+        }
+        return null;
+    }
+
+    /// Visits only registrations along a branch that received the press.
+    void enrollBranch(PointerEvent down, Widget target, @Nullable PartId part) {
+        enrolling = true;
+        if (visited == null) visited = new IdentityHashMap<>();
+        @Nullable PointerArena arena = find(down.pointerId());
+        for (@Nullable Widget owner = target; owner != null; owner = owner.parent()) {
+            if (!owner.hasGestureRecognizers()) continue;
+            if (visited.put(owner, Boolean.TRUE) != null) break;
+            @Nullable PartId ownerPart = owner == target ? part : null;
+            for (var recognizer : owner.gestureRecognizers()) {
+                if (!recognizer.acceptsPointerDown(down, owner, ownerPart)) continue;
+                if (arena == null) {
+                    arena = new PointerArena(down);
+                    arenas.add(arena);
+                }
+                if (arena.state != GestureArenaState.OPEN) return;
+                var entry = new Entry(arena, recognizer, owner, ownerPart);
+                // Stable insertion preserves target and registration order within each priority.
+                int index = arena.members.size();
+                while (index > 0 && arena.members.get(index - 1).priority < entry.priority) index--;
+                arena.members.add(index, entry);
+                recognizer.onArenaEnter(entry, down);
+            }
+        }
+    }
+
+    /// Clears per-press traversal state even if a filter or raw listener failed.
+    void clearEnrollment() {
+        if (enrolling) {
+            Objects.requireNonNull(visited).clear();
+            enrolling = false;
+        }
+    }
+
+    /// Honors capture decisions before considering any claims made during enrollment.
+    void closeEnrollment(int pointerId, @Nullable Widget exclusiveOwner, boolean interruptible) {
+        @Nullable var arena = find(pointerId);
+        if (arena == null) return;
+        arena.interruptible = interruptible;
+        if (exclusiveOwner != null) onExclusiveCaptureAcquired(pointerId, exclusiveOwner);
+        if (arena.state != GestureArenaState.OPEN) return;
+        arena.state = GestureArenaState.PENDING;
+        arena.validate();
+        arena.settle();
+    }
+
+    /// Only the exclusive receiver's own recognizers may remain.
+    void onExclusiveCaptureAcquired(int pointerId, Widget owner) {
+        @Nullable var arena = find(pointerId);
+        if (arena == null) return;
+        arena.interruptible = false;
+        arena.rejectMatching(entry -> entry.owner != owner);
+    }
+
+    /// Delivers a sample once, returning true if a winner owned it at any point.
+    boolean dispatch(PointerEvent event) {
+        @Nullable var arena = find(event.pointerId());
+        if (arena == null) return false;
+        if (event.surfaceGeneration() != arena.surfaceGeneration) {
+            arena.end();
+            return false;
+        }
+        if (arena.up) return false;
+        arena.cancelling = event.action() == PointerAction.CANCEL;
+        arena.validate();
+        if (arena.winner != null) {
+            var winner = arena.winner;
+            if (winner.isActive()) winner.recognizer.onPointerEvent(winner, event);
+            return true;
+        }
+        for (int i = 0; i < arena.members.size() && arena.winner == null; i++) {
+            var entry = arena.members.get(i);
+            if (entry.isActive()) entry.recognizer.onPointerEvent(entry, event);
+        }
+        return arena.winner != null;
+    }
+
+    /// Completes release after raw controls have had a chance to click.
+    void finishUp(int pointerId) {
+        @Nullable var arena = find(pointerId);
+        if (arena == null) return;
+        arena.up = true;
+        if (arena.winner != null) arena.end();
+        else arena.settle();
+    }
+
+    /// Rechecks ownership after publication, including held entries without future samples.
+    public void validateEntries() {
+        runtime.checkThread();
+        for (int i = arenas.size() - 1; i >= 0; i--) {
+            if (i < arenas.size()) arenas.get(i).validate();
+        }
+    }
+
+    /// Retires entries before the same instance can acquire another mount.
+    void onUnmount(Widget widget) {
+        for (int i = arenas.size() - 1; i >= 0; i--) {
+            if (i >= arenas.size()) continue;
+            var arena = arenas.get(i);
+            arena.rejectMatching(entry -> entry.owner == widget);
+        }
+    }
+
+    /// Cancels the current sequence, including holds, for a single pointer.
+    public void cancelPointer(int pointerId) {
+        runtime.checkThread();
+        @Nullable var arena = find(pointerId);
+        if (arena != null) arena.end();
+    }
+
+    /// Retires all contacts even when a recognizer's cleanup fails.
+    public void cancelAll() {
+        runtime.checkThread();
+        @Nullable Throwable failure = null;
+        while (!arenas.isEmpty()) {
+            try {
+                arenas.getLast().end();
+            } catch (RuntimeException | Error ex) {
+                if (failure == null) failure = ex;
+                else if (failure != ex) failure.addSuppressed(ex);
+            }
+        }
+        rethrow(failure);
+    }
+
+    /// Propagates callback failures after peer notifications.
+    private static void rethrow(@Nullable Throwable failure) {
+        if (failure instanceof RuntimeException ex) throw ex;
+        if (failure instanceof Error ex) throw ex;
+    }
+
+    /// All claims and holds for one press.
+    @NotNullByDefault
+    private final class PointerArena {
+        /// Device contact.
+        final int pointerId;
+        /// Distinguishes later uses of the same contact.
+        final long sequence = nextSequence++;
+        /// Presentation lifetime at press time.
+        final long surfaceGeneration;
+        /// Stable slots allow callbacks to withdraw themselves or peers during delivery.
+        final ArrayList<Entry> members = new ArrayList<>();
+        /// Shared phase of live entries.
+        GestureArenaState state = GestureArenaState.OPEN;
+        /// Retained through termination so the winning sample cannot fall through to raw routing.
+        @Nullable Entry winner;
+        /// Whether a cancelable press competes with automatic resolution.
+        boolean interruptible;
+        /// Release has already been delivered.
+        boolean up;
+        /// Cancellation samples cannot produce new winners.
+        boolean cancelling;
+
+        /// Starts enrollment for a single contact.
+        PointerArena(PointerEvent down) {
+            pointerId = down.pointerId();
+            surfaceGeneration = down.surfaceGeneration();
+        }
+
+        /// Rejects stale mounts, disabled branches and targets behind a modal barrier.
+        void validate() {
+            @Nullable var frame = runtime.lastHitTestSnapshot();
+            if (frame == null || runtime.surfaceGeneration() != surfaceGeneration
+                    || frame.surfaceGeneration() != surfaceGeneration) {
+                end();
+                return;
+            }
+            rejectMatching(Entry::invalid);
+        }
+
+        /// Retires all affected entries before a callback can claim ownership for a peer.
+        void rejectMatching(Predicate<Entry> affected) {
+            if (winner != null) {
+                if (affected.test(winner)) end();
+                return;
+            }
+            boolean changed = false;
+            for (int i = 0; i < members.size(); i++) {
+                var entry = members.get(i);
+                if (entry.isActive() && affected.test(entry)) {
+                    entry.rejected = true;
+                    changed = true;
+                }
+            }
+            if (changed) {
+                try {
+                    notifyRejected();
+                } finally {
+                    settle();
+                }
+            }
+        }
+
+        /// Resolves deferred claims first, then applies sole-survivor and release rules.
+        void settle() {
+            if (state != GestureArenaState.PENDING || cancelling) return;
+            @Nullable Entry first = null;
+            boolean multiple = false;
+            boolean held = false;
+            for (int i = 0; i < members.size(); i++) {
+                var entry = members.get(i);
+                if (!entry.isActive()) continue;
+                if (entry.claimed) {
+                    accept(entry);
+                    return;
+                }
+                if (first == null) first = entry;
+                else multiple = true;
+                held |= entry.holding;
+            }
+            if (first == null) {
+                end();
+            } else if (!held && up) {
+                if (interruptible) end();
+                else accept(first);
+            } else if (!held && !interruptible && !multiple && first.recognizer.acceptsSoleSurvivorOnClose()) {
+                accept(first);
+            }
+        }
+
+        /// Commits ownership before callbacks so no peer can win reentrantly.
+        void accept(Entry entry) {
+            if (state != GestureArenaState.PENDING || cancelling || !entry.isActive()) return;
+            if (runtime.isClosed()) {
+                end();
+                return;
+            }
+            if (entry.invalid()) {
+                rejectMatching(Entry::invalid);
+                return;
+            }
+            winner = entry;
+            state = GestureArenaState.ACTIVE;
+            try {
+                try {
+                    notifyRejected();
+                } finally {
+                    members.clear();
+                    if (entry.isActive()) dispatcher.onArenaWinnerAccepted(pointerId, entry.owner);
+                    if (entry.isActive()) entry.recognizer.onAccepted(entry);
+                }
+            } finally {
+                if (up) end();
+            }
+        }
+
+        /// Notifies every remaining loser even if one callback throws.
+        void notifyRejected() {
+            @Nullable Throwable failure = null;
+            for (int i = 0; i < members.size(); i++) {
+                var entry = members.get(i);
+                if (entry == winner || entry.notified || entry.isActive()) continue;
+                entry.notified = true;
+                try {
+                    entry.recognizer.onRejected(entry);
+                } catch (RuntimeException | Error ex) {
+                    if (failure == null) failure = ex;
+                    else if (failure != ex) failure.addSuppressed(ex);
+                }
+            }
+            rethrow(failure);
+        }
+
+        /// Detaches the sequence before callbacks so obsolete handles stay inert.
+        void end() {
+            if (state == GestureArenaState.ENDED) return;
+            state = GestureArenaState.ENDED;
+            arenas.remove(this);
+            try {
+                notifyRejected();
+            } finally {
+                members.clear();
+                if (winner != null) winner.recognizer.onEnded(winner);
+            }
+        }
+    }
+
+    /// One registration in one pointer sequence.
+    @NotNullByDefault
+    private final class Entry implements GestureArenaEntry {
+        /// Sequence shared with competing recognizers.
+        final PointerArena arena;
+        /// Recipient of this entry's callbacks.
+        final GestureRecognizer recognizer;
+        /// Registration site.
+        final Widget owner;
+        /// Original widget lifetime.
+        final MountId mount;
+        /// Owner's hit part, if any.
+        final @Nullable PartId part;
+        /// Priority frozen at enrollment.
+        final int priority;
+        /// Explicit claim deferred until enrollment closes.
+        boolean claimed;
+        /// Withdrawal or lifecycle rejection before a winner was selected.
+        boolean rejected;
+        /// Rejection has been delivered, including during nested cleanup.
+        boolean notified;
+        /// Prevents automatic resolution.
+        boolean holding;
+
+        /// Binds the entry to the press route.
+        Entry(PointerArena arena, GestureRecognizer recognizer, Widget owner, @Nullable PartId part) {
+            this.arena = arena;
+            this.recognizer = recognizer;
+            this.owner = owner;
+            this.mount = owner.mountId();
+            this.part = part;
+            priority = recognizer.priority();
+        }
+
+        /// Checks live mount, disabled state and modal coverage against the published route.
+        boolean invalid() {
+            @Nullable var frame = runtime.lastHitTestSnapshot();
+            return frame == null || !owner.isMounted() || !mount.equals(owner.mountId()) || frame.isBlocked(owner, part);
+        }
+
+        /// Device contact.
+        @Override public int pointerId() { return arena.pointerId; }
+
+        /// Unique press number.
+        @Override public long gestureSequence() { return arena.sequence; }
+
+        /// Registration site.
+        @Override public Widget owner() { return owner; }
+
+        /// Original mount.
+        @Override public MountId mountId() { return mount; }
+
+        /// Original hit part.
+        @Override public @Nullable PartId partId() { return part; }
+
+        /// Original surface lifetime.
+        @Override public long surfaceGeneration() { return arena.surfaceGeneration; }
+
+        /// Losers are terminal before any callback can claim a second victory.
+        @Override public GestureArenaState state() {
+            return rejected || arena.winner != null && arena.winner != this ? GestureArenaState.ENDED : arena.state;
+        }
+
+        /// Whether this entry can still participate.
+        @Override public boolean isActive() { return state() != GestureArenaState.ENDED; }
+
+        /// Resolves once, checking current geometry for asynchronous claims.
+        @Override public void resolve(GestureDisposition disposition) {
+            if (!isActive()) return;
+            runtime.checkThread();
+            Objects.requireNonNull(disposition);
+            if (disposition == GestureDisposition.REJECTED) {
+                rejected = true;
+                notified = true;
+                try {
+                    recognizer.onRejected(this);
+                } finally {
+                    if (arena.winner == this) arena.end();
+                    else arena.settle();
+                }
+            } else if (arena.state == GestureArenaState.OPEN) {
+                claimed = true;
+            } else if (arena.state == GestureArenaState.PENDING) {
+                arena.validate();
+                arena.accept(this);
+            }
+        }
+
+        /// Holds are independent across entries.
+        @Override public void hold() {
+            if (!isActive()) return;
+            runtime.checkThread();
+            if (arena.winner == null) holding = true;
+        }
+
+        /// The final release resumes a deferred decision.
+        @Override public void release() {
+            if (!holding || !isActive()) return;
+            runtime.checkThread();
+            holding = false;
+            arena.validate();
+            arena.settle();
+        }
+    }
+}

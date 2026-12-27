@@ -456,13 +456,17 @@ public final class Tabs<K> extends Component {
                     c.from = c.target = i;
                     c.down = coordinate(c, event);
                     c.focusManager().requestFocus(new FocusTarget(c, c.ids.get(i)), false);
-                    c.ui().inputDispatcher().setPointerCapture(c.pointer, c, c.ids.get(i));
+                    c.ui().inputDispatcher().setPointerCapture(c.pointer, c, c.ids.get(i),
+                            PointerCaptureMode.INTERRUPTIBLE);
                 } else if (event.button() <= 1) c.move(i, true, false);
                 else return;
             } else if (c.pointer >= 0 && c.pointer == event.pointerId()) {
                 if (event.action() == PointerAction.MOVE) {
                     c.ghost = coordinate(c, event);
-                    c.dragging |= Math.abs(c.ghost - c.down) > 6;
+                    if (!c.dragging && Math.abs(c.ghost - c.down) > 6) {
+                        c.ui().inputDispatcher().setPointerCapture(c.pointer, c, c.ids.get(c.from));
+                        c.dragging = true;
+                    }
                     if (c.dragging) {
                         int i = c.from;
                         float pos = c.ghost + c.offset;

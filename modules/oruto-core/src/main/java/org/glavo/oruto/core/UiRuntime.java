@@ -361,6 +361,7 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
         if (surfaceGeneration != generation) {
             surfaceGeneration = generation;
             markPending(DirtyDomain.PAINT.mask());
+            input.gestureArena().cancelAll();
         }
     }
 
@@ -492,8 +493,7 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     /// Invalidates presentation without remounting components.
     public void replaceSurface() {
         checkExternalMutation();
-        surfaceGeneration++;
-        markPending(DirtyDomain.PAINT.mask());
+        updateSurfaceGeneration(surfaceGeneration + 1);
     }
 
     /// Installs a phase entry observer. The same write restrictions apply to callbacks.
@@ -697,6 +697,7 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
         Signal.batch(() -> {
             retirePrevious();
             focus.validateFocus();
+            if (input.gestureArena().hasAnyActiveArena()) input.gestureArena().validateEntries();
             enter(POST_COMMIT_EFFECTS);
             semantics.notifySubscribers();
             for (int i = 0; i < count; i++) after.removeFirst().run();

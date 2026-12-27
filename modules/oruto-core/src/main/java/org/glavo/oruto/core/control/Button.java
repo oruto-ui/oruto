@@ -11,6 +11,7 @@ import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.input.PointerCaptureMode;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.layout.BoxConstraints;
@@ -104,7 +105,7 @@ public final class Button extends Control<Button, ControlBehavior<Button>> {
             int id = event.pointerId();
             if (event.action() == PointerAction.DOWN && !c.pressed()) {
                 c.runtime().focusManager().requestFocus(new FocusTarget(c, null), false);
-                c.runtime().inputDispatcher().setPointerCapture(id, c, null);
+                c.runtime().inputDispatcher().setPointerCapture(id, c, null, PointerCaptureMode.INTERRUPTIBLE);
                 c.pointer = id;
                 c.setPseudoState(PseudoState.PRESSED, true);
             } else if ((event.action() == PointerAction.UP || event.action() == PointerAction.CANCEL)

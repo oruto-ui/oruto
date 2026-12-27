@@ -23,6 +23,7 @@ import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.EventPhase;
+import org.glavo.oruto.core.input.GestureRecognizer;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.KeyEvent;
@@ -40,6 +41,7 @@ import org.glavo.oruto.core.style.StyleInspection;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.StyleResolver;
 import org.glavo.oruto.core.style.StyleSheet;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
@@ -408,8 +410,8 @@ public abstract class Widget implements LayoutParticipant {
     public final HitTestPolicy hitTestPolicy() {
         @Nullable HitTestPolicy policy = property(POLICY);
         if (policy != null) return policy;
-        return property(POINTER) != null || property(DRAG_SOURCE) != null || property(DROP_TARGET) != null
-                || isFocusable() ? HitTestPolicy.OPAQUE : HitTestPolicy.PASSTHROUGH;
+        return hasGestureRecognizers() || property(POINTER) != null || property(DRAG_SOURCE) != null
+                || property(DROP_TARGET) != null || isFocusable() ? HitTestPolicy.OPAQUE : HitTestPolicy.PASSTHROUGH;
     }
 
     /// Enables a minimum 44 dp target for direct touch.
@@ -496,6 +498,57 @@ public abstract class Widget implements LayoutParticipant {
         handlers.merge(phase, listener, Consumer::andThen);
         markDirty(DirtyDomain.SEMANTICS);
         return this;
+    }
+
+    /// Registrations in tie-breaking order, absent on widgets without gestures.
+    private @Nullable ArrayList<GestureRecognizer> recognizers;
+
+    /// Adds a recognizer by identity for subsequent presses.
+    public final Widget addGestureRecognizer(GestureRecognizer recognizer) {
+        checkMutation();
+        Objects.requireNonNull(recognizer);
+        if (recognizers == null) {
+            recognizers = new ArrayList<>();
+            invalidateGestureTarget();
+        }
+        for (var existing : recognizers) if (existing == recognizer) return this;
+        recognizers.add(recognizer);
+        return this;
+    }
+
+    /// Removes a registration by identity without cancelling already enrolled entries.
+    public final Widget removeGestureRecognizer(GestureRecognizer recognizer) {
+        checkMutation();
+        Objects.requireNonNull(recognizer);
+        if (recognizers == null) return this;
+        for (int i = 0; i < recognizers.size(); i++) {
+            if (recognizers.get(i) != recognizer) continue;
+            recognizers.remove(i);
+            if (recognizers.isEmpty()) {
+                recognizers = null;
+                invalidateGestureTarget();
+            }
+            break;
+        }
+        return this;
+    }
+
+    /// Refreshes the implicit hit policy after the first addition or last removal.
+    private void invalidateGestureTarget() {
+        if (isMounted()) {
+            host().hitGeometryDirty = true;
+            markDirty(DirtyDomain.SEMANTICS);
+        }
+    }
+
+    /// Snapshot of recognizers in registration order.
+    public final @Unmodifiable List<GestureRecognizer> gestureRecognizers() {
+        return recognizers == null ? List.of() : List.copyOf(recognizers);
+    }
+
+    /// Whether this widget has any recognizers for future presses.
+    public final boolean hasGestureRecognizers() {
+        return recognizers != null;
     }
 
     /// Receives borrowed pointer cursors in registration order.

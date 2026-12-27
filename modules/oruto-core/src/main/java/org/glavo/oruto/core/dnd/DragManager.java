@@ -237,6 +237,12 @@ public final class DragManager {
         return armed != null && armed.pointerId == pointerId;
     }
 
+    /// Discards a pending drag when another interaction takes ownership of this contact.
+    public void disarmPointer(int pointerId) {
+        runtime.checkThread();
+        if (isArmed(pointerId)) armed = null;
+    }
+
     /// Returns whether the given pointer stream owns the active drag session.
     public boolean isDraggingPointer(int pointerId) {
         return active != null && active.pointerId == pointerId;

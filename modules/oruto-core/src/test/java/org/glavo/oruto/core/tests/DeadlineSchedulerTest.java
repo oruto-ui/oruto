@@ -5,6 +5,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.core.CommitPhase;
+import org.glavo.oruto.core.DeadlineHandle;
 import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.component.ErrorBoundary;
 import org.glavo.oruto.core.host.RenderThreadingMode;
@@ -64,8 +65,9 @@ final class DeadlineSchedulerTest {
     @Test void cancellationAndOverflow() {
         var ui = new UiRuntime();
         var queue = ui.deadlines();
-        try (ui; var scope = new EffectScope()) {
+        try (ui) {
             ui.setMonotonicClock(() -> Long.MAX_VALUE - 5);
+            var scope = new EffectScope();
             var head = queue.scheduleAt(1, () -> fail("Cancelled head"));
             for (int i = 0; i < 10_000; i++) {
                 var handle = queue.scheduleAt(scope, 10 + i, () -> fail("Cancelled tail"));
@@ -78,9 +80,11 @@ final class DeadlineSchedulerTest {
             assertEquals(Long.MAX_VALUE - 1, ui.nextDeadlineNanos());
             last.cancel();
             assertThrows(IllegalArgumentException.class, () -> queue.scheduleAfter(Duration.ofNanos(-1), () -> {}));
-            var pending = queue.scheduleAfter(scope, Duration.ofNanos(10), () -> fail("Disposed"));
-            assertEquals(Long.MAX_VALUE - 1, ui.nextDeadlineNanos());
-            scope.close();
+            DeadlineHandle pending;
+            try (scope) {
+                pending = queue.scheduleAfter(scope, Duration.ofNanos(10), () -> fail("Disposed"));
+                assertEquals(Long.MAX_VALUE - 1, ui.nextDeadlineNanos());
+            }
             assertTrue(pending.isCancelled());
             assertTrue(queue.scheduleAt(scope, 1, () -> fail("Disposed")).isCancelled());
             assertFalse(ui.dispatchDueDeadlines(Long.MAX_VALUE));

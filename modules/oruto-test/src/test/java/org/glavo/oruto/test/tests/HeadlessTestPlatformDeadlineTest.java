@@ -3,6 +3,9 @@ package org.glavo.oruto.test.tests;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.input.GestureArenaEntry;
+import org.glavo.oruto.core.input.GestureRecognizer;
+import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.render.cpu.RenderResources;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.test.HeadlessTestPlatform;
@@ -35,6 +38,47 @@ final class HeadlessTestPlatformDeadlineTest {
                 assertEquals(20, ui.deadlines().nowNanos());
             }
             assertEquals(99, ui.deadlines().nowNanos());
+        }
+    }
+
+    /// A held release resolves on the exact deadline with no animation or further input.
+    @Test void heldGesture() {
+        try (var host = HeadlessTestPlatform.create(new Size(100, 100), 1, Color.WHITE)) {
+            var ui = host.runtime();
+            var calls = new ArrayList<String>();
+            /// Holds a contact through release.
+            @NotNullByDefault
+            class Delayed implements GestureRecognizer {
+                /// Keep this entry pending until the deadline.
+                @Override public void onArenaEnter(GestureArenaEntry entry, PointerEvent down) {
+                    entry.hold();
+                    ui.deadlines().scheduleAfter(Duration.ofMillis(300), entry::release);
+                }
+
+                /// Record release before the decision.
+                @Override public void onPointerEvent(GestureArenaEntry entry, PointerEvent event) {
+                    calls.add(event.action().name());
+                }
+
+                /// Record the automatic sweep.
+                @Override public void onAccepted(GestureArenaEntry entry) { calls.add("accepted"); }
+
+                /// This sequence has no competing interaction.
+                @Override public void onRejected(GestureArenaEntry entry) { fail("Unexpected rejection"); }
+
+                /// Release was already delivered, so the win immediately finishes.
+                @Override public void onEnded(GestureArenaEntry entry) { calls.add("ended"); }
+            }
+            host.mount(Box.create().addGestureRecognizer(new Delayed()));
+            host.click(5, 5);
+            host.advanceTime(Duration.ofMillis(299));
+            assertEquals(List.of("UP"), calls);
+            assertTrue(ui.inputDispatcher().gestureArena().hasAnyActiveArena());
+            assertEquals(0, ui.activeTickers());
+            host.advanceTime(Duration.ofMillis(1));
+            assertEquals(List.of("UP", "accepted", "ended"), calls);
+            assertFalse(ui.inputDispatcher().gestureArena().hasAnyActiveArena());
+            assertEquals(0, ui.activeTickers());
         }
     }
 

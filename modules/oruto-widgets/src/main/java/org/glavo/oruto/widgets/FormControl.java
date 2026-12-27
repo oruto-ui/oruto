@@ -110,7 +110,7 @@ abstract class FormControl<C extends FormControl<C>> extends SpectrumControl<C> 
                 if (part != null && c.isPartDisabled(part)) return;
                 c.runtime().focusManager().requestFocus(new FocusTarget(c, part), false);
                 pointer = event.pointerId();
-                c.runtime().inputDispatcher().setPointerCapture(pointer, c, part);
+                c.runtime().inputDispatcher().setPointerCapture(pointer, c, part, PointerCaptureMode.INTERRUPTIBLE);
                 armed = true;
                 if (part == null) c.setPseudoState(PseudoState.PRESSED, true);
                 else c.setPartPseudoState(part, PseudoState.PRESSED, true);

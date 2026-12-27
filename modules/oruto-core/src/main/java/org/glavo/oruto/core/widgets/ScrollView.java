@@ -349,7 +349,7 @@ public final class ScrollView extends ContainerWidget implements ScrollableViewp
             if (!g.captured) {
                 if (cx.isDefaultPrevented() || (maxX() == 0 || Math.abs(g.x - e.x()) <= 6)
                         && (maxY() == 0 || Math.abs(g.y - e.y()) <= 6)) return;
-                runtime().inputDispatcher().claimPointerDrag(this);
+                if (!runtime().inputDispatcher().tryClaimPointerDrag(this)) return;
                 g.captured = true;
             }
             g.move(e);
