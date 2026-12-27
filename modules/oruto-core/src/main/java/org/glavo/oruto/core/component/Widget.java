@@ -1,6 +1,10 @@
 package org.glavo.oruto.core.component;
 
 import org.glavo.oruto.core.animation.AnimationTransaction;
+import org.glavo.oruto.core.animation.PresenceTransition;
+import org.glavo.oruto.core.animation.SharedElementKey;
+import org.glavo.oruto.core.animation.SharedElementMode;
+import org.glavo.oruto.core.animation.SharedElementSpec;
 import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.style.TransitionSpec;
 import org.glavo.oruto.core.animation.LayoutAnimationMode;
@@ -319,6 +323,53 @@ public abstract class Widget implements LayoutParticipant {
         }
         return 0;
     }
+
+    /// Motion applied to a new mount.
+    private static final PropertyKey<PresenceTransition> ENTER = new PropertyKey<>();
+    /// Motion applied to the last immutable drawing after disposal.
+    private static final PropertyKey<PresenceTransition> EXIT = new PropertyKey<>();
+    /// Optional identity for matching elements across containers.
+    private static final PropertyKey<SharedElementSpec> SHARED_ELEMENT = new PropertyKey<>();
+
+    /// Configures symmetric enter and exit motion. Null removes both.
+    public final Widget transition(@Nullable PresenceTransition both) {
+        return transition(both, both);
+    }
+
+    /// Configures each direction independently. Null disables the corresponding direction.
+    public final Widget transition(@Nullable PresenceTransition enter, @Nullable PresenceTransition exit) {
+        checkMutation();
+        store(ENTER, enter);
+        store(EXIT, exit);
+        return this;
+    }
+
+    /// Motion requested for the next mount.
+    public final @Nullable PresenceTransition enterTransition() { return property(ENTER); }
+
+    /// Motion requested for the departing snapshot.
+    public final @Nullable PresenceTransition exitTransition() { return property(EXIT); }
+
+    /// Cross-fades matching elements above enclosing clips using transaction timing.
+    public final Widget sharedElement(@Nullable SharedElementKey key) {
+        return sharedElement(key, null);
+    }
+
+    /// Configures an elevated cross-fade. Null keys remove the shared identity.
+    public final Widget sharedElement(@Nullable SharedElementKey key, @Nullable TransitionSpec transition) {
+        return sharedElement(key == null ? null : new SharedElementSpec(key, transition,
+                SharedElementMode.SNAPSHOT_CROSSFADE, true));
+    }
+
+    /// Sets the matching and flight policy, or removes it with null.
+    public final Widget sharedElement(@Nullable SharedElementSpec spec) {
+        checkMutation();
+        store(SHARED_ELEMENT, spec);
+        return this;
+    }
+
+    /// Current shared-element identity and flight policy.
+    public final @Nullable SharedElementSpec sharedElement() { return property(SHARED_ELEMENT); }
 
     /// Application-provided visual transitions.
     private @Nullable CompositionBinding animation;

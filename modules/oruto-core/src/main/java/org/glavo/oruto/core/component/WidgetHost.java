@@ -105,6 +105,8 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     private @Nullable Widget root;
     /// Pending root request, including explicit unmount.
     private @Nullable Widget requested;
+    /// Origin of the pending root change, including an explicit initial entrance.
+    private @Nullable AnimationTransaction rootTransaction;
     /// Whether a request is waiting for phase three.
     private boolean changing;
     /// Invalidates bindings that read their mounted environment.
@@ -209,6 +211,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         if (widget.parent != null || widget.mountScope != null) throw new IllegalStateException("Root already attached");
         requestedEnvironment = Objects.requireNonNull(environment);
         requested = widget;
+        rootTransaction = activeTransaction();
         changing = true;
         markPending(DirtyDomain.STRUCTURE.mask());
     }
@@ -243,6 +246,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     public final void unmount() {
         checkExternalMutation();
         requested = null;
+        rootTransaction = activeTransaction();
         changing = true;
         markPending(DirtyDomain.STRUCTURE.mask());
     }
@@ -580,6 +584,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         for (@Nullable Widget p = destination; p != null; p = p.parent) {
             if (p == node) throw new IllegalArgumentException("Tree cycle");
         }
+        onBeforeMove(node, transitionCause(node, activeTransaction()));
         var old = new ArrayList<>(from.children);
         var next = new ArrayList<>(destination.children);
         old.removeIf(w -> w == node);
@@ -653,10 +658,38 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         if (failure instanceof Error ex) throw ex;
     }
 
+    /// Applies the departure's original policy before detaching its ancestors.
+    private @Nullable AnimationTransaction transitionCause(Widget node, @Nullable AnimationTransaction cause) {
+        var policy = effectivePolicy(node);
+        if (cause == null || policy == TransactionPolicy.DISABLE_ALL) return transactionFor(node, policy);
+        return cause.disablesAnimation() || policy == TransactionPolicy.INHERIT ? cause : null;
+    }
+
+    /// Captures projected content before disposal removes its retained fragment.
+    protected abstract void onBeforeUnmount(Widget node, @Nullable AnimationTransaction transaction);
+
+    /// Captures the source coordinates of a state-preserving transfer.
+    protected abstract void onBeforeMove(MovableContent node, @Nullable AnimationTransaction transaction);
+
+    /// A root swap retires its previous tree after publication, too late to capture its scene then.
+    private void captureRoot(Widget node) {
+        if (node.exitTransition() != null || node.sharedElement() != null) {
+            onBeforeUnmount(node, transitionCause(node, rootTransaction));
+        }
+        for (var child : node.children) captureRoot(child);
+    }
+
     /// Invalidates the generation before any unmount callbacks are allowed to run.
     private @Nullable Throwable dispose(Widget node, @Nullable Throwable error) {
         @Nullable EffectScope scope = node.mountScope;
         if (scope == null) return error;
+        if (phase != POST_COMMIT_EFFECTS && (node.exitTransition() != null || node.sharedElement() != null)) {
+            try {
+                onBeforeUnmount(node, transitionCause(node, activeTransaction()));
+            } catch (RuntimeException | Error failure) {
+                error = combine(error, failure);
+            }
+        }
         try {
             retireInteraction(node);
         } catch (RuntimeException | Error failure) {
@@ -872,14 +905,19 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
                 throw new IllegalStateException("Pending root has already been attached");
             }
             previousStyleActive = styleActive;
+            if (root != null) captureRoot(root);
             previous = root;
             resetTracking();
             engine.invalidateAll();
             root = requested;
             requested = null;
             staged = true;
+            @Nullable var tx = rootTransaction;
+            rootTransaction = null;
             if (root != null) {
-                attach(root, requestedEnvironment);
+                var nextRoot = root;
+                if (tx == null) attach(nextRoot, requestedEnvironment);
+                else ReactiveContext.withMutationCause(tx, () -> attach(nextRoot, requestedEnvironment));
             }
         }
         drain(edits);

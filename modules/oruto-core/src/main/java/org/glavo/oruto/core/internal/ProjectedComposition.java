@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.internal;
 
+import org.glavo.oruto.base.geometry.Affine;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.component.CompositionBinding;
 import org.glavo.oruto.core.component.Widget;
@@ -17,7 +18,8 @@ import static org.glavo.oruto.core.style.StyleKey.*;
 @NotNullByDefault
 public record ProjectedComposition(@Nullable ProjectedTransform layout, long layoutClipSlot, @Nullable Rect layoutClip,
                                    long clipSlot, @Nullable ClipShape clip,
-                                   @Nullable ProjectedTransform transform, @Nullable ProjectedTransform style) {
+                                   @Nullable ProjectedTransform transform, @Nullable ProjectedTransform style,
+                                   @Nullable ProjectedComposition inner, boolean elevated) {
     /// Resolves the exact same static geometry and dynamic slots for scene and input.
     public static @Nullable ProjectedComposition resolve(Rect bounds, @Nullable CompositionBinding binding,
                                                         @Nullable MotionTransformTrack style, boolean reduced) {
@@ -37,7 +39,7 @@ public record ProjectedComposition(@Nullable ProjectedTransform layout, long lay
         }
         return new ProjectedComposition(null, 0, null, slot, shape,
                 transform == null ? null : ProjectedTransform.resolve(transform, reduced),
-                style == null ? null : ProjectedTransform.resolve(style, reduced));
+                style == null ? null : ProjectedTransform.resolve(style, reduced), null, false);
     }
 
     /// Captures the layout slots independently of the widget's explicit transform and clip.
@@ -46,7 +48,18 @@ public record ProjectedComposition(@Nullable ProjectedTransform layout, long lay
         long slot = flip.clip() == null ? 0 : flip.clipSlot();
         return new ProjectedComposition(layout, slot, slot == 0 ? null : flip.bounds(),
                 content == null ? 0 : content.clipSlot(), content == null ? null : content.clip(),
-                content == null ? null : content.transform(), content == null ? null : content.style());
+                content == null ? null : content.transform(), content == null ? null : content.style(), null, false);
+    }
+
+    /// Keeps the arrival aperture inside its moving rectangle and outside the existing geometry.
+    public static @Nullable ProjectedComposition withPresence(@Nullable ProjectedComposition content,
+                                                              CompositionBinding binding, Rect bounds, boolean elevated) {
+        @Nullable var motion = binding.transformTrack();
+        @Nullable var clip = binding.clipTrack();
+        if (motion == null && clip == null && !elevated) return content;
+        @Nullable var outer = motion == null ? null : new ProjectedTransform(motion.slotId(), Affine.IDENTITY);
+        return new ProjectedComposition(outer, clip == null ? 0 : clip.slotId(), clip == null ? null : bounds,
+                0, null, null, null, content, elevated);
     }
 
     /// Combines independently timed style components around the snapped center.

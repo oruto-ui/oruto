@@ -21,6 +21,8 @@ import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.internal.FlipLayoutTracker;
 import org.glavo.oruto.core.internal.PaintOrder;
+import org.glavo.oruto.core.internal.TransitionCoordinator;
+import org.glavo.oruto.core.internal.TransitionCoordinator.Arrival;
 import org.glavo.oruto.core.internal.ProjectedComposition;
 import org.glavo.oruto.core.component.CompositionBinding;
 import org.glavo.oruto.core.control.CompositionSubLayer;
@@ -70,7 +72,8 @@ public final class SceneProjector {
     private record Entry(SceneNode node, Rect bounds, float scale, @Nullable Consumer<Canvas> paint,
                          DisplayList tape, @Nullable Consumer<Canvas> foregroundPaint,
                          DisplayList foregroundTape, @Unmodifiable List<CompositionTrack> tracks,
-                         @Unmodifiable List<SubDrawing> subLayers, @Nullable FlipLayoutTracker flip) {}
+                         @Unmodifiable List<SubDrawing> subLayers, @Nullable FlipLayoutTracker flip,
+                         @Nullable Arrival arrival, boolean hasTransitions) {}
 
     /// Retains each skin-local ID and recording independently of sub-layer order.
     @NotNullByDefault
@@ -121,7 +124,39 @@ public final class SceneProjector {
     private @Nullable Widget failure;
 
     /// Starts with no retained fragments.
-    public SceneProjector() {}
+    public SceneProjector() { this(null); }
+
+    /// Runtime-owned presence and transfer state, absent in standalone projections.
+    private final @Nullable TransitionCoordinator transitions;
+    /// Number of active arrivals encountered in this pass, including elevated descendants.
+    private int transitioning;
+
+    /// Coordinates retained fragments with the runtime's transition publication.
+    public SceneProjector(@Nullable TransitionCoordinator transitions) {
+        this.transitions = transitions;
+    }
+
+    /// Layout coordinates of a previously published fragment.
+    public Rect lastBounds(Widget widget) { return Objects.requireNonNull(retained.get(widget)).bounds(); }
+
+    /// Outermost moving rectangle of a previously published fragment.
+    public @Nullable MotionTransformTrack lastMotion(Widget widget) {
+        var entry = Objects.requireNonNull(retained.get(widget));
+        if (entry.arrival() != null && entry.arrival().binding().transformTrack() instanceof MotionTransformTrack track) {
+            return track;
+        }
+        if (entry.flip() != null && entry.flip().transform() != null) return entry.flip().transform();
+        @Nullable var geometry = transforms == null ? null : transforms.get(widget);
+        if (geometry == null) return null;
+        if (geometry.inner() != null) geometry = geometry.inner();
+        @Nullable var own = geometry.transform() == null ? geometry.style() : geometry.transform();
+        if (own != null && own.slot() != 0) {
+            for (var track : entry.tracks()) {
+                if (track.slotId() == own.slot() && track instanceof MotionTransformTrack motion) return motion;
+            }
+        }
+        return null;
+    }
 
     /// Last accepted node for a live mount, or null before its first publication.
     public @Nullable SceneNode lastNode(Widget widget) {
@@ -186,11 +221,16 @@ public final class SceneProjector {
         pendingTransforms = null;
         tracks.clear();
         nowNanos = frameTimeNanos;
+        transitioning = 0;
+        if (transitions != null) {
+            transitions.begin(nowNanos, root != null && root.environment().get(Environment.REDUCED_MOTION));
+        }
         failure = null;
         try {
             var order = precomputedOrder == null ? new PaintOrder() : precomputedOrder;
             if (precomputedOrder == null && root != null) order.index(root);
             var node = root == null ? new GroupNode(0, List.of()) : visit(root, scale, order, null);
+            if (transitions != null) node = transitions.overlay(node, tracks);
             if (topOverlay != null) {
                 var overlayList = recordList(topOverlay);
                 if (!overlayList.isEmpty()) {
@@ -251,8 +291,14 @@ public final class SceneProjector {
         var bounds = PaintOrder.bounds(widget);
         @Nullable Entry prior = retained.get(widget);
         @Nullable var previous = prior == null ? null : prior.flip();
-        @Nullable var flip = FlipLayoutTracker.stage(widget, bounds, nowNanos, previous, change);
-        if (prior != null && previous == flip && change == null && !widget.subtreePaintDirty()
+        int before = transitioning;
+        @Nullable var arrival = transitions == null ? null : transitions.arrival(widget, bounds, nowNanos,
+                prior == null, prior == null ? null : prior.arrival());
+        if (arrival != null) transitioning++;
+        @Nullable var flip = arrival != null && arrival.shared() ? null
+                : FlipLayoutTracker.stage(widget, bounds, nowNanos, previous, change);
+        if (prior != null && arrival == null && !prior.hasTransitions()
+                && previous == flip && change == null && !widget.subtreePaintDirty()
                 && bounds.equals(prior.bounds()) && scale == prior.scale()) {
             for (int i = 0; i < prior.tracks().size(); i++) tracks.add(prior.tracks().get(i));
             return prior.node();
@@ -381,9 +427,38 @@ public final class SceneProjector {
             }
             projected = ProjectedComposition.withLayout(projected, flip);
         }
+        if (arrival != null && transitions != null) {
+            result = decorateArrival(id, bounds, result, arrival);
+            projected = ProjectedComposition.withPresence(projected, arrival.binding(), bounds, arrival.elevated());
+            transitions.place(widget, arrival, result);
+        }
         if (transforms != null || projected != null) stageTransform(widget, projected);
         staged.add(new Pending(widget, new Entry(result, bounds, scale, paint, tape, foregroundPaint, foregroundTape,
-                tracks.snapshotFrom(start), drawings, flip)));
+                tracks.snapshotFrom(start), drawings, flip, arrival, transitioning != before)));
+        return arrival != null && arrival.elevated() ? new GroupNode(taggedId(id, 21), List.of()) : result;
+    }
+
+    /// Fades both sides independently within one shared moving coordinate system.
+    private SceneNode decorateArrival(long id, Rect bounds, SceneNode result, Arrival arrival) {
+        var binding = arrival.binding();
+        if (binding.opacityTrack() != null) {
+            tracks.add(binding.opacityTrack());
+            result = new LayerNode(taggedId(id, 17), LayerSpec.opacity(1), result, binding.opacityTrack().slotId());
+        }
+        if (arrival.companion() != null) {
+            var fade = Objects.requireNonNull(arrival.fadeOut());
+            tracks.add(fade);
+            var source = new LayerNode(taggedId(id, 18), LayerSpec.opacity(1), arrival.companion(), fade.slotId());
+            result = new GroupNode(taggedId(id, 23), List.of(result, source));
+        }
+        if (binding.clipTrack() != null) {
+            tracks.add(binding.clipTrack());
+            result = new ClipNode(taggedId(id, 19), new RectClip(bounds), result, binding.clipTrack().slotId());
+        }
+        if (binding.transformTrack() != null) {
+            tracks.add(binding.transformTrack());
+            result = new TransformNode(taggedId(id, 20), Affine.IDENTITY, result, binding.transformTrack().slotId());
+        }
         return result;
     }
 

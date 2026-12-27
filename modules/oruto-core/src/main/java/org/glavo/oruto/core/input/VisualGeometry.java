@@ -14,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
 
 /// Frozen transform ancestry and the independent coordinate spaces of all enclosing clips.
 @NotNullByDefault
-record VisualGeometry(@Nullable Transform transform, Clip clip) {
+record VisualGeometry(@Nullable Transform transform, Clip clip, boolean elevated) {
     /// One local decorator and the viewport translation of its enclosing scroll space.
     @NotNullByDefault
     private record Transform(ProjectedTransform value, float dx, float dy, @Nullable Transform parent) {}
@@ -74,7 +74,7 @@ record VisualGeometry(@Nullable Transform transform, Clip clip) {
 
     /// The viewport clips all visual motion in screen space.
     static VisualGeometry viewport(Rect bounds) {
-        return new VisualGeometry(null, new Clip(bounds, CornerRadii.ZERO, null, null, 0, 0, 0));
+        return new VisualGeometry(null, new Clip(bounds, CornerRadii.ZERO, null, null, 0, 0, 0), false);
     }
 
     /// Adds a visual decorator outside the widget's content clip.
@@ -92,7 +92,15 @@ record VisualGeometry(@Nullable Transform transform, Clip clip) {
         }
         if (value.transform() != null) next = new Transform(value.transform(), dx, dy, next);
         if (value.style() != null) next = new Transform(value.style(), dx, dy, next);
-        return new VisualGeometry(next, outer);
+        var result = new VisualGeometry(next, outer, elevated);
+        return value.inner() == null ? result : result.transformed(value.inner(), dx, dy);
+    }
+
+    /// Elevated flights escape intermediate clips and transforms, but remain in the surface viewport.
+    VisualGeometry viewportOnly() {
+        var root = clip;
+        while (root.parent != null) root = root.parent;
+        return new VisualGeometry(null, root, true);
     }
 
     /// Captures a scroll viewport or the exact inner shape of a clipping box.
@@ -104,7 +112,7 @@ record VisualGeometry(@Nullable Transform transform, Clip clip) {
             bounds = shape.bounds();
             if (shape instanceof RoundedRectClip rounded) radii = rounded.roundedRect().normalizedRadii();
         }
-        return new VisualGeometry(transform, new Clip(bounds, radii, transform, clip, 0, 0, 0));
+        return new VisualGeometry(transform, new Clip(bounds, radii, transform, clip, 0, 0, 0), elevated);
     }
 
     /// Distinguishes static sibling branches from visually transformed branches.

@@ -130,12 +130,13 @@ public final class HitTestSnapshot {
             collect(root, 0, 0, viewport, false, null, list, descriptors, index, order, transforms,
                     scopes, scopes == null ? null : VisualGeometry.viewport(viewport), scaleFactor);
         }
+        boolean elevated = scopes != null && elevate(list, scopes, index);
         visuals = scopes == null || scopes.isEmpty() ? null : Collections.unmodifiableList(scopes);
         overlays = order.overlays();
         parts = Collections.unmodifiableMap(descriptors);
         long priorEpoch = previous == null ? 0 : previous.scrollEpoch;
         boolean moved = false;
-        boolean localOrder = false;
+        boolean localOrder = elevated;
         var modal = new ArrayList<Integer>();
         for (int i = 0; i < list.size(); i++) {
             var e = list.get(i);
@@ -162,6 +163,49 @@ public final class HitTestSnapshot {
         }
     }
 
+    /// Places flying branches above normal siblings without crossing modal barriers or changing focus order.
+    private static boolean elevate(List<HitTestEntry> list, List<@Nullable VisualGeometry> scopes,
+                                   Map<Widget, Position> index) {
+        int first = 0;
+        while (first < scopes.size()) {
+            @Nullable var scope = scopes.get(first);
+            if (scope != null && scope.elevated()) break;
+            first++;
+        }
+        if (first == scopes.size()) return false;
+        while (scopes.size() < list.size()) scopes.add(null);
+        var raised = new ArrayList<HitTestEntry>();
+        var geometry = new ArrayList<VisualGeometry>();
+        int write = first;
+        for (int i = first; i <= list.size(); i++) {
+            if (i == list.size() || list.get(i).policy() == HitTestPolicy.MODAL_BARRIER) {
+                for (int j = 0; j < raised.size(); j++) {
+                    list.set(write, raised.get(j));
+                    scopes.set(write++, geometry.get(j));
+                }
+                raised.clear();
+                geometry.clear();
+                write = i + 1;
+                continue;
+            }
+            @Nullable var scope = scopes.get(i);
+            if (scope != null && scope.elevated()) {
+                raised.add(list.get(i));
+                geometry.add(scope);
+            } else {
+                list.set(write, list.get(i));
+                scopes.set(write++, scope);
+            }
+        }
+        for (int i = first; i < list.size(); i++) {
+            var e = list.get(i);
+            if (e.partId() == null) {
+                index.put(e.widget(), new Position(i, Objects.requireNonNull(index.get(e.widget())).scroll()));
+            }
+        }
+        return true;
+    }
+
     /// Reuses the frozen geometry and keeps each control's parts next to its owner.
     private void collectDocument(Widget widget, List<HitTestEntry> document) {
         int i = Objects.requireNonNull(positions.get(widget)).index();
@@ -183,7 +227,9 @@ public final class HitTestSnapshot {
         if (visual != null) {
             @Nullable var transform = transforms == null ? standaloneTransform(widget, box) : transforms.get(widget);
             if (transform != null) {
-                if (!visual.transformed()) {
+                if (transform.elevated()) {
+                    visual = visual.viewportOnly();
+                } else if (!visual.transformed()) {
                     // Materialize outer clips only for branches that actually enter a visual space.
                     for (@Nullable var ancestor = widget.parent(); ancestor != null; ancestor = ancestor.parent()) {
                         if (!clipsChildren(ancestor)) continue;

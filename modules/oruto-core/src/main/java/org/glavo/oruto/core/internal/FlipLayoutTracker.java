@@ -6,10 +6,7 @@ import org.glavo.oruto.core.animation.LayoutAnimationMode;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
-import org.glavo.oruto.core.style.SpringTransition;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.style.TransitionSpec;
-import org.glavo.oruto.core.style.TweenTransition;
 import org.glavo.oruto.scene.composition.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -87,8 +84,8 @@ public record FlipLayoutTracker(Rect bounds, @Nullable MountId viewport, double 
             if (!rebased && transform == previous.transform && clip == previous.clip) return previous;
         } else {
             @Nullable var chosen = tx != null && tx.spec() != null ? tx.spec() : spec.transition();
-            @Nullable var timing = snap || rebased || chosen == null ? null : Timing.of(chosen, now);
-            if (timing != null) return previous.redirect(widget, bounds, timing, inherited);
+            @Nullable var timing = snap || rebased || chosen == null ? null : TransitionTiming.of(chosen, now);
+            if (timing != null && timing.canAnimate()) return previous.redirect(widget, bounds, timing, inherited);
             transform = null;
             clip = null;
         }
@@ -97,7 +94,7 @@ public record FlipLayoutTracker(Rect bounds, @Nullable MountId viewport, double 
     }
 
     /// Re-expresses the presented pose and velocity relative to the new layout.
-    private FlipLayoutTracker redirect(Widget widget, Rect next, Timing timing, @Nullable Change parent) {
+    private FlipLayoutTracker redirect(Widget widget, Rect next, TransitionTiming timing, @Nullable Change parent) {
         float fx = parent == null ? 1 : parent.scaleX;
         float fy = parent == null ? 1 : parent.scaleY;
         float x = parent == null ? bounds.x() : parent.after.x() + (bounds.x() - parent.before.x()) * fx;
@@ -115,7 +112,7 @@ public record FlipLayoutTracker(Rect bounds, @Nullable MountId viewport, double 
                     fx, next.x() - bounds.x() * fx, next.maxX());
             var bottom = timing.move(clip == null ? new ScalarMotion.Constant(bounds.maxY()) : clip.bottom(),
                     fy, next.y() - bounds.y() * fy, next.maxY());
-            if (right.isActiveAt(timing.now) || bottom.isActiveAt(timing.now)) {
+            if (right.isActiveAt(timing.now()) || bottom.isActiveAt(timing.now())) {
                 if (clipId == 0) clipId = CompositionSlot.allocate().id();
                 var radii = widget.presented(StyleKey.CORNER_RADII);
                 float radius = radii.topLeft();
@@ -127,51 +124,12 @@ public record FlipLayoutTracker(Rect bounds, @Nullable MountId viewport, double 
             }
         }
         @Nullable MotionTransformTrack motion = null;
-        if (tx.isActiveAt(timing.now) || ty.isActiveAt(timing.now)
-                || sx.isActiveAt(timing.now) || sy.isActiveAt(timing.now)) {
+        if (tx.isActiveAt(timing.now()) || ty.isActiveAt(timing.now())
+                || sx.isActiveAt(timing.now()) || sy.isActiveAt(timing.now())) {
             if (transformId == 0) transformId = CompositionSlot.allocate().id();
             motion = new MotionTransformTrack(transformId, tx, ty, sx, sy, ZERO, next.x(), next.y());
         }
         return new FlipLayoutTracker(next, viewport, originX, originY, generation, mode,
                 transformId, clipId, motion, aperture);
-    }
-
-    /// One clock sample and one set of transition parameters for every redirected axis.
-    @NotNullByDefault
-    private record Timing(long now, @Nullable CompositionSpring spring, long duration, @Nullable CompositionCurve curve) {
-        /// UI-only easings and undamped springs snap instead of installing UI frame callbacks.
-        static @Nullable Timing of(TransitionSpec spec, long now) {
-            if (spec instanceof SpringTransition transition) {
-                var s = transition.spec();
-                if (s.damping() == 0) return null;
-                var spring = new CompositionSpring(s.stiffness(), s.damping(), s.mass(), s.restThreshold());
-                return new Timing(now, spring, 0, null);
-            }
-            var tween = (TweenTransition) spec;
-            @Nullable var curve = tween.easing().toCompositionCurve();
-            return curve == null || tween.durationNanos() == 0 ? null : new Timing(now, null, tween.durationNanos(), curve);
-        }
-
-        /// Preserves the physical velocity, including the change of units when the box is rescaled.
-        ScalarMotion move(ScalarMotion old, float factor, float offset, float target) {
-            float from = old.sample(now) * factor + offset;
-            float velocity = old.velocityAt(now) * factor;
-            if (from == target && velocity == 0) return new ScalarMotion.Constant(target);
-            if (spring != null) return new ScalarMotion.Spring(from, target, velocity, now, spring);
-
-            var easing = Objects.requireNonNull(curve);
-            double tangent = 0;
-            if (old.isActiveAt(now)) {
-                // The correction contributes zero value and zero final slope.
-                tangent = velocity * (duration * 1e-9);
-                if (target != from) {
-                    double slope = easing instanceof CompositionCurve.Linear ? 1
-                            : ((double) easing.sample(.001f) - easing.sample(0)) / .001f;
-                    tangent = tangent / ((double) target - from) - slope;
-                }
-            }
-            return new ScalarMotion.Tween(from, target, now, duration, easing, CompositionRepeat.ONCE,
-                    (float) Math.clamp(tangent, -Float.MAX_VALUE, Float.MAX_VALUE));
-        }
     }
 }

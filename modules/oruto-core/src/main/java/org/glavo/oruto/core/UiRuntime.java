@@ -9,6 +9,8 @@ import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.ReactiveContext;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.MovableContent;
+import org.glavo.oruto.core.internal.TransitionCoordinator;
 import org.glavo.oruto.core.component.WidgetHost;
 import org.glavo.oruto.core.dnd.DragManager;
 import org.glavo.oruto.core.focus.FocusManager;
@@ -334,8 +336,25 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     private float scale = 1;
     /// Clear color of the configured viewport.
     private Color background = Color.TRANSPARENT;
-    /// Accepted and provisional fragments are kept separate.
-    private final SceneProjector projector = new SceneProjector();
+    /// Stages transfers and exit snapshots alongside the scene.
+    private final TransitionCoordinator transitions = new TransitionCoordinator(this);
+    /// Retained fragments and their transactional projection cache.
+    private final SceneProjector projector = new SceneProjector(transitions);
+
+    /// Snapshots only live content from the previously accepted scene.
+    @Override protected void onBeforeUnmount(Widget node, @Nullable AnimationTransaction transaction) {
+        if (!closed && hits != null && scene != null) {
+            transitions.capture(node, transaction, hits, scene, projector, compositionTimeNanos, false);
+        }
+    }
+
+    /// Records the original viewport position before tree links change.
+    @Override protected void onBeforeMove(MovableContent node, @Nullable AnimationTransaction transaction) {
+        if (hits != null && scene != null) {
+            transitions.capture(node, transaction, hits, scene, projector, compositionTimeNanos, true);
+        }
+    }
+
     /// Most recent published scene.
     private @Nullable Scene scene;
     /// Geometry accepted atomically with the latest scene.
@@ -738,6 +757,7 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
             semantics.acceptProjection();
             snapshot = new CommitSnapshot(commitVersion() + 1, surfaceGeneration, frameTime, pending);
             pending = 0;
+            transitions.accept();
             resumeViewports();
             failure = null;
         }
@@ -786,6 +806,7 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
                     } catch (RuntimeException | Error cleanup) {
                         if (cleanup != ex) ex.addSuppressed(cleanup);
                     } finally {
+                        transitions.reject();
                         while (after.size() > retained) after.removeLast();
                     }
                     if (ex instanceof RecoveryFailure rejected) {
@@ -828,6 +849,7 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
         phase = STRUCTURAL_RECONCILIATION;
         try {
             try {
+                transitions.close();
                 deadlineQueue.clear();
             } finally {
                 lastMetrics = CommitMetrics.EMPTY;
