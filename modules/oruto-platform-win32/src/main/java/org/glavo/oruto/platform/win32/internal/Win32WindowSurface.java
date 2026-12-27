@@ -231,7 +231,7 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
         Win32NativeViewSlot(NativeViewSlotConfig config) {
             super(slot -> slots.remove((Win32NativeViewSlot) slot));
             ensureClipChildren();
-            child = loop.createHandle(0, 0x46000000, config.label(), 0, 0, 0, 0, hwnd);
+            child = loop.createNativeSlot(config, hwnd);
             // CreateWindowExW appends WS_CHILD windows at the bottom, which would hide slots behind renderHwnd.
             SetWindowPos.check(child, NULL, 0, 0, 0, 0, 0x13);
             keepRenderChildBehind();

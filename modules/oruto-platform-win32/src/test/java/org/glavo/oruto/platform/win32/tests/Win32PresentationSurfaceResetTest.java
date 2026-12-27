@@ -57,7 +57,7 @@ class Win32PresentationSurfaceResetTest {
         }
     }
 
-    /// Native view slots always stay above the presentation child across creation, reset, resize, and moves.
+    /// Opaque and transparent slots stay above the presentation child across reset, resize and moves.
     @Test void nativeSlotsStayAbovePresentationChild() {
         try (var host = new Win32PlatformHost()) {
             var loop = (Win32EventLoop) host.eventLoop();
@@ -71,7 +71,7 @@ class Win32PresentationSurfaceResetTest {
             var placement = Objects.requireNonNull(window.queryCapability(WindowPlacementCapability.class));
             var initialBounds = placement.screenBounds();
             try (var first = slots.createNativeViewSlot(new org.glavo.oruto.spi.nativeview.NativeViewSlotConfig("First", false));
-                 var second = slots.createNativeViewSlot(new org.glavo.oruto.spi.nativeview.NativeViewSlotConfig("Second", false))) {
+                 var second = slots.createNativeViewSlot(new org.glavo.oruto.spi.nativeview.NativeViewSlotConfig("Second", true))) {
                 long firstHwnd = Objects.requireNonNull(first.queryCapability(NativeHandleCapability.class)).nativeHandle();
                 long secondHwnd = Objects.requireNonNull(second.queryCapability(NativeHandleCapability.class)).nativeHandle();
                 var order = loop.childOrder(parent);

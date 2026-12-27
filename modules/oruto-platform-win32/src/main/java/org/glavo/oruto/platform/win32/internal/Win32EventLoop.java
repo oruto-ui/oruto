@@ -7,6 +7,7 @@ import org.glavo.oruto.spi.host.HostEventLoop;
 import org.glavo.oruto.spi.host.SystemAppearanceCapability;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.host.WindowDescriptor;
+import org.glavo.oruto.spi.nativeview.NativeViewSlotConfig;
 import org.glavo.oruto.spi.surface.WindowSurface;
 import java.lang.foreign.Arena;
 import java.lang.foreign.Linker;
@@ -123,6 +124,12 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     private final MemorySegment instance;
     /// Registered UTF-16 class name.
     private final MemorySegment className;
+    /// Windows system color index for the default window background.
+    private static final int COLOR_WINDOW = 5;
+    /// Window class descriptor retained for registering the opaque slot variant.
+    private final MemorySegment windowClass;
+    /// Separate class for opaque slots, registered only on first use.
+    private @Nullable MemorySegment opaqueSlotClass;
     /// Stable handle for cross-thread notifications.
     private final MemorySegment mailbox;
     /// Installed only on the first clipboard request.
@@ -164,7 +171,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
             Win32Dpi.initialize();
             instance = GetModuleHandleW.handle(NULL);
             className = arena.allocateFrom("Oruto-" + CLASS_IDS.incrementAndGet(), StandardCharsets.UTF_16LE);
-            registerClass();
+            windowClass = registerClass();
             try {
                 mailbox = createHandle(0, 0, "", 0, 0, 0, 0, MemorySegment.ofAddress(-3));
             } catch (Throwable failure) {
@@ -179,7 +186,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
 
     /// Installs WNDCLASSEXW with a callback scoped to this pump.
     @SuppressWarnings("restricted")
-    private void registerClass() {
+    private MemorySegment registerClass() {
         try {
             var method = MethodHandles.lookup().findVirtual(Win32EventLoop.class, "procedure",
                     MethodType.methodType(long.class, MemorySegment.class, int.class, long.class, long.class));
@@ -193,18 +200,44 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
             wc.set(ADDRESS, offset(layout, "hCursor"), LoadCursorW.handle(NULL, MemorySegment.ofAddress(32512)));
             wc.set(ADDRESS, offset(layout, "lpszClassName"), className);
             RegisterClassExW.check(wc);
+            return wc;
         } catch (NoSuchMethodException | IllegalAccessException failure) {
             throw new IllegalStateException(failure);
         }
     }
 
+    /// Lets Windows erase an opaque slot while its embedded view starts asynchronously.
+    private MemorySegment opaqueSlotClass() {
+        if (opaqueSlotClass == null) {
+            var name = arena.allocateFrom("Oruto-Slot-" + CLASS_IDS.incrementAndGet(), StandardCharsets.UTF_16LE);
+            var wc = arena.allocate(CURRENT.wndClass).copyFrom(windowClass);
+            wc.set(ADDRESS, offset(CURRENT.wndClass, "lpszClassName"), name);
+            wc.set(ADDRESS, offset(CURRENT.wndClass, "hbrBackground"), MemorySegment.ofAddress(COLOR_WINDOW + 1));
+            RegisterClassExW.check(wc);
+            opaqueSlotClass = name;
+        }
+        return opaqueSlotClass;
+    }
+
+    /// Creates a hidden native child with the requested background policy.
+    MemorySegment createNativeSlot(NativeViewSlotConfig config, MemorySegment parent) {
+        requireOpen();
+        var name = config.transparentBackground() ? className : opaqueSlotClass();
+        return createHandle(name, 0, 0x46000000, config.label(), 0, 0, 0, 0, parent);
+    }
+
     /// Creates the owner or popup HWND without showing it.
     MemorySegment createHandle(int extended, int style, String title, int x, int y,
                                int width, int height, MemorySegment parent) {
-        checkOwner();
-        if (closed) throw new IllegalStateException("Closed host");
+        requireOpen();
+        return createHandle(className, extended, style, title, x, y, width, height, parent);
+    }
+
+    /// Creates an HWND using a class registered by this pump.
+    private MemorySegment createHandle(MemorySegment name, int extended, int style, String title, int x, int y,
+                                       int width, int height, MemorySegment parent) {
         try (var temp = Arena.ofConfined()) {
-            return CreateWindowExW.handle(extended, className, temp.allocateFrom(title, StandardCharsets.UTF_16LE),
+            return CreateWindowExW.handle(extended, name, temp.allocateFrom(title, StandardCharsets.UTF_16LE),
                     style, x, y, width, height, parent, NULL, instance, NULL);
         }
     }
@@ -612,6 +645,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         if (shortcuts != null) shortcuts.close();
         DestroyWindow.check(mailbox);
         if (clipboard != null) clipboard.close();
+        if (opaqueSlotClass != null) UnregisterClassW.check(opaqueSlotClass, instance);
         UnregisterClassW.check(className, instance);
         arena.close();
     }
