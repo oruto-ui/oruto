@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.widgets;
 
+import org.glavo.oruto.core.animation.TransactionPolicy;
 import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.CommitPhase;
@@ -103,6 +104,7 @@ public final class SliverViewport extends ContainerWidget
 
     /// Connects the single active axis to the shared scroll driver and overlay.
     private SliverViewport(ScrollAxis axis) {
+        transactionPolicy(TransactionPolicy.IGNORE_IMPLICIT);
         this.axis = axis;
         position = new AxisScrollPosition(axis, this::scrollOffset, () -> 0, this::limit,
                 this::viewportExtent, this::contentExtent, this::scrollTo);

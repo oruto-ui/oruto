@@ -1,5 +1,8 @@
 package org.glavo.oruto.core;
 
+import org.glavo.oruto.core.animation.AnimationTransaction;
+import org.glavo.oruto.core.animation.SpringSpec;
+import org.glavo.oruto.core.style.TransitionSpec;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.EffectScope;
@@ -579,6 +582,33 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
         phase = stage;
         @Nullable Runnable hook = hooks.get(stage);
         if (hook != null) hook.run();
+    }
+
+    /// Batches mutations under a policy retained by the effects they invalidate.
+    public void withAnimation(AnimationTransaction transaction, Runnable body) {
+        checkThread();
+        Objects.requireNonNull(transaction);
+        Objects.requireNonNull(body);
+        try {
+            ReactiveContext.withMutationCause(transaction, () -> Signal.batch(body));
+        } finally {
+            if (phase == IDLE && hasPendingWork()) onWorkPending();
+        }
+    }
+
+    /// Applies a transition to eligible changes in this batch.
+    public void withAnimation(TransitionSpec spec, Runnable body) {
+        withAnimation(AnimationTransaction.of(spec), body);
+    }
+
+    /// Applies spring motion to eligible changes in this batch.
+    public void withAnimation(SpringSpec spring, Runnable body) {
+        withAnimation(AnimationTransaction.spring(spring), body);
+    }
+
+    /// Snaps both implicit and locally configured transitions for these mutations.
+    public void withoutAnimation(Runnable body) {
+        withAnimation(AnimationTransaction.DISABLED, body);
     }
 
     /// Coalesces event writes. Mounted subscriptions are pulled in the following propagation phase.

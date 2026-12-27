@@ -1,5 +1,6 @@
 package org.glavo.oruto.widgets.collection;
 
+import org.glavo.oruto.core.animation.TransactionPolicy;
 import org.glavo.oruto.core.focus.*;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.reactive.*;
@@ -197,6 +198,7 @@ abstract class VirtualCells<T, V extends VirtualCells<T, V>> extends ContainerWi
     VirtualCells(float height, float rowGap, float overscan, int budget, SelectionModel<Object> selection) {
         if (!(height > 0) || rowGap < 0 || overscan < 0 || budget <= 0
                 || !Float.isFinite(height + rowGap + overscan)) throw new IllegalArgumentException("Invalid viewport");
+        transactionPolicy(TransactionPolicy.IGNORE_IMPLICIT);
         this.height = height;
         this.overscan = overscan;
         this.budget = budget;
@@ -377,7 +379,8 @@ abstract class VirtualCells<T, V extends VirtualCells<T, V>> extends ContainerWi
                         }
                         left--;
                         var binding = bindRow(values.get(i), i);
-                        slot = new Slot<>(binding, build(binding.value(), binding.index()));
+                        var widget = build(binding.value(), binding.index());
+                        slot = new Slot<>(binding, binding.realize(widget));
                     }
                     next.put(key, slot);
                 }

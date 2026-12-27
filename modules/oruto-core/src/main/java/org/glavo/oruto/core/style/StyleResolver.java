@@ -1,6 +1,9 @@
 package org.glavo.oruto.core.style;
 
 import org.glavo.oruto.base.reactive.EffectScope;
+import org.glavo.oruto.base.reactive.ReactiveContext;
+import org.glavo.oruto.core.animation.AnimationTransaction;
+import org.glavo.oruto.core.animation.TransactionPolicy;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
@@ -33,6 +36,12 @@ public final class StyleResolver implements AutoCloseable {
         private final StyleTrack<T> track;
         /// Render-side presentation for a widget opacity or transform channel.
         private @Nullable ScalarMotion offloadedMotion;
+        /// Implicit timing lasts until the current destination changes or settles.
+        private @Nullable TransitionSpec implicit;
+        /// Individual dynamic bindings can have different causes within one widget.
+        private @Nullable AnimationTransaction bindingCause;
+        /// Whether a queued pull supplied this resolution's value.
+        private boolean pulled;
         /// Highest priority applicable declaration.
         private @Nullable Rule<T> winner;
         /// Cascade origin of the current winner.
@@ -65,6 +74,8 @@ public final class StyleResolver implements AutoCloseable {
 
         /// Evaluates only the winning expression and tracks its current signal dependencies.
         void evaluate(StyleResolver resolver) {
+            pulled = false;
+            bindingCause = null;
             @Nullable Rule<T> rule = winner;
             if (binding != rule) {
                 detach();
@@ -73,7 +84,10 @@ public final class StyleResolver implements AutoCloseable {
                         pending = job;
                         resolver.invalidate.run();
                     })) {
-                        child.scope().effect(() -> next = Objects.requireNonNull(rule.value().get()));
+                        child.scope().effect(() -> {
+                            next = Objects.requireNonNull(rule.value().get());
+                            bindingCause = ReactiveContext.mutationCause() instanceof AnimationTransaction tx ? tx : null;
+                        });
                         subscriptions = child.commit();
                     }
                 } else if (rule != null) {
@@ -81,6 +95,7 @@ public final class StyleResolver implements AutoCloseable {
                 }
                 binding = rule;
             } else if (pending != null) {
+                pulled = true;
                 var job = pending;
                 pending = null;
                 try {
@@ -94,9 +109,26 @@ public final class StyleResolver implements AutoCloseable {
         }
 
         /// Samples a configured transition, or follows the inherited presentation directly.
-        int present(StyleResolver resolver, long now, boolean reduced) {
-            @Nullable TransitionSpec spec = reduced || winner == null && key.inherited() && !track.active() && !hadLocalWinner
-                    ? null : resolver.transition(key);
+        int present(StyleResolver resolver, long now, boolean reduced, @Nullable AnimationTransaction commitTx,
+                    TransactionPolicy policy) {
+            @Nullable var tx = pulled ? bindingCause : commitTx;
+            bindingCause = null;
+            reduced |= policy == TransactionPolicy.DISABLE_ALL || tx != null && tx.disablesAnimation();
+            @Nullable TransitionSpec spec = reduced ? null : resolver.transition(key);
+            if (reduced || spec != null || !track.target.equals(next)) {
+                implicit = null;
+                if (!reduced && spec == null && tx != null && policy == TransactionPolicy.INHERIT
+                        && key.domain() == DirtyDomain.PAINT && key.interpolator() != null
+                        && (winner != null || hadLocalWinner)) {
+                    implicit = tx.spec();
+                    if (implicit != null && !track.initialized()) {
+                        var baseline = resolver.inherited(key, true);
+                        track.update(baseline, baseline, null, now);
+                    }
+                }
+            }
+            if (spec == null) spec = implicit;
+            if (winner == null && key.inherited() && !track.active() && !hadLocalWinner) spec = null;
             T instant = winner == null && !reduced ? resolver.inherited(key, true) : next;
             hadLocalWinner = winner != null;
             if (resolver.part == null && spec != null && track.initialized() && isVisualChannel(key)) {
@@ -316,13 +348,22 @@ public final class StyleResolver implements AutoCloseable {
     /// Uses UI time for layout and paint transitions and raw host time for independent composition.
     public int resolve(Environment env, int pseudoStateMask, long frameTimeNanos, long hostTimeNanos,
                        @Nullable StyleResolver parent, @Nullable ToIntFunction<PartId> partStateMask) {
+        return resolve(env, pseudoStateMask, frameTimeNanos, hostTimeNanos, parent, partStateMask,
+                null, TransactionPolicy.INHERIT);
+    }
+
+    /// Applies the causal transaction only to eligible changes. Local timing takes precedence.
+    /// Pass null for the initial mount. A later declaration starts at its inherited or default value.
+    public int resolve(Environment env, int pseudoStateMask, long frameTimeNanos, long hostTimeNanos,
+                       @Nullable StyleResolver parent, @Nullable ToIntFunction<PartId> partStateMask,
+                       @Nullable AnimationTransaction commitTx, TransactionPolicy policy) {
         compositionTimeNanos = hostTimeNanos;
-        int mask = resolveValues(env, pseudoStateMask, frameTimeNanos, parent);
+        int mask = resolveValues(env, pseudoStateMask, frameTimeNanos, parent, commitTx, policy);
         if (partResolvers == null) return mask;
         for (var entry : partResolvers.entrySet()) {
             var child = entry.getValue();
             int states = partStateMask == null ? pseudoStateMask : partStateMask.applyAsInt(entry.getKey());
-            int changes = child.resolveValues(env, states, frameTimeNanos, null);
+            int changes = child.resolveValues(env, states, frameTimeNanos, null, commitTx, policy);
             mask |= changes;
             if (changes != 0) mask |= DirtyDomain.PAINT.mask();
             animating |= child.isAnimating();
@@ -359,7 +400,8 @@ public final class StyleResolver implements AutoCloseable {
     }
 
     /// Resolves one set of slots without traversing part declarations.
-    private int resolveValues(Environment env, int pseudoStateMask, long frameTimeNanos, @Nullable StyleResolver parent) {
+    private int resolveValues(Environment env, int pseudoStateMask, long frameTimeNanos, @Nullable StyleResolver parent,
+                              @Nullable AnimationTransaction commitTx, TransactionPolicy policy) {
         if (closed || owner.isDisposed()) throw new IllegalStateException("Detached style resolver");
         int mask = 0;
         boolean firstResolution = environment == null;
@@ -372,7 +414,7 @@ public final class StyleResolver implements AutoCloseable {
             select(env);
             if (changed) {
                 for (var key : theme.transitions.keySet()) slot(key);
-                for (var key : policy.transitions.keySet()) slot(key);
+                for (var key : this.policy.transitions.keySet()) slot(key);
                 if (part == null) mask |= reconcileParts();
             }
         }
@@ -394,14 +436,15 @@ public final class StyleResolver implements AutoCloseable {
             boolean present = part != null && (slot.hadLocalWinner || slot.track.active());
             var target = slot.track.target;
             var sample = slot.track.presented;
-            mask |= slot.present(this, frameTimeNanos, reduced);
+            mask |= slot.present(this, frameTimeNanos, reduced, commitTx, policy);
+            if (!slot.track.active() && slot.offloadedMotion == null) slot.implicit = null;
             if (slot.key.inherited() && (firstResolution && slot.winner != null
                     || !Objects.equals(target, slot.track.target) || !Objects.equals(sample, slot.track.presented))) {
                 inheritedDelta = true;
             }
             if (part != null && present != (slot.winner != null || slot.track.active())) mask |= DirtyDomain.PAINT.mask();
             animating |= slot.track.active();
-            if (slot.winner == null && !slot.key.inherited() && transition(slot.key) == null) {
+            if (slot.winner == null && !slot.key.inherited() && transition(slot.key) == null && slot.implicit == null) {
                 entries.remove();
             }
         }

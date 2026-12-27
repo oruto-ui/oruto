@@ -1,5 +1,12 @@
 package org.glavo.oruto.core.component;
 
+import org.glavo.oruto.core.animation.AnimationTransaction;
+import org.glavo.oruto.core.animation.SpringSpec;
+import org.glavo.oruto.core.style.TransitionSpec;
+import org.glavo.oruto.core.animation.LayoutAnimationMode;
+import org.glavo.oruto.core.animation.LayoutAnimationSpec;
+import org.glavo.oruto.core.animation.TransactionPolicy;
+import org.glavo.oruto.core.style.SpringTransition;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.internal.CompositionAttachment;
 import org.glavo.oruto.scene.composition.CompositionTrack;
@@ -227,6 +234,90 @@ public abstract class Widget implements LayoutParticipant {
     /// Children in retained order.
     public final @Unmodifiable List<Widget> children() {
         return children;
+    }
+
+    /// Subtree policy, omitted for ordinary inheriting widgets.
+    private static final PropertyKey<TransactionPolicy> TRANSACTION_POLICY = new PropertyKey<>();
+    /// Optional layout motion, independent of explicit visual decorators.
+    private static final PropertyKey<LayoutAnimationSpec> LAYOUT_ANIMATION = new PropertyKey<>();
+    /// Identity of the latest virtual row occupying this slot.
+    private static final PropertyKey<Long> ROW_GENERATION = new PropertyKey<>();
+
+    /// Runs an animation transaction on this mount's writer.
+    public final void withAnimation(AnimationTransaction transaction, Runnable body) {
+        runtime().withAnimation(transaction, body);
+    }
+
+    /// Batches mutations using a transition.
+    public final void withAnimation(TransitionSpec spec, Runnable body) {
+        runtime().withAnimation(spec, body);
+    }
+
+    /// Batches mutations using a spring.
+    public final void withAnimation(SpringSpec spring, Runnable body) {
+        runtime().withAnimation(spring, body);
+    }
+
+    /// Snaps affected style and layout transitions in this batch.
+    public final void withoutAnimation(Runnable body) {
+        runtime().withoutAnimation(body);
+    }
+
+    /// Sets a subtree boundary for ambient transitions.
+    public final Widget transactionPolicy(TransactionPolicy policy) {
+        checkMutation();
+        if (transactionPolicy() != Objects.requireNonNull(policy)) {
+            store(TRANSACTION_POLICY, policy == TransactionPolicy.INHERIT ? null : policy);
+            if (isMounted()) host().animationPolicyChanged(this);
+        }
+        return this;
+    }
+
+    /// Local policy before ancestor restrictions.
+    public final TransactionPolicy transactionPolicy() {
+        return Objects.requireNonNullElse(property(TRANSACTION_POLICY), TransactionPolicy.INHERIT);
+    }
+
+    /// Returns the current mutation's policy as seen by this mounted widget during a commit.
+    public final @Nullable AnimationTransaction effectiveTransaction() {
+        return host().effectiveTransaction(this);
+    }
+
+    /// Enables layout transitions or removes the local override with null.
+    public final Widget animateLayout(@Nullable LayoutAnimationSpec spec) {
+        checkMutation();
+        if (!Objects.equals(layoutAnimation(), spec)) {
+            store(LAYOUT_ANIMATION, spec);
+            markDirty(DirtyDomain.PAINT);
+            if (isMounted()) {
+                for (var child : children) child.markDirty(DirtyDomain.PAINT);
+            }
+        }
+        return this;
+    }
+
+    /// Springs to new positions, including direct children of a container.
+    public final Widget animateLayout(SpringSpec spring) {
+        return animateLayout(spring, LayoutAnimationMode.POSITION);
+    }
+
+    /// Springs to new geometry, including direct children of a container.
+    public final Widget animateLayout(SpringSpec spring, LayoutAnimationMode mode) {
+        return animateLayout(new LayoutAnimationSpec(new SpringTransition(spring), mode, this instanceof ContainerWidget));
+    }
+
+    /// Locally configured layout motion, before inheriting a parent container's settings.
+    public final @Nullable LayoutAnimationSpec layoutAnimation() {
+        return property(LAYOUT_ANIMATION);
+    }
+
+    /// A recycled row and its descendants cannot reuse their previous layout baseline.
+    public final long layoutAnimationGeneration() {
+        for (@Nullable Widget node = this; node != null; node = node.parent) {
+            @Nullable var generation = node.property(ROW_GENERATION);
+            if (generation != null) return generation;
+        }
+        return 0;
     }
 
     /// Application-provided visual transitions.
@@ -768,6 +859,14 @@ public abstract class Widget implements LayoutParticipant {
             this.owner = owner;
             value = Signal.of(initial);
             index = Signal.ofInt(position);
+        }
+
+        /// Binds a freshly realized slot to a new layout generation, even for a reused widget instance.
+        public Widget realize(Widget widget) {
+            if (owner.isDisposed()) throw new IllegalStateException("Detached row");
+            if (widget.isMounted()) widget.host().recycleSlot(owner, widget);
+            widget.store(ROW_GENERATION, NEXT.incrementAndGet());
+            return widget;
         }
 
         /// Current bound value.

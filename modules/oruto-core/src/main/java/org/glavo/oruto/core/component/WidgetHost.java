@@ -4,6 +4,8 @@ import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.ReactiveContext;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.animation.AnimationTransaction;
+import org.glavo.oruto.core.animation.TransactionPolicy;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.CommitPhaseViolationException;
 import org.glavo.oruto.core.CommitScheduler;
@@ -47,7 +49,49 @@ import static org.glavo.oruto.core.CommitPhase.*;
 public abstract sealed class WidgetHost implements CommitScheduler permits UiRuntime {
     /// Work captured for a particular mount, never for a later reuse of the same node.
     @NotNullByDefault
-    private record Job(Widget widget, MountId id, Runnable action) {}
+    private record Job(Widget widget, MountId id, Runnable action, @Nullable AnimationTransaction transaction) {}
+
+    /// Origins of tree mutations awaiting publication. Null shadows an unrelated ancestor mutation.
+    private final Map<Widget, @Nullable AnimationTransaction> commitTransactions = new IdentityHashMap<>();
+
+    /// The current reactive origin follows nested batches and scheduler callbacks on this writer.
+    private static @Nullable AnimationTransaction activeTransaction() {
+        return ReactiveContext.mutationCause() instanceof AnimationTransaction tx ? tx : null;
+    }
+
+    /// An ancestor may suppress implicit motion even when a descendant owns the changed binding.
+    private static TransactionPolicy effectivePolicy(Widget node) {
+        var result = TransactionPolicy.INHERIT;
+        for (@Nullable Widget current = node; current != null; current = current.parent) {
+            var policy = current.transactionPolicy();
+            if (policy == TransactionPolicy.DISABLE_ALL) return policy;
+            if (policy == TransactionPolicy.IGNORE_IMPLICIT) result = policy;
+        }
+        return result;
+    }
+
+    /// Finds the closest tagged mutation, applying all policy boundaries above it.
+    final @Nullable AnimationTransaction effectiveTransaction(Widget node) {
+        return transactionFor(node, effectivePolicy(node));
+    }
+
+    /// Suppression crosses an implicit-motion boundary while transition specifications do not.
+    private @Nullable AnimationTransaction transactionFor(Widget node, TransactionPolicy policy) {
+        if (policy == TransactionPolicy.DISABLE_ALL) return AnimationTransaction.DISABLED;
+        if (commitTransactions.isEmpty()) return null;
+        for (@Nullable Widget current = node; current != null; current = current.parent) {
+            if (!commitTransactions.containsKey(current)) continue;
+            @Nullable var tx = commitTransactions.get(current);
+            return tx == null || tx.disablesAnimation() || policy == TransactionPolicy.INHERIT ? tx : null;
+        }
+        return null;
+    }
+
+    /// A new suppression boundary must also retire previously cached descendant transitions.
+    final void animationPolicyChanged(Widget node) {
+        dirty(node, DirtyDomain.STYLE.mask() | DirtyDomain.PAINT.mask());
+        for (var child : node.children) animationPolicyChanged(child);
+    }
 
     /// Owner thread for the lifetime of this runtime.
     private final Thread writer = Thread.currentThread();
@@ -377,6 +421,14 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     /// Framework scheduling preserves unrelated domains through recovery.
     private void dirty(Widget node, int mask) {
         if (mask == 0) return;
+        // Scheduling alone is tentative. The eventual effect can still coalesce further writes.
+        if (!ticking && phase != STYLE_RESOLUTION && phase != LAYOUT_AND_SNAP && mask != DirtyDomain.REACTIVE.mask()) {
+            @Nullable var tx = activeTransaction();
+            int mutations = DirtyDomain.STYLE.mask() | DirtyDomain.LAYOUT.mask() | DirtyDomain.STRUCTURE.mask();
+            if (tx != null || phase != STRUCTURAL_RECONCILIATION && (mask & mutations) != 0) {
+                commitTransactions.put(node, tx);
+            }
+        }
         if (node.isViewportClipBoundary()
                 || node instanceof org.glavo.oruto.core.control.Control<?, ?> control && control.hasDynamicHitGeometry()) {
             hitGeometryDirty = true;
@@ -461,7 +513,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     /// Buffers explicit structural edits until phase three.
     final void queue(Widget node, Runnable edit) {
         checkExternalMutation();
-        edits.add(new Job(node, node.mountId, edit));
+        edits.add(new Job(node, node.mountId, edit, activeTransaction()));
         dirty(node, DirtyDomain.STRUCTURE.mask());
     }
 
@@ -556,7 +608,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         node.environment = env;
         MountId id = node.mountId;
         try (var attempt = lifetime.beginTentativeChild(job -> {
-            effects.add(new Job(node, id, job));
+            effects.add(new Job(node, id, job, activeTransaction()));
             dirty(node, DirtyDomain.REACTIVE.mask());
         })) {
             node.mountScope = attempt.scope();
@@ -610,6 +662,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         } catch (RuntimeException | Error failure) {
             error = combine(error, failure);
         }
+        commitTransactions.remove(node);
         node.resetInteraction();
         node.mountId = new MountId(node.nodeId(), node.mountId.generation() + 1);
         owners.remove(scope);
@@ -789,7 +842,9 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     private void drain(ArrayDeque<Job> jobs) {
         while (!jobs.isEmpty()) {
             var job = jobs.removeFirst();
-            if (job.id.equals(job.widget.mountId) && activeMount(job.widget)) run(job.widget, job.action);
+            if (!job.id.equals(job.widget.mountId) || !activeMount(job.widget)) continue;
+            if (job.transaction == activeTransaction()) run(job.widget, job.action);
+            else ReactiveContext.withMutationCause(job.transaction, () -> run(job.widget, job.action));
         }
     }
 
@@ -840,7 +895,9 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
                 callbackOwner = node.mountScope;
                 try {
                     selectors.remove(node);
-                    node.reconcile();
+                    @Nullable var tx = effectiveTransaction(node);
+                    if (tx == activeTransaction()) node.reconcile();
+                    else ReactiveContext.withMutationCause(tx, node::reconcile);
                     syncOverlayRank(node);
                     drain(effects);
                 } catch (RuntimeException failure) {
@@ -948,8 +1005,13 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         }
         // Rich text stores resolved span and decoration colors in its measured paragraph.
         @Nullable var ink = node instanceof RichTextWidget ? resolver.presented(StyleKey.FOREGROUND) : null;
+        var policy = effectivePolicy(node);
+        @Nullable var transaction = transactionFor(node, policy);
+        // A lazily created resolver may belong to an already presented, previously unstyled widget.
+        if (transaction != null && runtime().sceneProjector().lastNode(node) == null) transaction = null;
         int changes = resolver.resolve(node.environment, node.pseudoStateMask(), frameTime, compositionTimeNanos, parent,
-                resolver.needsPartStates(node.environment) ? node::effectivePartPseudoStateMask : null);
+                resolver.needsPartStates(node.environment) ? node::effectivePartPseudoStateMask : null,
+                transaction, policy);
         if (ink != null && !ink.equals(resolver.presented(StyleKey.FOREGROUND))) {
             changes |= DirtyDomain.LAYOUT.mask();
         }
@@ -974,6 +1036,20 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
             realizing = false;
             scope.revoke();
         }
+    }
+
+    /// Permits an already mounted slot to be rebound only by its own active viewport.
+    final void recycleSlot(EffectScope owner, Widget row) {
+        if (!realizing || measuring == null || row.parent != measuring || owner != measuring.mountScope) {
+            throw new IllegalStateException("Foreign virtual slot");
+        }
+        resetSlotMotion(row);
+    }
+
+    /// Revisits cached descendants even when recycling preserves their geometry.
+    private void resetSlotMotion(Widget node) {
+        markSubtreePaintDirty(node);
+        for (var child : node.children) resetSlotMotion(child);
     }
 
     /// Styles new slots before their first measurement, without revisiting measured siblings.
@@ -1029,6 +1105,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
 
     /// Finalizes the new root without invoking any user callbacks during publication.
     protected final void publishTree() {
+        commitTransactions.clear();
         if (staged) blocked = false;
         staged = false;
         for (var node : dirtyNodes) {
@@ -1050,6 +1127,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
 
     /// Restores the original tree before disposing an unpublished candidate.
     protected final void rollbackTree(boolean exhausted) {
+        commitTransactions.clear();
         if (!staged && exhausted) blocked = true;
         continuations.clear();
         resetTracking();
@@ -1086,6 +1164,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
             root.host = null;
             root = null;
         }
+        commitTransactions.clear();
         effects.clear();
         edits.clear();
         resetTracking();

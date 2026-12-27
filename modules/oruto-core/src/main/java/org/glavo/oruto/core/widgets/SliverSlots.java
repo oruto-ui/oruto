@@ -62,7 +62,8 @@ final class SliverSlots<T> {
             if (row == null) {
                 if (budget == 0) continue;
                 var binding = host.bindRow(values.get(index), index);
-                row = new Row<>(binding, Objects.requireNonNull(builder.apply(binding.value(), binding.index())));
+                var widget = builder.apply(binding.value(), binding.index());
+                row = new Row<>(binding, binding.realize(widget));
                 budget--;
             }
             if (leading) next.putFirst(key, row);

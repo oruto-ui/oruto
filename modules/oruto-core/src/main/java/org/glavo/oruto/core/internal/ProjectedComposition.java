@@ -13,9 +13,10 @@ import org.jetbrains.annotations.Nullable;
 
 import static org.glavo.oruto.core.style.StyleKey.*;
 
-/// Frozen geometric decorators, ordered from the outer aperture to the innermost style transform.
+/// Frozen geometric decorators, from the outer layout transform to the innermost style transform.
 @NotNullByDefault
-public record ProjectedComposition(long clipSlot, @Nullable ClipShape clip,
+public record ProjectedComposition(@Nullable ProjectedTransform layout, long layoutClipSlot, @Nullable Rect layoutClip,
+                                   long clipSlot, @Nullable ClipShape clip,
                                    @Nullable ProjectedTransform transform, @Nullable ProjectedTransform style) {
     /// Resolves the exact same static geometry and dynamic slots for scene and input.
     public static @Nullable ProjectedComposition resolve(Rect bounds, @Nullable CompositionBinding binding,
@@ -34,9 +35,18 @@ public record ProjectedComposition(long clipSlot, @Nullable ClipShape clip,
                 slot = clip.slotId();
             }
         }
-        return new ProjectedComposition(slot, shape,
+        return new ProjectedComposition(null, 0, null, slot, shape,
                 transform == null ? null : ProjectedTransform.resolve(transform, reduced),
                 style == null ? null : ProjectedTransform.resolve(style, reduced));
+    }
+
+    /// Captures the layout slots independently of the widget's explicit transform and clip.
+    public static ProjectedComposition withLayout(@Nullable ProjectedComposition content, FlipLayoutTracker flip) {
+        @Nullable var layout = flip.transform() == null ? null : ProjectedTransform.resolve(flip.transform(), false);
+        long slot = flip.clip() == null ? 0 : flip.clipSlot();
+        return new ProjectedComposition(layout, slot, slot == 0 ? null : flip.bounds(),
+                content == null ? 0 : content.clipSlot(), content == null ? null : content.clip(),
+                content == null ? null : content.transform(), content == null ? null : content.style());
     }
 
     /// Combines independently timed style components around the snapped center.

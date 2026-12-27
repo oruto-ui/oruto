@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.control;
 
+import org.glavo.oruto.core.animation.TransactionPolicy;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.spi.ime.ImeInputMode;
 import org.glavo.oruto.spi.ime.ImeInputOptions;
@@ -176,6 +177,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     /// Initializes one editing model.
     private TextInput(String initial, @Nullable ReadableSignal<String> external, Consumer<String> listener) {
         super(BEHAVIOR, SKIN);
+        transactionPolicy(TransactionPolicy.IGNORE_IMPLICIT);
         document = Objects.requireNonNull(initial);
         start = end = selectionAnchor = initial.length();
         local = external == null ? Signal.of(initial) : null;

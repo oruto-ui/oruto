@@ -1,5 +1,6 @@
 package org.glavo.oruto.widgets;
 
+import org.glavo.oruto.core.animation.TransactionPolicy;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.reactive.*;
@@ -33,6 +34,7 @@ public final class ScrollBar extends SpectrumControl<ScrollBar> {
     private ScrollBar(ScrollOrientation axis, ReadableSignal<Double> content, ReadableSignal<Double> viewport,
                       ReadableSignal<Double> offset, Consumer<Double> change) {
         super(new Behavior(), new Skin());
+        transactionPolicy(TransactionPolicy.IGNORE_IMPLICIT);
         vertical = axis == ScrollOrientation.VERTICAL;
         this.content = content;
         this.viewport = viewport;

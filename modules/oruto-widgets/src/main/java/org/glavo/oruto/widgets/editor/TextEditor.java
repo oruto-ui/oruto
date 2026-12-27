@@ -1,4 +1,5 @@
 package org.glavo.oruto.widgets.editor;
+import org.glavo.oruto.core.animation.TransactionPolicy;
 import org.glavo.oruto.text.WritingMode;
 
 import org.glavo.oruto.spi.ime.ImeInputMode;
@@ -187,6 +188,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     /// Binds an editable document. The initial insertion point is at the start.
     public TextEditor(PieceTableDocument document) {
         super(new Behavior(), new Skin());
+        transactionPolicy(TransactionPolicy.IGNORE_IMPLICIT);
         this.document = Objects.requireNonNull(document);
     }
 

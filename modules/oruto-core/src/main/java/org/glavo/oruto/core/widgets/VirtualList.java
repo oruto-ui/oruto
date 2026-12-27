@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.widgets;
 
+import org.glavo.oruto.core.animation.TransactionPolicy;
 import org.glavo.oruto.core.focus.*;
 import org.glavo.oruto.base.reactive.ReadableIntSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
@@ -126,6 +127,7 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
                 || !Float.isFinite(overscanExtent) || overscanExtent < 0 || maxRealizationsPerCommit <= 0) {
             throw new IllegalArgumentException("Invalid virtual list extent or budget");
         }
+        transactionPolicy(TransactionPolicy.IGNORE_IMPLICIT);
         focusable(true);
         this.items = Objects.requireNonNull(items);
         key = Objects.requireNonNull(keyExtractor);
@@ -457,7 +459,8 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
             Object id = extents.keyAt(i);
             if (active.containsKey(id)) continue;
             var binding = bindRow(values.get(i), i);
-            additions.put(id, new Row<>(binding, builder.apply(binding.value(), binding.index())));
+            var widget = builder.apply(binding.value(), binding.index());
+            additions.put(id, new Row<>(binding, binding.realize(widget)));
             remaining--;
         }
         for (int i = start; i < end; i++) {

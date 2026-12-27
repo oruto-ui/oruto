@@ -19,6 +19,7 @@ import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.internal.FlipLayoutTracker;
 import org.glavo.oruto.core.internal.PaintOrder;
 import org.glavo.oruto.core.internal.ProjectedComposition;
 import org.glavo.oruto.core.component.CompositionBinding;
@@ -69,7 +70,7 @@ public final class SceneProjector {
     private record Entry(SceneNode node, Rect bounds, float scale, @Nullable Consumer<Canvas> paint,
                          DisplayList tape, @Nullable Consumer<Canvas> foregroundPaint,
                          DisplayList foregroundTape, @Unmodifiable List<CompositionTrack> tracks,
-                         @Unmodifiable List<SubDrawing> subLayers) {}
+                         @Unmodifiable List<SubDrawing> subLayers, @Nullable FlipLayoutTracker flip) {}
 
     /// Retains each skin-local ID and recording independently of sub-layer order.
     @NotNullByDefault
@@ -189,7 +190,7 @@ public final class SceneProjector {
         try {
             var order = precomputedOrder == null ? new PaintOrder() : precomputedOrder;
             if (precomputedOrder == null && root != null) order.index(root);
-            var node = root == null ? new GroupNode(0, List.of()) : visit(root, scale, order);
+            var node = root == null ? new GroupNode(0, List.of()) : visit(root, scale, order, null);
             if (topOverlay != null) {
                 var overlayList = recordList(topOverlay);
                 if (!overlayList.isEmpty()) {
@@ -235,9 +236,9 @@ public final class SceneProjector {
     }
 
     /// Preserves the innermost failing mount while unwinding ancestors.
-    private SceneNode visit(Widget widget, float scale, PaintOrder order) {
+    private SceneNode visit(Widget widget, float scale, PaintOrder order, @Nullable FlipLayoutTracker.Change change) {
         try {
-            return compose(widget, scale, order);
+            return compose(widget, scale, order, change);
         } catch (RuntimeException ex) {
             if (failure == null) failure = widget;
             throw ex;
@@ -245,11 +246,13 @@ public final class SceneProjector {
     }
 
     /// Combines a widget's local decoration with its spatial descendants in paint order.
-    private SceneNode compose(Widget widget, float scale, PaintOrder order) {
+    private SceneNode compose(Widget widget, float scale, PaintOrder order, @Nullable FlipLayoutTracker.Change change) {
         lastProjectedNodes++;
         var bounds = PaintOrder.bounds(widget);
         @Nullable Entry prior = retained.get(widget);
-        if (prior != null && !widget.subtreePaintDirty()
+        @Nullable var previous = prior == null ? null : prior.flip();
+        @Nullable var flip = FlipLayoutTracker.stage(widget, bounds, nowNanos, previous, change);
+        if (prior != null && previous == flip && change == null && !widget.subtreePaintDirty()
                 && bounds.equals(prior.bounds()) && scale == prior.scale()) {
             for (int i = 0; i < prior.tracks().size(); i++) tracks.add(prior.tracks().get(i));
             return prior.node();
@@ -289,7 +292,9 @@ public final class SceneProjector {
         } else {
             var children = new ArrayList<SceneNode>(widget.children().size());
             var ordered = order.children(widget);
-            for (int i = 0; i < ordered.size(); i++) children.add(visit(ordered.get(i), scale, order));
+            if (widget.isViewportClipBoundary()) change = null;
+            else if (flip != null) change = flip.childChange(previous, change);
+            for (int i = 0; i < ordered.size(); i++) children.add(visit(ordered.get(i), scale, order, change));
             SceneNode content = new GroupNode(id, children);
             if (widget instanceof ScrollableViewport viewport) {
                 content = new ScrollNode(id, bounds, viewport.scrollTranslationX(), viewport.scrollTranslationY(), content);
@@ -364,9 +369,21 @@ public final class SceneProjector {
             if (matrix.slot() != 0) tracks.add(Objects.requireNonNull(style));
         }
         if (binding != null) result = decorate(id, 5, result, binding, projected, reduced);
+        if (flip != null && (flip.transform() != null || flip.clip() != null)) {
+            // The aperture travels with the moving box, outside user and style decorators.
+            if (flip.clip() != null) {
+                tracks.add(flip.clip());
+                result = new ClipNode(taggedId(id, 16), new RectClip(bounds), result, flip.clipSlot());
+            }
+            if (flip.transform() != null) {
+                tracks.add(flip.transform());
+                result = new TransformNode(taggedId(id, 15), Affine.IDENTITY, result, flip.transformSlot());
+            }
+            projected = ProjectedComposition.withLayout(projected, flip);
+        }
         if (transforms != null || projected != null) stageTransform(widget, projected);
         staged.add(new Pending(widget, new Entry(result, bounds, scale, paint, tape, foregroundPaint, foregroundTape,
-                tracks.snapshotFrom(start), drawings)));
+                tracks.snapshotFrom(start), drawings, flip)));
         return result;
     }
 

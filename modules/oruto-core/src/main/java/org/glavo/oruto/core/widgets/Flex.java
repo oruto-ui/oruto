@@ -27,7 +27,7 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 public sealed class Flex extends ContainerWidget permits Row, Column {
     /// Physical or writing-relative axis.
-    private final FlexDirection direction;
+    private FlexDirection direction;
     /// Main-axis free space policy.
     private MainAxisAlignment mainAxis = MainAxisAlignment.START;
     /// Default cross-axis positioning.
@@ -43,6 +43,16 @@ public sealed class Flex extends ContainerWidget permits Row, Column {
     /// Creates an empty flex container.
     public static Flex create(FlexDirection direction) {
         return new Flex(direction);
+    }
+
+    /// Changes the main axis while preserving each child's mount.
+    public Flex direction(FlexDirection value) {
+        checkMutation();
+        if (direction != Objects.requireNonNull(value)) {
+            direction = value;
+            markDirty(DirtyDomain.LAYOUT);
+        }
+        return this;
     }
 
     /// Sets the minimum space between neighbors.

@@ -80,12 +80,16 @@ record VisualGeometry(@Nullable Transform transform, Clip clip) {
     /// Adds a visual decorator outside the widget's content clip.
     VisualGeometry transformed(ProjectedComposition value, float dx, float dy) {
         var outer = clip;
+        @Nullable var next = transform;
+        if (value.layout() != null) next = new Transform(value.layout(), dx, dy, next);
+        if (value.layoutClip() != null) {
+            outer = new Clip(value.layoutClip(), CornerRadii.ZERO, next, outer, value.layoutClipSlot(), dx, dy);
+        }
         @Nullable var shape = value.clip();
         if (shape != null) {
             var radii = shape instanceof RoundedRectClip r ? r.roundedRect().normalizedRadii() : CornerRadii.ZERO;
-            outer = new Clip(shape.bounds(), radii, transform, clip, value.clipSlot(), dx, dy);
+            outer = new Clip(shape.bounds(), radii, next, outer, value.clipSlot(), dx, dy);
         }
-        @Nullable var next = transform;
         if (value.transform() != null) next = new Transform(value.transform(), dx, dy, next);
         if (value.style() != null) next = new Transform(value.style(), dx, dy, next);
         return new VisualGeometry(next, outer);
