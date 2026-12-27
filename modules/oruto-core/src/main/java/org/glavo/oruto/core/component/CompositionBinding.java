@@ -1,7 +1,6 @@
 package org.glavo.oruto.core.component;
 
 import org.glavo.oruto.scene.composition.CompositionTrack;
-import org.glavo.oruto.scene.composition.OpacityTrack;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -9,9 +8,17 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public record CompositionBinding(@Nullable CompositionTrack transformTrack, @Nullable CompositionTrack opacityTrack) {
+    /// Fills unassigned decorators from a lower-priority binding.
+    CompositionBinding over(@Nullable CompositionBinding fallback) {
+        if (fallback == null) return this;
+        return new CompositionBinding(transformTrack == null ? fallback.transformTrack : transformTrack,
+                opacityTrack == null ? fallback.opacityTrack : opacityTrack);
+    }
+
     /// Rejects tracks assigned to the wrong decorator.
     public CompositionBinding {
-        if (transformTrack instanceof OpacityTrack || opacityTrack != null && !(opacityTrack instanceof OpacityTrack)) {
+        if (transformTrack != null && !transformTrack.isTransformTrack()
+                || opacityTrack != null && !opacityTrack.isOpacityTrack()) {
             throw new IllegalArgumentException("Wrong composition track type");
         }
     }

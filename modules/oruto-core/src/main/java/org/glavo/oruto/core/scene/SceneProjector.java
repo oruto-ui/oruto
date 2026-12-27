@@ -286,7 +286,7 @@ public final class SceneProjector {
             @Nullable var transform = binding.transformTrack();
             if (transform != null) {
                 var node = new TransformNode(taggedId(id, 5), Affine.IDENTITY, result, transform.slotId());
-                if (reduced) {
+                if (reduced || transform instanceof MotionTransformTrack motion && motion.isConstant()) {
                     result = new TransformNode(node.nodeId(), node.effectiveTransform(endpoint(transform)), result);
                 } else {
                     tracks.add(transform);
@@ -296,7 +296,7 @@ public final class SceneProjector {
             @Nullable var fade = binding.opacityTrack();
             if (fade != null) {
                 var node = new LayerNode(taggedId(id, 6), LayerSpec.opacity(1), result, fade.slotId());
-                if (reduced) {
+                if (reduced || fade instanceof MotionOpacityTrack motion && motion.opacity().isConstant()) {
                     result = new LayerNode(node.nodeId(), LayerSpec.opacity(node.effectiveOpacity(endpoint(fade))), result);
                 } else {
                     tracks.add(fade);
@@ -311,9 +311,7 @@ public final class SceneProjector {
 
     /// Freezes repeating effects at their origin and resolves finite transitions immediately.
     private static EvaluatedPose endpoint(CompositionTrack track) {
-        long time = track.startTimeNanos();
-        if (track.repeat() == CompositionRepeat.ONCE) time += track.durationNanos();
-        return EvaluatedPose.sample(new CompositionTrackTable.Builder().add(track).build(), time);
+        return EvaluatedPose.sampleEndpoints(new CompositionTrackTable.Builder().add(track).build());
     }
 
     /// Captures drawing inputs in local coordinates, without retaining a widget in the scene.

@@ -24,6 +24,7 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.StyleResolver;
 import org.glavo.oruto.core.style.StyleSheet;
 import org.glavo.oruto.core.widgets.RichTextWidget;
+import org.glavo.oruto.core.internal.CompositionAttachment;
 import org.glavo.oruto.core.internal.PaintOrder;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import java.util.Comparator;
@@ -562,6 +563,8 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
             callbackOwner = attempt.scope();
             try {
                 try {
+                    @Nullable var motion = node.property(CompositionAttachment.KEY);
+                    if (motion != null) motion.mount().run();
                     node.attach();
                     if (selectors.remove(node) != null) node.reconcile();
                     for (int ci = 0, count = node.children.size(); ci < count; ci++) {

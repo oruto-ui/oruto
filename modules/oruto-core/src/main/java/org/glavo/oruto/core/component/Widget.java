@@ -1,6 +1,7 @@
 package org.glavo.oruto.core.component;
 
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.core.internal.CompositionAttachment;
 import org.glavo.oruto.scene.composition.CompositionTrack;
 import org.glavo.oruto.scene.composition.OpacityTrack;
 import org.glavo.oruto.core.dnd.DragActivation;
@@ -237,6 +238,11 @@ public abstract class Widget implements LayoutParticipant {
 
     /// Replaces the outer alpha multiplier. Null removes it.
     public final void animateOpacity(@Nullable OpacityTrack opacity) {
+        animateOpacity((CompositionTrack) opacity);
+    }
+
+    /// Accepts either a timed opacity tween or an independent scalar motion.
+    public final void animateOpacity(@Nullable CompositionTrack opacity) {
         checkMutation();
         animation = new CompositionBinding(animation == null ? null : animation.transformTrack(), opacity);
         markDirty(DirtyDomain.PAINT);
@@ -249,11 +255,12 @@ public abstract class Widget implements LayoutParticipant {
 
     /// Resolves application overrides and skin motion for projection.
     public final @Nullable CompositionBinding projectedComposition(Rect bounds, long nowNanos) {
-        @Nullable var skin = compositionBinding(bounds, nowNanos);
-        if (animation == null) return skin;
-        if (skin == null) return animation;
-        return new CompositionBinding(animation.transformTrack() == null ? skin.transformTrack() : animation.transformTrack(),
-                animation.opacityTrack() == null ? skin.opacityTrack() : animation.opacityTrack());
+        @Nullable var result = compositionBinding(bounds, nowNanos);
+        if (animation != null) result = animation.over(result);
+        @Nullable var attachment = property(CompositionAttachment.KEY);
+        if (attachment == null) return result;
+        @Nullable var motion = attachment.project().apply(bounds);
+        return motion == null ? result : motion.over(result);
     }
 
     /// Inherited snapshot. Mounted bindings observe changes to the root environment.
