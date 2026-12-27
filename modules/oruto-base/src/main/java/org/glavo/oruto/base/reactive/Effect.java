@@ -67,7 +67,13 @@ final class Effect extends Computation implements Runnable {
             queued = false;
             return;
         }
-        context.batch(this::execute);
+        @Nullable var previous = context.cause;
+        context.cause = cause;
+        try {
+            context.batch(this::execute);
+        } finally {
+            context.cause = previous;
+        }
     }
 
     /// Pulls this effect's dependencies while guarding against re-entrant execution.

@@ -58,6 +58,27 @@ public final class ReactiveContext {
         }
     }
 
+    /// Opaque origin of writes on this writer, restored when a deferred scheduler or effect runs.
+    @Nullable Object cause;
+
+    /// Returns the origin of the current mutation, or null outside a tagged scope.
+    public static @Nullable Object mutationCause() {
+        return current().cause;
+    }
+
+    /// Tags invalidations without changing batch boundaries. Coalesced effects use the latest cause,
+    /// including an untagged write. Nested scopes restore the caller even when the body fails.
+    public static void withMutationCause(@Nullable Object cause, Runnable body) {
+        var context = current();
+        @Nullable var previous = context.cause;
+        context.cause = cause;
+        try {
+            body.run();
+        } finally {
+            context.cause = previous;
+        }
+    }
+
     /// Current read collector.
     @Nullable Computation tracker;
     /// Birth order for guard-relative local state.
@@ -161,11 +182,12 @@ public final class ReactiveContext {
         while (!dirty.isEmpty()) invalidate(dirty.removeFirst(), Computation.MAYBE_DIRTY);
     }
 
-    /// Only the first dirty path through a node needs to visit its descendants.
+    /// A changed cause also traverses an already dirty diamond, without scheduling duplicate effects.
     private void invalidate(Node source, int state) {
         for (@Nullable Dependency edge = source.first; edge != null; edge = edge.next) {
             var observer = edge.observer;
-            if (observer.state == Computation.CLEAN) dirty.addLast(observer);
+            if (observer.state == Computation.CLEAN || observer.cause != cause) dirty.addLast(observer);
+            observer.cause = cause;
             observer.state = Math.max(observer.state, state);
             if (observer instanceof Effect effect && !effect.queued) {
                 pending.addLast(effect);
@@ -201,7 +223,14 @@ public final class ReactiveContext {
         try {
             while (!pending.isEmpty()) {
                 try {
-                    pending.removeFirst().dispatch();
+                    var effect = pending.removeFirst();
+                    @Nullable var previous = cause;
+                    cause = effect.cause;
+                    try {
+                        effect.dispatch();
+                    } finally {
+                        cause = previous;
+                    }
                 } catch (RuntimeException | Error ex) {
                     if (failure == null) failure = ex;
                     else if (ex != failure) failure.addSuppressed(ex);

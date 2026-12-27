@@ -14,6 +14,33 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Black-box writer, subscription, disposal and async supersession checks.
 @NotNullByDefault
 class ReactiveTest {
+    /// Scheduling and deferred execution both see the origin of a batched invalidation.
+    @Test void mutationCauses() {
+        var value = Signal.ofInt(0);
+        var derived = Signal.computedInt(() -> value.get() * 2);
+        var calls = new ArrayList<String>();
+        var queue = new ArrayDeque<Runnable>();
+        try (var scope = new EffectScope(job -> {
+            calls.add("schedule:" + ReactiveContext.mutationCause());
+            queue.addLast(job);
+        })) {
+            scope.effect(() -> calls.add(derived.get() + ":" + ReactiveContext.mutationCause()));
+            Signal.batch(() -> {
+                value.set(1);
+                ReactiveContext.withMutationCause("nested", () -> value.set(2));
+            });
+            queue.removeFirst().run();
+            ReactiveContext.withMutationCause("outer", () -> value.set(3));
+            value.set(4);
+            queue.removeFirst().run();
+            assertEquals(List.of("0:null", "schedule:nested", "4:nested", "schedule:outer", "8:null"), calls);
+            assertThrows(IllegalStateException.class, () -> ReactiveContext.withMutationCause("failed", () -> {
+                throw new IllegalStateException();
+            }));
+            assertNull(ReactiveContext.mutationCause());
+        }
+    }
+
     /// Publication diagnostics are writer-scoped and never alter dependency tracking.
     @Test
     @SuppressWarnings("try")

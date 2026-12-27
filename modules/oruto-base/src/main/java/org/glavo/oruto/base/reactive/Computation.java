@@ -14,6 +14,8 @@ abstract class Computation extends Node {
     int state = DIRTY;
     /// At most one link per distinct source regardless of repeated reads.
     private final IdentityHashMap<Node, Dependency> links = new IdentityHashMap<>(4);
+    /// Latest invalidation origin while this computation awaits a pull.
+    @Nullable Object cause;
     /// Read order of the preceding evaluation.
     private ArrayList<Dependency> inputs = new ArrayList<>(4);
     /// Fresh list reused across evaluations.
@@ -99,6 +101,7 @@ abstract class Computation extends Node {
             failed = true;
             throw ex;
         } finally {
+            cause = null;
             evaluating = false;
         }
     }
@@ -131,6 +134,7 @@ abstract class Computation extends Node {
             watching = false;
             for (var link : links.values()) link.disconnect();
         }
+        cause = null;
         links.clear();
         inputs.clear();
         collecting.clear();
