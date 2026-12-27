@@ -101,24 +101,46 @@ final class ExternalTextureCache {
         } else {
             var f = ((GpuExternalSurface.SharedSurface) source).frame();
             boolean reuse = old != null && old.imported != null && old.imported.descriptor().equals(f.descriptor());
-            if (reuse && old.revision == f.revision()) return old;
-            @Nullable var api = atlas.device.queryCapability(SharedTextureImportCapability.class);
-            if (api == null || !api.supportsSharedImport() || api.handleKind() != f.descriptor().kind()) {
-                if (f.onGpuRelease() != null) f.onGpuRelease().run();
-                if (old != null) retire(entries.remove(id), true);
-                return null;
+            if (reuse && old.revision == f.revision()) {
+                // A retained mailbox issues a fresh lease for each replay. Keep only the cached one.
+                if (old.callback != f.onGpuRelease() && f.onGpuRelease() != null) f.onGpuRelease().run();
+                return old;
             }
-            ImportedTexture imported;
-            try { imported = reuse ? old.imported : api.importSharedTexture(f.descriptor()); }
-            catch (RuntimeException | Error failure) {
+            @Nullable ImportedTexture imported;
+            try {
+                imported = reuse ? old.imported : tryImport(f);
+            } catch (RuntimeException | Error failure) {
                 if (f.onGpuRelease() != null) f.onGpuRelease().run();
                 throw failure;
             }
+            if (imported == null) return fallback(id, f);
             next = new Entry(imported.texture(), f.premultipliedAlpha(), f.revision(), imported, f.onGpuRelease(), null);
         }
         entries.put(id, next);
         if (old != null) retire(old, old.texture != next.texture);
         return next;
+    }
+
+    /// A valid handle may be incompatible with the selected backend or physical adapter.
+    private @Nullable ImportedTexture tryImport(ExternalSharedFrame frame) {
+        @Nullable var api = atlas.device.queryCapability(SharedTextureImportCapability.class);
+        if (api == null || !api.supportsSharedImport() || api.handleKind() != frame.descriptor().kind()) return null;
+        try {
+            return api.importSharedTexture(frame.descriptor());
+        } catch (IllegalStateException | UnsupportedOperationException failure) {
+            if (frame.pixelFallback() == null || atlas.device.isLost()) throw failure;
+            return null;
+        }
+    }
+
+    /// Falls back to an upload of the exact leased revision on incompatible devices.
+    private @Nullable Entry fallback(ExternalSurfaceId id, ExternalSharedFrame frame) {
+        try {
+            return resolve(id, frame.pixelFallback() == null ? null
+                    : new GpuExternalSurface.PixelSurface(frame.pixelFallback().get()));
+        } finally {
+            if (frame.onGpuRelease() != null) frame.onGpuRelease().run();
+        }
     }
 
     /// Retires frame leases separately from reused handles.

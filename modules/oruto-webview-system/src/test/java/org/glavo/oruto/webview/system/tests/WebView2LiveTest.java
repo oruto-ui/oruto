@@ -6,6 +6,14 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.gpu.d3d11.D3D11GpuHal;
+import org.glavo.oruto.render.gpu.*;
+import org.glavo.oruto.scene.tree.Scene;
+import org.glavo.oruto.spi.external.ExternalSharedFrame;
+import org.glavo.oruto.spi.external.SharedTextureImportCapability;
+import org.glavo.oruto.spi.gpu.GpuReadbackCapability;
+import org.glavo.oruto.spi.output.SharedTextureExportCapability;
+import org.glavo.oruto.spi.output.SharedTextureHandleKind;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import org.glavo.oruto.core.UiRuntime;
@@ -191,7 +199,41 @@ class WebView2LiveTest {
         new CpuRenderer().render(scene, target, resources);
         if (pixels.getAtIndex(ValueLayout.JAVA_INT, w * (h / 2) + w / 2) != 0xffff0000) return false;
         assertEquals(0xff000000, pixels.getAtIndex(ValueLayout.JAVA_INT, 8 * w + 8));
+        CompletableFuture.runAsync(() -> sharedComposite(session, scene, w, h)).join();
         return true;
+    }
+
+    /// Samples the captured texture on another thread and device, rejecting any upload fallback.
+    private static void sharedComposite(WindowHostSession session, Scene scene, int w, int h) {
+        try (var device = D3D11GpuHal.createDefault()) {
+            var imports = Objects.requireNonNull(device.queryCapability(SharedTextureImportCapability.class));
+            if (!imports.supportsSharedImport()) return;
+            var downloads = Objects.requireNonNull(device.queryCapability(GpuReadbackCapability.class));
+            var empty = GpuRenderResources.EMPTY;
+            var releases = new java.util.concurrent.atomic.AtomicInteger();
+            var resources = new GpuRenderResources(empty.images(), empty.glyphs(), empty.colors(), id -> {
+                var lease = Objects.requireNonNull(session.resolveExternalSharedFrame(id), "Missing shared WebView2 frame");
+                assertEquals(SharedTextureHandleKind.DXGI_SHARED_HANDLE, lease.descriptor().kind());
+                assertEquals(GpuTextureFormat.BGRA8_UNORM, lease.descriptor().format());
+                var release = Objects.requireNonNull(lease.onGpuRelease());
+                return new GpuExternalSurface.SharedSurface(new ExternalSharedFrame(lease.revision(), lease.descriptor(),
+                        lease.premultipliedAlpha(), () -> {
+                            release.run();
+                            releases.incrementAndGet();
+                        }, () -> fail("Unexpected WebView2 CPU fallback")));
+            });
+            try (var output = device.createTexture(SharedTextureExportCapability.renderDescriptor(
+                    w, h, GpuTextureFormat.BGRA8_UNORM, "Browser output")); var renderer = new GpuRenderer(device)) {
+                var pixels = MemorySegment.ofArray(new int[w * h]);
+                for (int i = 0; i < 2; i++) {
+                    renderer.renderToTexture(scene, output, resources, null);
+                    downloads.readback(output, pixels, w * 4);
+                    assertEquals(0xffff0000, pixels.getAtIndex(ValueLayout.JAVA_INT, w * (h / 2) + w / 2));
+                    assertEquals(0xff000000, pixels.getAtIndex(ValueLayout.JAVA_INT, 8 * w + 8));
+                }
+            }
+            assertEquals(2, releases.get(), "Both the cached and replay leases must retire");
+        }
     }
 
     /// Exercises service discovery, attachment, message exchange and custom resources through the OSR widget.
@@ -214,6 +256,7 @@ class WebView2LiveTest {
             Assumptions.assumeTrue(provider.isAvailable(host));
             var loop = host.eventLoop();
             var config = WebViewConfig.builder().incognito(true).build();
+            var held = new AtomicReference<@Nullable ExternalSharedFrame>();
             try (var window = host.createWindow(new WindowDescriptor("Offscreen", new Size(320, 200), true, true));
                  var controller = new WebViewController(config);
                  var channel = new ExternalSurfaceChannel();
@@ -245,6 +288,7 @@ class WebView2LiveTest {
                         if (stage[0] == 0 && argb == 0xffff0000) {
                             assertEquals(200, frame.width());
                             assertEquals(140, frame.height());
+                            held.set(channel.sharedFrame());
                             stage[0]++;
                             engine.setFocused(true);
                             for (var action : List.of(PointerAction.MOVE, PointerAction.DOWN, PointerAction.UP))
@@ -268,6 +312,26 @@ class WebView2LiveTest {
                 cancel.run();
                 if (failure.get() != null) throw new AssertionError(failure.get());
                 assertEquals(4, stage[0], "Expected initial, clicked, resized and edited frames");
+            } finally {
+                @Nullable var red = held.get();
+                if (red != null) {
+                    try { verifyRetiredFrame(red); }
+                    finally { Objects.requireNonNull(red.onGpuRelease()).run(); }
+                }
+            }
+        }
+    }
+
+    /// The original red frame survives subsequent edits, a resize and producer shutdown.
+    private static void verifyRetiredFrame(ExternalSharedFrame frame) {
+        try (var device = D3D11GpuHal.createDefault()) {
+            var imports = Objects.requireNonNull(device.queryCapability(SharedTextureImportCapability.class));
+            if (!imports.supportsSharedImport()) return;
+            try (var old = imports.importSharedTexture(frame.descriptor())) {
+                var copy = MemorySegment.ofArray(new int[200 * 140]);
+                Objects.requireNonNull(device.queryCapability(GpuReadbackCapability.class))
+                        .readback(old.texture(), copy, 200 * 4);
+                assertEquals(0xffff0000, copy.get(ValueLayout.JAVA_INT, 0));
             }
         }
     }

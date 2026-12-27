@@ -1,10 +1,9 @@
 package org.glavo.oruto.webview.system.internal;
 
 import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
 import org.jetbrains.annotations.*;
 import java.lang.foreign.*;
-import java.util.List;
+import java.util.Objects;
 import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.*;
 import static java.nio.charset.StandardCharsets.UTF_16LE;
@@ -40,7 +39,9 @@ public final class WebView2Capture implements AutoCloseable {
     /// Native composition objects.
     private MemorySegment compositor = NULL, visual = NULL, item = NULL;
     /// Direct3D objects and WinRT wrapper.
-    private MemorySegment device = NULL, context = NULL, wrapper = NULL, staging = NULL;
+    private MemorySegment device = NULL, context = NULL, wrapper = NULL;
+    /// Size-specific D3D11 targets retained independently of the capture pool.
+    private @Nullable WebView2Textures textures;
     /// Capture objects, released before their underlying device.
     private MemorySegment pool = NULL, session = NULL;
     /// FrameArrived revocation token.
@@ -172,10 +173,8 @@ public final class WebView2Capture implements AutoCloseable {
         check(com("ipl", visual, 36, pair(Float.floatToRawIntBits(w), Float.floatToRawIntBits(h))));
         try (var a = Arena.ofConfined()) {
             var out = a.allocate(ADDRESS);
-            var desc = a.allocateFrom(JAVA_INT, w, h, 1, 1, BGRA, 1, 0, 3, 0, 0x20000, 0);
-            check(com("ipppp", device, 5, desc, NULL, out));
-            release(staging);
-            staging = out.get(ADDRESS, 0);
+            if (textures != null) textures.close();
+            textures = new WebView2Textures(device, context, w, h);
             width = w;
             height = h;
             if (pool.address() != 0) {
@@ -218,23 +217,11 @@ public final class WebView2Capture implements AutoCloseable {
                     var out = a.allocate(ADDRESS);
                     check(com("ippp", access, 3, TEXTURE, out));
                     var texture = out.get(ADDRESS, 0);
-                    try { copy(texture, a); }
+                    try { Objects.requireNonNull(textures).publish(channel, texture); }
                     finally { release(texture); }
                 } finally { release(access); }
             } finally { release(surface); }
         } finally { dispose(frame); }
-    }
-
-    /// Copies padded BGRA rows before returning the staging texture to Direct3D.
-    private void copy(MemorySegment texture, Arena arena) {
-        var mapped = arena.allocate(16, 8);
-        com("vppp", context, 47, staging, texture);
-        check(com("ippiiip", context, 14, staging, 0, 1, 0, mapped));
-        try {
-            int pitch = mapped.get(JAVA_INT, 8);
-            var pixels = mapped.get(ADDRESS, 0).reinterpret((long) pitch * height);
-            channel.submitPixels(width, height, pitch, GpuTextureFormat.BGRA8_UNORM, true, pixels, List.of());
-        } finally { com("vppi", context, 15, staging, 0); }
     }
 
     /// Closes an owned WinRT object before releasing its final reference.
@@ -256,7 +243,7 @@ public final class WebView2Capture implements AutoCloseable {
         dispose(session);
         dispose(pool);
         release(item);
-        release(staging);
+        if (textures != null) textures.close();
         dispose(wrapper);
         release(context);
         release(device);

@@ -203,9 +203,11 @@ See [Software rasterizer performance](software-rasterizer-performance.md) for JM
 
 On Windows, select `WebViewConfig.builder().preferredEngineId("webview2-osr")` for scene composition.
 The default `webview2` provider keeps its native child window. The offscreen provider captures the
-WebView2 composition visual through Windows Graphics Capture and copies premultiplied BGRA rows
-from a D3D11 staging texture into the external surface channel. It requires a Win32 owner window
-and visual capture support. Gallery uses the same Markdown document and message bridge in both modes.
+WebView2 composition visual through Windows Graphics Capture. Each captured frame is copied on the GPU
+to a pooled DXGI shared texture. A compatible D3D11 renderer samples it directly and releases its lease
+after the GPU fence. Software renderers and incompatible adapters request a cached BGRA snapshot on demand.
+If sharing is unavailable or all four targets are in use, capture publishes pixels for that frame.
+Gallery uses the same Markdown document and message bridge in both modes.
 
 ### 7.4 Browser Presentation, Mirroring, Semantics, and Tooling
 

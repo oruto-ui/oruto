@@ -10,8 +10,10 @@ import java.lang.foreign.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
+import java.util.function.LongFunction;
+import java.util.concurrent.atomic.AtomicInteger;
 
-/// Single-producer-stream mailbox. Callbacks run outside the lock on the publishing thread.
+/// Single-producer-stream mailbox. Frame notifications run outside the lock on the publishing thread.
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class ExternalSurfaceChannel implements AutoCloseable {
@@ -43,6 +45,8 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
     private @Nullable ExternalPixelFrame pixels;
     /// Latest GPU descriptor.
     private @Nullable ExternalSharedFrame shared;
+    /// Retains a multi-reader texture until the mailbox and all rendering leases let go.
+    private @Nullable SharedSnapshot retained;
     /// Latest offscreen hardware 3D descriptor.
     private @Nullable External3dFrame frame3d;
     /// Lazy software pixel fallback supplier for the active 3D revision.
@@ -80,7 +84,7 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
         synchronized (this) {
             check();
             boolean resize = w != width || h != height || type != format;
-            boolean all = resize || shared != null || frame3d != null || alpha != premultiplied || dirty.isEmpty();
+            boolean all = resize || shared != null || retained != null || frame3d != null || alpha != premultiplied || dirty.isEmpty();
             if (resize) {
                 int newStride = w * type.bytesPerPixel();
                 long size = (long) newStride * h;
@@ -157,14 +161,17 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
     /// Freezes a consumed revision once. Outstanding snapshots survive resize and shutdown.
     public @Nullable ExternalPixelFrame pixelFrame() {
         @Nullable Supplier<@Nullable ExternalPixelFrame> lazySupplier;
+        @Nullable SharedSnapshot snapshot;
         long lazyRevision;
         synchronized (this) {
             if (closed || shared != null) return null;
             if (pixels != null) return pixels;
-            if (frame3d != null) {
-                lazySupplier = fallback3d;
-                lazyRevision = revision;
-            } else {
+            snapshot = retained;
+            lazySupplier = fallback3d;
+            lazyRevision = revision;
+            if (snapshot != null) {
+                snapshot.retain();
+            } else if (frame3d == null) {
                 if (width == 0) return null;
                 pixels = new ExternalPixelFrame(revision, width, height, stride, format, premultiplied,
                         snapshot(staging), pending);
@@ -172,6 +179,10 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
                 full = false;
                 return pixels;
             }
+        }
+        if (snapshot != null) {
+            try { return snapshot.pixels(); }
+            finally { snapshot.release(); }
         }
         if (lazySupplier == null) return null;
         @Nullable var generated = lazySupplier.get();
@@ -188,6 +199,10 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
     /// Drops unpublished GPU frames. The importing renderer owns claimed callbacks.
     private @Nullable Runnable discard() {
         @Nullable var callback = shared == null || claimed ? null : shared.onGpuRelease();
+        if (retained != null) {
+            callback = retained::release;
+            retained = null;
+        }
         shared = null;
         claimed = false;
         return callback;
@@ -211,6 +226,97 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
         if (release != null) release.run();
         signal();
         return result;
+    }
+
+    /// Publishes a shareable texture with a lazy software fallback. Both suppliers run outside
+    /// the mailbox lock on a consuming thread. The descriptor must be ready for cross-device use
+    /// when returned. Ownership transfers on submission, including rejection by a closed mailbox.
+    /// The final release can run on any thread after replacement or shutdown.
+    public long submitSharedTexture(Supplier<SharedTextureDescriptor> descriptor, boolean alpha,
+                                    Runnable release, LongFunction<ExternalPixelFrame> readback) {
+        Objects.requireNonNull(descriptor);
+        Objects.requireNonNull(release);
+        Objects.requireNonNull(readback);
+        @Nullable Runnable previous;
+        long result;
+        try {
+            synchronized (this) {
+                check();
+                var next = new SharedSnapshot(revision + 1, descriptor, alpha, release, readback);
+                previous = discard();
+                result = ++revision;
+                retained = next;
+                frame3d = null;
+                fallback3d = null;
+                pixels = null;
+                pending.clear();
+            }
+        } catch (RuntimeException | Error failure) {
+            release.run();
+            throw failure;
+        }
+        if (previous != null) previous.run();
+        signal();
+        return result;
+    }
+
+    /// One mailbox reference plus an independent reference per reader, including concurrent CPU captures.
+    @NotNullByDefault
+    private static final class SharedSnapshot {
+        /// Publication identity for both representations.
+        private final long revision;
+        /// Waits for producer completion on the first import.
+        private final Supplier<SharedTextureDescriptor> descriptor;
+        /// Pixel alpha convention.
+        private final boolean alpha;
+        /// Returns the texture to its producer.
+        private final Runnable recycle;
+        /// Creates immutable pixels only on demand.
+        private final LongFunction<ExternalPixelFrame> readback;
+        /// Outstanding mailbox and consumer references.
+        private final AtomicInteger references = new AtomicInteger(1);
+        /// Shared immutable snapshot for this revision.
+        private @Nullable ExternalPixelFrame pixels;
+
+        /// Adopts the initial mailbox reference.
+        SharedSnapshot(long revision, Supplier<SharedTextureDescriptor> descriptor, boolean alpha,
+                       Runnable recycle, LongFunction<ExternalPixelFrame> readback) {
+            this.revision = revision;
+            this.descriptor = descriptor;
+            this.alpha = alpha;
+            this.recycle = recycle;
+            this.readback = readback;
+        }
+
+        /// Pins the texture while the mailbox still owns it.
+        void retain() { references.incrementAndGet(); }
+
+        /// Retires one reader or the mailbox itself.
+        void release() {
+            if (references.decrementAndGet() == 0) recycle.run();
+        }
+
+        /// Freezes the GPU result once for all software readers.
+        synchronized ExternalPixelFrame pixels() {
+            if (pixels != null) return pixels;
+            // A late fallback call must never access a texture that has returned to the pool.
+            if (references.getAndUpdate(n -> n == 0 ? 0 : n + 1) == 0)
+                throw new IllegalStateException("Released shared texture");
+            try {
+                pixels = Objects.requireNonNull(readback.apply(revision));
+                return pixels;
+            } finally { release(); }
+        }
+
+        /// Transfers the reader reference to the renderer on successful synchronization.
+        ExternalSharedFrame acquire() {
+            try {
+                return new ExternalSharedFrame(revision, descriptor.get(), alpha, this::release, this::pixels);
+            } catch (RuntimeException | Error failure) {
+                release();
+                throw failure;
+            }
+        }
     }
 
     /// Publishes an offscreen hardware Z-buffered 3D frame with an optional lazy software pixel fallback.
@@ -239,10 +345,19 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
         return closed ? null : frame3d;
     }
 
-    /// Transfers release responsibility to the GPU consumer for the current revision.
-    public synchronized @Nullable ExternalSharedFrame sharedFrame() {
-        claimed = shared != null;
-        return shared;
+    /// Transfers release responsibility to the GPU consumer. Each retained texture read
+    /// obtains its own lease, even when several renderers request the same revision.
+    public @Nullable ExternalSharedFrame sharedFrame() {
+        SharedSnapshot snapshot;
+        synchronized (this) {
+            if (retained == null) {
+                claimed = shared != null;
+                return shared;
+            }
+            snapshot = retained;
+            snapshot.retain();
+        }
+        return snapshot.acquire();
     }
 
     /// Copies a borrowed popup independently of the main view.

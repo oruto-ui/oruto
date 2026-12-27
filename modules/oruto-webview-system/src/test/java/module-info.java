@@ -7,5 +7,7 @@ open module org.glavo.oruto.webview.system.tests {
     requires org.glavo.oruto.platform.macos;
     requires org.glavo.oruto.platform.xdg;
     requires org.glavo.oruto.render.cpu;
+    requires org.glavo.oruto.render.gpu;
+    requires org.glavo.oruto.gpu.d3d11;
     uses org.glavo.oruto.webview.spi.WebViewEngineProvider;
 }

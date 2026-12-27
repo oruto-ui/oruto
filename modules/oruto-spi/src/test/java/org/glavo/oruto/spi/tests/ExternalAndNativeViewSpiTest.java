@@ -92,6 +92,69 @@ class ExternalAndNativeViewSpiTest {
         assertArrayEquals(new int[]{1, 2, 0, 3, 4}, popup.pixels().toArray(ValueLayout.JAVA_INT_UNALIGNED));
     }
 
+    /// Rendering leases survive replacement and close. Software reads freeze only the requested revision.
+    @Test void retainedTextures() {
+        var releases = new AtomicInteger();
+        var reads = new AtomicInteger();
+        var desc = new SharedTextureDescriptor(SharedTextureHandleKind.DXGI_SHARED_HANDLE, 2, 2, 2,
+                GpuTextureFormat.BGRA8_UNORM, 87, 0);
+        ExternalSharedFrame first;
+        ExternalSharedFrame second;
+        try (var channel = new ExternalSurfaceChannel()) {
+            long revision = channel.submitSharedTexture(() -> desc, true, releases::incrementAndGet, version -> {
+                reads.incrementAndGet();
+                return new ExternalPixelFrame(version, 2, 2, 8, desc.format(), true,
+                        MemorySegment.ofArray(new int[4]), List.of());
+            });
+            first = Objects.requireNonNull(channel.sharedFrame());
+            second = Objects.requireNonNull(channel.sharedFrame());
+            assertEquals(0, reads.get());
+            assertEquals(revision, first.revision());
+            assertEquals(revision, second.revision());
+            var snapshot = Objects.requireNonNull(channel.pixelFrame());
+            assertSame(snapshot, Objects.requireNonNull(first.pixelFallback()).get());
+            assertEquals(revision, snapshot.revision());
+            assertEquals(1, reads.get());
+            channel.submitSharedTexture(() -> desc, true, releases::incrementAndGet, v -> fail());
+            assertEquals(0, releases.get());
+            var release = Objects.requireNonNull(first.onGpuRelease());
+            release.run();
+            release.run();
+            assertEquals(0, releases.get());
+        }
+        assertEquals(1, releases.get());
+        Objects.requireNonNull(second.onGpuRelease()).run();
+        assertEquals(2, releases.get());
+    }
+
+    /// A failed descriptor wait cannot leave an invisible lease behind.
+    @Test void failedSharedWait() {
+        var releases = new AtomicInteger();
+        try (var channel = new ExternalSurfaceChannel()) {
+            channel.submitSharedTexture(() -> { throw new IllegalStateException(); }, true,
+                    releases::incrementAndGet, v -> fail());
+            assertThrows(IllegalStateException.class, channel::sharedFrame);
+        }
+        assertEquals(1, releases.get());
+    }
+
+    /// Rejection and stale fallback requests must not strand or reuse a retired texture.
+    @Test void retiredSnapshot() {
+        var releases = new AtomicInteger();
+        var desc = new SharedTextureDescriptor(SharedTextureHandleKind.DXGI_SHARED_HANDLE, 1, 2, 2,
+                GpuTextureFormat.BGRA8_UNORM, 87, 0);
+        var channel = new ExternalSurfaceChannel();
+        channel.submitSharedTexture(() -> desc, true, releases::incrementAndGet, v -> fail());
+        var frame = Objects.requireNonNull(channel.sharedFrame());
+        channel.close();
+        assertEquals(0, releases.get());
+        Objects.requireNonNull(frame.onGpuRelease()).run();
+        assertThrows(IllegalStateException.class, Objects.requireNonNull(frame.pixelFallback())::get);
+        assertThrows(IllegalStateException.class, () ->
+                channel.submitSharedTexture(() -> desc, true, releases::incrementAndGet, v -> fail()));
+        assertEquals(2, releases.get());
+    }
+
     /// Superseded and never-imported GPU frames release exactly once.
     @Test void release() {
         var count = new AtomicInteger();

@@ -13,7 +13,7 @@ import static java.lang.foreign.ValueLayout.*;
 public final class WebViewSystemMetadata {
     /// Registered function signatures.
     private static final @Unmodifiable List<String> DOWN = List.of(
-            "ii", "iqp", "ipip", "ipipipiippp", "ippiilp", "ippiil", "ippiiip", "ipiiil", "vppi",
+            "ii", "iqp", "ipip", "ipppii", "ipipipiippp", "ippiilp", "ippiil", "ippiiip", "ipiiil", "vppi",
             "bpp", "bppp", "bpppp", "ibippp", "ip", "ipi", "ipl", "ipllii",
             "ipp", "ippi", "ippiip", "ippippp", "ippp", "ipppp", "ipppppp", "ipr", "lp",
             "lpppppi", "p", "pi", "pp", "ppi", "ppiipp", "ppl", "ppp",
