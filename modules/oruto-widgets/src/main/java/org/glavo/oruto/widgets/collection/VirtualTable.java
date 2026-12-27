@@ -45,6 +45,11 @@ import java.util.*;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.time.Duration;
+import org.glavo.oruto.core.scroll.ScrollBehavior;
+import org.glavo.oruto.core.scroll.ScrollDriver;
+import org.glavo.oruto.core.scroll.ScrollPhysics;
+import org.glavo.oruto.core.scroll.ScrollSnapPolicy;
 import org.glavo.oruto.core.scroll.AxisScrollPosition;
 import org.glavo.oruto.core.scroll.ScrollAxis;
 import org.glavo.oruto.core.scroll.ScrollController;
@@ -62,6 +67,37 @@ import org.jetbrains.annotations.Unmodifiable;
 public final class VirtualTable<T> extends ContainerWidget implements ScrollableViewport, OverlayPainter, VirtualFocusHost {
     /// Seeks the scrollable center and body together.
     @Override public void jumpTo(double hx, double vy) { scrollTo(hx, vy); }
+
+    /// Shared motion for the center columns and data rows.
+    private final ScrollDriver driver;
+    /// Pointer that started within an inline editor.
+    private int editorPressPointer = -1;
+    /// Touch candidate retaining a visual order lock until release or cancellation.
+    private int touchBodyPointer = -1;
+    /// Business identity of the touched row.
+    private @Nullable Object touchBodyRowKey;
+    /// Original column index of the candidate.
+    private int touchBodyCol = -1;
+    /// Surface coordinates for tap and double-tap detection.
+    private float touchBodyX, touchBodyY;
+    /// Selection modifiers at press time.
+    private int touchBodyModifiers;
+    /// Monotonic time of the initial contact.
+    private long touchBodyTimestampNanos;
+
+    /// Settles both axes at the nearest configured stops.
+    public VirtualTable<T> snapToNearest() {
+        checkMutation();
+        driver.snapToNearest();
+        return this;
+    }
+
+    /// Animates the center columns and body rows together.
+    public VirtualTable<T> animateTo(double horizontal, double vertical, Duration duration) {
+        checkMutation();
+        driver.animateTo(horizontal, vertical, duration);
+        return this;
+    }
 
     /// Logical horizontal travel.
     private final AxisScrollPosition horizontalPosition = new AxisScrollPosition(
@@ -82,6 +118,101 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
     private final AxisScrollPosition verticalPosition = new AxisScrollPosition(
             ScrollAxis.VERTICAL, () -> this.y, () -> 0, this::maxScrollY,
             () -> this.body, this::bodyContentHeight, v -> scrollTo(this.x, v));
+
+    /// Input, boundary and chaining policy for this viewport.
+    public final ScrollBehavior behavior() { return driver.behavior(); }
+
+    /// Replaces the input and physics policy.
+    public final VirtualTable<T> behavior(ScrollBehavior value) {
+        checkMutation();
+        driver.behavior(value);
+        return this;
+    }
+
+    /// Current boundary and coasting response.
+    public final ScrollPhysics physics() { return behavior().physics(); }
+
+    /// Changes boundary response independently of snapping.
+    public final VirtualTable<T> physics(ScrollPhysics value) { return behavior(behavior().withPhysics(value)); }
+
+    /// A disabled viewport leaves all chained travel for its ancestors.
+    @Override public final boolean canAcceptChainedScroll(ScrollAxis axis, double delta) {
+        return behavior().userScrollEnabled() && ScrollableViewport.super.canAcceptChainedScroll(axis, delta);
+    }
+
+    /// Accepts only the bounded part of a descendant's remaining drag.
+    @Override public final double consumeChainedScroll(ScrollAxis axis, double delta) {
+        return behavior().userScrollEnabled() ? ScrollableViewport.super.consumeChainedScroll(axis, delta) : delta;
+    }
+
+    /// Whether each gesture is limited to a single adjacent stop.
+    private boolean scrollOne;
+
+    /// Whether gestures are limited to one stop.
+    public final boolean scrollOne() { return scrollOne; }
+
+    /// Limits snapped gestures to the nearest neighboring stop.
+    public final VirtualTable<T> scrollOne(boolean value) {
+        checkMutation();
+        scrollOne = value;
+        return this;
+    }
+
+    /// Whether unused travel may reach enclosing viewports.
+    @Override public final boolean scrollChaining() { return behavior().scrollChaining(); }
+
+    /// Sets whether unused travel may reach enclosing viewports.
+    public final VirtualTable<T> scrollChaining(boolean value) {
+        return behavior(behavior().withScrollChaining(value));
+    }
+
+    /// Whether touch drags may scroll.
+    public final boolean touchDragEnabled() { return behavior().touchDragEnabled(); }
+
+    /// Sets whether touch drags may scroll.
+    public final VirtualTable<T> touchDragEnabled(boolean value) {
+        return behavior(behavior().withTouchDragEnabled(value));
+    }
+
+    /// Whether mouse and pen drags may scroll.
+    public final boolean pointerDragEnabled() { return behavior().pointerDragEnabled(); }
+
+    /// Sets whether mouse and pen drags may scroll.
+    public final VirtualTable<T> pointerDragEnabled(boolean value) {
+        return behavior(behavior().withPointerDragEnabled(value));
+    }
+
+    /// Optional horizontal stop policy.
+    private @Nullable ScrollSnapPolicy snapPolicyX;
+
+    /// Explicit horizontal stops, or null for continuous travel.
+    public final @Nullable ScrollSnapPolicy snapPolicyX() { return snapPolicyX; }
+
+    /// Sets or clears horizontal stops.
+    public final VirtualTable<T> snapPolicyX(@Nullable ScrollSnapPolicy value) {
+        checkMutation();
+        snapPolicyX = value;
+        return this;
+    }
+
+    /// Signed horizontal stretch beyond the logical boundary.
+    public final double overscrollX() { return driver.overscrollX(); }
+
+    /// Optional vertical stop policy.
+    private @Nullable ScrollSnapPolicy snapPolicyY;
+
+    /// Explicit vertical stops, or null for continuous travel.
+    public final @Nullable ScrollSnapPolicy snapPolicyY() { return snapPolicyY; }
+
+    /// Sets or clears vertical stops.
+    public final VirtualTable<T> snapPolicyY(@Nullable ScrollSnapPolicy value) {
+        checkMutation();
+        snapPolicyY = value;
+        return this;
+    }
+
+    /// Signed vertical stretch beyond the logical boundary.
+    public final double overscrollY() { return driver.overscrollY(); }
 
     /// Current vertical document position.
     @Override public ScrollPosition verticalScrollPosition() { return verticalPosition; }
@@ -304,9 +435,19 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         }
         rebuildColumnZones();
         focusable(true);
+        driver = new ScrollDriver(this, DirtyDomain.LAYOUT, DirtyDomain.LAYOUT, () -> 0, this::isScrollDragSuppressed,
+                () -> snapPolicyX == null ? ScrollSnapPolicy.NONE : snapPolicyX,
+                () -> snapPolicyY == null ? ScrollSnapPolicy.NONE : snapPolicyY, this::scrollOne,
+                (nextX, nextY) -> {
+                    x = Math.clamp(nextX, 0, maxScrollX());
+                    y = Math.clamp(nextY, 0, maxScrollY());
+                }, (changedX, changedY) -> {
+                    if (changedX) invalidateRows();
+                });
+        horizontalPosition.bindDriver(driver::overscrollX, (target, duration) -> animateTo(target, y, duration));
+        verticalPosition.bindDriver(driver::overscrollY, (target, duration) -> animateTo(x, target, duration));
         onPointer(EventPhase.CAPTURING, this::pointerEvent);
         onPointer(EventPhase.AT_TARGET, this::pointerEvent);
-        onPointer(EventPhase.BUBBLING, this::pointerEvent);
         onKey(EventPhase.AT_TARGET, this::keyEvent);
         onKey(EventPhase.BUBBLING, this::editingKeyEvent);
     }
@@ -345,6 +486,7 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         if (!Double.isFinite(horizontal) || !Double.isFinite(vertical)) {
             throw new IllegalArgumentException("Nonfinite offset");
         }
+        driver.cancelMotion();
         if (x != horizontal) invalidateRows();
         x = Math.max(0, horizontal);
         y = Math.max(0, vertical);
@@ -641,7 +783,11 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
 
     /// Invalidates horizontal windows without reconstructing retained cells.
     private void invalidateRows() {
-        for (var row : rows.values()) row.markDirty(DirtyDomain.LAYOUT);
+        boolean ticking = isMounted() && runtime().currentPhase() == CommitPhase.REACTIVE_PROPAGATION;
+        for (var row : rows.values()) {
+            if (ticking) runtime().invalidateTickerOwner(row, DirtyDomain.LAYOUT);
+            else row.markDirty(DirtyDomain.LAYOUT);
+        }
     }
 
     /// Whether newer data requires moving rows on release.
@@ -853,6 +999,11 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
 
     /// Forgets retired slots and releases any held edit lock safely on unmount.
     @Override protected void onUnmount() {
+        driver.onUnmount();
+        editorPressPointer = -1;
+        clearTouchBody();
+        hasLastCellClick = false;
+        lastCellRowKey = null;
         horizontalPosition.unmount();
         verticalPosition.unmount();
         presses.clear();
@@ -1099,13 +1250,14 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
 
     /// Places visible slots for both header and data rows using identical three-zone coordinates.
     private void placeZonedColumns(LayoutContext cx, Map<Integer, Slot> slots) {
+        double visualX = horizontalPosition.visualOffset();
         float rightStart = Math.max(leftWidth, viewportWidth - rightWidth);
         for (int k = first; k < limit; k++) {
             int col = centerCols[k];
             @Nullable Slot slot = slots.get(col);
             if (slot == null) continue;
             cx.layout(slot, BoxConstraints.tightFor(widths[col], height), false);
-            cx.place(slot, leftWidth + (float) (centerEdges[k] - x), 0);
+            cx.place(slot, leftWidth + (float) (centerEdges[k] - visualX), 0);
         }
         for (int k = 0; k < leftCols.length; k++) {
             int col = leftCols[k];
@@ -1294,10 +1446,11 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         headers = nextHeaders;
         rows = nextRows;
         if (focusKey.value() != null) focusKey.realized(runtime(), rows.get(focusKey.value()));
+        double visualY = verticalPosition.visualOffset();
         int i = start;
         for (var row : rows.values()) {
             cx.layout(row, BoxConstraints.tightFor(w, height), false);
-            cx.place(row, 0, (float) (++i * (double) height - y));
+            cx.place(row, 0, (float) (++i * (double) height - visualY));
         }
         placeZonedColumns(cx, headers);
         horizontalPosition.notifyMetricsChanged();
@@ -1328,7 +1481,8 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         var palette = Theme.from(environment()).palette();
         var activeSorts = sorts.peek();
         float rightStart = Math.max(leftWidth, bounds.width() - rightWidth);
-        float centerEnd = leftWidth + (float) (centerWidth - x);
+        double visualX = horizontalPosition.visualOffset();
+        float centerEnd = leftWidth + (float) (centerWidth - visualX);
         if (centerEnd < rightStart) {
             canvas.fillRect(new Rect(Math.max(leftWidth, centerEnd), 0,
                     rightStart - Math.max(leftWidth, centerEnd), height), Brush.solid(palette.surfaceSubtle()));
@@ -1336,7 +1490,7 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         // Center header dividers and sort indicators
         for (int k = first; k < limit; k++) {
             int col = centerCols[k];
-            float right = leftWidth + (float) (centerEdges[k + 1] - x);
+            float right = leftWidth + (float) (centerEdges[k + 1] - visualX);
             if (right <= leftWidth || right > rightStart + 1f) continue;
             paintHeaderChrome(canvas, col, right, activeSorts, palette);
         }
@@ -1621,6 +1775,15 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         scrollDragAxis = 0;
         scrollDragPointer = -1;
         scrollDragGrab = 0f;
+        repaintInteraction();
+    }
+
+    /// Cancellation during structural teardown has no remaining frame to repaint.
+    private void repaintInteraction() {
+        if (isMounted()) {
+            var phase = runtime().currentPhase();
+            if (phase != CommitPhase.IDLE && phase != CommitPhase.EVENT_BATCH && phase != CommitPhase.POST_COMMIT_EFFECTS) return;
+        }
         markDirty(DirtyDomain.PAINT);
     }
 
@@ -1634,33 +1797,72 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         return false;
     }
 
+    /// Direct manipulation of chrome or an editor takes precedence over body scrolling.
+    private boolean isScrollDragSuppressed(int id) {
+        return scrollDragPointer == id || pressed >= 0 && pointer == id || editorPressPointer == id;
+    }
+
+    /// Forgets a pending tap without affecting the previous completed click.
+    private void clearTouchBody() {
+        touchBodyPointer = -1;
+        touchBodyRowKey = null;
+        touchBodyCol = -1;
+    }
+
+    /// Selects a body cell and opens an editable cell on a second nearby press.
+    private boolean bodyClick(Object rowKey, int column, float px, float py, int modifiers, long timestamp) {
+        boolean twice = hasLastCellClick && Objects.equals(lastCellRowKey, rowKey) && lastCellCol == column
+                && timestamp - lastCellClickNanos <= DOUBLE_CLICK_NANOS
+                && Math.hypot(px - lastCellX, py - lastCellY) <= DOUBLE_CLICK_SLOP_DP;
+        hasLastCellClick = true;
+        lastCellClickNanos = timestamp;
+        lastCellRowKey = rowKey;
+        lastCellCol = column;
+        lastCellX = px;
+        lastCellY = py;
+        choose(rowKey, modifiers);
+        runtime().focusManager().requestFocus(new FocusTarget(this), false);
+        if (!twice || !columns.get(column).editable()) return false;
+        hasLastCellClick = false;
+        return startEditing(rowKey, columns.get(column).id());
+    }
+
+    /// Ends a body press even when the arena takes ownership before release.
+    private void releaseBody(int id) {
+        if (id == touchBodyPointer) clearTouchBody();
+        if (presses.remove(id)) release();
+    }
+
     /// Handles presses in viewport coordinates, prioritizing scrollbars, resize grips, header drag, and inline edit.
     private void pointerEvent(RoutedEventContext<PointerEvent> cx) {
         var e = cx.event();
-        if (e.action() == PointerAction.SCROLL) {
-            if (cx.phase() == EventPhase.CAPTURING || cx.isDefaultPrevented()) return;
-            double maxX = maxScrollX();
-            double maxY = maxScrollY();
-            double nextX = Math.clamp(x + e.scrollDeltaX(), 0d, maxX);
-            double nextY = Math.clamp(y + e.scrollDeltaY(), 0d, maxY);
-            if (nextX == x && nextY == y) return;
-            scrollTo(nextX, nextY);
-            cx.preventDefault();
-            cx.stopPropagation();
-            return;
+        if (e.action() == PointerAction.SCROLL) return;
+        int id = e.pointerId();
+        if (id == editorPressPointer && (e.action() == PointerAction.CANCEL || e.action() == PointerAction.UP)) {
+            editorPressPointer = -1;
         }
-        if (cx.phase() == EventPhase.BUBBLING) return;
-        if (e.button() > 1 && (e.action() == PointerAction.DOWN || e.action() == PointerAction.UP)) return;
-        if (cx.target().isOverlay() && !presses.contains(e.pointerId())) return;
         if (e.action() == PointerAction.CANCEL) {
-            if (scrollDragPointer == e.pointerId()) cancelScrollDrag();
-            if (pointer == e.pointerId()) {
+            releaseBody(id);
+            if (scrollDragPointer == id) cancelScrollDrag();
+            if (pressed >= 0 && pointer == id) {
                 pressed = -1;
                 reordering = false;
                 reorderTargetIndex = -1;
-                markDirty(DirtyDomain.PAINT);
+                repaintInteraction();
             }
-            if (presses.remove(e.pointerId())) release();
+            return;
+        }
+        if (e.button() > 1 && (e.action() == PointerAction.DOWN || e.action() == PointerAction.UP)) return;
+        if (cx.target().isOverlay() && !presses.contains(id)) return;
+        if (e.action() == PointerAction.UP && id == touchBodyPointer) {
+            Object rowKey = Objects.requireNonNull(touchBodyRowKey);
+            int column = touchBodyCol;
+            runtime().inputDispatcher().releasePointerCapture(id);
+            releaseBody(id);
+            if (!isDisabled() && Math.hypot(e.x() - touchBodyX, e.y() - touchBodyY) <= 8
+                    && bodyClick(rowKey, column, touchBodyX, touchBodyY, touchBodyModifiers, touchBodyTimestampNanos)) {
+                cx.preventDefault();
+            }
             return;
         }
         if (isDisabled()) return;
@@ -1668,7 +1870,6 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         var bounds = Objects.requireNonNull(frame.entry(this, null)).worldBounds();
         float vx = e.x() - bounds.x();
         float vy = e.y() - bounds.y();
-        int id = e.pointerId();
 
         // Scrollbar hover & drag always takes precedence over row selection / cell editing.
         if (handleScrollBarPointer(e, vx, vy)) {
@@ -1696,7 +1897,9 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
 
         switch (e.action()) {
             case DOWN -> {
+                if (editorPressPointer == id) editorPressPointer = -1;
                 if (editing.peek() != null && isInsideActiveEditor(cx.target())) {
+                    editorPressPointer = id;
                     return;
                 }
                 if (editing.peek() != null) {
@@ -1735,33 +1938,32 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
                     reorderTargetIndex = -1;
                     reorderPointerX = vx;
                     cx.preventDefault();
-                } else {
-                    int row = (int) Math.floor((vy - height + y) / height);
-                    if (row < 0 || row >= order.size()) return;
-                    Object rowKey = order.get(row);
-                    boolean isDoubleClick = hasLastCellClick
-                            && Objects.equals(lastCellRowKey, rowKey)
-                            && lastCellCol == i
-                            && e.timestampNanos() - lastCellClickNanos <= DOUBLE_CLICK_NANOS
-                            && Math.hypot(e.x() - lastCellX, e.y() - lastCellY) <= DOUBLE_CLICK_SLOP_DP;
-                    hasLastCellClick = true;
-                    lastCellClickNanos = e.timestampNanos();
-                    lastCellRowKey = rowKey;
-                    lastCellCol = i;
-                    lastCellX = e.x();
-                    lastCellY = e.y();
-                    choose(rowKey, e.modifiersMask());
-                    if (isDoubleClick && columns.get(i).editable()) {
-                        hasLastCellClick = false;
-                        runtime().focusManager().requestFocus(new FocusTarget(this), false);
-                        startEditing(rowKey, columns.get(i).id());
-                        cx.preventDefault();
-                        return;
-                    }
-                    presses.add(id);
+                    runtime().focusManager().requestFocus(new FocusTarget(this), false);
+                    runtime().inputDispatcher().setPointerCapture(id, this, null, PointerCaptureMode.EXCLUSIVE);
+                    return;
                 }
-                runtime().focusManager().requestFocus(new FocusTarget(this), false);
-                runtime().inputDispatcher().setPointerCapture(id, this, null);
+                int row = (int) Math.floor((vy - height + y) / height);
+                if (row < 0 || row >= order.size()) return;
+                Object rowKey = order.get(row);
+                if (e.kind() == PointerKind.TOUCH) {
+                    if (touchBodyPointer >= 0) return;
+                    // A nested viewport owns its own taps and may capture this contact.
+                    for (@Nullable Widget w = cx.target(); w != this && w != null; w = w.parent()) {
+                        if (w instanceof ScrollableViewport) return;
+                    }
+                    touchBodyPointer = id;
+                    touchBodyRowKey = rowKey;
+                    touchBodyCol = i;
+                    touchBodyX = e.x();
+                    touchBodyY = e.y();
+                    touchBodyModifiers = e.modifiersMask();
+                    touchBodyTimestampNanos = e.timestampNanos();
+                } else if (bodyClick(rowKey, i, e.x(), e.y(), e.modifiersMask(), e.timestampNanos())) {
+                    cx.preventDefault();
+                    return;
+                }
+                presses.add(id);
+                runtime().inputDispatcher().setPointerCapture(id, this, null, PointerCaptureMode.INTERRUPTIBLE);
             }
             case MOVE -> {
                 if (pressed >= 0 && id == pointer) {
@@ -1800,7 +2002,7 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
                         cycle(i, (e.modifiersMask() & KeyEvent.SHIFT) != 0);
                     }
                 }
-                if (presses.remove(id)) release();
+                releaseBody(id);
             }
             default -> {}
         }

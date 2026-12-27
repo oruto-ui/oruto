@@ -2,6 +2,7 @@ package org.glavo.oruto.widgets.collection;
 
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.reactive.*;
+import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.*;
 import org.glavo.oruto.core.control.PartId;
@@ -19,7 +20,10 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Fixed-size keyed cells with a document-space marquee. Supply immutable data snapshots.
 @NotNullByDefault
 @SuppressWarnings("exports")
-public final class VirtualGrid<T> extends VirtualCells<T> {
+public final class VirtualGrid<T> extends VirtualCells<T, VirtualGrid<T>> {
+    /// Preserves the concrete type of fluent scroll settings.
+    @Override VirtualGrid<T> self() { return this; }
+
     /// Binds the optional controller to the vertical axis while mounted.
     public VirtualGrid<T> controller(@Nullable ScrollController controller) {
         bindController(controller);
@@ -124,10 +128,13 @@ public final class VirtualGrid<T> extends VirtualCells<T> {
         }
     }
 
+    /// Reserve the armed marquee even when the first move crosses both drag thresholds.
+    @Override boolean isDragSuppressed(int pointerId) { return pointer == pointerId; }
+
     /// Preserve the membership before a primary-modified press toggles its target.
     @Override
     void beforePress(PointerEvent event) {
-        if (selection.mode() != SelectionMode.MULTIPLE) return;
+        if (event.kind() == PointerKind.TOUCH || selection.mode() != SelectionMode.MULTIPLE) return;
         if (!dragging) reset();
         if (pointer < 0 && additive(event)) retained = selection.selectedKeys().peek();
     }
@@ -135,6 +142,7 @@ public final class VirtualGrid<T> extends VirtualCells<T> {
     /// Starts a marquee when dragging in multiple-selection mode.
     @Override
     void sample(PointerEvent event, float px, float py) {
+        if (event.kind() == PointerKind.TOUCH) return;
         if (event.action() == PointerAction.DOWN) {
             if (selection.mode() != SelectionMode.MULTIPLE) return;
             if (!dragging) pointer = -1;
@@ -164,7 +172,12 @@ public final class VirtualGrid<T> extends VirtualCells<T> {
                 if (event.action() == PointerAction.UP) scrolled();
                 if (wasDragging) runtime().inputDispatcher().releasePointerCapture(pointer);
                 reset();
-                if (isMounted() && (event.action() == PointerAction.UP || wasDragging)) markDirty(DirtyDomain.PAINT);
+                if (isMounted() && (event.action() == PointerAction.UP || wasDragging)) {
+                    var phase = runtime().currentPhase();
+                    if (phase == CommitPhase.IDLE || phase == CommitPhase.EVENT_BATCH || phase == CommitPhase.POST_COMMIT_EFFECTS) {
+                        markDirty(DirtyDomain.PAINT);
+                    }
+                }
             }
         }
     }
@@ -187,6 +200,11 @@ public final class VirtualGrid<T> extends VirtualCells<T> {
     @Override
     void scrolled() {
         if (!dragging) return;
+        if (runtime().currentPhase() == CommitPhase.REACTIVE_PROPAGATION) {
+            // The ticker places cells now, but selection signals may only change after publication.
+            runtime().scheduleAfterCommit(this::scrolled);
+            return;
+        }
         int start = first(Math.min(anchorY, offset + y));
         int end = Math.min(Math.ceilDiv(keys.size(), columns), (int) Math.ceil(Math.max(anchorY, offset + y) / pitch));
         int left = Math.max(0, (int) (Math.floor((Math.min(anchorX, x) - cellWidth) / stride) + 1));

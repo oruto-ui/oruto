@@ -417,7 +417,7 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
         return pending;
     }
 
-    /// Invalidates only the executing ticker's mount for paint or layout in this frame.
+    /// Invalidates only the executing ticker's mounted subtree for paint or layout in this frame.
     public void invalidateTickerOwner(Widget owner, DirtyDomain domain) {
         invalidateFromTicker(owner, domain);
     }

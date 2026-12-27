@@ -13,6 +13,11 @@ import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.widgets.theme.*;
 import java.util.*;
+import java.time.Duration;
+import org.glavo.oruto.core.scroll.ScrollBehavior;
+import org.glavo.oruto.core.scroll.ScrollDriver;
+import org.glavo.oruto.core.scroll.ScrollPhysics;
+import org.glavo.oruto.core.scroll.ScrollSnapPolicy;
 import org.glavo.oruto.core.scroll.AxisScrollPosition;
 import org.glavo.oruto.core.scroll.ScrollAxis;
 import org.glavo.oruto.core.scroll.ScrollController;
@@ -24,7 +29,40 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Common fixed-pitch virtualizer. Slot identities and bindings survive reordering.
 @NotNullByDefault
-abstract class VirtualCells<T> extends ContainerWidget implements ScrollableViewport, OverlayPainter, VirtualFocusHost {
+abstract class VirtualCells<T, V extends VirtualCells<T, V>> extends ContainerWidget implements ScrollableViewport, OverlayPainter, VirtualFocusHost {
+    /// Concrete viewport returned by fluent configuration methods.
+    abstract V self();
+
+    /// Shared vertical gesture and motion state.
+    private final ScrollDriver driver;
+    /// Contact awaiting a tap, or -1 when idle.
+    private int touchPointer = -1;
+    /// Initial contact in viewport coordinates.
+    private float touchX, touchY;
+    /// Selection modifiers at press time.
+    private int touchModifiers;
+
+    /// Logical travel is already reflected in slot placement.
+    @Override public final double scrollTranslationY() { return driver.overscrollY(); }
+
+    /// Aligns resting offsets to row origins, including inter-row gaps.
+    public final ScrollSnapPolicy rowSnapPolicy() { return ScrollSnapPolicy.interval(pitch); }
+
+    /// Settles at the nearest configured row or custom stop.
+    public final void snapToNearest() {
+        checkMutation();
+        driver.snapToNearest();
+    }
+
+    /// Animates a bounded seek in document coordinates.
+    public final void animateTo(double y, Duration duration) {
+        checkMutation();
+        driver.animateTo(ScrollAxis.VERTICAL, y, duration);
+    }
+
+    /// Whether a competing viewport interaction owns this pointer.
+    boolean isDragSuppressed(int pointerId) { return false; }
+
     /// This viewport scrolls vertically only.
     @Override public @Nullable ScrollPosition horizontalScrollPosition() { return null; }
 
@@ -32,6 +70,85 @@ abstract class VirtualCells<T> extends ContainerWidget implements ScrollableView
     private final AxisScrollPosition verticalPosition = new AxisScrollPosition(
             ScrollAxis.VERTICAL, () -> this.offset, () -> 0, this::limit,
             () -> this.viewport, this::contentExtent, this::scrollTo);
+
+    /// Input, boundary and chaining policy for this viewport.
+    public final ScrollBehavior behavior() { return driver.behavior(); }
+
+    /// Replaces the input and physics policy.
+    public final V behavior(ScrollBehavior value) {
+        checkMutation();
+        driver.behavior(value);
+        return self();
+    }
+
+    /// Current boundary and coasting response.
+    public final ScrollPhysics physics() { return behavior().physics(); }
+
+    /// Changes boundary response independently of snapping.
+    public final V physics(ScrollPhysics value) { return behavior(behavior().withPhysics(value)); }
+
+    /// A disabled viewport leaves all chained travel for its ancestors.
+    @Override public final boolean canAcceptChainedScroll(ScrollAxis axis, double delta) {
+        return behavior().userScrollEnabled() && ScrollableViewport.super.canAcceptChainedScroll(axis, delta);
+    }
+
+    /// Accepts only the bounded part of a descendant's remaining drag.
+    @Override public final double consumeChainedScroll(ScrollAxis axis, double delta) {
+        return behavior().userScrollEnabled() ? ScrollableViewport.super.consumeChainedScroll(axis, delta) : delta;
+    }
+
+    /// Whether each gesture is limited to a single adjacent stop.
+    private boolean scrollOne;
+
+    /// Whether gestures are limited to one stop.
+    public final boolean scrollOne() { return scrollOne; }
+
+    /// Limits snapped gestures to the nearest neighboring stop.
+    public final V scrollOne(boolean value) {
+        checkMutation();
+        scrollOne = value;
+        return self();
+    }
+
+    /// Whether unused travel may reach enclosing viewports.
+    @Override public final boolean scrollChaining() { return behavior().scrollChaining(); }
+
+    /// Sets whether unused travel may reach enclosing viewports.
+    public final V scrollChaining(boolean value) {
+        return behavior(behavior().withScrollChaining(value));
+    }
+
+    /// Whether touch drags may scroll.
+    public final boolean touchDragEnabled() { return behavior().touchDragEnabled(); }
+
+    /// Sets whether touch drags may scroll.
+    public final V touchDragEnabled(boolean value) {
+        return behavior(behavior().withTouchDragEnabled(value));
+    }
+
+    /// Whether mouse and pen drags may scroll.
+    public final boolean pointerDragEnabled() { return behavior().pointerDragEnabled(); }
+
+    /// Sets whether mouse and pen drags may scroll.
+    public final V pointerDragEnabled(boolean value) {
+        return behavior(behavior().withPointerDragEnabled(value));
+    }
+
+    /// Optional vertical stop policy.
+    private @Nullable ScrollSnapPolicy snapPolicy;
+
+    /// Explicit vertical stops, or null for continuous travel.
+    public final @Nullable ScrollSnapPolicy snapPolicy() { return snapPolicy; }
+
+    /// Sets or clears vertical stops.
+    public final V snapPolicy(@Nullable ScrollSnapPolicy value) {
+        checkMutation();
+        snapPolicy = value;
+        return self();
+    }
+
+    /// Signed vertical stretch beyond the logical boundary.
+    public final double overscrollY() { return driver.overscrollY(); }
 
     /// Current vertical document position.
     @Override public ScrollPosition verticalScrollPosition() { return verticalPosition; }
@@ -87,6 +204,10 @@ abstract class VirtualCells<T> extends ContainerWidget implements ScrollableView
         pitch = (double) height + rowGap;
         focusable(true);
         hitTestPolicy(HitTestPolicy.OPAQUE);
+        driver = new ScrollDriver(this, DirtyDomain.LAYOUT, () -> 0, this::isDragSuppressed,
+                () -> ScrollSnapPolicy.NONE, () -> snapPolicy == null ? ScrollSnapPolicy.NONE : snapPolicy,
+                this::scrollOne, (x, y) -> setOffset(y));
+        verticalPosition.bindDriver(driver::overscrollY, this::animateTo);
         onPointer(EventPhase.AT_TARGET, this::pointer);
         onPointer(EventPhase.BUBBLING, this::pointer);
         onKey(EventPhase.AT_TARGET, this::key);
@@ -125,10 +246,16 @@ abstract class VirtualCells<T> extends ContainerWidget implements ScrollableView
     public final void scrollTo(double y) {
         checkMutation();
         if (!Double.isFinite(y)) throw new IllegalArgumentException("Invalid scroll");
-        offset = Math.clamp(y, 0, viewport == 0 ? Double.MAX_VALUE : limit());
-        scrolled();
+        driver.cancelMotion();
+        setOffset(y);
         verticalPosition.notifyMetricsChanged();
         markDirty(DirtyDomain.LAYOUT);
+    }
+
+    /// Moves realized cells and keeps document-space gestures aligned.
+    private void setOffset(double y) {
+        offset = Math.clamp(y, 0, viewport == 0 ? Double.MAX_VALUE : limit());
+        scrolled();
     }
 
     /// Moves by logical units.
@@ -196,6 +323,8 @@ abstract class VirtualCells<T> extends ContainerWidget implements ScrollableView
     /// Discards bindings at the end of this mount.
     @Override
     protected void onUnmount() {
+        driver.onUnmount();
+        touchPointer = -1;
         verticalPosition.unmount();
         slots.clear();
         clearGenerated();
@@ -323,42 +452,61 @@ abstract class VirtualCells<T> extends ContainerWidget implements ScrollableView
 
     /// Routes samples in viewport coordinates including ancestor scrolling.
     private void pointer(RoutedEventContext<PointerEvent> cx) {
-        if (isDisabled() || cx.isDefaultPrevented()) return;
         var event = cx.event();
-        if (event.action() == PointerAction.DOWN || event.action() == PointerAction.UP) {
-            if (event.button() > 1) return;
-        }
-        if (event.action() == PointerAction.SCROLL) {
-            double next = Math.clamp(offset + event.scrollDeltaY(), 0d, limit());
-            if (next == offset) return;
-            scrollTo(next);
-            cx.preventDefault();
-            cx.stopPropagation();
-            return;
-        }
+        int id = event.pointerId();
         if (event.action() == PointerAction.CANCEL) {
+            if (id == touchPointer) touchPointer = -1;
             sample(event, 0, 0);
             return;
         }
+        if (event.action() == PointerAction.SCROLL || isDisabled() || cx.isDefaultPrevented()) return;
+        if ((event.action() == PointerAction.DOWN || event.action() == PointerAction.UP) && event.button() > 1) return;
         var frame = Objects.requireNonNull(runtime().lastHitTestSnapshot());
         var bounds = Objects.requireNonNull(frame.entry(this, null)).worldBounds();
         float x = event.x() - bounds.x(), y = event.y() - bounds.y();
+        if (event.kind() == PointerKind.TOUCH) {
+            if (event.action() == PointerAction.DOWN && touchPointer < 0) {
+                // A nested collection may already own the press or an exclusive header drag.
+                if (runtime().inputDispatcher().capturedTarget(id) != null) return;
+                touchPointer = id;
+                touchX = x;
+                touchY = y;
+                touchModifiers = event.modifiersMask();
+                runtime().inputDispatcher().setPointerCapture(id, this, null, PointerCaptureMode.INTERRUPTIBLE);
+            } else if (id == touchPointer && event.action() == PointerAction.UP) {
+                touchPointer = -1;
+                var input = runtime().inputDispatcher();
+                @Nullable var captured = input.capturedTarget(id);
+                if (captured != null && captured.widget() == this) input.releasePointerCapture(id);
+                if (Math.hypot(x - touchX, y - touchY) <= 8) {
+                    runtime().focusManager().requestFocus(new FocusTarget(this, null), false);
+                    selectAt(touchX, touchY, touchModifiers);
+                }
+            }
+            return;
+        }
         if (event.action() == PointerAction.DOWN) {
             runtime().focusManager().requestFocus(new FocusTarget(this, null), false);
             beforePress(event);
-            int row = (int) Math.floor((offset + y) / pitch);
-            int col = (int) Math.floor(x / stride);
-            int i = row * columns + col;
-            if (col >= 0 && col < columns && row >= 0 && i >= 0 && i < keys.size() && x - col * stride < cellWidth()
-                    && offset + y - row * pitch < height) {
-                Object id = keys.get(i);
-                if ((event.modifiersMask() & KeyEvent.SHIFT) != 0) selection.selectRange(keys, id);
-                else if (additive(event)) selection.toggle(id);
-                else selection.selectSingle(id);
-                pressed(i, x);
-            } else if (!additive(event)) selection.clear();
+            selectAt(x, y, event.modifiersMask());
         }
         sample(event, x, y);
+    }
+
+    /// Applies a desktop press or a completed touch tap to the exact hit cell.
+    private void selectAt(float x, float y, int modifiers) {
+        int row = (int) Math.floor((offset + y) / pitch);
+        int col = (int) Math.floor(x / stride);
+        int i = row * columns + col;
+        boolean additive = (modifiers & environment().get(PlatformEtiquette.KEY).primaryModifierMask()) != 0;
+        if (col >= 0 && col < columns && row >= 0 && i >= 0 && i < keys.size() && x - col * stride < cellWidth()
+                && offset + y - row * pitch < height) {
+            Object id = keys.get(i);
+            if ((modifiers & KeyEvent.SHIFT) != 0) selection.selectRange(keys, id);
+            else if (additive) selection.toggle(id);
+            else selection.selectSingle(id);
+            pressed(i, x);
+        } else if (!additive) selection.clear();
     }
 
     /// Tests the platform primary modifier.
@@ -390,7 +538,7 @@ abstract class VirtualCells<T> extends ContainerWidget implements ScrollableView
         for (var entry : slots.entrySet()) {
             var slot = entry.getValue();
             int i = slot.binding().index().peek();
-            float x = (float) ((i % columns) * stride), y = (float) ((i / columns) * pitch - offset);
+            float x = (float) ((i % columns) * stride), y = (float) ((i / columns) * pitch - offset - driver.overscrollY());
             if (!tree && selected.contains(entry.getKey())) {
                 canvas.fillRect(new Rect(x, y, cellWidth(), height), tint);
             }

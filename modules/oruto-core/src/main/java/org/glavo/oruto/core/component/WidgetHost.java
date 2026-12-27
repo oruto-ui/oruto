@@ -728,10 +728,18 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     /// True only inside an active ticker callback.
     private boolean ticking;
 
-    /// Allows a ticker to update its own geometry in the current frame.
+    /// A ticker may invalidate only nodes within its mounted subtree.
+    private boolean ownedByActiveTicker(Widget node) {
+        for (@Nullable Widget current = node; current != null; current = current.parent()) {
+            if (current.mountScope == callbackOwner) return true;
+        }
+        return false;
+    }
+
+    /// Allows a ticker to update its subtree's geometry in the current frame.
     protected final void invalidateFromTicker(Widget node, DirtyDomain domain) {
         checkThread();
-        if (phase != REACTIVE_PROPAGATION || !ticking || !node.isMounted() || callbackOwner != node.mountScope
+        if (phase != REACTIVE_PROPAGATION || !ticking || !node.isMounted() || !ownedByActiveTicker(node)
                 || domain != DirtyDomain.PAINT && domain != DirtyDomain.LAYOUT) {
             throw new CommitPhaseViolationException(phase, "Invalid ticker owner or domain");
         }

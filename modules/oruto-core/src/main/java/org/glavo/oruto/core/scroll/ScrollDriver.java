@@ -35,12 +35,24 @@ public final class ScrollDriver {
         void write(double x, double y);
     }
 
+    /// Receives visual changes after both offsets and boundary stretch have been written.
+    @FunctionalInterface
+    @NotNullByDefault
+    public interface AxisChangeListener {
+        /// Identifies the axes requiring new placement.
+        void changed(boolean horizontal, boolean vertical);
+    }
+
     /// Widget owning the recognizer and frame lifetime.
     private final Widget owner;
     /// Logical horizontal and vertical axes, absent when unsupported.
     private final @Nullable ScrollPosition horizontal, vertical;
     /// Required work for a logical offset change.
     private final DirtyDomain domain;
+    /// Required work when only boundary stretch changes.
+    private final DirtyDomain overscrollDomain;
+    /// Optional invalidation of children with viewport-dependent placement.
+    private final @Nullable AxisChangeListener onAxisChanged;
     /// Signed multiplier for vertical wheel remapping, zero when disabled.
     private final DoubleSupplier horizontalWheelSign;
     /// Whether viewport chrome owns the contact.
@@ -69,8 +81,18 @@ public final class ScrollDriver {
             DoubleSupplier horizontalWheelSign, IntPredicate dragSuppressed,
             Supplier<ScrollSnapPolicy> snapX, Supplier<ScrollSnapPolicy> snapY,
             BooleanSupplier scrollOne, OffsetWriter writer) {
+        this(owner, domain, DirtyDomain.PAINT, horizontalWheelSign, dragSuppressed, snapX, snapY, scrollOne, writer, null);
+    }
+
+    /// Configures how boundary stretch and viewport-dependent child placement are invalidated.
+    public <V extends Widget & ScrollableViewport> ScrollDriver(V owner, DirtyDomain domain, DirtyDomain overscrollDomain,
+            DoubleSupplier horizontalWheelSign, IntPredicate dragSuppressed,
+            Supplier<ScrollSnapPolicy> snapX, Supplier<ScrollSnapPolicy> snapY,
+            BooleanSupplier scrollOne, OffsetWriter writer, @Nullable AxisChangeListener onAxisChanged) {
         this.owner = owner;
         this.domain = domain;
+        this.overscrollDomain = overscrollDomain;
+        this.onAxisChanged = onAxisChanged;
         this.horizontalWheelSign = horizontalWheelSign;
         this.dragSuppressed = dragSuppressed;
         this.snapX = snapX;
@@ -120,13 +142,15 @@ public final class ScrollDriver {
     private void apply(double x, double y, double stretchX, double stretchY, boolean ticking) {
         boolean movedX = x != offset(horizontal), movedY = y != offset(vertical);
         boolean moved = movedX || movedY;
-        if (!moved && stretchX == overX && stretchY == overY) return;
+        boolean changedX = movedX || stretchX != overX, changedY = movedY || stretchY != overY;
+        if (!changedX && !changedY) return;
         overX = stretchX;
         overY = stretchY;
         if (moved) writer.write(x, y);
+        if (onAxisChanged != null) onAxisChanged.changed(changedX, changedY);
         if (movedX && horizontal instanceof AxisScrollPosition axis) axis.notifyMetricsChanged();
         if (movedY && vertical instanceof AxisScrollPosition axis) axis.notifyMetricsChanged();
-        var dirty = moved ? domain : DirtyDomain.PAINT;
+        var dirty = moved ? domain : overscrollDomain;
         if (ticking) owner.runtime().invalidateTickerOwner(owner, dirty);
         else owner.markDirty(dirty);
     }
@@ -180,10 +204,28 @@ public final class ScrollDriver {
         dragBy(-event.deltaX(), -event.deltaY());
     }
 
-    /// Processes each supported axis independently.
+    /// Passes the entire orthogonal delta through an unsupported axis.
     private void dragBy(double dx, double dy) {
-        if (horizontal != null && dx != 0) dragAxis(horizontal, dx, overX);
-        if (vertical != null && dy != 0) dragAxis(vertical, dy, overY);
+        if (dx != 0) {
+            if (horizontal == null) chain(ScrollAxis.HORIZONTAL, dx);
+            else dragAxis(horizontal, dx, overX);
+        }
+        if (dy != 0) {
+            if (vertical == null) chain(ScrollAxis.VERTICAL, dy);
+            else dragAxis(vertical, dy, overY);
+        }
+    }
+
+    /// Offers unused travel to enclosing viewports up to the first chaining barrier.
+    private double chain(ScrollAxis axis, double rest) {
+        if (!behavior.scrollChaining() || rest == 0) return rest;
+        for (@Nullable Widget p = owner.parent(); p != null; p = p.parent()) {
+            if (p instanceof ScrollableViewport ancestor) {
+                rest = ancestor.consumeChainedScroll(axis, rest);
+                if (rest == 0 || !ancestor.scrollChaining()) break;
+            }
+        }
+        return rest;
     }
 
     /// Unwinds stretch, consumes local travel, chains the remainder, then stretches at the boundary.
@@ -199,14 +241,7 @@ public final class ScrollDriver {
         double rest = delta - (next - current);
         apply(x ? next : offset(horizontal), x ? offset(vertical) : next,
                 x ? stretch : overX, x ? overY : stretch, false);
-        if (behavior.scrollChaining()) {
-            for (@Nullable Widget p = owner.parent(); rest != 0 && p != null; p = p.parent()) {
-                if (p instanceof ScrollableViewport ancestor) {
-                    rest = ancestor.consumeChainedScroll(position.axis(), rest);
-                    if (!ancestor.scrollChaining()) break;
-                }
-            }
-        }
+        rest = chain(position.axis(), rest);
         if (rest != 0 && behavior.physics().allowOverscroll()) {
             double value = behavior.physics().applyBoundaryOffset(position.metrics(), stretch, rest);
             apply(offset(horizontal), offset(vertical), x ? value : overX, x ? overY : value, false);

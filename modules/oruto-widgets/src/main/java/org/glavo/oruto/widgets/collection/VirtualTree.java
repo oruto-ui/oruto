@@ -21,7 +21,10 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Preorder tree with a single focus stop. Data sources may use signals in their accessors.
 @NotNullByDefault
 @SuppressWarnings("exports")
-public final class VirtualTree<T> extends VirtualCells<TreeRow<T>> {
+public final class VirtualTree<T> extends VirtualCells<TreeRow<T>, VirtualTree<T>> {
+    /// Preserves the concrete type of fluent scroll settings.
+    @Override VirtualTree<T> self() { return this; }
+
     /// Binds the optional controller to the vertical axis while mounted.
     public VirtualTree<T> controller(@Nullable ScrollController controller) {
         bindController(controller);

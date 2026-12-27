@@ -443,11 +443,12 @@ final class ScrollDriverTest {
         }
     }
 
-    /// Ticker invalidation cannot be used for another mount, other domains or ordinary writes.
+    /// Ticker permissions stop at the subtree boundary and exclude other domains and ordinary writes.
     @Test void guard() {
         var child = Box.create().size(100, 500);
         var scroll = ScrollView.of(child);
-        try (var ui = mount(scroll, false)) {
+        var parent = Box.create().size(100, 100).child(scroll);
+        try (var ui = mount(parent, false)) {
             assertThrows(CommitPhaseViolationException.class, () -> ui.invalidateTickerOwner(scroll, DirtyDomain.PAINT));
             var calls = new AtomicInteger();
             ui.addTicker(scroll.mountScope(), new FrameTicker() {
@@ -457,7 +458,9 @@ final class ScrollDriverTest {
                 /// Only the narrow owner-specific invalidation is legal.
                 @Override public void tick(long now) {
                     calls.incrementAndGet();
-                    assertThrows(CommitPhaseViolationException.class, () -> ui.invalidateTickerOwner(child, DirtyDomain.PAINT));
+                    ui.invalidateTickerOwner(child, DirtyDomain.PAINT);
+                    ui.invalidateTickerOwner(child, DirtyDomain.LAYOUT);
+                    assertThrows(CommitPhaseViolationException.class, () -> ui.invalidateTickerOwner(parent, DirtyDomain.PAINT));
                     assertThrows(CommitPhaseViolationException.class, () -> ui.invalidateTickerOwner(scroll, DirtyDomain.STYLE));
                     assertThrows(CommitPhaseViolationException.class, () -> scroll.markDirty(DirtyDomain.PAINT));
                     assertThrows(CommitPhaseViolationException.class, () -> scroll.animateTo(0, 10, Duration.ZERO));
