@@ -42,7 +42,7 @@ final class TerminalPage extends Component {
 
     /// Active locale and notifications.
     private final GalleryState state;
-    /// Absent on unprivileged hosts, including default browser sessions.
+    /// Absent when host shells are unavailable or disabled.
     private final @Nullable Launcher launcher;
     /// A newly launched process before the selected branch has a chance to mount.
     private @Nullable TerminalSession pending;

@@ -5,6 +5,9 @@ import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.example.gallery.BackendOption;
 import org.glavo.oruto.example.gallery.DemoPresenter;
 import org.glavo.oruto.example.gallery.OrutoGalleryMain;
+import org.glavo.oruto.platform.web.WebListenAddress;
+import org.glavo.oruto.platform.web.WebMirrorConfig;
+import org.glavo.oruto.platform.web.WebServerConfig;
 import org.glavo.oruto.render.cpu.RenderResources;
 import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.host.PlatformHost;
@@ -12,9 +15,11 @@ import org.glavo.oruto.spi.host.PlatformHostKind;
 import org.glavo.oruto.spi.host.PlatformHostProvider;
 import org.glavo.oruto.spi.resource.QueueKey;
 import org.glavo.oruto.spi.surface.*;
+import java.net.InetAddress;
 import java.util.List;
 import java.util.Map;
 import java.util.ServiceLoader;
+import java.util.Set;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -68,19 +73,41 @@ final class PlatformSelectionTest {
         assertThrows(IllegalArgumentException.class, () -> OrutoGalleryMain.webOptions(new String[]{"--web-unknown=1"}));
     }
 
-    /// Enabling the shell pins the resolved loopback address and retains token authentication.
-    @Test void localTerminalRequiresAuthenticatedLoopback() {
-        String enable = "--enable-local-terminal";
-        for (var host : List.of("127.0.0.1", "::1", "localhost")) {
-            var options = OrutoGalleryMain.webOptions(new String[]{enable, "--web-host=" + host});
-            String bound = options.get("web.host");
-            assertTrue(java.net.InetAddress.ofLiteral(bound).isLoopbackAddress());
-            assertEquals("true", options.get("web.requireAuth"));
+    /// A token and loopback binding suffice, including when trusted origins are configured.
+    @Test void localTerminalDefaults() throws java.net.UnknownHostException {
+        assertTrue(OrutoGalleryMain.localTerminalEnabled(null, null, false));
+        assertTrue(OrutoGalleryMain.localTerminalEnabled(WebServerConfig.defaults(), null, false));
+        assertTrue(OrutoGalleryMain.localTerminalEnabled(null, WebMirrorConfig.defaults(), false));
+        var socket = new WebListenAddress.UnixDomain(java.nio.file.Path.of("gallery.sock"), true);
+        var unix = WebServerConfig.builder().listenAddress(socket).build();
+        assertFalse(OrutoGalleryMain.localTerminalEnabled(unix, null, false));
+        assertTrue(OrutoGalleryMain.localTerminalEnabled(unix, null, true));
+        for (var host : List.of("127.0.0.1", "::1", "localhost", "0.0.0.0", "::", "192.0.2.1")) {
+            var address = new WebListenAddress.Tcp(InetAddress.getByName(host), 0);
+            boolean loopback = List.of("127.0.0.1", "::1", "localhost").contains(host);
+            for (boolean auth : List.of(true, false)) {
+                var web = WebServerConfig.builder().listenAddress(address).requireAuthToken(auth)
+                        .allowedOrigins(Set.of("https://example.org")).build();
+                assertEquals(loopback && auth, OrutoGalleryMain.localTerminalEnabled(web, null, false), host);
+                assertTrue(OrutoGalleryMain.localTerminalEnabled(web, null, true), host);
+            }
+            for (boolean interactive : List.of(true, false)) {
+                var mirror = WebMirrorConfig.builder().listenAddress(address).allowInteractive(interactive).build();
+                assertEquals(loopback, OrutoGalleryMain.localTerminalEnabled(null, mirror, false), host);
+                assertTrue(OrutoGalleryMain.localTerminalEnabled(null, mirror, true), host);
+                assertEquals(interactive, mirror.allowInteractive());
+            }
         }
-        for (var option : List.of("--web-host=0.0.0.0", "--web-host=::", "--web-host=192.0.2.1",
-                "--web-no-auth", "--web-unix-socket=/tmp/gallery.sock", "--web-allowed-origins=https://example.org")) {
-            assertThrows(IllegalArgumentException.class, () -> OrutoGalleryMain.webOptions(new String[]{enable, option}));
-            assertThrows(IllegalArgumentException.class, () -> OrutoGalleryMain.webOptions(new String[]{option, enable}));
+    }
+
+    /// The shell override leaves listener settings intact, regardless of argument order.
+    @Test void localTerminalOverride() {
+        String enable = "--enable-local-terminal";
+        for (var option : List.of("--web-host=0.0.0.0", "--web-no-auth", "--web-unix-socket=/tmp/gallery.sock",
+                "--web-allowed-origins=https://example.org")) {
+            var expected = OrutoGalleryMain.webOptions(new String[]{option});
+            assertEquals(expected, OrutoGalleryMain.webOptions(new String[]{enable, option}));
+            assertEquals(expected, OrutoGalleryMain.webOptions(new String[]{option, enable}));
         }
     }
 

@@ -1,5 +1,8 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.platform.web.WebListenAddress;
+import org.glavo.oruto.platform.web.WebMirrorConfig;
+import org.glavo.oruto.platform.web.WebServerConfig;
 import org.glavo.oruto.spi.surface.NativeHandleCapability;
 import org.glavo.oruto.spi.surface.NativeSurfaceKind;
 import org.glavo.oruto.spi.surface.RemoteGpuCapability;
@@ -12,7 +15,6 @@ import org.glavo.oruto.terminal.TerminalSession;
 import org.glavo.oruto.terminal.spi.TerminalPtyConfig;
 import java.io.IOException;
 import java.net.InetAddress;
-import java.net.UnknownHostException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -30,12 +32,35 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class OrutoGalleryMain {
-    /// Explicit permission to expose a host shell to the authenticated loopback browser session.
+    /// Opts into shell access outside the authenticated loopback default.
     private static final String LOCAL_TERMINAL = "--enable-local-terminal";
 
+    /// Web and mirror listeners share the same shell policy. Mirrors always authenticate their viewers.
+    /// With neither listener, the desktop window is local.
+    public static boolean localTerminalEnabled(@Nullable WebServerConfig web, @Nullable WebMirrorConfig mirror,
+                                               boolean explicit) {
+        if (explicit) return true;
+        return (web == null || web.requireAuthToken() && isLoopback(web.listenAddress()))
+                && (mirror == null || isLoopback(mirror.listenAddress()));
+    }
+
+    /// Checks the resolved bind address without looking up the hostname again.
+    private static boolean isLoopback(WebListenAddress address) {
+        return address instanceof WebListenAddress.Tcp tcp && tcp.bindAddress().isLoopbackAddress();
+    }
+
     /// Offers an explicit launch action only when the optional desktop provider is available.
-    static @Nullable TerminalPage.Launcher nativeShell() {
-        return TerminalSession.isPtyAvailable() ? () -> TerminalSession.spawnPty(new TerminalPtyConfig()) : null;
+    static @Nullable TerminalPage.Launcher nativeShell(@Nullable WebServerConfig web, @Nullable WebMirrorConfig mirror,
+                                                       boolean explicit) {
+        if (!localTerminalEnabled(web, mirror, explicit)) return null;
+        if (!TerminalSession.isPtyAvailable()) {
+            if (explicit) throw new UnsupportedOperationException("Local terminal requested but no PTY provider is available");
+            return null;
+        }
+        if (web != null || mirror != null) {
+            System.err.println("Local terminal enabled. Anyone with input access can run commands as the host user.");
+        }
+        return () -> TerminalSession.spawnPty(new TerminalPtyConfig());
     }
 
     /// Applies a desktop library preference only after successful client initialization.
@@ -77,8 +102,9 @@ public final class OrutoGalleryMain {
               --web-unix-socket=<path>         Listen on a Unix socket instead of TCP.
               --web-allowed-origins=<list>     Comma-separated allowed origins.
               --web-no-auth                    Disable token authentication.
-              --enable-local-terminal          Offer the host shell in the Web Terminal room.
-                                               Requires authenticated loopback TCP and default origins.
+              --enable-local-terminal          Allow the host shell on other Web or mirror listeners.
+                                               Authenticated loopback TCP enables it by default.
+                                               Anyone with input access can run commands as the host user.
 
             Native window mirroring:
               --mirror-web[=mode]              Stream to a browser in interactive (default)
@@ -141,23 +167,6 @@ public final class OrutoGalleryMain {
             else if (arg.startsWith("--web-unix-socket=")) options.put("web.unixSocket", arg.substring(18));
             else if (arg.startsWith("--web-allowed-origins=")) options.put("web.allowedOrigins", arg.substring(22));
             else if (arg.startsWith("--web-")) throw new IllegalArgumentException("Unknown option " + arg);
-        }
-        if (Arrays.asList(args).contains(LOCAL_TERMINAL)) {
-            if (!"true".equals(options.get("web.requireAuth")) || options.containsKey("web.unixSocket")
-                    || !options.getOrDefault("web.allowedOrigins", "").isBlank()) {
-                throw new IllegalArgumentException(LOCAL_TERMINAL
-                        + " requires token authentication, TCP and the default Web origins");
-            }
-            try {
-                var address = InetAddress.getByName(options.get("web.host"));
-                if (!address.isLoopbackAddress()) {
-                    throw new IllegalArgumentException(LOCAL_TERMINAL + " requires a loopback --web-host");
-                }
-                // Bind the checked address even if the original hostname resolves differently later.
-                options.put("web.host", address.getHostAddress());
-            } catch (UnknownHostException ex) {
-                throw new IllegalArgumentException("Invalid --web-host", ex);
-            }
         }
         return Map.copyOf(options);
     }
@@ -267,7 +276,7 @@ public final class OrutoGalleryMain {
         if (platform.equals("headless") && exportPdf != null) {
             try (var host = new org.glavo.oruto.core.host.VirtualOutputHost()) {
                 OrutoShowcase.show(host, preview, exportPdf, previewPage, previewTheme, previewFont,
-                        "cpu", webMode, false, false, null, null);
+                        "cpu", webMode, false, false, null, false);
             }
             return;
         }
@@ -310,16 +319,8 @@ public final class OrutoGalleryMain {
                 if (endpoint.endpointUri() != null) System.out.println("Open " + endpoint.endpointUri());
                 else System.out.println("Unix socket: " + endpoint.unixSocketPath());
             }
-            @Nullable TerminalPage.Launcher webShell = null;
-            if (provider.kind() == PlatformHostKind.WEB && enableLocalTerminal) {
-                webShell = nativeShell();
-                if (webShell == null) {
-                    throw new UnsupportedOperationException("Local terminal requested but no PTY provider is available");
-                }
-                System.out.println("Local terminal enabled. Keep the authenticated Gallery URL private.");
-            }
             OrutoShowcase.show(host, preview, exportPdf, previewPage, previewTheme, previewFont, backend,
-                    webMode, smoke, devtools, mirrorConfig, webShell);
+                    webMode, smoke, devtools, mirrorConfig, enableLocalTerminal);
         }
         if (smoke) System.out.println("Oruto demo smoke OK (" + provider.id() + ", " + backend + ")");
     }
@@ -331,13 +332,12 @@ public final class OrutoGalleryMain {
     }
 
     /// Builds mirror server configuration preserving optional explicit origin restrictions and web GPU mode.
-    private static org.glavo.oruto.platform.web.WebMirrorConfig buildMirrorConfig(
+    private static WebMirrorConfig buildMirrorConfig(
             String host, int port, boolean interactive, Set<String> allowedOrigins, String webMode) {
         boolean allowWebGpu = webMode.equals("auto") || webMode.equals("webgpu");
         boolean allowWebGl2 = webMode.equals("auto") || webMode.equals("webgl2");
-        var builder = org.glavo.oruto.platform.web.WebMirrorConfig.builder()
-                .listenAddress(new org.glavo.oruto.platform.web.WebListenAddress.Tcp(
-                        java.net.InetAddress.ofLiteral(host), port))
+        var builder = WebMirrorConfig.builder()
+                .listenAddress(new WebListenAddress.Tcp(InetAddress.ofLiteral(host), port))
                 .allowInteractive(interactive)
                 .webGpuEnabled(allowWebGpu)
                 .webGl2Enabled(allowWebGl2);
