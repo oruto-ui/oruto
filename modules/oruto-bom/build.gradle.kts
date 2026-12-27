@@ -13,7 +13,7 @@ dependencies {
             "media", "media-mpv", "media-system", "webview", "webview-system", "test", "app", "app-wasm",
             "platform-macos", "platform-xdg", "platform-kms", "platform-win32", "platform-swing", "platform-web", "platform-wasm", "gpu-web",
             "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl",
-            "terminal", "tui", "tui-native", "win32-abi", "output-spout"
+            "terminal", "terminal-pty", "tui", "tui-native", "win32-abi", "output-spout"
         )) {
             api(project(":oruto-$module"))
         }

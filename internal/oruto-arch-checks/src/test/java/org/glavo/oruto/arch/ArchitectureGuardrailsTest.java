@@ -116,7 +116,7 @@ class ArchitectureGuardrailsTest {
                 "org.glavo.oruto.gpu.vulkan", "org.glavo.oruto.gpu.metal", "org.glavo.oruto.gpu.gl",
                 "org.glavo.oruto.output.spout", "org.glavo.oruto.webview.system", "org.glavo.oruto.media.mpv",
                 "org.glavo.oruto.media.system",
-                "org.glavo.oruto.tui.nativeio"), modules);
+                "org.glavo.oruto.terminal.pty", "org.glavo.oruto.tui.nativeio"), modules);
     }
 
     /// Checks all classes with one explicitly permitted dependency category.

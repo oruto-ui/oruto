@@ -28,7 +28,7 @@ includeIn(
     "oruto-platform-macos", "oruto-platform-xdg", "oruto-platform-kms",
     "oruto-platform-win32", "oruto-platform-swing", "oruto-platform-web", "oruto-platform-wasm", "oruto-gpu-web",
     "oruto-gpu-d3d11", "oruto-gpu-vulkan", "oruto-gpu-metal", "oruto-gpu-gl",
-    "oruto-terminal",
+    "oruto-terminal", "oruto-terminal-pty",
     "oruto-tui", "oruto-tui-native", "oruto-output-spout"
 )
 includeIn("internal", "oruto-arch-checks", "oruto-benchmarks", "oruto-wasm-smoke")
