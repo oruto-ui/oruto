@@ -4,6 +4,7 @@ open module org.glavo.oruto.example.gallery.tests {
     requires org.glavo.oruto.test;
     requires org.junit.jupiter.api;
     requires org.glavo.oruto.base;
+    requires org.glavo.oruto.image;
     requires org.glavo.oruto.spi;
     requires org.glavo.oruto.render.cpu;
     requires org.glavo.oruto.core;

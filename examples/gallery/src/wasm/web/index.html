@@ -2,14 +2,20 @@
 <html lang="en" data-font-policy="@fontPolicy@">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#f3f5fa" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#171a22" media="(prefers-color-scheme: dark)">
+    <link rel="manifest" href="manifest.webmanifest">
     <link rel="preload" href="oruto-gallery.js.wasm" as="fetch" crossorigin>
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link rel="icon" href="oruto-logomark-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
+    <link rel="apple-touch-icon" href="icon-180.png">
     <title>Oruto Gallery · WebAssembly</title>
     <style>
         body { margin: 0; font: 1rem/1.5 system-ui, sans-serif; color: #142045; background: #f3f5fa; }
-        canvas { display: block; width: 100%; height: 100dvh; min-width: 980px; min-height: 600px; touch-action: none; }
+        canvas { display: block; width: 100%; height: 100dvh; touch-action: none; }
         canvas[inert] { display: none; }
         canvas:focus { outline: none; }
         #startup { position: fixed; inset: 0; display: grid; place-items: center; overflow: auto; padding: 1rem; }
@@ -44,6 +50,116 @@
         <progress aria-labelledby="title"></progress>
     </section>
 </main>
+<script>
+(() => {
+    const modeQueries = [
+        ["window-controls-overlay", "(display-mode: window-controls-overlay)"],
+        ["fullscreen", "(display-mode: fullscreen)"],
+        ["standalone", "(display-mode: standalone)"],
+        ["minimal-ui", "(display-mode: minimal-ui)"]
+    ].map(([name, query]) => [name, typeof matchMedia === "function" ? matchMedia(query) : {matches: false, addEventListener() {}}]);
+
+    let deferredPrompt = null;
+    let waitingWorker = null;
+    let updateRequested = false;
+    let reloading = false;
+    const listeners = new Set();
+
+    const displayMode = () => {
+        for (const [name, media] of modeQueries) {
+            if (media.matches) return name;
+            if (name === "standalone" && navigator.standalone === true) return "standalone";
+        }
+        return "browser";
+    };
+
+    const snapshot = () => ({
+        displayMode: displayMode(),
+        installAvailable: deferredPrompt !== null,
+        updateAvailable: waitingWorker !== null,
+        offline: navigator.onLine === false
+    });
+
+    const notify = () => {
+        const current = snapshot();
+        for (const listener of [...listeners]) listener(current);
+    };
+
+    window.addEventListener("beforeinstallprompt", event => {
+        event.preventDefault();
+        deferredPrompt = event;
+        notify();
+    });
+    window.addEventListener("appinstalled", () => {
+        deferredPrompt = null;
+        notify();
+    });
+    window.addEventListener("online", notify);
+    window.addEventListener("offline", notify);
+    for (const [, media] of modeQueries) media.addEventListener?.("change", notify);
+
+    const monitorWorker = registration => {
+        if (!registration) return;
+        const setWaiting = worker => {
+            if (!worker || waitingWorker === worker) return;
+            waitingWorker = worker;
+            notify();
+        };
+        if (registration.waiting) setWaiting(registration.waiting);
+        registration.addEventListener("updatefound", () => {
+            const installing = registration.installing;
+            if (!installing) return;
+            installing.addEventListener("statechange", () => {
+                if (installing.state === "installed" && navigator.serviceWorker.controller) {
+                    setWaiting(registration.waiting || installing);
+                }
+            });
+        });
+    };
+
+    const secureOrigin = location.protocol === "https:"
+        || location.hostname === "localhost"
+        || location.hostname === "127.0.0.1"
+        || location.hostname === "[::1]";
+
+    if (secureOrigin && "serviceWorker" in navigator) {
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+            if (updateRequested && !reloading) {
+                reloading = true;
+                location.reload();
+            }
+        });
+        navigator.serviceWorker.register("./sw.js").then(monitorWorker, () => {});
+    }
+
+    window.__orutoPwa = {
+        state: snapshot,
+        subscribe(listener) {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        },
+        promptInstall(onOutcome) {
+            if (!deferredPrompt) {
+                onOutcome(false);
+                return;
+            }
+            const prompt = deferredPrompt;
+            deferredPrompt = null;
+            notify();
+            Promise.resolve()
+                .then(() => prompt.prompt())
+                .then(() => prompt.userChoice)
+                .then(choice => onOutcome(Boolean(choice && choice.outcome === "accepted")))
+                .catch(() => onOutcome(false));
+        },
+        applyUpdate() {
+            if (!waitingWorker || updateRequested) return;
+            updateRequested = true;
+            waitingWorker.postMessage({type: "SKIP_WAITING"});
+        }
+    };
+})();
+</script>
 <script src="oruto-gallery.js"></script>
 </body>
 </html>

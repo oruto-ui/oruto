@@ -2,6 +2,7 @@ package org.glavo.oruto.example.gallery;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorSpace;
+import org.glavo.oruto.base.geometry.Affine;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.image.AlphaMode;
 import org.glavo.oruto.image.EncodeOptions;
@@ -13,6 +14,9 @@ import org.glavo.oruto.render.cpu.CpuAlphaMode;
 import org.glavo.oruto.render.cpu.CpuPixelFormat;
 import org.glavo.oruto.render.cpu.CpuRenderTarget;
 import org.glavo.oruto.render.cpu.CpuRenderer;
+import org.glavo.oruto.scene.tree.GroupNode;
+import org.glavo.oruto.scene.tree.Scene;
+import org.glavo.oruto.scene.tree.TransformNode;
 import org.glavo.oruto.svg.SvgDocument;
 import org.glavo.oruto.svg.SvgRenderOptions;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -32,13 +36,24 @@ import java.util.List;
 public final class GenerateGalleryIcons {
     /// Physical pixel sizes for browser tabs, bookmarks and high-density displays.
     private static final @Unmodifiable List<Integer> SIZES = List.of(16, 32, 48, 64, 128, 256);
+    /// Transparent PNG icon sizes for Apple touch icons and Web App Manifests.
+    private static final @Unmodifiable List<Integer> PWA_SIZES = List.of(180, 192, 512);
+    /// Output edge length of the maskable PWA icon.
+    private static final int MASKABLE_SIZE = 512;
+    /// Safe-zone artwork edge length centered within the 80% W3C maskable zone.
+    private static final int MASKABLE_SAFE_SIZE = 348;
+    /// Horizontal and vertical offset centering [MASKABLE_SAFE_SIZE] inside [MASKABLE_SIZE].
+    private static final float MASKABLE_OFFSET = (MASKABLE_SIZE - MASKABLE_SAFE_SIZE) / 2f;
+    /// Opaque brand navy background (`#142045`) used for the maskable icon.
+    private static final Color MASKABLE_BACKGROUND = Color.srgb8(0x14, 0x20, 0x45, 255);
 
     /// Build entry point only.
     private GenerateGalleryIcons() {}
 
-    /// Writes a straight RGBA desktop icon and a multi-resolution, PNG-backed ICO.
+    /// Writes a straight RGBA desktop icon, a multi-resolution PNG-backed ICO, and PWA PNG icons.
     public static void main(String[] args) throws IOException {
-        var mark = SvgDocument.parse(Files.readAllBytes(Path.of(args[0])));
+        var lightPath = Path.of(args[0]);
+        var mark = SvgDocument.parse(Files.readAllBytes(lightPath));
         var output = Files.createDirectories(Path.of(args[1]));
         var renderer = new CpuRenderer(1);
         var codecs = ImageCodecRegistry.withBuiltins();
@@ -69,5 +84,36 @@ public final class GenerateGalleryIcons {
         }
         images.forEach(ico::put);
         Files.write(output.resolve("favicon.ico"), ico.array());
+
+        for (int edge : PWA_SIZES) {
+            var scene = mark.toScene(new Size(edge, edge), Color.TRANSPARENT, SvgRenderOptions.DEFAULT);
+            Files.write(output.resolve("icon-" + edge + ".png"), renderPng(renderer, codecs, scene, edge));
+        }
+
+        // Prefer the white-ring dark logomark over #142045 for crisp contrast inside launchers.
+        var darkPath = args.length >= 3 ? Path.of(args[2]) : lightPath.resolveSibling("oruto-logomark-dark.svg");
+        var maskableMark = Files.isRegularFile(darkPath)
+                ? SvgDocument.parse(Files.readAllBytes(darkPath))
+                : mark;
+        var safeScene = maskableMark.toScene(new Size(MASKABLE_SAFE_SIZE, MASKABLE_SAFE_SIZE),
+                Color.TRANSPARENT, SvgRenderOptions.DEFAULT);
+        var centered = new TransformNode(2, Affine.translate(MASKABLE_OFFSET, MASKABLE_OFFSET), safeScene.root());
+        var maskableScene = Scene.of(0, new Size(MASKABLE_SIZE, MASKABLE_SIZE), 1f, MASKABLE_BACKGROUND,
+                new GroupNode(3, List.of(centered)));
+        Files.write(output.resolve("icon-maskable-512.png"),
+                renderPng(renderer, codecs, maskableScene, MASKABLE_SIZE));
+    }
+
+    /// Renders a square scene into straight RGBA8 storage and encodes it as a PNG byte array.
+    private static byte[] renderPng(CpuRenderer renderer, ImageCodecRegistry codecs, Scene scene, int edge) {
+        var rgba = new byte[edge * edge * 4];
+        var storage = MemorySegment.ofArray(rgba);
+        var target = CpuRenderTarget.of(storage, edge, edge, edge * 4, CpuPixelFormat.RGBA8_UNORM,
+                CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
+        renderer.render(scene, target);
+        try (var pixels = PixelBuffer.wrapBorrowed(storage, edge, edge, edge * 4,
+                PixelFormat.RGBA8_UNORM, AlphaMode.STRAIGHT, ColorSpace.SRGB)) {
+            return codecs.encodeToBytes(ImageFormat.PNG, pixels, EncodeOptions.defaults());
+        }
     }
 }

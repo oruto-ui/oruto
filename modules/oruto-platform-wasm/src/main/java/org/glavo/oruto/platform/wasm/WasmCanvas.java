@@ -2,6 +2,7 @@ package org.glavo.oruto.platform.wasm;
 
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.platform.wasm.internal.WasmPwaBinding;
 import org.glavo.oruto.spi.gpu.GpuDevice;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.ime.ImeEventKind;
@@ -49,6 +50,8 @@ public final class WasmCanvas implements AutoCloseable {
     private final WasmAccessibility accessibility;
     /// Clipboard snapshot shared by browser edit events and application commands.
     private final WasmClipboard clipboard = new WasmClipboard();
+    /// Progressive Web App lifecycle bridge bound to `window.__orutoPwa`.
+    private final WasmPwaBinding pwa;
     /// Embedded documents survive a change of canvas graphics context.
     private final WasmNativeViewHost nativeViews;
     /// Removes the DOM listeners and observers.
@@ -67,6 +70,8 @@ public final class WasmCanvas implements AutoCloseable {
         host = new WasmPlatformHost(() -> (long) (now() * 1_000_000), WasmCanvas::schedule,
                 this::present, this::presentRegion, WasmCanvas::scheduleTimeout);
         host.bindClipboard(clipboard);
+        pwa = WasmPwaBinding.browser(host::checkThread);
+        host.bindPwa(pwa);
         window = host.createWindow(new WindowDescriptor("", size(), true, false));
         resize();
         ime = new WasmIme(element, this::dispatch);
@@ -81,6 +86,9 @@ public final class WasmCanvas implements AutoCloseable {
 
     /// Returns the window associated with this canvas.
     public WasmWindowSurface window() { return window; }
+
+    /// Returns the Progressive Web App lifecycle capability bound to this canvas.
+    public WasmPwaCapability pwa() { return pwa; }
 
     /// Requests WebGPU before mounting or while presenting software frames. The asset directory
     /// URL must end in a slash and contain webgpu.js and oruto-shaders.json. Only one request or
@@ -228,7 +236,11 @@ public final class WasmCanvas implements AutoCloseable {
         try {
             detach.invoke();
         } finally {
-            host.close();
+            try {
+                pwa.close();
+            } finally {
+                host.close();
+            }
         }
     }
 

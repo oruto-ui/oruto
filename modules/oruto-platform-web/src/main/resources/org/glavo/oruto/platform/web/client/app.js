@@ -937,4 +937,9 @@ const sizes = new ResizeObserver(metrics);
 sizes.observe(main);
 window.addEventListener("resize", metrics);
 watchScale();
+if (document.querySelector('link[rel="manifest"]') && "serviceWorker" in navigator
+    && (location.protocol === "https:" || location.hostname === "localhost"
+        || location.hostname === "127.0.0.1" || location.hostname === "[::1]")) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
 connect();

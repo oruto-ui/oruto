@@ -35,16 +35,21 @@ dependencies {
 }
 val generateGalleryIcons = tasks.register<JavaExec>("generateGalleryIcons") {
     val mark = rootProject.layout.projectDirectory.file("branding/oruto-logomark.svg")
+    val darkMark = rootProject.layout.projectDirectory.file("branding/oruto-logomark-dark.svg")
     val destination = layout.buildDirectory.dir("generated/resources/icons")
     inputs.file(mark)
+    inputs.file(darkMark)
     outputs.dir(destination)
     classpath = icons.runtimeClasspath
     mainClass.set("org.glavo.oruto.example.gallery.GenerateGalleryIcons")
-    args(mark.asFile, destination.get().asFile)
+    args(mark.asFile, destination.get().asFile, darkMark.asFile)
 }
 
 tasks.processResources {
-    from(generateGalleryIcons) { into("org/glavo/oruto/example/gallery") }
+    from(generateGalleryIcons) {
+        include("oruto-icon.rgba", "favicon.ico")
+        into("org/glavo/oruto/example/gallery")
+    }
     from(logomarks) { into("org/glavo/oruto/example/gallery") }
 }
 val galleryBranding = tasks.register<Sync>("galleryBranding") {
@@ -177,35 +182,102 @@ require(webFontPolicy in fontPolicies) {
 // All policies share a single Web Image. Keep test distributions separate from the selected release.
 fun webDirectory(policy: String) = if (policy == webFontPolicy) "web" else "web-tests/$policy"
 
+val galleryPwaIconsJson = GenerateWasmPwaTask.iconsJson(
+    GenerateWasmPwaTask.IconEntry("icon-192.png", "192x192", "image/png"),
+    GenerateWasmPwaTask.IconEntry("icon-512.png", "512x512", "image/png"),
+    GenerateWasmPwaTask.IconEntry("icon-maskable-512.png", "512x512", "image/png", "maskable"),
+    GenerateWasmPwaTask.IconEntry("oruto-logomark.svg", "any", "image/svg+xml")
+)
+
+fun configureGalleryPwa(task: GenerateWasmPwaTask, stagedDir: Provider<Directory>, pwaDir: Provider<Directory>) {
+    task.appName.set("Oruto Gallery")
+    task.shortName.set("Oruto")
+    task.appDescription.set("Oruto UI showcase running offline via WebAssembly.")
+    task.themeColor.set("#f3f5fa")
+    task.backgroundColor.set("#f3f5fa")
+    task.displayMode.set("standalone")
+    task.startUrl.set("./")
+    task.scopeUrl.set("./")
+    task.iconEntriesJson.set(galleryPwaIconsJson)
+    task.assetDir.set(stagedDir)
+    task.outputDir.set(pwaDir)
+}
+
+fun CopySpec.configureGalleryWebStaticAssets(policy: String) {
+    from(webGpuAssets)
+    from(logomarks)
+    from(generateGalleryIcons) {
+        include("favicon.ico", "icon-180.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png")
+    }
+    from("src/wasm/web") {
+        filesMatching("index.html") {
+            filter<org.apache.tools.ant.filters.ReplaceTokens>("tokens" to mapOf("fontPolicy" to policy))
+        }
+    }
+    if (policy != "SYSTEM_REQUIRED") {
+        into("fonts") {
+            from("src/wasm/fonts") { include("*.ttf", "*-OFL.txt") }
+            from("src/main/resources/org/glavo/oruto/example/gallery/fonts") {
+                include("NotoSansMongolian-Regular.ttf", "OFL.txt")
+                rename("OFL.txt", "NotoSansMongolian-OFL.txt")
+            }
+        }
+    }
+}
+
 val webDistributions = fontPolicies.associateWith { policy ->
     val release = policy == webFontPolicy
+    val stagedDir = layout.buildDirectory.dir("web-stage/$policy")
+    val pwaDir = layout.buildDirectory.dir("web-pwa/$policy")
     val output = layout.buildDirectory.dir(webDirectory(policy))
-    tasks.register<Sync>(if (release) "webDist" else "testWebDist_$policy") {
+    val stageTask = tasks.register<Sync>(if (release) "stageWebDist" else "stageTestWebDist_$policy") {
         group = if (release) "distribution" else "verification"
-        description = "Assemble the browser-local gallery with the $policy font policy."
+        description = "Stage browser-local gallery assets with the $policy font policy."
         inputs.property("fontPolicy", policy)
         inputs.property("optimize", optimizeWeb)
         if (optimizeWeb) from(optimizeWebImage, streamWebImage)
         else from(buildWebImage)
-        from(webGpuAssets)
-        from(logomarks)
-        from(generateGalleryIcons) { include("favicon.ico") }
-        from("src/wasm/web") {
-            filesMatching("index.html") {
-                filter<org.apache.tools.ant.filters.ReplaceTokens>("tokens" to mapOf("fontPolicy" to policy))
-            }
-        }
-        if (policy != "SYSTEM_REQUIRED") {
-            into("fonts") {
-                from("src/wasm/fonts") { include("*.ttf", "*-OFL.txt") }
-                from("src/main/resources/org/glavo/oruto/example/gallery/fonts") {
-                    include("NotoSansMongolian-Regular.ttf", "OFL.txt")
-                    rename("OFL.txt", "NotoSansMongolian-OFL.txt")
-                }
-            }
-        }
+        configureGalleryWebStaticAssets(policy)
+        into(stagedDir)
+    }
+    val pwaTask = tasks.register<GenerateWasmPwaTask>(if (release) "generateWebPwa" else "generateTestWebPwa_$policy") {
+        group = if (release) "distribution" else "verification"
+        description = "Generate PWA manifest and offline service worker for the $policy gallery distribution."
+        dependsOn(stageTask)
+        configureGalleryPwa(this, stagedDir, pwaDir)
+    }
+    tasks.register<Sync>(if (release) "webDist" else "testWebDist_$policy") {
+        group = if (release) "distribution" else "verification"
+        description = "Assemble the browser-local gallery with the $policy font policy."
+        from(stageTask)
+        from(pwaTask)
         into(output)
     }
+}
+
+// Lightweight OpenJDK-only fixtures exercising the real GenerateWasmPwaTask without GraalVM Web Image.
+val pwaTestStageDir = layout.buildDirectory.dir("pwa-test-stage/system")
+val pwaTestFixtureDir = layout.buildDirectory.dir("pwa-test-fixture/system")
+val stagePwaTestFixture = tasks.register<Sync>("stagePwaTestFixture") {
+    inputs.property("fontPolicy", "SYSTEM_REQUIRED")
+    configureGalleryWebStaticAssets("SYSTEM_REQUIRED")
+    into(pwaTestStageDir)
+}
+val generatePwaTestFixture = tasks.register<GenerateWasmPwaTask>("generatePwaTestFixture") {
+    dependsOn(stagePwaTestFixture)
+    configureGalleryPwa(this, pwaTestStageDir, pwaTestFixtureDir)
+}
+
+val pwaTestStageBundledDir = layout.buildDirectory.dir("pwa-test-stage/bundled")
+val pwaTestFixtureBundledDir = layout.buildDirectory.dir("pwa-test-fixture/bundled")
+val stagePwaTestFixtureBundled = tasks.register<Sync>("stagePwaTestFixtureBundled") {
+    inputs.property("fontPolicy", "BUNDLED_ONLY")
+    configureGalleryWebStaticAssets("BUNDLED_ONLY")
+    into(pwaTestStageBundledDir)
+}
+val generatePwaTestFixtureBundled = tasks.register<GenerateWasmPwaTask>("generatePwaTestFixtureBundled") {
+    dependsOn(stagePwaTestFixtureBundled)
+    configureGalleryPwa(this, pwaTestStageBundledDir, pwaTestFixtureBundledDir)
 }
 
 fun browserCheck(name: String, probe: String, scale: String, policy: String = "SYSTEM_REQUIRED") =
@@ -259,6 +331,18 @@ tasks.test {
     // Keep bundled fonts in the same JPMS module as DemoFonts.
     classpath = classpath.minus(sourceSets.main.get().output).plus(files(tasks.jar))
     jvmArgumentProviders.add(GalleryJarArgumentProvider(shadowJar.flatMap { it.archiveFile }))
+    jvmArgumentProviders.add(DirectoryPropertyArgumentProvider(
+        "oruto.galleryIconsDir",
+        layout.buildDirectory.dir("generated/resources/icons").also { dependsOn(generateGalleryIcons) }
+    ))
+    jvmArgumentProviders.add(DirectoryPropertyArgumentProvider(
+        "oruto.pwaFixtureDir",
+        generatePwaTestFixture.flatMap { it.outputDir }
+    ))
+    jvmArgumentProviders.add(DirectoryPropertyArgumentProvider(
+        "oruto.pwaFixtureBundledDir",
+        generatePwaTestFixtureBundled.flatMap { it.outputDir }
+    ))
 }
 
 /** Configuration-cache-safe provider exposing the packaged gallery JAR path as `-Doruto.galleryJar`. */
@@ -269,6 +353,18 @@ class GalleryJarArgumentProvider(
 ) : CommandLineArgumentProvider {
     override fun asArguments(): Iterable<String> =
         listOf("-Doruto.galleryJar=${jarFile.get().asFile.absolutePath}")
+}
+
+/** Configuration-cache-safe provider exposing a generated directory path as a JVM system property. */
+class DirectoryPropertyArgumentProvider(
+    @get:Input
+    val propertyName: String,
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    val directory: Provider<Directory>
+) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> =
+        listOf("-D$propertyName=${directory.get().asFile.absolutePath}")
 }
 
 fun launch(name: String, platform: String, backend: String = "auto", bundled: Boolean = false) =

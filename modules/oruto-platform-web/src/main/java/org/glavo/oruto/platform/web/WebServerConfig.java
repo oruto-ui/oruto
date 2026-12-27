@@ -37,6 +37,8 @@ public final class WebServerConfig {
     private final int pngCompressionLevel;
     /// Clipboard reply deadline.
     private final long clipboardReadTimeoutMillis;
+    /// Optional Progressive Web App manifest, icons, and minimal Service Worker configuration.
+    private final @Nullable WebPwaConfig pwa;
 
     /// Validates all limits before any socket is opened.
     private WebServerConfig(Builder b) {
@@ -56,6 +58,7 @@ public final class WebServerConfig {
         if (maxUploadBytes < 1) throw new IllegalArgumentException("Invalid upload limit");
         pngCompressionLevel = b.pngCompressionLevel;
         clipboardReadTimeoutMillis = b.clipboardReadTimeoutMillis;
+        pwa = b.pwa;
         if (maxHttpHeaderBytes < 1 || maxWebSocketPayloadBytes < 1 || pngCompressionLevel < 0
                 || pngCompressionLevel > 9 || clipboardReadTimeoutMillis < 1) {
             throw new IllegalArgumentException("Invalid server limits");
@@ -110,6 +113,9 @@ public final class WebServerConfig {
 
     /// Clipboard request timeout in milliseconds.
     public long clipboardReadTimeoutMillis() { return clipboardReadTimeoutMillis; }
+
+    /// Optional Progressive Web App configuration, or null when disabled.
+    public @Nullable WebPwaConfig pwa() { return pwa; }
 
     /// Configures endpoint, connection limits and session behavior.
     @NotNullByDefault
@@ -216,10 +222,18 @@ public final class WebServerConfig {
 
         /// Clipboard timeout.
         private long clipboardReadTimeoutMillis = 2_000;
+        /// Optional Progressive Web App configuration.
+        private @Nullable WebPwaConfig pwa;
 
         /// Sets the clipboard timeout in milliseconds.
         public Builder clipboardReadTimeoutMillis(long value) {
             clipboardReadTimeoutMillis = value;
+            return this;
+        }
+
+        /// Enables or disables optional installable Progressive Web App support.
+        public Builder pwa(@Nullable WebPwaConfig value) {
+            pwa = value;
             return this;
         }
 

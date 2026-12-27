@@ -1,6 +1,7 @@
 package org.glavo.oruto.platform.wasm;
 
 import org.glavo.oruto.base.geometry.IntRect;
+import org.glavo.oruto.platform.wasm.internal.WasmPwaBinding;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.host.HostEventLoop;
 import org.glavo.oruto.spi.host.PlatformHost;
@@ -108,6 +109,8 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
     private final Runnable tick = this::onFrame;
     /// DOM clipboard service, absent for raw frame hosts.
     private @Nullable WasmClipboard clipboard;
+    /// Optional Progressive Web App lifecycle capability owned by the browser canvas.
+    private @Nullable WasmPwaCapability pwa;
     /// The current occupant of the canvas.
     private @Nullable WasmWindowSurface window;
     /// Last assigned window identity.
@@ -144,9 +147,18 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
         this.clipboard = clipboard;
     }
 
-    /// Raw frame hosts do not expose browser permissions.
+    /// Binds or clears the Progressive Web App capability exposed by this host.
+    public void bindPwa(@Nullable WasmPwaCapability pwa) {
+        checkThread();
+        if (closed) throw new IllegalStateException("Browser host closed");
+        this.pwa = pwa;
+    }
+
+    /// Raw frame hosts do not expose browser permissions unless explicitly bound.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        return type == ClipboardCapability.class ? type.cast(clipboard) : null;
+        if (type == ClipboardCapability.class) return type.cast(clipboard);
+        if (type == WasmPwaCapability.class) return type.cast(pwa);
+        return null;
     }
 
     /// Backend identifier.
@@ -237,8 +249,14 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
         try {
             if (window != null) window.close();
         } finally {
-            if (clipboard != null) clipboard.close();
-            clipboard = null;
+            try {
+                if (clipboard != null) clipboard.close();
+                clipboard = null;
+            } finally {
+                var bound = pwa;
+                pwa = null;
+                if (bound instanceof WasmPwaBinding binding) binding.close();
+            }
         }
     }
 }
