@@ -4,5 +4,6 @@ open module org.glavo.oruto.core.tests {
     requires jdk.management;
     requires org.glavo.oruto.core;
     requires org.glavo.oruto.render.cpu;
+    requires org.glavo.oruto.test;
     requires org.junit.jupiter.api;
 }

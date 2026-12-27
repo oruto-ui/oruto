@@ -3,6 +3,7 @@ package org.glavo.oruto.core.component;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.composition.CompositionTrack;
 import org.glavo.oruto.scene.composition.OpacityTrack;
+import org.glavo.oruto.core.dnd.DragActivation;
 import org.glavo.oruto.core.dnd.DragSourceHandler;
 import org.glavo.oruto.core.dnd.WidgetDropHandler;
 import org.glavo.oruto.core.focus.*;
@@ -92,6 +93,8 @@ public abstract class Widget implements LayoutParticipant {
     private static final PropertyKey<DragSourceHandler> DRAG_SOURCE = new PropertyKey<>();
     /// Optional custom drag activation distance in logical units.
     private static final PropertyKey<Float> DRAG_THRESHOLD = new PropertyKey<>();
+    /// Non-default drag initiation policy.
+    private static final PropertyKey<DragActivation> DRAG_ACTIVATION = new PropertyKey<>();
     /// Optional in-app drop target handler.
     private static final PropertyKey<WidgetDropHandler> DROP_TARGET = new PropertyKey<>();
     /// Whether the scene fragment may be shared across commits.
@@ -649,8 +652,8 @@ public abstract class Widget implements LayoutParticipant {
     /// Registers bindings for this mount only.
     protected void onMount() {}
 
-    /// Current single-writer host.
-    protected final UiRuntime runtime() {
+    /// Current single-writer host. Requires a mounted widget.
+    public final UiRuntime runtime() {
         return host().runtime();
     }
 
@@ -952,19 +955,36 @@ public abstract class Widget implements LayoutParticipant {
 
     /// Installs or clears an in-app drag source handler using default pointer thresholds.
     public final Widget dragSource(@Nullable DragSourceHandler handler) {
-        return dragSource(handler, -1f);
+        return dragSource(handler, -1f, DragActivation.DRAG);
+    }
+
+    /// Installs a drag source with the default movement threshold for each pointer kind.
+    public final Widget dragSource(@Nullable DragSourceHandler handler, DragActivation activation) {
+        return dragSource(handler, -1f, activation);
     }
 
     /// Installs or clears an in-app drag source handler with an explicit activation threshold in dp.
     /// Negative thresholds select the platform defaults (5 dp mouse/pen, 8 dp touch).
     public final Widget dragSource(@Nullable DragSourceHandler handler, float thresholdDp) {
+        return dragSource(handler, thresholdDp, DragActivation.DRAG);
+    }
+
+    /// Sets the activation distance or long-press tolerance. Negative values use pointer defaults.
+    public final Widget dragSource(@Nullable DragSourceHandler handler, float thresholdDp, DragActivation activation) {
         checkMutation();
+        Objects.requireNonNull(activation);
         if (handler != null && Float.isNaN(thresholdDp)) {
             throw new IllegalArgumentException("Drag threshold must not be NaN");
         }
         setProperty(DRAG_SOURCE, handler);
+        store(DRAG_ACTIVATION, handler == null || activation == DragActivation.DRAG ? null : activation);
         store(DRAG_THRESHOLD, handler == null || thresholdDp < 0f ? null : thresholdDp);
         return this;
+    }
+
+    /// Drag initiation policy, defaulting to movement.
+    public final DragActivation dragActivation() {
+        return Objects.requireNonNullElse(property(DRAG_ACTIVATION), DragActivation.DRAG);
     }
 
     /// Returns the attached drag source handler, or {@code null} if absent.

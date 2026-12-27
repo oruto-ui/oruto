@@ -431,9 +431,10 @@ final class GestureArenaTest {
                 send(ui, 5000, MOVE, 80, 10);
                 assertFalse(ui.dragManager().isArmed(5000));
                 assertEquals(!claim, ui.dragManager().isDraggingPointer(5000));
-                assertEquals(claim, ui.inputDispatcher().gestureArena().hasAnyActiveArena());
+                assertTrue(ui.inputDispatcher().gestureArena().hasAnyActiveArena());
                 assertEquals(claim ? 0 : 1, competitor.rejected);
                 send(ui, CANCEL);
+                assertFalse(ui.inputDispatcher().gestureArena().hasAnyActiveArena());
                 assertEquals(claim ? 1 : 0, competitor.ended);
             }
         }

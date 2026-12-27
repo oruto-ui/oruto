@@ -21,18 +21,17 @@ public interface DeadlineScheduler {
 
     /// Schedules after a nonnegative delay.
     default DeadlineHandle scheduleAfter(Duration delay, Runnable action) {
-        return scheduleAt(after(delay), Objects.requireNonNull(action));
+        return scheduleAt(deadlineAfter(nowNanos(), delay), Objects.requireNonNull(action));
     }
 
     /// Schedules after a nonnegative delay for the remaining lifetime of the scope.
     default DeadlineHandle scheduleAfter(EffectScope scope, Duration delay, Runnable action) {
-        return scheduleAt(Objects.requireNonNull(scope), after(delay), Objects.requireNonNull(action));
+        return scheduleAt(Objects.requireNonNull(scope), deadlineAfter(nowNanos(), delay), Objects.requireNonNull(action));
     }
 
-    /// Saturates oversized delays below the empty-queue sentinel.
-    private long after(Duration delay) {
+    /// Adds a nonnegative delay to a monotonic timestamp, saturating below the empty-queue sentinel.
+    static long deadlineAfter(long now, Duration delay) {
         if (delay.isNegative()) throw new IllegalArgumentException("Negative deadline delay");
-        long now = nowNanos();
         try {
             return Math.min(Long.MAX_VALUE - 1, Math.addExact(now, delay.toNanos()));
         } catch (ArithmeticException overflow) {

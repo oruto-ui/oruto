@@ -3,6 +3,7 @@ package org.glavo.oruto.widgets;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.dnd.DragActivation;
 import org.glavo.oruto.core.dnd.DragDataKey;
 import org.glavo.oruto.core.dnd.DragEffect;
 import org.glavo.oruto.core.dnd.DragPayload;
@@ -32,12 +33,14 @@ public final class Draggable extends Component {
 
     /// Wrapped content subtree.
     private final Widget child;
-    /// Supplier producing the start request when drag threshold is exceeded.
+    /// Supplier producing the start request at activation.
     private final Supplier<@Nullable DragStartRequest> requestSupplier;
     /// Optional explicit preview overriding the supplier's preview when non-null.
     private @Nullable DragPreview previewOverride;
     /// Optional explicit allowed effect set overriding the supplier's effects when non-null.
     private @Nullable @Unmodifiable Set<DragEffect> allowedOverride;
+    /// Movement or stationary hold activation.
+    private DragActivation activation = DragActivation.DRAG;
     /// Custom drag threshold in logical units, or negative for platform defaults.
     private float thresholdDp = -1f;
     /// Whether opacity dims while this widget is the active drag source.
@@ -82,7 +85,14 @@ public final class Draggable extends Component {
         return this;
     }
 
-    /// Sets an explicit activation distance threshold in logical units.
+    /// Selects movement or a 500 ms hold to initiate the drag.
+    public Draggable activation(DragActivation activation) {
+        checkMutation();
+        this.activation = Objects.requireNonNull(activation);
+        return this;
+    }
+
+    /// Sets the activation distance or long-press tolerance in logical units.
     public Draggable threshold(float thresholdDp) {
         checkMutation();
         if (Float.isNaN(thresholdDp)) {
@@ -125,7 +135,7 @@ public final class Draggable extends Component {
             public void onDragEnd(Widget source, DragResult result) {
                 if (endListener != null) endListener.accept(result);
             }
-        }, thresholdDp);
+        }, thresholdDp, activation);
         host.style(s -> {
             s.set(StyleKey.CURSOR, CursorShape.GRAB);
             if (dimWhileDragging) {

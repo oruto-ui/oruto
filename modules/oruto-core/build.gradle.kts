@@ -11,4 +11,5 @@ dependencies {
     api(project(":oruto-image"))
     api(project(":oruto-scene"))
     api(project(":oruto-render-cpu"))
+    testImplementation(project(":oruto-test"))
 }

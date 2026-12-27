@@ -9,7 +9,7 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public interface DragSourceHandler {
-    /// Invoked once pointer movement exceeds the drag distance threshold.
+    /// Invoked when the source reaches its activation threshold or hold deadline.
     /// Returning {@code null} aborts drag initiation cleanly.
     @Nullable DragStartRequest onDragStart(Widget source, PointerEvent startEvent);
 

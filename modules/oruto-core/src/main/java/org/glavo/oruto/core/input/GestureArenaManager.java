@@ -22,7 +22,7 @@ public final class GestureArenaManager {
     private final InputDispatcher dispatcher;
     /// A handful of simultaneous contacts, indexed without boxing device ids.
     private final ArrayList<PointerArena> arenas = new ArrayList<>();
-    /// Shared ancestors already visited during this press, including filtered registrations.
+    /// Visited registrations. True also marks the nearest drag source on a dispatched branch.
     private @Nullable IdentityHashMap<Widget, Boolean> visited;
     /// Whether the current press used the shared traversal buffer.
     private boolean enrolling;
@@ -51,28 +51,41 @@ public final class GestureArenaManager {
 
     /// Visits only registrations along a branch that received the press.
     void enrollBranch(PointerEvent down, Widget target, @Nullable PartId part) {
-        enrolling = true;
-        if (visited == null) visited = new IdentityHashMap<>();
-        @Nullable PointerArena arena = find(down.pointerId());
+        boolean seekDrag = down.button() <= 1 && !runtime.dragManager().isDragging().peek();
         for (@Nullable Widget owner = target; owner != null; owner = owner.parent()) {
-            if (!owner.hasGestureRecognizers()) continue;
-            if (visited.put(owner, Boolean.TRUE) != null) break;
-            @Nullable PartId ownerPart = owner == target ? part : null;
-            for (var recognizer : owner.gestureRecognizers()) {
-                if (!recognizer.acceptsPointerDown(down, owner, ownerPart)) continue;
-                if (arena == null) {
-                    arena = new PointerArena(down);
-                    arenas.add(arena);
+            boolean drag = seekDrag && owner.dragSource() != null;
+            if (seekDrag && (drag || owner.hitTestPolicy() == HitTestPolicy.MODAL_BARRIER)) seekDrag = false;
+            if (!owner.hasGestureRecognizers() && !drag) continue;
+            enrolling = true;
+            if (visited == null) visited = new IdentityHashMap<>();
+            // A shared ancestor may be the nearest drag source only on a later branch.
+            @Nullable Boolean prior = visited.get(owner);
+            if (prior == Boolean.TRUE || prior != null && !drag) continue;
+            visited.put(owner, drag);
+            if (prior == null) {
+                @Nullable PartId ownerPart = owner == target ? part : null;
+                for (var recognizer : owner.gestureRecognizers()) {
+                    enroll(down, owner, ownerPart, recognizer);
                 }
-                if (arena.state != GestureArenaState.OPEN) return;
-                var entry = new Entry(arena, recognizer, owner, ownerPart);
-                // Stable insertion preserves target and registration order within each priority.
-                int index = arena.members.size();
-                while (index > 0 && arena.members.get(index - 1).priority < entry.priority) index--;
-                arena.members.add(index, entry);
-                recognizer.onArenaEnter(entry, down);
             }
+            if (drag) enroll(down, owner, null, runtime.dragManager().arenaRecognizer());
         }
+    }
+
+    /// Inserts candidates stably so equal priority preserves route and registration order.
+    private void enroll(PointerEvent down, Widget owner, @Nullable PartId part, GestureRecognizer recognizer) {
+        if (!recognizer.acceptsPointerDown(down, owner, part)) return;
+        @Nullable PointerArena arena = find(down.pointerId());
+        if (arena == null) {
+            arena = new PointerArena(down);
+            arenas.add(arena);
+        }
+        if (arena.state != GestureArenaState.OPEN) return;
+        var entry = new Entry(arena, recognizer, owner, part);
+        int index = arena.members.size();
+        while (index > 0 && arena.members.get(index - 1).priority < entry.priority) index--;
+        arena.members.add(index, entry);
+        recognizer.onArenaEnter(entry, down);
     }
 
     /// Clears per-press traversal state even if a filter or raw listener failed.
@@ -100,7 +113,8 @@ public final class GestureArenaManager {
         @Nullable var arena = find(pointerId);
         if (arena == null) return;
         arena.interruptible = false;
-        arena.rejectMatching(entry -> entry.owner != owner);
+        var drag = runtime.dragManager().arenaRecognizer();
+        arena.rejectMatching(entry -> entry.owner != owner || entry.recognizer == drag);
     }
 
     /// Delivers a sample once, returning true if a winner owned it at any point.
@@ -287,7 +301,7 @@ public final class GestureArenaManager {
                     notifyRejected();
                 } finally {
                     members.clear();
-                    if (entry.isActive()) dispatcher.onArenaWinnerAccepted(pointerId, entry.owner);
+                    if (entry.isActive()) dispatcher.onArenaWinnerAccepted(pointerId);
                     if (entry.isActive()) entry.recognizer.onAccepted(entry);
                 }
             } finally {

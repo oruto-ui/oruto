@@ -129,8 +129,7 @@ public final class InputDispatcher {
     }
 
     /// Disarms raw competitors before notifying the winner.
-    void onArenaWinnerAccepted(int pointerId, Widget owner) {
-        runtime.dragManager().disarmPointer(pointerId);
+    void onArenaWinnerAccepted(int pointerId) {
         @Nullable var active = capture(pointerId);
         if (active != null && active.mode == PointerCaptureMode.INTERRUPTIBLE) abort(active);
     }
@@ -237,7 +236,6 @@ public final class InputDispatcher {
         releasePointerCapture(pointerId);
         captures.add(new Capture(pointerId, widget, partId, mode, frame.surfaceGeneration(), sample));
         if (mode == PointerCaptureMode.EXCLUSIVE) {
-            runtime.dragManager().disarmPointer(pointerId);
             gestureArena.onExclusiveCaptureAcquired(pointerId, widget);
         }
     }
@@ -392,14 +390,9 @@ public final class InputDispatcher {
     private boolean pointerEvent(PointerEvent event) {
         @Nullable HitTestSnapshot frame = runtime.lastHitTestSnapshot();
         @Nullable Capture active = capture(event.pointerId());
-        var drag = runtime.dragManager();
         if (frame == null || event.surfaceGeneration() != runtime.surfaceGeneration()
                 || event.surfaceGeneration() != frame.surfaceGeneration()) {
             gestureArena.cancelPointer(event.pointerId());
-            if (event.action() == PointerAction.CANCEL && drag.isDraggingPointer(event.pointerId())) {
-                drag.handleActivePointer(frame == null ? new HitTestSnapshot(0, runtime.surfaceGeneration(),
-                        new org.glavo.oruto.base.geometry.Size(0, 0), 1f, null) : frame, event);
-            }
             if (active != null && active.surface != runtime.surfaceGeneration()) {
                 abort(active);
             }
@@ -410,7 +403,6 @@ public final class InputDispatcher {
         int id = event.pointerId();
         if (event.action() == PointerAction.DOWN) {
             gestureArena.cancelPointer(id);
-            drag.disarmPointer(id);
             if (active != null) abort(active);
             try {
                 boolean routed = routeRawPointer(event, frame, capture(id));
@@ -443,23 +435,6 @@ public final class InputDispatcher {
 
     /// Preserves raw drag, hover and control behavior for unclaimed samples.
     private boolean routeRawPointer(PointerEvent event, HitTestSnapshot frame, @Nullable Capture active) {
-        var drag = runtime.dragManager();
-        if (event.action() == PointerAction.MOVE && drag.isArmed(event.pointerId())
-                && (active == null || active.mode != PointerCaptureMode.EXCLUSIVE)) {
-            final @Nullable Capture capturedBeforeDrag = active;
-            if (drag.tryPromoteOnMove(frame, event, () -> {
-                if (capturedBeforeDrag != null) abort(capturedBeforeDrag);
-            })) {
-                gestureArena.cancelPointer(event.pointerId());
-                return true;
-            }
-        }
-        if (drag.isDraggingPointer(event.pointerId())) {
-            return drag.handleActivePointer(frame, event);
-        }
-        if (event.action() == PointerAction.UP || event.action() == PointerAction.CANCEL) {
-            drag.handleActivePointer(frame, event);
-        }
         int index = frame.hitIndex(event.x(), event.y(), event.kind(), frame.entries().size());
         if (active != null && (active.surface != event.surfaceGeneration()
                 || !active.mount.equals(active.target.widget().mountId())
@@ -499,7 +474,6 @@ public final class InputDispatcher {
         }
         boolean routed = false;
         boolean downPrevented = false;
-        @Nullable HitTestEntry initialDownEntry = index >= 0 ? frame.entries().get(index) : null;
         pointerFocusHandled = false;
         while (index >= 0) {
             var entry = frame.entries().get(index);
@@ -507,12 +481,7 @@ public final class InputDispatcher {
             routed = true;
             boolean passThrough = entry.policy() == HitTestPolicy.TRANSLUCENT;
             if (event.action() == PointerAction.DOWN) {
-                for (@Nullable Widget node = entry.widget(); node != null; node = node.parent()) {
-                    if (node.hasGestureRecognizers()) {
-                        gestureArena.enrollBranch(event, node, node == entry.widget() ? entry.partId() : null);
-                        break;
-                    }
-                }
+                gestureArena.enrollBranch(event, entry.widget(), entry.partId());
             }
             boolean stopped = routePointer(event, entry.widget(), entry.partId(), true, !passThrough);
             downPrevented |= lastPointerDefaultPrevented;
@@ -523,11 +492,8 @@ public final class InputDispatcher {
             }
             index = frame.hitIndex(event.x(), event.y(), event.kind(), index);
         }
-        if (event.action() == PointerAction.DOWN && event.button() <= 1 && !downPrevented && initialDownEntry != null) {
-            @Nullable var cap = capture(event.pointerId());
-            if (cap == null || cap.mode == PointerCaptureMode.INTERRUPTIBLE) {
-                drag.armPointerDown(frame, initialDownEntry, event);
-            }
+        if (event.action() == PointerAction.DOWN && downPrevented) {
+            runtime.dragManager().disarmPointer(event.pointerId());
         }
         if (routed && !pointerFocusHandled && event.action() == PointerAction.DOWN && event.button() <= 1) {
             runtime.focusManager().clearFocus();

@@ -10,13 +10,20 @@ import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.CommitPhase;
+import org.glavo.oruto.core.DeadlineHandle;
+import org.glavo.oruto.core.DeadlineScheduler;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.MountId;
 import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.font.FontManager;
+import org.glavo.oruto.core.input.GestureArenaEntry;
+import org.glavo.oruto.core.input.GestureArenaState;
+import org.glavo.oruto.core.input.GestureDisposition;
+import org.glavo.oruto.core.input.GestureRecognizer;
 import org.glavo.oruto.core.input.HitTestEntry;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.input.HitTestSnapshot;
@@ -42,6 +49,8 @@ import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.TextParagraph;
 import org.glavo.oruto.text.TextStyle;
 import org.glavo.oruto.text.WritingMode;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -65,39 +74,49 @@ public final class DragManager {
     /// Nanoseconds per second.
     private static final float NANOS_PER_SEC = 1_000_000_000f;
 
-    /// Pending press waiting to exceed its drag activation threshold.
+    /// Time within slop required by stationary drag sources.
+    private static final Duration HOLD_DURATION = Duration.ofMillis(500);
+
+    /// Candidate belonging to exactly one arena entry.
     @NotNullByDefault
     private static final class Armed {
-        /// Pointer stream owning this pending press.
-        final int pointerId;
-        /// Candidate source widget carrying a {@link DragSourceHandler}.
-        final Widget source;
-        /// Mount identity guarding against unmount/reattach races.
-        final MountId mountId;
-        /// Initial press sample passed to {@link DragSourceHandler#onDragStart}.
-        final PointerEvent startEvent;
-        /// Activation distance in logical units.
-        final float thresholdDp;
+        /// Contact identity and original source mount.
+        final GestureArenaEntry entry;
+        /// Initial press supplied to the handler.
+        final PointerEvent start;
+        /// Motion threshold or hold tolerance.
+        final float threshold;
+        /// Activation policy frozen at press time.
+        final DragActivation activation;
+        /// Latest position for a stationary activation.
+        PointerEvent last;
+        /// Pending hold alarm.
+        @Nullable DeadlineHandle timer;
+        /// Handler that provided the request, even if the registration later changes.
+        @Nullable DragSourceHandler handler;
+        /// Payload and preview awaiting the arena decision.
+        @Nullable DragStartRequest request;
 
-        /// Captures the pending drag press.
-        Armed(int pointerId, Widget source, MountId mountId, PointerEvent startEvent, float thresholdDp) {
-            this.pointerId = pointerId;
-            this.source = source;
-            this.mountId = mountId;
-            this.startEvent = startEvent;
-            this.thresholdDp = thresholdDp;
+        /// Captures the source configuration and press sample.
+        Armed(GestureArenaEntry entry, PointerEvent down) {
+            this.entry = entry;
+            start = last = down.snapshot();
+            activation = entry.owner().dragActivation();
+            float custom = entry.owner().dragThresholdDp();
+            threshold = custom >= 0f ? custom
+                    : down.kind() == PointerKind.TOUCH ? DEFAULT_TOUCH_THRESHOLD_DP : DEFAULT_MOUSE_THRESHOLD_DP;
         }
     }
 
     /// Live state for an active drag operation.
     @NotNullByDefault
     private static final class Active {
+        /// Winning entry, independent of subsequent reuse of the device id.
+        final GestureArenaEntry entry;
         /// Pointer stream driving this drag.
         final int pointerId;
         /// Mounted drag source widget.
         final Widget source;
-        /// Mount identity of {@link #source}.
-        final MountId sourceMount;
         /// Source lifecycle callbacks.
         final DragSourceHandler sourceHandler;
         /// Payload, allowed effects, and preview descriptor.
@@ -120,17 +139,16 @@ public final class DragManager {
         DragEffect effect = DragEffect.NONE;
 
         /// Initializes an active drag session.
-        Active(int pointerId, Widget source, MountId sourceMount, DragSourceHandler sourceHandler,
-               DragStartRequest request, PointerKind pointerKind, float x, float y, int modifiers) {
-            this.pointerId = pointerId;
-            this.source = source;
-            this.sourceMount = sourceMount;
-            this.sourceHandler = sourceHandler;
+        Active(GestureArenaEntry entry, DragSourceHandler handler, DragStartRequest request, PointerEvent trigger) {
+            this.entry = entry;
+            pointerId = entry.pointerId();
+            source = entry.owner();
+            sourceHandler = handler;
             this.request = request;
-            this.pointerKind = pointerKind;
-            this.x = x;
-            this.y = y;
-            this.modifiers = modifiers;
+            pointerKind = trigger.kind();
+            x = trigger.x();
+            y = trigger.y();
+            modifiers = trigger.modifiersMask();
         }
     }
 
@@ -144,8 +162,10 @@ public final class DragManager {
     private final Signal<@Nullable Widget> activeTargetSignal = Signal.of(null);
     /// Reactive negotiated transfer effect.
     private final Signal<DragEffect> activeEffectSignal = Signal.of(DragEffect.NONE);
-    /// Pending press not yet exceeding threshold.
-    private @Nullable Armed armed;
+    /// Candidates on simultaneous pointers and translucent branches.
+    private final ArrayList<Armed> armed = new ArrayList<>();
+    /// Shared participant in this runtime's pointer arenas.
+    private final GestureRecognizer recognizer = new DragRecognizer();
     /// Active drag operation, or {@code null} when idle.
     private @Nullable Active active;
     /// Currently tracked scrollable container for edge auto-scrolling.
@@ -232,15 +252,30 @@ public final class DragManager {
         return active == null ? DragEffect.NONE : active.effect;
     }
 
-    /// Returns whether the given pointer stream currently has an armed drag candidate or active drag.
+    /// Participant enrolled after the nearest source's explicit gestures.
+    public GestureRecognizer arenaRecognizer() { return recognizer; }
+
+    /// Whether a live candidate is waiting for this pointer to activate.
     public boolean isArmed(int pointerId) {
-        return armed != null && armed.pointerId == pointerId;
+        for (int i = 0; i < armed.size(); i++) {
+            var entry = armed.get(i).entry;
+            if (entry.pointerId() == pointerId && entry.isActive() && entry.state() != GestureArenaState.ACTIVE) {
+                return true;
+            }
+        }
+        return false;
     }
 
-    /// Discards a pending drag when another interaction takes ownership of this contact.
+    /// Withdraws uncommitted candidates without disturbing competing gestures.
     public void disarmPointer(int pointerId) {
         runtime.checkThread();
-        if (isArmed(pointerId)) armed = null;
+        for (int i = armed.size() - 1; i >= 0; i--) {
+            if (i >= armed.size()) continue;
+            var entry = armed.get(i).entry;
+            if (entry.pointerId() == pointerId && entry.state() != GestureArenaState.ACTIVE) {
+                entry.resolve(GestureDisposition.REJECTED);
+            }
+        }
     }
 
     /// Returns whether the given pointer stream owns the active drag session.
@@ -256,63 +291,129 @@ public final class DragManager {
     /// Cancels any active drag operation and notifies both target and source handlers cleanly.
     public void cancel() {
         runtime.checkThread();
-        armed = null;
-        if (active != null) {
-            finishCancelled(true);
+        for (int i = armed.size() - 1; i >= 0; i--) {
+            if (i < armed.size()) armed.get(i).entry.resolve(GestureDisposition.REJECTED);
         }
+        if (active != null) runtime.inputDispatcher().gestureArena().cancelPointer(active.pointerId);
     }
 
-    /// Arms a drag candidate on primary {@link PointerAction#DOWN} without consuming the press.
-    public void armPointerDown(HitTestSnapshot frame, HitTestEntry entry, PointerEvent event) {
-        if (event.action() != PointerAction.DOWN || event.button() > 1) return;
-        @Nullable Widget candidate = findDragSource(frame, entry.widget());
-        if (candidate == null) {
-            if (armed != null && armed.pointerId == event.pointerId()) armed = null;
-            return;
+    /// Owns activation, sample forwarding and retirement of all drag entries.
+    @NotNullByDefault
+    private final class DragRecognizer implements GestureRecognizer {
+        /// Only primary contacts on available sources can arm a drag.
+        @Override public boolean acceptsPointerDown(PointerEvent down, Widget owner, @Nullable PartId partId) {
+            @Nullable var frame = runtime.lastHitTestSnapshot();
+            return active == null && down.button() <= 1 && owner.dragSource() != null
+                    && frame != null && !frame.isBlocked(owner, null);
         }
-        float custom = candidate.dragThresholdDp();
-        float threshold = custom >= 0f ? custom
-                : event.kind() == PointerKind.TOUCH ? DEFAULT_TOUCH_THRESHOLD_DP : DEFAULT_MOUSE_THRESHOLD_DP;
-        armed = new Armed(event.pointerId(), candidate, candidate.mountId(), event.snapshot(), threshold);
-    }
 
-    /// Attempts to promote an armed press to an active drag once the pointer crosses its distance threshold.
-    /// When promoted, {@code releaseExistingCapture} is invoked so controls disarm their pressed state.
-    public boolean tryPromoteOnMove(HitTestSnapshot frame, PointerEvent event, Runnable releaseExistingCapture) {
-        if (active != null || armed == null || armed.pointerId != event.pointerId()) return false;
-        if (event.action() != PointerAction.MOVE) return false;
-        Armed pending = armed;
-        float dx = event.x() - pending.startEvent.x();
-        float dy = event.y() - pending.startEvent.y();
-        if (Math.hypot(dx, dy) < pending.thresholdDp) return false;
-        armed = null;
-        if (!pending.source.isMounted() || !pending.mountId.equals(pending.source.mountId())
-                || frame.isBlocked(pending.source, null)) {
-            return false;
+        /// Waits for motion or a single mount-scoped deadline.
+        @Override public void onArenaEnter(GestureArenaEntry entry, PointerEvent down) {
+            var candidate = new Armed(entry, down);
+            armed.add(candidate);
+            if (candidate.activation == DragActivation.LONG_PRESS) {
+                long due = DeadlineScheduler.deadlineAfter(down.timestampNanos(), HOLD_DURATION);
+                candidate.timer = runtime.deadlines().scheduleAt(entry.owner().mountScope(), due,
+                        () -> promote(candidate));
+            }
         }
-        @Nullable DragSourceHandler handler = pending.source.dragSource();
-        if (handler == null) return false;
-        @Nullable DragStartRequest request = handler.onDragStart(pending.source, pending.startEvent);
-        if (request == null) return false;
-        releaseExistingCapture.run();
-        active = new Active(event.pointerId(), pending.source, pending.mountId, handler,
-                request, event.kind(), event.x(), event.y(), event.modifiersMask());
-        clearCachedLabel();
-        publishSignals(true, pending.source, null, DragEffect.NONE);
-        updateHoverTarget(frame, event.x(), event.y(), event.kind(), event.modifiersMask());
-        updateAutoScroll(frame, event.x(), event.y(), event.kind());
-        runtime.requestCommit(DirtyDomain.PAINT);
-        return true;
+
+        /// Looks up the exact registration, including when a sibling shares this pointer.
+        private @Nullable Armed candidate(GestureArenaEntry entry) {
+            for (int i = 0; i < armed.size(); i++) {
+                var candidate = armed.get(i);
+                if (candidate.entry == entry) return candidate;
+            }
+            return null;
+        }
+
+        /// A quick swipe withdraws a stationary candidate on the same sample.
+        @Override public void onPointerEvent(GestureArenaEntry entry, PointerEvent event) {
+            if (active != null && active.entry == entry) {
+                handleActivePointer(Objects.requireNonNull(runtime.lastHitTestSnapshot()), event);
+                return;
+            }
+            @Nullable var pending = candidate(entry);
+            if (pending == null || event.action() != PointerAction.MOVE) {
+                entry.resolve(GestureDisposition.REJECTED);
+                return;
+            }
+            pending.last = event;
+            double distance = Math.hypot(event.x() - pending.start.x(), event.y() - pending.start.y());
+            if (pending.activation == DragActivation.LONG_PRESS) {
+                if (distance > pending.threshold) entry.resolve(GestureDisposition.REJECTED);
+            } else if (distance >= pending.threshold) {
+                promote(pending);
+            }
+        }
+
+        /// Requests a payload before claiming ownership so a declined drag can yield.
+        private void promote(Armed pending) {
+            var entry = pending.entry;
+            if (entry.state() != GestureArenaState.PENDING) return;
+            var source = entry.owner();
+            @Nullable var frame = runtime.lastHitTestSnapshot();
+            @Nullable var handler = source.dragSource();
+            if (active != null || handler == null || frame == null || !source.isMounted()
+                    || !entry.mountId().equals(source.mountId()) || entry.surfaceGeneration() != runtime.surfaceGeneration()
+                    || frame.isBlocked(source, null)) {
+                entry.resolve(GestureDisposition.REJECTED);
+                return;
+            }
+            @Nullable DragStartRequest request;
+            try {
+                request = handler.onDragStart(source, pending.start);
+            } catch (RuntimeException | Error failure) {
+                entry.resolve(GestureDisposition.REJECTED);
+                throw failure;
+            }
+            if (request == null || active != null) {
+                entry.resolve(GestureDisposition.REJECTED);
+                return;
+            }
+            pending.handler = handler;
+            pending.request = request;
+            entry.resolve(GestureDisposition.ACCEPTED);
+        }
+
+        /// Detaches an alarm before publishing a session or notifying other handlers.
+        private void remove(Armed pending) {
+            armed.remove(pending);
+            if (pending.timer != null) pending.timer.cancel();
+        }
+
+        /// Publishes drag state only after the arena has cancelled competing presses.
+        @Override public void onAccepted(GestureArenaEntry entry) {
+            var pending = Objects.requireNonNull(candidate(entry));
+            remove(pending);
+            var session = new Active(entry, Objects.requireNonNull(pending.handler),
+                    Objects.requireNonNull(pending.request), pending.last);
+            var frame = Objects.requireNonNull(runtime.lastHitTestSnapshot());
+            active = session;
+            clearCachedLabel();
+            publishSignals(true, session.source, null, DragEffect.NONE);
+            updateHoverTarget(frame, session.x, session.y, session.pointerKind, session.modifiers);
+            updateAutoScroll(frame, session.x, session.y, session.pointerKind);
+            runtime.requestCommit(DirtyDomain.PAINT);
+        }
+
+        /// Cancels the losing registration's timer and proposal.
+        @Override public void onRejected(GestureArenaEntry entry) {
+            @Nullable var pending = candidate(entry);
+            if (pending != null) remove(pending);
+        }
+
+        /// Normal release already completed the drop. Other terminations abort it.
+        @Override public void onEnded(GestureArenaEntry entry) {
+            @Nullable var pending = candidate(entry);
+            if (pending != null) remove(pending);
+            if (active != null && active.entry == entry) finishCancelled(active);
+        }
     }
 
     /// Routes {@link PointerAction#MOVE}, {@link PointerAction#UP}, and {@link PointerAction#CANCEL}
     /// for the active drag pointer stream.
     public boolean handleActivePointer(HitTestSnapshot frame, PointerEvent event) {
-        if (armed != null && armed.pointerId == event.pointerId()
-                && (event.action() == PointerAction.UP || event.action() == PointerAction.CANCEL)) {
-            armed = null;
-            return false;
-        }
         @Nullable Active session = active;
         if (session == null || session.pointerId != event.pointerId()) return false;
         return switch (event.action()) {
@@ -332,11 +433,11 @@ public final class DragManager {
                 session.y = event.y();
                 session.modifiers = event.modifiersMask();
                 updateHoverTarget(frame, event.x(), event.y(), event.kind(), event.modifiersMask());
-                completeDrop(frame, session);
+                if (active == session) completeDrop(frame, session);
                 yield true;
             }
             case CANCEL -> {
-                finishCancelled(true);
+                runtime.inputDispatcher().gestureArena().cancelPointer(session.pointerId);
                 yield true;
             }
             default -> false;
@@ -346,16 +447,13 @@ public final class DragManager {
     /// Handles Escape cancellation during an active drag. Returns {@code true} if an active drag was cancelled.
     public boolean cancelOnEscape() {
         if (active == null) return false;
-        finishCancelled(true);
+        runtime.inputDispatcher().gestureArena().cancelPointer(active.pointerId);
         return true;
     }
 
     /// Cleans up drag state when a participating widget unmounts, preventing dangling references and callbacks.
     public void onUnmount(Widget widget) {
         runtime.checkThread();
-        if (armed != null && armed.source == widget) {
-            armed = null;
-        }
         if (autoScrollTarget == widget) {
             stopAutoScroll();
         }
@@ -375,7 +473,7 @@ public final class DragManager {
             }
         }
         if (session.source == widget) {
-            finishCancelled(true);
+            runtime.inputDispatcher().gestureArena().cancelPointer(session.pointerId);
         }
     }
 
@@ -399,23 +497,23 @@ public final class DragManager {
                 && targetMount != null && targetMount.equals(target.mountId())) {
             targetHandler.onDragLeave(session.request.payload(), session.source);
         }
-        clearSession(session.sourceHandler, session.source, result);
+        if (active == session) clearSession(session, result);
     }
 
-    /// Aborts the current drag session and optionally notifies the active target that the pointer left.
-    private void finishCancelled(boolean notifyTarget) {
-        @Nullable Active session = active;
-        if (session == null) return;
-        if (notifyTarget && session.target != null && session.targetHandler != null
-                && session.targetMount != null && session.target.isMounted()
-                && session.targetMount.equals(session.target.mountId())) {
-            session.targetHandler.onDragLeave(session.request.payload(), session.source);
+    /// Cancels an arena-owned drag even if a target's leave callback fails.
+    private void finishCancelled(Active session) {
+        try {
+            if (session.target != null && session.targetHandler != null && session.targetMount != null
+                    && session.target.isMounted() && session.targetMount.equals(session.target.mountId())) {
+                session.targetHandler.onDragLeave(session.request.payload(), session.source);
+            }
+        } finally {
+            clearSession(session, DragResult.CANCELLED);
         }
-        clearSession(session.sourceHandler, session.source, DragResult.CANCELLED);
     }
 
     /// Clears all live state, detaches auto-scrolling, updates signals, and notifies the source handler.
-    private void clearSession(DragSourceHandler sourceHandler, Widget source, DragResult result) {
+    private void clearSession(Active session, DragResult result) {
         active = null;
         clearCachedLabel();
         stopAutoScroll();
@@ -423,7 +521,7 @@ public final class DragManager {
         if (interactivePhase()) {
             runtime.requestCommit(DirtyDomain.PAINT);
         }
-        sourceHandler.onDragEnd(source, result);
+        session.sourceHandler.onDragEnd(session.source, result);
     }
 
     /// Whether direct signal and commit-request mutations are permitted in the current phase.
@@ -461,6 +559,7 @@ public final class DragManager {
         session.y = y;
         session.modifiers = modifiers;
         @Nullable Widget next = findDropTarget(frame, x, y, kind, session.request.payload());
+        if (active != session) return;
         @Nullable WidgetDropHandler nextHandler = next == null ? null : next.dropTarget();
         @Nullable Widget previous = session.target;
         @Nullable WidgetDropHandler previousHandler = session.targetHandler;
@@ -468,7 +567,9 @@ public final class DragManager {
         if (next != previous) {
             if (previous != null && previousHandler != null && previousMount != null
                     && previous.isMounted() && previousMount.equals(previous.mountId())) {
+                session.target = null;
                 previousHandler.onDragLeave(session.request.payload(), session.source);
+                if (active != session) return;
             }
             session.target = next;
             session.targetMount = next == null ? null : next.mountId();
@@ -477,6 +578,7 @@ public final class DragManager {
             if (next != null && nextHandler != null) {
                 effect = sanitizeEffect(session.request, nextHandler.onDragEnter(createDragEvent(frame, session, next)));
             }
+            if (active != session) return;
             session.effect = effect;
             publishSignals(true, session.source, next, effect);
             return;
@@ -485,7 +587,7 @@ public final class DragManager {
         if (next != null && nextHandler != null) {
             nextEffect = sanitizeEffect(session.request, nextHandler.onDragOver(createDragEvent(frame, session, next)));
         }
-        if (nextEffect != session.effect) {
+        if (active == session && nextEffect != session.effect) {
             session.effect = nextEffect;
             DragEffect updated = nextEffect;
             syncSignal(() -> activeEffectSignal.set(updated));
@@ -504,18 +606,6 @@ public final class DragManager {
         return new DragEvent(session.request.payload(), session.source,
                 session.x, session.y, session.x - bounds.x(), session.y - bounds.y(),
                 bounds, session.request.allowedEffects(), session.modifiers);
-    }
-
-    /// Walks up from the hit target to find the nearest enabled drag source without crossing modal barriers.
-    private static @Nullable Widget findDragSource(HitTestSnapshot frame, Widget start) {
-        for (@Nullable Widget w = start; w != null; w = w.parent()) {
-            if (w.isDisabled()) return null;
-            if (w.dragSource() != null && w.isMounted() && !frame.isBlocked(w, null)) {
-                return w;
-            }
-            if (w.hitTestPolicy() == HitTestPolicy.MODAL_BARRIER) break;
-        }
-        return null;
     }
 
     /// Searches through translucent hit layers to find the nearest accepting drop target.
@@ -634,7 +724,7 @@ public final class DragManager {
         float vy = autoScrollVy;
         runtime.scheduleAfterCommit(() -> {
             @Nullable Active live = active;
-            if (live == null || target != autoScrollTarget || !target.isMounted() || !mount.equals(target.mountId())) {
+            if (live != session || target != autoScrollTarget || !target.isMounted() || !mount.equals(target.mountId())) {
                 return;
             }
             if (!(target instanceof ScrollableViewport viewport)) return;
@@ -648,7 +738,7 @@ public final class DragManager {
                 runtime.scheduleAfterCommit(() -> {
                     @Nullable Active current = active;
                     @Nullable HitTestSnapshot frame = runtime.lastHitTestSnapshot();
-                    if (current != null && frame != null) {
+                    if (current == session && frame != null) {
                         updateHoverTarget(frame, current.x, current.y, current.pointerKind, current.modifiers);
                         updateAutoScroll(frame, current.x, current.y, current.pointerKind);
                     }

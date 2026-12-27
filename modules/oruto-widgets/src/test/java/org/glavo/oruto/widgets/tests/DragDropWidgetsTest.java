@@ -5,6 +5,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.component.EnvironmentProvider;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.dnd.DragActivation;
 import org.glavo.oruto.core.dnd.DragDataKey;
 import org.glavo.oruto.core.dnd.DragPreview;
 import org.glavo.oruto.core.environment.Environment;
@@ -23,6 +24,7 @@ import org.glavo.oruto.widgets.DropIndicator;
 import org.glavo.oruto.widgets.DropZone;
 import org.glavo.oruto.widgets.theme.Theme;
 import org.glavo.oruto.widgets.theme.Themes;
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -50,6 +52,25 @@ final class DragDropWidgetsTest {
     /// Returns committed world bounds for a widget.
     private static Rect bounds(HeadlessTestPlatform app, Widget widget) {
         return requireNonNull(requireNonNull(app.runtime().lastHitTestSnapshot()).entry(widget, null)).worldBounds();
+    }
+
+    /// The wrapper forwards stationary activation to its retained drag source.
+    @Test void longPressActivation() {
+        try (var app = HeadlessTestPlatform.create(new Size(200, 100), 1f, Color.WHITE)) {
+            var draggable = Draggable.of(Box.create().fixedSize(80, 48), CARD, "Task")
+                    .activation(DragActivation.LONG_PRESS);
+            app.mount(draggable);
+            var source = draggable.children().getFirst();
+            var rect = bounds(app, source);
+            pointer(app, PointerAction.DOWN, rect.centerX(), rect.centerY());
+            var drag = app.runtime().dragManager();
+            app.advanceTime(Duration.ofMillis(499));
+            assertNull(drag.activeSource());
+            app.advanceTime(Duration.ofMillis(1));
+            assertSame(source, drag.activeSource());
+            drag.cancel();
+            assertFalse(app.runtime().inputDispatcher().gestureArena().hasAnyActiveArena());
+        }
     }
 
     /// Verifies Draggable dimming, DropZone hover highlight, insertion indicator, and typed drop callback.
