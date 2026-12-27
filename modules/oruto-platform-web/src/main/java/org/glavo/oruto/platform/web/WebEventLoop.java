@@ -19,6 +19,15 @@ final class WebEventLoop implements HostEventLoop {
     /// Termination is independent of queued work.
     private volatile boolean exiting;
 
+    /// Optional coordinator teardown before a server loop releases shared application resources.
+    private @Nullable Runnable onExit;
+
+    /// Installs the owner-thread exit action before the loop starts.
+    void onExit(Runnable action) {
+        check();
+        onExit = action;
+    }
+
     /// Rejects writes to a different host thread.
     void check() {
         if (!isPlatformThread()) throw new IllegalStateException("Not the platform thread");
@@ -56,6 +65,7 @@ final class WebEventLoop implements HostEventLoop {
             Thread.currentThread().interrupt();
         } finally {
             alarms.clear();
+            if (onExit != null) onExit.run();
         }
     }
 

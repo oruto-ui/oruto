@@ -28,6 +28,23 @@ final class WebProbe implements WebSocket.Listener, AutoCloseable {
     private final BlockingQueue<String> controls = new LinkedBlockingQueue<>();
     /// Complete frame packets including the binary header.
     private final BlockingQueue<byte[]> tiles = new LinkedBlockingQueue<>();
+    /// Close status from the server, including application and capacity failures.
+    private final CompletableFuture<Integer> closed = new CompletableFuture<>();
+
+    /// Receives the server's final control frame.
+    @Override public @Nullable CompletionStage<?> onClose(WebSocket ws, int status, String reason) {
+        closed.complete(status);
+        return null;
+    }
+
+    /// Surfaces transport failures to callers awaiting an orderly close.
+    @Override public void onError(WebSocket ws, Throwable failure) {
+        closed.completeExceptionally(failure);
+    }
+
+    /// Waits for the server to close this socket.
+    int closeStatus() { return closed.orTimeout(8, TimeUnit.SECONDS).join(); }
+
     /// Current fragmented control message.
     private final StringBuilder text = new StringBuilder();
     /// Current fragmented tile.
@@ -152,7 +169,9 @@ final class WebProbe implements WebSocket.Listener, AutoCloseable {
     /// Requests a normal close unless already aborted.
     @Override public void close() {
         try {
-            if (!socket.isOutputClosed()) socket.sendClose(1000, "").orTimeout(5, TimeUnit.SECONDS).join();
+            if (!closed.isDone() && !socket.isOutputClosed()) {
+                socket.sendClose(1000, "").orTimeout(5, TimeUnit.SECONDS).join();
+            }
         } finally {
             client.shutdownNow();
         }

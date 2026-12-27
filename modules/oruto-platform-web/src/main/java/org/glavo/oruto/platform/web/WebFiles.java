@@ -28,7 +28,7 @@ final class WebFiles implements FileDialogCapability, FileDownloadCapability, Au
     private record Download(Connection peer, String name) {}
 
     /// Event loop and connection scope.
-    private final WebPlatformHost host;
+    private final WebSurfaceOwner host;
     /// Picker requests awaiting browser input.
     private final Map<Long, Request> pending = new HashMap<>();
     /// Reserved destinations indexed by exact local path.
@@ -41,7 +41,7 @@ final class WebFiles implements FileDialogCapability, FileDownloadCapability, Au
     private long used;
 
     /// Binds the file service to one host.
-    WebFiles(WebPlatformHost host) { this.host = host; }
+    WebFiles(WebSurfaceOwner host) { this.host = host; }
 
     /// Strips platform path components and unsafe filename characters.
     private static String basename(@Nullable String name) {
@@ -93,7 +93,7 @@ final class WebFiles implements FileDialogCapability, FileDownloadCapability, Au
         @Nullable Download target = downloads.remove(stagedFile);
         if (target == null) throw new IllegalArgumentException("Unknown staging file");
         try (var input = Files.newInputStream(stagedFile, LinkOption.NOFOLLOW_LINKS)) {
-            int limit = host.config.maxUploadBytes();
+            int limit = host.config().maxUploadBytes();
             byte[] bytes = input.readNBytes(limit);
             if (input.read() >= 0) throw new IOException("Download exceeds limit");
             target.peer.text(Wire.message("file_download", 0, "name", target.name,
@@ -106,7 +106,7 @@ final class WebFiles implements FileDialogCapability, FileDownloadCapability, Au
     /// Validates the entire batch before creating any files.
     private @Unmodifiable List<Path> stage(List<?> entries, int textBytes) throws IOException {
         if (entries.size() > 128) throw new IllegalArgumentException("Too many files");
-        int limit = host.config.maxUploadBytes() - textBytes;
+        int limit = host.config().maxUploadBytes() - textBytes;
         int remaining = limit;
         var payloads = new ArrayList<byte[]>();
         var names = new ArrayList<String>();
@@ -153,7 +153,7 @@ final class WebFiles implements FileDialogCapability, FileDownloadCapability, Au
             int textBytes = 0;
             if (wire.fields().get("text") instanceof String text) {
                 textBytes = text.getBytes(StandardCharsets.UTF_8).length;
-                if (textBytes > host.config.maxUploadBytes()) return;
+                if (textBytes > host.config().maxUploadBytes()) return;
                 data.putText(text);
             }
             if (wire.fields().get("files") instanceof List<?> files && !files.isEmpty()) {

@@ -43,7 +43,7 @@ final class WebNativeViewHost implements NativeViewHostCapability {
     }
     /// Accepts messages only from the slot's own interactive session.
     void receive(Connection peer, Wire message) {
-        if (window.host.mirror != null || !window.viewers.contains(peer) || peer.role() != WebMirrorRole.INTERACTIVE) return;
+        if (window.host.mirror() != null || !window.viewers.contains(peer) || peer.role() != WebMirrorRole.INTERACTIVE) return;
         @Nullable var slot = slots.get(message.number("id", -1).longValue());
         if (slot == null) return;
         if (slot.video != null && message.type().equals("native_view_video_event")) {
@@ -76,13 +76,13 @@ final class WebNativeViewHost implements NativeViewHostCapability {
         Slot(long id, NativeViewSlotConfig config) {
             this.id = id;
             this.config = config;
-            video = config.kind() == NativeViewSlotKind.VIDEO && window.host.mirror == null ? new Video(id) : null;
+            video = config.kind() == NativeViewSlotKind.VIDEO && window.host.mirror() == null ? new Video(id) : null;
         }
         /// Slot identity.
         @Override public long viewId() { return id; }
         /// Mirrors never receive embedded documents.
         @Override public <C> @Nullable C queryCapability(Class<C> type) {
-            if (window.host.mirror != null || !slots.containsKey(id)) return null;
+            if (window.host.mirror() != null || !slots.containsKey(id)) return null;
             if (video != null) return type == WebVideoSlotCapability.class ? type.cast(video) : null;
             return type == WebIframeSlotCapability.class ? type.cast(this) : null;
         }
@@ -112,20 +112,20 @@ final class WebNativeViewHost implements NativeViewHostCapability {
         @Override public void setHtml(String html) { document(html, true); }
         /// Retains only the latest navigation for late subscribers.
         private void document(String value, boolean inline) {
-            if (window.host.mirror != null || !slots.containsKey(id)) return;
+            if (window.host.mirror() != null || !slots.containsKey(id)) return;
             clearFrame();
-            if (inline) framePath = window.host.server.publishFrame(value);
+            if (inline) framePath = window.host.services().server.publishFrame(value);
             window.broadcast(document = Wire.message("native_view_iframe", window.id, "id", id,
                     "url", framePath == null ? value : framePath));
         }
         /// Revokes the previous document on navigation and removal.
         private void clearFrame() {
-            if (framePath != null) window.host.server.removeFrame(framePath);
+            if (framePath != null) window.host.services().server.removeFrame(framePath);
             framePath = null;
         }
         /// Sends an ephemeral message.
         @Override public void postMessage(String channel, String payload) {
-            if (window.host.mirror == null && slots.containsKey(id))
+            if (window.host.mirror() == null && slots.containsKey(id))
                 window.broadcast(Wire.message("native_view_iframe", window.id, "id", id, "channel", channel, "payload", payload));
         }
         /// Receives structured frame messages.
@@ -188,7 +188,7 @@ final class WebNativeViewHost implements NativeViewHostCapability {
             replay.remove("seek");
             replay.remove("track");
             replay.remove("play");
-            if (mediaPath != null) window.host.server.removeMedia(mediaPath);
+            if (mediaPath != null) window.host.services().server.removeMedia(mediaPath);
             mediaPath = null;
         }
 
@@ -217,13 +217,13 @@ final class WebNativeViewHost implements NativeViewHostCapability {
 
         /// Serves an immutable payload from this session.
         @Override public void openBytes(long gen, byte[] bytes, @Nullable String mimeType) {
-            open(gen, true, () -> window.host.server.publishMediaBytes(bytes,
+            open(gen, true, () -> window.host.services().server.publishMediaBytes(bytes,
                     Objects.requireNonNullElse(mimeType, "application/octet-stream")));
         }
 
         /// Streams an opened local file without exposing its path to the tab.
         @Override public void openFile(long gen, Path file, @Nullable String mimeType) {
-            open(gen, true, () -> window.host.server.publishMediaFile(file, mimeType != null ? mimeType :
+            open(gen, true, () -> window.host.services().server.publishMediaFile(file, mimeType != null ? mimeType :
                     Objects.requireNonNullElse(java.net.URLConnection.guessContentTypeFromName(file.toString()),
                             "application/octet-stream")));
         }

@@ -68,18 +68,36 @@ public final class OrutoApp {
             }
             return;
         }
+        var env = HostEnvironmentInfo.current();
+        try (var host = createHost(config, env, false)) {
+            runInternal(host, config, rootBuilder, null, env);
+        }
+    }
+
+    /// Launches independent browser sessions by default, sharing assets and a bounded render pool.
+    public static void runMultiSession(AppLaunchConfig config, Function<AppContext, Widget> rootBuilder) throws IOException {
+        Objects.requireNonNull(rootBuilder);
+        try (var host = createHost(config, HostEnvironmentInfo.current(), true)) {
+            runMultiSessionWithHost(host, config, rootBuilder);
+        }
+    }
+
+    /// Applies the same provider selection and option precedence to both launch styles.
+    private static PlatformHost createHost(AppLaunchConfig config, HostEnvironmentInfo env, boolean multiSession) {
+        @Nullable var selector = config.platformSelector();
         var providers = ServiceLoader.load(PlatformHostProvider.class).stream()
                 .map(ServiceLoader.Provider::get)
                 .toList();
-        var env = HostEnvironmentInfo.current();
-        var provider = selector == null ? selectPlatform(config.platform(), providers)
+        String platform = multiSession && config.platform().equals("auto") ? "web" : config.platform();
+        var provider = selector == null ? selectPlatform(platform, providers)
                 : selector.select(providers.stream().filter(PlatformHostProvider::isAvailable)
                         .sorted(Comparator.comparingInt(PlatformHostProvider::priority).reversed()).toList(), env);
         var settings = new HashMap<>(config.platformOptions());
-        if (provider.kind() == PlatformHostKind.WEB) settings.putAll(config.webOptions());
-        try (var host = provider.create(Map.copyOf(settings))) {
-            runInternal(host, config, rootBuilder, null, env);
+        if (provider.kind() == PlatformHostKind.WEB) {
+            settings.putAll(config.webOptions());
+            if (multiSession) settings.putIfAbsent("web.sessionMode", "per_tab_isolated");
         }
+        return provider.create(Map.copyOf(settings));
     }
 
     /// Runs an application on a caller-supplied {@link PlatformHost}.

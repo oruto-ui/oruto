@@ -17,6 +17,9 @@ public interface Connection extends AutoCloseable {
     /// Sends an immutable binary frame. The caller must not modify the packet.
     void binary(byte @Unmodifiable [] packet);
 
+    /// Sends a close status when supported by the transport.
+    default void close(int status) { close(); }
+
     /// Disconnects, including pending reads and writes.
     @Override void close();
 }

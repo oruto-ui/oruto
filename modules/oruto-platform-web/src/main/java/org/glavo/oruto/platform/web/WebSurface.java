@@ -24,7 +24,7 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
     }
 
     /// Host owning the event thread.
-    final WebPlatformHost host;
+    final WebSurfaceOwner host;
     /// Stable routing identifier within the host.
     final long id;
     /// Tabs receiving this surface.
@@ -74,10 +74,10 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
     @Override public void setDropHandler(@Nullable DropTargetHandler handler) { dropHandler = handler; }
 
     /// Creates an active surface at the initial pixel scale.
-    WebSurface(WebPlatformHost host, Size size, float scale) {
+    WebSurface(WebSurfaceOwner host, Size size, float scale) {
         this.host = host;
         id = host.nextId();
-        frames = new WebFrames(id, host.config.pngCompressionLevel());
+        frames = new WebFrames(id, host.config().pngCompressionLevel());
         input = new WebInput(this);
         metrics = dimensions(size, scale);
     }
@@ -120,7 +120,7 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
             case CAPPED -> Math.max(1, 1000 / pacing.maxFps());
             default -> gpu.streaming() ? 8 : 16;
         };
-        CompletableFuture.delayedExecutor(delay, TimeUnit.MILLISECONDS, host.loop::post).execute(() -> {
+        CompletableFuture.delayedExecutor(delay, TimeUnit.MILLISECONDS, host.eventLoop()::post).execute(() -> {
             scheduled.set(false);
             if (state == SurfaceLifecycleState.ACTIVE && listener != null) listener.onPaintRequested();
         });
@@ -202,7 +202,7 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
         if (closed()) return;
         if (gpu.receive(peer, m)) return;
         if (m.type().equals("drop")) {
-            if (dropHandler != null) host.files.drop(m, dropHandler);
+            if (dropHandler != null) host.services().files.drop(m, dropHandler);
             return;
         }
         if (m.type().equals("frame_ack")) {

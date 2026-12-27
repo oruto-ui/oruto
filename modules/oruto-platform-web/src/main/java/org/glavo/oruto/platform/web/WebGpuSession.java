@@ -157,8 +157,8 @@ final class WebGpuSession implements RemoteGpuCapability, WebGpuTransport {
     /// Only the slowest viewer advances the shared retirement fence.
     boolean receive(Connection peer, Wire wire) {
         if (wire.type().equals("client_caps")) {
-            boolean allowGpu = surface.host.config.webGpuEnabled();
-            boolean allowGl2 = surface.host.config.webGl2Enabled();
+            boolean allowGpu = surface.host.config().webGpuEnabled();
+            boolean allowGl2 = surface.host.config().webGl2Enabled();
             if (!allowGpu && !allowGl2) return true;
             String api;
             if (wire.fields().containsKey("gpuApi")) {
@@ -227,7 +227,7 @@ final class WebGpuSession implements RemoteGpuCapability, WebGpuTransport {
         limit = 0;
         for (var viewer : peers.values()) viewer.limit = 0;
         reset();
-        surface.host.loop.post(() -> {
+        surface.host.eventLoop().post(() -> {
             if (listener != null) listener.run();
         });
     }

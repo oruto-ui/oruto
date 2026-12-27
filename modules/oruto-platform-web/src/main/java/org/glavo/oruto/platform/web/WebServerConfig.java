@@ -23,6 +23,12 @@ public final class WebServerConfig {
     private final @Unmodifiable Set<String> allowedOrigins;
     /// Window ownership policy.
     private final WebSessionMode sessionMode;
+    /// UI scheduling for independent tabs.
+    private final WebSessionThreading sessionThreading;
+    /// Maximum number of simultaneous isolated sessions.
+    private final int maxConcurrentSessions;
+    /// Whether isolated UI threads use virtual threads.
+    private final boolean useVirtualSessionThreads;
     /// Maximum request header bytes.
     private final int maxHttpHeaderBytes;
     /// Maximum incoming reassembled payload bytes.
@@ -50,6 +56,10 @@ public final class WebServerConfig {
         }
         allowedOrigins = Set.copyOf(b.allowedOrigins);
         sessionMode = Objects.requireNonNull(b.sessionMode);
+        sessionThreading = Objects.requireNonNull(b.sessionThreading);
+        maxConcurrentSessions = b.maxConcurrentSessions;
+        if (maxConcurrentSessions < 1) throw new IllegalArgumentException("Invalid session limit");
+        useVirtualSessionThreads = b.useVirtualSessionThreads;
         maxHttpHeaderBytes = b.maxHttpHeaderBytes;
         maxWebSocketPayloadBytes = b.maxWebSocketPayloadBytes;
         maxUploadBytes = b.maxUploadBytes;
@@ -92,6 +102,21 @@ public final class WebServerConfig {
 
     /// Session ownership policy.
     public WebSessionMode sessionMode() { return sessionMode; }
+
+    /// UI scheduling for independent tabs.
+    public WebSessionThreading sessionThreading() { return sessionThreading; }
+
+    /// Maximum simultaneous isolated sessions, including startup and teardown.
+    public int maxConcurrentSessions() { return maxConcurrentSessions; }
+
+    /// Whether isolated tabs run on virtual threads.
+    public boolean useVirtualSessionThreads() { return useVirtualSessionThreads; }
+
+    /// Whether each new tab owns an isolated platform host.
+    public boolean isolatedSessions() {
+        return sessionMode == WebSessionMode.PER_TAB_INDEPENDENT
+                && sessionThreading == WebSessionThreading.PER_SESSION_THREAD;
+    }
 
     /// HTTP header byte limit.
     public int maxHttpHeaderBytes() { return maxHttpHeaderBytes; }
@@ -165,6 +190,31 @@ public final class WebServerConfig {
         /// Selects ownership of the primary surface.
         public Builder sessionMode(WebSessionMode value) {
             sessionMode = value;
+            return this;
+        }
+
+        /// Independent tabs share the platform loop by default.
+        private WebSessionThreading sessionThreading = WebSessionThreading.SHARED_LOOP;
+        /// Isolated sessions admitted concurrently.
+        private int maxConcurrentSessions = 256;
+        /// Virtual UI workers park without retaining a platform thread.
+        private boolean useVirtualSessionThreads = true;
+
+        /// Selects the UI scheduling policy for independent tabs.
+        public Builder sessionThreading(WebSessionThreading threading) {
+            sessionThreading = Objects.requireNonNull(threading);
+            return this;
+        }
+
+        /// Bounds the number of live isolated sessions to a positive value.
+        public Builder maxConcurrentSessions(int max) {
+            maxConcurrentSessions = max;
+            return this;
+        }
+
+        /// Selects virtual or platform threads for isolated UI loops.
+        public Builder useVirtualSessionThreads(boolean virtualThreads) {
+            useVirtualSessionThreads = virtualThreads;
             return this;
         }
 

@@ -65,7 +65,7 @@ public final class WebServer implements AutoCloseable {
     /// Authenticated, short-lived media resources.
     private final Map<String, Media> media = new ConcurrentHashMap<>();
     /// Bounds concurrent connections to guard against slow-client resource exhaustion.
-    private final Semaphore permits = new Semaphore(MAX_CONNECTIONS);
+    private final Semaphore permits;
     /// Prevents acceptance during teardown.
     private volatile boolean stopping;
 
@@ -235,6 +235,10 @@ public final class WebServer implements AutoCloseable {
         this.opened = opened;
         this.message = message;
         this.closed = closed;
+        // Keep room for HTTP resource requests and a graceful WebSocket capacity response.
+        permits = new Semaphore(config.isolatedSessions()
+                ? (int) Math.min(Integer.MAX_VALUE, (long) MAX_CONNECTIONS + config.maxConcurrentSessions())
+                : MAX_CONNECTIONS);
         @Nullable WebPwaConfig pwa = config.pwa();
         if (pwa == null) {
             manifestJson = null;

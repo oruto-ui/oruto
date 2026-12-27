@@ -34,6 +34,16 @@ public final class WebPlatformHostProvider implements PlatformHostProvider {
     @Override public WebPlatformHost create(@Unmodifiable Map<String, String> options) {
         String mode = options.getOrDefault("web.mode", "auto");
         var config = WebServerConfig.builder();
+        String sessions = options.getOrDefault("web.sessionMode", "shared_mirror");
+        switch (sessions) {
+            case "shared_mirror" -> config.sessionMode(WebSessionMode.MIRROR_SINGLE_WINDOW);
+            case "per_tab_independent" -> config.sessionMode(WebSessionMode.PER_TAB_INDEPENDENT);
+            case "per_tab_isolated" -> config.sessionMode(WebSessionMode.PER_TAB_INDEPENDENT)
+                    .sessionThreading(WebSessionThreading.PER_SESSION_THREAD);
+            default -> throw new IllegalArgumentException("Unsupported web.sessionMode: " + sessions);
+        }
+        @Nullable var limit = options.get("web.maxConcurrentSessions");
+        if (limit != null) config.maxConcurrentSessions(Integer.parseInt(limit));
         switch (mode) {
             case "auto" -> config.webGpuEnabled(true).webGl2Enabled(true);
             case "webgpu" -> config.webGpuEnabled(true).webGl2Enabled(false);
@@ -58,6 +68,7 @@ public final class WebPlatformHostProvider implements PlatformHostProvider {
         if (options.containsKey("web.authToken")) config.authToken(options.get("web.authToken"));
         config.allowedOrigins(java.util.Arrays.stream(options.getOrDefault("web.allowedOrigins", "").split(","))
                 .map(String::strip).filter(s -> !s.isEmpty()).collect(Collectors.toUnmodifiableSet()));
-        return new WebPlatformHost(config.build());
+        // Service discovery cannot supply a factory until the host has been created.
+        return new WebPlatformHost(config.build(), null, new WebEventLoop(), null);
     }
 }

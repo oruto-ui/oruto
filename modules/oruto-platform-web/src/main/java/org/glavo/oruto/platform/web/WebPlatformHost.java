@@ -2,7 +2,6 @@ package org.glavo.oruto.platform.web;
 
 import org.glavo.oruto.spi.controller.ControllerCapability;
 import org.glavo.oruto.spi.host.DesktopLaunchCapability;
-import java.util.concurrent.CompletableFuture;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.platform.web.internal.net.Connection;
 import org.glavo.oruto.platform.web.internal.net.WebServer;
@@ -11,51 +10,40 @@ import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.host.*;
 import org.glavo.oruto.spi.dialog.FileDialogCapability;
 import org.glavo.oruto.spi.dialog.FileDownloadCapability;
-import java.util.function.Consumer;
 import org.glavo.oruto.spi.surface.*;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Browser host. Construct and run the event loop on the same thread.
 @NotNullByDefault
 @SuppressWarnings("exports")
-public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapability, RemoteEndpointCapability, SystemAppearanceCapability {
+public final class WebPlatformHost implements WebSurfaceOwner, RemoteEndpointCapability, MultiSessionHostCapability {
     /// Shared controller stream or independent tab stream during session creation.
     private final WebControllers gamepads = new WebControllers();
     /// Independent input scope.
     private @Nullable WebControllers currentPads;
 
-    /// Host-scoped staging area and pending dialogs.
-    final WebFiles files;
-    /// Latest browser preferences.
-    private SystemAppearance appearance = SystemAppearance.DEFAULT;
-    /// Optional application notification.
-    private @Nullable Consumer<SystemAppearance> appearanceListener;
+    /// Services owned by the legacy shared loop.
+    private final WebHostServices services;
     /// Last interacting tab.
     private @Nullable Connection active;
 
-    /// Returns the latest preferences received from the browser.
-    @Override public SystemAppearance currentAppearance() { return appearance; }
+    /// Returns services belonging to the coordinator loop.
+    @Override public WebHostServices services() { return services; }
 
-    /// Replaces the preference change listener.
-    @Override public void setListener(@Nullable Consumer<SystemAppearance> listener) {
-        appearanceListener = listener;
-    }
+    /// Returns the immutable server settings.
+    @Override public WebServerConfig config() { return config; }
 
-    /// Publishes changed snapshots on the host thread.
-    private void appearance(Wire wire) {
-        var next = new SystemAppearance(ColorScheme.valueOf(wire.text("colorScheme", "LIGHT")),
-                wire.flag("highContrast"), wire.flag("reducedMotion"));
-        if (next.equals(appearance)) return;
-        appearance = next;
-        if (appearanceListener != null) appearanceListener.accept(next);
-    }
+    /// Returns native mirror restrictions when present.
+    @Override public @Nullable WebMirrorConfig mirror() { return mirror; }
 
     /// Selects a viewer belonging to the requested window.
-    @Nullable Connection viewer(@Nullable WindowSurface owner) {
+    @Override public @Nullable Connection viewer(@Nullable WindowSurface owner) {
         if (closed) return null;
         if (active != null && (owner == null || tabs.get(active).window == owner)) return active;
         for (var entry : tabs.entrySet()) {
@@ -82,43 +70,21 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
     /// Number of interactive connections.
     int controllers() { return controllers; }
 
-    /// Rejects mutations outside the owning loop.
-    void check() {
-        if (!loop.isPlatformThread()) throw new IllegalStateException("Not the platform thread");
-    }
-
-    /// Pending pointer capture tied to its owning surface so closing a popup drops stale cancellation callbacks.
-    @NotNullByDefault
-    private record Capture(WebSurface surface, Runnable cancel) {}
-
-    /// Cancels unfinished remote gestures without affecting native pointers.
-    void track(Connection peer, WebSurface surface, SurfaceEventListener events, HostPointerEvent event) {
-        var captures = tabs.get(peer).captures;
-        int id = event.pointerId();
-        switch (event.action()) {
-            case DOWN -> captures.put(id, new Capture(surface, () -> {
-                if (surface.closed()) return;
-                @Nullable var current = surface.currentListener();
-                if (current == null) return;
-                current.onPointerEvent(new HostPointerEvent(id, event.kind(),
-                        HostPointerAction.CANCEL, event.logicalX(), event.logicalY(), 0, 0, 0, 0, 0, nanoTime()));
-            }));
-            case CANCEL -> captures.remove(id);
-            case UP -> { if (event.buttonsMask() == 0) captures.remove(id); }
-            default -> {}
-        }
+    /// Associates raw pointer ownership with its tab.
+    @Override public void track(Connection peer, WebSurface surface, SurfaceEventListener events, HostPointerEvent event) {
+        tabs.get(peer).track(surface, event);
     }
 
     /// Removes pending gesture captures belonging to a closing surface across all attached peers.
-    void releaseCaptures(WebSurface surface) {
+    @Override public void releaseCaptures(WebSurface surface) {
         for (var peer : surface.viewers) {
-            @Nullable Tab tab = tabs.get(peer);
-            if (tab != null) tab.captures.values().removeIf(c -> c.surface() == surface);
+            @Nullable WebTab tab = tabs.get(peer);
+            if (tab != null) tab.release(surface);
         }
     }
 
     /// Allocates distinct high-range identities even for peers using identical pointer IDs.
-    int pointer(Connection peer, Wire message) {
+    @Override public int pointer(Connection peer, Wire message) {
         int id = message.integer("pointerId");
         if (mirror == null) return id;
         var ids = tabs.get(peer).pointers;
@@ -131,9 +97,13 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
         return mapped;
     }
     /// Factory for independent tab sessions, absent for mirroring.
-    private final @Nullable WebSessionHandler handler;
+    private @Nullable WebSessionHandler handler;
+    /// Installed before the isolated listener starts accepting clients.
+    private volatile @Nullable WebSessions sessions;
+    /// Optional observer invoked on the failing session thread.
+    private volatile @Nullable BiConsumer<Long, Throwable> failureHandler;
     /// Tabs attached to the event loop.
-    private final Map<Connection, Tab> tabs = new HashMap<>();
+    private final Map<Connection, WebTab> tabs = new HashMap<>();
     /// Clipboard for the mirrored primary window.
     private final WebClipboard shared;
     /// Clipboard in scope during a tab callback.
@@ -147,51 +117,90 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
     /// Last identifier assigned to a surface.
     private long sequence;
 
-    /// One independently disposable browser connection.
-    @NotNullByDefault
-    private static final class Tab {
-        /// Stable remote input identities until contact ends.
-        final Map<Integer, Integer> pointers = new HashMap<>();
-        /// Gesture captures requiring cancellation on disconnect.
-        final Map<Integer, Capture> captures = new HashMap<>();
-        /// Clipboard shared with the window session.
-        final WebClipboard clipboard;
-        /// Input stream for this session.
-        final WebControllers pads;
-        /// Surface joined by this tab, if already available.
-        @Nullable WebWindowSurface window;
-        /// Application resources owned by an independent tab.
-        @Nullable AutoCloseable scope;
-
-        /// Associates a tab with its clipboard before the window opens.
-        Tab(WebClipboard clipboard, WebControllers pads) { this.clipboard = clipboard; this.pads = pads; }
-    }
-
     /// Listens on a random loopback port with a random token.
     public WebPlatformHost() { this(WebServerConfig.defaults()); }
 
-    /// Starts a mirrored session.
+    /// Binds a mirrored or isolated endpoint. Isolated endpoints wait for a session handler.
     public WebPlatformHost(WebServerConfig config) { this(config, null); }
 
-    /// Independent tabs require a session factory.
+    /// Starts shared-loop independent tabs with a legacy session factory.
     public WebPlatformHost(WebServerConfig config, @Nullable WebSessionHandler sessionHandler) {
-        this(config, sessionHandler, new WebEventLoop(), null);
+        this(config, config.sessionMode() == WebSessionMode.PER_TAB_INDEPENDENT && !config.isolatedSessions()
+                ? Objects.requireNonNull(sessionHandler, "Independent tabs require a session handler")
+                : sessionHandler, new WebEventLoop(), null);
     }
 
-    /// Borrows an existing loop for a native mirror.
+    /// Accepts a provider-created loop or borrows an existing loop for a native mirror.
     WebPlatformHost(WebServerConfig config, @Nullable WebSessionHandler sessionHandler, HostEventLoop loop,
                     @Nullable WebMirrorConfig mirror) {
         this.loop = loop;
         this.mirror = mirror;
         check();
         this.config = config;
-        files = new WebFiles(this);
-        handler = config.sessionMode() == WebSessionMode.PER_TAB_INDEPENDENT
-                ? Objects.requireNonNull(sessionHandler, "Independent tabs require a session handler") : null;
+        if (config.isolatedSessions() && sessionHandler != null) {
+            throw new IllegalArgumentException("Use setSessionHandler for isolated browser sessions");
+        }
+        handler = config.sessionMode() == WebSessionMode.PER_TAB_INDEPENDENT ? sessionHandler : null;
         shared = new WebClipboard(config, text -> tabs.keySet().forEach(peer -> peer.text(text)));
-        server = new WebServer(config, peer -> loop.post(() -> open(peer)),
-                this::route, peer -> loop.post(() -> disconnect(peer)), mirror);
+        server = new WebServer(config, this::connected, this::route, this::disconnected, mirror);
+        services = new WebHostServices(this, server);
+        if (config.isolatedSessions()) {
+            ((WebEventLoop) loop).onExit(this::close);
+        } else if (handler != null || config.sessionMode() == WebSessionMode.MIRROR_SINGLE_WINDOW) {
+            server.start();
+        }
+    }
+
+    /// Installs the application factory once, before accepting independent tabs.
+    @Override public synchronized void setSessionHandler(BiFunction<PlatformHost, WindowSurface, AutoCloseable> factory) {
+        check();
+        Objects.requireNonNull(factory);
+        if (closed || handler != null || sessions != null || config.sessionMode() != WebSessionMode.PER_TAB_INDEPENDENT) {
+            throw new IllegalStateException("No pending independent session listener");
+        }
+        if (config.isolatedSessions()) sessions = new WebSessions(config, factory, this::sessionFailed);
+        else handler = factory::apply;
         server.start();
+    }
+
+    /// Receives isolated session failures on their own UI threads. Observers may run concurrently.
+    public void setSessionFailureHandler(@Nullable BiConsumer<Long, Throwable> observer) {
+        failureHandler = observer;
+    }
+
+    /// Reports a failed session without passing the failure to the coordinator.
+    private void sessionFailed(long id, Throwable cause) {
+        @Nullable var observer = failureHandler;
+        if (observer != null) {
+            try {
+                observer.accept(id, cause);
+                return;
+            } catch (Throwable error) {
+                if (error != cause) cause.addSuppressed(error);
+            }
+        }
+        System.getLogger(WebPlatformHost.class.getName()).log(System.Logger.Level.WARNING,
+                "Web session " + id + " failed", cause);
+    }
+
+    /// Counts live isolated applications, including those still being initialized or disposed.
+    @Override public int activeSessionCount() {
+        @Nullable var registry = sessions;
+        return registry == null ? 0 : registry.size();
+    }
+
+    /// Routes upgrades directly from the transport to the owning UI thread.
+    private void connected(Connection peer) {
+        @Nullable var registry = sessions;
+        if (registry == null) loop.post(() -> open(peer));
+        else registry.open(peer, server);
+    }
+
+    /// Wakes the departing browser's UI writer even if the coordinator is busy.
+    private void disconnected(Connection peer) {
+        @Nullable var registry = sessions;
+        if (registry == null) loop.post(() -> disconnect(peer));
+        else registry.disconnect(peer);
     }
 
     /// Parse once on the reader. Observers may only negotiate transport and acknowledge frames.
@@ -209,7 +218,9 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
                 };
                 if (!allowed) return;
             }
-            loop.post(() -> receive(peer, wire));
+            @Nullable var registry = sessions;
+            if (registry == null) loop.post(() -> receive(peer, wire));
+            else registry.route(peer, wire);
         } catch (IllegalArgumentException malformed) {
             peer.close();
         }
@@ -243,11 +254,12 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
     /// Bearer credential for the initial navigation.
     public @Nullable String authToken() { return config.authToken(); }
     /// Number of tabs attached to the platform loop.
-    public int connectedClientCount() { return connected; }
+    public int connectedClientCount() { return config.isolatedSessions() ? activeSessionCount() : connected; }
 
     /// Exposes endpoint discovery and the current session clipboard.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        if (type == FileDialogCapability.class || type == FileDownloadCapability.class) return type.cast(files);
+        if (type == MultiSessionHostCapability.class && config.isolatedSessions()) return type.cast(this);
+        if (type == FileDialogCapability.class || type == FileDownloadCapability.class) return type.cast(services.files);
         if (type == DesktopLaunchCapability.class) return type.cast(this);
         if (type == SystemAppearanceCapability.class || type == RemoteEndpointCapability.class) return type.cast(this);
         if (type == ControllerCapability.class) return type.cast(currentPads == null ? gamepads : currentPads);
@@ -256,12 +268,12 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
     }
 
     /// Allocates a host-local surface identifier.
-    long nextId() { return ++sequence; }
+    @Override public long nextId() { return ++sequence; }
 
     /// Creates the primary window in mirrored mode on the host thread.
     @Override public WindowSurface createWindow(WindowDescriptor descriptor) {
         check();
-        if (closed || handler != null || primary != null && !primary.closed())
+        if (closed || config.sessionMode() != WebSessionMode.MIRROR_SINGLE_WINDOW || primary != null && !primary.closed())
             throw new IllegalStateException("Cannot create another primary window");
         primary = new WebWindowSurface(this, descriptor.title(), descriptor.initialLogicalSize());
         tabs.forEach((peer, tab) -> connect(peer, tab, primary));
@@ -269,7 +281,7 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
     }
 
     /// Attaches a peer and replays the window state.
-    private void connect(Connection peer, Tab tab, WebWindowSurface window) {
+    private void connect(Connection peer, WebTab tab, WebWindowSurface window) {
         tab.window = window;
         window.join(peer);
     }
@@ -277,7 +289,7 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
     /// Starts a tab session or joins the mirrored window when available.
     private void open(Connection peer) {
         if (closed) return;
-        Tab tab = new Tab(handler == null ? shared : new WebClipboard(config, peer::text),
+        WebTab tab = new WebTab(handler == null ? shared : new WebClipboard(config, peer::text),
                 handler == null ? gamepads : new WebControllers());
         tabs.put(peer, tab);
         active = peer;
@@ -314,18 +326,13 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
 
     /// Routes a browser message within its originating clipboard context.
     private void receive(Connection peer, Wire wire) {
-        @Nullable Tab tab = tabs.get(peer);
+        @Nullable WebTab tab = tabs.get(peer);
         if (tab == null) return;
         current = tab.clipboard;
         currentPads = tab.pads;
         try {
             if (wire.type().equals("pointer") || wire.type().equals("key") || wire.flag("focused")) active = peer;
-            if (wire.type().startsWith("controller_")) tab.pads.receive(peer, wire);
-            else if (wire.type().equals("appearance")) appearance(wire);
-            else if (wire.type().equals("file_dialog_result")) files.result(peer, wire);
-            else if (wire.type().equals("clipboard_changed")) tab.clipboard.changed();
-            else if (wire.type().equals("clipboard_data")) tab.clipboard.receive(wire);
-            else if (tab.window != null) tab.window.route(peer, wire);
+            services.receive(peer, tab, wire);
         } catch (IllegalArgumentException malformed) {
             peer.close();
         } finally {
@@ -336,16 +343,16 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
 
     /// Releases the departing tab and any independent window it owns.
     private void disconnect(Connection peer) {
-        @Nullable Tab tab = tabs.remove(peer);
+        @Nullable WebTab tab = tabs.remove(peer);
         if (tab == null) return;
         if (peer.role() == WebMirrorRole.INTERACTIVE) controllers--;
         connected = tabs.size();
         if (active == peer) active = tabs.keySet().stream().findFirst().orElse(null);
         tab.pads.leave(peer);
-        files.disconnect(peer);
+        services.files.disconnect(peer);
         if (viewerListener != null) viewerListener.run();
         if (tab.window == null) return;
-        if (!closed) tab.captures.values().forEach(c -> c.cancel().run());
+        if (!closed) tab.cancelCaptures();
         tab.window.leave(peer);
         if (handler == null) return;
         try {
@@ -358,13 +365,15 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
         }
     }
 
-    /// Stops the listener and disposes every session on the host thread.
-    @Override public void close() {
-        check();
+    /// Stops the listener and waits for isolated sessions to retire on their own threads.
+    @Override public synchronized void close() {
+        if (!config.isolatedSessions()) check();
         if (closed) return;
         closed = true;
         if (mirror == null) loop.requestExit();
-        server.close();
+        @Nullable var registry = sessions;
+        if (registry != null) registry.shutdown(server);
+        else server.close();
         @Nullable RuntimeException failure = null;
         for (Connection peer : List.copyOf(tabs.keySet())) {
             try { disconnect(peer); }
@@ -373,32 +382,14 @@ public final class WebPlatformHost implements PlatformHost, DesktopLaunchCapabil
                 else failure.addSuppressed(ex);
             }
         }
-        appearanceListener = null;
+        services.appearanceListener = null;
         try {
             gamepads.setListener(null);
             shared.close();
             if (primary != null) primary.close();
         } finally {
-            files.close();
+            services.files.close();
         }
         if (failure != null) throw failure;
     }
-
-    /// Notifies the active interactive tab. Browser popup policy remains authoritative.
-    @Override public CompletableFuture<Boolean> openUri(URI uri) {
-        String value = DesktopLaunchCapability.validateExternalUri(uri).toASCIIString();
-        @Nullable var tab = viewer(null);
-        if (tab == null || tab.role() != WebMirrorRole.INTERACTIVE) return CompletableFuture.completedFuture(false);
-        tab.text(Wire.message("open_uri", 0, "uri", value));
-        return CompletableFuture.completedFuture(true);
-    }
-
-    /// Local paths never cross the browser connection.
-    @Override public CompletableFuture<Boolean> openPath(Path path) {
-        DesktopLaunchCapability.validateLocalPath(path);
-        return CompletableFuture.completedFuture(false);
-    }
-
-    /// Browsers cannot reveal server-side files.
-    @Override public CompletableFuture<Boolean> revealInFileManager(Path path) { return openPath(path); }
 }

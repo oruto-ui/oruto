@@ -1,0 +1,50 @@
+package org.glavo.oruto.platform.web;
+
+import org.glavo.oruto.platform.web.internal.net.Connection;
+import org.glavo.oruto.platform.web.internal.net.WebServer;
+import org.glavo.oruto.spi.host.*;
+import java.util.function.Consumer;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Loop-local browser services with access to the endpoint's document and media routes.
+@NotNullByDefault
+final class WebHostServices {
+    /// Transport shared only for publishing and revoking opaque HTTP resources.
+    final WebServer server;
+    /// Host-local file dialog and download state.
+    final WebFiles files;
+    /// Latest browser preferences.
+    SystemAppearance appearance = SystemAppearance.DEFAULT;
+    /// Application preference subscription.
+    @Nullable Consumer<SystemAppearance> appearanceListener;
+
+    /// Binds new services to one host.
+    WebHostServices(WebSurfaceOwner host, WebServer server) {
+        this.server = server;
+        files = new WebFiles(host);
+    }
+
+    /// Dispatches parsed input and replies on the owning loop.
+    void receive(Connection peer, WebTab tab, Wire wire) {
+        if (wire.type().startsWith("controller_")) tab.pads.receive(peer, wire);
+        else switch (wire.type()) {
+            case "appearance" -> appearance(wire);
+            case "file_dialog_result" -> files.result(peer, wire);
+            case "clipboard_changed" -> tab.clipboard.changed();
+            case "clipboard_data" -> tab.clipboard.receive(wire);
+            default -> {
+                if (tab.window != null) tab.window.route(peer, wire);
+            }
+        }
+    }
+
+    /// Publishes changed snapshots on the host thread.
+    private void appearance(Wire wire) {
+        var next = new SystemAppearance(ColorScheme.valueOf(wire.text("colorScheme", "LIGHT")),
+                wire.flag("highContrast"), wire.flag("reducedMotion"));
+        if (next.equals(appearance)) return;
+        appearance = next;
+        if (appearanceListener != null) appearanceListener.accept(next);
+    }
+}

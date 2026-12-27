@@ -158,19 +158,19 @@ final class WebSocketPeer implements Connection {
     }
 
     /// Stops the reader with a WebSocket close status.
-    private void fail(int code) {
+    @Override public void close(int code) {
         sendClose(new byte[]{(byte) (code >>> 8), (byte) code});
     }
 
     /// Validates the optional close code and UTF-8 reason.
     private void finish(byte[] bytes) throws IOException {
-        if (bytes.length == 1) { fail(1002); return; }
+        if (bytes.length == 1) { close(1002); return; }
         if (bytes.length > 1) {
             var data = ByteBuffer.wrap(bytes);
             int code = Short.toUnsignedInt(data.getShort());
             if (code < 1000 || code == 1004 || code == 1005 || code == 1006
                     || code > 1014 && code < 3000 || code > 4999) {
-                fail(1002);
+                close(1002);
                 return;
             }
             StandardCharsets.UTF_8.newDecoder().decode(data);
@@ -192,19 +192,19 @@ final class WebSocketPeer implements Connection {
                         || opcode > 2 && opcode < 8 || opcode > 10
                         || opcode >= 8 && (!fin || length > 125)
                         || opcode < 8 && (opcode == 0) != (fragments != null)) {
-                    fail(1002);
+                    close(1002);
                     return;
                 }
                 if (length == 126) {
                     length = in.readUnsignedShort();
-                    if (length < 126) { fail(1002); return; }
+                    if (length < 126) { close(1002); return; }
                 } else if (length == 127) {
                     length = in.readLong();
-                    if (length < 65536) { fail(1002); return; }
+                    if (length < 65536) { close(1002); return; }
                 }
                 int previous = opcode == 0 ? fragments.size() : 0;
-                if (length > limit - previous) { fail(1009); return; }
-                if (opcode == 2) { fail(1003); return; }
+                if (length > limit - previous) { close(1009); return; }
+                if (opcode == 2) { close(1003); return; }
                 var mask = new byte[4];
                 in.readFully(mask);
                 byte[] payload = new byte[(int) length];
@@ -214,7 +214,7 @@ final class WebSocketPeer implements Connection {
                 if (opcode == 9) { enqueueControl(new Packet(10, payload)); continue; }
                 if (opcode == 10) continue;
                 if (!fin || fragments != null) {
-                    if (++fragmentCount > MAX_FRAGMENTS) { fail(1009); return; }
+                    if (++fragmentCount > MAX_FRAGMENTS) { close(1009); return; }
                     if (fragments == null) fragments = new ByteArrayOutputStream();
                     fragments.writeBytes(payload);
                     if (!fin) continue;
@@ -225,7 +225,7 @@ final class WebSocketPeer implements Connection {
                 message.accept(this, StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(payload)).toString());
             }
         } catch (CharacterCodingException badUtf8) {
-            fail(1007);
+            close(1007);
         }
     }
 }
