@@ -20,6 +20,12 @@ public interface ControlSkin<C extends Control<?, ?>> {
     /// Records the visual state for the current frame.
     void paint(C control, Canvas canvas, Rect bounds, float scale);
 
+    /// Additional local drawings in paint order. Binding coordinates use the supplied parent-space bounds.
+    default @Unmodifiable List<CompositionSubLayer> compositionSubLayers(C control, Rect bounds, float scale,
+                                                                      long nowNanos) {
+        return List.of();
+    }
+
     /// Lists parts in document and paint order, from back to front.
     default @Unmodifiable List<SubPart> subParts(C control, Rect bounds) {
         return List.of();

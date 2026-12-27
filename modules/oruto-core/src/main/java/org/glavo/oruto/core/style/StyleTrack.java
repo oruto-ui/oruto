@@ -35,6 +35,11 @@ final class StyleTrack<T> {
         from = to = target = presented = key.defaultValue();
     }
 
+    /// Whether this slot has already received its initial value.
+    boolean initialized() {
+        return initialized;
+    }
+
     /// Whether a future frame can change the presentation.
     boolean active() {
         return spring != null || tween != null;

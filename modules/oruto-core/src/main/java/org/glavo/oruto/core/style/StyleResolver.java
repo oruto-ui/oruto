@@ -6,6 +6,10 @@ import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.style.StyleSheet.Layer;
 import org.glavo.oruto.core.style.StyleSheet.Rule;
+import org.glavo.oruto.scene.composition.CompositionCurve;
+import org.glavo.oruto.scene.composition.CompositionRepeat;
+import org.glavo.oruto.scene.composition.CompositionSpring;
+import org.glavo.oruto.scene.composition.ScalarMotion;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,6 +31,8 @@ public final class StyleResolver implements AutoCloseable {
         private final StyleKey<T> key;
         /// Presented and target samples.
         private final StyleTrack<T> track;
+        /// Render-side presentation for a widget opacity or transform channel.
+        private @Nullable ScalarMotion offloadedMotion;
         /// Highest priority applicable declaration.
         private @Nullable Rule<T> winner;
         /// Cascade origin of the current winner.
@@ -93,9 +99,74 @@ public final class StyleResolver implements AutoCloseable {
                     ? null : resolver.transition(key);
             T instant = winner == null && !reduced ? resolver.inherited(key, true) : next;
             hadLocalWinner = winner != null;
-            return track.update(next, instant, spec, now);
+            if (resolver.part == null && spec != null && track.initialized() && isVisualChannel(key)) {
+                if (spec instanceof SpringTransition spring && spring.spec().damping() > 0) {
+                    return offload(now, resolver.compositionTimeNanos, spring, null);
+                }
+                if (spec instanceof TweenTransition tween && tween.durationNanos() > 0) {
+                    @Nullable var curve = tween.easing().toCompositionCurve();
+                    if (curve != null) return offload(now, resolver.compositionTimeNanos, tween, curve);
+                }
+            }
+            if (offloadedMotion == null) return track.update(next, instant, spec, now);
+
+            // Hand an interrupted channel back to the UI at its actual visual position.
+            T current = reduced ? next : presented(resolver.compositionTimeNanos);
+            offloadedMotion = null;
+            track.update(current, current, null, now);
+            return DirtyDomain.PAINT.mask() | track.update(next, instant, spec, now);
+        }
+
+        /// Only built-in scalar channels have independent scene decorators.
+        private static boolean isVisualChannel(StyleKey<?> key) {
+            return key == StyleKey.OPACITY || key == StyleKey.TRANSLATE_X || key == StyleKey.TRANSLATE_Y
+                    || key == StyleKey.SCALE_X || key == StyleKey.SCALE_Y || key == StyleKey.ROTATION;
+        }
+
+        /// Publishes new destinations once and retires settled motion during ordinary resolution.
+        private int offload(long now, long hostTime, TransitionSpec spec, @Nullable CompositionCurve curve) {
+            int changes = 0;
+            if (offloadedMotion != null && !offloadedMotion.isActiveAt(hostTime)) {
+                offloadedMotion = null;
+                changes = DirtyDomain.PAINT.mask();
+            }
+            // A replacement sheet can make an in-flight UI transition eligible for composition.
+            if (track.active()) changes |= track.update(track.target, track.target, spec, now);
+            if (track.target.equals(next) && !track.active()) return changes;
+
+            var current = offloadedMotion != null ? offloadedMotion : new ScalarMotion.Constant((Float) track.presented);
+            float destination = (Float) next;
+            ScalarMotion redirected = switch (spec) {
+                case SpringTransition spring -> {
+                    var sp = spring.spec();
+                    yield current.redirectToSpring(destination, hostTime,
+                            new CompositionSpring(sp.stiffness(), sp.damping(), sp.mass(), sp.restThreshold()));
+                }
+                case TweenTransition tween -> {
+                    var easing = Objects.requireNonNull(curve);
+                    // A fresh tween follows the authored easing. Only interruptions need tangent correction.
+                    yield current.isConstant()
+                            ? new ScalarMotion.Tween(current.endpointValue(), destination, hostTime,
+                                    tween.durationNanos(), easing, CompositionRepeat.ONCE)
+                            : current.redirectToTween(destination, hostTime, tween.durationNanos(), easing);
+                }
+            };
+            offloadedMotion = redirected.isConstant() ? null : redirected;
+            track.update(next, next, null, now);
+            return DirtyDomain.PAINT.mask();
+        }
+
+        /// Only Float keys can acquire offloaded motion. The logical track stores the endpoint.
+        @SuppressWarnings("unchecked")
+        private T presented(long hostTime) {
+            if (offloadedMotion == null) return track.presented;
+            float value = offloadedMotion.sample(hostTime);
+            return (T) Float.valueOf(key == StyleKey.OPACITY ? Math.clamp(value, 0f, 1f) : value);
         }
     }
+
+    /// Monotonic sample time of the latest resolution, unaffected by UI time scaling.
+    private long compositionTimeNanos;
 
     /// Whether descendants may see different inherited samples.
     private boolean inheritedChanged;
@@ -239,6 +310,13 @@ public final class StyleResolver implements AutoCloseable {
     /// Resolves widget declarations and the state of each declared part at the same time.
     public int resolve(Environment env, int pseudoStateMask, long frameTimeNanos, @Nullable StyleResolver parent,
                        @Nullable ToIntFunction<PartId> partStateMask) {
+        return resolve(env, pseudoStateMask, frameTimeNanos, frameTimeNanos, parent, partStateMask);
+    }
+
+    /// Uses UI time for layout and paint transitions and raw host time for independent composition.
+    public int resolve(Environment env, int pseudoStateMask, long frameTimeNanos, long hostTimeNanos,
+                       @Nullable StyleResolver parent, @Nullable ToIntFunction<PartId> partStateMask) {
+        compositionTimeNanos = hostTimeNanos;
         int mask = resolveValues(env, pseudoStateMask, frameTimeNanos, parent);
         if (partResolvers == null) return mask;
         for (var entry : partResolvers.entrySet()) {
@@ -379,7 +457,8 @@ public final class StyleResolver implements AutoCloseable {
             var origin = winner == null ? StyleOrigin.DEFAULT :
                     slot.priority < 0 ? StyleOrigin.CONTROL_DEFAULT : StyleOrigin.APPLICATION;
             entries.put(slot.key, new StyleInspection(slot.key, origin, winner != null && winner.dynamic(),
-                    slot.track.active(), slot.track.target, slot.track.presented));
+                    slot.track.active() || slot.offloadedMotion != null, slot.track.target,
+                    slot.presented(compositionTimeNanos)));
         }
         for (@Nullable var ancestor = parent; ancestor != null; ancestor = ancestor.parent) {
             for (var slot : ancestor.slots.values()) {
@@ -395,7 +474,20 @@ public final class StyleResolver implements AutoCloseable {
         return List.copyOf(entries.values());
     }
 
-    /// Returns whether this mount needs another presentation sample.
+    /// Returns the independent channel retained at the last resolution, if any.
+    public @Nullable ScalarMotion offloadedMotion(StyleKey<Float> key) {
+        @Nullable var slot = slots.get(key);
+        return slot == null ? null : slot.offloadedMotion;
+    }
+
+    /// Whether this widget has a visual transform declaration or transition.
+    public boolean hasTransformStyle() {
+        return slots.containsKey(StyleKey.TRANSLATE_X) || slots.containsKey(StyleKey.TRANSLATE_Y)
+                || slots.containsKey(StyleKey.SCALE_X) || slots.containsKey(StyleKey.SCALE_Y)
+                || slots.containsKey(StyleKey.ROTATION);
+    }
+
+    /// Returns whether this mount needs another UI-thread presentation sample.
     public boolean isAnimating() {
         return animating && !owner.isDisposed();
     }
@@ -426,7 +518,7 @@ public final class StyleResolver implements AutoCloseable {
     private <T> T sample(StyleKey<T> key, boolean presented) {
         @Nullable Slot<T> slot = (Slot<T>) slots.get(key);
         if (slot == null) return inherited(key, presented);
-        return presented ? slot.track.presented : slot.track.target;
+        return presented ? slot.presented(compositionTimeNanos) : slot.track.target;
     }
 
     /// Releases all part-local binding scopes.

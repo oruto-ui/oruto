@@ -4,6 +4,9 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.internal.CompositionAttachment;
 import org.glavo.oruto.scene.composition.CompositionTrack;
 import org.glavo.oruto.scene.composition.OpacityTrack;
+import org.glavo.oruto.scene.composition.CompositionSlot;
+import org.glavo.oruto.scene.composition.MotionClipTrack;
+import org.glavo.oruto.scene.composition.ScalarMotion;
 import org.glavo.oruto.core.dnd.DragActivation;
 import org.glavo.oruto.core.dnd.DragSourceHandler;
 import org.glavo.oruto.core.dnd.WidgetDropHandler;
@@ -229,10 +232,11 @@ public abstract class Widget implements LayoutParticipant {
     /// Application-provided visual transitions.
     private @Nullable CompositionBinding animation;
 
-    /// Replaces the visual transform without affecting layout or hit testing. Null removes it.
+    /// Replaces the visual transform without affecting layout. Null removes it.
     public final void animateTransform(@Nullable CompositionTrack transform) {
         checkMutation();
-        animation = new CompositionBinding(transform, animation == null ? null : animation.opacityTrack());
+        animation = new CompositionBinding(transform, animation == null ? null : animation.opacityTrack(),
+                animation == null ? null : animation.clipTrack());
         markDirty(DirtyDomain.PAINT);
     }
 
@@ -244,7 +248,16 @@ public abstract class Widget implements LayoutParticipant {
     /// Accepts either a timed opacity tween or an independent scalar motion.
     public final void animateOpacity(@Nullable CompositionTrack opacity) {
         checkMutation();
-        animation = new CompositionBinding(animation == null ? null : animation.transformTrack(), opacity);
+        animation = new CompositionBinding(animation == null ? null : animation.transformTrack(), opacity,
+                animation == null ? null : animation.clipTrack());
+        markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Clips the transformed widget and its hit region in parent coordinates. Null removes the clip.
+    public final void animateClip(@Nullable MotionClipTrack clip) {
+        checkMutation();
+        animation = new CompositionBinding(animation == null ? null : animation.transformTrack(),
+                animation == null ? null : animation.opacityTrack(), clip);
         markDirty(DirtyDomain.PAINT);
     }
 
@@ -397,6 +410,40 @@ public abstract class Widget implements LayoutParticipant {
     public final <T> T target(StyleKey<T> key) {
         @Nullable StyleResolver style = property(RESOLVER);
         return style == null ? key.defaultValue() : style.target(key);
+    }
+
+    /// Transform channel shared by all five style components for the current mount.
+    private static final PropertyKey<CompositionSlot> STYLE_TRANSFORM = new PropertyKey<>();
+    /// Independent opacity channel for the current mount.
+    private static final PropertyKey<CompositionSlot> STYLE_OPACITY = new PropertyKey<>();
+
+    /// Allocates a presentation identity only when a transition first needs it.
+    private long styleSlot(PropertyKey<CompositionSlot> key) {
+        @Nullable var slot = property(key);
+        if (slot == null) {
+            mountScope().onDispose(() -> store(key, null));
+            slot = CompositionSlot.allocate();
+            store(key, slot);
+        }
+        return slot.id();
+    }
+
+    /// Stable identity of the mounted widget's style transform.
+    public final long styleTransformSlot() { return styleSlot(STYLE_TRANSFORM); }
+
+    /// Stable identity of the mounted widget's style opacity.
+    public final long styleOpacitySlot() { return styleSlot(STYLE_OPACITY); }
+
+    /// Whether the current style has any visual transform declarations.
+    public final boolean hasTransformStyle() {
+        @Nullable var style = property(RESOLVER);
+        return style != null && style.hasTransformStyle();
+    }
+
+    /// Returns an independently sampled style transition while its descriptor is retained.
+    public final @Nullable ScalarMotion offloadedMotion(StyleKey<Float> key) {
+        @Nullable var style = property(RESOLVER);
+        return style == null ? null : style.offloadedMotion(key);
     }
 
     /// Current animated presentation.

@@ -89,6 +89,8 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     protected int pending;
     /// Timestamp visible to the active hooks.
     protected long frameTime;
+    /// Unscaled origin shared with independent render-side tracks.
+    protected long compositionTimeNanos;
     /// Active node in phase five.
     private @Nullable Widget measuring;
     /// Prevents nested viewport capabilities.
@@ -946,7 +948,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         }
         // Rich text stores resolved span and decoration colors in its measured paragraph.
         @Nullable var ink = node instanceof RichTextWidget ? resolver.presented(StyleKey.FOREGROUND) : null;
-        int changes = resolver.resolve(node.environment, node.pseudoStateMask(), frameTime, parent,
+        int changes = resolver.resolve(node.environment, node.pseudoStateMask(), frameTime, compositionTimeNanos, parent,
                 resolver.needsPartStates(node.environment) ? node::effectivePartPseudoStateMask : null);
         if (ink != null && !ink.equals(resolver.presented(StyleKey.FOREGROUND))) {
             changes |= DirtyDomain.LAYOUT.mask();

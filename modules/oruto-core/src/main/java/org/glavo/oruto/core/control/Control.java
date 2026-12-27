@@ -281,6 +281,11 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         return List.copyOf(skin().subParts(self(), new Rect(0, 0, box.width(), box.height())));
     }
 
+    /// Collects independently animated skin drawings for this projection.
+    public final @Unmodifiable List<CompositionSubLayer> compositionSubLayers(Rect bounds, float scale, long nowNanos) {
+        return List.copyOf(skin().compositionSubLayers(self(), bounds, scale, nowNanos));
+    }
+
     /// Delegates final measurement to the skin.
     @Override
     public final LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {

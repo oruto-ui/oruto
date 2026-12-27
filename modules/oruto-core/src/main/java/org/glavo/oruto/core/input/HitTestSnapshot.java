@@ -3,7 +3,7 @@ package org.glavo.oruto.core.input;
 import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.internal.ProjectedTransform;
+import org.glavo.oruto.core.internal.ProjectedComposition;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.MountId;
@@ -113,7 +113,7 @@ public final class HitTestSnapshot {
     /// Shares the staged scene's exact transform slots and static matrices without repeating skin callbacks.
     public HitTestSnapshot(long commitVersion, long surfaceGeneration, Size viewportSize,
                            float scaleFactor, @Nullable Widget root, @Nullable HitTestSnapshot previous,
-                           @Nullable PaintOrder precomputedOrder, @Nullable Map<Widget, ProjectedTransform> transforms) {
+                           @Nullable PaintOrder precomputedOrder, @Nullable Map<Widget, ProjectedComposition> transforms) {
         this.commitVersion = commitVersion;
         this.surfaceGeneration = surfaceGeneration;
         this.viewportSize = viewportSize;
@@ -176,7 +176,7 @@ public final class HitTestSnapshot {
     private static void collect(Widget widget, double dx, double dy, Rect clip, boolean disabled,
                                 @Nullable ScrollContext context, List<HitTestEntry> out,
                                 Map<Widget, @Unmodifiable List<SubPart>> descriptors, Map<Widget, Position> index,
-                                PaintOrder order, @Nullable Map<Widget, ProjectedTransform> transforms,
+                                PaintOrder order, @Nullable Map<Widget, ProjectedComposition> transforms,
                                 @Nullable List<@Nullable VisualGeometry> scopes, @Nullable VisualGeometry visual,
                                 float scale) {
         var box = PaintOrder.bounds(widget);
@@ -254,13 +254,13 @@ public final class HitTestSnapshot {
     }
 
     /// Standalone snapshots have no staged scene from which to borrow resolved decorators.
-    private static @Nullable ProjectedTransform standaloneTransform(Widget widget, Rect box) {
+    private static @Nullable ProjectedComposition standaloneTransform(Widget widget, Rect box) {
         @Nullable var binding = widget.projectedComposition(box, 0);
-        @Nullable var track = binding == null ? null : binding.transformTrack();
-        return track == null ? null : ProjectedTransform.resolve(track, widget.environment().get(Environment.REDUCED_MOTION));
+        return ProjectedComposition.resolve(box, binding, ProjectedComposition.styleTrack(widget, box, 0),
+                widget.environment().get(Environment.REDUCED_MOTION));
     }
 
-    /// Whether any hit branch uses a visual transform, including a static reduced-motion override.
+    /// Whether any hit branch uses a visual transform or composition clip.
     public boolean hasVisualTransforms() { return visuals != null; }
 
     /// Siblings after the last transformed entry need no storage.

@@ -20,7 +20,9 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.internal.PaintOrder;
-import org.glavo.oruto.core.internal.ProjectedTransform;
+import org.glavo.oruto.core.internal.ProjectedComposition;
+import org.glavo.oruto.core.component.CompositionBinding;
+import org.glavo.oruto.core.control.CompositionSubLayer;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Control;
@@ -66,7 +68,15 @@ public final class SceneProjector {
     @NotNullByDefault
     private record Entry(SceneNode node, Rect bounds, float scale, @Nullable Consumer<Canvas> paint,
                          DisplayList tape, @Nullable Consumer<Canvas> foregroundPaint,
-                         DisplayList foregroundTape, @Unmodifiable List<CompositionTrack> tracks) {}
+                         DisplayList foregroundTape, @Unmodifiable List<CompositionTrack> tracks,
+                         @Unmodifiable List<SubDrawing> subLayers) {}
+
+    /// Retains each skin-local ID and recording independently of sub-layer order.
+    @NotNullByDefault
+    private record SubDrawing(long id, long node, Consumer<Canvas> painter, DisplayList tape) {}
+
+    /// Low bits of synthetic sub-layer nodes, unique across controls in this projection cache.
+    private long nextSubLayer;
 
     /// Reused during single-writer projection.
     private final CompositionTrackTable.Builder tracks = new CompositionTrackTable.Builder();
@@ -79,21 +89,21 @@ public final class SceneProjector {
     private final List<Pending> staged = new ArrayList<>();
 
     /// Only transformed mounts need additional hit-test metadata.
-    private @Nullable Map<Widget, ProjectedTransform> transforms;
+    private @Nullable Map<Widget, ProjectedComposition> transforms;
     /// Copy-on-write updates, discarded if projection fails.
-    private @Nullable Map<Widget, ProjectedTransform> pendingTransforms;
+    private @Nullable Map<Widget, ProjectedComposition> pendingTransforms;
 
     /// Adding, removing or baking a visual transform invalidates paint-only hit reuse.
     public boolean transformsChanged() { return pendingTransforms != null; }
 
     /// The exact slots and static matrices used by the candidate scene.
-    public @UnmodifiableView Map<Widget, ProjectedTransform> projectedTransforms() {
+    public @UnmodifiableView Map<Widget, ProjectedComposition> projectedTransforms() {
         @Nullable var result = pendingTransforms != null ? pendingTransforms : transforms;
         return result == null ? Map.of() : Collections.unmodifiableMap(result);
     }
 
     /// Stages a change only when the hit chain itself changes, independent of track timing.
-    private void stageTransform(Widget widget, @Nullable ProjectedTransform transform) {
+    private void stageTransform(Widget widget, @Nullable ProjectedComposition transform) {
         @Nullable var prior = transforms == null ? null : transforms.get(widget);
         if (Objects.equals(prior, transform)) return;
         if (pendingTransforms == null) {
@@ -312,32 +322,93 @@ public final class SceneProjector {
                 result = new GroupNode(id, List.of(result, new ClipNode(clipNodeId, new RectClip(bounds), node)));
             }
         }
-        float opacity = widget.presented(OPACITY);
-        if (opacity != 1) result = new LayerNode(id, LayerSpec.opacity(opacity), result);
-        @Nullable var binding = widget.projectedComposition(bounds, nowNanos);
-        @Nullable ProjectedTransform projected = null;
-        if (binding != null) {
-            boolean reduced = widget.environment().get(Environment.REDUCED_MOTION);
-            @Nullable var transform = binding.transformTrack();
-            if (transform != null) {
-                projected = ProjectedTransform.resolve(transform, reduced);
-                result = new TransformNode(taggedId(id, 5), projected.matrix(), result, projected.slot());
-                if (projected.slot() != 0) tracks.add(transform);
-            }
-            @Nullable var fade = binding.opacityTrack();
-            if (fade != null) {
-                var node = new LayerNode(taggedId(id, 6), LayerSpec.opacity(1), result, fade.slotId());
-                if (reduced || fade instanceof MotionOpacityTrack motion && motion.opacity().isConstant()) {
-                    result = new LayerNode(node.nodeId(), LayerSpec.opacity(node.effectiveOpacity(endpoint(fade))), result);
-                } else {
-                    tracks.add(fade);
-                    result = node;
+        boolean reduced = widget.environment().get(Environment.REDUCED_MOTION);
+        @Unmodifiable List<SubDrawing> drawings = List.of();
+        if (widget instanceof Control<?, ?> control) {
+            var layers = control.compositionSubLayers(bounds, scale, nowNanos);
+            if (!layers.isEmpty()) {
+                var next = new ArrayList<SubDrawing>(layers.size());
+                var parts = new ArrayList<SceneNode>(layers.size() + 1);
+                parts.add(result);
+                for (var layer : layers) {
+                    if (findDrawing(next, layer.subLayerId()) != null) {
+                        throw new IllegalArgumentException("Duplicate composition sub-layer ID");
+                    }
+                    var drawing = subDrawing(control, layer, prior, bounds, scale);
+                    next.add(drawing);
+                    var node = new DisplayListNode(taggedId(drawing.node(), 10),
+                            new Point(bounds.x(), bounds.y()), drawing.tape());
+                    var geometry = ProjectedComposition.resolve(bounds, layer.binding(), null, reduced);
+                    parts.add(decorate(drawing.node(), 11, node, layer.binding(), geometry, reduced));
                 }
+                drawings = List.copyOf(next);
+                result = new GroupNode(taggedId(id, 14), parts);
             }
         }
+
+        @Nullable var opacity = widget.offloadedMotion(OPACITY);
+        if (!reduced && opacity != null && opacity.isActiveAt(nowNanos)) {
+            long slot = widget.styleOpacitySlot();
+            tracks.add(new MotionOpacityTrack(slot, opacity));
+            result = new LayerNode(taggedId(id, 8), LayerSpec.opacity(1), result, slot);
+        } else {
+            float alpha = opacity == null ? widget.presented(OPACITY) : opacity.endpointValue();
+            if (alpha != 1) result = new LayerNode(id, LayerSpec.opacity(alpha), result);
+        }
+        @Nullable var style = ProjectedComposition.styleTrack(widget, bounds, nowNanos);
+        @Nullable var binding = widget.projectedComposition(bounds, nowNanos);
+        @Nullable var projected = ProjectedComposition.resolve(bounds, binding, style, reduced);
+        if (projected != null && projected.style() != null) {
+            var matrix = projected.style();
+            result = new TransformNode(taggedId(id, 9), matrix.matrix(), result, matrix.slot());
+            if (matrix.slot() != 0) tracks.add(Objects.requireNonNull(style));
+        }
+        if (binding != null) result = decorate(id, 5, result, binding, projected, reduced);
         if (transforms != null || projected != null) stageTransform(widget, projected);
         staged.add(new Pending(widget, new Entry(result, bounds, scale, paint, tape, foregroundPaint, foregroundTape,
-                tracks.snapshotFrom(start))));
+                tracks.snapshotFrom(start), drawings)));
+        return result;
+    }
+
+    /// Finds a stable skin-local identity even after reordering.
+    private static @Nullable SubDrawing findDrawing(List<SubDrawing> drawings, long id) {
+        for (var drawing : drawings) if (drawing.id() == id) return drawing;
+        return null;
+    }
+
+    /// Painters can read live control state, so a paint invalidation also retires their recordings.
+    private SubDrawing subDrawing(Control<?, ?> control, CompositionSubLayer layer, @Nullable Entry prior,
+                                  Rect bounds, float scale) {
+        @Nullable var old = prior == null ? null : findDrawing(prior.subLayers(), layer.subLayerId());
+        if (old != null && prior != null && (control.dirtyMask() & DirtyDomain.PAINT.mask()) == 0
+                && prior.scale() == scale && prior.bounds().width() == bounds.width()
+                && prior.bounds().height() == bounds.height() && old.painter().equals(layer.painter())) return old;
+        return new SubDrawing(layer.subLayerId(), old == null ? ++nextSubLayer : old.node(),
+                layer.painter(), recordList(layer.painter()));
+    }
+
+    /// Applies explicit visual decorators equally to whole widgets and isolated skin drawings.
+    private SceneNode decorate(long id, int role, SceneNode result, CompositionBinding binding,
+                               @Nullable ProjectedComposition geometry, boolean reduced) {
+        if (geometry != null && geometry.transform() != null) {
+            var transform = geometry.transform();
+            result = new TransformNode(taggedId(id, role), transform.matrix(), result, transform.slot());
+            if (transform.slot() != 0) tracks.add(Objects.requireNonNull(binding.transformTrack()));
+        }
+        @Nullable var fade = binding.opacityTrack();
+        if (fade != null) {
+            var node = new LayerNode(taggedId(id, role + 1), LayerSpec.opacity(1), result, fade.slotId());
+            if (reduced || fade instanceof MotionOpacityTrack motion && motion.opacity().isConstant()) {
+                result = new LayerNode(node.nodeId(), LayerSpec.opacity(node.effectiveOpacity(endpoint(fade))), result);
+            } else {
+                tracks.add(fade);
+                result = node;
+            }
+        }
+        if (geometry != null && geometry.clip() != null) {
+            result = new ClipNode(taggedId(id, role + 2), geometry.clip(), result, geometry.clipSlot());
+            if (geometry.clipSlot() != 0) tracks.add(Objects.requireNonNull(binding.clipTrack()));
+        }
         return result;
     }
 

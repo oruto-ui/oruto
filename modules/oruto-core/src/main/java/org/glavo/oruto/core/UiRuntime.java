@@ -273,8 +273,6 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     private boolean workNotified;
     /// Optional timestamp mapping applied once per logical frame.
     private @Nullable LongUnaryOperator frameClock;
-    /// Unscaled origin shared with independent render-side tracks.
-    private long compositionTimeNanos;
 
     /// Observes each publication after its post-commit effects, including cascaded commits.
     public void setCommitListener(@Nullable ObjLongConsumer<CommitSnapshot> listener) {

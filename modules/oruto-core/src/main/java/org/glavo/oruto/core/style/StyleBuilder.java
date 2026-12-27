@@ -175,6 +175,81 @@ public final class StyleBuilder {
         return bind(StyleKey.OPACITY, opacity);
     }
 
+    /// Sets the horizontal translation in logical units.
+    public StyleBuilder translateX(float value) {
+        if (!Float.isFinite(value)) throw new IllegalArgumentException("Non-finite transform");
+        return set(StyleKey.TRANSLATE_X, value);
+    }
+
+    /// Binds the horizontal translation in logical units.
+    public StyleBuilder translateX(Supplier<Float> value) {
+        return bind(StyleKey.TRANSLATE_X, value);
+    }
+
+    /// Sets the vertical translation in logical units.
+    public StyleBuilder translateY(float value) {
+        if (!Float.isFinite(value)) throw new IllegalArgumentException("Non-finite transform");
+        return set(StyleKey.TRANSLATE_Y, value);
+    }
+
+    /// Binds the vertical translation in logical units.
+    public StyleBuilder translateY(Supplier<Float> value) {
+        return bind(StyleKey.TRANSLATE_Y, value);
+    }
+
+    /// Moves the visual bounds without changing layout.
+    public StyleBuilder translate(float x, float y) {
+        return translateX(x).translateY(y);
+    }
+
+    /// Binds both translation axes in logical units.
+    public StyleBuilder translate(Supplier<Float> x, Supplier<Float> y) {
+        return translateX(x).translateY(y);
+    }
+
+    /// Sets the horizontal scale around the widget center.
+    public StyleBuilder scaleX(float value) {
+        if (!Float.isFinite(value)) throw new IllegalArgumentException("Non-finite transform");
+        return set(StyleKey.SCALE_X, value);
+    }
+
+    /// Binds the horizontal scale around the widget center.
+    public StyleBuilder scaleX(Supplier<Float> value) {
+        return bind(StyleKey.SCALE_X, value);
+    }
+
+    /// Sets the vertical scale around the widget center.
+    public StyleBuilder scaleY(float value) {
+        if (!Float.isFinite(value)) throw new IllegalArgumentException("Non-finite transform");
+        return set(StyleKey.SCALE_Y, value);
+    }
+
+    /// Binds the vertical scale around the widget center.
+    public StyleBuilder scaleY(Supplier<Float> value) {
+        return bind(StyleKey.SCALE_Y, value);
+    }
+
+    /// Scales both axes around the widget center.
+    public StyleBuilder scale(float factor) {
+        return scaleX(factor).scaleY(factor);
+    }
+
+    /// Binds both scale axes to the same expression.
+    public StyleBuilder scale(Supplier<Float> factor) {
+        return scaleX(factor).scaleY(factor);
+    }
+
+    /// Sets the rotation in radians around the widget center.
+    public StyleBuilder rotation(float value) {
+        if (!Float.isFinite(value)) throw new IllegalArgumentException("Non-finite transform");
+        return set(StyleKey.ROTATION, value);
+    }
+
+    /// Binds the rotation in radians around the widget center.
+    public StyleBuilder rotation(Supplier<Float> value) {
+        return bind(StyleKey.ROTATION, value);
+    }
+
     /// Sets uniform corner radii.
     public StyleBuilder rounded(float radius) {
         return set(StyleKey.CORNER_RADII, CornerRadii.all(radius));

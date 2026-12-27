@@ -3,6 +3,8 @@ package org.glavo.oruto.widgets;
 import org.glavo.oruto.core.component.CompositionBinding;
 import org.glavo.oruto.scene.composition.*;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+import java.util.List;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.layout.*;
@@ -18,7 +20,7 @@ public final class Spinner extends Indicator<Spinner> {
     private long slot;
     /// Origin retained across unrelated commits.
     private long rotationStartNanos;
-    /// Whether the last projection enabled whole-control rotation.
+    /// Whether the last projection enabled independent rotation.
     private boolean rotating;
 
     /// Assigns a fresh identity on each mount.
@@ -30,7 +32,7 @@ public final class Spinner extends Indicator<Spinner> {
 
     /// Custom skins retain UI-driven phase updates unless they opt in.
     @Override boolean usesIndependentRotation() {
-        return motionEnabled() && skin() instanceof WholeControlRotationSkin;
+        return motionEnabled() && (skin() instanceof Skin || skin() instanceof WholeControlRotationSkin);
     }
 
     /// Starts a new cycle only when motion becomes enabled.
@@ -39,6 +41,11 @@ public final class Spinner extends Indicator<Spinner> {
             rotating = false;
             return null;
         }
+        return skin() instanceof Skin ? null : rotation(bounds, nowNanos);
+    }
+
+    /// Preserves phase across projections of either a local arc or a custom whole-control skin.
+    private CompositionBinding rotation(Rect bounds, long nowNanos) {
         if (!rotating) rotationStartNanos = nowNanos;
         rotating = true;
         return new CompositionBinding(new RotationTrack(slot, bounds.centerX(), bounds.centerY(), 0, (float) Math.TAU,
@@ -57,7 +64,7 @@ public final class Spinner extends Indicator<Spinner> {
 
     /// Rotating arc with a stationary track.
     @NotNullByDefault
-    private static final class Skin implements ControlSkin<Spinner>, WholeControlRotationSkin {
+    private static final class Skin implements ControlSkin<Spinner> {
         /// Prebuilt unit-radius quarter-turn arc centered at the origin.
         private static final Path UNIT_ARC = buildUnitArc();
 
@@ -81,7 +88,7 @@ public final class Spinner extends Indicator<Spinner> {
             return LayoutMetrics.of(size.width(), size.height());
         }
 
-        /// Draws a partial stroked circle without per-frame path allocation.
+        /// Keeps the background circle stationary and includes the arc when motion is disabled.
         @Override public void paint(Spinner c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
             var p = c.theme().palette();
@@ -89,10 +96,26 @@ public final class Spinner extends Indicator<Spinner> {
             if (r <= 0f) return;
             float width = r * .25f;
             canvas.strokeCircle(box.centerX(), box.centerY(), r, width, Brush.solid(p.surfaceActive()));
+            if (c.skin() != this || !c.usesIndependentRotation()) paintArc(c, canvas, box, r);
+        }
+
+        /// Lifts only the foreground arc into a rotating layer.
+        @Override public @Unmodifiable List<CompositionSubLayer> compositionSubLayers(
+                Spinner c, Rect bounds, float scale, long nowNanos) {
+            if (bounds.isEmpty() || !c.usesIndependentRotation()) return List.of();
+            var local = new Rect(0, 0, bounds.width(), bounds.height());
+            float r = Math.min(local.width(), local.height()) * .37f;
+            return List.of(new CompositionSubLayer(1, canvas -> paintArc(c, canvas, local, r),
+                    c.rotation(bounds, nowNanos)));
+        }
+
+        /// Draws a partial stroked circle without per-frame path allocation.
+        private static void paintArc(Spinner c, Canvas canvas, Rect box, float r) {
+            var p = c.theme().palette();
             var transform = Affine.translate(box.centerX(), box.centerY())
                     .multiply(Affine.rotate((float) (c.phase() * Math.PI * 2)))
                     .multiply(Affine.scale(r, r));
-            var stroke = Stroke.width(width / r).capRound();
+            var stroke = Stroke.width(.25f).capRound();
             var ink = Brush.solid(c.isEffectivelyDisabled() ? p.textDisabled() : p.accent());
             canvas.withTransform(transform, rotated -> rotated.strokePath(UNIT_ARC, stroke, ink));
         }

@@ -37,6 +37,16 @@ public final class StyleKey<T> {
     /// Overall paint opacity.
     public static final StyleKey<Float> OPACITY = new StyleKey<>(1f, DirtyDomain.PAINT,
             (a, b, t) -> Math.clamp(ValueInterpolator.FLOAT.interpolate(a, b, t), 0f, 1f));
+    /// Visual horizontal translation in logical units.
+    public static final StyleKey<Float> TRANSLATE_X = new StyleKey<>(0f, DirtyDomain.PAINT, ValueInterpolator.FLOAT);
+    /// Visual vertical translation in logical units.
+    public static final StyleKey<Float> TRANSLATE_Y = new StyleKey<>(0f, DirtyDomain.PAINT, ValueInterpolator.FLOAT);
+    /// Visual horizontal scale around the widget center.
+    public static final StyleKey<Float> SCALE_X = new StyleKey<>(1f, DirtyDomain.PAINT, ValueInterpolator.FLOAT);
+    /// Visual vertical scale around the widget center.
+    public static final StyleKey<Float> SCALE_Y = new StyleKey<>(1f, DirtyDomain.PAINT, ValueInterpolator.FLOAT);
+    /// Visual rotation in radians around the widget center.
+    public static final StyleKey<Float> ROTATION = new StyleKey<>(0f, DirtyDomain.PAINT, ValueInterpolator.FLOAT);
     /// Per-corner rounding.
     public static final StyleKey<CornerRadii> CORNER_RADII = new StyleKey<>(CornerRadii.ZERO,
             DirtyDomain.PAINT, ValueInterpolator.RADII);
@@ -139,6 +149,11 @@ public final class StyleKey<T> {
         if (this == CURSOR) return "CURSOR";
         if (this == FOREGROUND) return "FOREGROUND";
         if (this == OPACITY) return "OPACITY";
+        if (this == TRANSLATE_X) return "TRANSLATE_X";
+        if (this == TRANSLATE_Y) return "TRANSLATE_Y";
+        if (this == SCALE_X) return "SCALE_X";
+        if (this == SCALE_Y) return "SCALE_Y";
+        if (this == ROTATION) return "ROTATION";
         if (this == CORNER_RADII) return "CORNER_RADII";
         if (this == BORDER_WIDTH) return "BORDER_WIDTH";
         if (this == BORDER_COLOR) return "BORDER_COLOR";

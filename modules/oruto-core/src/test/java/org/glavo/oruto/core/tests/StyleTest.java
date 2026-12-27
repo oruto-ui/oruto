@@ -165,7 +165,7 @@ final class StyleTest {
         }
     }
 
-    /// Binding pulls run in phase four. Interrupting a tween keeps the current sample.
+    /// Binding pulls run in phase four. Interrupting a UI-only tween keeps the current sample.
     @Test
     void tween() {
         var value = Signal.ofFloat(0f);
@@ -173,7 +173,7 @@ final class StyleTest {
             var widget = new ContainerWidget().style(s -> s.opacity(() -> {
                 assertEquals(CommitPhase.STYLE_RESOLUTION, runtime.currentPhase());
                 return value.get();
-            }).transition(StyleKey.OPACITY, new TweenTransition(100_000_000L, Easing.LINEAR)));
+            }).transition(StyleKey.OPACITY, new TweenTransition(100_000_000L, t -> t)));
             runtime.mount(widget);
             runtime.commitFrame(0);
             assertFalse(runtime.hasPendingWork());
@@ -200,12 +200,12 @@ final class StyleTest {
         }
     }
 
-    /// Replacing a sheet detaches the old expression and starts from the last presentation.
+    /// Replacing a sheet detaches the old expression and starts a UI tween at the last presentation.
     @Test
     void replacesLiveSheet() {
         var old = Signal.ofFloat(0f);
         var widget = new ContainerWidget().style(s -> s.opacity(old::get));
-        var transition = new TweenTransition(100, Easing.LINEAR);
+        var transition = new TweenTransition(100, t -> t);
         try (var runtime = new UiRuntime()) {
             runtime.mount(widget);
             runtime.commitFrame(0);

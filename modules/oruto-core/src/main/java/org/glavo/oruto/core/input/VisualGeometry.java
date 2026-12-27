@@ -5,6 +5,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.internal.PaintOrder;
 import org.glavo.oruto.core.internal.ProjectedTransform;
+import org.glavo.oruto.core.internal.ProjectedComposition;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.scene.RoundedRectClip;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
@@ -20,9 +21,41 @@ record VisualGeometry(@Nullable Transform transform, Clip clip) {
 
     /// One child clip, expressed before applying its enclosing visual transforms.
     @NotNullByDefault
-    private record Clip(Rect bounds, CornerRadii radii, @Nullable Transform transform, @Nullable Clip parent) {
+    private record Clip(Rect bounds, CornerRadii radii, @Nullable Transform transform, @Nullable Clip parent,
+                        long slot, float dx, float dy) {
+        /// Missing samples retain the same fallback shape as the scene.
+        private int sample(@Nullable EvaluatedPose pose) {
+            if (slot == 0 || pose == null) return -1;
+            int i = pose.indexOf(slot);
+            return i >= 0 && pose.isClip(i) ? i : -1;
+        }
+
+        /// Projects a sampled rectangle without allocating intermediate shapes.
+        long interval(@Nullable EvaluatedPose pose, boolean vertical) {
+            int i = sample(pose);
+            float x = bounds.x(), y = bounds.y(), w = bounds.width(), h = bounds.height();
+            if (i >= 0 && pose != null) {
+                x = pose.clipX(i);
+                y = pose.clipY(i);
+                w = pose.clipWidth(i);
+                h = pose.clipHeight(i);
+            }
+            if (w <= 0 || h <= 0) return pair(0, 0);
+            return map(transform, pose, x + dx, y + dy, false, w, h, vertical);
+        }
+
         /// Tests rounded corners in the local coordinate system of the clip.
-        boolean contains(float x, float y) {
+        boolean contains(float x, float y, @Nullable EvaluatedPose pose) {
+            x -= dx;
+            y -= dy;
+            int i = sample(pose);
+            if (i >= 0 && pose != null) {
+                float w = pose.clipWidth(i), h = pose.clipHeight(i);
+                float u = x - pose.clipX(i), v = y - pose.clipY(i);
+                if (!(u >= 0 && u < w && v >= 0 && v < h)) return false;
+                float r = Math.min(pose.clipRadius(i), Math.min(w, h) * .5f);
+                return corner(Math.min(u, w - u), Math.min(v, h - v), r);
+            }
             if (!bounds.contains(x, y)) return false;
             if (radii.isZero()) return true;
             float left = x - bounds.x(), right = bounds.maxX() - x;
@@ -41,12 +74,21 @@ record VisualGeometry(@Nullable Transform transform, Clip clip) {
 
     /// The viewport clips all visual motion in screen space.
     static VisualGeometry viewport(Rect bounds) {
-        return new VisualGeometry(null, new Clip(bounds, CornerRadii.ZERO, null, null));
+        return new VisualGeometry(null, new Clip(bounds, CornerRadii.ZERO, null, null, 0, 0, 0));
     }
 
     /// Adds a visual decorator outside the widget's content clip.
-    VisualGeometry transformed(ProjectedTransform value, float dx, float dy) {
-        return new VisualGeometry(new Transform(value, dx, dy, transform), clip);
+    VisualGeometry transformed(ProjectedComposition value, float dx, float dy) {
+        var outer = clip;
+        @Nullable var shape = value.clip();
+        if (shape != null) {
+            var radii = shape instanceof RoundedRectClip r ? r.roundedRect().normalizedRadii() : CornerRadii.ZERO;
+            outer = new Clip(shape.bounds(), radii, transform, clip, value.clipSlot(), dx, dy);
+        }
+        @Nullable var next = transform;
+        if (value.transform() != null) next = new Transform(value.transform(), dx, dy, next);
+        if (value.style() != null) next = new Transform(value.style(), dx, dy, next);
+        return new VisualGeometry(next, outer);
     }
 
     /// Captures a scroll viewport or the exact inner shape of a clipping box.
@@ -58,11 +100,11 @@ record VisualGeometry(@Nullable Transform transform, Clip clip) {
             bounds = shape.bounds();
             if (shape instanceof RoundedRectClip rounded) radii = rounded.roundedRect().normalizedRadii();
         }
-        return new VisualGeometry(transform, new Clip(bounds, radii, transform, clip));
+        return new VisualGeometry(transform, new Clip(bounds, radii, transform, clip, 0, 0, 0));
     }
 
     /// Distinguishes static sibling branches from visually transformed branches.
-    boolean transformed() { return transform != null; }
+    boolean transformed() { return transform != null || clip.parent != null; }
 
     /// Keeps two floats on the stack without allocating a geometry object.
     static long pair(float x, float y) {
@@ -75,10 +117,10 @@ record VisualGeometry(@Nullable Transform transform, Clip clip) {
     /// Second coordinate or upper edge.
     static float y(long pair) { return Float.intBitsToFloat((int) pair); }
 
-    /// Composes the parent matrices onto the child's left. A rectangle requests one projected
+    /// Composes the parent matrices onto the child's left. A nonnegative width requests one projected
     /// axis interval. Otherwise the result is a forward or inverse point, with NaN for a singular inverse.
     private static long map(@Nullable Transform scope, @Nullable EvaluatedPose pose,
-                            float x, float y, boolean inverse, @Nullable Rect bounds, boolean vertical) {
+                            float x, float y, boolean inverse, float width, float height, boolean vertical) {
         float a = 1, b = 0, c = 0, d = 0, e = 1, f = 0;
         for (@Nullable var current = scope; current != null; current = current.parent) {
             var value = current.value;
@@ -104,10 +146,10 @@ record VisualGeometry(@Nullable Transform transform, Clip clip) {
             b = nb;
             c = nc;
         }
-        if (bounds != null) {
+        if (width >= 0) {
             float ax = vertical ? d : a, ay = vertical ? e : b, offset = vertical ? f : c;
-            float x0 = ax * bounds.x(), x1 = ax * bounds.maxX();
-            float y0 = ay * bounds.y(), y1 = ay * bounds.maxY();
+            float x0 = ax * x, x1 = ax * (x + width);
+            float y0 = ay * y, y1 = ay * (y + height);
             return pair(Math.min(x0, x1) + Math.min(y0, y1) + offset,
                     Math.max(x0, x1) + Math.max(y0, y1) + offset);
         }
@@ -120,19 +162,19 @@ record VisualGeometry(@Nullable Transform transform, Clip clip) {
 
     /// Projects the requested logical point to screen coordinates.
     long forward(float x, float y, @Nullable EvaluatedPose pose) {
-        return map(transform, pose, x, y, false, null, false);
+        return map(transform, pose, x, y, false, -1, -1, false);
     }
 
     /// Maps from screen coordinates back into the frozen viewport layout.
     long inverse(float x, float y, @Nullable EvaluatedPose pose) {
-        return map(transform, pose, x, y, true, null, false);
+        return map(transform, pose, x, y, true, -1, -1, false);
     }
 
     /// Tests every enclosing clip in its own coordinate space.
     boolean accepts(float x, float y, @Nullable EvaluatedPose pose) {
         for (@Nullable var current = clip; current != null; current = current.parent) {
-            long point = current.transform == null ? pair(x, y) : map(current.transform, pose, x, y, true, null, false);
-            if (!current.contains(x(point), y(point))) return false;
+            long point = current.transform == null ? pair(x, y) : map(current.transform, pose, x, y, true, -1, -1, false);
+            if (!current.contains(x(point), y(point), pose)) return false;
         }
         return true;
     }
@@ -140,11 +182,11 @@ record VisualGeometry(@Nullable Transform transform, Clip clip) {
     /// Returns a projected axis interval, optionally intersected with projected ancestor clips.
     private long interval(@Nullable Rect bounds, boolean vertical, boolean clipped, @Nullable EvaluatedPose pose) {
         long result = bounds == null ? pair(Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY)
-                : map(transform, pose, 0, 0, false, bounds, vertical);
+                : map(transform, pose, bounds.x(), bounds.y(), false, bounds.width(), bounds.height(), vertical);
         if (!clipped) return result;
         float min = x(result), max = y(result);
         for (@Nullable var current = clip; current != null; current = current.parent) {
-            long range = map(current.transform, pose, 0, 0, false, current.bounds, vertical);
+            long range = current.interval(pose, vertical);
             min = Math.max(min, x(range));
             max = Math.min(max, y(range));
         }

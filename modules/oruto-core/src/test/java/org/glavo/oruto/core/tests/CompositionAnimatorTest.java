@@ -2,10 +2,21 @@ package org.glavo.oruto.core.tests;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.animation.CompositionAnimator;
+import org.glavo.oruto.core.component.CompositionBinding;
+import org.glavo.oruto.core.control.Button;
+import org.glavo.oruto.core.control.CompositionSubLayer;
+import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.layout.BoxConstraints;
+import org.glavo.oruto.core.layout.LayoutContext;
+import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.scene.Canvas;
+import org.jetbrains.annotations.Unmodifiable;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.Row;
@@ -103,6 +114,93 @@ final class CompositionAnimatorTest {
         /// Retires the frame pump before its host.
         @Override public void close() {
             try (host) { session.close(); }
+        }
+    }
+
+    /// Retargeting the aperture preserves each edge's velocity and reuses its identity.
+    @Test void interruptClip() {
+        try (var rig = new Rig()) {
+            var controller = CompositionAnimator.attach(rig.box);
+            controller.clipTo(new Rect(0, 0, 4, 20), 4, Duration.ofSeconds(1), LINEAR);
+            rig.session.mount(rig.root);
+            var first = assertInstanceOf(MotionClipTrack.class, rig.tracks().tracks().getFirst());
+            assertEquals(20, first.right().sample(START));
+            long now = rig.time.addAndGet(500_000_000);
+            rig.host.drainPending();
+            assertEquals(12, first.right().sample(now));
+            assertEquals(0, rig.pixel(10));
+            assertEquals(255, rig.pixel(14));
+            controller.clipTo(new Rect(0, 0, 18, 20), 1, CompositionSpring.SNAPPY);
+            rig.commitPaint();
+            var second = assertInstanceOf(MotionClipTrack.class, rig.tracks().tracks().getFirst());
+            assertEquals(first.slotId(), second.slotId());
+            assertEquals(first.right().sample(now), second.right().sample(now));
+            assertEquals(first.right().velocityAt(now), second.right().velocityAt(now), .001);
+            assertEquals(first.cornerRadius().velocityAt(now), second.cornerRadius().velocityAt(now), .001);
+            controller.snapToTargets();
+            rig.commitPaint();
+            assertTrue(rig.tracks().tracks().isEmpty());
+            assertEquals(0, rig.pixel(16));
+            assertEquals(255, rig.pixel(19));
+            controller.reset();
+            rig.commitPaint();
+            assertEquals(0, rig.pixel(19));
+            rig.assertParked();
+        }
+    }
+
+    /// A skin whose chrome and moving foreground are independently recorded.
+    @NotNullByDefault
+    private static final class MovingSkin implements ControlSkin<Button> {
+        /// Motion remains independent of the widget's own decorators.
+        private final CompositionBinding binding = new CompositionBinding(
+                MotionTransformTrack.translation(CompositionSlot.allocate().id(),
+                        new ScalarMotion.Tween(0, 80, START, 1_000_000_000, LINEAR, CompositionRepeat.ONCE),
+                        new ScalarMotion.Constant(0)), null);
+        /// Number of recordings for the base and moving drawings.
+        private int chrome, indicator;
+
+        /// Uses the available surface.
+        @Override public LayoutMetrics measure(Button button, LayoutContext cx, BoxConstraints limits) {
+            return LayoutMetrics.of(160, 48);
+        }
+
+        /// Paints stationary edge strips.
+        @Override public void paint(Button button, Canvas canvas, Rect bounds, float scale) {
+            chrome++;
+            canvas.fillRect(bounds, Brush.solid(Color.WHITE));
+            canvas.fillRect(new Rect(0, 0, 2, 48), Brush.solid(Color.BLACK));
+            canvas.fillRect(new Rect(158, 0, 2, 48), Brush.solid(Color.BLACK));
+        }
+
+        /// The foreground is recorded in control-local coordinates.
+        @Override public @Unmodifiable List<CompositionSubLayer> compositionSubLayers(
+                Button button, Rect bounds, float scale, long nowNanos) {
+            return List.of(new CompositionSubLayer(1, canvas -> {
+                indicator++;
+                canvas.fillRect(new Rect(5, 5, 10, 10), Brush.solid(Color.BLACK));
+            }, binding));
+        }
+    }
+
+    /// A render-only frame moves the foreground without touching either painter.
+    @Test void localComposition() {
+        try (var rig = new Rig()) {
+            var skin = new MovingSkin();
+            rig.session.mount(Button.of("").skin(skin));
+            long version = rig.ui.commitVersion();
+            assertEquals(0, rig.pixel(10));
+            assertEquals(255, rig.pixel(50));
+            rig.time.addAndGet(500_000_000);
+            rig.host.drainPending();
+            assertEquals(0, rig.pixel(1));
+            assertEquals(255, rig.pixel(10));
+            assertEquals(0, rig.pixel(50));
+            assertEquals(0, rig.pixel(159));
+            assertEquals(1, skin.chrome);
+            assertEquals(1, skin.indicator);
+            assertEquals(version, rig.ui.commitVersion());
+            assertEquals(0, rig.ui.activeTickers());
         }
     }
 

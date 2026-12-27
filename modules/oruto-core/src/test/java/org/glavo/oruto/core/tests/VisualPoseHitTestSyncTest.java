@@ -107,6 +107,72 @@ final class VisualPoseHitTestSyncTest {
         }
     }
 
+    /// A rounded reveal constrains actual captured clicks and the visual accessibility envelope.
+    @Test void animatedClip() {
+        var clock = new AtomicLong();
+        var clicks = new AtomicInteger();
+        var target = button(clicks);
+        var zero = new ScalarMotion.Constant(0);
+        var right = new ScalarMotion.Tween(20, 100, 0, DURATION, LINEAR, CompositionRepeat.ONCE);
+        target.animateClip(new MotionClipTrack(CompositionSlot.allocate().id(), zero, zero, right,
+                new ScalarMotion.Constant(40), new ScalarMotion.Constant(20)));
+        try (var host = new VirtualOutputHost(clock::get, 1);
+             var session = new WindowHostSession(host,
+                     host.createWindow(new WindowDescriptor("Reveal", SIZE, false, false)),
+                     new UiRuntime(), SurfacePresenter.cpu(new CpuSurfacePresenter()), new ResourceLifecycleTracker(),
+                     RenderThreadingMode.INLINE)) {
+            session.mount(Stack.create().children(target));
+            var ui = session.runtime();
+            long version = ui.commitVersion();
+            clock.set(DURATION / 2);
+            host.drainPending();
+            var frame = hits(ui);
+            var pose = ui.visualPose();
+            assertEquals(version, ui.commitVersion());
+            int index = frame.entries().indexOf(frame.entry(target, null));
+            assertEquals(new Rect(0, 0, 60, 40), frame.visualClippedBounds(index, pose));
+            assertFalse(hit(frame, pose, target, 58, 2));
+            assertTrue(hit(frame, pose, target, 58, 20));
+            click(session, 70, clock.get());
+            assertEquals(0, clicks.get());
+            click(session, 50, clock.get());
+            assertEquals(1, clicks.get());
+            ui.updateEnvironment(Environment.empty().with(Environment.REDUCED_MOTION, true));
+            session.commit();
+            assertFalse(Objects.requireNonNull(ui.lastScene()).hasCompositionTracks());
+            assertTrue(hit(hits(ui), ui.visualPose(), target, 90, 20));
+            assertFalse(hit(hits(ui), ui.visualPose(), target, 98, 2));
+            target.animateClip(null);
+            session.commit();
+            assertFalse(hits(ui).hasVisualTransforms());
+        }
+    }
+
+    /// An outer aperture follows the scroll origin and parent transform but excludes both local transforms.
+    @Test void nestedVisualDecorators() {
+        var target = Box.create().size(50, 20).style(s -> s.translateX(10));
+        target.hitTestPolicy(HitTestPolicy.OPAQUE);
+        var constant = new ScalarMotion.Constant(0);
+        target.animateClip(new MotionClipTrack(CompositionSlot.allocate().id(), new ScalarMotion.Constant(50),
+                new ScalarMotion.Constant(60), new ScalarMotion.Tween(60, 80, 0, DURATION, LINEAR,
+                CompositionRepeat.ONCE), new ScalarMotion.Constant(80), constant));
+        target.animateTransform(new ScaleTrack(CompositionSlot.allocate().id(), 30, 60,
+                1, 1, 2, 1, 0, DURATION, LINEAR, CompositionRepeat.ONCE));
+        var document = Stack.create().children(Box.create().size(240, 400), Stack.offset(target, 30, 60));
+        var scroll = ScrollView.of(document).scrollTo(0, 40);
+        scroll.fixedSize(160, 100);
+        scroll.animateTransform(move(20, 10));
+        try (var ui = mount(Stack.offset(scroll, 40, 30))) {
+            var frame = hits(ui);
+            var pose = sample(ui, DURATION);
+            int index = frame.entries().indexOf(frame.entry(target, null));
+            assertEquals(new Rect(110, 60, 30, 20), frame.visualClippedBounds(index, pose));
+            assertEquals(new Point(5, 10), frame.visualLocalPoint(target, null, 120, 70, pose));
+            assertTrue(hit(frame, pose, target, 120, 70));
+            assertFalse(hit(frame, pose, target, 145, 70));
+        }
+    }
+
     /// A failed submission cannot move the interactive area ahead of retained pixels.
     @Test void failedPresentation() {
         var clock = new AtomicLong();
