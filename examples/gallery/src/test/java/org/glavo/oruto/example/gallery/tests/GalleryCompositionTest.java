@@ -1,8 +1,10 @@
 package org.glavo.oruto.example.gallery.tests;
 
 import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.core.input.PointerKind;
+import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.example.gallery.OrutoShowcase;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.scene.composition.MotionClipTrack;
@@ -27,6 +29,60 @@ final class GalleryCompositionTest {
         return Objects.requireNonNull(runtime.lastScene()).compositionTracks().tracks().stream()
                 .filter(track -> track instanceof MotionClipTrack)
                 .map(track -> (MotionClipTrack) track).findFirst().orElseThrow();
+    }
+
+    /// Finds the live control or card, excluding any overlay retained for an exit animation.
+    private static Widget tagged(UiRuntime runtime, String tag) {
+        return Objects.requireNonNull(runtime.lastHitTestSnapshot()).entries().stream()
+                .filter(entry -> tag.equals(entry.widget().testTag())).findFirst()
+                .orElseThrow(() -> new AssertionError("Missing live widget " + tag)).widget();
+    }
+
+    /// Exercises reflow, immediate removal, clipped expansion and a return trip before the flight settles.
+    @Test void declarativeMotion() throws IOException {
+        try (var host = new VirtualOutputHost(() -> 0, 1)) {
+            OrutoShowcase.runHeadless(host, 5, (runtime, resources) -> {
+                try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
+                    platform.commit();
+                    var card = tagged(runtime, "motion-card-1").mountId();
+                    platform.click(platform.requireByTestTag("motion-axis"));
+                    assertEquals(card, tagged(runtime, "motion-card-1").mountId());
+                    assertTrue(Objects.requireNonNull(runtime.lastScene()).compositionTracks().tracks().stream()
+                            .anyMatch(track -> track instanceof MotionTransformTrack t
+                                    && t.translateY() instanceof ScalarMotion.Spring));
+                    platform.advanceTime(Duration.ofSeconds(2));
+
+                    var counter = (TextWidget) tagged(runtime, "motion-live");
+                    var initial = counter.text();
+                    platform.click(platform.requireByTestTag("motion-add"));
+                    var added = tagged(runtime, "motion-card-4");
+                    assertNotEquals(initial, counter.text());
+                    platform.advanceTime(Duration.ofSeconds(2));
+                    platform.click(platform.requireByTestTag("motion-remove"));
+                    assertFalse(added.isMounted());
+                    assertEquals(initial, counter.text());
+                    assertTrue(Objects.requireNonNull(runtime.lastScene()).compositionTracks().tracks().stream()
+                            .anyMatch(track -> track instanceof MotionOpacityTrack t && t.opacity().endpointValue() == 0));
+                    platform.advanceTime(Duration.ofSeconds(2));
+
+                    platform.click(platform.requireByTestTag("motion-explain"));
+                    assertTrue(reveal(runtime).isActiveAt(platform.nowNanos()));
+                    platform.advanceTime(Duration.ofSeconds(2));
+                    var tile = tagged(runtime, "motion-tile-0");
+                    platform.click(platform.requireByTestTag("motion-tile-0"));
+                    assertFalse(tile.isMounted());
+                    var hero = tagged(runtime, "motion-hero");
+                    assertTrue(Objects.requireNonNull(runtime.lastScene()).compositionTracks().tracks().stream()
+                            .anyMatch(track -> track instanceof MotionTransformTrack t
+                                    && t.scaleX() instanceof ScalarMotion.Spring));
+                    platform.advanceTime(Duration.ofMillis(70));
+                    platform.click(platform.requireByTestTag("motion-back"));
+                    assertFalse(hero.isMounted());
+                    assertNotSame(tile, tagged(runtime, "motion-tile-0"));
+                    assertNull(runtime.lastFailure());
+                }
+            });
+        }
     }
 
     /// Clicks a displaced button and reverses both decorators before they can settle.

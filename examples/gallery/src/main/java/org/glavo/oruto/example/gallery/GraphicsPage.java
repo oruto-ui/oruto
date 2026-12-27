@@ -167,7 +167,8 @@ final class GraphicsPage {
                 FlexItem.grow(1).applyTo(motion), FlexItem.grow(1).applyTo(codecCard));
         return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(GalleryComponents.pageHeader(state.messages().grTitle(), null, null),
-                        new CompositionShowcase(state, session, blockUiThread), opticalGlassCard(state), viewport3dCard(state),
+                        new CompositionShowcase(state, session, blockUiThread), new DeclarativeMotionShowcase(state).view(),
+                        opticalGlassCard(state), viewport3dCard(state),
                         svgStudioCard(state, pdfOptions), midRow, bottom);
     }
 
