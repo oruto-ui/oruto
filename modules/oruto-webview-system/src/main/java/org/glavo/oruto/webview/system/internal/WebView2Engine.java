@@ -6,7 +6,6 @@ import org.glavo.oruto.spi.surface.*;
 import org.glavo.oruto.webview.*;
 import org.glavo.oruto.webview.spi.*;
 import java.lang.foreign.*;
-import java.lang.invoke.MethodHandles;
 import java.net.URI;
 import java.util.*;
 import java.util.concurrent.*;
@@ -23,11 +22,24 @@ import static java.nio.charset.StandardCharsets.UTF_16LE;
 /// STA-bound WebView2 controller with asynchronous creation and ordered startup commands.
 @NotNullByDefault
 @SuppressWarnings("restricted")
-public final class WebView2Engine implements NativeHostWebViewEngine {
+public abstract class WebView2Engine implements WebViewEngine {
+    /// Windowed controller hosted by a platform child slot.
+    @NotNullByDefault
+    public static final class Native extends WebView2Engine implements NativeHostWebViewEngine {
+        /// Defers startup until the slot is available.
+        public Native(WebViewConfig config, WebViewHostCallbacks host) { super(config, host); }
+
+        /// Opens the browser in the native slot.
+        @Override public void attach(NativeViewHandle value) { attachSlot(value); }
+
+        /// Detaches before the child window is destroyed.
+        @Override public void detach() { close(); }
+    }
+
     /// Application settings.
     private final WebViewConfig config;
     /// UI callback destination.
-    private final WebViewHostCallbacks host;
+    final WebViewHostCallbacks host;
     /// Commands waiting for the document-start script.
     private final Deque<Runnable> commands = new ArrayDeque<>();
     /// Unfinished JavaScript results.
@@ -68,34 +80,35 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
     private static final SymbolLookup OLE = library("ole32.dll");
 
     /// Defers native startup until an HWND exists.
-    public WebView2Engine(WebViewConfig config, WebViewHostCallbacks host) {
+    WebView2Engine(WebViewConfig config, WebViewHostCallbacks host) {
         this.config = config;
         this.host = host;
     }
 
     /// Uses an absolute system library path.
-    private static SymbolLookup library(String name) {
+    static SymbolLookup library(String name) {
         String root = System.getenv("SystemRoot");
         if (root == null || root.isBlank()) root = "C:\\Windows";
         return SymbolLookup.libraryLookup(Path.of(root, "System32", name), Arena.global());
     }
     /// Calls a fixed COM method on a borrowed interface.
-    private static int com(String code, MemorySegment obj, int index, Object... args) {
+    static int com(String code, MemorySegment obj, int index, Object... args) {
         if (obj.address() == 0) throw new IllegalStateException("Missing COM interface");
         var table = obj.reinterpret(8).get(ADDRESS, 0).reinterpret((index + 1L) * 8);
         var params = new Object[args.length + 1];
         params[0] = obj;
         System.arraycopy(args, 0, params, 1, args.length);
-        return (int) call(code, table.getAtIndex(ADDRESS, index), params);
+        @Nullable var result = call(code, table.getAtIndex(ADDRESS, index), params);
+        return result == null ? 0 : (int) result;
     }
     /// Rejects failed HRESULTs.
-    private static void check(int result) {
+    static void check(int result) {
         if (result < 0) throw new IllegalStateException("WebView2 HRESULT 0x" + Integer.toHexString(result));
     }
     /// Releases an owned interface.
-    private static void release(MemorySegment obj) { if (obj.address() != 0) com("ip", obj, 2); }
+    static void release(MemorySegment obj) { if (obj.address() != 0) com("ip", obj, 2); }
     /// Retrieves an interface or CoTaskMem string.
-    private static MemorySegment get(MemorySegment obj, int index) {
+    static MemorySegment get(MemorySegment obj, int index) {
         try (var a = Arena.ofConfined()) {
             var out = a.allocate(ADDRESS);
             check(com("ipp", obj, index, out));
@@ -103,7 +116,7 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
         }
     }
     /// Reads a COM integer property.
-    private static int number(MemorySegment obj, int index) {
+    static int number(MemorySegment obj, int index) {
         try (var a = Arena.ofConfined()) {
             var out = a.allocate(JAVA_INT);
             check(com("ipp", obj, index, out));
@@ -121,10 +134,15 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
         finally { call("vp", symbol(OLE, "CoTaskMemFree"), data); }
     }
     /// Queries a versioned interface.
-    private static MemorySegment query(MemorySegment obj, String iid) {
+    static MemorySegment query(MemorySegment obj, String iid) {
+        return query(obj, WebView2Com.guid(iid));
+    }
+
+    /// Queries a frequently used interface with a pre-encoded identifier.
+    static MemorySegment query(MemorySegment obj, MemorySegment iid) {
         try (var a = Arena.ofConfined()) {
             var out = a.allocate(ADDRESS);
-            return com("ippp", obj, 0, WebView2Com.guid(iid), out) < 0 ? NULL : out.get(ADDRESS, 0);
+            return com("ippp", obj, 0, iid, out) < 0 ? NULL : out.get(ADDRESS, 0);
         }
     }
     /// Executes a creation step or terminates pending work on failure.
@@ -143,11 +161,19 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
     }
 
     /// Opens the installed runtime, keeping its module loaded for outstanding COM callbacks.
-    @Override public void attach(NativeViewHandle value) {
+    final void attachSlot(NativeViewHandle value) {
         if (slot != null || closed) throw new IllegalStateException("Already attached");
         var handle = Objects.requireNonNull(value.queryCapability(NativeHandleCapability.class));
         if (handle.nativeSurfaceKind() != NativeSurfaceKind.WIN32_HWND) throw new IllegalArgumentException("Expected HWND");
         slot = value;
+        value.setPlacementListener(this::updatePlacement);
+        open(handle.nativeHandle());
+    }
+
+    /// Opens an environment against the HWND that owns browser input.
+    final void open(long hwnd) {
+        if (initialized || closed) throw new IllegalStateException("Already attached");
+        if (hwnd == 0) throw new IllegalArgumentException("Missing owner HWND");
         try (var a = Arena.ofConfined()) {
             check((int)call("ipi", symbol(OLE, "CoInitializeEx"), NULL, 2));
             initialized = true;
@@ -156,9 +182,8 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
             Path profile = config.userDataDir() == null || config.incognito()
                     ? (temporary = Files.createTempDirectory("oruto-webview2-")) : config.userDataDir();
             var dir = a.allocateFrom(profile.toAbsolutePath().toString(), UTF_16LE);
-            value.setPlacementListener(this::updatePlacement);
             try (var handler = step("4e8a3389-c9d8-4bd2-b6b5-124fee6cc14d",
-                    env -> createController(env, MemorySegment.ofAddress(handle.nativeHandle())))) {
+                    env -> createController(env, MemorySegment.ofAddress(hwnd)))) {
                 if (path.endsWith("WebView2Loader.dll"))
                     check((int)call("ipppp", symbol(lib, "CreateCoreWebView2EnvironmentWithOptions"),
                             NULL, dir, NULL, handler.self));
@@ -169,30 +194,37 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
         catch (RuntimeException | Error e) { close(); throw e; }
     }
 
-    /// Creates an Edge controller inside the child HWND.
+    /// Creates the appropriate windowed or composition controller.
     private void createController(MemorySegment env, MemorySegment child) {
         com("ip", env, 1);
         environment = env;
-        try (var handler = new WebView2Com("6c4819f3-c9b7-4260-8127-c9f5bde7f68c", true, (status, result) -> {
-            if (closed) {
-                // Close a controller that finishes initializing after teardown already ran.
-                if ((int) status.address() >= 0 && result.address() != 0) com("ip", result, 24);
-                return;
-            }
+        boolean offscreen = this instanceof WebView2Offscreen;
+        var factory = offscreen ? query(env, "80a22ae3-be7c-4ce2-afe1-5a50056cdeeb") : env;
+        String iid = offscreen ? "02fab84b-1428-4fb7-ad45-1b2e64736184" : "6c4819f3-c9b7-4260-8127-c9f5bde7f68c";
+        try (var handler = new WebView2Com(iid, true, (status, result) -> {
+            if (closed && (int) status.address() < 0) return;
             try {
                 check((int) status.address());
-                configure(result);
+                var base = offscreen ? query(result, "4d00c0d1-9434-4eb6-8078-8697a560334f") : result;
+                try {
+                    if (closed) {
+                        com("ip", base, 24);
+                        return;
+                    }
+                    if (this instanceof WebView2Offscreen osr) osr.bind(result);
+                    configure(base);
+                } finally { if (offscreen) release(base); }
             } catch (RuntimeException | Error failure) {
                 fail(failure);
                 close();
                 throw failure;
             }
         })) {
-            check(com("ippp", env, 3, child, handler.self));
-        }
+            check(com("ippp", factory, offscreen ? 9 : 3, child, handler.self));
+        } finally { if (offscreen) release(factory); }
     }
     /// Registers an event and retains its token until teardown.
-    private void listen(MemorySegment obj, int index, String iid, Consumer<MemorySegment> action) {
+    final void listen(MemorySegment obj, int index, String iid, Consumer<MemorySegment> action) {
         try (var a = Arena.ofConfined(); var handler = new WebView2Com(iid, false, (sender, args) -> {
             if (!closed) action.accept(args);
         })) {
@@ -289,7 +321,7 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
     }
 
     /// Queues commands until initialization is complete.
-    private void submit(Runnable command) {
+    final void submit(Runnable command) {
         if (closed) throw new IllegalStateException("WebView closed");
         if (ready) command.run(); else commands.add(command);
     }
@@ -373,6 +405,14 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
     @Override public void postMessage(String channel, String payload) {
         text(33, WebViewBridgeScripts.encodeMessage(channel, payload));
     }
+    /// Delivers input through the local browser protocol without opening a debugging port.
+    final void input(String method, String json) {
+        if (!ready || closed) return;
+        try (var a = Arena.ofConfined()) {
+            check(com("ipppp", web, 36, a.allocateFrom(method, UTF_16LE), a.allocateFrom(json, UTF_16LE), NULL));
+        }
+    }
+
     /// Moves keyboard focus into the browser.
     @Override public void setFocused(boolean value) {
         submit(() -> { if (value) check(com("ipi", controller, 12, 0)); });
@@ -410,6 +450,7 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
                 var rect = a.allocateFrom(JAVA_INT, 0, 0, physicalWidth, physicalHeight);
                 check(com("ipr", controller, 6, rect));
             }
+            if (this instanceof WebView2Offscreen osr) osr.resizeVisual(physicalWidth, physicalHeight);
             appliedWidth = physicalWidth;
             appliedHeight = physicalHeight;
         }
@@ -428,8 +469,6 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
         for (var future : List.copyOf(scripts)) future.completeExceptionally(cause);
         scripts.clear();
     }
-    /// Detaches before the child window is destroyed.
-    @Override public void detach() { close(); }
     /// Revokes native callbacks and deletes only profiles owned by this engine.
     @Override public void close() {
         if (closed) return;
@@ -438,6 +477,7 @@ public final class WebView2Engine implements NativeHostWebViewEngine {
         slot = null;
         fail(new CancellationException("WebView closed"));
         while (!revoke.isEmpty()) revoke.pop().run();
+        if (this instanceof WebView2Offscreen osr) osr.unbind();
         if (controller.address() != 0) com("ip", controller, 24);
         appliedWidth = appliedHeight = -1;
         visibilityApplied = false;

@@ -13,6 +13,7 @@ import static java.lang.foreign.ValueLayout.*;
 public final class WebViewSystemMetadata {
     /// Registered function signatures.
     private static final @Unmodifiable List<String> DOWN = List.of(
+            "ii", "iqp", "ipip", "ipipipiippp", "ippiilp", "ippiil", "ippiiip", "ipiiil", "vppi",
             "bpp", "bppp", "bpppp", "ibippp", "ip", "ipi", "ipl", "ipllii",
             "ipp", "ippi", "ippiip", "ippippp", "ippp", "ipppp", "ipppppp", "ipr", "lp",
             "lpppppi", "p", "pi", "pp", "ppi", "ppiipp", "ppl", "ppp",
@@ -36,6 +37,7 @@ public final class WebViewSystemMetadata {
             case 'l' -> JAVA_LONG;
             case 'i' -> JAVA_INT;
             case 'b' -> JAVA_BYTE;
+            case 'q' -> MemoryLayout.structLayout(JAVA_INT, JAVA_INT, JAVA_INT);
             case 'r' -> MemoryLayout.structLayout(JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT);
             case 'R' -> MemoryLayout.structLayout(MemoryLayout.structLayout(JAVA_DOUBLE, JAVA_DOUBLE),
                     MemoryLayout.structLayout(JAVA_DOUBLE, JAVA_DOUBLE));
@@ -57,6 +59,7 @@ public final class WebViewSystemMetadata {
             case 'b' -> "char";
             case 'i' -> "int";
             case 'l' -> "long long";
+            case 'q' -> "struct(int, int, int)";
             case 'r' -> "struct(int, int, int, int)";
             case 'R' -> "struct(struct(double, double), struct(double, double))";
             default -> throw new IllegalArgumentException();

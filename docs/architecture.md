@@ -201,6 +201,12 @@ See [Software rasterizer performance](software-rasterizer-performance.md) for JM
 1. **`NativeViewHost` (Platform Child View)**: `:oruto-webview-system` provides Edge **WebView2** (probing Evergreen `EmbeddedBrowserWebView.dll` without bundling `WebView2Loader.dll`), macOS **`WKWebView`**, and Linux X11 **`WebKitGTK`**. Browser hosts (`platform-web`, `platform-wasm`) use the sandboxed `web-iframe` engine (supporting HTTP(S), `about:blank`, inline HTML, and `postMessage`; `evaluateJs` is rejected). `NativeViewWidget` syncs bounds, clips, and modal occlusion on `commit()`.
 2. **`ExternalSurface` OSR (Scene-Composited)**: Renders external frames as `Scene` nodes without airspace restrictions—supporting rounded clips, `OpticalGlassSpec`, modals, Live Web Mirroring, and Spout2—using zero-copy CPU dirty-rect buffers (with `PET_POPUP` overlays) or imported GPU shared textures, with `OsrWebViewHost` forwarding input and native IME.
 
+On Windows, select `WebViewConfig.builder().preferredEngineId("webview2-osr")` for scene composition.
+The default `webview2` provider keeps its native child window. The offscreen provider captures the
+WebView2 composition visual through Windows Graphics Capture and copies premultiplied BGRA rows
+from a D3D11 staging texture into the external surface channel. It requires a Win32 owner window
+and visual capture support. Gallery uses the same Markdown document and message bridge in both modes.
+
 ### 7.4 Browser Presentation, Mirroring, Semantics, and Tooling
 
 - **Browser Presentation (`platform-web`) & Live Mirroring**: Pure-Java `ServerSocketChannel` (loopback TCP or Unix Domain Socket) HTTP/1.1 + WebSocket server with one-time tokens, `Origin` checks, and optional favicons, using a **WebGPU** (WGSL) → **WebGL2** (ESSL 300) → **Coalesced Dirty-Region Raster PNG** ladder over a shared binary `gpu_batch` protocol. Native windows can attach opt-in **Live Web Mirroring** (`WebMirrorEndpoint` + `MirroringSurfacePresenter`) with zero GPU readback, zero idle cost when unobserved, independent `SlowConsumerChannel` leases, `OBSERVE_ONLY`/`INTERACTIVE` tokens, and `NativeViewHost` placeholders.

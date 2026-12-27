@@ -25,7 +25,7 @@ class WebViewSystemMetadataTest {
     @Test void providers() {
         var ids = new HashSet<String>();
         for (var provider : ServiceLoader.load(WebViewEngineProvider.class)) ids.add(provider.id());
-        assertTrue(ids.containsAll(Set.of("webview2", "wkwebview", "webkitgtk")));
+        assertTrue(ids.containsAll(Set.of("webview2", "webview2-osr", "wkwebview", "webkitgtk")));
     }
 
     /// Optional WebKit discovery must not register Objective-C callbacks on unsupported hosts.

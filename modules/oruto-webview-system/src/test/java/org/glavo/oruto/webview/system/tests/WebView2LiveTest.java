@@ -2,7 +2,18 @@ package org.glavo.oruto.webview.system.tests;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.geometry.*;
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.color.ColorSpace;
+import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.render.cpu.*;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.input.*;
+import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
+import org.glavo.oruto.spi.gpu.GpuTextureFormat;
+import org.glavo.oruto.spi.ime.ImeEvent;
+import org.glavo.oruto.spi.ime.ImeEventKind;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.platform.win32.Win32PlatformHost;
 import org.glavo.oruto.platform.win32.internal.Win32EventLoop;
@@ -99,6 +110,7 @@ class WebView2LiveTest {
     static void run(PlatformHost host, String id, boolean incognito, boolean customSchemes) {
         var config = WebViewConfig.builder().preferredEngineId(id).incognito(incognito).initialHtml("""
                 <!doctype html><title>Oruto WebView2</title>
+                <style>html { background: red }</style>
                 <script>
                     window.addEventListener('oruto:message', function (e) { oruto.postMessage('reply', e.detail.payload); });
                     window.oruto.postMessage('ready','hello-from-edge');
@@ -121,7 +133,10 @@ class WebView2LiveTest {
                         "document.title='Custom Scheme'".getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 default -> null;
             });
-            session.mount(new WebViewWidget(controller));
+            var browser = new WebViewWidget(controller);
+            boolean offscreen = id.equals("webview2-osr");
+            session.mount(offscreen ? org.glavo.oruto.core.widgets.Stack.create().children(browser,
+                    Box.create().size(32, 32).style(s -> s.background(Color.BLACK))) : browser);
             assertEquals(id, controller.activeEngineId());
             try (var timer = Executors.newSingleThreadScheduledExecutor()) {
                 var timeout = new PageTimeout();
@@ -134,6 +149,7 @@ class WebView2LiveTest {
                         if (state.title().equals("Custom Scheme")) { loop.requestExit(); return; }
                         if (!state.title().equals("Oruto WebView2") || ready.get() == null) return;
                         if (result.get() == null) {
+                            if (offscreen && !composited(session)) return;
                             timeout.pageReady();
                             result.set(controller.evaluateJs("21 * 2"));
                             controller.postMessage("ping", "world");
@@ -153,6 +169,105 @@ class WebView2LiveTest {
             if (customSchemes) {
                 assertEquals("Custom Scheme", controller.state().get().title());
                 assertEquals("oruto://app/test", controller.state().get().url());
+            }
+        }
+    }
+
+    /// Waits for the red document in the mounted scene and checks that the Oruto overlay covers it.
+    private static boolean composited(WindowHostSession session) {
+        session.commit();
+        var scene = Objects.requireNonNull(session.runtime().lastScene());
+        var resources = new RenderResources(RenderResources.EMPTY.images(), RenderResources.EMPTY.glyphs(),
+                RenderResources.EMPTY.colors(), id -> {
+                    @Nullable var frame = session.resolveExternalPixelFrame(id);
+                    return frame == null ? null : new ImageView(frame.pixels(), frame.width(), frame.height(),
+                            frame.strideBytes(), CpuPixelFormat.BGRA8_UNORM, CpuAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
+                });
+        int w = Math.round(scene.viewportSize().width() * scene.scaleFactor());
+        int h = Math.round(scene.viewportSize().height() * scene.scaleFactor());
+        var pixels = MemorySegment.ofArray(new int[w * h]);
+        var target = CpuRenderTarget.of(pixels, w, h, w * 4, CpuPixelFormat.BGRA8_UNORM,
+                CpuAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
+        new CpuRenderer().render(scene, target, resources);
+        if (pixels.getAtIndex(ValueLayout.JAVA_INT, w * (h / 2) + w / 2) != 0xffff0000) return false;
+        assertEquals(0xff000000, pixels.getAtIndex(ValueLayout.JAVA_INT, 8 * w + 8));
+        return true;
+    }
+
+    /// Exercises service discovery, attachment, message exchange and custom resources through the OSR widget.
+    @Test void offscreenBrowser() throws Exception {
+        Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows") && Win32EventLoop.interactiveDesktop());
+        try (var host = new Win32PlatformHost()) {
+            Assumptions.assumeTrue(new WebView2OsrEngineProvider().isAvailable(host));
+            var before = profiles();
+            run(host, "webview2-osr");
+            for (int i = 0; i < 135 && !before.containsAll(profiles()); i++) Thread.sleep(100);
+            assertTrue(before.containsAll(profiles()), "Temporary offscreen profile retained");
+        }
+    }
+
+    /// Captures a live DOM change from mouse input and recreates the frame pool at a new scale.
+    @Test void offscreenPixels() {
+        Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows") && Win32EventLoop.interactiveDesktop());
+        try (var host = new Win32PlatformHost()) {
+            var provider = new WebView2OsrEngineProvider();
+            Assumptions.assumeTrue(provider.isAvailable(host));
+            var loop = host.eventLoop();
+            var config = WebViewConfig.builder().incognito(true).build();
+            try (var window = host.createWindow(new WindowDescriptor("Offscreen", new Size(320, 200), true, true));
+                 var controller = new WebViewController(config);
+                 var channel = new ExternalSurfaceChannel();
+                 var engine = provider.create(config, host, controller)) {
+                long hwnd = Objects.requireNonNull(window.queryCapability(NativeViewHostCapability.class)).parentNativeHandle();
+                engine.attach(channel, hwnd);
+                engine.resize(200, 140, 1);
+                engine.loadHtml("""
+                        <!doctype html><style>html{background:red}</style>
+                        <input id="editor">
+                        <script>
+                        onclick = () => {
+                            editor.focus();
+                            document.documentElement.style.background = 'blue';
+                        };
+                        editor.oninput = () => {
+                            if (editor.value === 'a b') document.documentElement.style.background = 'lime';
+                        };
+                        </script>
+                        """, null);
+                int[] stage = {0};
+                var failure = new AtomicReference<Throwable>();
+                var cancel = loop.scheduleAt(host.nanoTime() + TimeUnit.SECONDS.toNanos(30), loop::requestExit);
+                channel.setFrameAvailableListener(() -> loop.post(() -> {
+                    try {
+                        var frame = Objects.requireNonNull(channel.pixelFrame());
+                        assertEquals(GpuTextureFormat.BGRA8_UNORM, frame.format());
+                        int argb = frame.pixels().get(ValueLayout.JAVA_INT_UNALIGNED, 0);
+                        if (stage[0] == 0 && argb == 0xffff0000) {
+                            assertEquals(200, frame.width());
+                            assertEquals(140, frame.height());
+                            stage[0]++;
+                            engine.setFocused(true);
+                            for (var action : List.of(PointerAction.MOVE, PointerAction.DOWN, PointerAction.UP))
+                                engine.sendPointerEvent(new PointerEvent(1, PointerKind.MOUSE, action, 40, 40, host.nanoTime(), 1, 1));
+                        } else if (stage[0] == 1 && argb == 0xff0000ff) {
+                            stage[0]++;
+                            engine.resize(160, 100, 1.5f);
+                        } else if (stage[0] == 2 && argb == 0xff0000ff && frame.width() == 240) {
+                            assertEquals(150, frame.height());
+                            stage[0]++;
+                            engine.sendKeyEvent(new KeyEvent(KeyAction.DOWN, PhysicalKey.UNKNOWN, "a", 0, host.nanoTime()));
+                            engine.sendKeyEvent(new KeyEvent(KeyAction.DOWN, PhysicalKey.SPACE, null, 0, host.nanoTime()));
+                            engine.sendImeEvent(new ImeEvent(ImeEventKind.COMMIT, "b", -1, -1, List.of(), 1, 1));
+                        } else if (stage[0] == 3 && argb == 0xff00ff00) {
+                            stage[0]++;
+                            loop.requestExit();
+                        }
+                    } catch (Throwable error) { failure.set(error); loop.requestExit(); }
+                }));
+                loop.runLoop();
+                cancel.run();
+                if (failure.get() != null) throw new AssertionError(failure.get());
+                assertEquals(4, stage[0], "Expected initial, clicked, resized and edited frames");
             }
         }
     }

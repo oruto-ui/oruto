@@ -42,21 +42,29 @@ final class WebViewPage {
     private final StudioMessages m;
     private final PlatformHost host;
     private final @Nullable WebViewEngineProvider provider;
+    /// Browser that produces compositable frames, when available on this host.
+    private final @Nullable WebViewEngineProvider offscreen;
+    /// Deterministic surface for unsupported or noninteractive hosts.
     private final DemoOsrWebViewEngine.Provider osr = new DemoOsrWebViewEngine.Provider();
     private final Signal<Boolean> nativeMode;
     private final BooleanSignal overlay = Signal.ofBoolean(false);
-    private @Nullable NativeMarkdownPreview preview;
+    private @Nullable MarkdownPreview preview;
 
     private WebViewPage(GalleryState state, PlatformHost host, WindowHostSession session) {
         this.state = state;
         this.host = host;
         m = state.messages();
-        provider = !state.interactive || session.nativeViews() == null ? null
-                : ServiceLoader.load(WebViewEngineProvider.class).stream().map(ServiceLoader.Provider::get)
-                .filter(p -> p.presentationMode() == WebViewPresentationMode.NATIVE_VIEW_HOST
-                        && p.isAvailable(host))
-                .max(Comparator.comparingInt(WebViewEngineProvider::priority)).orElse(null);
+        boolean browsers = state.interactive && session.nativeViews() != null;
+        provider = browsers ? findProvider(WebViewPresentationMode.NATIVE_VIEW_HOST) : null;
+        offscreen = browsers ? findProvider(WebViewPresentationMode.EXTERNAL_SURFACE_OSR) : null;
         nativeMode = Signal.of(provider != null);
+    }
+
+    /// Selects engines independently so the native and composited tabs can share a document.
+    private @Nullable WebViewEngineProvider findProvider(WebViewPresentationMode mode) {
+        return ServiceLoader.load(WebViewEngineProvider.class).stream().map(ServiceLoader.Provider::get)
+                .filter(p -> p.presentationMode() == mode && p.isAvailable(host))
+                .max(Comparator.comparingInt(WebViewEngineProvider::priority)).orElse(null);
     }
 
     static Widget build(GalleryState state, PlatformHost host, WindowHostSession session, DemoFonts fonts) {
@@ -72,11 +80,12 @@ final class WebViewPage {
                 m.wvTaskProgress(value.done(), value.total()), value.done() == value.total() && value.total() > 0
                         ? GalleryComponents.Tone.POSITIVE : GalleryComponents.Tone.INFORMATIVE)),
                 GalleryComponents.badge(() -> nativeMode.get() && provider != null
-                        ? m.wvStatusActive(provider.id()) : m.wvModeOsr(), GalleryComponents.Tone.NEUTRAL));
+                        ? m.wvStatusActive(provider.id())
+                        : offscreen != null ? m.wvStatusActive(offscreen.id()) : m.wvModeOsr(), GalleryComponents.Tone.NEUTRAL));
         var viewport = Switch.of(nativeMode, nativeView -> {
-            if (nativeView && provider != null) return preview = new NativeMarkdownPreview(provider);
-            preview = null;
-            return framed(new OsrViewport());
+            if (nativeView && provider != null) return preview = new MarkdownPreview(provider);
+            preview = offscreen == null ? null : new MarkdownPreview(offscreen);
+            return framed(new OsrViewport(preview));
         });
         var split = SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
                 new SplitPaneItem(new MarkdownEditor(fonts), 240, Float.POSITIVE_INFINITY, .44f, false),
@@ -121,12 +130,14 @@ final class WebViewPage {
     }
 
     private Widget toolbar() {
-        var context = Switch.of(nativeMode, nativeView -> nativeView
-                ? action(m.wvReload(), () -> { if (preview != null) preview.reload(); })
-                : row().children(ToggleSwitch.controlled(m.wvOsrAnimate(), state.webViewOsrAnimating,
-                                state.webViewOsrAnimating::set),
-                        action(m.wvOsrStep(), osr::step),
-                        ToggleSwitch.controlled(m.wvOsrOverlay(), overlay, overlay::set)));
+        var context = Switch.of(nativeMode, nativeView -> {
+            var reload = action(m.wvReload(), () -> { if (preview != null) preview.reload(); });
+            if (nativeView) return reload;
+            var card = ToggleSwitch.controlled(m.wvOsrOverlay(), overlay, overlay::set);
+            if (offscreen != null) return row().children(reload, card);
+            return row().children(ToggleSwitch.controlled(m.wvOsrAnimate(), state.webViewOsrAnimating,
+                    state.webViewOsrAnimating::set), action(m.wvOsrStep(), osr::step), card);
+        });
         var lens = ToggleSwitch.controlled(m.wvSummonLens(), state.webViewLensVisible, on -> {
             state.webViewLensVisible.set(on);
             if (on) lensHint();
@@ -202,11 +213,11 @@ final class WebViewPage {
 
     /// Sends the latest snapshot only after the current document has installed its bridge.
     @NotNullByDefault
-    private final class NativeMarkdownPreview extends Component {
+    private final class MarkdownPreview extends Component {
         private final WebViewController controller;
         private boolean ready, disposed;
 
-        NativeMarkdownPreview(WebViewEngineProvider engine) {
+        MarkdownPreview(WebViewEngineProvider engine) {
             controller = new WebViewController(WebViewConfig.builder()
                     .initialUrl("oruto://markdown/index.html").build(), engine);
         }
@@ -286,15 +297,25 @@ final class WebViewPage {
         }
     }
 
-    /// The ticker exists only while the offscreen viewport is mounted.
+    /// Places ordinary scene widgets over the captured page or the fallback animation.
     @NotNullByDefault
     private final class OsrViewport extends ContainerWidget implements FrameTicker {
-        private final WebViewController controller = new WebViewController(WebViewConfig.builder()
-                .initialHtml("<title>Telemetry</title>").build(), osr);
-        private final Widget surface = new WebViewWidget(controller);
+        /// Only the synthetic fallback requires a separate controller and a ticker.
+        private final @Nullable WebViewController fallback;
+        /// Browser or fallback beneath the card.
+        private final Widget surface;
+        /// Optional overlay that intercepts its own pointer input.
         private final Widget card;
 
-        OsrViewport() {
+        /// Mounts one content source at a time.
+        OsrViewport(@Nullable MarkdownPreview browser) {
+            if (browser == null) {
+                fallback = new WebViewController(WebViewConfig.builder().initialHtml("<title>Telemetry</title>").build(), osr);
+                surface = new WebViewWidget(fallback);
+            } else {
+                fallback = null;
+                surface = browser;
+            }
             card = Switch.of(Signal.computed(overlay::get), on -> on ? buildOverlayPanel() : Box.create());
             children(surface, card);
         }
@@ -315,9 +336,11 @@ final class WebViewPage {
 
         @Override protected void onMount() {
             super.onMount();
+            watchLayout(overlay::get);
+            @Nullable var controller = fallback;
+            if (controller == null) return;
             runtime().addTicker(mountScope(), this);
             watchPaint(state.webViewOsrAnimating::get);
-            watchLayout(overlay::get);
             var unsubscribe = controller.onMessage("osr", message -> {
                 int comma = message.indexOf(',');
                 if (message.startsWith("click:") && comma > 6) {

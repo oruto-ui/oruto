@@ -10,6 +10,10 @@ import java.util.concurrent.CompletableFuture;
 public interface OsrWebViewEngine extends WebViewEngine {
     /// Borrows the frame mailbox.
     void attach(org.glavo.oruto.spi.external.ExternalSurfaceChannel channel);
+    /// Borrows the frame mailbox and the owning window when supplied by the platform.
+    default void attach(org.glavo.oruto.spi.external.ExternalSurfaceChannel channel, long parentNativeHandle) {
+        attach(channel);
+    }
     /// Receives local pointer and wheel samples.
     void sendPointerEvent(org.glavo.oruto.core.input.PointerEvent event);
     /// Receives key transitions.

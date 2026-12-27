@@ -79,9 +79,10 @@ public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextI
         uiThread = Thread.currentThread();
         uiExecutor = environment().get(org.glavo.oruto.core.environment.Environment.UI_EXECUTOR);
         controller.osr = this;
-        engine.attach(channel);
-        remove = Objects.requireNonNull(environment().get(WindowHostSession.CURRENT)).observeEmbedding(this::sync);
-
+        var window = Objects.requireNonNull(environment().get(WindowHostSession.CURRENT));
+        @Nullable var views = window.nativeViews();
+        engine.attach(channel, views == null ? 0 : views.parentNativeHandle());
+        remove = window.observeEmbedding(this::sync);
     }
 
     /// Synchronizes viewport and keyboard focus after layout.

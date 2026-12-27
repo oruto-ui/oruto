@@ -25,6 +25,6 @@ public final class WebView2EngineProvider implements WebViewEngineProvider {
     /// Creates a detached engine.
     @Override public NativeHostWebViewEngine create(WebViewConfig config, PlatformHost host, WebViewHostCallbacks callbacks) {
         if (!isAvailable(host)) throw new UnsupportedOperationException(id());
-        return new WebView2Engine(config, callbacks);
+        return new WebView2Engine.Native(config, callbacks);
     }
 }
