@@ -31,6 +31,7 @@ import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.core.widgets.Row;
 import org.glavo.oruto.core.widgets.ScrollView;
 import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.scene.composition.*;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -78,6 +79,44 @@ final class DragAndDropTest {
     private static Point center(UiRuntime ui, Widget widget) {
         Rect b = requireNonNull(requireNonNull(ui.lastHitTestSnapshot()).entry(widget, null)).worldBounds();
         return new Point(b.centerX(), b.centerY());
+    }
+
+    /// Drop discovery and coordinates use the same translated and scaled target.
+    @Test void transformedTarget() {
+        try (var ui = runtime()) {
+            var dropped = new AtomicReference<@Nullable DragEvent>();
+            var source = Box.create().fixedSize(80, 40);
+            source.dragSource((widget, down) -> DragStartRequest.move(
+                    DragPayload.of(ITEM_KEY, "A"), DragPreview.label("A")));
+            var target = Box.create().fixedSize(120, 60);
+            target.dropTarget(new WidgetDropHandler() {
+                /// Accepts only the test payload.
+                @Override public boolean canAccept(DragPayload payload) { return payload.contains(ITEM_KEY); }
+                /// Allows dropping anywhere in the transformed box.
+                @Override public DragEffect onDragOver(DragEvent event) { return DragEffect.MOVE; }
+                /// Retains the coordinates for verification.
+                @Override public DragEffect onDrop(DragEvent event) {
+                    dropped.set(event);
+                    return DragEffect.MOVE;
+                }
+            });
+            var tx = new ScalarMotion.Tween(0, 320, 0, 100, new CompositionCurve.Linear(), CompositionRepeat.ONCE);
+            target.animateTransform(MotionTransformTrack.translation(CompositionSlot.allocate().id(),
+                    tx, new ScalarMotion.Constant(0)).withPivot(80, 0)
+                    .withScale(new ScalarMotion.Constant(.5f), new ScalarMotion.Constant(1)));
+            ui.mount(Row.create().children(source, target));
+            ui.commitFrame(0);
+            var pose = EvaluatedPose.sample(requireNonNull(ui.lastScene()).compositionTracks(), 50);
+            ui.setVisualPoseSupplier(() -> pose);
+            pointer(ui, PointerAction.DOWN, 10, 10);
+            pointer(ui, PointerAction.MOVE, 260, 20);
+            pointer(ui, PointerAction.UP, 260, 20);
+            var event = requireNonNull(dropped.get());
+            assertEquals(260, event.windowX());
+            assertEquals(40, event.localX());
+            assertEquals(20, event.localY());
+            assertEquals(new Rect(240, 0, 60, 60), event.targetBounds());
+        }
     }
 
     /// Sub-threshold press/move/release fires normal click without starting a drag.

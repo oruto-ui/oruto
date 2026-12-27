@@ -4,6 +4,7 @@ import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.scene.tree.TransformNode;
 import org.glavo.oruto.core.environment.Environment;
 import org.jetbrains.annotations.Unmodifiable;
+import org.jetbrains.annotations.UnmodifiableView;
 import org.glavo.oruto.core.widgets.RichTextWidget;
 import org.glavo.oruto.base.geometry.Affine;
 import org.glavo.oruto.base.resource.GlyphRun;
@@ -19,6 +20,7 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.internal.PaintOrder;
+import org.glavo.oruto.core.internal.ProjectedTransform;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Control;
@@ -33,7 +35,6 @@ import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.ImageSampling;
 import org.glavo.oruto.scene.LayerSpec;
 import org.glavo.oruto.scene.RectClip;
-import org.glavo.oruto.scene.RoundedRectClip;
 import org.glavo.oruto.scene.Shadow;
 import org.glavo.oruto.scene.SolidBrush;
 import org.glavo.oruto.scene.tree.ClipNode;
@@ -45,6 +46,7 @@ import org.glavo.oruto.scene.tree.SceneNode;
 import org.glavo.oruto.scene.tree.ScrollNode;
 import org.glavo.oruto.text.TextLayoutResult;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -75,6 +77,31 @@ public final class SceneProjector {
     private final Map<Widget, Entry> retained = new IdentityHashMap<>();
     /// Only nodes visited during this projection need a pending entry.
     private final List<Pending> staged = new ArrayList<>();
+
+    /// Only transformed mounts need additional hit-test metadata.
+    private @Nullable Map<Widget, ProjectedTransform> transforms;
+    /// Copy-on-write updates, discarded if projection fails.
+    private @Nullable Map<Widget, ProjectedTransform> pendingTransforms;
+
+    /// Adding, removing or baking a visual transform invalidates paint-only hit reuse.
+    public boolean transformsChanged() { return pendingTransforms != null; }
+
+    /// The exact slots and static matrices used by the candidate scene.
+    public @UnmodifiableView Map<Widget, ProjectedTransform> projectedTransforms() {
+        @Nullable var result = pendingTransforms != null ? pendingTransforms : transforms;
+        return result == null ? Map.of() : Collections.unmodifiableMap(result);
+    }
+
+    /// Stages a change only when the hit chain itself changes, independent of track timing.
+    private void stageTransform(Widget widget, @Nullable ProjectedTransform transform) {
+        @Nullable var prior = transforms == null ? null : transforms.get(widget);
+        if (Objects.equals(prior, transform)) return;
+        if (pendingTransforms == null) {
+            pendingTransforms = transforms == null ? new IdentityHashMap<>() : new IdentityHashMap<>(transforms);
+        }
+        if (transform == null) pendingTransforms.remove(widget);
+        else pendingTransforms.put(widget, transform);
+    }
 
     /// One replacement fragment awaiting publication.
     @NotNullByDefault
@@ -145,6 +172,7 @@ public final class SceneProjector {
                        @Nullable Consumer<Canvas> topOverlay, long frameTimeNanos, @Nullable PaintOrder precomputedOrder) {
         lastProjectedNodes = lastRecordedDisplayLists = 0;
         staged.clear();
+        pendingTransforms = null;
         tracks.clear();
         nowNanos = frameTimeNanos;
         failure = null;
@@ -161,6 +189,7 @@ public final class SceneProjector {
             }
             return Scene.of(version, viewport, scale, background, node, tracks.build());
         } catch (RuntimeException | Error ex) {
+            pendingTransforms = null;
             staged.clear();
             throw ex;
         }
@@ -168,11 +197,21 @@ public final class SceneProjector {
 
     /// Accepts cached fragments together with their scene.
     public void acceptProjection() {
+        if (pendingTransforms != null) {
+            transforms = pendingTransforms.isEmpty() ? null : pendingTransforms;
+            pendingTransforms = null;
+        }
         staged.forEach(pending -> {
             var widget = pending.widget();
             var entry = pending.entry();
             if (retained.put(widget, entry) == null) {
-                widget.mountScope().onDispose(() -> retained.remove(widget));
+                widget.mountScope().onDispose(() -> {
+                    retained.remove(widget);
+                    if (transforms != null) {
+                        transforms.remove(widget);
+                        if (transforms.isEmpty()) transforms = null;
+                    }
+                });
             }
         });
         staged.clear();
@@ -180,6 +219,7 @@ public final class SceneProjector {
 
     /// Discards a candidate without touching the last accepted fragments.
     public void rejectProjection() {
+        pendingTransforms = null;
         staged.clear();
         failure = null;
     }
@@ -246,13 +286,7 @@ public final class SceneProjector {
             } else if (widget.isViewportClipBoundary()) {
                 content = new ScrollNode(id, bounds, 0, 0, content);
             } else if (widget instanceof Box box && box.clipContent()) {
-                float bw = box.borderWidth().toLogical(scale);
-                var inner = bw > 0 ? bounds.inset(bw, bw) : bounds;
-                var r = RoundedRect.of(bounds, box.presented(CORNER_RADII)).normalizedRadii();
-                var radii = bw > 0 ? new CornerRadii(Math.max(0, r.topLeft() - bw), Math.max(0, r.topRight() - bw),
-                        Math.max(0, r.bottomRight() - bw), Math.max(0, r.bottomLeft() - bw)) : r;
-                var clip = radii.isZero() ? new RectClip(inner) : new RoundedRectClip(RoundedRect.of(inner, radii));
-                content = new ClipNode(id, clip, content);
+                content = new ClipNode(id, PaintOrder.contentClip(box, bounds, scale), content);
             }
             if (tape.isEmpty() && foregroundTape.isEmpty()) {
                 result = content;
@@ -281,17 +315,14 @@ public final class SceneProjector {
         float opacity = widget.presented(OPACITY);
         if (opacity != 1) result = new LayerNode(id, LayerSpec.opacity(opacity), result);
         @Nullable var binding = widget.projectedComposition(bounds, nowNanos);
+        @Nullable ProjectedTransform projected = null;
         if (binding != null) {
             boolean reduced = widget.environment().get(Environment.REDUCED_MOTION);
             @Nullable var transform = binding.transformTrack();
             if (transform != null) {
-                var node = new TransformNode(taggedId(id, 5), Affine.IDENTITY, result, transform.slotId());
-                if (reduced || transform instanceof MotionTransformTrack motion && motion.isConstant()) {
-                    result = new TransformNode(node.nodeId(), node.effectiveTransform(endpoint(transform)), result);
-                } else {
-                    tracks.add(transform);
-                    result = node;
-                }
+                projected = ProjectedTransform.resolve(transform, reduced);
+                result = new TransformNode(taggedId(id, 5), projected.matrix(), result, projected.slot());
+                if (projected.slot() != 0) tracks.add(transform);
             }
             @Nullable var fade = binding.opacityTrack();
             if (fade != null) {
@@ -304,6 +335,7 @@ public final class SceneProjector {
                 }
             }
         }
+        if (transforms != null || projected != null) stageTransform(widget, projected);
         staged.add(new Pending(widget, new Entry(result, bounds, scale, paint, tape, foregroundPaint, foregroundTape,
                 tracks.snapshotFrom(start))));
         return result;

@@ -115,7 +115,8 @@ public final class Button extends Control<Button, ControlBehavior<Button>> {
                 if (event.action() == PointerAction.UP) {
                     var hits = Objects.requireNonNull(c.runtime().lastHitTestSnapshot());
                     int before = hits.entries().size();
-                    while ((before = hits.hitIndex(event.x(), event.y(), event.kind(), before)) >= 0) {
+                    var pose = c.runtime().visualPose();
+                    while ((before = hits.hitIndex(event.x(), event.y(), event.kind(), before, pose)) >= 0) {
                         var current = hits.entries().get(before);
                         if (current.widget() == c) {
                             c.click.run();

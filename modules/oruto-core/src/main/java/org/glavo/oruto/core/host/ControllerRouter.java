@@ -203,9 +203,12 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
             if (scroll(p, dx, dy)) return;
             if (p == scope) break;
         }
-        if (frame != null) for (var e : frame.entries()) {
-            if (scope != null && !within(e.widget(), scope)) continue;
-            if (e.worldBounds().intersects(e.clipBounds()) && !frame.isBlocked(e.widget(), e.partId())
+        if (frame == null) return;
+        var pose = runtime.visualPose();
+        for (int i = 0; i < frame.entries().size(); i++) {
+            var e = frame.entries().get(i);
+            if (!(e.widget() instanceof ScrollableViewport) || scope != null && !within(e.widget(), scope)) continue;
+            if (!frame.visualClippedBounds(i, pose).isEmpty() && !frame.isBlocked(e.widget(), e.partId(), pose)
                     && scroll(e.widget(), dx, dy)) return;
         }
     }

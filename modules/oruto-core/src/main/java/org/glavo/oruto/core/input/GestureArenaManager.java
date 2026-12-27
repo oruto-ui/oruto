@@ -511,7 +511,8 @@ public final class GestureArenaManager {
         /// Checks live mount, disabled state and modal coverage against the published route.
         boolean invalid() {
             @Nullable var frame = runtime.lastHitTestSnapshot();
-            return frame == null || !owner.isMounted() || !mount.equals(owner.mountId()) || frame.isBlocked(owner, part);
+            return frame == null || !owner.isMounted() || !mount.equals(owner.mountId())
+                    || frame.isBlocked(owner, part, runtime.visualPose());
         }
 
         /// Device contact.

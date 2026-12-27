@@ -246,8 +246,7 @@ public final class RichTextWidget extends TextBlock {
             @Nullable var snapshot = runtime().lastHitTestSnapshot();
             @Nullable var entry = snapshot == null ? null : snapshot.entry(this, null);
             if (entry == null) return;
-            var origin = entry.worldBounds();
-            float x = e.x() - origin.x(), y = e.y() - origin.y();
+            float x = cx.localX(), y = cx.localY();
             for (var link : layout.links) {
                 if (!link.bounds.contains(x, y)) continue;
                 int caret = layout.result.hitTest(x, y).utf16Offset();

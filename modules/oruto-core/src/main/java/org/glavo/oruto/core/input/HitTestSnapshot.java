@@ -1,6 +1,10 @@
 package org.glavo.oruto.core.input;
 
+import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.internal.ProjectedTransform;
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.MountId;
 import org.glavo.oruto.core.internal.PaintOrder;
@@ -70,6 +74,8 @@ public final class HitTestSnapshot {
     private final float scaleFactor;
     /// Each widget is immediately followed by its parts in paint order.
     private final @Unmodifiable List<HitTestEntry> entries;
+    /// Indexed only when visual decorators exist. Untransformed sibling entries use the static path.
+    private final @Nullable @Unmodifiable List<@Nullable VisualGeometry> visuals;
     /// Original navigation order when local stacking changes visual traversal.
     private final @Unmodifiable List<HitTestEntry> documentEntries;
     /// Identity lookup avoids component equality and per-event composite keys.
@@ -101,6 +107,13 @@ public final class HitTestSnapshot {
     public HitTestSnapshot(long commitVersion, long surfaceGeneration, Size viewportSize,
                            float scaleFactor, @Nullable Widget root, @Nullable HitTestSnapshot previous,
                            @Nullable PaintOrder precomputedOrder) {
+        this(commitVersion, surfaceGeneration, viewportSize, scaleFactor, root, previous, precomputedOrder, null);
+    }
+
+    /// Shares the staged scene's exact transform slots and static matrices without repeating skin callbacks.
+    public HitTestSnapshot(long commitVersion, long surfaceGeneration, Size viewportSize,
+                           float scaleFactor, @Nullable Widget root, @Nullable HitTestSnapshot previous,
+                           @Nullable PaintOrder precomputedOrder, @Nullable Map<Widget, ProjectedTransform> transforms) {
         this.commitVersion = commitVersion;
         this.surfaceGeneration = surfaceGeneration;
         this.viewportSize = viewportSize;
@@ -109,11 +122,15 @@ public final class HitTestSnapshot {
         var descriptors = new IdentityHashMap<Widget, @Unmodifiable List<SubPart>>();
         var index = new IdentityHashMap<Widget, Position>();
         var order = precomputedOrder == null ? new PaintOrder() : precomputedOrder;
+        @Nullable List<@Nullable VisualGeometry> scopes = null;
         if (root != null) {
             if (precomputedOrder == null) order.index(root);
-            collect(root, 0, 0, new Rect(0, 0, viewportSize.width(), viewportSize.height()), false, null,
-                    list, descriptors, index, order);
+            var viewport = new Rect(0, 0, viewportSize.width(), viewportSize.height());
+            if (transforms == null || !transforms.isEmpty()) scopes = new ArrayList<>();
+            collect(root, 0, 0, viewport, false, null, list, descriptors, index, order, transforms,
+                    scopes, scopes == null ? null : VisualGeometry.viewport(viewport), scaleFactor);
         }
+        visuals = scopes == null || scopes.isEmpty() ? null : Collections.unmodifiableList(scopes);
         overlays = order.overlays();
         parts = Collections.unmodifiableMap(descriptors);
         long priorEpoch = previous == null ? 0 : previous.scrollEpoch;
@@ -159,8 +176,25 @@ public final class HitTestSnapshot {
     private static void collect(Widget widget, double dx, double dy, Rect clip, boolean disabled,
                                 @Nullable ScrollContext context, List<HitTestEntry> out,
                                 Map<Widget, @Unmodifiable List<SubPart>> descriptors, Map<Widget, Position> index,
-                                PaintOrder order) {
+                                PaintOrder order, @Nullable Map<Widget, ProjectedTransform> transforms,
+                                @Nullable List<@Nullable VisualGeometry> scopes, @Nullable VisualGeometry visual,
+                                float scale) {
         var box = PaintOrder.bounds(widget);
+        if (visual != null) {
+            @Nullable var transform = transforms == null ? standaloneTransform(widget, box) : transforms.get(widget);
+            if (transform != null) {
+                if (!visual.transformed()) {
+                    // Materialize outer clips only for branches that actually enter a visual space.
+                    for (@Nullable var ancestor = widget.parent(); ancestor != null; ancestor = ancestor.parent()) {
+                        if (!clipsChildren(ancestor)) continue;
+                        @Nullable var at = index.get(ancestor);
+                        if (at == null) break;
+                        visual = visual.clipped(ancestor, out.get(at.index()).worldBounds(), scale);
+                    }
+                }
+                visual = visual.transformed(transform, (float) dx, (float) dy);
+            }
+        }
         double x = dx + box.x(), y = dy + box.y();
         var world = new Rect((float) x, (float) y, box.width(), box.height());
         disabled |= widget.isDisabled();
@@ -177,7 +211,8 @@ public final class HitTestSnapshot {
             dx = x;
             dy = y;
         }
-        index.put(widget, new Position(out.size(), context));
+        int start = out.size();
+        index.put(widget, new Position(start, context));
         out.add(new HitTestEntry(widget, widget.mountId(), null, world, clip, policy, disabled,
                 widget.touchSlopEnabled()));
         if (widget instanceof Control<?, ?> control) {
@@ -200,10 +235,37 @@ public final class HitTestSnapshot {
                 throw new PartFailure(widget, failure);
             }
         }
-        if (widget.isViewportClipBoundary() || widget instanceof Box b && b.clipContent()) clip = clip.intersect(world);
-        for (var child : order.children(widget)) {
-            collect(child, dx, dy, clip, disabled, context, out, descriptors, index, order);
+        if (scopes != null && visual != null && visual.transformed()) {
+            while (scopes.size() < start) scopes.add(null);
+            while (scopes.size() < out.size()) scopes.add(visual);
         }
+        if (clipsChildren(widget)) {
+            clip = clip.intersect(world);
+            if (visual != null && visual.transformed()) visual = visual.clipped(widget, world, scale);
+        }
+        for (var child : order.children(widget)) {
+            collect(child, dx, dy, clip, disabled, context, out, descriptors, index, order, transforms, scopes, visual, scale);
+        }
+    }
+
+    /// Matches the viewport and box content boundaries in the scene.
+    private static boolean clipsChildren(Widget widget) {
+        return widget.isViewportClipBoundary() || widget instanceof Box box && box.clipContent();
+    }
+
+    /// Standalone snapshots have no staged scene from which to borrow resolved decorators.
+    private static @Nullable ProjectedTransform standaloneTransform(Widget widget, Rect box) {
+        @Nullable var binding = widget.projectedComposition(box, 0);
+        @Nullable var track = binding == null ? null : binding.transformTrack();
+        return track == null ? null : ProjectedTransform.resolve(track, widget.environment().get(Environment.REDUCED_MOTION));
+    }
+
+    /// Whether any hit branch uses a visual transform, including a static reduced-motion override.
+    public boolean hasVisualTransforms() { return visuals != null; }
+
+    /// Siblings after the last transformed entry need no storage.
+    private @Nullable VisualGeometry visual(int index) {
+        return visuals != null && index < visuals.size() ? visuals.get(index) : null;
     }
 
     /// Monotonic scroll revision shared with the published scene's geometry.
@@ -287,19 +349,95 @@ public final class HitTestSnapshot {
         return false;
     }
 
-    /// Higher barriers also prevent targets behind them from extending touch slop outside the modal.
-    private boolean covered(int index, float x, float y) {
-        return covered(index, x, y, null);
+    /// Maps a viewport rectangle through its owner's visual ancestry.
+    public Rect projectBounds(Widget widget, Rect worldBounds, @Nullable EvaluatedPose pose) {
+        int index = position(widget, null);
+        @Nullable var geometry = index < 0 ? null : visual(index);
+        return geometry == null ? worldBounds : geometry.project(worldBounds, false, pose);
     }
 
-    /// Tests barriers above the target while optionally ignoring barriers inside an unmounting branch.
-    private boolean covered(int index, float x, float y, @Nullable Widget ignoredBranch) {
+    /// Returns the axis-aligned envelope of a visually transformed entry.
+    public Rect visualBounds(int index, @Nullable EvaluatedPose pose) {
+        var bounds = entries.get(index).worldBounds();
+        @Nullable var geometry = visual(index);
+        return geometry == null ? bounds : geometry.project(bounds, false, pose);
+    }
+
+    /// Returns visual bounds or null when the owner or part was not projected.
+    public @Nullable Rect visualBounds(Widget widget, @Nullable PartId part, @Nullable EvaluatedPose pose) {
+        int index = position(widget, part);
+        return index < 0 ? null : visualBounds(index, pose);
+    }
+
+    /// Intersects visual bounds with each enclosing clip's projected envelope.
+    public Rect visualClippedBounds(int index, @Nullable EvaluatedPose pose) {
+        var entry = entries.get(index);
+        @Nullable var geometry = visual(index);
+        return geometry == null ? entry.worldBounds().intersect(entry.clipBounds())
+                : geometry.project(entry.worldBounds(), true, pose);
+    }
+
+    /// Returns clipped visual bounds or null when the widget or part was not projected.
+    public @Nullable Rect visualClippedBounds(Widget widget, @Nullable PartId part, @Nullable EvaluatedPose pose) {
+        int index = position(widget, part);
+        return index < 0 ? null : visualClippedBounds(index, pose);
+    }
+
+    /// Maps a visual position to logical viewport or part-relative coordinates without allocating.
+    private long logical(int index, float x, float y, @Nullable EvaluatedPose pose, boolean local) {
+        if (index < 0) return VisualGeometry.pair(Float.NaN, Float.NaN);
+        @Nullable var geometry = visual(index);
+        long point = geometry == null ? VisualGeometry.pair(x, y) : geometry.inverse(x, y, pose);
+        if (!local) return point;
+        var bounds = entries.get(index).worldBounds();
+        return VisualGeometry.pair(VisualGeometry.x(point) - bounds.x(), VisualGeometry.y(point) - bounds.y());
+    }
+
+    /// Returns null for an absent or non-invertible entry.
+    private static @Nullable Point point(long packed) {
+        float x = VisualGeometry.x(packed), y = VisualGeometry.y(packed);
+        return Float.isFinite(x) && Float.isFinite(y) ? new Point(x, y) : null;
+    }
+
+    /// Maps a visual position into the entry's original logical viewport space.
+    public @Nullable Point visualToLogical(HitTestEntry entry, float x, float y, @Nullable EvaluatedPose pose) {
+        return point(logical(position(entry.widget(), entry.partId()), x, y, pose, false));
+    }
+
+    /// Returns an offset relative to a widget or part, or null if the mapping is not invertible.
+    public @Nullable Point visualLocalPoint(Widget widget, @Nullable PartId part, float x, float y,
+                                            @Nullable EvaluatedPose pose) {
+        return point(logical(position(widget, part), x, y, pose, true));
+    }
+
+    /// Horizontal logical viewport coordinate, or NaN for a missing or singular entry.
+    public float logicalX(Widget widget, @Nullable PartId part, float x, float y, @Nullable EvaluatedPose pose) {
+        return VisualGeometry.x(logical(position(widget, part), x, y, pose, false));
+    }
+
+    /// Vertical logical viewport coordinate, or NaN for a missing or singular entry.
+    public float logicalY(Widget widget, @Nullable PartId part, float x, float y, @Nullable EvaluatedPose pose) {
+        return VisualGeometry.y(logical(position(widget, part), x, y, pose, false));
+    }
+
+    /// Horizontal part-relative coordinate, or NaN for a missing or singular entry.
+    public float visualLocalX(Widget widget, @Nullable PartId part, float x, float y, @Nullable EvaluatedPose pose) {
+        return VisualGeometry.x(logical(position(widget, part), x, y, pose, true));
+    }
+
+    /// Vertical part-relative coordinate, or NaN for a missing or singular entry.
+    public float visualLocalY(Widget widget, @Nullable PartId part, float x, float y, @Nullable EvaluatedPose pose) {
+        return VisualGeometry.y(logical(position(widget, part), x, y, pose, true));
+    }
+
+    /// Tests higher visual barriers, optionally excluding an unmounting branch.
+    private boolean covered(int index, float x, float y, @Nullable Widget ignoredBranch, @Nullable EvaluatedPose pose) {
         for (int i = barriers.size() - 1; i >= 0; i--) {
             int next = barriers.get(i);
             if (next <= index) break;
             var barrier = entries.get(next);
             if (ignoredBranch != null && within(barrier.widget(), ignoredBranch)) continue;
-            if (barrier.worldBounds().contains(x, y) && barrier.clipBounds().contains(x, y)) return true;
+            if (inside(next, x, y, PointerKind.MOUSE, pose)) return true;
         }
         return false;
     }
@@ -309,13 +447,25 @@ public final class HitTestSnapshot {
         return isBlocked(widget, part, null);
     }
 
+    /// Tests live ownership and modal coverage at the presented pose.
+    public boolean isBlocked(Widget widget, @Nullable PartId part, @Nullable EvaluatedPose pose) {
+        return blocked(widget, part, null, pose);
+    }
+
     /// Revalidates ownership while ignoring modal barriers owned by an unmounting branch.
     public boolean isBlockedIgnoring(Widget widget, @Nullable PartId part, Widget ignoredBranch) {
-        return isBlocked(widget, part, ignoredBranch);
+        return blocked(widget, part, ignoredBranch, null);
+    }
+
+    /// Ignores retiring modal interceptors while evaluating the remaining visual barriers.
+    public boolean isBlockedIgnoring(Widget widget, @Nullable PartId part, Widget ignoredBranch,
+                                     @Nullable EvaluatedPose pose) {
+        return blocked(widget, part, ignoredBranch, pose);
     }
 
     /// Checks live state, part disabled flags, ancestors, and covering modal barriers.
-    private boolean isBlocked(Widget widget, @Nullable PartId part, @Nullable Widget ignoredBranch) {
+    private boolean blocked(Widget widget, @Nullable PartId part, @Nullable Widget ignoredBranch,
+                            @Nullable EvaluatedPose pose) {
         int index = position(widget, part);
         if (index < 0 || !widget.isMounted()) return true;
         var entry = entries.get(index);
@@ -328,55 +478,101 @@ public final class HitTestSnapshot {
         for (@Nullable Widget node = widget; node != null; node = node.parent()) {
             if (node.isDisabled()) return true;
         }
+        @Nullable var geometry = visual(index);
+        if (geometry != null && !Float.isFinite(VisualGeometry.x(geometry.inverse(0, 0, pose)))) return true;
+        if (barriers.isEmpty()) return false;
         var bounds = entry.worldBounds();
-        var visible = bounds.intersect(entry.clipBounds());
-        if (!visible.isEmpty()) {
-            if (covered(index, visible.centerX(), visible.centerY(), ignoredBranch)) return true;
-        } else if (covered(index, bounds.centerX(), bounds.centerY(), ignoredBranch)) {
-            return true;
-        } else if (!barriers.isEmpty()) {
-            // A scrolled-offscreen widget behind a modal barrier must still be blocked.
-            var clip = entry.clipBounds();
-            if (!clip.isEmpty() && covered(index, clip.centerX(), clip.centerY(), ignoredBranch)) {
-                return true;
+        var clip = entry.clipBounds();
+        if (geometry != null) {
+            long visible = geometry.visibleCenter(bounds, pose);
+            if (Float.isFinite(VisualGeometry.x(visible))) {
+                return covered(index, VisualGeometry.x(visible), VisualGeometry.y(visible), ignoredBranch, pose);
             }
+            long center = geometry.forward(bounds.centerX(), bounds.centerY(), pose);
+            if (covered(index, VisualGeometry.x(center), VisualGeometry.y(center), ignoredBranch, pose)) return true;
+            long area = geometry.visibleCenter(null, pose);
+            return covered(index, VisualGeometry.x(area), VisualGeometry.y(area), ignoredBranch, pose);
         }
-        return false;
+        if (bounds.intersects(clip)) {
+            float x = (Math.max(bounds.x(), clip.x()) + Math.min(bounds.maxX(), clip.maxX())) * .5f;
+            float y = (Math.max(bounds.y(), clip.y()) + Math.min(bounds.maxY(), clip.maxY())) * .5f;
+            return covered(index, x, y, ignoredBranch, pose);
+        }
+        // An offscreen widget behind a modal must remain blocked.
+        return covered(index, bounds.centerX(), bounds.centerY(), ignoredBranch, pose)
+                || !clip.isEmpty() && covered(index, clip.centerX(), clip.centerY(), ignoredBranch, pose);
     }
 
     /// Tests clipped geometry without allocating expanded rectangles.
     public boolean inside(HitTestEntry entry, float x, float y, PointerKind kind) {
-        Rect bounds = entry.worldBounds();
+        return inside(entry, x, y, kind, null);
+    }
+
+    /// Tests a frozen widget or part in the presented coordinate space.
+    public boolean inside(HitTestEntry entry, float x, float y, PointerKind kind, @Nullable EvaluatedPose pose) {
+        if (visuals == null) return staticInside(entry, x, y, kind);
+        int index = position(entry.widget(), entry.partId());
+        return index >= 0 && inside(index, x, y, kind, pose);
+    }
+
+    /// Tests visual clips first, then inverts the full transform chain for the target itself.
+    public boolean inside(int index, float x, float y, PointerKind kind, @Nullable EvaluatedPose pose) {
+        var entry = entries.get(index);
+        @Nullable var geometry = visual(index);
+        if (geometry == null) return staticInside(entry, x, y, kind);
+        var bounds = entry.worldBounds();
+        if (bounds.isEmpty() || !geometry.accepts(x, y, pose)) return false;
+        long local = geometry.inverse(x, y, pose);
+        float lx = VisualGeometry.x(local), ly = VisualGeometry.y(local);
+        if (bounds.contains(lx, ly)) return true;
+        return kind == PointerKind.TOUCH && entry.touchSlopEnabled()
+                && entry.policy() != HitTestPolicy.MODAL_BARRIER && slop(bounds, lx, ly)
+                && Float.isFinite(VisualGeometry.x(geometry.visibleCenter(bounds, pose)));
+    }
+
+    /// Static trees need only one rectangle and the pre-intersected clip.
+    private static boolean staticInside(HitTestEntry entry, float x, float y, PointerKind kind) {
+        var bounds = entry.worldBounds();
         if (!entry.clipBounds().contains(x, y) || bounds.isEmpty()) return false;
         if (bounds.contains(x, y)) return true;
-        if (kind != PointerKind.TOUCH || !entry.touchSlopEnabled()
-                || entry.policy() == HitTestPolicy.MODAL_BARRIER || !bounds.intersects(entry.clipBounds())) return false;
+        return kind == PointerKind.TOUCH && entry.touchSlopEnabled()
+                && entry.policy() != HitTestPolicy.MODAL_BARRIER && bounds.intersects(entry.clipBounds())
+                && slop(bounds, x, y);
+    }
+
+    /// Expands the target in its own logical space.
+    private static boolean slop(Rect bounds, float x, float y) {
         float halfW = Math.max(TOUCH_RADIUS, bounds.width() / 2);
         float halfH = Math.max(TOUCH_RADIUS, bounds.height() / 2);
         float dx = x - bounds.centerX(), dy = y - bounds.centerY();
         return dx >= -halfW && dx < halfW && dy >= -halfH && dy < halfH;
     }
 
-    /// Searches below a prior translucent hit. Direct hits always win over unrelated touch-slop hits,
-    /// without allowing an ancestor container or owning control body to override a descendant or part slop hit.
+    /// Searches below a prior translucent hit.
     public int hitIndex(float x, float y, PointerKind kind, int beforeExclusive) {
+        return hitIndex(x, y, kind, beforeExclusive, null);
+    }
+
+    /// Direct hits win over unrelated touch-slop hits. Slop distances are compared in screen space.
+    public int hitIndex(float x, float y, PointerKind kind, int beforeExclusive, @Nullable EvaluatedPose pose) {
         int best = -1;
         double distance = Double.POSITIVE_INFINITY;
         for (int i = beforeExclusive - 1; i >= 0; i--) {
             var e = entries.get(i);
-            if (e.policy() == HitTestPolicy.PASSTHROUGH || !inside(e, x, y, kind)) continue;
+            if (e.policy() == HitTestPolicy.PASSTHROUGH || !inside(i, x, y, kind, pose)) continue;
             var b = e.worldBounds();
-            boolean direct = kind != PointerKind.TOUCH || !e.touchSlopEnabled()
-                    || e.policy() == HitTestPolicy.MODAL_BARRIER || b.contains(x, y);
-            if (direct) {
+            if (kind != PointerKind.TOUCH || !e.touchSlopEnabled() || e.policy() == HitTestPolicy.MODAL_BARRIER
+                    || (visual(i) == null ? b.contains(x, y) : inside(i, x, y, PointerKind.MOUSE, pose))) {
                 if (best >= 0 && e.policy() != HitTestPolicy.MODAL_BARRIER
-                        && isAncestorOrOwningWidget(e, entries.get(best))) {
-                    continue;
-                }
+                        && isAncestorOrOwningWidget(e, entries.get(best))) continue;
                 return i;
             }
-            if (!b.contains(x, y) && covered(i, b.centerX(), b.centerY())) continue;
-            double dx = x - b.centerX(), dy = y - b.centerY();
+            @Nullable var geometry = visual(i);
+            long center = geometry == null ? VisualGeometry.pair(b.centerX(), b.centerY())
+                    : geometry.forward(b.centerX(), b.centerY(), pose);
+            float cx = VisualGeometry.x(center), cy = VisualGeometry.y(center);
+            if (covered(i, cx, cy, null, pose)) continue;
+            double dx = x - cx, dy = y - cy;
             double squared = dx * dx + dy * dy;
             if (squared < distance) {
                 best = i;
@@ -398,7 +594,12 @@ public final class HitTestSnapshot {
 
     /// Topmost geometric hit, or null outside all interactive regions.
     public @Nullable HitTestEntry hitTest(float x, float y, PointerKind kind) {
-        int index = hitIndex(x, y, kind, entries.size());
+        return hitTest(x, y, kind, null);
+    }
+
+    /// Topmost visible hit at the supplied composition pose.
+    public @Nullable HitTestEntry hitTest(float x, float y, PointerKind kind, @Nullable EvaluatedPose pose) {
+        int index = hitIndex(x, y, kind, entries.size(), pose);
         return index < 0 ? null : entries.get(index);
     }
 
@@ -415,6 +616,7 @@ public final class HitTestSnapshot {
         viewportSize = previous.viewportSize;
         scaleFactor = previous.scaleFactor;
         entries = previous.entries;
+        visuals = previous.visuals;
         documentEntries = previous.documentEntries;
         positions = previous.positions;
         barriers = previous.barriers;

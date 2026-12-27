@@ -46,10 +46,12 @@ final class GestureContacts<C extends GestureContacts.Contact> {
 
         /// A release must still reach this widget through any translucent layers.
         final boolean hit() {
-            @Nullable var frame = entry.owner().runtime().lastHitTestSnapshot();
+            var runtime = entry.owner().runtime();
+            @Nullable var frame = runtime.lastHitTestSnapshot();
             if (frame == null) return false;
             int i = frame.entries().size();
-            while ((i = frame.hitIndex(last.x(), last.y(), last.kind(), i)) >= 0) {
+            var pose = runtime.visualPose();
+            while ((i = frame.hitIndex(last.x(), last.y(), last.kind(), i, pose)) >= 0) {
                 var hit = frame.entries().get(i);
                 if (entry.partId() == null) {
                     for (@Nullable Widget w = hit.widget(); w != null; w = w.parent()) {

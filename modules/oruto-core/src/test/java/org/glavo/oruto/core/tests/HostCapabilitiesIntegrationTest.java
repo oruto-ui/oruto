@@ -18,6 +18,15 @@ import org.glavo.oruto.spi.a11y.*;
 import org.glavo.oruto.spi.clipboard.*;
 import org.glavo.oruto.spi.ime.*;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
+import org.glavo.oruto.scene.composition.CompositionCurve;
+import org.glavo.oruto.scene.composition.CompositionRepeat;
+import org.glavo.oruto.scene.composition.CompositionSlot;
+import org.glavo.oruto.scene.composition.TranslationTrack;
+import org.glavo.oruto.spi.surface.CursorCapability;
+import org.glavo.oruto.spi.surface.CursorShape;
+import org.glavo.oruto.spi.surface.HostPointerAction;
+import org.glavo.oruto.spi.surface.HostPointerEvent;
+import org.glavo.oruto.spi.surface.HostPointerKind;
 import org.glavo.oruto.spi.surface.HostKeyEvent;
 import org.glavo.oruto.spi.surface.HostKeyAction;
 import java.util.ArrayDeque;
@@ -41,7 +50,18 @@ final class HostCapabilitiesIntegrationTest {
     /// In-memory platform whose async completions are explicitly pumped.
     @NotNullByDefault
     private static final class Desktop extends WindowHostSessionTest.Host
-            implements AccessibilityCapability, ImeInputCapability, ClipboardCapability {
+            implements AccessibilityCapability, ImeInputCapability, ClipboardCapability, CursorCapability {
+        /// Deterministic presentation timestamp.
+        long now;
+        /// Last shape requested by the session.
+        CursorShape cursor = CursorShape.DEFAULT;
+
+        /// Advances only when requested by the test.
+        @Override public long nanoTime() { return now; }
+
+        /// Records native hover feedback.
+        @Override public void setCursor(CursorShape shape) { cursor = shape; }
+
         /// Scheduled event callbacks.
         final ArrayDeque<Runnable> queue = new ArrayDeque<>();
         /// Semantic subscription endpoint.
@@ -111,6 +131,47 @@ final class HostCapabilitiesIntegrationTest {
 
         /// Tests local availability.
         @Override public boolean hasFormat(String mime) { return data.hasMime(mime); }
+    }
+
+    /// A stationary mouse, accessibility provider and IME observe one independent render tick.
+    @Test void visualFeedback() {
+        var host = new Desktop();
+        var field = TextInput.of("abc");
+        field.fixedSize(80, 30);
+        var root = Column.create().children(field);
+        root.animateTransform(new TranslationTrack(CompositionSlot.allocate().id(), 0, 0, 60, 20,
+                0, 1_000_000_000L, new CompositionCurve.Linear(), CompositionRepeat.ONCE));
+        try (var session = host.open()) {
+            session.mount(root);
+            var bridge = Objects.requireNonNull(host.bridge);
+            bridge.onClientAttached();
+            assertTrue(session.runtime().focusManager().requestFocus(new FocusTarget(field), true));
+            host.compose(ImeEventKind.UPDATE_PREEDIT, "xyz");
+            host.listener().onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, HostPointerAction.MOVE,
+                    10, 15, 0, 0, 0, 0, 0, host.now));
+            session.commit();
+            var anchor = Objects.requireNonNull(host.anchor);
+            var before = Objects.requireNonNull(bridge.node(field.nodeId()));
+            assertEquals(CursorShape.TEXT, host.cursor);
+            long version = session.runtime().commitVersion();
+            host.now = 500_000_000;
+            host.listener().onPaintRequested();
+            assertEquals(version, session.runtime().commitVersion());
+            var after = Objects.requireNonNull(bridge.node(field.nodeId()));
+            assertEquals(before.logicalBounds().x() + 30, after.logicalBounds().x());
+            assertEquals(before.logicalBounds().y() + 10, after.logicalBounds().y());
+            assertEquals(100, after.logicalBounds().maxX());
+            assertEquals(after, bridge.hitTest(40, 20));
+            assertNull(bridge.hitTest(10, 15));
+            assertEquals(CursorShape.DEFAULT, host.cursor);
+            var moved = Objects.requireNonNull(host.anchor);
+            assertEquals(anchor.caretLogical().x() + 30, moved.caretLogical().x());
+            assertEquals(anchor.caretLogical().y() + 10, moved.caretLogical().y());
+            assertEquals(anchor.targetClauseLogical().x() + 30, moved.targetClauseLogical().x());
+            assertEquals(anchor.targetClauseLogical().y() + 10, moved.targetClauseLogical().y());
+            assertEquals(anchor.orientation(), moved.orientation());
+            assertEquals(version, session.runtime().commitVersion());
+        }
     }
 
     /// Focus transfer cancels composition and blocks old callbacks.

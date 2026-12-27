@@ -99,7 +99,7 @@ public final class FocusManager {
         @Nullable var target = focused;
         @Nullable var snapshot = runtime.lastHitTestSnapshot();
         if (guarded() || target == null || snapshot == null
-                || snapshot.isBlocked(target.widget(), target.partId())
+                || snapshot.isBlocked(target.widget(), target.partId(), runtime.visualPose())
                 || !enabled(snapshot, target.widget(), target.partId())
                 || !(target.widget() instanceof FocusEditable editable)
                 || !editable.supportsEditMode(target.partId())) return false;
@@ -147,19 +147,20 @@ public final class FocusManager {
 
     /// Resolves the active trap, optionally ignoring a branch that is currently unmounting.
     private @Nullable Widget trap(HitTestSnapshot snapshot, @Nullable Widget ignoredBranch) {
+        var pose = runtime.visualPose();
         var entries = snapshot.entries();
         for (int i = entries.size() - 1; i >= 0; i--) {
             var e = entries.get(i);
             if (ignoredBranch != null && within(e.widget(), ignoredBranch)) continue;
             if (e.partId() == null && e.widget().focusScope().trapFocus() && !isInert(e.widget())
-                    && !(ignoredBranch == null ? snapshot.isBlocked(e.widget(), null)
-                            : snapshot.isBlockedIgnoring(e.widget(), null, ignoredBranch))) {
+                    && !(ignoredBranch == null ? snapshot.isBlocked(e.widget(), null, pose)
+                            : snapshot.isBlockedIgnoring(e.widget(), null, ignoredBranch, pose))) {
                 return e.widget();
             }
         }
         if (focused != null && (ignoredBranch == null || !within(focused.widget(), ignoredBranch))
-                && !(ignoredBranch == null ? snapshot.isBlocked(focused.widget(), focused.partId())
-                        : snapshot.isBlockedIgnoring(focused.widget(), focused.partId(), ignoredBranch))) {
+                && !(ignoredBranch == null ? snapshot.isBlocked(focused.widget(), focused.partId(), pose)
+                        : snapshot.isBlockedIgnoring(focused.widget(), focused.partId(), ignoredBranch, pose))) {
             for (@Nullable Widget w = focused.widget(); w != null; w = w.parent()) {
                 if (w.focusScope().trapFocus() && !isInert(w)) return w;
             }
@@ -204,7 +205,7 @@ public final class FocusManager {
         Objects.requireNonNull(cause);
         var snapshot = runtime.lastHitTestSnapshot();
         Widget widget = target.widget();
-        if (snapshot == null || !widget.isMounted() || snapshot.isBlocked(widget, target.partId())
+        if (snapshot == null || !widget.isMounted() || snapshot.isBlocked(widget, target.partId(), runtime.visualPose())
                 || !enabled(snapshot, widget, target.partId())) return false;
         var scope = trap(snapshot);
         if (scope != null && !within(widget, scope)) return false;
@@ -343,7 +344,7 @@ public final class FocusManager {
         if (focused == null) return;
         var widget = focused.widget();
         @Nullable Widget scope = trap(snapshot);
-        if (snapshot.isBlocked(widget, focused.partId()) || !enabled(snapshot, widget, focused.partId())
+        if (snapshot.isBlocked(widget, focused.partId(), runtime.visualPose()) || !enabled(snapshot, widget, focused.partId())
                 || scope != null && !within(widget, scope)) {
             clearFocus();
         }
@@ -362,7 +363,7 @@ public final class FocusManager {
             if (!parent.isFocusable() || !parent.isMounted()) continue;
             if (scope != null && !within(parent, scope)) continue;
             if (snapshot != null && snapshot.entry(parent, null) != null
-                    && snapshot.isBlockedIgnoring(parent, null, branch)) continue;
+                    && snapshot.isBlockedIgnoring(parent, null, branch, runtime.visualPose())) continue;
             boolean disabled = false;
             for (@Nullable Widget p = parent; p != null; p = p.parent()) disabled |= p.isDisabled();
             if (disabled || isInert(parent)) continue;
@@ -393,11 +394,16 @@ public final class FocusManager {
     private List<FocusTarget> candidates(HitTestSnapshot snapshot, boolean sequential) {
         @Nullable Widget scope = trap(snapshot);
         var result = new ArrayList<FocusTarget>();
+        var pose = runtime.visualPose();
         for (var e : snapshot.documentEntries()) {
             Widget w = e.widget();
             if (scope != null && !within(w, scope) || sequential && (w.focusScope().tabIndex() < 0 || !w.isTabStop(e.partId()))) continue;
-            if (!e.worldBounds().isEmpty() && enabled(snapshot, w, e.partId()) && !snapshot.isBlocked(w, e.partId())
-                    && (e.worldBounds().intersects(e.clipBounds()) || scrollable(w))) {
+            if (e.worldBounds().isEmpty() || !enabled(snapshot, w, e.partId())
+                    || snapshot.isBlocked(w, e.partId(), pose)) continue;
+            boolean visible = snapshot.hasVisualTransforms()
+                    ? !Objects.requireNonNull(snapshot.visualClippedBounds(w, e.partId(), pose)).isEmpty()
+                    : e.worldBounds().intersects(e.clipBounds());
+            if (visible || scrollable(w)) {
                 result.add(new FocusTarget(w, e.partId()));
             }
         }
@@ -457,7 +463,7 @@ public final class FocusManager {
         if (snapshot == null || focused == null) return moveFocusNext(cause);
         var widget = focused.widget();
         var current = snapshot.entry(widget, focused.partId());
-        if (current == null || snapshot.isBlocked(widget, focused.partId())) return moveFocusNext(cause);
+        if (current == null || snapshot.isBlocked(widget, focused.partId(), runtime.visualPose())) return moveFocusNext(cause);
         var scope = boundary();
         var links = widget.focusNeighbors();
         if (links != null) {
@@ -475,7 +481,8 @@ public final class FocusManager {
             if (w instanceof VirtualFocusHost host && host.moveVirtualFocus(direction, cause)) return true;
             if (w == scope) break;
         }
-        var origin = current.worldBounds();
+        var pose = runtime.visualPose();
+        var origin = Objects.requireNonNull(snapshot.visualBounds(widget, focused.partId(), pose));
         double edge = Double.POSITIVE_INFINITY;
         @Nullable FocusTarget wrapped = null;
         double best = Double.POSITIVE_INFINITY;
@@ -483,7 +490,7 @@ public final class FocusManager {
         for (var candidate : candidates(snapshot, false)) {
             if (candidate.equals(focused) || scope != null && !within(candidate.widget(), scope)
                     || candidate.widget() instanceof VirtualList<?>) continue;
-            var r = Objects.requireNonNull(snapshot.entry(candidate.widget(), candidate.partId())).worldBounds();
+            var r = Objects.requireNonNull(snapshot.visualBounds(candidate.widget(), candidate.partId(), pose));
             double dx = r.centerX() - origin.centerX(), dy = r.centerY() - origin.centerY();
             double forward = switch (direction) {
                 case LEFT -> -dx;

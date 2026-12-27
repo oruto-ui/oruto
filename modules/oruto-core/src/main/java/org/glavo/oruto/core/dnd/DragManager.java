@@ -304,7 +304,7 @@ public final class DragManager {
         @Override public boolean acceptsPointerDown(PointerEvent down, Widget owner, @Nullable PartId partId) {
             @Nullable var frame = runtime.lastHitTestSnapshot();
             return active == null && down.button() <= 1 && owner.dragSource() != null
-                    && frame != null && !frame.isBlocked(owner, null);
+                    && frame != null && !frame.isBlocked(owner, null, runtime.visualPose());
         }
 
         /// Waits for motion or a single mount-scoped deadline.
@@ -356,7 +356,7 @@ public final class DragManager {
             @Nullable var handler = source.dragSource();
             if (active != null || handler == null || frame == null || !source.isMounted()
                     || !entry.mountId().equals(source.mountId()) || entry.surfaceGeneration() != runtime.surfaceGeneration()
-                    || frame.isBlocked(source, null)) {
+                    || frame.isBlocked(source, null, runtime.visualPose())) {
                 entry.resolve(GestureDisposition.REJECTED);
                 return;
             }
@@ -486,7 +486,8 @@ public final class DragManager {
         DragResult result = DragResult.REJECTED;
         boolean canDrop = target != null && targetHandler != null && targetMount != null
                 && negotiated != DragEffect.NONE && target.isMounted()
-                && targetMount.equals(target.mountId()) && !frame.isBlocked(target, null);
+                && targetMount.equals(target.mountId())
+                && !frame.isBlocked(target, null, runtime.visualPose());
         if (canDrop) {
             DragEvent dropEvent = createDragEvent(frame, session, target);
             DragEffect finalEffect = targetHandler.onDrop(dropEvent);
@@ -600,22 +601,24 @@ public final class DragManager {
     }
 
     /// Builds a target-local drag event snapshot from committed geometry.
-    private static DragEvent createDragEvent(HitTestSnapshot frame, Active session, Widget target) {
-        @Nullable HitTestEntry entry = frame.entry(target, null);
-        Rect bounds = entry == null ? new Rect(0, 0, 0, 0) : entry.worldBounds();
-        return new DragEvent(session.request.payload(), session.source,
-                session.x, session.y, session.x - bounds.x(), session.y - bounds.y(),
+    private DragEvent createDragEvent(HitTestSnapshot frame, Active session, Widget target) {
+        var pose = runtime.visualPose();
+        var bounds = Objects.requireNonNull(frame.visualBounds(target, null, pose));
+        return new DragEvent(session.request.payload(), session.source, session.x, session.y,
+                frame.visualLocalX(target, null, session.x, session.y, pose),
+                frame.visualLocalY(target, null, session.x, session.y, pose),
                 bounds, session.request.allowedEffects(), session.modifiers);
     }
 
     /// Searches through translucent hit layers to find the nearest accepting drop target.
-    private static @Nullable Widget findDropTarget(HitTestSnapshot frame, float x, float y,
-                                                   PointerKind kind, DragPayload payload) {
+    private @Nullable Widget findDropTarget(HitTestSnapshot frame, float x, float y,
+                                            PointerKind kind, DragPayload payload) {
         int index = frame.entries().size();
-        while ((index = frame.hitIndex(x, y, kind, index)) >= 0) {
+        var pose = runtime.visualPose();
+        while ((index = frame.hitIndex(x, y, kind, index, pose)) >= 0) {
             var entry = frame.entries().get(index);
             for (@Nullable Widget w = entry.widget(); w != null; w = w.parent()) {
-                if (w.isMounted() && !isAncestorDisabled(w) && !frame.isBlocked(w, null)) {
+                if (w.isMounted() && !isAncestorDisabled(w) && !frame.isBlocked(w, null, pose)) {
                     @Nullable WidgetDropHandler handler = w.dropTarget();
                     if (handler != null && handler.canAccept(payload)) {
                         return w;
@@ -643,17 +646,20 @@ public final class DragManager {
             stopAutoScroll();
             return;
         }
-        int index = frame.hitIndex(x, y, kind, frame.entries().size());
+        var pose = runtime.visualPose();
+        int index = frame.hitIndex(x, y, kind, frame.entries().size(), pose);
         @Nullable Widget start = index < 0 ? null : frame.entries().get(index).widget();
         @Nullable Widget found = null;
         float vx = 0f, vy = 0f;
         for (@Nullable Widget w = start; w != null; w = w.parent()) {
             if (w instanceof ScrollableViewport viewport) {
                 @Nullable HitTestEntry entry = frame.entry(w, null);
-                if (entry != null && entry.worldBounds().contains(x, y)) {
+                float lx = frame.logicalX(w, null, x, y, pose);
+                float ly = frame.logicalY(w, null, x, y, pose);
+                if (entry != null && entry.worldBounds().contains(lx, ly)) {
                     Rect b = entry.worldBounds();
-                    vx = edgeVelocity(x - b.x(), b.width(), viewport.horizontalScrollPosition());
-                    vy = edgeVelocity(y - b.y(), b.height(), viewport.verticalScrollPosition());
+                    vx = edgeVelocity(lx - b.x(), b.width(), viewport.horizontalScrollPosition());
+                    vy = edgeVelocity(ly - b.y(), b.height(), viewport.verticalScrollPosition());
                     if (vx != 0f || vy != 0f) {
                         found = w;
                         break;

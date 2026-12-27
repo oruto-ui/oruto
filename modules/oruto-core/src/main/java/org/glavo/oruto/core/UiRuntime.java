@@ -14,6 +14,7 @@ import org.glavo.oruto.core.input.InputDispatcher;
 import org.glavo.oruto.core.semantics.SemanticsBus;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.scene.SceneProjector;
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.text.TextLayoutEngine;
 import java.util.ArrayDeque;
@@ -28,6 +29,7 @@ import java.util.function.LongConsumer;
 import java.util.function.LongSupplier;
 import java.util.function.LongUnaryOperator;
 import java.util.function.ObjLongConsumer;
+import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.core.CommitPhase.*;
@@ -40,6 +42,8 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     private static final int MAX_DEADLINE_DISPATCH = 256;
     /// Independent of frame scaling and animation preferences.
     private LongSupplier monotonicClock = System::nanoTime;
+    /// Optional presentation source. Reading it never schedules a UI commit.
+    private @Nullable Supplier<EvaluatedPose> visualPoseSupplier;
     /// Writer-owned alarms are independent of pending frame work.
     private final DeadlineQueue deadlineQueue = new DeadlineQueue();
     /// Host alarm updater.
@@ -57,6 +61,20 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     public LongSupplier monotonicClock() {
         checkThread();
         return monotonicClock;
+    }
+
+    /// Installs the host's latest successful composition sample.
+    public void setVisualPoseSupplier(@Nullable Supplier<EvaluatedPose> supplier) {
+        checkExternalMutation();
+        visualPoseSupplier = supplier;
+    }
+
+    /// Uses the input batch's captured pose, or the last displayed frame outside dispatch.
+    public EvaluatedPose visualPose() {
+        checkThread();
+        @Nullable var pose = input.activePose();
+        if (pose != null) return pose;
+        return visualPoseSupplier == null ? EvaluatedPose.EMPTY : visualPoseSupplier.get();
     }
 
     /// Returns the writer's unscaled one-shot scheduler.
@@ -653,14 +671,16 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
                         var order = buildPaintOrder();
                         candidate = projector.stage(activeRoot, commitVersion() + 1, size, scale, background,
                                 drag.overlayPainter(), compositionTimeNanos, order);
-                        boolean reuseHits = hits != null && !hitGeometryDirty && hits.surfaceGeneration() == surfaceGeneration
+                        boolean reuseHits = hits != null && !hitGeometryDirty && !projector.transformsChanged()
+                                && hits.surfaceGeneration() == surfaceGeneration
                                 && (pending & DirtyDomain.STRUCTURE.mask()) == 0
                                 && ((pending & DirtyDomain.LAYOUT.mask()) == 0 || engine.unchangedTextGeometry()
                                 && hits.viewportSize().equals(size) && hits.scaleFactor() == scale);
                         rebuiltHits = !reuseHits;
                         geometry = reuseHits
                                 ? hits.withVersion(commitVersion() + 1)
-                                : new HitTestSnapshot(commitVersion() + 1, surfaceGeneration, size, scale, activeRoot, hits, order);
+                                : new HitTestSnapshot(commitVersion() + 1, surfaceGeneration, size, scale,
+                                        activeRoot, hits, order, projector.projectedTransforms());
                         break;
                     } catch (HitTestSnapshot.PartFailure failure) {
                         projector.rejectProjection();
@@ -796,6 +816,7 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
             workNotified = false;
             deadlineWakeupListener = null;
             lastNotifiedDeadline = Long.MAX_VALUE;
+            visualPoseSupplier = null;
             monotonicClock = System::nanoTime;
             frameClock = null;
             hooks.clear();

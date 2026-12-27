@@ -55,14 +55,21 @@ final class HostAccessibility implements AccessibilityBridgeHandler, AutoCloseab
     }
 
     /// Exposes only values already filtered by semantic projection.
-    private static @Nullable A11yNodeSnapshot snapshot(@Nullable SemanticNode n) {
+    private @Nullable A11yNodeSnapshot snapshot(@Nullable SemanticNode n) {
+        return snapshot(n, session.presentation());
+    }
+
+    /// Keeps the hit and its returned rectangle on one physical presentation.
+    private @Nullable A11yNodeSnapshot snapshot(@Nullable SemanticNode n, PresentedVisualPose visual) {
         if (n == null) return null;
+        @Nullable var hits = session.presentedHits(visual);
+        var bounds = hits == null ? n.bounds() : ui.semanticsBus().visualBounds(n, hits, visual.pose());
         int flags = 0;
         for (var flag : SemanticFlag.values()) {
             if (n.hasFlag(flag)) flags |= A11yFlag.valueOf(flag.name()).mask();
         }
         return new A11yNodeSnapshot(n.semanticId(), A11yRole.valueOf(n.role().name()), n.name(),
-                n.value(), n.bounds(), flags, n.childIds(), n.valueMin(), n.valueMax(), n.valueNow());
+                n.value(), bounds, flags, n.childIds(), n.valueMin(), n.valueMax(), n.valueNow());
     }
 
     /// Current root.
@@ -77,10 +84,12 @@ final class HostAccessibility implements AccessibilityBridgeHandler, AutoCloseab
 
     /// Includes clipped regions and subparts in hit resolution.
     @Override public @Nullable A11yNodeSnapshot hitTest(float x, float y) {
-        @Nullable var frame = ui.lastHitTestSnapshot();
+        var visual = session.presentation();
+        @Nullable var frame = session.presentedHits(visual);
         if (subscription == null || frame == null) return null;
-        @Nullable var hit = frame.hitTest(x, y, PointerKind.MOUSE);
-        return hit == null ? null : snapshot(ui.semanticsBus().node(hit.widget(), hit.partId()));
+        @Nullable var hit = frame.hitTest(x, y, PointerKind.MOUSE, visual.pose());
+        if (hit == null || !hit.mountId().equals(hit.widget().mountId())) return null;
+        return snapshot(ui.semanticsBus().node(hit.widget(), hit.partId()), visual);
     }
 
     /// Focus in the same revision as the published tree.

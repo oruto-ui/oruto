@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.semantics;
 
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.CommitPhase;
@@ -162,6 +163,16 @@ public final class SemanticsBus implements AutoCloseable {
         return current == null ? null : current.byTarget.get(new SemanticProjection.Target(widget, part));
     }
 
+    /// Bounds for a native query, using only a matching presentation of the same mount.
+    public Rect visualBounds(SemanticNode node, HitTestSnapshot frame, EvaluatedPose pose) {
+        runtime.checkThread();
+        @Nullable var target = current == null ? null : current.targets.get(node.semanticId());
+        if (target == null) return node.bounds();
+        @Nullable var entry = frame.entry(target.widget(), target.part());
+        if (entry == null || !entry.mountId().equals(node.mountId())) return node.bounds();
+        return Objects.requireNonNull(frame.visualClippedBounds(target.widget(), target.part(), pose));
+    }
+
     /// Resolves a virtual row against the currently published list and mounted slots.
     public @Nullable SemanticNode virtualItem(long listId, int index) {
         runtime.checkThread();
@@ -195,7 +206,7 @@ public final class SemanticsBus implements AutoCloseable {
                 || hits.surfaceGeneration() != runtime.surfaceGeneration()) {
             return ActionDispatchStatus.REJECTED_STALE_TARGET;
         }
-        if (widget.isDisabled() || hits.isBlocked(widget, node.partId())) {
+        if (widget.isDisabled() || hits.isBlocked(widget, node.partId(), runtime.visualPose())) {
             return ActionDispatchStatus.REJECTED_BLOCKED_OR_DISABLED;
         }
         if (!node.actions().contains(request.action())) return ActionDispatchStatus.UNSUPPORTED_ACTION;

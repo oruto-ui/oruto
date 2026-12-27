@@ -204,7 +204,7 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
         private static boolean isThumbDisabled(RangeSlider c, HitTestSnapshot hits, PartId thumb) {
             return c.isPartDisabled(thumb)
                     || (c.partPseudoStateMask(thumb) & PseudoState.DISABLED.mask()) != 0
-                    || hits.isBlocked(c, thumb);
+                    || hits.isBlocked(c, thumb, c.runtime().visualPose());
         }
 
         /// Chooses the nearest enabled thumb when pressing directly on the rail.
@@ -236,11 +236,11 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
                     return;
                 }
                 var hits = Objects.requireNonNull(c.runtime().lastHitTestSnapshot());
-                if (hits.isBlocked(c, part)) return;
+                if (hits.isBlocked(c, part, c.runtime().visualPose())) return;
                 @Nullable HitTestEntry rail = hits.entry(c, TRACK);
                 var bounds = rail == null ? c.hitEntry().worldBounds() : rail.worldBounds();
                 if (bounds.width() <= 0) return;
-                double fraction = Math.clamp((event.x() - bounds.x()) / bounds.width(), 0f, 1f);
+                double fraction = Math.clamp((cx.logicalX() - bounds.x()) / bounds.width(), 0f, 1f);
                 double next = c.min + fraction * (c.max - c.min);
                 @Nullable PartId chosen = nearestThumb(c, hits, next);
                 if (chosen == null || isThumbDisabled(c, hits, chosen)) return;
@@ -258,7 +258,7 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
                 c.runtime().focusManager().requestFocus(new FocusTarget(c, part), false);
                 dispatcher.setPointerCapture(id, c, part);
                 var hits = Objects.requireNonNull(c.runtime().lastHitTestSnapshot());
-                float grab = event.x() - Objects.requireNonNull(hits.entry(c, part)).worldBounds().centerX();
+                float grab = cx.logicalX() - Objects.requireNonNull(hits.entry(c, part)).worldBounds().centerX();
                 if (part == LOWER_THUMB) c.lowerGrab = grab;
                 else c.upperGrab = grab;
                 c.setPartPseudoState(part, PseudoState.PRESSED, true);
@@ -274,7 +274,7 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
                     var hits = Objects.requireNonNull(c.runtime().lastHitTestSnapshot());
                     @Nullable HitTestEntry rail = hits.entry(c, TRACK);
                     var bounds = rail == null ? c.hitEntry().worldBounds() : rail.worldBounds();
-                    float x = event.x() - (part == LOWER_THUMB ? c.lowerGrab : c.upperGrab);
+                    float x = cx.logicalX() - (part == LOWER_THUMB ? c.lowerGrab : c.upperGrab);
                     if (bounds.width() > 0) {
                         double fraction = Math.clamp((x - bounds.x()) / bounds.width(), 0f, 1f);
                         c.adjust(part, c.min + fraction * (c.max - c.min));

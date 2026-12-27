@@ -240,7 +240,7 @@ public final class SerialTapGestureRecognizer implements GestureRecognizer {
         var runtime = owner.runtime();
         @Nullable var frame = runtime.lastHitTestSnapshot();
         return !runtime.isClosed() && runtime.surfaceGeneration() == surface
-                && frame != null && !frame.isBlocked(owner, event.partId());
+                && frame != null && !frame.isBlocked(owner, event.partId(), runtime.visualPose());
     }
 
     /// A later touch may have a different pointer id.

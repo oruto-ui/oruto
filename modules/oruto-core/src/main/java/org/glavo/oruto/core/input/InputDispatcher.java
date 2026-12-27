@@ -14,6 +14,7 @@ import org.glavo.oruto.core.focus.FocusDirection;
 import org.glavo.oruto.core.focus.FocusEditable;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.style.PseudoState;
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -89,6 +90,10 @@ public final class InputDispatcher {
     private @Nullable PartId hoveredPart;
     /// Active sample, also guarding against reentrancy.
     private @Nullable Object pending;
+    /// Pose accompanying the pending sample across entry to the event batch.
+    private @Nullable EvaluatedPose pendingPose;
+    /// Pinned only while delivering an event or refreshing hover.
+    private @Nullable EvaluatedPose activePose;
     /// Result of the current event batch.
     private boolean delivered;
     /// Whether the active key dispatch must report explicit consumption.
@@ -142,12 +147,23 @@ public final class InputDispatcher {
 
     /// Delivers a pointer sample. Stale, blocked and speculative scroll clicks return false.
     public boolean dispatch(PointerEvent event) {
-        return dispatchEvent(event);
+        return dispatch(event, null);
+    }
+
+    /// Routes the sample against one presentation, preserving its viewport coordinates.
+    public boolean dispatch(PointerEvent event, @Nullable EvaluatedPose visualPose) {
+        return dispatchEvent(event, visualPose);
+    }
+
+    /// Pose pinned to the synchronous route, or null outside delivery.
+    public @Nullable EvaluatedPose activePose() {
+        runtime.checkThread();
+        return activePose;
     }
 
     /// Routes a key to the focused widget or performs focus traversal.
     public boolean dispatch(KeyEvent event) {
-        return dispatchEvent(event);
+        return dispatchEvent(event, null);
     }
 
     /// Routes a key and reports whether a handler prevented its default action.
@@ -156,31 +172,38 @@ public final class InputDispatcher {
         if (pending != null) throw new IllegalStateException("Reentrant input dispatch");
         keyRequireConsumption = true;
         try {
-            return dispatchEvent(event);
+            return dispatchEvent(event, null);
         } finally {
             keyRequireConsumption = false;
         }
     }
 
     /// A host can dispatch several samples inside one explicit batch.
-    private boolean dispatchEvent(Object event) {
+    private boolean dispatchEvent(Object event, @Nullable EvaluatedPose pose) {
         runtime.checkThread();
         if (pending != null) throw new IllegalStateException("Reentrant input dispatch");
         pending = Objects.requireNonNull(event);
+        pendingPose = pose;
         try {
             if (runtime.currentPhase() == CommitPhase.EVENT_BATCH) processPending();
             else runtime.runEventBatch(process);
             return delivered;
         } finally {
+            pendingPose = null;
             pending = null;
         }
     }
 
     /// Processes the active sample under event-phase permissions.
     private void processPending() {
-        delivered = pending instanceof PointerEvent event ? pointerEvent(event)
-                : pending instanceof UiNavigationEvent intent ? navigation(intent)
-                : keyEvent((KeyEvent) Objects.requireNonNull(pending), keyRequireConsumption);
+        activePose = pendingPose == null ? runtime.visualPose() : pendingPose;
+        try {
+            delivered = pending instanceof PointerEvent event ? pointerEvent(event)
+                    : pending instanceof UiNavigationEvent intent ? navigation(intent)
+                    : keyEvent((KeyEvent) Objects.requireNonNull(pending), keyRequireConsumption);
+        } finally {
+            activePose = null;
+        }
     }
 
     /// Finds a live capture without allocating a map key.
@@ -235,7 +258,7 @@ public final class InputDispatcher {
         }
         @Nullable HitTestSnapshot frame = runtime.lastHitTestSnapshot();
         if (frame == null || frame.surfaceGeneration() != runtime.surfaceGeneration()
-                || frame.entry(widget, partId) == null || frame.isBlocked(widget, partId)) {
+                || frame.entry(widget, partId) == null || frame.isBlocked(widget, partId, runtime.visualPose())) {
             throw new IllegalArgumentException("Pointer receiver is unavailable");
         }
         @Nullable PointerEvent sample = pending instanceof PointerEvent p && p.pointerId() == pointerId ? p : null;
@@ -287,18 +310,26 @@ public final class InputDispatcher {
     /// Re-evaluates hover state for a stationary pointer after layout, scroll, or overlay changes.
     public void refreshHover(float x, float y, PointerKind kind, long timestampNanos) {
         runtime.checkThread();
-        if (kind == PointerKind.TOUCH || pending != null) return;
-        @Nullable HitTestSnapshot frame = runtime.lastHitTestSnapshot();
-        if (frame == null || frame.surfaceGeneration() != runtime.surfaceGeneration()) return;
-        int index = frame.hitIndex(x, y, kind, frame.entries().size());
+        refreshHover(x, y, kind, timestampNanos, runtime.lastHitTestSnapshot(), runtime.visualPose());
+    }
+
+    /// Re-evaluates hover against the geometry and transforms of the same presentation.
+    public void refreshHover(float x, float y, PointerKind kind, long timestampNanos,
+                             @Nullable HitTestSnapshot frame, @Nullable EvaluatedPose pose) {
+        runtime.checkThread();
+        if (kind == PointerKind.TOUCH || pending != null || frame == null
+                || frame.surfaceGeneration() != runtime.surfaceGeneration()) return;
+        int index = frame.hitIndex(x, y, kind, frame.entries().size(), pose);
         var sample = new PointerEvent(1, kind, PointerAction.MOVE, x, y, timestampNanos,
                 frame.surfaceGeneration(), frame.commitVersion());
         pending = sample;
+        activePose = pose;
         try {
             var entry = index >= 0 ? frame.entries().get(index) : null;
             if (runtime.currentPhase() == CommitPhase.IDLE) runtime.runEventBatch(() -> hover(entry));
             else hover(entry);
         } finally {
+            activePose = null;
             pending = null;
         }
     }
@@ -369,7 +400,7 @@ public final class InputDispatcher {
         if (frame.commitVersion() == event.presentedCommitVersion()) return true;
         @Nullable HitTestSnapshot old = runtime.hitTestSnapshot(event.presentedCommitVersion());
         if (old == null || old.surfaceGeneration() != event.surfaceGeneration()) return false;
-        @Nullable HitTestEntry prior = old.hitTest(event.x(), event.y(), event.kind());
+        @Nullable HitTestEntry prior = old.hitTest(event.x(), event.y(), event.kind(), activePose);
         if (index < 0) return prior == null;
         var next = frame.entries().get(index);
         return prior != null && prior.widget() == next.widget() && prior.mountId().equals(next.mountId())
@@ -385,7 +416,7 @@ public final class InputDispatcher {
         @Nullable HitTestSnapshot old = runtime.hitTestSnapshot(event.presentedCommitVersion());
         if (old == null || old.surfaceGeneration() != event.surfaceGeneration()
                 || !frame.sameScrollContext(old, capture.target.widget())) return false;
-        @Nullable HitTestEntry prior = old.hitTest(event.x(), event.y(), event.kind());
+        @Nullable HitTestEntry prior = old.hitTest(event.x(), event.y(), event.kind(), activePose);
         @Nullable HitTestEntry now = index < 0 ? null : frame.entries().get(index);
         if (now != null && now.widget() == capture.target.widget()) {
             return prior != null && prior.widget() == capture.target.widget();
@@ -450,10 +481,10 @@ public final class InputDispatcher {
 
     /// Preserves raw drag, hover and control behavior for unclaimed samples.
     private boolean routeRawPointer(PointerEvent event, HitTestSnapshot frame, @Nullable Capture active) {
-        int index = frame.hitIndex(event.x(), event.y(), event.kind(), frame.entries().size());
+        int index = frame.hitIndex(event.x(), event.y(), event.kind(), frame.entries().size(), activePose);
         if (active != null && (active.surface != event.surfaceGeneration()
                 || !active.mount.equals(active.target.widget().mountId())
-                || frame.isBlocked(active.target.widget(), active.target.partId())
+                || frame.isBlocked(active.target.widget(), active.target.partId(), activePose)
                 || !validRelease(event, frame, active, index))) {
             abort(active);
             return false;
@@ -463,7 +494,7 @@ public final class InputDispatcher {
         if (active == null && event.action() == PointerAction.DOWN) {
             @Nullable Widget target = index < 0 ? null : frame.entries().get(index).widget();
             for (var overlay : frame.overlays()) {
-                if (!overlay.isMounted() || frame.isBlocked(overlay, null)) continue;
+                if (!overlay.isMounted() || frame.isBlocked(overlay, null, activePose)) continue;
                 @Nullable Widget owner = target;
                 while (owner != null && owner != overlay) owner = owner.parent();
                 if (owner == null) overlay.onOutsidePress();
@@ -512,7 +543,7 @@ public final class InputDispatcher {
                 pointerFocusHandled = true;
                 break;
             }
-            index = frame.hitIndex(event.x(), event.y(), event.kind(), index);
+            index = frame.hitIndex(event.x(), event.y(), event.kind(), index, activePose);
         }
         if (event.action() == PointerAction.DOWN && downPrevented) {
             runtime.dragManager().disarmPointer(event.pointerId());
@@ -682,7 +713,7 @@ public final class InputDispatcher {
                 if (unfocusedKeys.get(i).test(event)) return true;
             return navigate(event);
         }
-        if (frame.isBlocked(focus.widget(), focus.partId())) return navigate(event);
+        if (frame.isBlocked(focus.widget(), focus.partId(), activePose)) return navigate(event);
         Widget target = focus.widget();
         keyboard.begin(event, target, focus.partId());
         try {
@@ -701,7 +732,7 @@ public final class InputDispatcher {
                 }
             }
             traverse(keyboard, Widget::deliverKey);
-            if (frame.isBlocked(target, focus.partId())) return true;
+            if (frame.isBlocked(target, focus.partId(), activePose)) return true;
             if (!keyboard.isDefaultPrevented() && target instanceof Control<?, ?> control) {
                 keyboard.visit(target, EventPhase.AT_TARGET);
                 control.handleKey(keyboard);
@@ -757,7 +788,7 @@ public final class InputDispatcher {
     }
 
     /// Routes a semantic intent within the current focus scope.
-    public boolean dispatch(UiNavigationEvent event) { return dispatchEvent(event); }
+    public boolean dispatch(UiNavigationEvent event) { return dispatchEvent(event, null); }
 
     /// Allows routed handlers to replace defaults before focus or activation changes.
     private boolean navigation(UiNavigationEvent event) {
@@ -767,7 +798,7 @@ public final class InputDispatcher {
         manager.validateFocus();
         @Nullable var focus = manager.currentFocus();
         @Nullable var target = focus == null ? manager.navigationRoot(frame) : focus.widget();
-        if (target == null || frame.isBlocked(target, focus == null ? null : focus.partId())) return false;
+        if (target == null || frame.isBlocked(target, focus == null ? null : focus.partId(), activePose)) return false;
         var context = new RoutedEventContext<UiNavigationEvent>();
         context.begin(event, target, focus == null ? null : focus.partId());
         try {

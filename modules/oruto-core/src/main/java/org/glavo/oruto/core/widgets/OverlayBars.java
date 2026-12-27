@@ -162,7 +162,7 @@ final class OverlayBars {
         if (entry == null) return;
         var b = entry.worldBounds();
         layout(b);
-        float x = e.x() - b.x(), y = e.y() - b.y();
+        float x = cx.logicalX() - b.x(), y = cx.logicalY() - b.y();
         boolean edge = left() ? x < 10 : x >= b.width() - 10;
         boolean bottom = y >= b.height() - 10;
         @Nullable Track hit = vertical.visible && edge && !(horizontal.visible && bottom) ? vertical

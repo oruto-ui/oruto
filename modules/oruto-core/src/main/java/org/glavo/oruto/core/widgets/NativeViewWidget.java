@@ -63,11 +63,13 @@ public final class NativeViewWidget extends Widget {
         @Nullable var hits = runtime().hitTestSnapshot(runtime().commitVersion());
         @Nullable var entry = hits == null ? null : hits.entry(this, null);
         float scale = Objects.requireNonNull(environment().get(WindowHostSession.CURRENT)).surfaceScaleFactor();
-        var bounds = entry == null ? IntRect.EMPTY : PixelSnapper.snap(entry.worldBounds(), scale);
-        var clip = entry == null ? IntRect.EMPTY
-                : PixelSnapper.snap(entry.clipBounds().intersect(entry.worldBounds()), scale);
+        var pose = runtime().visualPose();
+        var bounds = hits == null || entry == null ? IntRect.EMPTY
+                : PixelSnapper.snap(Objects.requireNonNull(hits.visualBounds(this, null, pose)), scale);
+        var clip = hits == null || entry == null ? IntRect.EMPTY
+                : PixelSnapper.snap(Objects.requireNonNull(hits.visualClippedBounds(this, null, pose)), scale);
         var placement = new NativeViewPlacement(bounds, clip, scale, !clip.isEmpty(),
-                hits != null && entry != null && hits.isBlocked(this, null));
+                hits != null && entry != null && hits.isBlocked(this, null, pose));
         handle.updatePlacement(placement);
         if (mirror != null) mirror.updatePlacement(placement);
     }

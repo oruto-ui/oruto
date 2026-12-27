@@ -696,12 +696,15 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     @NotNullByDefault
     private static final class Behavior implements ControlBehavior<TextInput> {
         /// Projects a window pointer sample onto a committed grapheme offset.
-        private static int hitOffset(TextInput c, PointerEvent event) {
+        private static int hitOffset(TextInput c, RoutedEventContext<PointerEvent> cx) {
             var box = c.hitEntry().worldBounds();
             var layout = Objects.requireNonNull(c.layout);
             boolean vertical = layout.writingMode().isVertical();
-            int hit = layout.hitTest(vertical ? event.x() - box.centerX() + layout.extent().width() / 2 : event.x() - box.x() - Skin.INSET + c.inlineScroll,
-                    vertical ? event.y() - box.y() - Skin.INSET + c.inlineScroll : event.y() - box.centerY() + layout.extent().height() / 2).utf16Offset();
+            float x = cx.logicalX(), y = cx.logicalY();
+            int hit = layout.hitTest(vertical ? x - box.centerX() + layout.extent().width() / 2
+                            : x - box.x() - Skin.INSET + c.inlineScroll,
+                    vertical ? y - box.y() - Skin.INSET + c.inlineScroll
+                            : y - box.centerY() + layout.extent().height() / 2).utf16Offset();
             return c.unmask(hit);
         }
 
@@ -715,7 +718,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
             if (action == PointerAction.DOWN) {
                 c.runtime().focusManager().requestFocus(new FocusTarget(c, null), false);
                 if (c.layout == null || c.hasPreedit()) return;
-                int caret = hitOffset(c, event);
+                int caret = hitOffset(c, cx);
                 c.clickCount = (c.clicks.record(c.mountId(), event) - 1) % 3 + 1;
                 if (c.clickCount == 3) {
                     c.select(0, c.document.length());
@@ -732,7 +735,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
             } else if (c.dragPointer == event.pointerId()) {
                 if (action == PointerAction.MOVE || action == PointerAction.UP) {
                     if (c.layout != null && !c.hasPreedit() && c.clickCount == 1) {
-                        c.selectDirectional(c.selectionAnchor, hitOffset(c, event));
+                        c.selectDirectional(c.selectionAnchor, hitOffset(c, cx));
                         c.ensureCaretVisible(c.inlineExtent(c.hitEntry().worldBounds()));
                     }
                 }

@@ -1,5 +1,7 @@
 package org.glavo.oruto.core.host;
 
+import org.glavo.oruto.scene.composition.EvaluatedPose;
+import org.glavo.oruto.spi.ime.ImeAnchor;
 import org.glavo.oruto.spi.surface.PresentationCapabilities;
 import org.glavo.oruto.core.environment.EnvironmentKey;
 import org.glavo.oruto.spi.external.*;
@@ -146,6 +148,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private final WindowSurface ownerWindow;
     /// Primary or anchored target.
     private final Surface surface;
+    /// Last composition sample used for native cursor and editor feedback.
+    private PresentedVisualPose feedback = PresentedVisualPose.EMPTY;
     /// Optional feedback for hover-capable pointers.
     private final @Nullable CursorCapability cursor;
     /// Last non-touch sample inside the surface, for stationary pointers during commits.
@@ -278,6 +282,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         boolean listenerInstalled = false;
         try {
             ui.setMonotonicClock(host::nanoTime);
+            ui.setVisualPoseSupplier(this::presentedVisualPose);
             ui.setDeadlineWakeupListener(this::syncDeadlineAlarm);
             ui.setWorkPendingListener(this::scheduleWakeup);
             if (controllerPolicy != ControllerSelectionPolicy.disabled()) ui.addTicker(controllerScope, router);
@@ -312,6 +317,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             if (listenerInstalled && surface.lifecycleState() != SurfaceLifecycleState.CLOSED) {
                 surface.setEventListener(null);
             }
+            ui.setVisualPoseSupplier(null);
             ui.setWorkPendingListener(null);
             detachDeadlineAlarm();
             controllerScope.close();
@@ -411,6 +417,22 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         }
     }
 
+    /// Last displayed composition overrides, independent of subsequent sampling attempts.
+    EvaluatedPose presentedVisualPose() {
+        return pump.presentedVisualPose().pose();
+    }
+
+    /// Resolves the geometry published alongside this composition sample.
+    @Nullable HitTestSnapshot presentedHits(PresentedVisualPose visual) {
+        long version = visual == PresentedVisualPose.EMPTY ? pump.presented() : visual.commitVersion();
+        return ui.hitTestSnapshot(version);
+    }
+
+    /// Captures the commit and its detached channels together for native queries.
+    PresentedVisualPose presentation() {
+        return pump.presentedVisualPose();
+    }
+
     /// Last successfully presented version, readable from any thread.
     public long presentedCommitVersion() {
         return pump.presented();
@@ -498,7 +520,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         if (remoteIme != null) {
             if (editor != null && editor == focusedEditor()) connectEditor(remoteIme, editor, imeSession);
             else syncEditor();
-            if (editor != null) remoteIme.updateAnchor(editor.imeAnchor());
+            if (editor != null) remoteIme.updateAnchor(visualAnchor(editor, pump.presentedVisualPose()));
         }
     }
 
@@ -553,10 +575,13 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         if (ui.commitVersion() != before) {
             if (!embeddingHooks.isEmpty()) for (var hook : java.util.List.copyOf(embeddingHooks)) hook.run();
             pump.publish(Objects.requireNonNull(ui.lastScene()), active);
+            var visual = pump.presentedVisualPose();
             if (hover != null) {
-                ui.inputDispatcher().refreshHover(hover.x(), hover.y(), hover.kind(), host.nanoTime());
+                ui.inputDispatcher().refreshHover(hover.x(), hover.y(), hover.kind(), host.nanoTime(),
+                        presentedHits(visual), visual.pose());
             }
-            syncCursor();
+            feedback = visual;
+            syncCursor(visual);
             if (ime != null || remoteIme != null) {
                 syncEditor();
                 if (editor != null) {
@@ -564,10 +589,11 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                             && !editor.isPassword() && ime.needsSurroundingText()) {
                         editor.supplySurroundingText(ime);
                     }
-                    if (ime != null) ime.updateAnchor(editor.imeAnchor());
-                    if (remoteIme != null) remoteIme.updateAnchor(editor.imeAnchor());
+                    updateAnchor(editor, visual);
                 }
             }
+        } else {
+            syncVisualFeedback(pump.presentedVisualPose());
         }
         if (active && (ui.hasPendingWork() || executor.isInline()
                 && pump.hasActiveCompositionWork(host.nanoTime()))) surface.requestWakeup();
@@ -638,7 +664,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     @Override
     public void onPointerEvent(HostPointerEvent event) {
         if (closed) return;
-        long version = pump.presented();
+        var visual = pump.presentedVisualPose();
+        long version = visual == PresentedVisualPose.EMPTY ? pump.presented() : visual.commitVersion();
         @Nullable HitTestSnapshot hits = ui.hitTestSnapshot(version);
         var kind = PointerKind.valueOf(event.kind().name());
         var action = PointerAction.valueOf(event.action().name());
@@ -655,28 +682,43 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 for (var child : List.copyOf(popups)) child.close();
             }
             router.pointer(kind, action, event.logicalX(), event.logicalY());
-            ui.inputDispatcher().dispatch(sample);
+            ui.inputDispatcher().dispatch(sample, visual.pose());
             if (kind != PointerKind.TOUCH) {
                 hover = action == PointerAction.LEAVE || action == PointerAction.CANCEL ? null : sample;
-                syncCursor();
+                if (feedback == visual) syncCursor(visual);
             }
+            syncVisualFeedback(visual);
         });
     }
 
+    /// Follows independent frames at existing UI synchronization points, without posting a commit.
+    private void syncVisualFeedback(PresentedVisualPose visual) {
+        if (feedback == visual) return;
+        feedback = visual;
+        syncCursor(visual);
+        if (ime != null || remoteIme != null) {
+            syncEditor();
+            if (editor != null) updateAnchor(editor, visual);
+        }
+    }
+
     /// Capture wins over geometry until release, even when the pointer crosses another control.
-    private void syncCursor() {
+    private void syncCursor(PresentedVisualPose visual) {
         if (cursor == null) return;
         var next = CursorShape.DEFAULT;
         var drag = ui.dragManager();
         if (drag.isDragging().peek()) {
             next = drag.activeEffect().toCursorShape();
         } else {
-            @Nullable var hits = ui.lastHitTestSnapshot();
+            @Nullable var hits = presentedHits(visual);
             if (hover != null && hits != null) {
                 @Nullable var capture = ui.inputDispatcher().capturedTarget(hover.pointerId());
-                @Nullable var entry = capture == null ? hits.hitTest(hover.x(), hover.y(), hover.kind())
+                @Nullable var entry = capture == null
+                        ? hits.hitTest(hover.x(), hover.y(), hover.kind(), visual.pose())
                         : hits.entry(capture.widget(), capture.partId());
-                if (entry != null) next = entry.widget().cursorShape(entry.partId(), entry.disabled(), capture != null);
+                if (entry != null && entry.widget().isMounted() && entry.mountId().equals(entry.widget().mountId())) {
+                    next = entry.widget().cursorShape(entry.partId(), entry.disabled(), capture != null);
+                }
             }
         }
         if (next != lastCursor) {
@@ -690,7 +732,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         @Nullable var target = ui.focusManager().currentFocus();
         @Nullable var hits = ui.lastHitTestSnapshot();
         return target != null && target.widget() instanceof TextInputClient field && hits != null
-                && !hits.isBlocked(target.widget(), null) && field.acceptsEdits() ? field : null;
+                && !hits.isBlocked(target.widget(), null, ui.visualPose()) && field.acceptsEdits() ? field : null;
     }
 
     /// Focused text input in the current modal scope, including read-only fields for copy and select-all.
@@ -698,7 +740,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         @Nullable var target = ui.focusManager().currentFocus();
         @Nullable var hits = ui.lastHitTestSnapshot();
         return target != null && target.widget() instanceof TextInput field && hits != null
-                && field.isMounted() && !hits.isBlocked(target.widget(), null) ? field : null;
+                && field.isMounted() && !hits.isBlocked(target.widget(), null, ui.visualPose()) ? field : null;
     }
 
     /// Session identity held by the native callback.
@@ -739,8 +781,25 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         adapter.setActive(true, Objects.requireNonNull(imeOptions));
         if (next instanceof Widget widget && widget.layoutGeometry() != null && ui.lastHitTestSnapshot() != null
                 && ui.lastHitTestSnapshot().entry(widget, null) != null) {
-            adapter.updateAnchor(next.imeAnchor());
+            adapter.updateAnchor(visualAnchor(next, pump.presentedVisualPose()));
         }
+    }
+
+    /// Resolves both native and remote insertion rectangles against the same displayed pose.
+    private void updateAnchor(TextInputClient client, PresentedVisualPose visual) {
+        var anchor = visualAnchor(client, visual);
+        if (ime != null) ime.updateAnchor(anchor);
+        if (remoteIme != null) remoteIme.updateAnchor(anchor);
+    }
+
+    /// Editor geometry already includes layout and scroll translations in viewport units.
+    private ImeAnchor visualAnchor(TextInputClient client, PresentedVisualPose visual) {
+        var anchor = client.imeAnchor();
+        @Nullable var hits = presentedHits(visual);
+        if (hits == null || !hits.hasVisualTransforms() || !(client instanceof Widget widget)) return anchor;
+        var target = anchor.targetClauseLogical();
+        return new ImeAnchor(target.isEmpty() ? target : hits.projectBounds(widget, target, visual.pose()),
+                hits.projectBounds(widget, anchor.caretLogical(), visual.pose()), anchor.orientation());
     }
 
     /// Detects macOS command shortcuts independently of Linux/Windows Control.
@@ -936,12 +995,14 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 commit();
             } else if (executor.isInline() && pump.hasActiveCompositionWork(host.nanoTime())) {
                 pump.tickComposition(host.nanoTime());
+                syncVisualFeedback(pump.presentedVisualPose());
                 if (pump.hasActiveCompositionWork(host.nanoTime())) surface.requestWakeup();
                 return;
             }
             if (ui.commitVersion() == before && ui.lastScene() != null && pump.presented() == 0) {
                 pump.republishIfUnpresented(Objects.requireNonNull(ui.lastScene()));
             }
+            syncVisualFeedback(pump.presentedVisualPose());
         });
     }
 
@@ -983,6 +1044,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             return;
         }
         closed = true;
+        feedback = PresentedVisualPose.EMPTY;
         detachDeadlineAlarm();
         ui.setWorkPendingListener(null);
         if (registration != null) registration.detach();

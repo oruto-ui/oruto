@@ -145,6 +145,32 @@ public final class RoutedEventContext<E> {
         return Objects.requireNonNull(current);
     }
 
+    /// Pointer X relative to the current widget's untransformed left edge.
+    public float localX() { return coordinate(true, true); }
+
+    /// Pointer Y relative to the current widget's untransformed top edge.
+    public float localY() { return coordinate(false, true); }
+
+    /// Viewport X with the current widget's visual transforms undone.
+    public float logicalX() { return coordinate(true, false); }
+
+    /// Viewport Y with the current widget's visual transforms undone.
+    public float logicalY() { return coordinate(false, false); }
+
+    /// Resolves each listener in its own space without replacing the viewport event.
+    private float coordinate(boolean horizontal, boolean local) {
+        var widget = currentTarget();
+        if (!(event instanceof PointerEvent pointer)) throw new IllegalStateException("Not a pointer event");
+        var runtime = widget.runtime();
+        var frame = Objects.requireNonNull(runtime.lastHitTestSnapshot());
+        float x = pointer.x(), y = pointer.y();
+        if (!local && !frame.hasVisualTransforms()) return horizontal ? x : y;
+        var pose = runtime.visualPose();
+        if (local) return horizontal ? frame.visualLocalX(widget, null, x, y, pose)
+                : frame.visualLocalY(widget, null, x, y, pose);
+        return horizontal ? frame.logicalX(widget, null, x, y, pose) : frame.logicalY(widget, null, x, y, pose);
+    }
+
     /// Original target.
     public Widget target() {
         check();

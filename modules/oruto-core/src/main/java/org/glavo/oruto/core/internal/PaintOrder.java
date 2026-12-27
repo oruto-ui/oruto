@@ -1,6 +1,13 @@
 package org.glavo.oruto.core.internal;
 
+import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.RoundedRect;
+import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.scene.ClipShape;
+import org.glavo.oruto.scene.RectClip;
+import org.glavo.oruto.scene.RoundedRectClip;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import java.util.*;
@@ -66,6 +73,16 @@ public final class PaintOrder {
             }
         }
         return geometry.snappedLogicalBounds();
+    }
+
+    /// The child clip lies inside the box border and respects its rounded corners.
+    public static ClipShape contentClip(Box box, Rect bounds, float scale) {
+        float bw = box.borderWidth().toLogical(scale);
+        var inner = bw > 0 ? bounds.inset(bw, bw) : bounds;
+        var r = RoundedRect.of(bounds, box.presented(StyleKey.CORNER_RADII)).normalizedRadii();
+        var radii = bw > 0 ? new CornerRadii(Math.max(0, r.topLeft() - bw), Math.max(0, r.topRight() - bw),
+                Math.max(0, r.bottomRight() - bw), Math.max(0, r.bottomLeft() - bw)) : r;
+        return radii.isZero() ? new RectClip(inner) : new RoundedRectClip(RoundedRect.of(inner, radii));
     }
 
     /// Projects overlays and modal barriers last while retaining ancestor transforms.
