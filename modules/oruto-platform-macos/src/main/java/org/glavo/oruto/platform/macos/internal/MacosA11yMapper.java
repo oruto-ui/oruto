@@ -15,6 +15,7 @@ public final class MacosA11yMapper {
             case BUTTON -> "AXButton";
             case TEXT, LIVE_REGION, STATUS, ALERT, TOOLTIP -> "AXStaticText";
             case SEPARATOR -> "AXSplitter";
+            case IMAGE -> "AXImage";
             case MENU_BAR -> "AXMenuBar";
             case TEXT_FIELD -> "AXTextField";
             case SLIDER -> "AXSlider";

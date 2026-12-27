@@ -75,5 +75,7 @@ public enum SemanticRole {
     /// Urgent notification.
     ALERT,
     /// Application command strip.
-    MENU_BAR
+    MENU_BAR,
+    /// Image or video content.
+    IMAGE
 }

@@ -1,0 +1,201 @@
+package org.glavo.oruto.media;
+
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.core.CommitPhase;
+import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.host.WindowHostSession;
+import org.glavo.oruto.core.layout.*;
+import org.glavo.oruto.core.scene.OverlayPainter;
+import org.glavo.oruto.core.semantics.SemanticRole;
+import org.glavo.oruto.core.widgets.ImageFit;
+import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.scene.ImageSampling;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/// Presents a borrowed player without polling its playback clock.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class VideoView extends Widget implements OverlayPainter {
+    /// Natural size before metadata arrives.
+    private static final Size FALLBACK = new Size(320, 180);
+    /// Playback session owned by the caller.
+    private final MediaPlayer player;
+    /// Centering and scaling policy.
+    private ImageFit fit = ImageFit.CONTAIN;
+    /// Frame and poster reconstruction filter.
+    private ImageSampling sampling = ImageSampling.LINEAR;
+    /// Letterbox fill, or null for transparency.
+    private @Nullable Brush background = Brush.solid(Color.BLACK);
+    /// Image shown before the first frame.
+    private @Nullable ImageHandle poster;
+    /// Allows the last unmount to suspend playback.
+    private boolean pauseOnUnmount = true;
+    /// Detaches this mount from frame delivery.
+    private @Nullable Runnable detach;
+
+    /// Creates a view without opening or starting the player.
+    public static VideoView of(MediaPlayer player) { return new VideoView(player); }
+
+    /// Borrows the session for presentation.
+    private VideoView(MediaPlayer player) { this.player = Objects.requireNonNull(player); }
+
+    /// Session presented by this view.
+    public MediaPlayer player() { return player; }
+
+    /// Current video and poster fit.
+    public ImageFit fit() { return fit; }
+
+    /// Changes centering and scaling without affecting layout.
+    public VideoView fit(ImageFit value) {
+        checkMutation();
+        if (fit != value) {
+            fit = Objects.requireNonNull(value);
+            markDirty(DirtyDomain.PAINT);
+        }
+        return this;
+    }
+
+    /// Current reconstruction filter.
+    public ImageSampling sampling() { return sampling; }
+
+    /// Selects the reconstruction filter.
+    public VideoView sampling(ImageSampling value) {
+        checkMutation();
+        if (sampling != value) {
+            sampling = Objects.requireNonNull(value);
+            markDirty(DirtyDomain.PAINT);
+        }
+        return this;
+    }
+
+    /// Current letterbox fill.
+    public @Nullable Brush background() { return background; }
+
+    /// Sets the letterbox fill, or null for transparency.
+    public VideoView background(@Nullable Brush value) {
+        checkMutation();
+        if (!Objects.equals(background, value)) {
+            background = value;
+            markDirty(DirtyDomain.PAINT);
+        }
+        return this;
+    }
+
+    /// Optional image shown until the first frame of each source.
+    public @Nullable ImageHandle poster() { return poster; }
+
+    /// Replaces or clears the poster without taking ownership.
+    public VideoView poster(@Nullable ImageHandle value) {
+        checkMutation();
+        if (!Objects.equals(poster, value)) {
+            poster = value;
+            markDirty(DirtyDomain.PAINT);
+        }
+        return this;
+    }
+
+    /// Whether this view permits automatic pause.
+    public boolean pauseOnUnmount() { return pauseOnUnmount; }
+
+    /// Allows pausing when the last view unmounts and the player enables pause when hidden.
+    public VideoView pauseOnUnmount(boolean value) {
+        checkMutation();
+        pauseOnUnmount = value;
+        return this;
+    }
+
+    /// Coalesces frame notifications and watches metadata separately from playback state.
+    @Override protected void onMount() {
+        var ui = environment().get(Environment.UI_EXECUTOR);
+        var mount = mountId();
+        var pending = new AtomicBoolean();
+        detach = player.attach(environment().get(WindowHostSession.CURRENT), () -> {
+            if (pending.compareAndSet(false, true)) ui.execute(() -> {
+                pending.set(false);
+                if (isMounted() && mount.equals(mountId())) markDirty(DirtyDomain.PAINT);
+            });
+        });
+        watchLayout(player.videoSize()::get);
+        watchPaint(player.state()::get);
+    }
+
+    /// Stops notifications before pausing. Nested reconciliation must defer reactive writes.
+    @Override protected void onUnmount() {
+        if (detach == null) return;
+        detach.run();
+        detach = null;
+        if (pauseOnUnmount && player.config().pauseWhenHidden() && player.state().peek() == MediaState.PLAYING) {
+            var ui = runtime();
+            if (ui.isClosed() || ui.currentPhase() == CommitPhase.POST_COMMIT_EFFECTS) player.pauseIfHidden();
+            else ui.scheduleAfterCommit(player::pauseIfHidden);
+        }
+    }
+
+    /// Prefers decoded dimensions over the default video viewport.
+    private Size naturalSize() {
+        var size = player.videoSize().peek();
+        return size.isEmpty() ? FALLBACK : size;
+    }
+
+    /// Preserves aspect ratio where both constraint intervals permit it.
+    @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
+        var natural = naturalSize();
+        float w = natural.width(), h = natural.height();
+        float min = Math.max(constraints.minWidth() / w, constraints.minHeight() / h);
+        float max = Math.min(constraints.maxWidth() / w, constraints.maxHeight() / h);
+        float scale = Math.min(max, Math.max(min, 1));
+        var size = constraints.constrain(new Size(w * scale, h * scale));
+        return LayoutMetrics.of(size.width(), size.height());
+    }
+
+    /// Maps intrinsic dimensions to the current writing axes.
+    @Override public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
+        boolean inline = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
+        return inline == cx.writingMode().isVertical() ? naturalSize().height() : naturalSize().width();
+    }
+
+    /// Centers the full source, allowing overflow for cover and native sizing.
+    private Rect fitRect(Rect area, Size source) {
+        if (fit == ImageFit.FILL) return area;
+        float sx = area.width() / source.width(), sy = area.height() / source.height();
+        float scale = fit == ImageFit.NONE ? 1 : fit == ImageFit.CONTAIN ? Math.min(sx, sy) : Math.max(sx, sy);
+        float w = source.width() * scale, h = source.height() * scale;
+        return new Rect(area.x() + (area.width() - w) / 2, area.y() + (area.height() - h) / 2, w, h);
+    }
+
+    /// Composites the latest frame or poster over the letterbox fill.
+    @Override public void paintOverlay(Canvas canvas, Rect area) {
+        if (area.isEmpty()) return;
+        if (background != null) canvas.fillRect(area, background);
+        long revision = player.frameRevision();
+        @Nullable var image = poster;
+        if (revision == 0 && image == null) return;
+        var dest = fitRect(area, revision == 0 ? Objects.requireNonNull(image).intrinsicSize() : naturalSize());
+        if (dest.width() > area.width() || dest.height() > area.height()) {
+            canvas.withClip(area, clipped -> draw(clipped, dest, revision, image));
+        } else {
+            draw(canvas, dest, revision, image);
+        }
+    }
+
+    /// Draws the selected plane using a single sampling policy.
+    private void draw(Canvas canvas, Rect dest, long revision, @Nullable ImageHandle image) {
+        if (revision > 0) canvas.drawExternalSurface(player.surfaceChannel().viewId(), revision, dest, sampling, 1f);
+        else if (image != null) canvas.drawImage(image.imageId(), dest, null, sampling, 1f);
+    }
+
+    /// Exposes the non-interactive viewport as visual content.
+    @Override public SemanticRole semanticRole() { return SemanticRole.IMAGE; }
+
+    /// Uses the explicit accessible name when present.
+    @Override public String semanticName() { return Objects.requireNonNullElse(super.semanticName(), "Video"); }
+}

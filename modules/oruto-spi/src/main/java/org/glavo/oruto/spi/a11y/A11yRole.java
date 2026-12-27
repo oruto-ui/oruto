@@ -75,5 +75,7 @@ public enum A11yRole {
     /// Urgent notification.
     ALERT,
     /// Application command strip.
-    MENU_BAR
+    MENU_BAR,
+    /// Image or video content.
+    IMAGE
 }
