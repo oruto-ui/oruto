@@ -22,6 +22,9 @@ public interface MediaBackendProvider {
     /// Whether this provider can run with the given host, possibly headless.
     boolean isAvailable(@Nullable PlatformHost host);
 
+    /// Returns a provider whose source probes reflect this host's capabilities.
+    default MediaBackendProvider forHost(@Nullable PlatformHost host) { return this; }
+
     /// Whether this provider accepts the source type.
     default boolean supportsSource(MediaSource source) { return true; }
 

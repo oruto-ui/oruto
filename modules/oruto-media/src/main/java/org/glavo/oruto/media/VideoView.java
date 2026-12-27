@@ -1,6 +1,7 @@
 package org.glavo.oruto.media;
 
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.CommitPhase;
@@ -15,6 +16,7 @@ import org.glavo.oruto.core.widgets.ImageFit;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.ImageSampling;
+import org.glavo.oruto.spi.nativeview.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -42,6 +44,13 @@ public final class VideoView extends Widget implements OverlayPainter {
     /// Detaches this mount from frame delivery.
     private @Nullable Runnable detach;
 
+    /// Platform child for direct video presentation.
+    private @Nullable NativeViewHandle nativeSlot;
+    /// Optional geometry-only mirror.
+    private @Nullable NativeViewHandle nativeMirror;
+    /// Removes the post-layout placement observer.
+    private @Nullable Runnable removeEmbedding;
+
     /// Creates a view without opening or starting the player.
     public static VideoView of(MediaPlayer player) { return new VideoView(player); }
 
@@ -59,6 +68,7 @@ public final class VideoView extends Widget implements OverlayPainter {
         checkMutation();
         if (fit != value) {
             fit = Objects.requireNonNull(value);
+            if (nativeSlot != null) player.updateNativeFit(this);
             markDirty(DirtyDomain.PAINT);
         }
         return this;
@@ -126,13 +136,57 @@ public final class VideoView extends Widget implements OverlayPainter {
         });
         watchLayout(player.videoSize()::get);
         watchPaint(player.state()::get);
+        @Nullable var session = environment().get(WindowHostSession.CURRENT);
+        if (session == null || player.isClosed() || player.nativeHostEngine() == null) return;
+        @Nullable var provider = session.nativeViews();
+        if (provider == null) return;
+        var config = new NativeViewSlotConfig(semanticName(), background == null, NativeViewSlotKind.VIDEO);
+        nativeSlot = provider.createNativeViewSlot(config);
+        @Nullable var mirror = session.nativeViewMirror();
+        if (mirror != null) nativeMirror = mirror.createNativeViewSlot(config);
+        removeEmbedding = session.observeEmbedding(this::syncNativePlacement);
+        player.attachNative(this, nativeSlot);
+    }
+
+    /// Projects the committed scroll clip and modal barrier into physical window coordinates.
+    private void syncNativePlacement() {
+        if (nativeSlot == null) return;
+        @Nullable var hits = runtime().lastHitTestSnapshot();
+        @Nullable var entry = hits == null ? null : hits.entry(this, null);
+        float scale = Objects.requireNonNull(environment().get(WindowHostSession.CURRENT)).surfaceScaleFactor();
+        var bounds = entry == null ? IntRect.EMPTY : PixelSnapper.snap(entry.worldBounds(), scale);
+        var clip = entry == null ? IntRect.EMPTY
+                : PixelSnapper.snap(entry.clipBounds().intersect(entry.worldBounds()), scale);
+        var state = player.state().peek();
+        var placement = new NativeViewPlacement(bounds, clip, scale,
+                !clip.isEmpty() && state != MediaState.IDLE && state != MediaState.CLOSED,
+                hits != null && entry != null && hits.isBlocked(this, null));
+        nativeSlot.updatePlacement(placement);
+        if (nativeMirror != null) nativeMirror.updatePlacement(placement);
     }
 
     /// Stops notifications before pausing. Nested reconciliation must defer reactive writes.
+    @SuppressWarnings("try")
     @Override protected void onUnmount() {
         if (detach == null) return;
-        detach.run();
-        detach = null;
+        @Nullable var remove = removeEmbedding;
+        removeEmbedding = null;
+        try (@Nullable var mirror = nativeMirror; @Nullable var slot = nativeSlot) {
+            nativeSlot = nativeMirror = null;
+            try {
+                if (remove != null) remove.run();
+            } finally {
+                if (slot != null) player.detachNative(this);
+            }
+        } finally {
+            detach.run();
+            detach = null;
+            pauseIfHidden();
+        }
+    }
+
+    /// Nested removals defer playback changes until the new tree is published.
+    private void pauseIfHidden() {
         if (pauseOnUnmount && player.config().pauseWhenHidden() && player.state().peek() == MediaState.PLAYING) {
             var ui = runtime();
             if (ui.isClosed() || ui.currentPhase() == CommitPhase.POST_COMMIT_EFFECTS) player.pauseIfHidden();

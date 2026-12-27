@@ -6,11 +6,13 @@ import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.media.spi.*;
 import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
 import org.glavo.oruto.spi.host.PlatformHost;
+import org.glavo.oruto.spi.nativeview.NativeViewHandle;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -35,6 +37,8 @@ public final class MediaPlayer implements AutoCloseable {
     private final ExternalSurfaceChannel channel = new ExternalSurfaceChannel();
     /// A staged replacement can overlap the retiring view for one commit.
     private final CopyOnWriteArrayList<View> views = new CopyOnWriteArrayList<>();
+    /// Native presentation follows the most recently attached live view.
+    private final LinkedHashMap<VideoView, NativeViewHandle> nativeViews = new LinkedHashMap<>();
     /// Last revision before the current open, excluded from presentation.
     private long previousRevision;
     /// Selected provider, absent when unavailable.
@@ -105,12 +109,55 @@ public final class MediaPlayer implements AutoCloseable {
     /// Borrowed video output, closed by this player.
     public ExternalSurfaceChannel surfaceChannel() { return channel; }
 
+    /// Optional platform presentation path.
+    @Nullable NativeHostMediaEngine nativeHostEngine() {
+        return engine instanceof NativeHostMediaEngine nativeEngine ? nativeEngine : null;
+    }
+
+    /// Transfers presentation before the previous mount retires.
+    void attachNative(VideoView view, NativeViewHandle handle) {
+        nativeViews.put(view, handle);
+        activateNativeView();
+    }
+
+    /// A retiring view cannot disconnect its replacement.
+    void detachNative(VideoView view) {
+        if (nativeViews.isEmpty()) return;
+        boolean active = nativeViews.lastEntry().getKey() == view;
+        nativeViews.remove(view);
+        if (active && !isClosed()) {
+            Objects.requireNonNull(nativeHostEngine()).detach();
+            activateNativeView();
+        }
+    }
+
+    /// Restores the previous live view if the newest mount is rolled back.
+    private void activateNativeView() {
+        if (nativeViews.isEmpty()) return;
+        var owner = nativeViews.lastEntry();
+        var nativeEngine = Objects.requireNonNull(nativeHostEngine());
+        nativeEngine.setFit(owner.getKey().fit());
+        nativeEngine.attach(owner.getValue());
+    }
+
+    /// Applies fit changes only to the view presenting this source.
+    void updateNativeFit(VideoView view) {
+        if (!isClosed() && !nativeViews.isEmpty() && nativeViews.lastEntry().getKey() == view) {
+            Objects.requireNonNull(nativeHostEngine()).setFit(view.fit());
+        }
+    }
+
     /// Per-mount notification with one shared resolver registration per window.
     @NotNullByDefault
     private record View(@Nullable WindowHostSession host, Runnable unregister, Runnable repaint) {}
 
     /// Shares the single producer listener across overlapping mounts on this writer.
     Runnable attach(@Nullable WindowHostSession host, Runnable repaint) {
+        if (nativeHostEngine() != null) {
+            var view = new View(host, () -> {}, repaint);
+            views.add(view);
+            return () -> views.remove(view);
+        }
         Runnable unregister = views.stream().filter(view -> view.host == host).findFirst()
                 .map(View::unregister).orElseGet(() -> host == null ? () -> {} : host.registerExternalSurface(channel));
         var view = new View(host, unregister, repaint);
@@ -220,6 +267,7 @@ public final class MediaPlayer implements AutoCloseable {
                 fail(new MediaError(MediaErrorCode.UNSUPPORTED_SOURCE, "Unsupported media source", null));
             } else {
                 engine.open(value, gen);
+                if (current(gen) && playRequested && nativeHostEngine() != null) engine.play();
             }
         });
     }
@@ -229,14 +277,15 @@ public final class MediaPlayer implements AutoCloseable {
         command(() -> {
             if (engine == null || source.peek() == null || state.peek().isTerminal()) return;
             playRequested = true;
-            if (state.peek() != MediaState.OPENING) engine.play();
+            if (state.peek() != MediaState.OPENING || nativeHostEngine() != null) engine.play();
         });
     }
 
     /// Pauses playback or cancels an outstanding start request.
     public void pause() {
         command(() -> {
-            boolean started = state.peek().isActive() || playRequested && state.peek() != MediaState.OPENING;
+            boolean started = state.peek().isActive() || playRequested
+                    && (state.peek() != MediaState.OPENING || nativeHostEngine() != null);
             playRequested = false;
             if (started && engine != null) engine.pause();
         });
@@ -365,7 +414,7 @@ public final class MediaPlayer implements AutoCloseable {
                     tracks.set(List.copyOf(streams));
                     state.set(MediaState.READY);
                 });
-                if (current(gen) && playRequested && engine != null) engine.play();
+                if (current(gen) && playRequested && engine != null && nativeHostEngine() == null) engine.play();
             });
         }
 

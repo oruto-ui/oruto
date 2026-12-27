@@ -28,17 +28,20 @@ public final class MediaBackendRegistry {
 
     /// Installed providers usable on this host, in selection order.
     public static @Unmodifiable List<MediaBackendProvider> available(@Nullable PlatformHost host) {
-        return discover().stream().filter(provider -> provider.isAvailable(host)).toList();
+        return discover().stream().filter(provider -> provider.isAvailable(host))
+                .map(provider -> provider.forHost(host)).toList();
     }
 
     /// Selects an available explicit, preferred or automatic provider in that order.
     /// An unavailable explicit choice never falls back to another provider.
     public static @Nullable MediaBackendProvider select(MediaPlayerConfig config, @Nullable PlatformHost host) {
         @Nullable var explicit = config.explicitProvider();
-        if (explicit != null) return explicit.isAvailable(host) ? explicit : null;
+        if (explicit != null) return explicit.isAvailable(host) ? explicit.forHost(host) : null;
         @Nullable var preferred = config.preferredBackendId();
         for (var provider : discover()) {
-            if ((preferred == null || preferred.equals(provider.id())) && provider.isAvailable(host)) return provider;
+            if ((preferred == null || preferred.equals(provider.id())) && provider.isAvailable(host)) {
+                return provider.forHost(host);
+            }
         }
         return null;
     }

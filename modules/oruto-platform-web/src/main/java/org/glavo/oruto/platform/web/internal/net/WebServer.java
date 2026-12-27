@@ -7,6 +7,9 @@ import org.glavo.oruto.platform.web.WebServerConfig;
 import org.glavo.oruto.platform.web.internal.protocol.JsonCodec;
 import java.io.*;
 import java.net.*;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -59,6 +62,8 @@ public final class WebServer implements AutoCloseable {
     private final Set<ByteTransport> peers = ConcurrentHashMap.newKeySet();
     /// Inline documents with independent sandbox policies, keyed by navigation.
     private final Map<String, String> frameDocuments = new ConcurrentHashMap<>();
+    /// Authenticated, short-lived media resources.
+    private final Map<String, Media> media = new ConcurrentHashMap<>();
     /// Bounds concurrent connections to guard against slow-client resource exhaustion.
     private final Semaphore permits = new Semaphore(MAX_CONNECTIONS);
     /// Prevents acceptance during teardown.
@@ -86,6 +91,125 @@ public final class WebServer implements AutoCloseable {
 
     /// Revokes a replaced or detached frame.
     public void removeFrame(String route) { frameDocuments.remove(route); }
+
+    /// Publishes an independent payload until the video slot changes source.
+    public String publishMediaBytes(byte[] data, String mimeType) {
+        return publishMedia(new Media(data.clone(), null, data.length, mimeType));
+    }
+
+    /// Pins the opened file so path replacement cannot change a published resource.
+    public String publishMediaFile(Path file, String mimeType) {
+        if (!Files.isRegularFile(file) || !Files.isReadable(file)) {
+            throw new IllegalArgumentException("Unreadable media file");
+        }
+        try {
+            var channel = FileChannel.open(file);
+            try {
+                return publishMedia(new Media(null, channel, channel.size(), mimeType));
+            } catch (IOException | RuntimeException failure) {
+                channel.close();
+                throw failure;
+            }
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+    }
+
+    /// Publishes a unique session-local address.
+    private String publishMedia(Media resource) {
+        String route = "/media/" + UUID.randomUUID();
+        synchronized (peers) {
+            if (stopping) throw new IllegalStateException("Web server closed");
+            media.put(route, resource);
+        }
+        return route;
+    }
+
+    /// Revokes the route and releases any pinned file.
+    public void removeMedia(String route) {
+        @Nullable var resource = media.remove(route);
+        if (resource != null) resource.close();
+    }
+
+    /// A memory snapshot or an open file shared by independent range readers.
+    @NotNullByDefault
+    private record Media(byte @Nullable @Unmodifiable [] bytes, @Nullable FileChannel file,
+                         long length, String mimeType) implements AutoCloseable {
+        /// Restricts MIME hints to printable header values.
+        Media {
+            if (!mimeType.matches("[ -~]+")) throw new IllegalArgumentException("Invalid media type");
+        }
+
+        /// Streams exactly the requested slice with bounded working storage.
+        void write(ByteTransport peer, long start, long count) throws IOException {
+            if (bytes != null) {
+                peer.write(bytes, (int) start, (int) count);
+                return;
+            }
+            var buffer = ByteBuffer.allocate((int) Math.min(count, 65536));
+            while (count > 0) {
+                buffer.clear().limit((int) Math.min(count, buffer.capacity()));
+                int n = Objects.requireNonNull(file).read(buffer, start);
+                if (n < 0) throw new EOFException("Media file truncated");
+                peer.write(buffer.array(), 0, n);
+                start += n;
+                count -= n;
+            }
+        }
+
+        /// Releases the file even when a reader is still connected.
+        @Override public void close() {
+            if (file != null) {
+                try {
+                    file.close();
+                } catch (IOException ignored) {
+                    // The route is already revoked.
+                }
+            }
+        }
+    }
+
+    /// Resolves a single inclusive byte range, including open ends and suffixes.
+    @NotNullByDefault
+    private record Range(long start, long end) {
+        /// Returns null for malformed, multiple or unsatisfiable ranges.
+        static @Nullable Range parse(String header, long length) {
+            if (length == 0 || !header.matches("(?i)bytes=[0-9]*-[0-9]*")) return null;
+            int dash = header.indexOf('-');
+            try {
+                if (dash == 6) {
+                    long suffix = Long.parseLong(header.substring(dash + 1));
+                    return suffix == 0 ? null : new Range(Math.max(0, length - suffix), length - 1);
+                }
+                long start = Long.parseLong(header.substring(6, dash));
+                long end = dash == header.length() - 1 ? length - 1
+                        : Math.min(length - 1, Long.parseLong(header.substring(dash + 1)));
+                return start <= end ? new Range(start, end) : null;
+            } catch (NumberFormatException invalid) {
+                return null;
+            }
+        }
+    }
+
+    /// Serves full or partial media with identical GET and HEAD headers.
+    private void serveMedia(ByteTransport peer, String route, boolean head, Map<String, String> headers)
+            throws IOException {
+        if (!authenticated("", headers)) { error(peer, "401 Unauthorized"); return; }
+        @Nullable var resource = media.get(route);
+        if (resource == null) { error(peer, "404 Not Found"); return; }
+        long total = resource.length();
+        @Nullable String header = headers.get("range");
+        @Nullable var range = header == null ? new Range(0, total - 1) : Range.parse(header, total);
+        long count = range == null ? 0 : range.end - range.start + 1;
+        String status = range == null ? "416 Range Not Satisfiable" : header == null ? "200 OK" : "206 Partial Content";
+        String contentRange = header == null ? "" : "Content-Range: bytes "
+                + (range == null ? "*" : range.start + "-" + range.end) + "/" + total + "\r\n";
+        send(peer, "HTTP/1.1 " + status + "\r\nContent-Type: " + resource.mimeType()
+                + "\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
+                + "Content-Security-Policy: sandbox; default-src 'none'\r\n" + contentRange
+                + "Content-Length: " + count + "\r\nConnection: close\r\n\r\n");
+        if (!head && range != null && count > 0) resource.write(peer, range.start, count);
+    }
 
     /// Creates a session credential independent of other listeners on the same host.
     private static String sessionSecret() {
@@ -216,6 +340,8 @@ public final class WebServer implements AutoCloseable {
             if (stopping) return;
             stopping = true;
             frameDocuments.clear();
+            media.values().forEach(Media::close);
+            media.clear();
         }
         try {
             listener.close();
@@ -283,7 +409,7 @@ public final class WebServer implements AutoCloseable {
             error(peer, "400 Bad Request");
             return;
         }
-        if (!request[0].equals("GET")) { error(peer, "405 Method Not Allowed"); return; }
+        if (!request[0].equals("GET") && !(request[0].equals("HEAD") && request[1].startsWith("/media/"))) { error(peer, "405 Method Not Allowed"); return; }
         var headers = new HashMap<String, String>();
         for (int i = 1; i < lines.length; i++) {
             String line = lines[i];
@@ -324,6 +450,10 @@ public final class WebServer implements AutoCloseable {
                 connection.close();
                 closed.accept(connection);
             }
+            return;
+        }
+        if (route.startsWith("/media/") && mirror == null) {
+            serveMedia(peer, route, request[0].equals("HEAD"), headers);
             return;
         }
         if (route.startsWith("/frames/") && mirror == null) {
@@ -392,7 +522,7 @@ public final class WebServer implements AutoCloseable {
                 route = "/index.html";
                 type = "text/html";
             }
-            case "/app.js", "/raster.js", "/webgpu.js", "/webgl2.js", "/mirror.js" -> type = "text/javascript";
+            case "/app.js", "/video.js", "/raster.js", "/webgpu.js", "/webgl2.js", "/mirror.js" -> type = "text/javascript";
             case "/style.css" -> type = "text/css";
             default -> { error(peer, "404 Not Found"); return; }
         }
@@ -415,6 +545,7 @@ public final class WebServer implements AutoCloseable {
                     + "; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
                     + "Referrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; "
                     + "script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' blob:; "
+                    + "media-src 'self' blob: data: https: http:; "
                     + "manifest-src 'self'; worker-src 'self'; frame-src https: http: 'self'; "
                     + "frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n" + cookie + "Connection: close\r\n\r\n");
             peer.write(body, 0, body.length);

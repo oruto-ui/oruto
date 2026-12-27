@@ -1,5 +1,6 @@
 import {probeGpu, WebGpuRenderer} from "./webgpu.js";
 import {probeWebGl2, WebGl2Renderer} from "./webgl2.js";
+import {bindVideo} from "./video.js";
 import {decodeRasterPacket} from "./raster.js";
 
 import {fit, logicalPoint, controllerDelta, nativeViewPlacement} from "./mirror.js";
@@ -19,18 +20,26 @@ function fitMirror() {
 }
 
 const nativeViews = new Map();
+function removeNativeView(view) {
+    view.videoCommand?.({op: "stop"});
+    view.remove();
+}
 function nativeView(m) {
     let view = nativeViews.get(m.id);
     if (m.type === "native_view_remove") {
-        view?.remove();
+        if (view) removeNativeView(view);
         nativeViews.delete(m.id);
         return;
     }
     if (!view) {
-        view = document.createElement(mirror ? "div" : "iframe");
+        const video = m.kind === "VIDEO" || m.type === "native_view_video";
+        view = document.createElement(mirror ? "div" : video ? "video" : "iframe");
         view.className = "oruto-native-view";
         if (mirror) view.textContent = "Native embedded view";
-        else {
+        else if (video) {
+            view.videoCommand = bindVideo(view, event =>
+                send("native_view_video_event", {id: m.id, ...event}, m.surfaceId));
+        } else {
             view.referrerPolicy = "no-referrer";
             view.name = String(m.id);
         }
@@ -41,6 +50,8 @@ function nativeView(m) {
         Object.assign(view.style, nativeViewPlacement(m));
         view.title = m.label;
         if (!mirror && m.transparent) view.style.background = "transparent";
+    } else if (m.type === "native_view_video") {
+        view.videoCommand?.(m);
     } else if (!mirror) {
         if (m.url != null) {
             const url = new URL(m.url, location.origin);
@@ -766,6 +777,7 @@ function message(m) {
             break;
         case "native_view_update":
         case "native_view_iframe":
+        case "native_view_video":
         case "native_view_remove":
             nativeView(m);
             break;
@@ -784,7 +796,7 @@ function message(m) {
             }
             primary = active = id;
             maxUploadBytes = m.maxUploadBytes || 0;
-            for (const view of nativeViews.values()) view.remove();
+            for (const view of nativeViews.values()) removeNativeView(view);
             nativeViews.clear();
             register(id, main);
             serverAllowGpu = m.webgpu !== false;
@@ -933,7 +945,7 @@ function connect() {
         retry = 300;
     };
     ws.onclose = () => {
-        for (const view of nativeViews.values()) view.remove();
+        for (const view of nativeViews.values()) removeNativeView(view);
         nativeViews.clear();
         watchGamepads(false);
         watchClipboard(false);

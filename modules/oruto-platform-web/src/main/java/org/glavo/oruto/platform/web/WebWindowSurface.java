@@ -106,7 +106,7 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
             return;
         }
         switch (m.type()) {
-            case "native_view_message" -> nativeViews.receive(peer, m);
+            case "native_view_message", "native_view_video_event" -> nativeViews.receive(peer, m);
             case "metrics" -> {
                 resize(new Size(m.coordinate("width", 0), m.coordinate("height", 0)), m.coordinate("scaleFactor", 1));
                 for (var popup : popups.values()) popup.reflow();

@@ -11,6 +11,7 @@ dependencies {
     testImplementation(project(":oruto-test"))
     testImplementation(project(":oruto-core"))
     testImplementation(project(":oruto-webview"))
+    testImplementation(project(":oruto-media"))
     testImplementation(project(":oruto-widgets"))
     testImplementation(project(":oruto-render-cpu"))
 }
