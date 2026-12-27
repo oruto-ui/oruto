@@ -1,10 +1,16 @@
-# Oruto Wasm applications
+# Oruto Wasm Applications
 
-Use `org.glavo.oruto.app.wasm` with GraalVM Web Image. Provide a focusable canvas with a stable ID, an accessible label and explicit CSS dimensions. Serve the GPU clients and shader manifests from the asset directory used by `start`. The [Gallery](../../examples/gallery/README.md) packages these assets.
+Use `org.glavo.oruto.app.wasm` with GraalVM Web Image to mount a single-canvas Oruto window in the browser.
 
-## Starting a single window
+## Canvas and Build Requirements
 
-The first application font is the startup fallback. Additional sources stay unloaded until requested. This example uses a bundled font and assumes the caller supplies a failure callback.
+- Provide a focusable `<canvas>` with a stable ID, accessible label, explicit CSS dimensions independent of its backing store, `tabindex="0"`, and `touch-action: none`.
+- Serve the `webGpuAssets` output of `:oruto-platform-web:generateWebGpuAssets` from the `assetBase` directory passed to `start` (see [Gallery](../../examples/gallery/README.md) for a complete build).
+- Keep the Web Image API as a `compileOnly` dependency and initialize Unicode/font tables at build time (`--initialize-at-build-time=org.glavo.oruto.text.unicode,org.glavo.oruto.font.TableTag`), since the browser cannot load the JDK's native ZIP library.
+
+## Starting a Single Window
+
+The first application font is the startup fallback; additional sources remain unloaded until requested. Load other binary assets asynchronously with `WasmResources.fetch`.
 
 ```java
 var catalog = new WasmFontCatalog(WasmFontPolicy.BUNDLED_ONLY, List.of(
@@ -28,8 +34,6 @@ catalog.loadPrimary(Locale.ENGLISH, "Hello", (family, face) -> {
 }, unavailable);
 ```
 
-For `SYSTEM_PREFERRED` or `SYSTEM_REQUIRED`, call `catalog.query(false, ...)` before loading the primary face. Use `query(true, ...)` from a user gesture to request access. A required policy ignores application fonts. Handle denial or lack of a usable font before mounting.
-
-Return to the browser after calling `start`. Automatic selection tries WebGPU, WebGL2 and CPU in order. An explicit `webgpu` or `webgl2` request falls back to CPU. Use `presenter.select` to switch without remounting. The canvas element can change when switching context types.
-
-Closing the window, leaving the page or calling `app.close()` cancels pending renderer setup and releases registered resources in reverse order. A page retained in the back-forward cache suspends the window instead.
+- **Local fonts**: For `SYSTEM_PREFERRED` or `SYSTEM_REQUIRED`, call `catalog.query(false, ...)` to check an existing grant before loading the primary face, and `catalog.query(true, ...)` from a user gesture to request permission. `SYSTEM_REQUIRED` ignores application fonts; handle denial or missing faces before mounting.
+- **Renderer lifecycle**: Return to the browser after calling `start`. `"auto"` tries WebGPU, WebGL2, and CPU in order; `"webgpu"` or `"webgl2"` falls back to CPU. Call `presenter.select(...)` to switch backends without remounting—note that changing context types replaces the `<canvas>` DOM element, so reattach any external DOM listeners.
+- **Teardown**: Closing the window, leaving the page, or calling `app.close()` cancels pending renderer negotiation and runs `onClose` hooks in reverse order. Pages retained in the back-forward cache suspend instead.
