@@ -6,6 +6,8 @@ import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.host.WindowManager;
 import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.platform.wasm.WasmFileDropListener;
+import org.glavo.oruto.spi.dialog.FileTransferPayload;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.WindowSurface;
@@ -57,10 +59,35 @@ public final class WasmGallery {
                     state.toasts.show(ToastRequest.warning(state.messages().switchFailed(option.label()))));
         });
         state.backendId.set(backendId(presenter));
-        var pdf = new WasmPdfExport(state, fonts, images);
+        var pdf = new WasmPdfExport(state, session, fonts, images);
         var graphics = new WasmGraphics(state, session, images, pdf);
         var notes = new WasmNoteFiles(state, session);
-        WasmFilePicker.bind(session, state, notes, graphics);
+        presenter.canvas().setFileDropListener(WasmGraphics.MAX_IMAGE_BYTES, new WasmFileDropListener() {
+            @Override public void onFile(FileTransferPayload file, boolean pasted) {
+                if (session.runtime().isClosed()) return;
+                session.runtime().runEventBatch(() -> {
+                    if (pasted) {
+                        if (state.page.peek() == GalleryState.PAGE_GRAPHICS) graphics.open(file);
+                    } else {
+                        switch (state.page.peek()) {
+                            case GalleryState.PAGE_EDITOR -> notes.open(file);
+                            case GalleryState.PAGE_GRAPHICS -> graphics.open(file);
+                        }
+                    }
+                });
+            }
+
+            @Override public void onRejected(String fileName) {
+                if (session.runtime().isClosed()) return;
+                session.runtime().runEventBatch(() -> {
+                    switch (state.page.peek()) {
+                        case GalleryState.PAGE_EDITOR -> notes.rejected(fileName);
+                        case GalleryState.PAGE_GRAPHICS -> graphics.rejected(fileName);
+                    }
+                });
+            }
+        });
+        session.addCloseListener(() -> presenter.canvas().setFileDropListener(WasmGraphics.MAX_IMAGE_BYTES, null));
         var shell = new GalleryShell(state, session, window, fonts, utility, notes,
                 new GalleryShell.FontActions(picker.active, picker::open, picker::load), renderers, null,
                 graphics::build, pdf::chart);

@@ -92,6 +92,9 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     /// Current backend or pending negotiation.
     public Backend backend() { return backend.get(); }
 
+    /// Returns the browser canvas owned by this presenter.
+    public WasmCanvas canvas() { return canvas; }
+
     /// Applies the same settings to both renderers and refreshes retained pixels.
     public void configureText(boolean lcd, boolean snap) {
         order = lcd ? SubpixelLayout.RGB_HORIZONTAL : SubpixelLayout.NONE;

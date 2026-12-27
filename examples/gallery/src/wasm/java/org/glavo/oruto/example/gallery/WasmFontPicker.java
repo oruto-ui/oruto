@@ -279,11 +279,31 @@ final class WasmFontPicker {
 
     /// Imports an additional user-selected font file.
     void load(Consumer<String> onLoaded) {
-        WasmFilePicker.open(".ttf,.otf,.ttc,.otc", (name, bytes) -> {
+        @Nullable var root = session.runtime().root();
+        @Nullable var files = root != null
+                ? root.environment().get(org.glavo.oruto.core.environment.Environment.FILE_TRANSFER)
+                : null;
+        if (files == null) {
+            files = session.platformHost().queryCapability(org.glavo.oruto.spi.dialog.FileTransferCapability.class);
+        }
+        if (files == null) {
+            if (!session.runtime().isClosed()) state.notifyUser(state.messages().dkNoPicker());
+            return;
+        }
+        var request = org.glavo.oruto.spi.dialog.FileOpenRequest.of(
+                state.messages().appTitle(),
+                new org.glavo.oruto.spi.dialog.FileFilter("Fonts", List.of("ttf", "otf", "ttc", "otc")));
+        files.openFile(null, request).whenComplete((payload, failure) -> {
             if (session.runtime().isClosed()) return;
+            if (failure != null) {
+                state.notifyUser(state.messages().fontLoadFailed(""));
+                return;
+            }
+            if (payload == null) return;
             session.runtime().runEventBatch(() -> {
+                String name = payload.fileName();
                 try {
-                    var families = fonts.loadFontBytes(bytes, name);
+                    var families = fonts.loadFontBytes(payload.copyBytes(), name);
                     state.fontCatalogRevision.inc();
                     onLoaded.accept(families.getFirst());
                     state.notifyUser(state.messages().fontLoaded(families.getFirst(), families.size()));
@@ -291,8 +311,6 @@ final class WasmFontPicker {
                     state.notifyUser(state.messages().fontLoadFailed(name));
                 }
             });
-        }, () -> {}, name -> {
-            if (!session.runtime().isClosed()) state.notifyUser(state.messages().fontLoadFailed(name));
         });
     }
 }

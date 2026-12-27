@@ -2,17 +2,22 @@ package org.glavo.oruto.example.gallery;
 
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.platform.wasm.WasmImages;
+import org.glavo.oruto.spi.dialog.FileOpenRequest;
+import org.glavo.oruto.spi.dialog.FileTransferCapability;
+import org.glavo.oruto.spi.dialog.FileTransferPayload;
 import org.glavo.oruto.widgets.ToastRequest;
-import org.graalvm.webimage.api.JSObject;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Owns asynchronous image samples across visits to the graphics page.
 @NotNullByDefault
 final class WasmGraphics implements GraphicsPage.ImageActions {
+    /// Maximum encoded image payload accepted from picker, drops, or paste (8 MiB).
+    static final int MAX_IMAGE_BYTES = 8 * 1024 * 1024;
     /// Shared page controls.
     private final GalleryState state;
     /// Window owning the asynchronous work.
@@ -56,27 +61,58 @@ final class WasmGraphics implements GraphicsPage.ImageActions {
         return GraphicsPage.browser(state, images, png, this);
     }
 
+    /// Resolves the active file transfer capability from the environment or platform host.
+    private @Nullable FileTransferCapability transfer() {
+        @Nullable var root = session.runtime().root();
+        if (root != null) {
+            @Nullable var bound = root.environment().get(Environment.FILE_TRANSFER);
+            if (bound != null) return bound;
+        }
+        return session.platformHost().queryCapability(FileTransferCapability.class);
+    }
+
     /// Opens a local image without uploading its contents.
     @Override public void open() {
-        open(null);
+        int current = ++request;
+        @Nullable var files = transfer();
+        if (files == null) {
+            rejected(current, "");
+            return;
+        }
+        var openRequest = FileOpenRequest.of(state.messages().dkOpenDlg())
+                .withMimeTypes("image/png", "image/jpeg", "image/webp")
+                .withMaxBytes(MAX_IMAGE_BYTES);
+        files.openFile(null, openRequest).whenComplete((payload, failure) -> {
+            if (!active(current)) return;
+            if (failure != null) rejected(current, "");
+            else if (payload != null) decodePayload(current, payload);
+        });
     }
 
     /// Decodes a dropped or pasted file with the same limits as an explicit selection.
-    void open(@Nullable JSObject file) {
-        int current = ++request;
-        WasmFilePicker.open("image/png,image/jpeg,image/webp", file, 8 * 1024 * 1024, (name, bytes) -> {
+    void open(FileTransferPayload payload) {
+        decodePayload(++request, payload);
+    }
+
+    /// Reports a dropped or pasted image that exceeded limits or could not be read.
+    void rejected(String name) {
+        rejected(++request, name);
+    }
+
+    /// Validates the binary signature before invoking the browser image decoder.
+    private void decodePayload(int current, FileTransferPayload payload) {
+        String name = payload.fileName();
+        byte[] bytes = payload.copyBytes();
+        @Nullable var format = format(bytes);
+        if (format == null) {
+            rejected(current, name);
+            return;
+        }
+        WasmImages.decode(bytes, 4_194_304, image -> {
             if (!active(current)) return;
-            @Nullable var format = format(bytes);
-            if (format == null) {
-                rejected(current, name);
-                return;
-            }
-            WasmImages.decode(bytes, 4_194_304, image -> {
-                if (!active(current)) return;
-                session.runtime().runEventBatch(() -> images.replaceImage(format, bytes.length, image.decodeMicros(),
-                        image.width(), image.height(), image.pixels()));
-            }, _ -> rejected(current, name));
-        }, () -> {}, name -> rejected(current, name));
+            session.runtime().runEventBatch(() -> images.replaceImage(format, bytes.length, image.decodeMicros(),
+                    image.width(), image.height(), image.pixels()));
+        }, _ -> rejected(current, name));
     }
 
     /// A later sample selection takes precedence over pending decodes.

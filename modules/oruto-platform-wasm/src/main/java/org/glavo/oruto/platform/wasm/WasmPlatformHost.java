@@ -1,10 +1,15 @@
 package org.glavo.oruto.platform.wasm;
 
 import org.glavo.oruto.base.geometry.IntRect;
+import org.glavo.oruto.platform.wasm.internal.WasmAppearanceBinding;
+import org.glavo.oruto.platform.wasm.internal.WasmFileTransferBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmPwaBinding;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
+import org.glavo.oruto.spi.dialog.FileTransferCapability;
+import org.glavo.oruto.spi.host.DesktopLaunchCapability;
 import org.glavo.oruto.spi.host.HostEventLoop;
 import org.glavo.oruto.spi.host.PlatformHost;
+import org.glavo.oruto.spi.host.SystemAppearanceCapability;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.output.RawFrameSink;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -111,6 +116,12 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
     private @Nullable WasmClipboard clipboard;
     /// Optional Progressive Web App lifecycle capability owned by the browser canvas.
     private @Nullable WasmPwaCapability pwa;
+    /// Optional system appearance capability bound by the browser canvas.
+    private @Nullable SystemAppearanceCapability appearance;
+    /// Optional external URI launch capability bound by the browser canvas.
+    private @Nullable DesktopLaunchCapability desktopLaunch;
+    /// Optional path-independent file transfer capability bound by the browser canvas.
+    private @Nullable FileTransferCapability fileTransfer;
     /// The current occupant of the canvas.
     private @Nullable WasmWindowSurface window;
     /// Last assigned window identity.
@@ -154,10 +165,34 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
         this.pwa = pwa;
     }
 
+    /// Binds or clears the system appearance capability exposed by this host.
+    public void bindAppearance(@Nullable SystemAppearanceCapability appearance) {
+        checkThread();
+        if (closed) throw new IllegalStateException("Browser host closed");
+        this.appearance = appearance;
+    }
+
+    /// Binds or clears the desktop launch capability exposed by this host.
+    public void bindDesktopLaunch(@Nullable DesktopLaunchCapability desktopLaunch) {
+        checkThread();
+        if (closed) throw new IllegalStateException("Browser host closed");
+        this.desktopLaunch = desktopLaunch;
+    }
+
+    /// Binds or clears the file transfer capability exposed by this host.
+    public void bindFileTransfer(@Nullable FileTransferCapability fileTransfer) {
+        checkThread();
+        if (closed) throw new IllegalStateException("Browser host closed");
+        this.fileTransfer = fileTransfer;
+    }
+
     /// Raw frame hosts do not expose browser permissions unless explicitly bound.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == ClipboardCapability.class) return type.cast(clipboard);
         if (type == WasmPwaCapability.class) return type.cast(pwa);
+        if (type == SystemAppearanceCapability.class) return type.cast(appearance);
+        if (type == DesktopLaunchCapability.class) return type.cast(desktopLaunch);
+        if (type == FileTransferCapability.class) return type.cast(fileTransfer);
         return null;
     }
 
@@ -249,13 +284,27 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
         try {
             if (window != null) window.close();
         } finally {
+            var boundClipboard = clipboard;
+            var boundPwa = pwa;
+            var boundAppearance = appearance;
+            var boundFileTransfer = fileTransfer;
+            clipboard = null;
+            pwa = null;
+            appearance = null;
+            desktopLaunch = null;
+            fileTransfer = null;
             try {
-                if (clipboard != null) clipboard.close();
-                clipboard = null;
+                if (boundClipboard != null) boundClipboard.close();
             } finally {
-                var bound = pwa;
-                pwa = null;
-                if (bound instanceof WasmPwaBinding binding) binding.close();
+                try {
+                    if (boundPwa instanceof WasmPwaBinding binding) binding.close();
+                } finally {
+                    try {
+                        if (boundAppearance instanceof WasmAppearanceBinding binding) binding.close();
+                    } finally {
+                        if (boundFileTransfer instanceof WasmFileTransferBinding binding) binding.close();
+                    }
+                }
             }
         }
     }

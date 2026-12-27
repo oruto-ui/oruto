@@ -37,6 +37,8 @@ import org.glavo.oruto.spi.clipboard.DataTransfer;
 import org.glavo.oruto.spi.ime.ImeInputCapability;
 import org.glavo.oruto.spi.ime.ImeInputMode;
 import org.glavo.oruto.spi.dialog.FileDialogCapability;
+import org.glavo.oruto.spi.dialog.FileDownloadCapability;
+import org.glavo.oruto.spi.dialog.FileTransferCapability;
 import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.spi.host.SystemAppearanceCapability;
 import org.glavo.oruto.spi.surface.DropEffect;
@@ -502,6 +504,11 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         environment = environment.with(Environment.UI_EXECUTOR, task -> host.eventLoop().post(() -> input(task)));
         @Nullable var dialogs = host.queryCapability(FileDialogCapability.class);
         if (dialogs != null) environment = environment.with(Environment.FILE_DIALOG, dialogs);
+        @Nullable var transfer = host.queryCapability(FileTransferCapability.class);
+        if (transfer == null && dialogs != null) {
+            transfer = new HostFileTransfer(host, dialogs, host.queryCapability(FileDownloadCapability.class));
+        }
+        if (transfer != null) environment = environment.with(Environment.FILE_TRANSFER, transfer);
         ui.mount(root, appearance == null ? environment : withAppearance(systemAppearance()));
         commit();
     }

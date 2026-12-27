@@ -11,6 +11,7 @@ import org.glavo.oruto.spi.host.DesktopLaunchCapability;
 import org.glavo.oruto.spi.host.SystemPowerState;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.dialog.FileDialogCapability;
+import org.glavo.oruto.spi.dialog.FileTransferCapability;
 import org.glavo.oruto.spi.host.SystemAppearance;
 import java.util.concurrent.Executor;
 import org.glavo.oruto.text.TextDirection;
@@ -42,6 +43,8 @@ public final class Environment {
 
     /// Optional asynchronous file picker.
     public static final EnvironmentKey<@Nullable FileDialogCapability> FILE_DIALOG = EnvironmentKey.of(() -> null);
+    /// Optional path-independent asynchronous file transfer capability.
+    public static final EnvironmentKey<@Nullable FileTransferCapability> FILE_TRANSFER = EnvironmentKey.of(() -> null);
     /// Current host preferences before application overrides.
     public static final EnvironmentKey<SystemAppearance> SYSTEM_APPEARANCE =
             EnvironmentKey.of(() -> SystemAppearance.DEFAULT);

@@ -2,6 +2,10 @@ package org.glavo.oruto.platform.wasm;
 
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.platform.wasm.internal.WasmAppearanceBinding;
+import org.glavo.oruto.platform.wasm.internal.WasmDesktopLaunchBinding;
+import org.glavo.oruto.platform.wasm.internal.WasmFileTransferBinding;
+import org.glavo.oruto.platform.wasm.internal.WasmFileTransferBrowserDriver;
 import org.glavo.oruto.platform.wasm.internal.WasmPwaBinding;
 import org.glavo.oruto.spi.gpu.GpuDevice;
 import org.glavo.oruto.spi.host.WindowDescriptor;
@@ -52,6 +56,18 @@ public final class WasmCanvas implements AutoCloseable {
     private final WasmClipboard clipboard = new WasmClipboard();
     /// Progressive Web App lifecycle bridge bound to `window.__orutoPwa`.
     private final WasmPwaBinding pwa;
+    /// System appearance and accessibility preferences from CSS media queries.
+    private final WasmAppearanceBinding appearance;
+    /// Browser external URI launcher.
+    private final WasmDesktopLaunchBinding desktopLaunch;
+    /// Browser file picker and download bridge.
+    private final WasmFileTransferBinding fileTransfer;
+    /// Optional listener receiving canvas file drops and image pastes.
+    private @Nullable WasmFileDropListener fileDropListener;
+    /// Maximum accepted file size for canvas drops and image pastes.
+    private int fileDropMaxBytes;
+    /// Detaches the active canvas's file-drop and paste listeners.
+    private @Nullable JSObject detachFileDrop;
     /// Embedded documents survive a change of canvas graphics context.
     private final WasmNativeViewHost nativeViews;
     /// Removes the DOM listeners and observers.
@@ -72,6 +88,12 @@ public final class WasmCanvas implements AutoCloseable {
         host.bindClipboard(clipboard);
         pwa = WasmPwaBinding.browser(host::checkThread);
         host.bindPwa(pwa);
+        appearance = WasmAppearanceBinding.browser(host::checkThread);
+        host.bindAppearance(appearance);
+        desktopLaunch = WasmDesktopLaunchBinding.browser(host::checkThread);
+        host.bindDesktopLaunch(desktopLaunch);
+        fileTransfer = WasmFileTransferBinding.browser(host::checkThread);
+        host.bindFileTransfer(fileTransfer);
         window = host.createWindow(new WindowDescriptor("", size(), true, false));
         resize();
         ime = new WasmIme(element, this::dispatch);
@@ -89,6 +111,48 @@ public final class WasmCanvas implements AutoCloseable {
 
     /// Returns the Progressive Web App lifecycle capability bound to this canvas.
     public WasmPwaCapability pwa() { return pwa; }
+
+    /// Registers or clears the listener for files dropped onto or images pasted into the active canvas.
+    /// Automatically re-binds across canvas replacements during GPU backend transitions.
+    public void setFileDropListener(int maxBytes, @Nullable WasmFileDropListener listener) {
+        host.checkThread();
+        if (closed) return;
+        detachFileDropListener();
+        if (listener == null) {
+            fileDropListener = null;
+            fileDropMaxBytes = 0;
+            return;
+        }
+        if (maxBytes <= 0) throw new IllegalArgumentException("maxBytes must be positive");
+        fileDropListener = listener;
+        fileDropMaxBytes = maxBytes;
+        attachFileDropListener(element, maxBytes, listener);
+    }
+
+    /// Subscribes drag/drop and image paste handlers directly to `canvas`.
+    private void attachFileDropListener(JSObject canvas, int maxBytes, WasmFileDropListener listener) {
+        detachFileDrop = listenFileDrop(canvas,
+                file -> readCanvasFile(file, false, maxBytes, listener),
+                file -> readCanvasFile(file, true, maxBytes, listener));
+    }
+
+    /// Removes active drag/drop and paste subscriptions if present.
+    private void detachFileDropListener() {
+        var current = detachFileDrop;
+        detachFileDrop = null;
+        if (current != null) current.invoke();
+    }
+
+    /// Validates and reads a dropped or pasted browser `File` before notifying the active listener.
+    private void readCanvasFile(JSObject file, boolean pasted, int maxBytes, WasmFileDropListener listener) {
+        WasmFileTransferBrowserDriver.readBrowserFile(file, maxBytes,
+                payload -> {
+                    if (!closed && fileDropListener == listener) listener.onFile(payload, pasted);
+                },
+                name -> {
+                    if (!closed && fileDropListener == listener) listener.onRejected(name);
+                });
+    }
 
     /// Requests WebGPU before mounting or while presenting software frames. The asset directory
     /// URL must end in a slash and contain webgpu.js and oruto-shaders.json. Only one request or
@@ -234,12 +298,22 @@ public final class WasmCanvas implements AutoCloseable {
         packed = null;
         output = null;
         try {
+            detachFileDropListener();
+            fileDropListener = null;
             detach.invoke();
         } finally {
             try {
                 pwa.close();
             } finally {
-                host.close();
+                try {
+                    appearance.close();
+                } finally {
+                    try {
+                        fileTransfer.close();
+                    } finally {
+                        host.close();
+                    }
+                }
             }
         }
     }
@@ -291,11 +365,15 @@ public final class WasmCanvas implements AutoCloseable {
     /// Moves input and sizing observers with the new presentation context.
     private void replaceCanvas(JSObject next) {
         detach.invoke();
+        detachFileDropListener();
         WasmIme.replaceCanvas(ime.binding, next);
         nativeViews.replaceCanvas(next);
         accessibility.replaceCanvas(next);
         element = next;
         detach = listen(element, ime.binding, this::dispatch);
+        if (!closed && fileDropListener != null) {
+            attachFileDropListener(element, fileDropMaxBytes, fileDropListener);
+        }
     }
 
     /// A failed adapter request normally leaves the original canvas unclaimed.
@@ -343,6 +421,27 @@ public final class WasmCanvas implements AutoCloseable {
             """)
     private static native void put(JSObject output, int width, int height, int bandWidth, int bandHeight,
                                    int x, int y, int w, int h, int[] data);
+
+    /// Suppresses file navigation on the active canvas while leaving text paste to the focused editor.
+    @JS(args = {"canvas", "dropped", "pasted"}, value = """
+            const controller = new AbortController();
+            const options = {signal: controller.signal};
+            for (const type of ["dragover", "drop"]) {
+                canvas.addEventListener(type, event => {
+                    if (!event.dataTransfer?.types.includes("Files")) return;
+                    event.preventDefault();
+                    if (type === "dragover") event.dataTransfer.dropEffect = "copy";
+                    else if (event.dataTransfer.files.length) dropped(event.dataTransfer.files[0]);
+                }, options);
+            }
+            canvas.addEventListener("paste", event => {
+                if (!event.clipboardData) return;
+                const image = Array.from(event.clipboardData.files).find(file => file.type.startsWith("image/"));
+                if (image) pasted(image);
+            }, options);
+            return () => controller.abort();
+            """)
+    private static native JSObject listenFileDrop(JSObject canvas, Consumer<JSObject> dropped, Consumer<JSObject> pasted);
 
     /// Observes canvas state and pointer input.
     @JS(args = {"canvas", "keyboard", "dispatch"}, value = """
