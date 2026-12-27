@@ -45,6 +45,12 @@ final class OverlayBars {
         this.ui = ui;
     }
 
+    /// Whether this contact controls a thumb.
+    boolean isDragging(int pointerId) { return drag != null && pointer == pointerId; }
+
+    /// Whether either thumb is captured.
+    boolean isDragging() { return drag != null; }
+
     /// Clears transient interaction state.
     void reset() { pointer = -1; hover = drag = null; }
 

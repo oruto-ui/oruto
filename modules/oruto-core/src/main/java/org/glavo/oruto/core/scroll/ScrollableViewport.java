@@ -19,6 +19,22 @@ public interface ScrollableViewport {
     /// Vertical offset subtracted from child coordinates for paint and hit testing.
     default double scrollTranslationY() { return 0; }
 
+    /// Whether unconsumed travel may continue to another enclosing viewport.
+    default boolean scrollChaining() { return true; }
+
+    /// Whether this viewport has logical room for travel in the given direction.
+    default boolean canAcceptChainedScroll(ScrollAxis axis, double delta) {
+        @Nullable var position = axis == ScrollAxis.HORIZONTAL ? horizontalScrollPosition() : verticalScrollPosition();
+        return position != null && (delta > 0 && position.offset() < position.maxScrollExtent()
+                || delta < 0 && position.offset() > position.minScrollExtent());
+    }
+
+    /// Applies travel from a descendant and returns the unused displacement.
+    default double consumeChainedScroll(ScrollAxis axis, double delta) {
+        @Nullable var position = axis == ScrollAxis.HORIZONTAL ? horizontalScrollPosition() : verticalScrollPosition();
+        return position == null ? delta : position.consumeDelta(delta);
+    }
+
     /// Applies bounded movement on both supported axes.
     default boolean scrollByClamped(double dx, double dy) {
         @Nullable var horizontal = horizontalScrollPosition();

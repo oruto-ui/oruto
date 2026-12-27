@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.scroll;
 
+import java.time.Duration;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -12,6 +13,18 @@ public interface ScrollPosition {
 
     /// Current logical offset, independent of the placement origin.
     double offset();
+
+    /// Signed visual displacement beyond the logical boundary.
+    default double overscroll() { return 0; }
+
+    /// Absolute offset including boundary stretch.
+    default double visualOffset() { return offset() + overscroll(); }
+
+    /// Animates a finite seek or jumps immediately on positions without animation support.
+    default void animateTo(double offset, Duration duration) {
+        AxisScrollPosition.checkAnimation(offset, duration);
+        jumpTo(offset);
+    }
 
     /// Lower travel limit.
     double minScrollExtent();

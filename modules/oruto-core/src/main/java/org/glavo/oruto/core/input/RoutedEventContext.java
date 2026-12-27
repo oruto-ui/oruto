@@ -27,6 +27,11 @@ public final class RoutedEventContext<E> {
     /// Whether to suppress target behavior.
     private boolean prevented;
 
+    /// Unconsumed wheel displacement on the current route.
+    private double remainingScrollX, remainingScrollY;
+    /// Only scroll routes accept partial consumption.
+    private boolean scrollRemainderActive;
+
     /// Owned by one dispatcher.
     RoutedEventContext() {}
 
@@ -36,6 +41,13 @@ public final class RoutedEventContext<E> {
         this.target = target;
         this.part = part;
         stopped = prevented = false;
+        if (event instanceof PointerEvent pointer && pointer.action() == PointerAction.SCROLL) {
+            remainingScrollX = pointer.scrollDeltaX();
+            remainingScrollY = pointer.scrollDeltaY();
+            scrollRemainderActive = true;
+        } else {
+            resetScroll();
+        }
         visit(target, EventPhase.AT_TARGET);
     }
 
@@ -50,6 +62,49 @@ public final class RoutedEventContext<E> {
         event = null;
         target = current = null;
         part = null;
+        resetScroll();
+    }
+
+    /// Clears both axes before reusing this cursor.
+    private void resetScroll() {
+        remainingScrollX = remainingScrollY = 0;
+        scrollRemainderActive = false;
+    }
+
+    /// Horizontal wheel displacement available to the current listener.
+    public double remainingScrollX() {
+        check();
+        return remainingScrollX;
+    }
+
+    /// Vertical wheel displacement available to the current listener.
+    public double remainingScrollY() {
+        check();
+        return remainingScrollY;
+    }
+
+    /// Whether either axis still has unconsumed scroll motion.
+    public boolean hasRemainingScroll() {
+        check();
+        return scrollRemainderActive && (remainingScrollX != 0 || remainingScrollY != 0);
+    }
+
+    /// Subtracts finite travel in the original direction without crossing zero.
+    public void consumeScrollDelta(double consumedX, double consumedY) {
+        check();
+        if (!scrollRemainderActive) throw new IllegalStateException("Not a scroll event");
+        if (!Double.isFinite(consumedX) || !Double.isFinite(consumedY)) {
+            throw new IllegalArgumentException("Nonfinite scroll consumption");
+        }
+        remainingScrollX = remainder(remainingScrollX, consumedX);
+        remainingScrollY = remainder(remainingScrollY, consumedY);
+    }
+
+    /// Discards subtraction noise so exhausted axes stop bubbling.
+    private static double remainder(double remaining, double consumed) {
+        double next = remaining > 0 ? Math.max(0, remaining - Math.max(0, consumed))
+                : Math.min(0, remaining - Math.min(0, consumed));
+        return Math.abs(next) < 1e-6 ? 0 : next;
     }
 
     /// Rejects callers outside the synchronous route.

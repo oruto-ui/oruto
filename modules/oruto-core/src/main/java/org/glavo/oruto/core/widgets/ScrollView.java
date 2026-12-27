@@ -1,7 +1,5 @@
 package org.glavo.oruto.core.widgets;
 
-import org.glavo.oruto.core.FrameTicker;
-import org.glavo.oruto.core.input.PointerKind;
 import org.jetbrains.annotations.Nullable;
 import java.util.Objects;
 import org.glavo.oruto.core.DirtyDomain;
@@ -10,15 +8,17 @@ import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.input.EventPhase;
-import org.glavo.oruto.core.input.PointerAction;
-import org.glavo.oruto.core.input.RoutedEventContext;
-import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicContext;
 import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
+import java.time.Duration;
 import org.glavo.oruto.core.scroll.AxisScrollPosition;
+import org.glavo.oruto.core.scroll.ScrollBehavior;
+import org.glavo.oruto.core.scroll.ScrollDriver;
+import org.glavo.oruto.core.scroll.ScrollPhysics;
+import org.glavo.oruto.core.scroll.ScrollSnapPolicy;
 import org.glavo.oruto.core.scroll.ScrollAxis;
 import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.scroll.ScrollPosition;
@@ -36,10 +36,10 @@ public final class ScrollView extends ContainerWidget implements ScrollableViewp
     }
 
     /// Children occupy the full logical document.
-    @Override public double scrollTranslationX() { return scrollX; }
+    @Override public double scrollTranslationX() { return scrollX + driver.overscrollX(); }
 
     /// Children occupy the full logical document.
-    @Override public double scrollTranslationY() { return scrollY; }
+    @Override public double scrollTranslationY() { return scrollY + driver.overscrollY(); }
 
     /// Seeks both axes with one motion cancellation.
     @Override public void jumpTo(double x, double y) { scrollTo(x, y); }
@@ -97,7 +97,9 @@ public final class ScrollView extends ContainerWidget implements ScrollableViewp
     private boolean fitWidth;
     /// Constrain height for horizontally scrolling columns.
     private boolean fitHeight;
+    /// Whether layout has established the right-to-left starting edge.
     private boolean initializedRtlAnchor;
+    /// Previous trailing limit for preserving distance from the right edge.
     private float previousMaxScrollX;
 
     /// Horizontal alignment of content stops.
@@ -137,6 +139,7 @@ public final class ScrollView extends ContainerWidget implements ScrollableViewp
         checkMutation();
         if (!Float.isFinite(value) || value < 0) throw new IllegalArgumentException("Invalid snap interval");
         snapIntervalX = value;
+        intervalX = value == 0 ? ScrollSnapPolicy.NONE : ScrollSnapPolicy.interval(value);
         return this;
     }
 
@@ -151,6 +154,7 @@ public final class ScrollView extends ContainerWidget implements ScrollableViewp
         checkMutation();
         if (!Float.isFinite(value) || value < 0) throw new IllegalArgumentException("Invalid snap interval");
         snapIntervalY = value;
+        intervalY = value == 0 ? ScrollSnapPolicy.NONE : ScrollSnapPolicy.interval(value);
         return this;
     }
 
@@ -167,55 +171,143 @@ public final class ScrollView extends ContainerWidget implements ScrollableViewp
         return this;
     }
 
-    /// Whether unconsumed wheel motion can reach enclosing viewports.
-    private boolean scrollChaining = true;
+    /// Shared input, chaining and physics configuration.
+    public ScrollBehavior behavior() { return driver.behavior(); }
 
-    /// Whether unconsumed wheel motion can reach enclosing viewports.
-    public boolean scrollChaining() { return scrollChaining; }
+    /// Replaces the user input and physics configuration.
+    public ScrollView behavior(ScrollBehavior value) {
+        checkMutation();
+        driver.behavior(value);
+        return this;
+    }
 
-    /// Sets whether unconsumed wheel motion can reach enclosing viewports.
+    /// Current boundary response and coasting model.
+    public ScrollPhysics physics() { return behavior().physics(); }
+
+    /// Changes boundary and coasting behavior independently of snap alignment.
+    public ScrollView physics(ScrollPhysics value) { return behavior(behavior().withPhysics(value)); }
+
+    /// Disabled viewports pass through chained travel without moving.
+    @Override public boolean canAcceptChainedScroll(ScrollAxis axis, double delta) {
+        return behavior().userScrollEnabled() && ScrollableViewport.super.canAcceptChainedScroll(axis, delta);
+    }
+
+    /// Applies descendant travel only while user scrolling is enabled.
+    @Override public double consumeChainedScroll(ScrollAxis axis, double delta) {
+        return behavior().userScrollEnabled() ? ScrollableViewport.super.consumeChainedScroll(axis, delta) : delta;
+    }
+
+    /// Whether unconsumed travel can reach enclosing viewports.
+    @Override public boolean scrollChaining() { return behavior().scrollChaining(); }
+
+    /// Sets whether unconsumed travel can reach enclosing viewports.
     public ScrollView scrollChaining(boolean value) {
-        checkMutation();
-        scrollChaining = value;
-        return this;
+        return behavior(behavior().withScrollChaining(value));
     }
 
-    /// Whether touch motion can scroll the viewport.
-    private boolean touchDragEnabled = true;
+    /// Whether touch drags can scroll the viewport.
+    public boolean touchDragEnabled() { return behavior().touchDragEnabled(); }
 
-    /// Whether touch motion can scroll the viewport.
-    public boolean touchDragEnabled() { return touchDragEnabled; }
-
-    /// Sets whether touch motion can scroll the viewport.
+    /// Sets whether touch drags can scroll the viewport.
     public ScrollView touchDragEnabled(boolean value) {
+        return behavior(behavior().withTouchDragEnabled(value));
+    }
+
+    /// Whether mouse and pen drags can scroll the viewport.
+    public boolean pointerDragEnabled() { return behavior().pointerDragEnabled(); }
+
+    /// Sets whether mouse and pen drags can scroll the viewport.
+    public ScrollView pointerDragEnabled(boolean value) {
+        return behavior(behavior().withPointerDragEnabled(value));
+    }
+
+    /// Explicit stop policy, or null to use the alignment settings.
+    private @Nullable ScrollSnapPolicy snapPolicyX;
+
+    /// Explicit stop policy, if set.
+    public @Nullable ScrollSnapPolicy snapPolicyX() { return snapPolicyX; }
+
+    /// Overrides automatic stop selection until cleared.
+    public ScrollView snapPolicyX(@Nullable ScrollSnapPolicy value) {
         checkMutation();
-        touchDragEnabled = value;
+        snapPolicyX = value;
         return this;
     }
 
-    /// Whether the primary mouse or pen button can drag the viewport.
-    private boolean pointerDragEnabled;
+    /// Signed visual stretch on the horizontal axis.
+    public double overscrollX() { return driver.overscrollX(); }
 
-    /// Whether the primary mouse or pen button can drag the viewport.
-    public boolean pointerDragEnabled() { return pointerDragEnabled; }
+    /// Explicit stop policy, or null to use the alignment settings.
+    private @Nullable ScrollSnapPolicy snapPolicyY;
 
-    /// Sets whether the primary mouse or pen button can drag the viewport.
-    public ScrollView pointerDragEnabled(boolean value) {
+    /// Explicit stop policy, if set.
+    public @Nullable ScrollSnapPolicy snapPolicyY() { return snapPolicyY; }
+
+    /// Overrides automatic stop selection until cleared.
+    public ScrollView snapPolicyY(@Nullable ScrollSnapPolicy value) {
         checkMutation();
-        pointerDragEnabled = value;
+        snapPolicyY = value;
         return this;
+    }
+
+    /// Signed visual stretch on the vertical axis.
+    public double overscrollY() { return driver.overscrollY(); }
+
+    /// Aligns the viewport to its nearest configured stops.
+    public ScrollView snapToNearest() {
+        checkMutation();
+        driver.snapToNearest();
+        return this;
+    }
+
+    /// Fixed-spacing policies cached until the interval changes.
+    private ScrollSnapPolicy intervalX = ScrollSnapPolicy.NONE, intervalY = ScrollSnapPolicy.NONE;
+    /// Stops derived from the horizontal child geometry.
+    private final ScrollSnapPolicy childX = ScrollSnapPolicy.stops((m, ref, dir) -> stop(true, ref, dir, m.maxScrollExtent()));
+    /// Stops derived from the vertical child geometry.
+    private final ScrollSnapPolicy childY = ScrollSnapPolicy.stops((m, ref, dir) -> stop(false, ref, dir, m.maxScrollExtent()));
+
+    /// Resolves explicit, fixed-spacing and child-based horizontal stops.
+    private ScrollSnapPolicy horizontalStops() {
+        if (snapPolicyX != null) return snapPolicyX;
+        if (snapIntervalX > 0) return intervalX;
+        return snapAlignX == ScrollSnapAlign.NONE ? ScrollSnapPolicy.NONE : childX;
+    }
+
+    /// Resolves explicit, fixed-spacing and child-based vertical stops.
+    private ScrollSnapPolicy verticalStops() {
+        if (snapPolicyY != null) return snapPolicyY;
+        if (snapIntervalY > 0) return intervalY;
+        return snapAlignY == ScrollSnapAlign.NONE ? ScrollSnapPolicy.NONE : childY;
+    }
+
+    /// Paint-only motion shared across both axes.
+    private final ScrollDriver driver;
+
+    /// Animates both logical coordinates to a bounded destination.
+    public ScrollView animateTo(double x, double y, Duration duration) {
+        checkMutation();
+        driver.animateTo(x, y, duration);
+        return this;
+    }
+
+    /// Applies vertical wheel input in the column progression direction.
+    private double horizontalWheelSign() {
+        if (!fitHeight) return 0;
+        return environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL ? -1 : 1;
     }
 
     /// Starts with empty content.
     public ScrollView() {
-        onPointer(EventPhase.CAPTURING, this::interrupt);
-        onPointer(EventPhase.AT_TARGET, this::interrupt);
+        driver = new ScrollDriver(this, DirtyDomain.PAINT, this::horizontalWheelSign, bars::isDragging,
+                this::horizontalStops, this::verticalStops, this::scrollOne, (x, y) -> {
+                    scrollX = x;
+                    scrollY = y;
+                });
+        horizontalPosition.bindDriver(driver::overscrollX, (x, duration) -> animateTo(x, scrollY, duration));
+        verticalPosition.bindDriver(driver::overscrollY, (y, duration) -> animateTo(scrollX, y, duration));
         onPointer(EventPhase.CAPTURING, bars::pointer);
         onPointer(EventPhase.AT_TARGET, bars::pointer);
-        onPointer(EventPhase.AT_TARGET, this::drag);
-        onPointer(EventPhase.BUBBLING, this::drag);
-        onPointer(EventPhase.AT_TARGET, this::onScroll);
-        onPointer(EventPhase.BUBBLING, this::onScroll);
     }
 
     /// Starts at the origin of the given content.
@@ -224,37 +316,8 @@ public final class ScrollView extends ContainerWidget implements ScrollableViewp
         child(child);
     }
 
-    /// Consumes wheel and trackpad scrolling clamped to the measured content extent.
-    private void onScroll(RoutedEventContext<PointerEvent> cx) {
-        var event = cx.event();
-        if (event.action() != PointerAction.SCROLL || cx.isDefaultPrevented()) return;
-        double maxX = maxX(), maxY = maxY();
-        double dx = fitHeight && event.scrollDeltaX() == 0
-                ? (environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL ? -1 : 1) * event.scrollDeltaY()
-                : event.scrollDeltaX();
-        double dy = event.scrollDeltaY();
-        double nextX = wheelTarget(true, dx, maxX);
-        double nextY = wheelTarget(false, dy, maxY);
-        boolean moved = nextX != scrollX || nextY != scrollY;
-        if (moved) {
-            if (dx != 0 && snapAlignX != ScrollSnapAlign.NONE || dy != 0 && snapAlignY != ScrollSnapAlign.NONE)
-                settle(nextX, nextY, 0);
-            else scrollTo(nextX, nextY);
-        }
-        if (moved || !scrollChaining) {
-            cx.preventDefault();
-            cx.stopPropagation();
-        }
-    }
-
     /// Nearest configured stop, optionally restricted to one side of the reference.
     private double stop(boolean horizontal, double reference, int direction, double max) {
-        double interval = horizontal ? snapIntervalX : snapIntervalY;
-        if (interval > 0) {
-            double index = reference / interval;
-            double k = direction > 0 ? Math.floor(index) + 1 : direction < 0 ? Math.ceil(index) - 1 : Math.round(index);
-            return Math.clamp(k * interval, 0d, max);
-        }
         if (children().isEmpty()) return reference;
         var content = children().getFirst();
         var stops = content instanceof ContainerWidget && !content.children().isEmpty() ? content.children() : children();
@@ -280,186 +343,11 @@ public final class ScrollView extends ContainerWidget implements ScrollableViewp
         return best;
     }
 
-    /// Projects a gesture onto legal stops, relative to its original stop.
-    private double snapTarget(boolean horizontal, double start, double landing, double max) {
-        landing = Math.clamp(landing, 0d, max);
-        if ((horizontal ? snapAlignX : snapAlignY) == ScrollSnapAlign.NONE) return landing;
-        double target = stop(horizontal, landing, 0, max);
-        if (!scrollOne) return target;
-        double origin = stop(horizontal, start, 0, max);
-        if (target > origin) return Math.min(target, stop(horizontal, origin, 1, max));
-        if (target < origin) return Math.max(target, stop(horizontal, origin, -1, max));
-        return target;
-    }
-
-    /// Small wheel ticks advance at least to the next distinct stop.
-    private double wheelTarget(boolean horizontal, double delta, double max) {
-        double current = horizontal ? scrollX : scrollY;
-        if ((horizontal ? snapAlignX : snapAlignY) == ScrollSnapAlign.NONE)
-            return Math.clamp(current + delta, 0d, max);
-        if (delta == 0) return current;
-        double target = snapTarget(horizontal, current, current + delta, max);
-        return (target - current) * delta > 0 ? target : stop(horizontal, current, delta > 0 ? 1 : -1, max);
-    }
-
-    /// Aligns each snapping axis to its nearest stop.
-    public ScrollView snapToNearest() {
-        checkMutation();
-        settle(snapTarget(true, scrollX, scrollX, maxX()), snapTarget(false, scrollY, scrollY, maxY()), 0);
-        return this;
-    }
-
     /// Measured horizontal travel.
     private double maxX() { return Math.max(0d, contentWidth - viewportWidth); }
 
     /// Measured vertical travel.
     private double maxY() { return Math.max(0d, contentHeight - viewportHeight); }
-
-    /// Candidate gesture until slop is crossed, then the captured drag.
-    private @Nullable Gesture gesture;
-
-    /// Interrupts coasting even when a child consumes the press.
-    private void interrupt(RoutedEventContext<PointerEvent> cx) {
-        if (cx.event().action() == PointerAction.DOWN) cancelMotion();
-    }
-
-    /// Lets inner viewports claim drags first and preserves taps below slop.
-    private void drag(RoutedEventContext<PointerEvent> cx) {
-        var e = cx.event();
-        if (e.action() == PointerAction.DOWN) {
-            if (cx.isDefaultPrevented() || e.button() > 1 || gesture != null && gesture.captured
-                    || !(e.kind() == PointerKind.TOUCH ? touchDragEnabled : pointerDragEnabled)) return;
-            gesture = new Gesture(e);
-            return;
-        }
-        @Nullable var g = gesture;
-        if (g == null || g.id != e.pointerId()) return;
-        if (e.action() == PointerAction.CANCEL) {
-            if (!g.captured || cx.target() == this) gesture = null;
-            return;
-        }
-        if (e.action() == PointerAction.UP) {
-            gesture = null;
-            if (!g.captured) return;
-            if (g.x != e.x() || g.y != e.y()) g.move(e);
-            if (e.timestampNanos() - g.time > 100_000_000L) g.vx = g.vy = 0;
-            settle(snapTarget(true, g.startX, scrollX + g.vx / 4.5, maxX()),
-                    snapTarget(false, g.startY, scrollY + g.vy / 4.5, maxY()), Math.hypot(g.vx, g.vy));
-        } else if (e.action() == PointerAction.MOVE) {
-            if (!g.captured) {
-                if (cx.isDefaultPrevented() || (maxX() == 0 || Math.abs(g.x - e.x()) <= 6)
-                        && (maxY() == 0 || Math.abs(g.y - e.y()) <= 6)) return;
-                if (!runtime().inputDispatcher().tryClaimPointerDrag(this)) return;
-                g.captured = true;
-            }
-            g.move(e);
-        } else return;
-        cx.preventDefault();
-        cx.stopPropagation();
-    }
-
-    /// Pointer history in logical pixels and monotonic nanoseconds.
-    @NotNullByDefault
-    private final class Gesture {
-        /// Owning contact.
-        final int id;
-        /// Origin for one-stop limits.
-        final double startX = scrollX, startY = scrollY;
-        /// Last pointer coordinates.
-        float x, y;
-        /// Last velocity sample time.
-        long time;
-        /// Filtered scroll velocity in pixels per second.
-        double vx, vy;
-        /// Whether this contact crossed the slop threshold.
-        boolean captured;
-
-        /// Records a possible drag without capturing the press.
-        Gesture(PointerEvent e) {
-            id = e.pointerId();
-            x = e.x();
-            y = e.y();
-            time = e.timestampNanos();
-        }
-
-        /// Filters only the distance that the viewport actually travelled.
-        void move(PointerEvent e) {
-            double nextX = Math.clamp(scrollX + x - e.x(), 0d, maxX());
-            double nextY = Math.clamp(scrollY + y - e.y(), 0d, maxY());
-            double dt = (e.timestampNanos() - time) * 1e-9;
-            if (dt > 0) {
-                vx += 0.4 * ((nextX - scrollX) / dt - vx);
-                vy += 0.4 * ((nextY - scrollY) / dt - vy);
-                time = e.timestampNanos();
-            }
-            x = e.x();
-            y = e.y();
-            position(nextX, nextY);
-        }
-    }
-
-    /// Lazily registered for the current mount.
-    private @Nullable Motion motion;
-
-    /// Stops the ticker without changing the current position.
-    private void cancelMotion() {
-        if (motion != null) motion.active = false;
-    }
-
-    /// Coasts to a bounded landing point or honors reduced motion immediately.
-    private void settle(double x, double y, double speed) {
-        double distance = Math.hypot(x - scrollX, y - scrollY);
-        if (!isMounted() || distance < 0.5 || environment().get(Environment.REDUCED_MOTION)) {
-            scrollTo(x, y);
-            return;
-        }
-        if (motion == null) {
-            motion = new Motion();
-            runtime().addTicker(mountScope(), motion);
-        }
-        motion.start(x, y, Math.clamp(3 * distance / Math.max(1, speed), 0.2, 0.5));
-        runtime().notifyTickerActive();
-    }
-
-    /// Cubic ease-out with a finite final frame.
-    @NotNullByDefault
-    private final class Motion implements FrameTicker {
-        /// Start and target offsets.
-        double fromX, fromY, toX, toY;
-        /// Time origin and duration in nanoseconds.
-        long start, duration;
-        /// Whether the host needs another frame.
-        boolean active;
-
-        /// Begins a new trajectory from the visible position.
-        void start(double x, double y, double seconds) {
-            fromX = scrollX;
-            fromY = scrollY;
-            toX = x;
-            toY = y;
-            start = Long.MIN_VALUE;
-            duration = Math.round(seconds * 1e9);
-            active = true;
-        }
-
-        /// Requests frames only during motion.
-        @Override public boolean isActive() { return active; }
-
-        /// Clamps against the current extent even if content shrinks.
-        @Override public void tick(long now) {
-            if (start == Long.MIN_VALUE) start = now;
-            double t = Math.clamp((double) (now - start) / duration, 0d, 1d);
-            active = t < 1;
-            double remaining = (1 - t) * (1 - t) * (1 - t);
-            scrollX = Math.clamp(toX + (fromX - toX) * remaining, 0d, maxX());
-            scrollY = Math.clamp(toY + (fromY - toY) * remaining, 0d, maxY());
-            horizontalPosition.notifyMetricsChanged();
-            verticalPosition.notifyMetricsChanged();
-            runtime().scheduleAfterCommit(() -> {
-                if (motion == this) markDirty(DirtyDomain.PAINT);
-            });
-        }
-    }
 
     /// Constrains the child's width to the viewport width when enabled for vertical scrolling.
     public ScrollView fitWidth(boolean value) {
@@ -517,12 +405,12 @@ public final class ScrollView extends ContainerWidget implements ScrollableViewp
     public ScrollView scrollTo(double x, double y) {
         checkMutation();
         if (!Double.isFinite(x) || !Double.isFinite(y)) throw new IllegalArgumentException("Nonfinite scroll");
-        cancelMotion();
+        driver.cancelMotion();
         position(x, y);
         return this;
     }
 
-    /// Paint-only update shared by explicit scrolling and frame ticks.
+    /// Publishes an explicit paint-only seek.
     private void position(double x, double y) {
         if (scrollX != x || scrollY != y) {
             scrollX = x;
@@ -639,7 +527,6 @@ public final class ScrollView extends ContainerWidget implements ScrollableViewp
         horizontalPosition.unmount();
         verticalPosition.unmount();
         bars.reset();
-        gesture = null;
-        motion = null;
+        driver.onUnmount();
     }
 }

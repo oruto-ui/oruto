@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.scroll;
 
+import java.time.Duration;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.UiRuntime;
@@ -13,6 +14,40 @@ import java.util.function.DoubleSupplier;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class AxisScrollPosition implements ScrollPosition {
+    /// Animated seek supplied by the viewport.
+    @FunctionalInterface
+    @NotNullByDefault
+    public interface ScrollAnimator {
+        /// Seeks over the requested duration.
+        void animateTo(double target, Duration duration);
+    }
+
+    /// Optional visual stretch supplied by the driver.
+    private @Nullable DoubleSupplier overscroll;
+    /// Optional animated seek supplied by the driver.
+    private @Nullable ScrollAnimator animator;
+
+    /// Binds visual offsets and animated seeks without changing logical metrics.
+    public void bindDriver(DoubleSupplier overscroll, ScrollAnimator animator) {
+        this.overscroll = overscroll;
+        this.animator = animator;
+    }
+
+    /// Signed visual stretch beyond a boundary.
+    @Override public double overscroll() { return overscroll == null ? 0 : overscroll.getAsDouble(); }
+
+    /// Requires a finite destination and a nonnegative duration.
+    static void checkAnimation(double offset, Duration duration) {
+        if (duration.isNegative() || !Double.isFinite(offset)) throw new IllegalArgumentException("Invalid scroll animation");
+    }
+
+    /// Detached or instantaneous seeks follow normal programmatic positioning rules.
+    @Override public void animateTo(double offset, Duration duration) {
+        checkAnimation(offset, duration);
+        if (runtime == null || animator == null || duration.isZero()) jumpTo(offset);
+        else animator.animateTo(offset, duration);
+    }
+
     /// Direction of travel.
     private final ScrollAxis axis;
     /// Logical coordinate and limits supplied by the owner.

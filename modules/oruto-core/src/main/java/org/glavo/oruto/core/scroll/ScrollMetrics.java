@@ -19,6 +19,9 @@ public record ScrollMetrics(double offset, double minScrollExtent, double maxScr
         }
     }
 
+    /// Whether a programmatic offset lies beyond either boundary.
+    public boolean outOfRange() { return offset < minScrollExtent || offset > maxScrollExtent; }
+
     /// Whether there is any available travel.
     public boolean canScroll() { return maxScrollExtent > minScrollExtent; }
 

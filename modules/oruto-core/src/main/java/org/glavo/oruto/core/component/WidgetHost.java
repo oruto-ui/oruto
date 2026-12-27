@@ -725,19 +725,46 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         throw failure;
     }
 
+    /// True only inside an active ticker callback.
+    private boolean ticking;
+
+    /// Allows a ticker to update its own geometry in the current frame.
+    protected final void invalidateFromTicker(Widget node, DirtyDomain domain) {
+        checkThread();
+        if (phase != REACTIVE_PROPAGATION || !ticking || !node.isMounted() || callbackOwner != node.mountScope
+                || domain != DirtyDomain.PAINT && domain != DirtyDomain.LAYOUT) {
+            throw new CommitPhaseViolationException(phase, "Invalid ticker owner or domain");
+        }
+        dirty(node, domain.mask());
+    }
+
     /// Associates runtime activity with an owning subtree where possible.
     protected final void tick(EffectScope scope, Runnable action) {
         @Nullable Widget owner = owners.get(scope);
-        if (owner == null) action.run();
-        else run(owner, action);
+        if (owner == null) {
+            action.run();
+            return;
+        }
+        run(owner, action, true);
     }
 
     /// Runs a mounted action with ancestor fault isolation.
     private void run(Widget node, Runnable action) {
+        run(node, action, false);
+    }
+
+    /// Confines ticker permissions to the callback, excluding any error recovery.
+    private void run(Widget node, Runnable action, boolean ticker) {
         @Nullable EffectScope enclosing = callbackOwner;
+        boolean previous = ticking;
         callbackOwner = node.mountScope;
         try {
-            action.run();
+            ticking = ticker;
+            try {
+                action.run();
+            } finally {
+                ticking = previous;
+            }
         } catch (RuntimeException failure) {
             handle(node, failure);
         } finally {

@@ -98,9 +98,10 @@ final class ScrollViewPhysicsTest {
             assertEquals(1, clicks.get());
             assertEquals(1, ui.activeTickers());
             ui.commitFrame(180_000_000);
-            assertTrue(scroll.scrollY() > 40 && scroll.scrollY() < 218);
+            double landing = scroll.physics().projectLanding(scroll.verticalScrollPosition().metrics(), 40, 2000);
+            assertTrue(scroll.scrollY() > 40 && scroll.scrollY() < landing);
             ui.commitFrame(600_000_000);
-            assertEquals(40 + 800 / 4.5, scroll.scrollY(), 0.01);
+            assertEquals(landing, scroll.scrollY(), 0.01);
             assertEquals(0, ui.activeTickers());
         }
     }

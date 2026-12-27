@@ -254,21 +254,22 @@ final class BuiltInGestureRecognizersTest {
         }
     }
 
-    /// ScrollView crosses its 6 dp slop before the 8 dp touch drag threshold.
+    /// The scroll recognizer and a stationary drag share the 8 dp touch threshold.
     @Test void scrollTakeoverDisarmsDrag() {
         try (var host = host()) {
             var button = Button.of("Drag", () -> fail("Unexpected click"));
-            button.dragSource((w, e) -> fail("Scroll already owns this contact"));
+            button.dragSource((w, e) -> fail("Scroll already owns this contact"), DragActivation.LONG_PRESS);
             var scroll = ScrollView.of(Box.create().size(200, 500).child(button));
             host.mount(scroll);
             var ui = host.runtime();
             send(host, DOWN, 10, 15);
             assertTrue(ui.dragManager().isArmed(5000));
             send(host, MOVE, 10, 8);
-            assertEquals(7, scroll.scrollY());
+            assertEquals(0, scroll.scrollY());
+            assertTrue(ui.dragManager().isArmed(5000));
+            send(host, MOVE, 10, 6);
             assertSame(scroll, Objects.requireNonNull(ui.inputDispatcher().capturedTarget(5000)).widget());
             assertFalse(ui.dragManager().isArmed(5000));
-            send(host, MOVE, 10, 6);
             assertEquals(9, scroll.scrollY());
             send(host, UP, 10, 6);
             assertFalse(ui.dragManager().isDragging().peek());

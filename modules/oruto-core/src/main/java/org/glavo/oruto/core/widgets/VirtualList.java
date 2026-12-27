@@ -10,9 +10,6 @@ import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.VirtualizationScope;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.input.EventPhase;
-import org.glavo.oruto.core.input.PointerAction;
-import org.glavo.oruto.core.input.PointerEvent;
-import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicContext;
 import org.glavo.oruto.core.layout.IntrinsicKind;
@@ -26,7 +23,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.time.Duration;
 import org.glavo.oruto.core.scroll.AxisScrollPosition;
+import org.glavo.oruto.core.scroll.ScrollBehavior;
+import org.glavo.oruto.core.scroll.ScrollDriver;
+import org.glavo.oruto.core.scroll.ScrollMetrics;
+import org.glavo.oruto.core.scroll.ScrollPhysics;
+import org.glavo.oruto.core.scroll.ScrollSnapPolicy;
 import org.glavo.oruto.core.scroll.ScrollAxis;
 import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.scroll.ScrollPosition;
@@ -41,7 +44,7 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 public final class VirtualList<T> extends ContainerWidget implements ScrollableViewport, VirtualFocusHost, org.glavo.oruto.core.scene.OverlayPainter, org.glavo.oruto.core.input.HoverBoundary {
     /// Only the residual offset relative to the floating origin affects placed rows.
-    @Override public double scrollTranslationY() { return localScrollOffset(); }
+    @Override public double scrollTranslationY() { return localScrollOffset() + driver.overscrollY(); }
 
     /// This viewport scrolls vertically only.
     @Override public @Nullable ScrollPosition horizontalScrollPosition() { return null; }
@@ -116,6 +119,30 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
                 }
             }
             return index;
+        }
+
+        /// Binary lifting counts stops before the reference, skipping duplicate clipped boundaries.
+        double stop(ScrollMetrics metrics, double reference, int direction, double fraction) {
+            int count = 0;
+            double bottom = 0;
+            for (int step = Integer.highestOneBit(extents.length); step != 0; step >>>= 1) {
+                int next = count + step;
+                if (next >= sums.length) continue;
+                double end = bottom + sums[next];
+                double point = metrics.clamp(end - (1 - fraction) * extents[next - 1]
+                        - fraction * metrics.viewportExtent());
+                if (point < reference || direction > 0 && point == reference) {
+                    count = next;
+                    bottom = end;
+                }
+            }
+            double before = count == 0 ? reference : metrics.clamp(bottom - (1 - fraction) * extents[count - 1]
+                    - fraction * metrics.viewportExtent());
+            double after = count == extents.length ? reference
+                    : metrics.clamp(bottom + fraction * (extents[count] - metrics.viewportExtent()));
+            if (direction < 0 || direction == 0 && count == extents.length) return before;
+            if (direction > 0 || count == 0) return after;
+            return reference - before <= after - reference ? before : after;
         }
 
         /// Updates one measured extent without walking the suffix.
@@ -195,22 +222,136 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
         gravity = Objects.requireNonNull(anchorGravity);
         pinned = gravity == AnchorGravity.END;
         heights = new Heights(values, key, estimate, null);
+        driver = new ScrollDriver(this, DirtyDomain.LAYOUT, () -> 0, bars::isDragging,
+                () -> ScrollSnapPolicy.NONE, this::verticalStops, this::scrollOne, (x, y) -> setOffset(y));
+        verticalPosition.bindDriver(driver::overscrollY, this::animateTo);
         onPointer(EventPhase.CAPTURING, bars::pointer);
         onPointer(EventPhase.AT_TARGET, bars::pointer);
-        onPointer(EventPhase.AT_TARGET, this::onScroll);
-        onPointer(EventPhase.BUBBLING, this::onScroll);
     }
 
-    /// Consumes wheel and trackpad scrolling clamped to the virtualized content extent.
-    private void onScroll(RoutedEventContext<PointerEvent> cx) {
-        var event = cx.event();
-        if (event.action() != PointerAction.SCROLL || cx.isDefaultPrevented()) return;
-        double maxScroll = Math.max(0d, contentExtent() - viewport);
-        double next = Math.clamp(offset + event.scrollDeltaY(), 0d, maxScroll);
-        if (next == offset) return;
-        scrollTo(next);
-        cx.preventDefault();
-        cx.stopPropagation();
+    /// Vertical motion updates row realization only for logical travel.
+    private final ScrollDriver driver;
+    /// Alignment used by the item stop policy.
+    private ScrollSnapAlign snapAlign = ScrollSnapAlign.NONE;
+    /// Whether gestures may advance by at most one item.
+    private boolean scrollOne;
+    /// Stop lookup against the current height index.
+    private final ScrollSnapPolicy itemStops = ScrollSnapPolicy.stops(this::itemStop);
+
+    /// Selects explicit stops or the current row alignment.
+    private ScrollSnapPolicy verticalStops() {
+        if (snapPolicy != null) return snapPolicy;
+        return snapAlign == ScrollSnapAlign.NONE ? ScrollSnapPolicy.NONE : itemStops;
+    }
+
+    /// Finds the two bracketing row stops in logarithmic time.
+    private double itemStop(ScrollMetrics metrics, double reference, int direction) {
+        double fraction = switch (snapAlign) {
+            case CENTER -> 0.5;
+            case END -> 1;
+            default -> 0;
+        };
+        return heights.stop(metrics, reference, direction, fraction);
+    }
+
+    /// Current row alignment.
+    public ScrollSnapAlign snapAlign() { return snapAlign; }
+
+    /// Selects row alignment for automatic stops.
+    public VirtualList<T> snapAlign(ScrollSnapAlign value) {
+        checkMutation();
+        snapAlign = Objects.requireNonNull(value);
+        return this;
+    }
+
+    /// Whether each gesture moves at most one stop.
+    public boolean scrollOne() { return scrollOne; }
+
+    /// Limits snapping to adjacent stops.
+    public VirtualList<T> scrollOne(boolean value) {
+        checkMutation();
+        scrollOne = value;
+        return this;
+    }
+
+    /// Animates the absolute logical offset.
+    public VirtualList<T> animateTo(double next, Duration duration) {
+        checkMutation();
+        driver.animateTo(ScrollAxis.VERTICAL, next, duration);
+        return this;
+    }
+
+    /// Shared input, chaining and physics configuration.
+    public ScrollBehavior behavior() { return driver.behavior(); }
+
+    /// Replaces the user input and physics configuration.
+    public VirtualList<T> behavior(ScrollBehavior value) {
+        checkMutation();
+        driver.behavior(value);
+        return this;
+    }
+
+    /// Current boundary response and coasting model.
+    public ScrollPhysics physics() { return behavior().physics(); }
+
+    /// Changes boundary and coasting behavior independently of snap alignment.
+    public VirtualList<T> physics(ScrollPhysics value) { return behavior(behavior().withPhysics(value)); }
+
+    /// Disabled viewports pass through chained travel without moving.
+    @Override public boolean canAcceptChainedScroll(ScrollAxis axis, double delta) {
+        return behavior().userScrollEnabled() && ScrollableViewport.super.canAcceptChainedScroll(axis, delta);
+    }
+
+    /// Applies descendant travel only while user scrolling is enabled.
+    @Override public double consumeChainedScroll(ScrollAxis axis, double delta) {
+        return behavior().userScrollEnabled() ? ScrollableViewport.super.consumeChainedScroll(axis, delta) : delta;
+    }
+
+    /// Whether unconsumed travel can reach enclosing viewports.
+    @Override public boolean scrollChaining() { return behavior().scrollChaining(); }
+
+    /// Sets whether unconsumed travel can reach enclosing viewports.
+    public VirtualList<T> scrollChaining(boolean value) {
+        return behavior(behavior().withScrollChaining(value));
+    }
+
+    /// Whether touch drags can scroll the viewport.
+    public boolean touchDragEnabled() { return behavior().touchDragEnabled(); }
+
+    /// Sets whether touch drags can scroll the viewport.
+    public VirtualList<T> touchDragEnabled(boolean value) {
+        return behavior(behavior().withTouchDragEnabled(value));
+    }
+
+    /// Whether mouse and pen drags can scroll the viewport.
+    public boolean pointerDragEnabled() { return behavior().pointerDragEnabled(); }
+
+    /// Sets whether mouse and pen drags can scroll the viewport.
+    public VirtualList<T> pointerDragEnabled(boolean value) {
+        return behavior(behavior().withPointerDragEnabled(value));
+    }
+
+    /// Explicit stop policy, or null to use the alignment settings.
+    private @Nullable ScrollSnapPolicy snapPolicy;
+
+    /// Explicit stop policy, if set.
+    public @Nullable ScrollSnapPolicy snapPolicy() { return snapPolicy; }
+
+    /// Overrides automatic stop selection until cleared.
+    public VirtualList<T> snapPolicy(@Nullable ScrollSnapPolicy value) {
+        checkMutation();
+        snapPolicy = value;
+        return this;
+    }
+
+    /// Signed visual stretch on the vertical axis.
+    public double overscrollY() { return driver.overscrollY(); }
+
+    /// Aligns the viewport to its nearest configured stops.
+    public VirtualList<T> snapToNearest() {
+        checkMutation();
+        driver.snapToNearest();
+        return this;
     }
 
     /// Viewport intrinsic contribution is decoupled from whichever rows are realized.
@@ -253,14 +394,20 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
         return new ScrollAnchor(heights.keys.get(index), offset - heights.top(index), gravity);
     }
 
-    /// Requests an absolute logical offset, bounded below by zero.
-    public VirtualList<T> scrollTo(double next) {
-        checkMutation();
-        if (!Double.isFinite(next)) throw new IllegalArgumentException("Nonfinite scroll offset");
+    /// Supersedes automatic anchoring and any pending key seek.
+    private void setOffset(double next) {
         requested = true;
         pinned = false;
         seek = null;
         offset = Math.max(0, next);
+    }
+
+    /// Requests an absolute logical offset, bounded below by zero.
+    public VirtualList<T> scrollTo(double next) {
+        checkMutation();
+        if (!Double.isFinite(next)) throw new IllegalArgumentException("Nonfinite scroll offset");
+        driver.cancelMotion();
+        setOffset(next);
         verticalPosition.notifyMetricsChanged();
         markDirty(DirtyDomain.LAYOUT);
         return this;
@@ -315,12 +462,7 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
     /// Subscribes for the lifetime of this mount.
     @Override
     protected void onMount() {
-        verticalPosition.mount(runtime(), v -> {
-            requested = true;
-            pinned = false;
-            seek = null;
-            offset = Math.max(0, v);
-        });
+        verticalPosition.mount(runtime(), this::setOffset);
         watchLayout(items::get);
     }
 
@@ -347,6 +489,7 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
     /// Drops the old slot descriptions after their lifetimes have ended.
     @Override
     protected void onUnmount() {
+        driver.onUnmount();
         verticalPosition.unmount();
         bars.reset();
         active.clear();

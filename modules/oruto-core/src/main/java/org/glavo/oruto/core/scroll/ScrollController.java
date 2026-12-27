@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.scroll;
 
+import java.time.Duration;
 import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
@@ -94,6 +95,13 @@ public final class ScrollController {
         if (!Double.isFinite(offset)) throw new IllegalArgumentException("Nonfinite offset");
         if (position == null) initialOffset = offset;
         else position.jumpTo(offset);
+    }
+
+    /// Animates an attached position or records the next initial offset.
+    public void animateTo(double offset, Duration duration) {
+        AxisScrollPosition.checkAnimation(offset, duration);
+        if (position == null) initialOffset = offset;
+        else position.animateTo(offset, duration);
     }
 
     /// Returns all travel while detached.

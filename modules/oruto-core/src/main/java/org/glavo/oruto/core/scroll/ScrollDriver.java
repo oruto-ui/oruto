@@ -1,0 +1,392 @@
+package org.glavo.oruto.core.scroll;
+
+import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.FrameTicker;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.input.DirectionalDragGestureRecognizer;
+import org.glavo.oruto.core.input.DragEndEvent;
+import org.glavo.oruto.core.input.DragStartEvent;
+import org.glavo.oruto.core.input.EventPhase;
+import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.input.PointerCaptureMode;
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.PointerKind;
+import org.glavo.oruto.core.input.RoutedEventContext;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+import java.time.Duration;
+import java.util.Objects;
+import java.util.function.BooleanSupplier;
+import java.util.function.DoubleSupplier;
+import java.util.function.IntPredicate;
+import java.util.function.Supplier;
+
+/// Coordinates wheel travel, arena drags and finite motion for a single viewport.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public final class ScrollDriver {
+    /// Writes logical offsets without issuing a separate seek or invalidation.
+    @FunctionalInterface
+    @NotNullByDefault
+    public interface OffsetWriter {
+        /// Updates both coordinates atomically.
+        void write(double x, double y);
+    }
+
+    /// Widget owning the recognizer and frame lifetime.
+    private final Widget owner;
+    /// Logical horizontal and vertical axes, absent when unsupported.
+    private final @Nullable ScrollPosition horizontal, vertical;
+    /// Required work for a logical offset change.
+    private final DirtyDomain domain;
+    /// Signed multiplier for vertical wheel remapping, zero when disabled.
+    private final DoubleSupplier horizontalWheelSign;
+    /// Whether viewport chrome owns the contact.
+    private final IntPredicate dragSuppressed;
+    /// Current stop policies.
+    private final Supplier<ScrollSnapPolicy> snapX, snapY;
+    /// Whether gestures may move at most one stop.
+    private final BooleanSupplier scrollOne;
+    /// Viewport-specific offset storage.
+    private final OffsetWriter writer;
+    /// Current user input and boundary policy.
+    private ScrollBehavior behavior = ScrollBehavior.DEFAULT;
+    /// Signed visual boundary displacement.
+    private double overX, overY;
+    /// Logical origins for single-stop limits.
+    private double startX, startY;
+    /// Whether a contact currently owns the viewport.
+    private boolean dragging;
+    /// Pointer controlling the current drag.
+    private int pointer;
+    /// Lazily registered for the lifetime of one mount.
+    private @Nullable Motion motion;
+
+    /// Installs one recognizer and routed wheel handling on a viewport with stable axes.
+    public <V extends Widget & ScrollableViewport> ScrollDriver(V owner, DirtyDomain domain,
+            DoubleSupplier horizontalWheelSign, IntPredicate dragSuppressed,
+            Supplier<ScrollSnapPolicy> snapX, Supplier<ScrollSnapPolicy> snapY,
+            BooleanSupplier scrollOne, OffsetWriter writer) {
+        this.owner = owner;
+        this.domain = domain;
+        this.horizontalWheelSign = horizontalWheelSign;
+        this.dragSuppressed = dragSuppressed;
+        this.snapX = snapX;
+        this.snapY = snapY;
+        this.scrollOne = scrollOne;
+        this.writer = writer;
+        horizontal = owner.horizontalScrollPosition();
+        vertical = owner.verticalScrollPosition();
+        owner.onPointer(EventPhase.CAPTURING, this::interrupt);
+        owner.onPointer(EventPhase.AT_TARGET, this::interrupt);
+        owner.onPointer(EventPhase.AT_TARGET, this::onWheel);
+        owner.onPointer(EventPhase.BUBBLING, this::onWheel);
+        var drag = horizontal == null ? DirectionalDragGestureRecognizer.vertical()
+                : vertical == null ? DirectionalDragGestureRecognizer.horizontal()
+                : DirectionalDragGestureRecognizer.free();
+        owner.addGestureRecognizer(drag.pointerFilter(e -> allowed(e.kind()))
+                .canStart(this::canStart).onStart(this::start)
+                .onUpdate(e -> dragBy(-e.deltaX(), -e.deltaY())).onEnd(this::end).build());
+    }
+
+    /// Current input and physics configuration.
+    public ScrollBehavior behavior() { return behavior; }
+
+    /// Replaces the input and physics configuration.
+    public void behavior(ScrollBehavior value) {
+        behavior = Objects.requireNonNull(value);
+        if (!behavior.physics().allowOverscroll() && (overX != 0 || overY != 0)) cancelMotion();
+    }
+
+    /// Signed horizontal boundary displacement.
+    public double overscrollX() { return overX; }
+
+    /// Signed vertical boundary displacement.
+    public double overscrollY() { return overY; }
+
+    /// Current logical coordinate, zero on an absent axis.
+    private static double offset(@Nullable ScrollPosition position) {
+        return position == null ? 0 : position.offset();
+    }
+
+    /// Restricts a coordinate to current bounds.
+    private static double clamp(@Nullable ScrollPosition position, double value) {
+        return position == null ? 0 : Math.clamp(value, position.minScrollExtent(), position.maxScrollExtent());
+    }
+
+    /// Publishes a single logical or purely visual change in the appropriate frame.
+    private void apply(double x, double y, double stretchX, double stretchY, boolean ticking) {
+        boolean movedX = x != offset(horizontal), movedY = y != offset(vertical);
+        boolean moved = movedX || movedY;
+        if (!moved && stretchX == overX && stretchY == overY) return;
+        overX = stretchX;
+        overY = stretchY;
+        if (moved) writer.write(x, y);
+        if (movedX && horizontal instanceof AxisScrollPosition axis) axis.notifyMetricsChanged();
+        if (movedY && vertical instanceof AxisScrollPosition axis) axis.notifyMetricsChanged();
+        var dirty = moved ? domain : DirtyDomain.PAINT;
+        if (ticking) owner.runtime().invalidateTickerOwner(owner, dirty);
+        else owner.markDirty(dirty);
+    }
+
+    /// Stops motion before even a consuming descendant sees a press.
+    private void interrupt(RoutedEventContext<PointerEvent> cx) {
+        if (cx.event().action() == PointerAction.DOWN && !dragging) cancelMotion();
+    }
+
+    /// Filters input kinds before allocating a drag contact.
+    private boolean allowed(PointerKind kind) {
+        return !dragging && behavior.userScrollEnabled()
+                && (kind == PointerKind.TOUCH ? behavior.touchDragEnabled() : behavior.pointerDragEnabled());
+    }
+
+    /// Whether this axis accepts logical movement or boundary stretch.
+    private boolean scrollable(@Nullable ScrollPosition position) {
+        return position != null && (position.maxScrollExtent() > position.minScrollExtent()
+                || behavior.physics().allowOverscroll());
+    }
+
+    /// Yields orthogonal gestures and lets an ancestor own a drag starting at a hard limit.
+    private boolean canStart(DragStartEvent event) {
+        if (!allowed(event.kind()) || dragSuppressed.test(event.pointerId())) return false;
+        boolean canX = scrollable(horizontal), canY = scrollable(vertical);
+        double ax = Math.abs(event.deltaX()), ay = Math.abs(event.deltaY());
+        if (!canX && !canY || !canX && ax > ay || !canY && ay > ax) return false;
+        boolean useX = canX && (!canY || ax > ay);
+        var axis = useX ? ScrollAxis.HORIZONTAL : ScrollAxis.VERTICAL;
+        double delta = useX ? -event.deltaX() : -event.deltaY();
+        var pos = Objects.requireNonNull(useX ? horizontal : vertical);
+        if (!behavior.scrollChaining() || (delta > 0 ? pos.offset() < pos.maxScrollExtent()
+                : pos.offset() > pos.minScrollExtent())) return true;
+        for (@Nullable Widget p = owner.parent(); p != null; p = p.parent()) {
+            if (p instanceof ScrollableViewport ancestor) {
+                if (ancestor.canAcceptChainedScroll(axis, delta)) return false;
+                if (!ancestor.scrollChaining()) break;
+            }
+        }
+        return true;
+    }
+
+    /// Captures after arbitration and includes the threshold-crossing movement.
+    private void start(DragStartEvent event) {
+        cancelMotion();
+        startX = offset(horizontal);
+        startY = offset(vertical);
+        pointer = event.pointerId();
+        dragging = true;
+        owner.runtime().inputDispatcher().setPointerCapture(pointer, owner, null, PointerCaptureMode.EXCLUSIVE);
+        dragBy(-event.deltaX(), -event.deltaY());
+    }
+
+    /// Processes each supported axis independently.
+    private void dragBy(double dx, double dy) {
+        if (horizontal != null && dx != 0) dragAxis(horizontal, dx, overX);
+        if (vertical != null && dy != 0) dragAxis(vertical, dy, overY);
+    }
+
+    /// Unwinds stretch, consumes local travel, chains the remainder, then stretches at the boundary.
+    private void dragAxis(ScrollPosition position, double delta, double stretch) {
+        if (stretch * delta < 0) {
+            double unwind = Math.copySign(Math.min(Math.abs(stretch), Math.abs(delta)), delta);
+            stretch += unwind;
+            delta -= unwind;
+        }
+        boolean x = position == horizontal;
+        double current = position.offset();
+        double next = clamp(position, current + delta);
+        double rest = delta - (next - current);
+        apply(x ? next : offset(horizontal), x ? offset(vertical) : next,
+                x ? stretch : overX, x ? overY : stretch, false);
+        if (behavior.scrollChaining()) {
+            for (@Nullable Widget p = owner.parent(); rest != 0 && p != null; p = p.parent()) {
+                if (p instanceof ScrollableViewport ancestor) {
+                    rest = ancestor.consumeChainedScroll(position.axis(), rest);
+                    if (!ancestor.scrollChaining()) break;
+                }
+            }
+        }
+        if (rest != 0 && behavior.physics().allowOverscroll()) {
+            double value = behavior.physics().applyBoundaryOffset(position.metrics(), stretch, rest);
+            apply(offset(horizontal), offset(vertical), x ? value : overX, x ? overY : value, false);
+        }
+    }
+
+    /// Projects a release velocity before applying the axis's stop policy.
+    private double landing(@Nullable ScrollPosition position, ScrollSnapPolicy policy, double origin,
+                           double stretch, double velocity) {
+        if (position == null) return 0;
+        if (stretch != 0) return position.offset();
+        var metrics = position.metrics();
+        double projected = behavior.physics().projectLanding(metrics, metrics.offset(), velocity);
+        return metrics.clamp(policy.snapTarget(metrics, origin, projected, scrollOne.getAsBoolean()));
+    }
+
+    /// Releases capture and returns any stretch even when the gesture was cancelled.
+    private void end(DragEndEvent event) {
+        if (!dragging || pointer != event.pointerId()) return;
+        dragging = false;
+        var input = owner.runtime().inputDispatcher();
+        @Nullable var captured = input.capturedTarget(pointer);
+        if (captured != null && captured.widget() == owner) input.releasePointerCapture(pointer);
+        if (event.cancelled()) {
+            if (overX == 0 && overY == 0) return;
+            if (AxisScrollPosition.defer(owner.runtime())) {
+                // Structural teardown cannot issue a mounted mutation.
+                overX = overY = 0;
+            } else {
+                settle(offset(horizontal), offset(vertical), 0);
+            }
+            return;
+        }
+        double vx = horizontal == null || horizontal.minScrollExtent() == horizontal.maxScrollExtent()
+                ? 0 : -event.velocityX();
+        double vy = vertical == null || vertical.minScrollExtent() == vertical.maxScrollExtent()
+                ? 0 : -event.velocityY();
+        settle(landing(horizontal, snapX.get(), startX, overX, vx),
+                landing(vertical, snapY.get(), startY, overY, vy), Math.hypot(vx, vy));
+    }
+
+    /// Avoids a metrics snapshot on the ordinary continuous wheel path.
+    private double wheelTarget(@Nullable ScrollPosition position, ScrollSnapPolicy policy, double delta) {
+        if (position == null || delta == 0) return offset(position);
+        double current = position.offset();
+        if (policy == ScrollSnapPolicy.NONE) return clamp(position, current + delta);
+        return clamp(position, policy.wheelTarget(position.metrics(), current, delta, scrollOne.getAsBoolean()));
+    }
+
+    /// Consumes only actual travel, except that each discrete stop owns its wheel notch.
+    private void onWheel(RoutedEventContext<PointerEvent> cx) {
+        if (cx.event().action() != PointerAction.SCROLL || cx.isDefaultPrevented()
+                || !behavior.userScrollEnabled() || !cx.hasRemainingScroll()) return;
+        double dx = cx.remainingScrollX(), dy = cx.remainingScrollY();
+        double sign = dx == 0 ? horizontalWheelSign.getAsDouble() : 0;
+        var px = snapX.get();
+        var py = snapY.get();
+        double x = wheelTarget(horizontal, px, sign == 0 ? dx : sign * dy);
+        double y = wheelTarget(vertical, py, sign == 0 ? dy : 0);
+        double movedX = x - offset(horizontal), movedY = y - offset(vertical);
+        if (movedX != 0 || movedY != 0) {
+            boolean discreteX = movedX != 0 && px.isSnapping();
+            boolean discreteY = movedY != 0 && py.isSnapping();
+            if (motion != null) motion.active = false;
+            if (discreteX || discreteY) {
+                apply(offset(horizontal), offset(vertical), 0, 0, false);
+                settle(x, y, 0);
+            } else {
+                apply(x, y, 0, 0, false);
+            }
+            if (sign != 0) cx.consumeScrollDelta(0, discreteX ? dy : sign * movedX);
+            else cx.consumeScrollDelta(discreteX ? dx : movedX, discreteY ? dy : movedY);
+        }
+        if (!cx.hasRemainingScroll() || !behavior.scrollChaining()) {
+            cx.preventDefault();
+            cx.stopPropagation();
+        }
+    }
+
+    /// Aligns each axis to its nearest configured stop.
+    public void snapToNearest() {
+        double x = offset(horizontal), y = offset(vertical);
+        settle(horizontal == null ? 0 : snapX.get().snapTarget(horizontal.metrics(), x, x, scrollOne.getAsBoolean()),
+                vertical == null ? 0 : snapY.get().snapTarget(vertical.metrics(), y, y, scrollOne.getAsBoolean()), 0);
+    }
+
+    /// Uses the configured ballistic duration or a short return from overscroll.
+    private void settle(double x, double y, double speed) {
+        double distance = Math.hypot(x - offset(horizontal), y - offset(vertical));
+        double stretch = Math.hypot(overX, overY);
+        double seconds = stretch > 0 ? behavior.physics().bounceBackDurationSeconds(stretch)
+                : behavior.physics().ballisticDurationSeconds(distance, speed);
+        move(x, y, Math.round(seconds * 1e9));
+    }
+
+    /// Animates one axis while preserving the other coordinate.
+    public void animateTo(ScrollAxis axis, double target, Duration duration) {
+        Objects.requireNonNull(axis);
+        animateTo(axis == ScrollAxis.HORIZONTAL ? target : offset(horizontal),
+                axis == ScrollAxis.VERTICAL ? target : offset(vertical), duration);
+    }
+
+    /// Animates both axes to bounded coordinates over a nonnegative duration.
+    public void animateTo(double x, double y, Duration duration) {
+        AxisScrollPosition.checkAnimation(x, duration);
+        AxisScrollPosition.checkAnimation(y, duration);
+        cancelMotion();
+        move(x, y, Math.round(duration.toSeconds() * 1e9 + duration.getNano()));
+    }
+
+    /// Starts a finite trajectory or applies the final state without requesting frames.
+    private void move(double x, double y, long duration) {
+        x = clamp(horizontal, x);
+        y = clamp(vertical, y);
+        double distance = Math.hypot(x - offset(horizontal), y - offset(vertical));
+        if (duration <= 0 || !owner.isMounted() || owner.environment().get(Environment.REDUCED_MOTION)
+                || distance < 0.5 && Math.hypot(overX, overY) < 0.5) {
+            if (motion != null) motion.active = false;
+            apply(x, y, 0, 0, false);
+            return;
+        }
+        if (motion == null) {
+            motion = new Motion();
+            owner.runtime().addTicker(owner.mountScope(), motion);
+        }
+        motion.start(x, y, duration);
+        owner.runtime().notifyTickerActive();
+    }
+
+    /// Interrupts any motion and clears visual stretch before a programmatic seek.
+    public void cancelMotion() {
+        if (motion != null) motion.active = false;
+        if (overX != 0 || overY != 0) apply(offset(horizontal), offset(vertical), 0, 0, false);
+    }
+
+    /// Forgets all transient state when the mount scope retires its ticker.
+    public void onUnmount() {
+        if (motion != null) motion.active = false;
+        motion = null;
+        overX = overY = 0;
+        dragging = false;
+    }
+
+    /// A single reusable trajectory for logical offsets and boundary stretch.
+    @NotNullByDefault
+    private final class Motion implements FrameTicker {
+        /// Logical endpoints and initial visual stretch.
+        private double fromX, fromY, toX, toY, stretchX, stretchY;
+        /// Animation clock origin and length in nanoseconds.
+        private long start, duration;
+        /// Whether another sample is needed.
+        private boolean active;
+
+        /// Replaces any previous trajectory at the current visible position.
+        void start(double x, double y, long nanos) {
+            fromX = offset(horizontal);
+            fromY = offset(vertical);
+            stretchX = overX;
+            stretchY = overY;
+            toX = x;
+            toY = y;
+            start = owner.runtime().frameTimeNanos();
+            duration = nanos;
+            active = true;
+        }
+
+        /// Requests frames only until the final sample.
+        @Override public boolean isActive() { return active; }
+
+        /// Rechecks live bounds and projects the new geometry in this commit.
+        @Override public void tick(long now) {
+            double t = Math.clamp((double) (now - start) / duration, 0d, 1d);
+            active = t < 1 && !owner.environment().get(Environment.REDUCED_MOTION);
+            if (!active) {
+                apply(clamp(horizontal, toX), clamp(vertical, toY), 0, 0, true);
+                return;
+            }
+            double rest = 1 - behavior.physics().sampleProgress(t);
+            apply(clamp(horizontal, toX + (fromX - toX) * rest),
+                    clamp(vertical, toY + (fromY - toY) * rest), stretchX * rest, stretchY * rest, true);
+        }
+    }
+}
