@@ -8,7 +8,9 @@ import org.glavo.oruto.app.OrutoApp;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.font.FontFace;
@@ -71,6 +73,23 @@ class OrutoApp40ATest {
 
         assertNotNull(captured.get());
         assertTrue(shutdownRan.get());
+    }
+
+    /// Application transactions drive mounted visual bindings and can interrupt them immediately.
+    @Test
+    void animationTransactions() throws Exception {
+        var config = AppLaunchConfig.builder("Transactions", new Size(160, 80)).build();
+        var opacity = Signal.of(1f);
+        OrutoApp.runHeadless(config, ctx -> Box.create().style(s -> s.opacity(opacity::get)), ctx -> {
+            var window = ctx.primaryWindow();
+            ctx.withAnimation(SpringSpec.SNAPPY, () -> opacity.set(.4f));
+            window.session().commit();
+            assertTrue(window.runtime().lastScene().hasCompositionTracks());
+            ctx.withoutAnimation(() -> opacity.set(.9f));
+            window.session().commit();
+            assertFalse(window.runtime().lastScene().hasCompositionTracks());
+            assertNull(window.runtime().lastFailure());
+        });
     }
 
     /// Switching theme mode updates theme() reactively and synchronizes primary window clear color.

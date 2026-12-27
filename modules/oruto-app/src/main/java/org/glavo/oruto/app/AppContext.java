@@ -3,12 +3,15 @@ package org.glavo.oruto.app;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.animation.AnimationTransaction;
+import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.EnvironmentKey;
 import org.glavo.oruto.core.host.ManagedWindow;
 import org.glavo.oruto.core.host.WindowManager;
 import org.glavo.oruto.core.host.WindowSpec;
+import org.glavo.oruto.core.style.TransitionSpec;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.spi.gpu.GpuHal;
 import org.glavo.oruto.spi.host.ColorScheme;
@@ -192,6 +195,35 @@ public final class AppContext {
         } else {
             platformHost.eventLoop().post(task);
         }
+    }
+
+    /// Runs a transaction on the platform thread, preferring the focused window and then the primary.
+    /// Before the first window opens, mutations run as a regular reactive batch.
+    public void withAnimation(AnimationTransaction transaction, Runnable body) {
+        Objects.requireNonNull(transaction);
+        Objects.requireNonNull(body);
+        runOnUi(() -> {
+            @Nullable var window = windows.focusedWindow().peek();
+            if (window == null) window = windows.primaryWindow();
+            if (window == null && windows.windowCount() > 0) window = windows.windows().peek().getFirst();
+            if (window == null) Signal.batch(body);
+            else window.runtime().withAnimation(transaction, body);
+        });
+    }
+
+    /// Applies a transition to eligible mutations on the platform thread.
+    public void withAnimation(TransitionSpec transition, Runnable body) {
+        withAnimation(AnimationTransaction.of(transition), body);
+    }
+
+    /// Applies spring motion to eligible mutations on the platform thread.
+    public void withAnimation(SpringSpec spring, Runnable body) {
+        withAnimation(AnimationTransaction.spring(spring), body);
+    }
+
+    /// Suppresses ambient and configured transitions for these mutations.
+    public void withoutAnimation(Runnable body) {
+        withAnimation(AnimationTransaction.DISABLED, body);
     }
 
     /// Returns the writable reactive theme signal.
