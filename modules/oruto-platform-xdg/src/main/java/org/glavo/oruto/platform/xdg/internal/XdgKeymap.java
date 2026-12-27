@@ -32,6 +32,8 @@ public final class XdgKeymap {
             case 29, 97 -> 17;
             case 42, 54 -> 16;
             case 56, 100 -> 18;
+            case 51 -> 188;
+            case 52 -> 190;
             case 57 -> 32;
             case 102 -> 36;
             case 103 -> 38;
@@ -60,6 +62,8 @@ public final class XdgKeymap {
             case 0xff0d, 0xff8d -> 13;
             case 0xff1b -> 27;
             case 32 -> 32;
+            case ',' -> 188;
+            case '.' -> 190;
             case 0xff50 -> 36;
             case 0xff51 -> 37;
             case 0xff52 -> 38;

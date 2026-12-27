@@ -17,6 +17,7 @@ public final class MacosA11yMapper {
             case SEPARATOR -> "AXSplitter";
             case IMAGE -> "AXImage";
             case MENU_BAR -> "AXMenuBar";
+            case TOOLBAR -> "AXToolbar";
             case TEXT_FIELD -> "AXTextField";
             case SLIDER -> "AXSlider";
             case LIST -> "AXList";

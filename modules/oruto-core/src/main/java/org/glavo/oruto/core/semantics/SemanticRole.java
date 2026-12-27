@@ -77,5 +77,7 @@ public enum SemanticRole {
     /// Application command strip.
     MENU_BAR,
     /// Image or video content.
-    IMAGE
+    IMAGE,
+    /// A group of related commands and adjustments.
+    TOOLBAR
 }

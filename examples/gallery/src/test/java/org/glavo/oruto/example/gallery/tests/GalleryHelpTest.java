@@ -29,6 +29,7 @@ final class GalleryHelpTest {
             assertTrue(help.contains("--help"));
             assertTrue(help.contains("--platform="));
             assertTrue(help.contains("--export-frames="));
+            assertTrue(help.contains("Media 9"));
         } finally {
             process.destroyForcibly();
         }

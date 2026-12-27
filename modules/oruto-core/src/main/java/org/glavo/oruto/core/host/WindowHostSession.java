@@ -837,6 +837,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             case 45 -> PhysicalKey.INSERT;
             case 46 -> PhysicalKey.DELETE;
             case 91, 92 -> PhysicalKey.META;
+            case 188 -> PhysicalKey.COMMA;
+            case 190 -> PhysicalKey.PERIOD;
             default -> PhysicalKey.UNKNOWN;
         };
     }

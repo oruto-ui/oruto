@@ -26,6 +26,20 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class OrutoGalleryMain {
+    /// Applies a desktop library preference only after successful client initialization.
+    static MediaPage.Probe probeMpv(String path) {
+        try {
+            @Nullable Path selected = path.isBlank() ? null : Path.of(path.strip());
+            var result = org.glavo.oruto.media.mpv.MpvMediaBackendProvider.probe(selected);
+            if (!result.isOk()) return new MediaPage.Probe(false, result.status() + " · " + result.message());
+            org.glavo.oruto.media.mpv.MpvMediaBackendProvider.configuredLibraryPath(selected);
+            return new MediaPage.Probe(true, "OK · libmpv " + result.clientApiVersionString() + " · "
+                    + result.mpvVersion() + " · FFmpeg " + result.ffmpegVersion());
+        } catch (IllegalArgumentException ex) {
+            return new MediaPage.Probe(false, ex.toString());
+        }
+    }
+
     /// Command-line usage for the packaged JAR and native launcher.
     private static final String HELP = """
             Usage: oruto-gallery [options]
@@ -63,7 +77,7 @@ public final class OrutoGalleryMain {
               --preview=<file>                 Save a PNG preview and exit.
               --export-pdf=<file>              Save a PDF and exit. Use --platform=headless
                                                to export without a display.
-              --preview-page=<index>           Zero-based gallery page (default 0).
+              --preview-page=<index>           Zero-based gallery page (default 0, Media 9).
               --preview-theme=<theme>          light, dark, or high-contrast.
               --preview-font=<family>          UI font family for the export.
 

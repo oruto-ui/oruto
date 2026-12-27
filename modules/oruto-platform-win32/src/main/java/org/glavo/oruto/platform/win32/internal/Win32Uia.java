@@ -432,6 +432,7 @@ public final class Win32Uia implements AccessibilityCapability, AutoCloseable {
                 case TOOLTIP -> 50022;
                 case IMAGE -> 50006;
                 case MENU_BAR -> 50010;
+                case TOOLBAR -> 50021;
                 case REGION -> 50033;
                 case GROUP, RADIO_GROUP -> 50026;
                 case CHECKBOX, SWITCH -> 50002;

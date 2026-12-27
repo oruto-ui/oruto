@@ -13,11 +13,11 @@
    - **Core & SPI modules**: Depend only on `java.base` (zero `java.desktop`), avoid runtime reflection, and stay `Linker`-free. Safe `MemorySegment`, `Arena`, and `ValueLayout` operations are allowed; `Linker`, `SymbolLookup`, `FunctionDescriptor`, `AddressLayout`, and `MemorySegment.reinterpret` are forbidden.
    - **Native FFM backends**: May use FFM with canonical GraalVM `reachability-metadata.json`, while staying `java.desktop`-free and reflection-free.
 3. **Zero Idle Cost & Deep Hibernation**: Zero periodic wakeups when idle or occluded; native listeners and timers detach when unsubscribed; `HIBERNATED` mode releases swapchains, atlases, and GPU devices to **0 B** framework VRAM.
-4. **Pluggable Backends**: Primary targets are Java 25 JVM and GraalVM `native-image` AOT. `PlatformHost`, `GpuHal`, `WebViewEngineProvider`, `SharedTextureOutputProvider`, `ControllerProvider`, and `ImageCodecRegistry` swap cleanly via explicit wiring or `ServiceLoader`.
+4. **Pluggable Backends**: Primary targets are Java 25 JVM and GraalVM `native-image` AOT. `PlatformHost`, `GpuHal`, `MediaBackendProvider`, `WebViewEngineProvider`, `SharedTextureOutputProvider`, `ControllerProvider`, and `ImageCodecRegistry` swap cleanly via explicit wiring or `ServiceLoader`.
 
 ### 1.2 Scope and Non-Goals
 
-- **In Scope**: Reactive UI runtime, layout, typography, 2D/3D graphics, SVG, vector PDF, charts, lookless controls and themes, embedded WebViews, terminal UI, shared-texture output, build-time localization, DevTools, and headless testing.
+- **In Scope**: Reactive UI runtime, layout, typography, 2D/3D graphics, SVG, vector PDF, charts, lookless controls and themes, embedded WebViews, media playback contracts and presentation (in `oruto-media`), terminal UI, shared-texture output, build-time localization, DevTools, and headless testing.
 - **Non-Goals**: Real-time audio DSP, camera/capture pipelines, video codec engines, and OS-restricted out-of-process widget archives (Apple WidgetKit / Android RemoteViews) belong in external libraries feeding Oruto via `Signal`s, `ExternalSurface` frames, or deep-link commands.
 
 ---
@@ -30,7 +30,7 @@
 ┌─────────────────────────────────────────────────────────────────────────┐
 │  App, Controls, Themes, Charts, 3D, WebView, TUI & Tooling              │
 │  (app, app-wasm, widgets, theme-spectrum2, charts, 3d, webview, tui,    │
-│   devtools)                                                             │
+│   media, devtools)                                                      │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Core UI Runtime (oruto-core: signals, layout, focus, input, animation) │
 ├─────────────────────────────────────────────────────────────────────────┤
@@ -42,7 +42,7 @@
 ├───────────────────────────────────┴─────────────────────────────────────┤
 │  Hosts & Backends: platform-{win32,macos,xdg,kms,web,wasm}              │
 │    gpu-{d3d11,vulkan,metal,gl,web} | tui-native | output-spout          │
-│    webview-system                                                       │
+│    webview-system | media-{mpv,system}                                  │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Foundation & Portable SPIs (oruto-base, oruto-spi)                     │
 └─────────────────────────────────────────────────────────────────────────┘
@@ -53,7 +53,7 @@
 Published modules live under `modules/` and internal verification/benchmark projects under `internal/`, both using flat Gradle paths (for example, `:oruto-core` and `:oruto-arch-checks`). Examples live under `:examples:common`, `:examples:gallery`, and `:examples:chat`. Run `./gradlew :examples:gallery:runGallery`, `./gradlew :examples:chat:run`, or `./gradlew :oruto-tui:runTuiDemo`.
 
 ```text
-Core & Linker-Free (29 modules and the gallery Wasm source set guarded by :oruto-arch-checks):
+Core & Linker-Free (30 modules and the gallery Wasm source set guarded by :oruto-arch-checks):
   base
   i18n             (standalone; build-time MF2/Fluent codegen + CLDR 48 plurals)
   spi              ──► base
@@ -72,6 +72,7 @@ Core & Linker-Free (29 modules and the gallery Wasm source set guarded by :oruto
   3d               ──► base, spi, scene, core            (JPMS: org.glavo.oruto.scene3d)
   charts           ──► base, scene, text, core, widgets, 3d
   devtools         ──► core, widgets
+  media            ──► core, spi
   webview          ──► core, spi
   test             ──► core, render-cpu, image
   app              ──► base, spi, font, text, image, scene, core, widgets, svg, render-cpu, render-gpu
@@ -83,11 +84,11 @@ Core & Linker-Free (29 modules and the gallery Wasm source set guarded by :oruto
   examples/common  ──► i18n, app
   examples/chat    ──► examples/common
   examples/gallery ──► app, core, i18n, widgets, theme-spectrum2, charts, 3d, print,
-                       devtools, webview, render-cpu, render-gpu, platform-web,
+                       devtools, media, webview, render-cpu, render-gpu, platform-web,
                        font, text, image, spi
   gallery (wasm)   ──► gallery classes, app-wasm (compile-only Web Image API)
 
-Native FFM Backends (11 modules guarded by :oruto-arch-checks):
+Native FFM Backends (13 modules guarded by :oruto-arch-checks):
   platform-win32   ──► spi, win32-abi, font, image
   platform-macos   ──► spi
   platform-xdg     ──► spi, image
@@ -99,6 +100,8 @@ Native FFM Backends (11 modules guarded by :oruto-arch-checks):
   tui-native       ──► tui, win32-abi                    (JPMS: org.glavo.oruto.tui.nativeio)
   output-spout     ──► spi
   webview-system   ──► webview
+  media-mpv        ──► media                       (optional desktop gallery runtime)
+  media-system     ──► media                       (optional desktop gallery runtime)
 
 Supporting & Internal Projects:
   win32-abi        (Windows x86 stdcall calling-convention helper)
@@ -127,7 +130,8 @@ Supporting & Internal Projects:
 - **Threading & Incremental Commit Pipeline**: A single serial UI writer runs on the OS platform thread to avoid cross-thread deadlocks on synchronous IME, accessibility, hit-testing, and `NativeViewHost` updates. Immutable `Scene` snapshots present inline or on an optional render thread (`RenderThreadingMode`), while heavy I/O and decoding use virtual threads. Each commit runs through a guarded 8-phase cycle (`Event/Async Batch` → `Reactive Propagation` → `Reconciliation` → `Style` → `Layout & Pixel Snap` → `Scene / Hit-Test / Semantics` → `Atomic Publish` → `Post-Commit Effects`) incrementally over affected widget subtrees, independently of `VSync`.
 - **Frame Pacing, Deadlines & Lifecycle**: Supports `ON_DEMAND_VSYNC` *(default)*, `CAPPED`, `CONTINUOUS_VSYNC`, and `UNCAPPED`. Cancellable UI deadlines (`DeadlineScheduler`) run independently of animation frames. Visual `FrameTicker`s pause when `OCCLUDED`; `HIBERNATED` releases swapchains, atlases, and GPU devices (**0 B** framework VRAM).
 - **Reactivity, Styling & Animations**: `Component.build(cx)` runs once per mount and binds dynamic state via unboxed push-pull `Signal`s, `EffectScope`, `MountGuard`, `LatestTaskSlot`, and retained `Environment` snapshots. `Widget` stores styles sparsely, resolving `Theme < Variant < Pseudo-States < Inline < Forced-Colors`, including state-dependent styling of individual control parts. Transitions support interruptible springs, timelines, tweens, FLIP, and independent compositor animations for transforms and opacity.
-- **Layout, Writing Modes & Scrolling**: Containers measure visible children once per commit with cached `IntrinsicQuery` lookups, baseline-aware `RelayoutBoundary` pruning, shared-edge pixel snapping, and `2×3` affine transforms. Layout decouples `Locale`, `TextDirection` (`LTR`/`RTL`), and `WritingMode` (`HORIZONTAL_TB`, `VERTICAL_LR`, `VERTICAL_RL`), transposing constraints across orthogonal boundaries. `ScrollView` and virtualized collections (`VirtualList`, `VirtualGrid`, `VirtualTable`, `VirtualTree`) share unified `ScrollController`/`ScrollPosition` state with `double` scroll coordinates and keyed `ScrollAnchor`s.
+- **Layout, Writing Modes & Scrolling**: Containers measure visible children once per commit with cached `IntrinsicQuery` lookups, baseline-aware `RelayoutBoundary` pruning, shared-edge pixel snapping, and `2×3` affine transforms. Layout decouples `Locale`, `TextDirection` (`LTR`/`RTL`), and `WritingMode` (`HORIZONTAL_TB`, `VERTICAL_LR`, `VERTICAL_RL`), transposing constraints across orthogonal boundaries. `ScrollView` and virtualized collections (`VirtualList`, `VirtualGrid`, `VirtualTable`, `VirtualTree`) share unified `ScrollController`/`ScrollPosition` state with `double` scroll coordinates and keyed `ScrollAnchor`s. `ScrollDriver` applies `ScrollPhysics` and `ScrollSnapPolicy` across these viewports. A `SliverViewport` composes `SliverBox`, `SliverList`, `SliverGrid`, `SliverHeader`, `SliverSection` under one scroll position.
+- **Gesture Arena**: Per-pointer arbitration coordinates Tap, DirectionalDrag, LongPress, SerialTap, Scale and drag-and-drop. Exclusive captures protect direct manipulation. Winning gestures cancel interruptible presses. Mount identity and surface generation guard deferred callbacks.
 - **Lookless Controls & Theme**: `oruto-widgets` separates headless `Behavior`/`SelectionModel` logic from replaceable `Skin`s with focusable/accessible `PartId` sub-parts following WAI-ARIA APG semantics. `oruto-theme-spectrum2` supplies typed OKLCH tokens, Light/Dark/High-Contrast appearances, density modes, and procedural vector icons without proprietary fonts.
 
 ---
@@ -167,6 +171,7 @@ See [Software rasterizer performance](software-rasterizer-performance.md) for JM
 
 - **Pure-Java Shader IR**: Built-in 2D and 3D shaders are authored once in a strongly-typed pure-Java IR (structured control flow, static std140/binding validation, reflection, `.orutoshader` bundles) with zero external shader compiler binaries, emitting binary **SPIR-V 1.1/1.3**, **HLSL SM 5.0**, **MSL**, **WGSL**, and **GLSL 330 Core / ESSL 300**.
 - **Backend Selection & Fallbacks**: 64-bit Windows prefers D3D11 (flip-discard with sequential-flip, legacy DXGI, and WARP fallbacks), then Vulkan and OpenGL 3.3 Core; 32-bit Windows uses `render-cpu` or WGL OpenGL 3.3 Core. macOS probes Metal and falls back to `render-cpu` / `CALayer`. Linux/BSD support Vulkan, OpenGL 3.3 Core, and GLES 3.0 (including borrowed GBM/EGL displays for `platform-kms`). Backends support driver pipeline/binary caches.
+- **Adapter Selection**: `GpuAdapterInfo` exposes vendor and device IDs, device kind and driver metadata. Applications can select a physical adapter independently of renderer selection. `HostEnvironmentInfo`, programmable selectors and ordered fallback chains support host, GPU, controller, codec and media choices before launch.
 
 ### 5.3 Virtual Outputs, Shared Textures, and Color
 
@@ -215,6 +220,14 @@ Gallery uses the same Markdown document and message bridge in both modes.
 - **Browser-Local Execution (`platform-wasm`, `app-wasm`)**: Runs inline inside a single browser canvas compiled with GraalVM Web Image, sharing `gpu-web` and the browser WebGPU/WebGL2 renderer assets with `platform-web` and falling back to region-streamed Canvas 2D software frames without remounting UI state. Supports live backend switching, WebGL2 context restoration, deferred font/asset loading, IME, clipboard, sandboxed iframes, and a projected ARIA DOM tree. See [oruto-app-wasm README](../modules/oruto-app-wasm/README.md) and [Gallery README](../examples/gallery/README.md).
 - **Semantics, Testing, DevTools, & Localization**: A lazily activated semantic tree backs Win32 UIA, macOS `NSAccessibility`, Linux D-Bus `AT-SPI2`, and browser ARIA overlays, paired with deterministic headless testing (`oruto-test`). `oruto-devtools` adds an optional live inspector (`F12` / `Alt+Shift+D`) and reflection-free `HotReloadCoordinator` (JBR DCEVM-compatible). `oruto-app` (`OrutoApp`) handles standard app bootstrap, and `oruto-i18n` compiles localization bundles with CLDR 48 plurals at build time (see [oruto-i18n README](../modules/oruto-i18n/README.md)).
 
+### 7.5 Media Playback (`oruto-media`)
+
+`MediaPlayer` owns a generation-tagged decoder session. `VideoView` presents the current frame, `MediaControls` exposes a skinnable, accessible toolbar, and `MediaPlayerView` combines them. Backend selectors and ordered fallback handle unavailable or unsupported sources. `switchBackend` preserves playback intent, position and live controls.
+
+- **Browser**: `web-video` presents an HTML video element through a native view slot. The portable Gallery and Wasm build also support a deterministic synthetic preview.
+- **libmpv**: `oruto-media-mpv` (priority 200) probes a user-supplied or system installation and renders software RGBA frames. Desktop Gallery diagnostics apply a library path only after a successful probe.
+- **System**: `oruto-media-system` (priority 150) uses Windows Media Foundation and D3D11 staging, macOS AVFoundation with IOSurface sharing and lazy pixel readback, or GStreamer playbin and appsink on Linux and FreeBSD. Codec availability depends on the host. Neither desktop provider bundles native binaries.
+
 ---
 
 ## 8. Budgets, Packaging, and Roadmap
@@ -246,6 +259,5 @@ Gallery uses the same Markdown document and message bridge in both modes.
 - **Optional Modules**: `:oruto-webview-jcef` (JVM-only JBR/`jcefmaven` OSR bridge, quarantined outside the AOT/desktop-free guardrail set) and `:oruto-remote-codec` (portable `SceneDelta` wire codec).
 - **Typography**: Apple AAT, OT-SVG, OpenType `BASE`, and expanded language dictionaries and shaping conformance tests.
 - **Graphics & Output**: HDR surface promotion, `ColorManagementPolicy.EXACT_BYPASS`, planar `NV12`/`P010` YUV underlays, `DisplayMedium` (`E_PAPER` / high-ambient projection), and macOS `Syphon` / Linux `PipeWire` shared-texture outputs.
-- **Backend Selection & Device Probing**: Read-only adapter and host-environment probing (`GpuAdapterInfo` with vendor/device IDs, discrete/integrated/virtual/software adapter kind, and driver metadata; `HostEnvironmentInfo` for OS/arch/session traits) paired with programmable selector callbacks, ordered fallback chains, and `MediaPlayer` runtime backend switching across `PlatformHost`, `GpuHal`, `MediaBackendProvider`, `WebViewEngineProvider`, `ControllerProvider`, `TerminalTransportProvider`, and `ImageCodecRegistry`.
 - **Desktop & Focus**: Cross-boundary `NativeViewHost` focus handoff, general `FocusPolicy.NEVER_ACTIVATE`, external-caret IME overlays, `MediaSessionHost` (SMTC / NowPlaying / MPRIS2), OS autofill/WebAuthn, and foldable `ViewportSafeGeometry`.
 - **Tier-3 Targets**: Android and SDL3 SPI adapters.

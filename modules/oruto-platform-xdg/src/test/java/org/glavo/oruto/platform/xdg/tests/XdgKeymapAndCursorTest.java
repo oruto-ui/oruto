@@ -60,6 +60,10 @@ final class XdgKeymapAndCursorTest {
             assertEquals(virtual[i], XdgKeymap.evdev(codes[i]));
             assertEquals(virtual[i], XdgKeymap.keysym(symbols[i]));
         }
+        assertEquals(188, XdgKeymap.evdev(51));
+        assertEquals(190, XdgKeymap.evdev(52));
+        assertEquals(188, XdgKeymap.keysym(','));
+        assertEquals(190, XdgKeymap.keysym('.'));
         assertEquals(1, XdgKeymap.modifiers(1));
         assertEquals(2, XdgKeymap.modifiers(4));
         assertEquals(4, XdgKeymap.modifiers(8));

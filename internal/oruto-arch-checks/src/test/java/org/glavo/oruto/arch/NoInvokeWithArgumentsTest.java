@@ -15,7 +15,7 @@ final class NoInvokeWithArgumentsTest {
         int scannedFiles = 0;
         try (var modules = Files.list(Path.of(System.getProperty("oruto.root", "../..")).resolve("modules"))) {
             for (var module : modules.filter(path -> path.getFileName().toString()
-                    .matches("oruto-(gpu-.*|platform-.*|output-.*|webview-system|media-mpv|tui-native)")).toList()) {
+                    .matches("oruto-(gpu-.*|platform-.*|output-.*|webview-system|media-mpv|media-system|tui-native)")).toList()) {
                 scannedModules++;
                 try (var files = Files.walk(module.resolve("src/main/java"))) {
                     for (var file : files.filter(path -> path.toString().endsWith(".java")).toList()) {

@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 class MediaBackendSwitchingTest {
     /// Opaque source shared by all test providers.
-    private static final MediaSource CLIP = MediaSource.of(URI.create("movie.mp4"));
+    static final MediaSource CLIP = MediaSource.of(URI.create("movie.mp4"));
     /// Clock value retained across switches.
     private static final Duration CLOCK = Duration.ofMillis(4200);
     /// Recoverable probe failure.
@@ -32,11 +32,13 @@ class MediaBackendSwitchingTest {
 
     /// Distinguishable synthetic sessions with observable shutdown.
     @NotNullByDefault
-    private record Backend(String id, SyntheticMediaBackend decoder) implements MediaBackendProvider {
+    record Backend(String id, SyntheticMediaBackend decoder) implements MediaBackendProvider {
         /// Simulated devices have identical priority.
         @Override public int priority() { return 1; }
         /// Synthetic feature set.
-        @Override public MediaCapabilities capabilities() { return decoder.capabilities(); }
+        @Override public MediaCapabilities capabilities() {
+            return id.equals("basic") ? MediaCapabilities.NONE : decoder.capabilities();
+        }
         /// Explicit unavailable device.
         @Override public boolean isAvailable(@Nullable PlatformHost host) { return !id.equals("missing"); }
         /// Rejects sources before open when configured.
@@ -49,7 +51,7 @@ class MediaBackendSwitchingTest {
                 /// Test backend identity.
                 @Override public String backendId() { return id; }
                 /// Active features.
-                @Override public MediaCapabilities capabilities() { return session.capabilities(); }
+                @Override public MediaCapabilities capabilities() { return Backend.this.capabilities(); }
                 /// All retries must preserve source identity.
                 @Override public void open(MediaSource source, long generation) {
                     assertSame(CLIP, source);

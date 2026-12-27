@@ -34,9 +34,9 @@ final class GalleryMonkeyTest {
         }
     }
 
-    /// Starts on the controls and collections pages so both receive input on every run.
+    /// Starts on the controls, collections and media pages so both receive input on every run.
     @Test void pages() throws IOException {
-        for (int page : new int[]{1, 3}) {
+        for (int page : new int[]{1, 3, 9}) {
             var clock = new AtomicLong();
             try (var host = new VirtualOutputHost(clock::get, 1)) {
                 OrutoShowcase.runHeadless(host, page, (runtime, resources) -> {

@@ -48,6 +48,7 @@ record AtSpiNode(AccessibilityBridgeHandler handler, String bus, A11yNodeSnapsho
             case TOOLTIP -> 64;
             case IMAGE -> 27;
             case MENU_BAR -> 34;
+            case TOOLBAR -> 63;
             case CHECKBOX -> 7;
             case SWITCH -> 130;
             case RADIO -> 44;

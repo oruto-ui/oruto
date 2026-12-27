@@ -141,5 +141,9 @@ public enum PhysicalKey {
     /// F12 key position.
     F12,
     /// UNKNOWN key position.
-    UNKNOWN
+    UNKNOWN,
+    /// Comma key position.
+    COMMA,
+    /// Period key position.
+    PERIOD
 }

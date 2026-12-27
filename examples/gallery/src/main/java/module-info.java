@@ -27,4 +27,6 @@ module org.glavo.oruto.example.gallery {
     exports org.glavo.oruto.example.gallery;
 
     requires org.glavo.oruto.webview;
+    requires org.glavo.oruto.media;
+    requires static org.glavo.oruto.media.mpv;
 }

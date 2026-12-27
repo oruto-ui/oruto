@@ -59,8 +59,10 @@ final class GalleryState {
     static final int PAGE_DESKTOP = 7;
     /// Interactive Plotly-style charts, 100k-point decimation, linked sync, and bubble scatter page.
     static final int PAGE_CHARTS = 8;
-    /// Total number of gallery navigation destinations.
-    static final int PAGE_COUNT = 9;
+    /// Interactive media player and backend selection.
+    static final int PAGE_MEDIA = 9;
+    /// Number of workspace pages.
+    static final int PAGE_COUNT = 10;
 
     /// Number of deterministically generated virtualized catalog entries.
     static final int CATALOG_SIZE = 25_000;

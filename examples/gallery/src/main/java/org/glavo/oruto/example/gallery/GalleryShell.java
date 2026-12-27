@@ -83,7 +83,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     /// Actions that need a native application window or a desktop file system.
     @NotNullByDefault
     record DesktopActions(@Nullable DevToolsSession tools, Runnable quit, Runnable exportPdf,
-                          Consumer<Widget> summary) {}
+                          Consumer<Widget> summary, Function<String, MediaPage.Probe> probe) {}
 
     /// Initial text, writing mode and theme shared by hosted windows.
     static Environment environment(GalleryState state, DemoFonts fonts) {
@@ -266,6 +266,8 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 case GalleryState.PAGE_GRAPHICS -> graphics.get();
                 case GalleryState.PAGE_WEBVIEW -> WebViewPage.build(state, host, session, fonts);
                 case GalleryState.PAGE_DESKTOP -> DesktopPage.build(state, utility, window);
+                case GalleryState.PAGE_MEDIA -> new MediaPage(state, host, window,
+                        desktop == null || "web".equals(host.name()) ? null : desktop.probe());
                 case GalleryState.PAGE_CHARTS -> ChartsPage.build(state, exportChart);
                 default -> OverviewPage.build(state, state::selectLanguage, activeFontPicker, fontOpener);
             };
@@ -514,6 +516,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                         new NavSpec(GalleryState.PAGE_GRAPHICS, GalleryIcons.Icon.GRAPHICS, m.navGraphics()),
                         new NavSpec(GalleryState.PAGE_WEBVIEW, GalleryIcons.Icon.WEBVIEW, m.navWebview()),
                         new NavSpec(GalleryState.PAGE_DESKTOP, GalleryIcons.Icon.DESKTOP, m.navDesktop()),
+                        new NavSpec(GalleryState.PAGE_MEDIA, GalleryIcons.Icon.PLAY, m.navMedia()),
                         new NavSpec(GalleryState.PAGE_CHARTS, GalleryIcons.Icon.CHARTS, m.navCharts()))));
 
         var navScroll = state.vertical()

@@ -66,10 +66,12 @@ dependencies {
     implementation(project(":oruto-devtools"))
     implementation(project(":oruto-theme-spectrum2"))
     implementation(project(":oruto-webview"))
+    implementation(project(":oruto-media"))
+    compileOnly(project(":oruto-media-mpv"))
     for (module in listOf("platform-web", "app", "core", "widgets", "charts", "3d", "render-cpu", "render-gpu", "font", "text", "image", "print", "spi")) {
         implementation(project(":oruto-$module"))
     }
-    for (backend in listOf("platform-macos", "platform-xdg", "platform-kms", "platform-win32", "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system")) {
+    for (backend in listOf("platform-macos", "platform-xdg", "platform-kms", "platform-win32", "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system", "media-mpv", "media-system")) {
         runtimeOnly(project(":oruto-$backend"))
     }
 }
@@ -387,7 +389,7 @@ fun launch(name: String, platform: String, backend: String = "auto", bundled: Bo
             mainModule.set("org.glavo.oruto.example.gallery")
             mainClass.set(galleryClass)
             if (platform != "web" && platform != "headless") {
-                jvmArgs("--enable-native-access=org.glavo.oruto.platform.macos,org.glavo.oruto.platform.xdg,org.glavo.oruto.platform.kms,org.glavo.oruto.platform.win32,org.glavo.oruto.gpu.d3d11,org.glavo.oruto.gpu.vulkan,org.glavo.oruto.gpu.metal,org.glavo.oruto.gpu.gl,org.glavo.oruto.output.spout,org.glavo.oruto.webview.system")
+                jvmArgs("--enable-native-access=org.glavo.oruto.platform.macos,org.glavo.oruto.platform.xdg,org.glavo.oruto.platform.kms,org.glavo.oruto.platform.win32,org.glavo.oruto.gpu.d3d11,org.glavo.oruto.gpu.vulkan,org.glavo.oruto.gpu.metal,org.glavo.oruto.gpu.gl,org.glavo.oruto.output.spout,org.glavo.oruto.webview.system,org.glavo.oruto.media.mpv,org.glavo.oruto.media.system")
             }
         }
         args("--platform=$platform", "--backend=$backend")

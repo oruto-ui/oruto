@@ -420,7 +420,7 @@ public final class OrutoShowcase {
                 loaded -> chooseFontFile(window, session, jobs, fonts, loaded));
         var desktop = new GalleryShell.DesktopActions(tools, host.eventLoop()::requestExit,
                 () -> exportPdfAsync(window, session, jobs, fonts, imageStore),
-                owner -> host.eventLoop().post(() -> showSummaryPopup(host, session, owner)));
+                owner -> host.eventLoop().post(() -> showSummaryPopup(host, session, owner)), OrutoGalleryMain::probeMpv);
         var renderers = new GalleryShell.Renderers(this::effectiveOptions, option -> {
             var result = switchTo(session, option.id());
             session.runtime().runEventBatch(() -> reportSwitch(option, result));
