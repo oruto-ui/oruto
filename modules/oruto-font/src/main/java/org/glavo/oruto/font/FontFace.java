@@ -529,11 +529,17 @@ public final class FontFace {
         long p = 4;
         for (int i = 0; i < count; i++) {
             int length = u16(kern, p + 2), coverage = u16(kern, p + 4);
-            require(length >= 6);
+            boolean horizontalPairs = (coverage & 0xff07) == 1;
+            int pairs = horizontalPairs ? u16(kern, p + 6) : 0;
+            int required = horizontalPairs ? 14 + 6 * pairs : 6;
+            // Some fonts wrap or saturate the final subtable's 16-bit length.
+            if (required > 0xffff && i + 1 == count && (length == (required & 0xffff) || length == 0xffff)) {
+                length = required;
+            }
+            require(length >= required);
             range(kern, p, length);
-            if ((coverage & 0xff07) == 1) {
-                int lo = 0, hi = u16(kern, p + 6);
-                require(14 + 6 * hi <= length);
+            if (horizontalPairs) {
+                int lo = 0, hi = pairs;
                 while (lo < hi) {
                     int mid = (lo + hi) >>> 1;
                     long pair = p + 14 + mid * 6;

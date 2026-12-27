@@ -5,6 +5,7 @@ import org.glavo.oruto.font.*;
 import java.lang.foreign.Arena;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -204,6 +205,35 @@ class FontFaceMetadataAndCmapTest {
         assertEquals(1000, fallback.verticalAdvance(1));
         assertEquals(0, fallback.topSideBearing(1));
         assertEquals(0, fallback.kerning(1, 2));
+    }
+
+    /// Oversized final pair tables may wrap or saturate their length, but must contain every pair.
+    @Test
+    void oversizedKerningPairs() {
+        var glyphs = new byte[164][];
+        Arrays.fill(glyphs, new byte[0]);
+        var font = new TestFontBuilder().glyphs(false, glyphs);
+        for (int pairs : new int[]{10921, 26706}) {
+            int length = 14 + pairs * 6;
+            int power = Integer.highestOneBit(pairs);
+            var data = ByteBuffer.allocate(4 + length);
+            data.put(words(0, 1, 0, length, 1, pairs, power * 6,
+                    Integer.numberOfTrailingZeros(power), (pairs - power) * 6));
+            for (int i = 0; i < pairs; i++) {
+                data.putShort((short) (i / glyphs.length)).putShort((short) (i % glyphs.length)).putShort((short) -i);
+            }
+            for (int declared : new int[]{length & 0xffff, 0xffff}) {
+                data.putShort(6, (short) declared);
+                var face = FontFace.parse(font.put(KERN, data.array()).build());
+                int last = pairs - 1;
+                assertEquals(-last, face.kerning(last / glyphs.length, last % glyphs.length));
+                assertEquals(0, face.kerning(163, 163));
+
+                var truncated = Arrays.copyOf(data.array(), data.capacity() - 1);
+                var incomplete = FontFace.parse(font.put(KERN, truncated).build());
+                assertThrows(CorruptFontException.class, () -> incomplete.kerning(0, 1));
+            }
+        }
     }
 
     /// Directory offsets and lengths are unsigned and must fit the supplied span.
