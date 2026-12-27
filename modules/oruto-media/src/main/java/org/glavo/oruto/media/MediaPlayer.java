@@ -41,10 +41,20 @@ public final class MediaPlayer implements AutoCloseable {
     private final LinkedHashMap<VideoView, NativeViewHandle> nativeViews = new LinkedHashMap<>();
     /// Last revision before the current open, excluded from presentation.
     private long previousRevision;
-    /// Selected provider, absent when unavailable.
-    private final @Nullable MediaBackendProvider provider;
+    /// Platform used to adapt providers on every switch.
+    private final @Nullable PlatformHost host;
+    /// Ordered providers for the current selection.
+    private @Unmodifiable List<MediaBackendProvider> candidateChain;
+    /// Provider currently handling the source.
+    private int activeChainIndex;
     /// Playback session, absent when unavailable.
-    private final @Nullable MediaEngine engine;
+    private @Nullable MediaEngine engine;
+    /// Clock to restore before resuming a replacement engine.
+    private @Nullable Duration pendingSeekOnPrepared;
+    /// Current backend identity.
+    private final Signal<String> backendId = Signal.of("");
+    /// Current engine features.
+    private final Signal<MediaCapabilities> capabilities = Signal.of(MediaCapabilities.NONE);
     /// Invalidates callbacks across source changes.
     private final AtomicLong generation = new AtomicLong();
     /// Rejects further commands and callbacks immediately on shutdown.
@@ -101,9 +111,10 @@ public final class MediaPlayer implements AutoCloseable {
         muted = Signal.ofBoolean(config.muted());
         playbackRate = Signal.ofFloat(config.initialPlaybackRate());
         looping = Signal.ofBoolean(config.looping());
-        provider = MediaBackendRegistry.select(config, host);
-        engine = provider == null ? null : provider.create(config, channel, new Callbacks(), host);
-        if (engine == null) unavailable();
+        this.host = host;
+        candidateChain = MediaBackendRegistry.selectChain(config, host);
+        if (candidateChain.isEmpty()) unavailable();
+        else replaceEngine(0);
     }
 
     /// Borrowed video output, closed by this player.
@@ -149,18 +160,15 @@ public final class MediaPlayer implements AutoCloseable {
 
     /// Per-mount notification with one shared resolver registration per window.
     @NotNullByDefault
-    private record View(@Nullable WindowHostSession host, Runnable unregister, Runnable repaint) {}
+    private record View(@Nullable WindowHostSession host, Runnable unregister, Runnable repaint,
+                        Runnable detachNative, Runnable attachNative) {}
 
     /// Shares the single producer listener across overlapping mounts on this writer.
-    Runnable attach(@Nullable WindowHostSession host, Runnable repaint) {
-        if (nativeHostEngine() != null) {
-            var view = new View(host, () -> {}, repaint);
-            views.add(view);
-            return () -> views.remove(view);
-        }
+    Runnable attach(@Nullable WindowHostSession host, Runnable repaint, Runnable detachNative, Runnable attachNative) {
+        // Keep the channel registered across engine changes, even while a native child is presenting.
         Runnable unregister = views.stream().filter(view -> view.host == host).findFirst()
                 .map(View::unregister).orElseGet(() -> host == null ? () -> {} : host.registerExternalSurface(channel));
-        var view = new View(host, unregister, repaint);
+        var view = new View(host, unregister, repaint, detachNative, attachNative);
         views.add(view);
         if (views.size() == 1 && !isClosed()) {
             channel.setFrameAvailableListener(() -> {
@@ -192,10 +200,16 @@ public final class MediaPlayer implements AutoCloseable {
     public MediaPlayerConfig config() { return config; }
 
     /// Stable provider identifier, or an empty string when unavailable.
-    public String backendId() { return engine == null ? "" : engine.backendId(); }
+    public String backendId() { return backendId.peek(); }
+
+    /// Tracks automatic fallback and explicit switches.
+    public ReadableSignal<String> backendIdSignal() { return backendId; }
 
     /// Session features, empty when unavailable.
-    public MediaCapabilities capabilities() { return engine == null ? MediaCapabilities.NONE : engine.capabilities(); }
+    public MediaCapabilities capabilities() { return capabilities.peek(); }
+
+    /// Features of the currently selected engine.
+    public ReadableSignal<MediaCapabilities> capabilitiesSignal() { return capabilities; }
 
     /// Current playback state.
     public ReadableSignal<MediaState> state() { return state; }
@@ -242,34 +256,111 @@ public final class MediaPlayer implements AutoCloseable {
         });
     }
 
-    /// Replaces the current source and invalidates all outstanding notifications.
+    /// Switches on the UI thread. Null restores automatic discovery. Unavailable choices leave playback intact.
+    public boolean switchBackend(@Nullable String backendId) {
+        checkSwitch();
+        if (backendId == null) return switchTo(MediaBackendRegistry.available(host));
+        for (var provider : candidateChain) {
+            if (provider.id().equals(backendId)) return switchBackend(provider);
+        }
+        return switchTo(MediaBackendRegistry.available(host).stream()
+                .filter(provider -> provider.id().equals(backendId)).limit(1).toList());
+    }
+
+    /// Pins a provider on the UI thread, reopening the source at its current position.
+    public boolean switchBackend(MediaBackendProvider targetProvider) {
+        checkSwitch();
+        if (!targetProvider.isAvailable(host)) return false;
+        return switchTo(List.of(targetProvider.forHost(host)));
+    }
+
+    /// Synchronous selection must run on the reactive writer.
+    private void checkSwitch() {
+        if (closed.get()) throw new IllegalStateException("MediaPlayer is closed");
+        if (Thread.currentThread() != writer) throw new IllegalStateException("Backend switching requires the UI thread");
+    }
+
+    /// Replaces the chain only after successful selection.
+    private boolean switchTo(@Unmodifiable List<MediaBackendProvider> targets) {
+        if (targets.isEmpty()) return false;
+        candidateChain = targets;
+        reopen(source.peek(), 0, true, position.peek(), state.peek().isActive() || playRequested);
+        return true;
+    }
+
+    /// Disconnects native children before retiring the old engine and restores live controls before attachment.
+    private void replaceEngine(int index) {
+        if (nativeHostEngine() != null) {
+            for (var view : views) view.detachNative.run();
+        }
+        if (engine != null) engine.close();
+        previousRevision = channel.viewRevision();
+        activeChainIndex = index;
+        var next = candidateChain.get(index).create(config, channel, new Callbacks(), host);
+        engine = next;
+        next.setVolume(volume.peek());
+        next.setMuted(muted.peek());
+        next.setPlaybackRate(playbackRate.peek());
+        next.setLooping(looping.peek());
+        if (next instanceof NativeHostMediaEngine) {
+            for (var view : views) view.attachNative.run();
+        }
+        backendId.set(next.backendId());
+        capabilities.set(next.capabilities());
+    }
+
+    /// Replaces the current source and retries the preferred provider first.
     public void open(MediaSource value) {
         Objects.requireNonNull(value);
-        command(() -> {
-            long gen = generation.incrementAndGet();
-            playRequested = config.autoPlay();
-            previousRevision = channel.viewRevision();
-            Signal.batch(() -> {
-                source.set(value);
-                state.set(MediaState.OPENING);
-                error.set(null);
-                position.set(Duration.ZERO);
-                duration.set(Duration.ZERO);
-                buffered.set(Duration.ZERO);
-                videoSize.set(Size.ZERO);
-                tracks.set(List.of());
-            });
-            if (!current(gen)) return;
-            if (engine == null || provider == null) {
-                unavailable();
-            } else if (!provider.supportsSource(value)) {
-                engine.stop();
-                fail(new MediaError(MediaErrorCode.UNSUPPORTED_SOURCE, "Unsupported media source", null));
-            } else {
-                engine.open(value, gen);
-                if (current(gen) && playRequested && nativeHostEngine() != null) engine.play();
-            }
+        command(() -> reopen(value, 0, activeChainIndex != 0, null, config.autoPlay()));
+    }
+
+    /// Invalidates pending work and publishes the new source and backend as a single change.
+    private void reopen(@Nullable MediaSource value, int index, boolean replace, @Nullable Duration restore,
+                        boolean resume) {
+        long gen = generation.incrementAndGet();
+        pendingPosition.set(null);
+        previousRevision = channel.viewRevision();
+        pendingSeekOnPrepared = value == null ? null : restore;
+        playRequested = value != null && resume;
+        Signal.batch(() -> {
+            if (replace) replaceEngine(index);
+            source.set(value);
+            state.set(value == null ? MediaState.IDLE : MediaState.OPENING);
+            error.set(null);
+            position.set(restore == null ? Duration.ZERO : restore);
+            duration.set(Duration.ZERO);
+            buffered.set(Duration.ZERO);
+            videoSize.set(Size.ZERO);
+            tracks.set(List.of());
         });
+        if (value != null && current(gen)) openOnCurrentEngine(value, gen);
+    }
+
+    /// Preserves immediate browser playback requests except when a seek must precede them.
+    private void openOnCurrentEngine(MediaSource value, long gen) {
+        if (engine == null) {
+            unavailable();
+        } else if (!candidateChain.get(activeChainIndex).supportsSource(value)) {
+            engine.stop();
+            if (current(gen)) sourceFailed(new MediaError(MediaErrorCode.UNSUPPORTED_SOURCE, "Unsupported media source", null));
+        } else {
+            boolean immediate = nativeHostEngine() != null && pendingSeekOnPrepared == null;
+            engine.open(value, gen);
+            if (immediate && current(gen) && playRequested) engine.play();
+        }
+    }
+
+    /// Only unsupported input triggers another attempt. Other errors retain their diagnostics.
+    private void sourceFailed(MediaError failure) {
+        boolean unsupported = failure.code() == MediaErrorCode.UNSUPPORTED_SOURCE
+                || failure.code() == MediaErrorCode.UNSUPPORTED_FORMAT;
+        if (unsupported && activeChainIndex + 1 < candidateChain.size()) {
+            reopen(source.peek(), activeChainIndex + 1, true, pendingSeekOnPrepared,
+                    playRequested || state.peek().isActive());
+        } else {
+            fail(failure);
+        }
     }
 
     /// Starts playback, remembering requests made before preparation completes.
@@ -277,7 +368,9 @@ public final class MediaPlayer implements AutoCloseable {
         command(() -> {
             if (engine == null || source.peek() == null || state.peek().isTerminal()) return;
             playRequested = true;
-            if (state.peek() != MediaState.OPENING || nativeHostEngine() != null) engine.play();
+            if (pendingSeekOnPrepared == null && (state.peek() != MediaState.OPENING || nativeHostEngine() != null)) {
+                engine.play();
+            }
         });
     }
 
@@ -303,6 +396,7 @@ public final class MediaPlayer implements AutoCloseable {
     public void stop() {
         command(() -> {
             playRequested = false;
+            pendingSeekOnPrepared = null;
             if (engine != null && source.peek() != null && !state.peek().isTerminal()) engine.stop();
         });
     }
@@ -312,6 +406,10 @@ public final class MediaPlayer implements AutoCloseable {
         Objects.requireNonNull(target);
         command(() -> {
             if (engine == null || source.peek() == null || state.peek().isTerminal()) return;
+            if (pendingSeekOnPrepared != null) {
+                pendingSeekOnPrepared = target.isNegative() ? Duration.ZERO : target;
+                return;
+            }
             var limit = duration.peek();
             engine.seekTo(target.isNegative() ? Duration.ZERO
                     : limit.isPositive() && target.compareTo(limit) > 0 ? limit : target);
@@ -414,7 +512,11 @@ public final class MediaPlayer implements AutoCloseable {
                     tracks.set(List.copyOf(streams));
                     state.set(MediaState.READY);
                 });
-                if (current(gen) && playRequested && engine != null && nativeHostEngine() == null) engine.play();
+                if (!current(gen) || engine == null) return;
+                @Nullable var restore = pendingSeekOnPrepared;
+                pendingSeekOnPrepared = null;
+                if (restore != null && restore.isPositive()) seekTo(restore);
+                if (current(gen) && playRequested && (restore != null || nativeHostEngine() == null)) engine.play();
             });
         }
 
@@ -460,7 +562,7 @@ public final class MediaPlayer implements AutoCloseable {
 
         /// Reports a source failure.
         @Override public void onError(long gen, MediaError failure) {
-            post(gen, () -> fail(failure));
+            post(gen, () -> sourceFailed(failure));
         }
     }
 

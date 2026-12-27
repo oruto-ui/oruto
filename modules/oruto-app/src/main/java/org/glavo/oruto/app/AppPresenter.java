@@ -28,10 +28,12 @@ import org.glavo.oruto.spi.surface.FramePacingConfig;
 import org.glavo.oruto.spi.surface.PresentationSurfaceResetCapability;
 import org.glavo.oruto.spi.surface.RemoteGpuCapability;
 import org.glavo.oruto.spi.surface.Surface;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
 /// Universal per-window presenter supporting native GPU backends, browser remote WebGPU/WebGL2,
 /// offscreen 3D/shared/pixel external surfaces, thread-local CPU popups, and zero-crash CPU fallback.
@@ -48,8 +50,10 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     private final Thread ownerThread = Thread.currentThread();
     /// Primary surface eligible for GPU swapchain presentation.
     private final Surface window;
-    /// Optional native GPU HAL selected for this window.
-    private @Nullable GpuHal hal;
+    /// Native device factories in selection order.
+    private final @Unmodifiable List<GpuHal> candidates;
+    /// Current factory, retained across hibernation.
+    private int candidateIndex;
     /// Optional browser remote GPU capability for WebGPU/WebGL2 negotiation.
     private final @Nullable RemoteGpuCapability remote;
     /// GPU atlas cache budget in bytes (clamped to {@link AppLaunchConfig#MIN_ATLAS_BUDGET_BYTES}).
@@ -90,9 +94,22 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     /// Creates a presenter over explicit {@link RenderResources}.
     public AppPresenter(Surface window, RenderResources resources, @Nullable GpuHal hal,
                         @Nullable RemoteGpuCapability remote, long atlasBudgetBytes) {
+        this(window, resources, remote, atlasBudgetBytes, hal == null ? List.of() : List.of(hal));
+    }
+
+    /// Tries the supplied device factories before software presentation.
+    public AppPresenter(Surface window, AppAssets assets, @Nullable RemoteGpuCapability remote,
+                        long atlasBudgetBytes, @Unmodifiable List<GpuHal> gpuCandidates) {
+        this(window, assets.renderResources(), remote, atlasBudgetBytes, gpuCandidates);
+    }
+
+    /// Uses a separate device generation for each candidate, in order.
+    public AppPresenter(Surface window, RenderResources resources, @Nullable RemoteGpuCapability remote,
+                        long atlasBudgetBytes, @Unmodifiable List<GpuHal> gpuCandidates) {
         this.window = Objects.requireNonNull(window, "window");
         Objects.requireNonNull(resources, "resources");
-        this.hal = hal;
+        candidates = List.copyOf(gpuCandidates);
+        @Nullable var hal = candidates.isEmpty() ? null : candidates.getFirst();
         this.remote = remote;
         this.atlasBudgetBytes = Math.max(AppLaunchConfig.MIN_ATLAS_BUDGET_BYTES, atlasBudgetBytes);
         String initialId = remote != null ? "raster" : hal == null ? "cpu" : hal.backendId();
@@ -273,18 +290,39 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         return presentCpu(window, scene, pose, damage);
     }
 
-    /// Opens the GPU device generation on first frame and submits the scene.
+    /// Exhausts GPU candidates before the fallback presenter commits to software.
     private boolean presentGpu(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                                @Nullable DamageRegion damage, long presentationId) {
-        if (chain == null) {
-            try {
-                openGpu(Objects.requireNonNull(hal));
-            } catch (IllegalStateException | UnsupportedOperationException unavailable) {
-                return false;
+        while (candidateIndex < candidates.size()) {
+            if (chain == null) {
+                var next = candidates.get(candidateIndex);
+                try {
+                    openGpu(next);
+                } catch (IllegalStateException | UnsupportedOperationException | GpuDeviceLostException unavailable) {
+                    advanceCandidate();
+                    continue;
+                }
+                publishBackend(next.backendId());
+                damage = null;
             }
+            try {
+                if (submitGpu(scene, pose, damage, presentationId)) return true;
+            } catch (GpuDeviceLostException lost) {
+                // Retry the same submission against a fresh surface.
+            }
+            closeGpu();
+            advanceCandidate();
         }
-        return submitGpu(scene, pose, damage, presentationId);
+        return false;
     }
+
+    /// Releases flip-model ownership before the next hardware attempt.
+    private void advanceCandidate() {
+        if (++candidateIndex < candidates.size()) resetSurface();
+    }
+
+    /// Device factories shared with secondary windows, each with its own fallback cursor.
+    @Unmodifiable List<GpuHal> gpuCandidates() { return candidates; }
 
     /// Allocates a device, atlas cache, renderer, and swapchain for the current physical size.
     private void openGpu(GpuHal factory) {
@@ -333,7 +371,6 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
                                @Nullable DamageRegion damage, long presentationId) {
         closeGpu();
         if (remote == null) {
-            hal = null;
             fallback = null;
             publishBackend("cpu");
             resetSurface();

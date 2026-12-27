@@ -2,6 +2,7 @@ package org.glavo.oruto.webview;
 
 import org.jetbrains.annotations.*;
 import java.nio.file.Path;
+import java.util.List;
 
 /// Engine creation preferences. Native adapters may support a subset.
 @NotNullByDefault
@@ -15,9 +16,27 @@ public record WebViewConfig(@Nullable String initialUrl,
                             boolean devToolsEnabled,
                             String preferredEngineId,
                             WebViewPopupPolicy popupPolicy,
-                            @Nullable String userAgent) {
+                            @Nullable String userAgent,
+                            @Unmodifiable List<String> engineFallbackOrder,
+                            @Nullable WebViewEngineSelector engineSelector) {
+    /// Preserves the original single-provider preferences.
+    public WebViewConfig(@Nullable String initialUrl,
+                         @Nullable String initialHtml,
+                         @Nullable String baseUrl,
+                         @Nullable Path userDataDir,
+                         boolean incognito,
+                         boolean transparentBackground,
+                         boolean devToolsEnabled,
+                         String preferredEngineId,
+                         WebViewPopupPolicy popupPolicy,
+                         @Nullable String userAgent) {
+        this(initialUrl, initialHtml, baseUrl, userDataDir, incognito, transparentBackground,
+                devToolsEnabled, preferredEngineId, popupPolicy, userAgent, List.of(), null);
+    }
+
     /// Forbids conflicting initial documents.
     public WebViewConfig {
+        engineFallbackOrder = List.copyOf(engineFallbackOrder);
         java.util.Objects.requireNonNull(preferredEngineId);
         java.util.Objects.requireNonNull(popupPolicy);
         if (initialUrl != null && initialHtml != null) throw new IllegalArgumentException("Multiple initial documents");
@@ -27,6 +46,28 @@ public record WebViewConfig(@Nullable String initialUrl,
     /// Mutable creation preferences.
     @NotNullByDefault
     public static final class Builder {
+        /// Ordered provider identifiers.
+        private @Unmodifiable List<String> engineFallbackOrder = List.of();
+        /// Application selection policy.
+        private @Nullable WebViewEngineSelector engineSelector;
+
+        /// Tries the supplied identifiers in order, skipping unavailable providers.
+        public Builder engineFallbackOrder(List<String> ids) {
+            engineFallbackOrder = List.copyOf(ids);
+            return this;
+        }
+
+        /// Tries the supplied identifiers in order.
+        public Builder engineFallbackOrder(String @Unmodifiable ... ids) {
+            return engineFallbackOrder(List.of(ids));
+        }
+
+        /// Overrides identifier-based selection.
+        public Builder engineSelector(@Nullable WebViewEngineSelector selector) {
+            engineSelector = selector;
+            return this;
+        }
+
         /// Starts empty.
         public Builder() {}
         /// Initial navigation.
@@ -71,7 +112,8 @@ public record WebViewConfig(@Nullable String initialUrl,
         public Builder userAgent(@Nullable String value) { userAgent = value; return this; }
         /// Freezes this configuration.
         public WebViewConfig build() {
-            return new WebViewConfig(initialUrl, initialHtml, baseUrl, userDataDir, incognito, transparentBackground, devToolsEnabled, preferredEngineId, popupPolicy, userAgent);
+            return new WebViewConfig(initialUrl, initialHtml, baseUrl, userDataDir, incognito, transparentBackground,
+                    devToolsEnabled, preferredEngineId, popupPolicy, userAgent, engineFallbackOrder, engineSelector);
         }
     }
 }

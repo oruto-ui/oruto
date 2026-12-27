@@ -7,6 +7,9 @@ import org.jetbrains.annotations.NotNullByDefault;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public interface TerminalTransportProvider {
+    /// Stable selection identifier. Existing unnamed providers remain eligible for automatic selection.
+    default String id() { return ""; }
+
     /// Selection preference; higher values win among supported providers.
     int priority();
 

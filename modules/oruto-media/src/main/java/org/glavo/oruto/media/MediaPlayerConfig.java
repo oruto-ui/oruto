@@ -3,18 +3,32 @@ package org.glavo.oruto.media;
 import org.glavo.oruto.media.spi.MediaBackendProvider;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+import java.util.List;
 
 /// Provider selection and initial playback preferences.
 @SuppressWarnings("exports")
 @NotNullByDefault
 public record MediaPlayerConfig(@Nullable String preferredBackendId, @Nullable MediaBackendProvider explicitProvider,
                                 boolean hardwareDecoding, boolean autoPlay, boolean looping, boolean muted,
-                                float initialVolume, float initialPlaybackRate, boolean pauseWhenHidden) {
+                                float initialVolume, float initialPlaybackRate, boolean pauseWhenHidden,
+                                @Unmodifiable List<String> backendFallbackOrder,
+                                @Nullable MediaBackendSelector backendSelector) {
+    /// Preserves the original single-provider preferences.
+    public MediaPlayerConfig(@Nullable String preferredBackendId, @Nullable MediaBackendProvider explicitProvider,
+                             boolean hardwareDecoding, boolean autoPlay, boolean looping, boolean muted,
+                             float initialVolume, float initialPlaybackRate, boolean pauseWhenHidden) {
+        this(preferredBackendId, explicitProvider, hardwareDecoding, autoPlay, looping,
+                muted, initialVolume, initialPlaybackRate, pauseWhenHidden, List.of(), null);
+    }
+
     /// Automatic selection with manual playback and full volume.
     public static final MediaPlayerConfig DEFAULT = builder().build();
 
     /// Rejects invalid initial volume and speed.
     public MediaPlayerConfig {
+        backendFallbackOrder = List.copyOf(backendFallbackOrder);
         if (!(initialVolume >= 0 && initialVolume <= 1)) throw new IllegalArgumentException("Invalid volume");
         checkRate(initialPlaybackRate);
     }
@@ -30,6 +44,28 @@ public record MediaPlayerConfig(@Nullable String preferredBackendId, @Nullable M
     /// Mutable preferences for creating immutable configurations.
     @NotNullByDefault
     public static final class Builder {
+        /// Ordered provider identifiers.
+        private @Unmodifiable List<String> backendFallbackOrder = List.of();
+        /// Application selection policy.
+        private @Nullable MediaBackendSelector backendSelector;
+
+        /// Tries the supplied identifiers in order, skipping unavailable providers.
+        public Builder backendFallbackOrder(List<String> ids) {
+            backendFallbackOrder = List.copyOf(ids);
+            return this;
+        }
+
+        /// Tries the supplied identifiers in order.
+        public Builder backendFallbackOrder(String @Unmodifiable ... ids) {
+            return backendFallbackOrder(List.of(ids));
+        }
+
+        /// Overrides identifier-based selection.
+        public Builder backendSelector(@Nullable MediaBackendSelector selector) {
+            backendSelector = selector;
+            return this;
+        }
+
         /// Starts with automatic provider selection.
         private Builder() {}
 
@@ -109,7 +145,8 @@ public record MediaPlayerConfig(@Nullable String preferredBackendId, @Nullable M
         /// Validates and snapshots the preferences.
         public MediaPlayerConfig build() {
             return new MediaPlayerConfig(preferredBackendId, explicitProvider, hardwareDecoding, autoPlay, looping,
-                    muted, initialVolume, initialPlaybackRate, pauseWhenHidden);
+                    muted, initialVolume, initialPlaybackRate, pauseWhenHidden,
+                    backendFallbackOrder, backendSelector);
         }
     }
 }

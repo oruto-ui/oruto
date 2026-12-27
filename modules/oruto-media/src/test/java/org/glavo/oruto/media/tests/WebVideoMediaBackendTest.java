@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class WebVideoMediaBackendTest {
     /// Host identity for provider selection only.
     @NotNullByDefault
-    private record Host(String name) implements PlatformHost {
+    record Host(String name) implements PlatformHost {
         /// No event loop is needed for discovery.
         @Override public HostEventLoop eventLoop() { throw new AssertionError(); }
         /// No window is needed for discovery.
@@ -76,7 +76,7 @@ class WebVideoMediaBackendTest {
 
     /// Recording video child for a virtual output surface.
     @NotNullByDefault
-    private static final class Slot implements NativeViewHostCapability, NativeViewHandle, WebVideoSlotCapability {
+    static final class Slot implements NativeViewHostCapability, NativeViewHandle, WebVideoSlotCapability {
         /// Commands in submission order.
         final List<String> calls = new ArrayList<>();
         /// Active browser callback.

@@ -2,6 +2,7 @@ package org.glavo.oruto.webview;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.reactive.*;
+import org.glavo.oruto.spi.host.HostEnvironmentInfo;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.ime.ImeAnchor;
 import org.glavo.oruto.spi.surface.CursorShape;
@@ -49,13 +50,36 @@ public final class WebViewController implements AutoCloseable, WebViewHostCallba
     /// Selects an available engine on the window's platform thread.
     WebViewEngine connect(PlatformHost host) {
         if (closed || engine != null) throw new IllegalStateException("Controller closed or already attached");
-        var choice = override != null ? override : ServiceLoader.load(WebViewEngineProvider.class).stream()
+        var failure = new UnsupportedOperationException("No available WebView engine");
+        for (var choice : candidates(host)) {
+            try {
+                var created = Objects.requireNonNull(choice.create(config, host, this));
+                provider = choice;
+                return engine = created;
+            } catch (RuntimeException ex) {
+                failure.addSuppressed(ex);
+            }
+        }
+        throw failure;
+    }
+
+    /// Resolves strict overrides before ordered application or automatic preferences.
+    private @Unmodifiable List<WebViewEngineProvider> candidates(PlatformHost host) {
+        if (override != null) return List.of(override);
+        var available = ServiceLoader.load(WebViewEngineProvider.class).stream()
                 .map(ServiceLoader.Provider::get).filter(p -> p.isAvailable(host))
-                .filter(p -> config.preferredEngineId().equals("auto") || config.preferredEngineId().equals(p.id()))
-                .max(Comparator.comparingInt(WebViewEngineProvider::priority))
-                .orElseThrow(() -> new UnsupportedOperationException("No available WebView engine"));
-        provider = choice;
-        return engine = choice.create(config, host, this);
+                .sorted(Comparator.comparingInt(WebViewEngineProvider::priority).reversed()).toList();
+        @Nullable var selector = config.engineSelector();
+        if (selector != null) {
+            return selector.select(available, host, HostEnvironmentInfo.current()).stream()
+                    .filter(provider -> provider.isAvailable(host)).toList();
+        }
+        if (!config.engineFallbackOrder().isEmpty()) {
+            return config.engineFallbackOrder().stream().distinct()
+                    .flatMap(id -> available.stream().filter(p -> id.equals(p.id())).limit(1)).toList();
+        }
+        String id = config.preferredEngineId();
+        return id.equals("auto") ? available : available.stream().filter(p -> id.equals(p.id())).limit(1).toList();
     }
 
     /// Loads only after the native slot or pixel channel exists.

@@ -97,6 +97,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
 
     /// Window-local controller state.
     private final ControllerRouter router = new ControllerRouter(this);
+    /// Shared by this window and its popups.
+    private final ControllerSelectionPolicy controllerPolicy;
     /// Shared hardware subscription.
     private final ControllerSubscriptions pads;
     /// Ticker lifetime survives root replacement.
@@ -222,12 +224,20 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Takes ownership of the supplied window and UI runtime.
     public WindowHostSession(PlatformHost host, WindowSurface window, UiRuntime runtime, SurfacePresenter presenter,
                              ResourceLifecycleTracker tracker, RenderThreadingMode mode) {
-        this(host, window, window, runtime, presenter, tracker, mode);
+        this(host, window, runtime, presenter, tracker, mode, ControllerSelectionPolicy.automatic());
+    }
+
+    /// Takes ownership using the specified controller driver policy.
+    public WindowHostSession(PlatformHost host, WindowSurface window, UiRuntime runtime, SurfacePresenter presenter,
+                             ResourceLifecycleTracker tracker, RenderThreadingMode mode, ControllerSelectionPolicy policy) {
+        this(host, window, window, runtime, presenter, tracker, mode, policy);
     }
 
     /// Configures a new writer for either a primary window or a popup.
     private WindowHostSession(PlatformHost host, WindowSurface ownerWindow, Surface surface, UiRuntime runtime,
-                              SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderThreadingMode mode) {
+                              SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderThreadingMode mode,
+                              ControllerSelectionPolicy policy) {
+        controllerPolicy = Objects.requireNonNull(policy);
         this.host = Objects.requireNonNull(host);
         if (!host.eventLoop().isPlatformThread()) throw new IllegalStateException("Expected platform thread");
         this.ownerWindow = Objects.requireNonNull(ownerWindow);
@@ -258,7 +268,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             ui.setMonotonicClock(host::nanoTime);
             ui.setDeadlineWakeupListener(this::syncDeadlineAlarm);
             ui.setWorkPendingListener(this::scheduleWakeup);
-            ui.addTicker(controllerScope, router);
+            if (controllerPolicy != ControllerSelectionPolicy.disabled()) ui.addTicker(controllerScope, router);
             surface.setEventListener(this);
             listenerInstalled = true;
             createdAccessibility = bridge == null ? null : new HostAccessibility(this, bridge);
@@ -281,7 +291,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                         if (appearanceListener != null) appearanceListener.accept(value);
                     }));
             unsubscribe = appearanceUnsub;
-            pads = ControllerSubscriptions.attach(host, router);
+            pads = ControllerSubscriptions.attach(host, router, controllerPolicy);
         } catch (RuntimeException | Error ex) {
             if (appearanceUnsub != null) appearanceUnsub.run();
             if (powerUnsub != null) powerUnsub.run();
@@ -461,7 +471,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         if (remoteDrop != null) remoteDrop.setDropHandler(null);
         if (remoteIme != null) disconnectEditor(remoteIme);
         if (registration == null && remotePads != null && remotePads != pads.capability) remotePads.setListener(null);
-        remotePads = remote == null ? null : remote.queryCapability(ControllerCapability.class);
+        remotePads = remote == null || controllerPolicy == ControllerSelectionPolicy.disabled()
+                ? null : remote.queryCapability(ControllerCapability.class);
         if (remotePads != null && remotePads != controllerCapability()) remotePads.setListener(new ControllerSubscriptions(pads));
         for (var popup : popups) popup.remoteControllers(remotePads);
         remoteDrop = remote == null ? null : remote.queryCapability(DropTargetCapability.class);
@@ -554,7 +565,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         var popup = ownerWindow.createPopup(anchor, logicalSize);
         WindowHostSession child;
         try {
-            child = new WindowHostSession(host, ownerWindow, popup, new UiRuntime(), presenter, tracker, mode);
+            child = new WindowHostSession(host, ownerWindow, popup, new UiRuntime(), presenter, tracker, mode, controllerPolicy);
         } catch (RuntimeException | Error ex) {
             try (popup) {
                 throw ex;

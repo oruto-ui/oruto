@@ -1,7 +1,9 @@
 package org.glavo.oruto.app;
 
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.core.host.ControllerSelectionPolicy;
 import org.glavo.oruto.core.host.WindowClosePolicy;
+import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.host.WindowInitialPlacement;
 import org.glavo.oruto.spi.surface.TitlebarMode;
@@ -9,6 +11,7 @@ import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.WritingMode;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -57,6 +60,16 @@ public final class AppLaunchConfig {
     private final String platform;
     /// Requested renderer backend (`auto`, `d3d11`, `metal`, `vulkan`, `gl`, `opengl`, `gles`, `webgpu`, `webgl2`, `cpu`).
     private final String backend;
+    /// Optional override for platform discovery.
+    private final @Nullable PlatformSelector platformSelector;
+    /// Options for any platform host, with web options taking precedence on web hosts.
+    private final @Unmodifiable Map<String, String> platformOptions;
+    /// Optional adapter policy for native rendering.
+    private final @Nullable GpuSelector gpuSelector;
+    /// Controller driver policy.
+    private final ControllerSelectionPolicy controllerPolicy;
+    /// Optional customization applied to the default image registry.
+    private final @Nullable Consumer<ImageCodecRegistry> imageCodecConfigurer;
     /// Optional settings forwarded to the web platform host.
     private final @Unmodifiable Map<String, String> webOptions;
     /// GPU atlas cache budget in bytes, clamped to at least {@link #MIN_ATLAS_BUDGET_BYTES}.
@@ -91,6 +104,11 @@ public final class AppLaunchConfig {
         this.closePolicy = builder.closePolicy;
         this.platform = builder.platform;
         this.backend = builder.backend;
+        this.platformSelector = builder.platformSelector;
+        this.platformOptions = Map.copyOf(builder.platformOptions);
+        this.gpuSelector = builder.gpuSelector;
+        this.controllerPolicy = builder.controllerPolicy;
+        this.imageCodecConfigurer = builder.imageCodecConfigurer;
         this.webOptions = Map.copyOf(builder.webOptions);
         this.atlasBudgetBytes = Math.max(MIN_ATLAS_BUDGET_BYTES, builder.atlasBudgetBytes);
         this.themeMode = builder.themeMode;
@@ -156,6 +174,21 @@ public final class AppLaunchConfig {
     /// Requested rendering backend identifier.
     public String backend() { return backend; }
 
+    /// Optional override for platform discovery.
+    public @Nullable PlatformSelector platformSelector() { return platformSelector; }
+
+    /// Options for any platform host, with web options taking precedence on web hosts.
+    public @Unmodifiable Map<String, String> platformOptions() { return platformOptions; }
+
+    /// Optional adapter policy for native rendering.
+    public @Nullable GpuSelector gpuSelector() { return gpuSelector; }
+
+    /// Controller driver policy.
+    public ControllerSelectionPolicy controllerPolicy() { return controllerPolicy; }
+
+    /// Optional customization applied to the default image registry.
+    public @Nullable Consumer<ImageCodecRegistry> imageCodecConfigurer() { return imageCodecConfigurer; }
+
     /// Immutable web platform options map.
     public @Unmodifiable Map<String, String> webOptions() { return webOptions; }
 
@@ -210,6 +243,16 @@ public final class AppLaunchConfig {
         private String platform = "auto";
         /// Requested backend identifier.
         private String backend = "auto";
+        /// Optional override for platform discovery.
+        private @Nullable PlatformSelector platformSelector;
+        /// Options for any platform host, with web options taking precedence on web hosts.
+        private Map<String, String> platformOptions = new HashMap<>();
+        /// Optional adapter policy for native rendering.
+        private @Nullable GpuSelector gpuSelector;
+        /// Controller driver policy.
+        private ControllerSelectionPolicy controllerPolicy = ControllerSelectionPolicy.automatic();
+        /// Optional customization applied to the default image registry.
+        private @Nullable Consumer<ImageCodecRegistry> imageCodecConfigurer;
         /// Mutable web host options map.
         private Map<String, String> webOptions = new HashMap<>();
         /// GPU atlas cache budget.
@@ -297,6 +340,51 @@ public final class AppLaunchConfig {
             if (normalized.isEmpty()) throw new IllegalArgumentException("backend must not be blank");
             this.backend = normalized;
             return this;
+        }
+
+        /// Optional override for platform discovery.
+        public Builder platformSelector(@Nullable PlatformSelector value) {
+            platformSelector = value;
+            return this;
+        }
+
+        /// Options for any platform host, with web options taking precedence on web hosts.
+        public Builder platformOptions(Map<String, String> value) {
+            platformOptions = new HashMap<>(value);
+            return this;
+        }
+
+        /// Optional adapter policy for native rendering.
+        public Builder gpuSelector(@Nullable GpuSelector value) {
+            gpuSelector = value;
+            return this;
+        }
+
+        /// Controller driver policy.
+        public Builder controllerPolicy(ControllerSelectionPolicy value) {
+            controllerPolicy = Objects.requireNonNull(value);
+            return this;
+        }
+
+        /// Registers codec overrides after discovery and before the shared registry is frozen.
+        public Builder imageCodecConfigurer(@Nullable Consumer<ImageCodecRegistry> value) {
+            imageCodecConfigurer = value;
+            return this;
+        }
+
+        /// Adds or replaces a single platform option.
+        public Builder platformOption(String key, String value) {
+            platformOptions.put(Objects.requireNonNull(key), Objects.requireNonNull(value));
+            return this;
+        }
+
+        /// Tries matching adapters in the given order, stopping at the first CPU entry.
+        public Builder backendFallbackOrder(List<String> backendIds) {
+            var order = backendIds.stream().map(id -> id.strip().toLowerCase(Locale.ROOT))
+                    .takeWhile(id -> !id.equals("cpu")).toList();
+            return gpuSelector((adapters, surface, env) -> order.stream()
+                    .flatMap(id -> adapters.stream().filter(adapter -> OrutoApp.matchesBackend(adapter.backendId(), id)))
+                    .distinct().toList());
         }
 
         /// Replaces the web host option map.

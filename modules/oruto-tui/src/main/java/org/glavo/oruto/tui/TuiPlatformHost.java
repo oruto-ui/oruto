@@ -96,18 +96,26 @@ public final class TuiPlatformHost implements PlatformHost {
 
     /// Discovers the highest-priority supported {@link TerminalTransportProvider} or falls back to stdio streams.
     public static TuiPlatformHost openDefault(TerminalSize fallbackSize) {
-        var provider = ServiceLoader.load(TerminalTransportProvider.class).stream()
+        return openDefault(fallbackSize, null);
+    }
+
+    /// Opens a named transport strictly, or uses automatic selection for null and "auto".
+    public static TuiPlatformHost openDefault(TerminalSize fallbackSize, @Nullable String preferredTransportId) {
+        boolean auto = preferredTransportId == null || preferredTransportId.equals("auto");
+        @Nullable var provider = ServiceLoader.load(TerminalTransportProvider.class).stream()
                 .map(ServiceLoader.Provider::get)
+                .filter(candidate -> auto || !candidate.id().isEmpty() && candidate.id().equals(preferredTransportId))
                 .filter(TerminalTransportProvider::isSupported)
                 .max(Comparator.comparingInt(TerminalTransportProvider::priority))
                 .orElse(null);
         if (provider != null) {
             try {
                 return new TuiPlatformHost(provider.open());
-            } catch (IOException ignored) {
-                // Fall back to Linker-free standard stream transport when TTY probing fails.
+            } catch (IOException failure) {
+                if (!auto) throw new IllegalStateException("Failed to open terminal transport: " + preferredTransportId, failure);
             }
         }
+        if (!auto) throw new IllegalStateException("Unavailable terminal transport: " + preferredTransportId);
         return new TuiPlatformHost(StreamTerminalTransport.stdio(fallbackSize));
     }
 

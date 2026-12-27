@@ -23,6 +23,7 @@ import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.ToastController;
 import org.glavo.oruto.widgets.theme.Theme;
 import org.glavo.oruto.widgets.theme.ThemeAppearance;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
@@ -30,6 +31,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Function;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
 /// Per-application runtime handle injected via {@link #CURRENT} into every managed window.
 @NotNullByDefault
@@ -62,8 +64,8 @@ public final class AppContext {
     private final Function<Locale, TextDirection> textDirectionResolver;
     /// Whether the application is running interactively (false for smoke/preview/headless runs).
     private final boolean interactive;
-    /// Optional GPU HAL selected for new native windows.
-    private final @Nullable GpuHal gpuHal;
+    /// Ordered GPU candidates selected for new native windows.
+    private final @Unmodifiable List<GpuHal> gpuCandidates;
     /// GPU atlas budget applied to presenters opened for secondary windows.
     private final long atlasBudgetBytes;
     /// Reactive active renderer label exposed by the primary window's presenter.
@@ -89,7 +91,7 @@ public final class AppContext {
                Function<Locale, WritingMode> writingModeResolver,
                Function<Locale, TextDirection> textDirectionResolver,
                boolean interactive,
-               @Nullable GpuHal gpuHal,
+               @Unmodifiable List<GpuHal> gpuCandidates,
                long atlasBudgetBytes,
                ReadableSignal<String> activeBackendLabel) {
         this.platformHost = Objects.requireNonNull(platformHost);
@@ -103,7 +105,7 @@ public final class AppContext {
         this.writingModeResolver = Objects.requireNonNull(writingModeResolver);
         this.textDirectionResolver = Objects.requireNonNull(textDirectionResolver);
         this.interactive = interactive;
-        this.gpuHal = gpuHal;
+        this.gpuCandidates = gpuCandidates;
         this.atlasBudgetBytes = atlasBudgetBytes;
         this.activeBackendLabel = Objects.requireNonNull(activeBackendLabel);
         bindReactiveSynchronizers();
@@ -319,10 +321,10 @@ public final class AppContext {
                 .primary(false)
                 .background(theme.peek().palette().canvas())
                 .presenterFactory(surface -> {
-                    @Nullable GpuHal selected = gpuHal != null
-                            && surface.queryCapability(NativeHandleCapability.class) != null ? gpuHal : null;
+                    var selected = surface.queryCapability(NativeHandleCapability.class) != null
+                            ? gpuCandidates : List.<GpuHal>of();
                     @Nullable RemoteGpuCapability remote = surface.queryCapability(RemoteGpuCapability.class);
-                    var presenter = new AppPresenter(surface, assets, selected, remote, atlasBudgetBytes);
+                    var presenter = new AppPresenter(surface, assets, remote, atlasBudgetBytes, selected);
                     holder[0] = presenter;
                     return presenter;
                 })

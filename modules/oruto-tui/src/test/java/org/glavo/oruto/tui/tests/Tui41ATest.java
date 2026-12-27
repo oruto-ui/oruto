@@ -36,6 +36,8 @@ import org.glavo.oruto.tui.InMemoryTerminalTransport;
 import org.glavo.oruto.tui.TuiFont;
 import org.glavo.oruto.tui.TuiMetrics;
 import org.glavo.oruto.tui.TuiPlatformHost;
+import org.glavo.oruto.tui.TuiPlatformHostProvider;
+import org.glavo.oruto.tui.spi.TerminalTransportProvider;
 import org.glavo.oruto.tui.TuiSceneRenderer;
 import org.glavo.oruto.tui.TuiSurfacePresenter;
 import org.glavo.oruto.tui.VtInputParser;
@@ -60,7 +62,31 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /// Unit and end-to-end virtual terminal tests covering Slice 41A invariants.
 @NotNullByDefault
-class Tui41ATest {
+public class Tui41ATest {
+    /// Named test transport with no dependency on the system console.
+    @NotNullByDefault
+    public static final class MemoryProvider implements TerminalTransportProvider {
+        /// Explicit selection name.
+        @Override public String id() { return "memory"; }
+        /// Lowest automatic priority.
+        @Override public int priority() { return -1; }
+        /// No system requirements.
+        @Override public boolean isSupported() { return true; }
+        /// Opens an isolated terminal.
+        @Override public InMemoryTerminalTransport open() { return new InMemoryTerminalTransport(80, 24); }
+    }
+
+    /// An explicit transport never silently falls through to standard streams.
+    @Test void transportSelection() {
+        var provider = new TuiPlatformHostProvider();
+        try (var host = provider.create(Map.of("tui.transport", "memory"))) {
+            assertInstanceOf(InMemoryTerminalTransport.class, ((TuiPlatformHost) host).transport());
+        }
+        var error = assertThrows(IllegalStateException.class,
+                () -> provider.create(Map.of("tui.transport", "unknown")));
+        assertTrue(error.getMessage().contains("unknown"));
+    }
+
     /// Verifies synchronized delta diffs, zero-byte idle repeats, color downgrades, and wide CJK cleanup.
     @Test
     void ansiDiffColorDowngradesAndWideCjk() {

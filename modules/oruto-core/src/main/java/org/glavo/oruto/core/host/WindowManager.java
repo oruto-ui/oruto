@@ -46,6 +46,8 @@ public final class WindowManager implements AutoCloseable {
     private final Signal<@Nullable ManagedWindow> focusedSignal = Signal.of(null);
     /// Shared logical environment inherited by newly opened windows.
     private Environment baseEnvironment = Environment.empty();
+    /// Default driver policy for subsequent windows.
+    private ControllerSelectionPolicy controllerPolicy = ControllerSelectionPolicy.automatic();
     /// Exit policy evaluated as managed windows close.
     private WindowClosePolicy closePolicy = WindowClosePolicy.EXIT_WHEN_LAST_CLOSED;
     /// Current primary window, if open.
@@ -67,6 +69,12 @@ public final class WindowManager implements AutoCloseable {
         this.tracker = Objects.requireNonNull(tracker);
         this.presenterFactory = Objects.requireNonNull(presenterFactory);
         this.defaultMode = Objects.requireNonNull(defaultMode);
+    }
+
+    /// Selects controller input for windows opened after this call and their popups.
+    public WindowManager controllerPolicy(ControllerSelectionPolicy policy) {
+        controllerPolicy = Objects.requireNonNull(policy);
+        return this;
     }
 
     /// Configures the exit policy applied when managed windows close.
@@ -142,7 +150,7 @@ public final class WindowManager implements AutoCloseable {
         var runtime = new UiRuntime();
         WindowHostSession session;
         try {
-            session = new WindowHostSession(host, surface, runtime, presenter, tracker, mode);
+            session = new WindowHostSession(host, surface, runtime, presenter, tracker, mode, controllerPolicy);
         } catch (RuntimeException | Error ex) {
             try {
                 try (surface) {

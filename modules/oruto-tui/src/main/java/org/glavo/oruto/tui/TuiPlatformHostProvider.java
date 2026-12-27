@@ -36,11 +36,12 @@ public final class TuiPlatformHostProvider implements PlatformHostProvider {
         return true;
     }
 
+    /// Opens the configured terminal dimensions and optional transport.
     @Override
     public PlatformHost create(@Unmodifiable Map<String, String> options) {
         int cols = parsePositive(options.get("tui.cols"), 80);
         int rows = parsePositive(options.get("tui.rows"), 24);
-        return TuiPlatformHost.openDefault(new TerminalSize(cols, rows));
+        return TuiPlatformHost.openDefault(new TerminalSize(cols, rows), options.get("tui.transport"));
     }
 
     /// Parses a positive integer option, falling back to {@code defaultValue} when absent.

@@ -14,6 +14,7 @@ import org.glavo.oruto.core.host.WindowSpec;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.image.AlphaMode;
 import org.glavo.oruto.image.EncodeOptions;
+import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
@@ -22,8 +23,10 @@ import org.glavo.oruto.render.cpu.CpuPixelFormat;
 import org.glavo.oruto.render.cpu.CpuRenderTarget;
 import org.glavo.oruto.render.cpu.CpuRenderer;
 import org.glavo.oruto.spi.font.SystemFontProvider;
+import org.glavo.oruto.spi.gpu.GpuAdapterInfo;
 import org.glavo.oruto.spi.gpu.GpuHal;
 import org.glavo.oruto.spi.gpu.GpuHalProvider;
+import org.glavo.oruto.spi.host.HostEnvironmentInfo;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.PlatformHostKind;
 import org.glavo.oruto.spi.host.PlatformHostProvider;
@@ -43,6 +46,8 @@ import java.lang.foreign.MemorySegment;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -52,6 +57,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
 /// Entry points for launching Oruto desktop, web, and headless applications with minimal boilerplate.
 @NotNullByDefault
@@ -69,7 +75,8 @@ public final class OrutoApp {
     public static void run(AppLaunchConfig config, Function<AppContext, Widget> rootBuilder) throws IOException {
         Objects.requireNonNull(config, "config");
         Objects.requireNonNull(rootBuilder, "rootBuilder");
-        if (config.platform().equals("headless")) {
+        @Nullable var selector = config.platformSelector();
+        if (selector == null && config.platform().equals("headless")) {
             try (var host = new VirtualOutputHost()) {
                 runWithHost(host, config, rootBuilder);
             }
@@ -78,10 +85,14 @@ public final class OrutoApp {
         var providers = ServiceLoader.load(PlatformHostProvider.class).stream()
                 .map(ServiceLoader.Provider::get)
                 .toList();
-        var provider = selectPlatform(config.platform(), providers);
-        var settings = provider.kind() == PlatformHostKind.WEB ? config.webOptions() : Map.<String, String>of();
-        try (var host = provider.create(settings)) {
-            runWithHost(host, config, rootBuilder);
+        var env = HostEnvironmentInfo.current();
+        var provider = selector == null ? selectPlatform(config.platform(), providers)
+                : selector.select(providers.stream().filter(PlatformHostProvider::isAvailable)
+                        .sorted(Comparator.comparingInt(PlatformHostProvider::priority).reversed()).toList(), env);
+        var settings = new HashMap<>(config.platformOptions());
+        if (provider.kind() == PlatformHostKind.WEB) settings.putAll(config.webOptions());
+        try (var host = provider.create(Map.copyOf(settings))) {
+            runInternal(host, config, rootBuilder, null, env);
         }
     }
 
@@ -91,8 +102,7 @@ public final class OrutoApp {
         Objects.requireNonNull(host, "host");
         Objects.requireNonNull(config, "config");
         Objects.requireNonNull(rootBuilder, "rootBuilder");
-        boolean interactive = !config.smoke() && config.previewOutput() == null;
-        runInternal(host, config, rootBuilder, null, interactive);
+        runInternal(host, config, rootBuilder, null, HostEnvironmentInfo.current());
     }
 
     /// Launches an application headlessly on a {@link VirtualOutputHost}, executes {@code driver}, commits,
@@ -104,7 +114,7 @@ public final class OrutoApp {
         Objects.requireNonNull(rootBuilder, "rootBuilder");
         Objects.requireNonNull(driver, "driver");
         try (var host = new VirtualOutputHost()) {
-            runInternal(host, config, rootBuilder, driver, false);
+            runInternal(host, config, rootBuilder, driver, HostEnvironmentInfo.current());
         }
     }
 
@@ -130,26 +140,49 @@ public final class OrutoApp {
 
     /// Discovers the preferred GPU HAL respecting explicit backend names and OS priority order.
     public static @Nullable GpuHal selectGpu(String requestedBackend, boolean nativeSurface) {
-        return selectGpu(requestedBackend, nativeSurface ? NativeSurfaceKind.UNKNOWN : null);
+        String backend = Objects.requireNonNull(requestedBackend, "requestedBackend").toLowerCase(Locale.ROOT);
+        var chain = selectGpuChain(backend, null, nativeSurface ? NativeSurfaceKind.UNKNOWN : null,
+                HostEnvironmentInfo.current(), true);
+        return chain.isEmpty() ? null : chain.getFirst();
     }
 
-    /// Excludes backends that cannot present to the selected window system.
-    private static @Nullable GpuHal selectGpu(String requestedBackend, @Nullable NativeSurfaceKind kind) {
-        String backend = Objects.requireNonNull(requestedBackend, "requestedBackend").toLowerCase(Locale.ROOT);
-        if (backend.equals("cpu")) return null;
-        boolean auto = backend.equals("auto");
+    /// Selects compatible factories in presentation order. An empty list requests software rendering.
+    public static @Unmodifiable List<GpuHal> selectGpuChain(AppLaunchConfig config, @Nullable NativeSurfaceKind kind,
+                                                           HostEnvironmentInfo env) {
+        return selectGpuChain(config.backend(), config.gpuSelector(), kind, env, false);
+    }
+
+    /// Preserves single-backend selection without creating unused fallback factories.
+    private static @Unmodifiable List<GpuHal> selectGpuChain(String backend, @Nullable GpuSelector selector,
+                                                            @Nullable NativeSurfaceKind kind, HostEnvironmentInfo env,
+                                                            boolean firstOnly) {
+        if (backend.equals("cpu")) return List.of();
+        boolean auto = backend.equals("auto") || selector != null;
         if (kind != null) {
+            String os = env.osName().toLowerCase(Locale.ROOT);
             var providers = ServiceLoader.load(GpuHalProvider.class).stream()
                     .map(ServiceLoader.Provider::get)
                     .filter(p -> auto || matchesBackend(p.id(), backend))
                     .filter(p -> p.isAvailable(kind))
                     .sorted(Comparator.comparingInt(GpuHalProvider::priority).reversed()
-                            .thenComparingInt(p -> osBackendRank(p.id())))
+                            .thenComparingInt(p -> osBackendRank(p.id(), os)))
                     .toList();
-            if (!providers.isEmpty()) return providers.getFirst().create();
+            if (selector != null) {
+                var owners = new LinkedHashMap<GpuAdapterInfo, GpuHalProvider>();
+                for (var provider : providers) {
+                    for (var adapter : provider.enumerateAdapters(kind)) owners.putIfAbsent(adapter, provider);
+                }
+                return selector.select(List.copyOf(owners.keySet()), kind, env).stream().map(adapter -> {
+                    @Nullable var provider = owners.get(adapter);
+                    if (provider == null) throw new IllegalArgumentException("Unknown GPU adapter: " + adapter);
+                    return provider.create(adapter.adapterIndex());
+                }).toList();
+            }
+            if (auto && !firstOnly) return providers.stream().map(GpuHalProvider::create).toList();
+            if (!providers.isEmpty()) return List.of(providers.getFirst().create());
         }
         if (!auto) throw new IllegalStateException("Unavailable renderer backend: " + backend);
-        return null;
+        return List.of();
     }
 
     /// Writes the latest committed scene (or software surface frame) to disk as a PNG file.
@@ -196,17 +229,18 @@ public final class OrutoApp {
     private static void runInternal(PlatformHost host, AppLaunchConfig config,
                                     Function<AppContext, Widget> rootBuilder,
                                     @Nullable Consumer<AppContext> driver,
-                                    boolean interactive) throws IOException {
+                                    HostEnvironmentInfo env) throws IOException {
+        boolean interactive = driver == null && !config.smoke() && config.previewOutput() == null;
         var tracker = new ResourceLifecycleTracker();
         @Nullable Runnable shutdownHook = config.onShutdown();
         try {
-            try (var assets = new AppAssets(tracker, host.queryCapability(SystemFontProvider.class))) {
-                boolean forceCpu = driver != null || config.smoke() || config.previewOutput() != null;
+            @Nullable var configure = config.imageCodecConfigurer();
+            var codecs = configure == null ? ImageCodecRegistry.createDefault() : ImageCodecRegistry.createDefault(configure);
+            try (var assets = new AppAssets(tracker, host.queryCapability(SystemFontProvider.class), codecs)) {
                 var mode = "web".equals(host.name())
                         ? RenderThreadingMode.DEDICATED_RENDER_THREAD : RenderThreadingMode.INLINE;
 
                 var primaryPresenterHolder = new @Nullable AppPresenter[1];
-                var gpuHolder = new @Nullable GpuHal[1];
                 var themeMode = Signal.of(config.themeMode());
                 var theme = Signal.of(switch (config.themeMode()) {
                     case DARK -> Themes.dark();
@@ -219,7 +253,7 @@ public final class OrutoApp {
 
                 try (var windows = new WindowManager(host, tracker,
                         surface -> new AppPresenter(surface, assets, null, null, config.atlasBudgetBytes()),
-                        mode).closePolicy(config.closePolicy())) {
+                        mode).controllerPolicy(config.controllerPolicy()).closePolicy(config.closePolicy())) {
 
                     var contextHolder = new @Nullable AppContext[1];
                     var descriptor = config.windowDescriptor();
@@ -232,11 +266,10 @@ public final class OrutoApp {
                           @Nullable var titlebar = surface.queryCapability(TitlebarCapability.class);
                           if (titlebar != null) titlebar.setTitlebarMode(config.titlebarMode());
                           @Nullable var handles = surface.queryCapability(NativeHandleCapability.class);
-                          @Nullable GpuHal selected = forceCpu ? null : selectGpu(config.backend(),
-                                  handles == null ? null : handles.nativeSurfaceKind());
-                          gpuHolder[0] = selected;
+                          var selected = interactive ? selectGpuChain(config,
+                                  handles == null ? null : handles.nativeSurfaceKind(), env) : List.<GpuHal>of();
                           @Nullable RemoteGpuCapability remote = surface.queryCapability(RemoteGpuCapability.class);
-                          var presenter = new AppPresenter(surface, assets, selected, remote, config.atlasBudgetBytes());
+                          var presenter = new AppPresenter(surface, assets, remote, config.atlasBudgetBytes(), selected);
                           primaryPresenterHolder[0] = presenter;
                           return presenter;
                       })
@@ -251,7 +284,7 @@ public final class OrutoApp {
                           }
                           var ctx = new AppContext(host, tracker, windows, assets, theme, themeMode, locale,
                                   config.followSystemLocale(), config.writingModeResolver(),
-                                  config.textDirectionResolver(), interactive, gpuHolder[0],
+                                  config.textDirectionResolver(), interactive, presenter.gpuCandidates(),
                                   config.atlasBudgetBytes(), presenter.activeBackendLabel());
                           contextHolder[0] = ctx;
 
@@ -335,15 +368,14 @@ public final class OrutoApp {
     }
 
     /// Matches backend aliases (`gl` ↔ `opengl`) cleanly.
-    private static boolean matchesBackend(String providerId, String requested) {
+    static boolean matchesBackend(String providerId, String requested) {
         if (providerId.equals(requested)) return true;
         return (requested.equals("gl") && providerId.equals("opengl"))
                 || (requested.equals("opengl") && providerId.equals("gl"));
     }
 
     /// Deterministic tie-breaking preference per operating system.
-    private static int osBackendRank(String providerId) {
-        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+    private static int osBackendRank(String providerId, String os) {
         if (os.startsWith("windows")) {
             return switch (providerId) {
                 case "d3d11" -> 0;

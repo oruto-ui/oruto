@@ -6,11 +6,12 @@ import java.util.*;
 import org.glavo.oruto.spi.host.PlatformHost;
 import java.util.function.Consumer;
 
-/// One driver subscription per host, released with its final window.
+/// One subscription per selected driver, released with its final window.
 @NotNullByDefault
 final class ControllerSubscriptions implements ControllerListener {
     /// Host identities across independent UI threads.
-    private static final Map<Object, ControllerSubscriptions> HOSTS = new IdentityHashMap<>();
+    private static final Map<Object, Map<ControllerSelectionPolicy, ControllerSubscriptions>> HOSTS =
+            new IdentityHashMap<>();
     /// Capability identity isolates independent browser tabs hosted by the same event loop.
     private final Object key;
     /// Selected input provider.
@@ -24,22 +25,34 @@ final class ControllerSubscriptions implements ControllerListener {
         capability = null;
     }
 
-    /// Selects a replacement provider or falls back to the host.
-    private ControllerSubscriptions(PlatformHost host, @Nullable ControllerCapability nativeInput, Object key) {
+    /// Tracks one driver for all windows that resolved to it.
+    private ControllerSubscriptions(Object key, @Nullable ControllerCapability capability) {
         this.key = key;
-        @Nullable var provider = ServiceLoader.load(ControllerProvider.class).stream().map(ServiceLoader.Provider::get)
-                .filter(ControllerProvider::isAvailable).max(Comparator.comparingInt(ControllerProvider::priority)).orElse(null);
-        capability = provider != null && (provider.suppressesOsDrivers() || nativeInput == null)
-                ? provider.create(host.eventLoop()) : nativeInput;
+        this.capability = capability;
     }
 
-    /// Attaches the first listener on the platform thread.
+    /// Attaches with the default provider precedence.
     static ControllerSubscriptions attach(PlatformHost host, ControllerRouter router) {
-        ControllerSubscriptions group;
+        return attach(host, router, ControllerSelectionPolicy.automatic());
+    }
+
+    /// Resolves each policy once per host or browser tab, sharing the native listener across policies.
+    static ControllerSubscriptions attach(PlatformHost host, ControllerRouter router, ControllerSelectionPolicy policy) {
+        if (policy == ControllerSelectionPolicy.disabled()) return new ControllerSubscriptions(host, null);
         @Nullable var nativeInput = host.queryCapability(ControllerCapability.class);
         Object key = nativeInput == null ? host : nativeInput;
+        ControllerSubscriptions group;
         synchronized (HOSTS) {
-            group = HOSTS.computeIfAbsent(key, identity -> new ControllerSubscriptions(host, nativeInput, identity));
+            var drivers = HOSTS.getOrDefault(key, new IdentityHashMap<>());
+            group = drivers.computeIfAbsent(policy, choice -> {
+                @Nullable var provider = choice.replacement(nativeInput != null);
+                @Nullable var input = provider == null ? nativeInput : provider.create(host.eventLoop());
+                for (var existing : drivers.values()) {
+                    if (existing.capability == input) return existing;
+                }
+                return new ControllerSubscriptions(key, input);
+            });
+            HOSTS.put(key, drivers);
         }
         int count;
         synchronized (group) {
@@ -65,7 +78,13 @@ final class ControllerSubscriptions implements ControllerListener {
             empty = windows.isEmpty();
         }
         if (!empty) return;
-        synchronized (HOSTS) { HOSTS.remove(key, this); }
+        synchronized (HOSTS) {
+            @Nullable var drivers = HOSTS.get(key);
+            if (drivers != null) {
+                drivers.values().removeIf(group -> group == this);
+                if (drivers.isEmpty()) HOSTS.remove(key);
+            }
+        }
         if (capability != null) capability.setListener(null);
     }
 

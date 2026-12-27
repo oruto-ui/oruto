@@ -1,6 +1,7 @@
 package org.glavo.oruto.media.spi;
 
 import org.glavo.oruto.media.MediaPlayerConfig;
+import org.glavo.oruto.spi.host.HostEnvironmentInfo;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -32,17 +33,28 @@ public final class MediaBackendRegistry {
                 .map(provider -> provider.forHost(host)).toList();
     }
 
-    /// Selects an available explicit, preferred or automatic provider in that order.
-    /// An unavailable explicit choice never falls back to another provider.
+    /// Returns the first provider in the selected chain, or null when unavailable.
     public static @Nullable MediaBackendProvider select(MediaPlayerConfig config, @Nullable PlatformHost host) {
+        var chain = selectChain(config, host);
+        return chain.isEmpty() ? null : chain.getFirst();
+    }
+
+    /// Explicit providers and preferred identifiers are strict. Automatic selection keeps all available backends.
+    public static @Unmodifiable List<MediaBackendProvider> selectChain(MediaPlayerConfig config,
+                                                                      @Nullable PlatformHost host) {
         @Nullable var explicit = config.explicitProvider();
-        if (explicit != null) return explicit.isAvailable(host) ? explicit.forHost(host) : null;
-        @Nullable var preferred = config.preferredBackendId();
-        for (var provider : discover()) {
-            if ((preferred == null || preferred.equals(provider.id())) && provider.isAvailable(host)) {
-                return provider.forHost(host);
-            }
+        if (explicit != null) return explicit.isAvailable(host) ? List.of(explicit.forHost(host)) : List.of();
+        var providers = available(host);
+        @Nullable var selector = config.backendSelector();
+        if (selector != null) {
+            return selector.select(providers, host, HostEnvironmentInfo.current()).stream()
+                    .filter(provider -> provider.isAvailable(host)).map(provider -> provider.forHost(host)).toList();
         }
-        return null;
+        if (!config.backendFallbackOrder().isEmpty()) {
+            return config.backendFallbackOrder().stream().distinct()
+                    .flatMap(id -> providers.stream().filter(p -> id.equals(p.id())).limit(1)).toList();
+        }
+        @Nullable var preferred = config.preferredBackendId();
+        return preferred == null ? providers : providers.stream().filter(p -> preferred.equals(p.id())).limit(1).toList();
     }
 }

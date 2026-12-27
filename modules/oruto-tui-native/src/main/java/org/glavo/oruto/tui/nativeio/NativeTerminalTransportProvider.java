@@ -21,6 +21,9 @@ public final class NativeTerminalTransportProvider implements TerminalTransportP
     /// Public no-arg constructor required for {@link java.util.ServiceLoader} and AOT discovery.
     public NativeTerminalTransportProvider() {}
 
+    /// Selects the system console driver explicitly.
+    @Override public String id() { return "native"; }
+
     @Override
     public int priority() {
         return 100;

@@ -2,7 +2,11 @@
 module org.glavo.oruto.app.tests {
     requires static org.jetbrains.annotations;
     requires org.junit.jupiter.api;
+    requires org.glavo.oruto.gpu.web;
     requires org.glavo.oruto.app;
+
+    provides org.glavo.oruto.spi.gpu.GpuHalProvider with
+            org.glavo.oruto.app.tests.BackendSelectionTest.Adapters;
 
     opens org.glavo.oruto.app.tests to org.junit.platform.commons;
 }

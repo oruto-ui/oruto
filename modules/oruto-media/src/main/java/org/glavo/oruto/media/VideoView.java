@@ -133,9 +133,15 @@ public final class VideoView extends Widget implements OverlayPainter {
                 pending.set(false);
                 if (isMounted() && mount.equals(mountId())) markDirty(DirtyDomain.PAINT);
             });
-        });
+        }, this::detachNative, this::attachNative);
         watchLayout(player.videoSize()::get);
         watchPaint(player.state()::get);
+        watchPaint(player.backendIdSignal()::get);
+        attachNative();
+    }
+
+    /// Binds a fresh platform child when the selected backend needs one.
+    private void attachNative() {
         @Nullable var session = environment().get(WindowHostSession.CURRENT);
         if (session == null || player.isClosed() || player.nativeHostEngine() == null) return;
         @Nullable var provider = session.nativeViews();
@@ -166,9 +172,20 @@ public final class VideoView extends Widget implements OverlayPainter {
     }
 
     /// Stops notifications before pausing. Nested reconciliation must defer reactive writes.
-    @SuppressWarnings("try")
     @Override protected void onUnmount() {
         if (detach == null) return;
+        try {
+            detachNative();
+        } finally {
+            detach.run();
+            detach = null;
+            pauseIfHidden();
+        }
+    }
+
+    /// Releases only the platform child, preserving the mount and playback intent.
+    @SuppressWarnings("try")
+    private void detachNative() {
         @Nullable var remove = removeEmbedding;
         removeEmbedding = null;
         try (@Nullable var mirror = nativeMirror; @Nullable var slot = nativeSlot) {
@@ -178,10 +195,6 @@ public final class VideoView extends Widget implements OverlayPainter {
             } finally {
                 if (slot != null) player.detachNative(this);
             }
-        } finally {
-            detach.run();
-            detach = null;
-            pauseIfHidden();
         }
     }
 

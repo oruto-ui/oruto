@@ -7,6 +7,7 @@ import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.ime.*;
@@ -23,11 +24,58 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /// Headless browser contract tests.
 @NotNullByDefault
-class WebViewCoreTest {
+public class WebViewCoreTest {
     /// Creates a host with an inline renderer.
     private WindowHostSession session(VirtualOutputHost host, VirtualOutputSurface window) {
         return new WindowHostSession(host, window, new UiRuntime(), new CpuSurfacePresenter()::present,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
+    }
+
+    /// Simulates a runtime missing after a successful availability check.
+    @NotNullByDefault
+    public static class FailingProvider implements WebViewEngineProvider {
+        /// Number of creation attempts.
+        private int attempts;
+        /// Test identifier.
+        @Override public String id() { return "broken"; }
+        /// Offscreen engine.
+        @Override public WebViewPresentationMode presentationMode() { return WebViewPresentationMode.EXTERNAL_SURFACE_OSR; }
+        /// Preferred during discovery.
+        @Override public int priority() { return 1; }
+        /// Discovery succeeds.
+        @Override public boolean isAvailable(PlatformHost host) { return true; }
+        /// Fails at creation time.
+        @Override public WebViewEngine create(WebViewConfig config, PlatformHost host, WebViewHostCallbacks callbacks) {
+            attempts++;
+            throw new IllegalStateException("Engine unavailable");
+        }
+    }
+
+    /// Discoverable fallback using the deterministic offscreen engine.
+    @NotNullByDefault
+    public static final class WorkingProvider extends FailingProvider {
+        /// Installed fallback identifier.
+        @Override public String id() { return "mock-osr"; }
+        /// Creates a fresh offscreen engine.
+        @Override public WebViewEngine create(WebViewConfig config, PlatformHost host, WebViewHostCallbacks callbacks) {
+            return new MockOsrWebViewEngine.Provider().create(config, host, callbacks);
+        }
+    }
+
+    /// Programmatic and named chains continue through creation failures.
+    @Test void engineFallback() {
+        var first = new FailingProvider();
+        var selected = WebViewConfig.builder().engineSelector((all, host, env) ->
+                List.of(first, new MockOsrWebViewEngine.Provider())).build();
+        var named = WebViewConfig.builder().engineFallbackOrder("unknown", "broken", "mock-osr").build();
+        for (var config : List.of(selected, named)) {
+            try (var host = new VirtualOutputHost(); var controller = new WebViewController(config);
+                 var session = session(host, host.createWindow(new WindowDescriptor("Test", new Size(64, 48), true, true)))) {
+                session.mount(new WebViewWidget(controller));
+                assertEquals("mock-osr", controller.activeEngineId());
+            }
+        }
+        assertEquals(1, first.attempts);
     }
 
     /// Navigation, messages, pointer, keyboard and IME.
