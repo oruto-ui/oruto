@@ -41,7 +41,12 @@ public final class EvaluatedPose {
 
     /// Independently retained snapshot.
     public static EvaluatedPose sample(CompositionTrackTable table, long nowNanos) {
-        return table.isEmpty() ? EMPTY : new EvaluatedPose(table.size()).evaluate(table, nowNanos);
+        return table.isEmpty() ? EMPTY : new EvaluatedPose(table.size()).evaluate(table, nowNanos, false);
+    }
+
+    /// Settles finite motions at their targets and repeating motions at their origins.
+    public static EvaluatedPose sampleEndpoints(CompositionTrackTable table) {
+        return table.isEmpty() ? EMPTY : new EvaluatedPose(table.size()).evaluate(table, 0, true);
     }
 
     /// Single-consumer storage for synchronous presentation.
@@ -57,34 +62,51 @@ public final class EvaluatedPose {
         public EvaluatedPose sample(CompositionTrackTable table, long nowNanos) {
             if (table.isEmpty()) return EMPTY;
             if (pose.size() != table.size()) pose = new EvaluatedPose(table.size());
-            return pose.evaluate(table, nowNanos);
+            return pose.evaluate(table, nowNanos, false);
         }
     }
 
     /// Samples without boxing or constructing geometry.
-    private EvaluatedPose evaluate(CompositionTrackTable table, long now) {
+    private EvaluatedPose evaluate(CompositionTrackTable table, long now, boolean endpoints) {
         active = false;
         for (int i = 0; i < size(); i++) {
             var track = table.tracks().get(i);
             slotIds[i] = track.slotId();
-            settled[i] = !track.isActiveAt(now);
+            settled[i] = endpoints || !track.isActiveAt(now);
             active |= !settled[i];
-            float t = track.progressAt(now);
             kind[i] = KIND_TRANSFORM;
             switch (track) {
+                case MotionOpacityTrack o -> {
+                    kind[i] = KIND_OPACITY;
+                    opacity[i] = Math.clamp(value(o.opacity(), now, endpoints), 0f, 1f);
+                }
+                case MotionTransformTrack m -> {
+                    float tx = value(m.translateX(), now, endpoints), ty = value(m.translateY(), now, endpoints);
+                    float sx = value(m.scaleX(), now, endpoints), sy = value(m.scaleY(), now, endpoints);
+                    float angle = value(m.rotationRadians(), now, endpoints);
+                    float c = (float) Math.cos(angle), s = (float) Math.sin(angle);
+                    float a00 = c * sx, a01 = -s * sy, a10 = s * sx, a11 = c * sy;
+                    float px = m.pivotX(), py = m.pivotY();
+                    matrix(i, a00, a01, tx + px - (a00 * px + a01 * py),
+                            a10, a11, ty + py - (a10 * px + a11 * py));
+                }
                 case OpacityTrack o -> {
+                    float t = progress(o, now, endpoints);
                     kind[i] = KIND_OPACITY;
                     opacity[i] = Math.clamp(mix(o.fromOpacity(), o.toOpacity(), t), 0f, 1f);
                 }
-                case TranslationTrack v -> matrix(i, 1, 0, mix(v.fromX(), v.toX(), t),
-                        0, 1, mix(v.fromY(), v.toY(), t));
+                case TranslationTrack v -> {
+                    float t = progress(v, now, endpoints);
+                    matrix(i, 1, 0, mix(v.fromX(), v.toX(), t), 0, 1, mix(v.fromY(), v.toY(), t));
+                }
                 case ScaleTrack s -> {
+                    float t = progress(s, now, endpoints);
                     float x = mix(s.fromScaleX(), s.toScaleX(), t);
                     float y = mix(s.fromScaleY(), s.toScaleY(), t);
                     matrix(i, x, 0, s.pivotX() - x * s.pivotX(), 0, y, s.pivotY() - y * s.pivotY());
                 }
                 case RotationTrack r -> {
-                    float angle = mix(r.fromRadians(), r.toRadians(), t);
+                    float angle = mix(r.fromRadians(), r.toRadians(), progress(r, now, endpoints));
                     float c = (float) Math.cos(angle), s = (float) Math.sin(angle);
                     float x = r.pivotX(), y = r.pivotY();
                     matrix(i, c, -s, x - (c * x - s * y), s, c, y - (s * x + c * y));
@@ -92,6 +114,17 @@ public final class EvaluatedPose {
             }
         }
         return this;
+    }
+
+    /// Reads the requested pose of one independent channel.
+    private static float value(ScalarMotion motion, long now, boolean endpoints) {
+        return endpoints ? motion.endpointValue() : motion.sample(now);
+    }
+
+    /// Resolves a single-timeline track without adding its duration to its clock origin.
+    private static float progress(CompositionTrack track, long now, boolean endpoints) {
+        if (!endpoints) return track.progressAt(now);
+        return track.repeat() == CompositionRepeat.ONCE ? 1f : track.curve().sample(0f);
     }
 
     /// Interpolates with exact endpoints.

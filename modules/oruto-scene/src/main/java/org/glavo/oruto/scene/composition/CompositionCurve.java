@@ -59,7 +59,7 @@ public sealed interface CompositionCurve {
         }
 
         /// Inverts time with bracketed Newton steps followed by bisection.
-        @Override public float sample(float progress) {
+        private double parameter(float progress) {
             if (progress <= 0) return 0;
             if (progress >= 1) return 1;
             double lo = 0, hi = 1, t = progress;
@@ -73,7 +73,28 @@ public sealed interface CompositionCurve {
                 double next = t - error / slope;
                 t = i < 8 && next > lo && next < hi ? next : (lo + hi) * .5;
             }
-            return (float) coordinate(y1, y2, t);
+            return t;
+        }
+
+        /// Returns the ordinate at the requested time.
+        @Override public float sample(float progress) {
+            return (float) coordinate(y1, y2, parameter(progress));
+        }
+
+        /// Returns the slope in normalized time, using a secant at vertical tangents.
+        double slope(float progress) {
+            double t = parameter(progress);
+            double u = 1 - t;
+            double dx = x1 * u * u + 2d * (x2 - x1) * u * t + (1 - x2) * t * t;
+            double dy = y1 * u * u + 2d * (y2 - y1) * u * t + (1 - y2) * t * t;
+            if (dx > 0) return dy / dx;
+            if (dy == 0) {
+                if (t == 0 && x2 > 0) return (double) y2 / x2;
+                if (t == 1 && x1 < 1) return (1d - y1) / (1d - x1);
+            }
+            float low = Math.max(0, progress - .001f);
+            float high = Math.min(1, progress + .001f);
+            return ((double) sample(high) - sample(low)) / (high - low);
         }
     }
 }

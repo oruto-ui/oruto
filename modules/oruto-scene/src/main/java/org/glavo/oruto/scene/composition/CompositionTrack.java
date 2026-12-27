@@ -2,24 +2,44 @@ package org.glavo.oruto.scene.composition;
 
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// One slot's animation on the host monotonic clock.
+/// One slot's animation on the host monotonic clock. Tracks with independent scalar channels
+/// have no shared timing and throw [UnsupportedOperationException] for single-timeline queries.
 @SuppressWarnings("exports")
 @NotNullByDefault
-public sealed interface CompositionTrack permits RotationTrack, TranslationTrack, ScaleTrack, OpacityTrack {
+public sealed interface CompositionTrack permits RotationTrack, TranslationTrack, ScaleTrack, OpacityTrack,
+        MotionOpacityTrack, MotionTransformTrack {
     /// Target decorator.
     long slotId();
 
-    /// Time origin in nanoseconds.
-    long startTimeNanos();
+    /// Whether this track supplies a layer's opacity.
+    default boolean isOpacityTrack() {
+        return this instanceof OpacityTrack || this instanceof MotionOpacityTrack;
+    }
+
+    /// Whether this track supplies an affine transform.
+    default boolean isTransformTrack() {
+        return !isOpacityTrack();
+    }
+
+    /// Time origin of the shared traversal, in nanoseconds.
+    default long startTimeNanos() {
+        throw new UnsupportedOperationException("Independent motion channels");
+    }
 
     /// Length of one traversal.
-    long durationNanos();
+    default long durationNanos() {
+        throw new UnsupportedOperationException("Independent motion channels");
+    }
 
     /// Easing for each traversal.
-    CompositionCurve curve();
+    default CompositionCurve curve() {
+        throw new UnsupportedOperationException("Independent motion channels");
+    }
 
     /// Behavior past the first traversal.
-    CompositionRepeat repeat();
+    default CompositionRepeat repeat() {
+        throw new UnsupportedOperationException("Independent motion channels");
+    }
 
     /// Whether a future sample may still change.
     default boolean isActiveAt(long nowNanos) {
