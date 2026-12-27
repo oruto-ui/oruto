@@ -2,6 +2,17 @@
 
 Run the desktop application with `./gradlew :examples:gallery:runGallery`, or stream from the JVM to a browser with `./gradlew :examples:gallery:runWebGallery`.
 
+## Independent Composition
+
+Run `./gradlew :examples:gallery:runGallery -Poruto.gallery.dedicatedRenderThread=true` and open **Graphics & Motion**.
+Hover or press the cards, catch the moving button, and repeatedly reverse the clip reveal.
+The counters sample successful UI commits and presented frames once per second while visible.
+Refreshing the readout itself can add one UI commit per second.
+
+**Block UI Thread (500ms)** deliberately stalls the event loop. When the card reports independent presentation,
+the spinner and moving button can keep moving throughout the stall. Inline backends, including browser-local
+Wasm, pause with the UI. The regular desktop launch keeps its inline scheduling default.
+
 ## Browser-Local WebAssembly
 
 GraalVM Web Image compiles the gallery into WasmGC and a JavaScript launcher so input, layout, text shaping, and rendering run locally in the browser from a static HTTP server.

@@ -188,7 +188,8 @@ public final class OrutoShowcase {
         var utility = new CaptureUtility(host, window, fonts, tracker, state.interactive, state);
         var imageStore = new DemoImageStore(tracker, utility);
         var presenter = new DemoPresenter(window, fonts.resources(imageStore), hal, remote);
-        var mode = browser ? RenderThreadingMode.DEDICATED_RENDER_THREAD : RenderThreadingMode.INLINE;
+        boolean dedicated = browser || state.interactive && Boolean.getBoolean("oruto.gallery.dedicatedRenderThread");
+        var mode = dedicated ? RenderThreadingMode.DEDICATED_RENDER_THREAD : RenderThreadingMode.INLINE;
         var runtime = new UiRuntime();
         var available = browser && remote == null
                 ? List.of(BackendOption.of("raster"))
@@ -426,7 +427,7 @@ public final class OrutoShowcase {
             session.runtime().runEventBatch(() -> reportSwitch(option, result));
         });
         return new GalleryShell(state, session, window, fonts, utility, files, picker, renderers, desktop,
-                () -> GraphicsPage.build(state, imageStore),
+                () -> GraphicsPage.build(state, session, imageStore),
                 scene -> exportScenePdfAsync(scene, "oruto-chart-export.pdf", window, session, jobs, fonts, imageStore))
                 .view();
     }

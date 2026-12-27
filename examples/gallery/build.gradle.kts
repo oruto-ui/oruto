@@ -404,6 +404,8 @@ fun launch(name: String, platform: String, backend: String = "auto", bundled: Bo
     }
 
 launch("runGallery", "auto").configure {
+    systemProperty("oruto.gallery.dedicatedRenderThread",
+        providers.gradleProperty("oruto.gallery.dedicatedRenderThread").getOrElse("false"))
     jvmArgs("-XX:InitialHeapSize=16m", "-XX:MinHeapFreeRatio=15", "-XX:MaxHeapFreeRatio=35",
             "-XX:G1PeriodicGCInterval=15000")
 }

@@ -58,7 +58,16 @@ final class WasmGraphics implements GraphicsPage.ImageActions {
                 }, this::failed);
             }, this::failed);
         }
-        return GraphicsPage.browser(state, images, png, this);
+        return GraphicsPage.browser(state, session, this::blockUiThread, images, png, this);
+    }
+
+    /// Browsers cannot sleep on the event loop. Match the desktop stall on the browser clock.
+    private void blockUiThread() {
+        var host = session.platformHost();
+        long start = host.nanoTime();
+        while (host.nanoTime() - start < 500_000_000L) {
+            // Intentionally occupy the browser's UI thread for the stress test.
+        }
     }
 
     /// Resolves the active file transfer capability from the environment or platform host.

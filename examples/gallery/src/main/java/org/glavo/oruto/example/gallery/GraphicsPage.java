@@ -19,6 +19,7 @@ import org.glavo.oruto.core.component.EnvironmentProvider;
 import org.glavo.oruto.core.component.Switch;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
@@ -121,8 +122,18 @@ final class GraphicsPage {
     }
 
     /// Adds the desktop image codec demo.
-    static Widget build(GalleryState state, DemoImageStore imageStore) {
-        return build(state, PdfExportOptions.DEFAULT, imageCodecCard(state, imageStore, Signal.of(imageStore.pngAsset()), null));
+    static Widget build(GalleryState state, WindowHostSession session, DemoImageStore imageStore) {
+        return build(state, session, GraphicsPage::blockUiThread, PdfExportOptions.DEFAULT,
+                imageCodecCard(state, imageStore, Signal.of(imageStore.pngAsset()), null));
+    }
+
+    /// Stalls only the JVM event loop during an explicit stress test.
+    private static void blockUiThread() {
+        try {
+            Thread.sleep(500);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /// File operations offered by the browser image preview.
@@ -139,13 +150,15 @@ final class GraphicsPage {
     }
 
     /// Uses browser PNG decoding and exports without native zlib.
-    static Widget browser(GalleryState state, DemoImageStore images,
+    static Widget browser(GalleryState state, WindowHostSession session, Runnable blockUiThread, DemoImageStore images,
                           ReadableSignal<DemoImageStore.@Nullable CodecAsset> png, @Nullable ImageActions actions) {
-        return build(state, new PdfExportOptions(false, true, false), imageCodecCard(state, images, png, actions));
+        return build(state, session, blockUiThread, new PdfExportOptions(false, true, false),
+                imageCodecCard(state, images, png, actions));
     }
 
     /// Shares card layout across renderers.
-    private static Widget build(GalleryState state, PdfExportOptions pdfOptions, Widget codecCard) {
+    private static Widget build(GalleryState state, WindowHostSession session, Runnable blockUiThread,
+                                PdfExportOptions pdfOptions, Widget codecCard) {
         var midRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START).children(
                 FlexItem.grow(1).applyTo(vectorLabCard(state)),
                 FlexItem.grow(1).applyTo(benchmarkCard(state)));
@@ -154,7 +167,7 @@ final class GraphicsPage {
                 FlexItem.grow(1).applyTo(motion), FlexItem.grow(1).applyTo(codecCard));
         return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(GalleryComponents.pageHeader(state.messages().grTitle(), null, null),
-                        opticalGlassCard(state), viewport3dCard(state),
+                        new CompositionShowcase(state, session, blockUiThread), opticalGlassCard(state), viewport3dCard(state),
                         svgStudioCard(state, pdfOptions), midRow, bottom);
     }
 
