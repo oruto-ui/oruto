@@ -93,7 +93,11 @@ class ArchitectureGuardrailsTest {
             }
             checkBackend(root);
         }
-        assertEquals(Set.of("org.glavo.oruto.platform.macos", "org.glavo.oruto.platform.xdg", "org.glavo.oruto.platform.kms", "org.glavo.oruto.platform.win32", "org.glavo.oruto.gpu.d3d11", "org.glavo.oruto.gpu.vulkan", "org.glavo.oruto.gpu.metal", "org.glavo.oruto.gpu.gl", "org.glavo.oruto.output.spout", "org.glavo.oruto.webview.system", "org.glavo.oruto.tui.nativeio"), modules);
+        assertEquals(Set.of("org.glavo.oruto.platform.macos", "org.glavo.oruto.platform.xdg",
+                "org.glavo.oruto.platform.kms", "org.glavo.oruto.platform.win32", "org.glavo.oruto.gpu.d3d11",
+                "org.glavo.oruto.gpu.vulkan", "org.glavo.oruto.gpu.metal", "org.glavo.oruto.gpu.gl",
+                "org.glavo.oruto.output.spout", "org.glavo.oruto.webview.system", "org.glavo.oruto.media.mpv",
+                "org.glavo.oruto.tui.nativeio"), modules);
     }
 
     /// Checks every class in a native module.

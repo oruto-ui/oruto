@@ -1,0 +1,30 @@
+{
+  "foreign": {
+    "downcalls": [
+      {"returnType": "int", "parameterTypes": ["void*", "long long", "void*", "int"]},
+      {"returnType": "int", "parameterTypes": ["void*", "long long", "void*"]},
+      {"returnType": "int", "parameterTypes": ["void*", "void*", "int", "void*"]},
+      {"returnType": "int", "parameterTypes": ["void*", "void*", "void*", "void*"]},
+      {"returnType": "int", "parameterTypes": ["void*", "void*", "void*"]},
+      {"returnType": "int", "parameterTypes": ["void*", "void*"]},
+      {"returnType": "int", "parameterTypes": ["void*"]},
+      {"returnType": "int", "parameterTypes": []},
+      {"returnType": "long long", "parameterTypes": ["void*"]},
+      {"returnType": "long long", "parameterTypes": []},
+      {"returnType": "void", "parameterTypes": ["void*", "void*", "void*"]},
+      {"returnType": "void", "parameterTypes": ["void*"]},
+      {"returnType": "void*", "parameterTypes": ["int"]},
+      {"returnType": "void*", "parameterTypes": ["void*", "double"]},
+      {"returnType": "void*", "parameterTypes": ["void*", "void*", "int"], "options": {"captureCallState": true}},
+      {"returnType": "void*", "parameterTypes": ["void*", "void*"]},
+      {"returnType": "void*", "parameterTypes": []}
+    ],
+    "upcalls": [
+      {"returnType": "int", "parameterTypes": ["void*", "void*", "void*"]},
+      {"returnType": "long long", "parameterTypes": ["void*", "long long"]},
+      {"returnType": "long long", "parameterTypes": ["void*", "void*", "long long"]},
+      {"returnType": "long long", "parameterTypes": ["void*"]},
+      {"returnType": "void", "parameterTypes": ["void*"]}
+    ]
+  }
+}
