@@ -3,6 +3,7 @@
     "downcalls": [
       {"returnType": "int", "parameterTypes": ["void*", "int", "void*", "int", "void*", "int", "int", "void*", "void*", "void*"]},
       {"returnType": "int", "parameterTypes": ["void*", "void*"]},
+      {"returnType": "int", "parameterTypes": ["void*", "int", "void*"]},
       {"returnType": "int", "parameterTypes": ["void*", "long long", "void*", "void*", "void*", "void*", "void*", "int", "int", "void*", "void*"]},
       {"returnType": "int", "parameterTypes": ["void*", "void*", "void*"]},
       {"returnType": "int", "parameterTypes": ["void*", "void*", "void*", "void*"]},

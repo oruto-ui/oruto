@@ -1,12 +1,16 @@
 package org.glavo.oruto.gpu.vulkan.tests;
 
 import org.glavo.oruto.gpu.vulkan.VulkanGpuHal;
+import org.glavo.oruto.gpu.vulkan.VulkanGpuHalProvider;
 import org.glavo.oruto.gpu.vulkan.internal.VkCall;
 import org.glavo.oruto.gpu.vulkan.internal.VulkanDevice;
+import org.glavo.oruto.parity.AdapterChecks;
 import org.glavo.oruto.parity.GlyphParity;
 import org.glavo.oruto.spi.gpu.*;
+import org.glavo.oruto.spi.surface.NativeSurfaceKind;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.foreign.Arena;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,12 +19,54 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
-
+import static java.lang.foreign.ValueLayout.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /// Verifies the published driver module, discovery and per-driver cache.
 @NotNullByDefault
 class VulkanMetadataAndProviderTest {
+    /// Decodes UTF-8 properties and sums only device-local heaps, including heaps with additional flags.
+    @Test void adapterProperties() {
+        try (var arena = Arena.ofConfined()) {
+            var properties = arena.allocate(1024, 8);
+            properties.set(JAVA_INT, 0, (1 << 22) | (3 << 12) | 275);
+            properties.set(JAVA_INT, 4, 0xfbcdef12);
+            properties.set(JAVA_INT, 8, 0x1002);
+            properties.set(JAVA_INT, 12, 0x73bf);
+            properties.setString(20, "GPU Ω");
+            var memory = arena.allocate(520, 8);
+            memory.set(JAVA_INT, 260, 3);
+            memory.set(JAVA_LONG, 264, 4L << 30);
+            memory.set(JAVA_INT, 272, 1);
+            memory.set(JAVA_LONG, 280, 8L << 30);
+            memory.set(JAVA_INT, 288, 2);
+            memory.set(JAVA_LONG, 296, 2L << 30);
+            memory.set(JAVA_INT, 304, 3);
+            var kinds = java.util.List.of(GpuAdapterKind.UNKNOWN, GpuAdapterKind.INTEGRATED,
+                    GpuAdapterKind.DISCRETE, GpuAdapterKind.VIRTUAL, GpuAdapterKind.SOFTWARE);
+            for (int type = 0; type < kinds.size(); type++) {
+                properties.set(JAVA_INT, 16, type);
+                assertEquals(new GpuAdapterInfo("vulkan", GpuBackendKind.VULKAN, type, "GPU Ω", 0x1002, 0x73bf,
+                        kinds.get(type), 6L << 30, "api 1.3.275 / driver 0xfbcdef12", type == 2),
+                        VulkanDevice.describe(type, properties, memory, type == 2));
+            }
+        }
+    }
+
+    /// The default marker agrees with automatic selection independently of physical order.
+    @Test void adapters() {
+        var surface = System.getProperty("os.name").startsWith("Windows") ? NativeSurfaceKind.WIN32_HWND
+                : System.getProperty("os.name").startsWith("Mac") ? NativeSurfaceKind.MACOS_METAL_LAYER
+                : System.getenv("WAYLAND_DISPLAY") != null ? NativeSurfaceKind.WAYLAND_SURFACE : NativeSurfaceKind.XCB_WINDOW;
+        var adapters = AdapterChecks.verify(new VulkanGpuHalProvider(), surface);
+        if (adapters.isEmpty()) return;
+        try (var device = VulkanGpuHal.createDefault()) {
+            var preferred = adapters.stream().filter(GpuAdapterInfo::defaultAdapter).findFirst().orElseThrow();
+            assertEquals(preferred.name(), device.capabilities().adapterName());
+        }
+    }
+
+
     /// All native downcalls must be listed exactly once per distinct signature.
     @Test void metadata() throws IOException {
         String path = "META-INF/native-image/org.glavo.oruto/oruto-gpu-vulkan/reachability-metadata.json";

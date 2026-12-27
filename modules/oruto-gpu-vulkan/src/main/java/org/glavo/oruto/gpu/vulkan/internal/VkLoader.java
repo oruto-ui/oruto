@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 import static java.lang.foreign.ValueLayout.*;
 import static org.glavo.oruto.gpu.vulkan.internal.VkCall.*;
 import static org.glavo.oruto.gpu.vulkan.internal.VkUtil.*;
@@ -151,9 +152,12 @@ final class VkLoader implements AutoCloseable {
         ptr(info, offset + 8, array);
     }
 
-    /// Graphics-capable physical device and preferred queue family.
+    /// Physical device and preferred graphics family, or -1 for an ineligible device.
     @NotNullByDefault
     record Adapter(long physical, int family, MemorySegment properties) {
+        /// Requires Vulkan 1.1 and a graphics-capable queue.
+        boolean eligible() { return family >= 0; }
+
         /// Stable selection preference for Vulkan physical device types.
         int rank() {
             return switch (properties.get(JAVA_INT, 16)) {
@@ -166,8 +170,13 @@ final class VkLoader implements AutoCloseable {
         }
     }
 
-    /// Returns eligible adapters in loader enumeration order.
-    List<Adapter> adapters() {
+    /// Retains the original graphics-only indices used by createForPhysicalDevice.
+    @Unmodifiable List<Adapter> adapters() {
+        return physicalAdapters().stream().filter(Adapter::eligible).toList();
+    }
+
+    /// Keeps physical indices stable even when a device cannot render.
+    @Unmodifiable List<Adapter> physicalAdapters() {
         var count = arena.allocate(JAVA_INT);
         success(call(PHYSICAL_DEVICES, instance, count, 0L));
         var list = arena.allocate(ADDRESS, count.get(JAVA_INT, 0));
@@ -177,23 +186,27 @@ final class VkLoader implements AutoCloseable {
             long adapter = list.getAtIndex(JAVA_LONG, n);
             var properties = arena.allocate(1024, 8);
             call(PROPERTIES, adapter, properties);
-            if (properties.get(JAVA_INT, 0) < 0x401000) continue;
-            var size = arena.allocate(JAVA_INT);
-            call(FAMILIES, adapter, size, 0L);
-            var families = arena.allocate(size.get(JAVA_INT, 0) * 24L, 4);
-            call(FAMILIES, adapter, size, families);
-            int selected = -1;
-            for (int k = 0; k < size.get(JAVA_INT, 0); k++) {
-                if ((families.get(JAVA_INT, k * 24L) & 1) == 0) continue;
-                if (selected == -1) selected = k;
-                if (WINDOWS && extensions.contains("VK_KHR_win32_surface") && call(WIN_PRESENT, adapter, k) != 0) {
-                    selected = k;
-                    break;
-                }
-            }
-            if (selected >= 0) result.add(new Adapter(adapter, selected, properties));
+            int family = properties.get(JAVA_INT, 0) < 0x401000 ? -1 : graphicsFamily(adapter);
+            result.add(new Adapter(adapter, family, properties));
         }
-        return result;
+        return List.copyOf(result);
+    }
+
+    /// Prefers a graphics queue that can present directly on Windows.
+    private int graphicsFamily(long adapter) {
+        var size = arena.allocate(JAVA_INT);
+        call(FAMILIES, adapter, size, 0L);
+        var families = arena.allocate(size.get(JAVA_INT, 0) * 24L, 4);
+        call(FAMILIES, adapter, size, families);
+        int selected = -1;
+        for (int k = 0; k < size.get(JAVA_INT, 0); k++) {
+            if ((families.get(JAVA_INT, k * 24L) & 1) == 0 || families.get(JAVA_INT, k * 24L + 4) == 0) continue;
+            if (selected == -1) selected = k;
+            if (WINDOWS && extensions.contains("VK_KHR_win32_surface") && call(WIN_PRESENT, adapter, k) != 0) {
+                return k;
+            }
+        }
+        return selected;
     }
 
     /// Checks setup results before a logical device exists.
@@ -205,9 +218,13 @@ final class VkLoader implements AutoCloseable {
     /// Destroys dispatch roots before unloading libraries.
     @Override public void close() {
         if (!arena.scope().isAlive()) return;
-        if (device != 0) call(DESTROY_DEVICE, device, 0L);
-        if (instance != 0) call(DESTROY_INSTANCE, instance, 0L);
-        arena.close();
+        try (arena) {
+            try {
+                if (device != 0) call(DESTROY_DEVICE, device, 0L);
+            } finally {
+                if (instance != 0) call(DESTROY_INSTANCE, instance, 0L);
+            }
+        }
     }
 
     /// Adapts heterogeneous ABI signatures once during symbol resolution.

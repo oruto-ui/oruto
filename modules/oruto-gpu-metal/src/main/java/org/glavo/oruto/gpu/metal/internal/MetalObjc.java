@@ -14,10 +14,18 @@ import static java.lang.foreign.ValueLayout.*;
 @SuppressWarnings("restricted")
 public final class MetalObjc {
     /// Function signatures include the return type followed by the native parameters.
-    private static final @Unmodifiable Map<String, String> FUNCTIONS = Map.of(
-            "objc_getClass", "pp", "sel_registerName", "pp", "objc_autoreleasePoolPush", "p",
-            "objc_autoreleasePoolPop", "vp", "MTLCreateSystemDefaultDevice", "p",
-            "IOSurfaceLookup", "pi", "IOSurfaceCreate", "pp", "IOSurfaceGetID", "ip", "IOSurfaceGetBytesPerRow", "lp", "CFRelease", "vp");
+    private static final @Unmodifiable Map<String, String> FUNCTIONS = Map.ofEntries(
+            Map.entry("objc_getClass", "pp"),
+            Map.entry("sel_registerName", "pp"),
+            Map.entry("objc_autoreleasePoolPush", "p"),
+            Map.entry("objc_autoreleasePoolPop", "vp"),
+            Map.entry("MTLCreateSystemDefaultDevice", "p"),
+            Map.entry("MTLCopyAllDevices", "p"),
+            Map.entry("IOSurfaceLookup", "pi"),
+            Map.entry("IOSurfaceCreate", "pp"),
+            Map.entry("IOSurfaceGetID", "ip"),
+            Map.entry("IOSurfaceGetBytesPerRow", "lp"),
+            Map.entry("CFRelease", "vp"));
     /// Message signatures omit the implicit receiver and selector.
     private static final @Unmodifiable List<String> MESSAGES = List.of(
             "p", "pp", "ppp", "pppp", "pl", "pll", "l", "ll", "b", "bp", "bpp",
@@ -124,8 +132,9 @@ public final class MetalObjc {
                         + ".framework/" + name, Arena.global()));
             }
             for (var entry : FUNCTIONS.entrySet()) {
-                var address = lookup.find(entry.getKey()).orElseThrow();
-                CALLS.put(entry.getKey(), linker.downcallHandle(address, descriptor(entry.getValue(), false)));
+                var address = lookup.find(entry.getKey());
+                if (address.isEmpty() && entry.getKey().equals("MTLCopyAllDevices")) continue;
+                CALLS.put(entry.getKey(), linker.downcallHandle(address.orElseThrow(), descriptor(entry.getValue(), false)));
             }
             String arch = System.getProperty("os.arch");
             boolean intel = arch.equals("x86_64") || arch.equals("amd64");
@@ -248,6 +257,33 @@ public final class MetalObjc {
 
     /// Owned default GPU reference.
     static MemorySegment defaultDevice() { return (MemorySegment) call("MTLCreateSystemDefaultDevice"); }
+
+    /// Owned NSArray, or nil on systems without multi-device discovery.
+    static MemorySegment copyDevices() {
+        return Native.CALLS.containsKey("MTLCopyAllDevices") ? (MemorySegment) call("MTLCopyAllDevices")
+                : MemorySegment.NULL;
+    }
+
+    /// Retains the selected device before balancing the array's copy reference.
+    static MemorySegment acquireDevice(int index) {
+        if (index < 0) return defaultDevice();
+        try (var array = new Owned(copyDevices())) {
+            var devices = array.object();
+            if (devices.address() == 0) {
+                if (index == 0) return defaultDevice();
+            } else if (index < number(devices, "count")) {
+                return retain(ptr(devices, "objectAtIndex:", (long) index));
+            }
+            throw new IllegalStateException("Unknown Metal adapter " + index);
+        }
+    }
+
+    /// Scopes a temporary create or copy reference, including nil.
+    @NotNullByDefault
+    record Owned(MemorySegment object) implements AutoCloseable {
+        /// Balances the reference before the surrounding autorelease pool drains.
+        @Override public void close() { release(object); }
+    }
 
     /// Converts a borrowed object to an owned object.
     static MemorySegment retain(MemorySegment object) { return ptr(object, "retain"); }

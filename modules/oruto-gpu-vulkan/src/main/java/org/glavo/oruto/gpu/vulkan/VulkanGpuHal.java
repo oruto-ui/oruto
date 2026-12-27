@@ -8,11 +8,22 @@ import org.jetbrains.annotations.NotNullByDefault;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class VulkanGpuHal implements GpuHal {
-    /// Creates a lazy device factory.
-    public VulkanGpuHal() {}
+    /// Native enumeration index, or -1 for automatic selection.
+    private final int adapterIndex;
 
-    /// Opens the highest-ranked graphics adapter.
-    @Override public GpuDevice createDevice() { return createDefault(); }
+    /// Selects the highest-ranked graphics device when the device opens.
+    public VulkanGpuHal() { adapterIndex = -1; }
+
+    /// Pins a nonnegative index from {@link VulkanGpuHalProvider#enumerateAdapters}.
+    public VulkanGpuHal(int adapterIndex) {
+        if (adapterIndex < 0) throw new IllegalArgumentException("Negative adapter index");
+        this.adapterIndex = adapterIndex;
+    }
+
+    /// Opens the pinned physical adapter or the highest-ranked eligible device.
+    @Override public GpuDevice createDevice() {
+        return adapterIndex < 0 ? createDefault() : VulkanDevice.openPhysical(adapterIndex);
+    }
 
     /// Prefers discrete, integrated, virtual, then software graphics.
     public static GpuDevice createDefault() { return VulkanDevice.open(-1); }

@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongConsumer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 import static org.glavo.oruto.gpu.vulkan.internal.VkCall.*;
 import static org.glavo.oruto.gpu.vulkan.internal.VkUtil.*;
 import static java.lang.foreign.ValueLayout.*;
@@ -92,10 +93,69 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
         }
     }
 
-    /// Opens an explicit index or selects the preferred default, hardware or software device.
+    /// Describes physical devices without creating a logical device, queue or surface.
+    public static @Unmodifiable List<GpuAdapterInfo> enumerateAdapters() {
+        try (var loader = new VkLoader()) {
+            var adapters = loader.physicalAdapters();
+            @Nullable var preferred = adapters.stream().filter(VkLoader.Adapter::eligible)
+                    .max(Comparator.comparingInt(VkLoader.Adapter::rank)).orElse(null);
+            var result = new ArrayList<GpuAdapterInfo>(adapters.size());
+            var memory = loader.arena.allocate(1024, 8);
+            for (var adapter : adapters) {
+                loader.call(MEMORY_PROPERTIES, adapter.physical(), memory);
+                result.add(describe(result.size(), adapter.properties(), memory, adapter == preferred));
+            }
+            return List.copyOf(result);
+        }
+    }
+
+    /// Decodes Vulkan properties and counts each device-local heap once, regardless of memory type aliases.
+    public static GpuAdapterInfo describe(int index, MemorySegment properties, MemorySegment memory, boolean preferred) {
+        int api = properties.get(JAVA_INT, 0);
+        String driver = "api " + ((api >>> 22) & 127) + "." + ((api >>> 12) & 1023) + "." + (api & 4095)
+                + " / driver 0x" + Integer.toHexString(properties.get(JAVA_INT, 4));
+        var kind = switch (properties.get(JAVA_INT, 16)) {
+            case 1 -> GpuAdapterKind.INTEGRATED;
+            case 2 -> GpuAdapterKind.DISCRETE;
+            case 3 -> GpuAdapterKind.VIRTUAL;
+            case 4 -> GpuAdapterKind.SOFTWARE;
+            default -> GpuAdapterKind.UNKNOWN;
+        };
+        // VkPhysicalDeviceMemoryProperties contains 32 memory types before the heap count.
+        int count = memory.get(JAVA_INT, 260);
+        if (count < 0 || count > 16) throw new IllegalStateException("Invalid Vulkan memory heap count");
+        long bytes = 0;
+        for (int i = 0; i < count; i++) {
+            long offset = 264L + i * 16L;
+            if ((memory.get(JAVA_INT, offset + 8) & 1) != 0) {
+                bytes = Math.addExact(bytes, memory.get(JAVA_LONG, offset));
+            }
+        }
+        return new GpuAdapterInfo("vulkan", GpuBackendKind.VULKAN, index, properties.asSlice(20, 256).getString(0),
+                properties.get(JAVA_INT, 8), properties.get(JAVA_INT, 12), kind, bytes, driver, preferred);
+    }
+
+    /// Opens a native physical index, failing before device creation if it cannot render.
+    public static VulkanDevice openPhysical(int index) {
+        return open(index, true);
+    }
+
+    /// Opens a graphics-only index or selects the preferred default, hardware or software device.
     public static VulkanDevice open(int index) {
+        return open(index, false);
+    }
+
+    /// Transfers loader ownership to the logical device only after successful initialization.
+    private static VulkanDevice open(int index, boolean physicalIndex) {
         var loader = new VkLoader();
         try {
+            if (physicalIndex) {
+                var devices = loader.physicalAdapters();
+                if (index < 0 || index >= devices.size()) throw new IllegalStateException("Unknown Vulkan adapter " + index);
+                var device = devices.get(index);
+                if (!device.eligible()) throw new IllegalStateException("No Vulkan 1.1 graphics queue on adapter " + index);
+                return new VulkanDevice(loader, device);
+            }
             var adapters = loader.adapters();
             if (index >= adapters.size()) throw new IllegalArgumentException("Unknown Vulkan adapter " + index);
             var adapter = index >= 0 ? adapters.get(index) : adapters.stream()

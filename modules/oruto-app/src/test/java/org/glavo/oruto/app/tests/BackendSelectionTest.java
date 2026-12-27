@@ -8,10 +8,12 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.gpu.d3d11.D3D11GpuHalProvider;
 import org.glavo.oruto.gpu.web.WebGpuDevice;
 import org.glavo.oruto.gpu.web.WebGpuTransport;
 import org.glavo.oruto.image.*;
 import org.glavo.oruto.image.spi.ImageEncoder;
+import org.glavo.oruto.platform.win32.Win32PlatformHostProvider;
 import org.glavo.oruto.render.cpu.RenderResources;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.tree.DisplayListNode;
@@ -22,6 +24,7 @@ import org.glavo.oruto.spi.host.*;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.*;
 import org.jetbrains.annotations.*;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import java.io.OutputStream;
@@ -57,7 +60,7 @@ public class BackendSelectionTest {
         @Override public String id() { return "opengl"; }
         /// Synthetic backend.
         @Override public GpuBackendKind kind() { return GpuBackendKind.MOCK; }
-        /// Only test provider.
+        /// Lower priority than native providers.
         @Override public int priority() { return 0; }
         /// Hardware independent.
         @Override public boolean isAvailable() { return true; }
@@ -86,7 +89,8 @@ public class BackendSelectionTest {
             assertSame(env, info);
             assertEquals(kind, surface);
             assertThrows(UnsupportedOperationException.class, all::clear);
-            return all.stream().filter(a -> !a.isSoftware() && !a.name().equals("broken"))
+            return all.stream().filter(a -> a.backendKind() == GpuBackendKind.MOCK)
+                    .filter(a -> !a.isSoftware() && !a.name().equals("broken"))
                     .sorted(Comparator.comparing(GpuAdapterInfo::isDiscrete).reversed()).toList();
         });
         assertEquals(List.of("adapter-3", "adapter-0"), OrutoApp.selectGpuChain(config.build(), kind, env)
@@ -97,6 +101,35 @@ public class BackendSelectionTest {
         assertTrue(OrutoApp.selectGpuChain(config.backendFallbackOrder(List.of("cpu", "gl")).build(), kind, env).isEmpty());
         assertThrows(IllegalStateException.class, () -> OrutoApp.selectGpuChain(
                 config.gpuSelector(null).backend("missing").build(), kind, env));
+    }
+
+    /// Selects a real DXGI adapter and submits a frame to an invisible native window.
+    @Test void nativeAdapter() {
+        var platform = new Win32PlatformHostProvider();
+        var provider = new D3D11GpuHalProvider();
+        Assumptions.assumeTrue(platform.isAvailable() && provider.isAvailable());
+        var surface = NativeSurfaceKind.WIN32_HWND;
+        var adapters = provider.enumerateAdapters(surface);
+        var chosen = adapters.stream().filter(adapter -> !adapter.isSoftware()).findFirst().orElse(adapters.getFirst());
+        var config = AppLaunchConfig.builder("Native", SIZE).gpuSelector((all, kind, env) -> {
+            assertEquals(surface, kind);
+            return all.stream().filter(adapter -> adapter.backendKind() == GpuBackendKind.D3D11)
+                    .sorted(Comparator.comparing(GpuAdapterInfo::isSoftware)).limit(1).toList();
+        }).build();
+        var candidates = OrutoApp.selectGpuChain(config, surface, HostEnvironmentInfo.current());
+        assertEquals(1, candidates.size());
+        try (var device = candidates.getFirst().createDevice()) {
+            assertEquals(chosen.name(), device.capabilities().adapterName());
+        }
+        var scene = Scene.of(1, SIZE, 1, Color.BLACK,
+                new DisplayListNode(1, Point.ZERO, DisplayList.record(canvas -> {})));
+        try (var host = platform.create();
+             var window = host.createWindow(config.windowDescriptor());
+             var presenter = new AppPresenter(window, RenderResources.EMPTY, null, 0, candidates)) {
+            assertTrue(presenter.present(window, scene, (Rect) null));
+            assertTrue(presenter.isUsingGpu());
+            assertEquals(chosen.backendId(), presenter.activeBackendId().peek());
+        }
     }
 
     /// Device allocation failure before a swapchain exists.

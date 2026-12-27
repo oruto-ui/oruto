@@ -1,9 +1,13 @@
 package org.glavo.oruto.gpu.d3d11;
 
 import org.glavo.oruto.gpu.d3d11.internal.Call;
+import org.glavo.oruto.gpu.d3d11.internal.DxgiAdapters;
 import org.glavo.oruto.spi.gpu.*;
+import org.glavo.oruto.spi.surface.NativeSurfaceKind;
 import java.lang.foreign.ValueLayout;
+import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Unmodifiable;
 
 /// Discovers a complete 64-bit Windows Direct3D runtime.
 @SuppressWarnings("exports")
@@ -29,4 +33,12 @@ public final class D3D11GpuHalProvider implements GpuHalProvider {
 
     /// Creates a hardware-first Direct3D factory.
     @Override public GpuHal create() { return new D3D11GpuHal(); }
+
+    /// Returns an immutable snapshot in native enumeration order without opening a swapchain.
+    @Override public @Unmodifiable List<GpuAdapterInfo> enumerateAdapters(NativeSurfaceKind surface) {
+        return isAvailable(surface) ? DxgiAdapters.enumerateAdapters() : List.of();
+    }
+
+    /// Binds a physical index from the current enumeration without automatic substitution.
+    @Override public GpuHal create(int adapterIndex) { return new D3D11GpuHal(adapterIndex); }
 }

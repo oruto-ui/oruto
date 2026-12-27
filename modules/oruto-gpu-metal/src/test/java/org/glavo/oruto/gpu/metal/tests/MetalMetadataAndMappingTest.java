@@ -2,7 +2,9 @@ package org.glavo.oruto.gpu.metal.tests;
 
 import org.glavo.oruto.gpu.metal.*;
 import org.glavo.oruto.gpu.metal.internal.*;
+import org.glavo.oruto.parity.AdapterChecks;
 import org.glavo.oruto.spi.gpu.*;
+import org.glavo.oruto.spi.surface.NativeSurfaceKind;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.foreign.*;
@@ -11,15 +13,33 @@ import java.util.ServiceLoader;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-
-import static org.glavo.oruto.gpu.metal.internal.MetalStructs.*;
 import static java.lang.foreign.MemoryLayout.PathElement.groupElement;
 import static java.lang.foreign.ValueLayout.*;
+import static org.glavo.oruto.gpu.metal.internal.MetalStructs.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /// Verifies the portable ABI contracts without linking a single system symbol.
 @NotNullByDefault
 class MetalMetadataAndMappingTest {
+    /// Apple Silicon may expose unified memory without reporting low power.
+    @Test void adapterClassification() {
+        assertEquals(GpuAdapterKind.INTEGRATED, MetalDevice.adapterKind(true, false, false));
+        assertEquals(GpuAdapterKind.INTEGRATED, MetalDevice.adapterKind(false, true, false));
+        assertEquals(GpuAdapterKind.DISCRETE, MetalDevice.adapterKind(false, true, true));
+        assertEquals(GpuAdapterKind.DISCRETE, MetalDevice.adapterKind(false, false, false));
+    }
+
+    /// A retained device survives release of the copied array and matches the system default marker.
+    @Test void adapters() {
+        var adapters = AdapterChecks.verify(new MetalGpuHalProvider(), NativeSurfaceKind.MACOS_METAL_LAYER);
+        if (adapters.isEmpty()) return;
+        try (var device = MetalGpuHal.createDefault()) {
+            var preferred = adapters.stream().filter(GpuAdapterInfo::defaultAdapter).findFirst().orElseThrow();
+            assertEquals(preferred.name(), device.capabilities().adapterName());
+        }
+    }
+
+
     /// Every downcall must match the checked-in AOT manifest.
     @Test void metadata() throws IOException {
         String path = "META-INF/native-image/org.glavo.oruto/oruto-gpu-metal/reachability-metadata.json";

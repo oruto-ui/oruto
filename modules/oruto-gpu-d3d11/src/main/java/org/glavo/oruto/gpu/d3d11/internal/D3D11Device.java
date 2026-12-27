@@ -117,17 +117,25 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability, Shar
 
     /// Requests feature level 11.0 with BGRA support.
     public D3D11Device(boolean warp) {
+        this(warp, -1);
+    }
+
+    /// A pinned DXGI adapter requires D3D_DRIVER_TYPE_UNKNOWN and never falls back to WARP.
+    public D3D11Device(boolean warp, int index) {
         if (!Call.isAvailable()) throw new UnsupportedOperationException("Direct3D 11 runtime unavailable");
-        try (var arena = Arena.ofConfined()) {
+        String name = warp ? "Microsoft WARP" : "Default DXGI hardware adapter";
+        try (var arena = Arena.ofConfined();
+             @Nullable var adapter = index < 0 ? null : DxgiAdapters.acquire(arena, index)) {
             var dev = arena.allocate(ADDRESS);
             var context = arena.allocate(ADDRESS);
-            D3D11CreateDevice.check(NULL, warp ? 5 : 1, NULL, 32, ints(arena, 0xb000), 1, 7, dev, NULL, context);
+            if (adapter != null) name = DxgiAdapters.describe(arena, adapter, index).name();
+            D3D11CreateDevice.check(adapter == null ? NULL : adapter.ptr(), adapter != null ? 0 : warp ? 5 : 1,
+                    NULL, 32, ints(arena, 0xb000), 1, 7, dev, NULL, context);
             device = new Com(dev.get(ADDRESS, 0));
             immediate = new Com(context.get(ADDRESS, 0));
         }
         try {
-            caps = new GpuCapabilities(GpuBackendKind.D3D11, 16384, true, true,
-                    warp ? "Microsoft WARP" : "Default DXGI hardware adapter", true);
+            caps = new GpuCapabilities(GpuBackendKind.D3D11, 16384, true, true, name, true);
             pipelines = new Pipelines(ptr());
         } catch (RuntimeException | Error failure) {
             immediate.close();

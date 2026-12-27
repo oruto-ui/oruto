@@ -19,6 +19,10 @@ public enum Call {
     D3D11CreateDevice("d3d11.dll", JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS, ADDRESS),
     /// dxgi.dll export.
     CreateDXGIFactory1("dxgi.dll", JAVA_INT, ADDRESS, ADDRESS),
+    /// IDXGIFactory1::EnumAdapters1.
+    EnumAdapters1(12, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS),
+    /// IDXGIAdapter1::GetDesc1.
+    GetDesc1(10, JAVA_INT, ADDRESS, ADDRESS),
     /// d3dcompiler_47.dll export.
     D3DCompile("d3dcompiler_47.dll", JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS),
     /// IUnknown interface query.
@@ -258,6 +262,15 @@ public enum Call {
 
     /// Validates the returned HRESULT.
     int check(MemorySegment a0, MemorySegment a1) { return checked(result(a0, a1)); }
+
+    /// Preserves DXGI_ERROR_NOT_FOUND as the enumeration terminator.
+    int result(MemorySegment factory, int index, MemorySegment out) {
+        try {
+            return (int) Native.handles[ordinal()].invokeExact(fn(factory), factory, index, out);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
+    }
 
     /// Typed dispatch for D3DCompile.
     int result(MemorySegment a0, long a1, MemorySegment a2, MemorySegment a3, MemorySegment a4, MemorySegment a5, MemorySegment a6, int a7, int a8, MemorySegment a9, MemorySegment a10) {
@@ -585,7 +598,7 @@ public enum Call {
     }
 
     /// Requires a successful HRESULT for non-optional operations.
-    private int checked(int hr) {
+    int checked(int hr) {
         if (accepted(hr)) return hr;
         throw new IllegalStateException(name() + " failed: 0x" + Integer.toHexString(hr));
     }

@@ -3,6 +3,8 @@ module org.glavo.oruto.app.tests {
     requires static org.jetbrains.annotations;
     requires org.junit.jupiter.api;
     requires org.glavo.oruto.gpu.web;
+    requires org.glavo.oruto.gpu.d3d11;
+    requires org.glavo.oruto.platform.win32;
     requires org.glavo.oruto.app;
 
     provides org.glavo.oruto.spi.gpu.GpuHalProvider with

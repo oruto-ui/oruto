@@ -1,9 +1,13 @@
 package org.glavo.oruto.gpu.metal;
 
-import org.glavo.oruto.spi.gpu.*;
+import org.glavo.oruto.gpu.metal.internal.MetalDevice;
 import org.glavo.oruto.gpu.metal.internal.MetalObjc;
+import org.glavo.oruto.spi.gpu.*;
+import org.glavo.oruto.spi.surface.NativeSurfaceKind;
+import java.util.List;
 import java.util.Locale;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Unmodifiable;
 
 /// Lazy discovery without loading frameworks during service enumeration.
 @SuppressWarnings("exports")
@@ -27,4 +31,12 @@ public final class MetalGpuHalProvider implements GpuHalProvider {
     @Override public boolean isAvailable() { return MetalObjc.isAvailable(); }
     /// Creates a factory without retaining a device.
     @Override public GpuHal create() { return new MetalGpuHal(); }
+
+    /// Returns an immutable snapshot in native enumeration order without opening a swapchain.
+    @Override public @Unmodifiable List<GpuAdapterInfo> enumerateAdapters(NativeSurfaceKind surface) {
+        return isAvailable(surface) ? MetalDevice.enumerateAdapters() : List.of();
+    }
+
+    /// Binds a physical index from the current enumeration without automatic substitution.
+    @Override public GpuHal create(int adapterIndex) { return new MetalGpuHal(adapterIndex); }
 }

@@ -1,21 +1,56 @@
 package org.glavo.oruto.gpu.d3d11.tests;
 
 import org.glavo.oruto.gpu.d3d11.D3D11GpuHal;
+import org.glavo.oruto.gpu.d3d11.D3D11GpuHalProvider;
 import org.glavo.oruto.gpu.d3d11.internal.Call;
-import org.glavo.oruto.spi.gpu.*;
+import org.glavo.oruto.gpu.d3d11.internal.DxgiAdapters;
+import org.glavo.oruto.parity.AdapterChecks;
 import org.glavo.oruto.shader.ui.OrutoUiShaders;
+import org.glavo.oruto.spi.gpu.*;
+import org.glavo.oruto.spi.surface.NativeSurfaceKind;
 import java.io.IOException;
 import java.io.InputStream;
-import org.jetbrains.annotations.Nullable;
+import java.lang.foreign.Arena;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.*;
+import static java.lang.foreign.ValueLayout.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /// Verifies the exact native signatures, bundled SM 5.0 entries and WARP device initialization.
 @NotNullByDefault
 class D3D11MetadataAndShaderTest {
+    /// The Win64 descriptor carries UTF-16 names, 64-bit memory sizes and independent software flags.
+    @Test void adapterDescription() {
+        try (var arena = Arena.ofConfined()) {
+            var desc = arena.allocate(312, 8);
+            desc.setString(0, "GPU Ω", StandardCharsets.UTF_16LE);
+            desc.set(JAVA_INT, 256, 0x10de);
+            desc.set(JAVA_INT, 260, 0xabcd);
+            desc.set(JAVA_LONG, 272, 8L << 30);
+            assertEquals(new GpuAdapterInfo("d3d11", GpuBackendKind.D3D11, 0, "GPU Ω", 0x10de, 0xabcd,
+                    GpuAdapterKind.DISCRETE, 8L << 30, null, true), DxgiAdapters.decode(desc, 0));
+            desc.set(JAVA_INT, 304, 3);
+            assertTrue(DxgiAdapters.decode(desc, 1).isSoftware());
+            assertFalse(DxgiAdapters.decode(desc, 1).defaultAdapter());
+            desc.set(JAVA_INT, 304, 0);
+            desc.set(JAVA_LONG, 272, 128L << 20);
+            desc.set(JAVA_INT, 256, 0x8086);
+            assertEquals(GpuAdapterKind.INTEGRATED, DxgiAdapters.decode(desc, 1).kind());
+            desc.set(JAVA_INT, 256, 0);
+            assertEquals(GpuAdapterKind.UNKNOWN, DxgiAdapters.decode(desc, 1).kind());
+        }
+    }
+
+    /// Every DXGI index must open its own device, including a listed software adapter.
+    @Test void adapters() {
+        var adapters = AdapterChecks.verify(new D3D11GpuHalProvider(), NativeSurfaceKind.WIN32_HWND);
+        if (!adapters.isEmpty()) assertTrue(adapters.getFirst().defaultAdapter());
+    }
+
+
     /// Reads from the published driver module.
     private static String resource(String path) throws IOException {
         try (@Nullable InputStream stream = D3D11GpuHal.class.getModule().getResourceAsStream(path)) {

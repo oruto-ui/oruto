@@ -57,11 +57,54 @@ public final class MetalDevice implements GpuDevice, GpuReadbackCapability, Shar
     /// Permanent generation state.
     private boolean lost, closed;
 
-    /// Rejects unsupported systems before resolving any Objective-C entry point.
+    /// Copies device properties before releasing the default reference and the device array.
+    public static @Unmodifiable List<GpuAdapterInfo> enumerateAdapters() {
+        try (var scope = pool(); var preferred = new Owned(defaultDevice()); var array = new Owned(copyDevices())) {
+            var devices = array.object();
+            if (devices.address() == 0) {
+                return preferred.object().address() == 0 ? List.of() : List.of(describe(preferred.object(), 0, true));
+            }
+            int count = Math.toIntExact(number(devices, "count"));
+            var result = new ArrayList<GpuAdapterInfo>(count);
+            int defaultIndex = 0;
+            for (int i = 0; i < count; i++) {
+                if (ptr(devices, "objectAtIndex:", (long) i).address() == preferred.object().address()) {
+                    defaultIndex = i;
+                    break;
+                }
+            }
+            for (int i = 0; i < count; i++) {
+                result.add(describe(ptr(devices, "objectAtIndex:", (long) i), i, i == defaultIndex));
+            }
+            return List.copyOf(result);
+        }
+    }
+
+    /// Reads optional properties only on systems exposing the corresponding selectors.
+    private static GpuAdapterInfo describe(MemorySegment device, int index, boolean preferred) {
+        boolean lowPower = responds(device, "isLowPower") && bool(device, "isLowPower");
+        boolean unified = responds(device, "hasUnifiedMemory") && bool(device, "hasUnifiedMemory");
+        boolean removable = responds(device, "isRemovable") && bool(device, "isRemovable");
+        long budget = responds(device, "recommendedMaxWorkingSetSize") ? number(device, "recommendedMaxWorkingSetSize") : 0;
+        return new GpuAdapterInfo("metal", GpuBackendKind.METAL, index, text(ptr(device, "name")), 0, 0,
+                adapterKind(lowPower, unified, removable), budget, null, preferred);
+    }
+
+    /// Unified memory identifies integrated Apple GPUs even without a low-power flag.
+    public static GpuAdapterKind adapterKind(boolean lowPower, boolean unified, boolean removable) {
+        return !removable && (lowPower || unified) ? GpuAdapterKind.INTEGRATED : GpuAdapterKind.DISCRETE;
+    }
+
+    /// Opens the system default GPU.
     public MetalDevice(@Nullable Path archiveFile) {
+        this(archiveFile, -1);
+    }
+
+    /// Opens the indexed GPU, or the system default when no index is specified.
+    public MetalDevice(@Nullable Path archiveFile, int index) {
         if (!MetalObjc.isAvailable()) throw new UnsupportedOperationException("No system Metal device");
         try (var scope = pool()) {
-            device = defaultDevice();
+            device = acquireDevice(index);
             if (device.address() == 0) throw new UnsupportedOperationException("No system Metal device");
             MemorySegment created = NULL;
             @Nullable MetalPipelines states = null;
