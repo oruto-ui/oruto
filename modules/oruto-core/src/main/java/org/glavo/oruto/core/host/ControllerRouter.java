@@ -6,8 +6,7 @@ import java.util.*;
 import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.input.*;
-import org.glavo.oruto.core.widgets.ScrollView;
-import org.glavo.oruto.core.widgets.VirtualList;
+import org.glavo.oruto.core.scroll.ScrollableViewport;
 import java.util.function.Consumer;
 import static org.glavo.oruto.spi.controller.UiNavigationAction.*;
 
@@ -213,25 +212,6 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
 
     /// Clamps ordinary and virtualized viewports to the measured document.
     private static boolean scroll(Widget widget, double dx, double dy) {
-        if (widget instanceof VirtualList<?> list) {
-            @Nullable var port = list.layoutGeometry();
-            float height = port == null ? 0f : port.logicalBounds().height();
-            double maxScroll = Math.max(0d, list.contentExtent() - height);
-            double next = Math.clamp(list.scrollOffset() + dy, 0d, maxScroll);
-            if (next == list.scrollOffset()) return false;
-            list.scrollTo(next);
-            return true;
-        }
-        if (!(widget instanceof ScrollView view) || view.children().isEmpty()) return false;
-        @Nullable var content = view.children().getFirst().layoutGeometry();
-        @Nullable var port = view.layoutGeometry();
-        if (content == null || port == null) return false;
-        var c = content.logicalBounds();
-        var v = port.logicalBounds();
-        double nextX = Math.clamp(view.scrollX() + dx, 0, Math.max(0, c.width() - v.width()));
-        double nextY = Math.clamp(view.scrollY() + dy, 0, Math.max(0, c.height() - v.height()));
-        if (nextX == view.scrollX() && nextY == view.scrollY()) return false;
-        view.scrollTo(nextX, nextY);
-        return true;
+        return widget instanceof ScrollableViewport viewport && viewport.scrollByClamped(dx, dy);
     }
 }

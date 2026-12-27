@@ -18,12 +18,73 @@ import org.glavo.oruto.core.layout.IntrinsicContext;
 import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.core.scroll.AxisScrollPosition;
+import org.glavo.oruto.core.scroll.ScrollAxis;
+import org.glavo.oruto.core.scroll.ScrollController;
+import org.glavo.oruto.core.scroll.ScrollPosition;
+import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A two-axis viewport. Scroll offsets are absolute logical content coordinates, without clamping.
 @SuppressWarnings("exports")
 @NotNullByDefault
-public final class ScrollView extends ContainerWidget implements org.glavo.oruto.core.scene.OverlayPainter, org.glavo.oruto.core.input.HoverBoundary {
+public final class ScrollView extends ContainerWidget implements ScrollableViewport, org.glavo.oruto.core.scene.OverlayPainter, org.glavo.oruto.core.input.HoverBoundary {
+    /// Attaches both axes before layout.
+    @Override protected void onMount() {
+        horizontalPosition.mount(runtime(), v -> scrollX = v);
+        verticalPosition.mount(runtime(), v -> scrollY = v);
+    }
+
+    /// Children occupy the full logical document.
+    @Override public double scrollTranslationX() { return scrollX; }
+
+    /// Children occupy the full logical document.
+    @Override public double scrollTranslationY() { return scrollY; }
+
+    /// Seeks both axes with one motion cancellation.
+    @Override public void jumpTo(double x, double y) { scrollTo(x, y); }
+
+    /// Applies bounded travel without disturbing an untouched axis.
+    @Override public boolean scrollByClamped(double dx, double dy) {
+        if (!Double.isFinite(dx) || !Double.isFinite(dy)) throw new IllegalArgumentException("Nonfinite scroll");
+        if (children().isEmpty()) return false;
+        double x = dx == 0 ? scrollX : Math.clamp(scrollX + dx, 0d, maxX());
+        double y = dy == 0 ? scrollY : Math.clamp(scrollY + dy, 0d, maxY());
+        if (x == scrollX && y == scrollY) return false;
+        scrollTo(x, y);
+        return true;
+    }
+
+    /// Logical horizontal travel.
+    private final AxisScrollPosition horizontalPosition = new AxisScrollPosition(
+            ScrollAxis.HORIZONTAL, () -> this.scrollX, () -> 0, this::maxX,
+            this::viewportWidth, this::contentWidth, v -> scrollTo(v, this.scrollY));
+
+    /// Current horizontal document position.
+    @Override public ScrollPosition horizontalScrollPosition() { return horizontalPosition; }
+
+    /// Binds an optional horizontal controller for this viewport's lifetime.
+    public ScrollView horizontalController(@Nullable ScrollController controller) {
+        checkMutation();
+        horizontalPosition.controller(controller);
+        return this;
+    }
+
+    /// Logical vertical travel.
+    private final AxisScrollPosition verticalPosition = new AxisScrollPosition(
+            ScrollAxis.VERTICAL, () -> this.scrollY, () -> 0, this::maxY,
+            this::viewportHeight, this::contentHeight, v -> scrollTo(this.scrollX, v));
+
+    /// Current vertical document position.
+    @Override public ScrollPosition verticalScrollPosition() { return verticalPosition; }
+
+    /// Binds an optional vertical controller for this viewport's lifetime.
+    public ScrollView verticalController(@Nullable ScrollController controller) {
+        checkMutation();
+        verticalPosition.controller(controller);
+        return this;
+    }
+
     /// Horizontal content coordinate at the viewport origin.
     private double scrollX;
     /// Vertical content coordinate at the viewport origin.
@@ -392,6 +453,8 @@ public final class ScrollView extends ContainerWidget implements org.glavo.oruto
             double remaining = (1 - t) * (1 - t) * (1 - t);
             scrollX = Math.clamp(toX + (fromX - toX) * remaining, 0d, maxX());
             scrollY = Math.clamp(toY + (fromY - toY) * remaining, 0d, maxY());
+            horizontalPosition.notifyMetricsChanged();
+            verticalPosition.notifyMetricsChanged();
             runtime().scheduleAfterCommit(() -> {
                 if (motion == this) markDirty(DirtyDomain.PAINT);
             });
@@ -464,6 +527,8 @@ public final class ScrollView extends ContainerWidget implements org.glavo.oruto
         if (scrollX != x || scrollY != y) {
             scrollX = x;
             scrollY = y;
+            horizontalPosition.notifyMetricsChanged();
+            verticalPosition.notifyMetricsChanged();
             markDirty(DirtyDomain.PAINT);
         }
     }
@@ -513,6 +578,8 @@ public final class ScrollView extends ContainerWidget implements org.glavo.oruto
             scrollX = 0;
         }
         previousMaxScrollX = maxX;
+        horizontalPosition.notifyMetricsChanged();
+        verticalPosition.notifyMetricsChanged();
         return size;
     }
 
@@ -569,6 +636,8 @@ public final class ScrollView extends ContainerWidget implements org.glavo.oruto
     public float viewportHeight() { return viewportHeight; }
     /// Cancels any pending thumb gesture.
     @Override protected void onUnmount() {
+        horizontalPosition.unmount();
+        verticalPosition.unmount();
         bars.reset();
         gesture = null;
         motion = null;

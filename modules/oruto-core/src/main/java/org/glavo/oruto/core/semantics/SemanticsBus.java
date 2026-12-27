@@ -11,7 +11,7 @@ import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.HitTestEntry;
 import org.glavo.oruto.core.input.HitTestSnapshot;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.glavo.oruto.core.widgets.VirtualList;
 import java.util.ArrayList;
 import java.util.List;
@@ -219,8 +219,7 @@ public final class SemanticsBus implements AutoCloseable {
         var box = entry.worldBounds();
         float dx = bounds.x() < box.x() ? bounds.x() - box.x() : Math.max(0, bounds.maxX() - box.maxX());
         float dy = bounds.y() < box.y() ? bounds.y() - box.y() : Math.max(0, bounds.maxY() - box.maxY());
-        if (parent instanceof ScrollView view) view.scrollBy(dx, dy);
-        else if (parent instanceof VirtualList<?> list) list.scrollBy(dy);
+        if (parent instanceof ScrollableViewport viewport) viewport.scrollByClamped(dx, dy);
         return true;
     }
 

@@ -1,13 +1,21 @@
 package org.glavo.oruto.devtools.tests;
 
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusTarget;
+import org.glavo.oruto.core.input.HitTestPolicy;
+import org.glavo.oruto.core.input.PointerKind;
+import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.VirtualList;
+import org.glavo.oruto.devtools.ui.DevToolsOverlayPainter;
+import org.glavo.oruto.scene.DisplayList;
+import java.util.stream.IntStream;
 import org.glavo.oruto.devtools.DevToolsSession;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import java.nio.file.Files;
@@ -26,6 +34,50 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Cross-generation state and asset callback lifetime.
 @NotNullByDefault
 class HotReloadCoordinatorTest {
+    /// Hit geometry and inspector outlines share a fractional floating origin at a million rows.
+    @Test void floatingOrigin() {
+        var data = Signal.of(IntStream.range(0, 1_000_000).boxed().toList());
+        var list = VirtualList.of(data, i -> i, (value, index) -> Box.create().height(50)
+                .hitTestPolicy(HitTestPolicy.OPAQUE), 50);
+        double offset = 999_990 * 50d + 0.375;
+        list.verticalScrollPosition().jumpTo(offset);
+        try (var test = HeadlessTestPlatform.create(new Size(400, 240), 1, Color.WHITE);
+             var session = DevToolsSession.attach(test.runtime(), (surface, scene, damage) -> true, list)) {
+            test.mount(session.rootWidget());
+            assertEquals(offset, list.verticalScrollPosition().offset());
+            assertEquals(0.375, list.scrollTranslationY());
+            var row = Objects.requireNonNull(list.realizedItem(999_992));
+            var hits = Objects.requireNonNull(test.runtime().lastHitTestSnapshot());
+            var bounds = Objects.requireNonNull(hits.entry(row, null)).worldBounds();
+            assertEquals(99.625, bounds.y());
+            assertSame(row, Objects.requireNonNull(hits.hitTest(40, 110, PointerKind.MOUSE)).widget());
+            session.select(row);
+            var painter = new DevToolsOverlayPainter(session);
+            var overlay = DisplayList.record(canvas -> painter.paintOverlay(canvas, new Rect(0, 0, 400, 240)));
+            assertEquals(bounds.maxY() + 1, overlay.bounds().maxY());
+        }
+    }
+
+    /// Remount restores absolute travel even when child placement uses a floating origin.
+    @Test void virtualRemount() {
+        var data = Signal.of(IntStream.range(0, 1000).boxed().toList());
+        Supplier<Widget> factory = () -> VirtualList.of(data, i -> i, (value, index) -> Box.create().height(40), 40);
+        try (var test = HeadlessTestPlatform.create(new Size(400, 240), 1, Color.WHITE);
+             var session = DevToolsSession.attach(test.runtime(), (surface, scene, damage) -> true, factory)) {
+            test.mount(session.rootWidget());
+            var old = (VirtualList<?>) session.appRoot();
+            old.scrollTo(12000.625);
+            test.commit();
+            session.triggerHotRemount();
+            test.commit();
+            test.commit();
+            var next = (VirtualList<?>) session.appRoot();
+            assertNotSame(old, next);
+            assertEquals(12000.625, next.scrollOffset());
+            assertEquals(0.625, next.scrollTranslationY());
+        }
+    }
+
     /// Rebuilt controls share only tagged state.
     @Test void transfer() throws Exception {
         var rows = new java.util.ArrayList<ScrollView>();

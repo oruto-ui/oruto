@@ -25,9 +25,8 @@ import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.ImageFit;
 import org.glavo.oruto.core.widgets.ImageWidget;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.core.widgets.VirtualList;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.DisplayList;
@@ -242,10 +241,8 @@ public final class SceneProjector {
             var ordered = order.children(widget);
             for (int i = 0; i < ordered.size(); i++) children.add(visit(ordered.get(i), scale, order));
             SceneNode content = new GroupNode(id, children);
-            if (widget instanceof ScrollView scroll) {
-                content = new ScrollNode(id, bounds, scroll.scrollX(), scroll.scrollY(), content);
-            } else if (widget instanceof VirtualList<?> list) {
-                content = new ScrollNode(id, bounds, 0, list.localScrollOffset(), content);
+            if (widget instanceof ScrollableViewport viewport) {
+                content = new ScrollNode(id, bounds, viewport.scrollTranslationX(), viewport.scrollTranslationY(), content);
             } else if (widget.isViewportClipBoundary()) {
                 content = new ScrollNode(id, bounds, 0, 0, content);
             } else if (widget instanceof Box box && box.clipContent()) {

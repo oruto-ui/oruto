@@ -10,7 +10,7 @@ import org.glavo.oruto.core.input.HitTestEntry;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.input.HitTestSnapshot;
 import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.glavo.oruto.core.widgets.TextBlock;
 import org.glavo.oruto.core.widgets.VirtualList;
 import java.util.ArrayList;
@@ -67,7 +67,7 @@ final class SemanticProjection {
             long id = widget.nodeId();
             var target = new Target(widget, hit.partId());
             @Nullable Widget parent = widget.parent();
-            if (parent instanceof ScrollView || parent instanceof VirtualList<?>
+            if (parent instanceof ScrollableViewport
                     || parent != null && scrolling != null && scrolling.contains(parent.nodeId())) {
                 if (scrolling == null) scrolling = new HashSet<>();
                 scrolling.add(id);
@@ -119,7 +119,7 @@ final class SemanticProjection {
     /// A target can be revealed through its closest enclosing scroll viewport.
     static @Nullable Widget viewport(Widget widget) {
         for (@Nullable Widget p = widget.parent(); p != null; p = p.parent()) {
-            if (p instanceof ScrollView || p instanceof VirtualList<?>) return p;
+            if (p instanceof ScrollableViewport) return p;
         }
         return null;
     }

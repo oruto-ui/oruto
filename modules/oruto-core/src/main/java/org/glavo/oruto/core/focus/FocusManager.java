@@ -3,7 +3,7 @@ package org.glavo.oruto.core.focus;
 import org.glavo.oruto.core.MountGuard;
 import java.util.IdentityHashMap;
 import org.jetbrains.annotations.Unmodifiable;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.glavo.oruto.core.widgets.VirtualList;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.UiRuntime;
@@ -525,7 +525,7 @@ public final class FocusManager {
     /// Offscreen mounted descendants can be revealed by focus traversal.
     private static boolean scrollable(Widget widget) {
         for (@Nullable var p = widget.parent(); p != null; p = p.parent()) {
-            if (p instanceof ScrollView || p instanceof VirtualFocusHost) return true;
+            if (p instanceof ScrollableViewport || p instanceof VirtualFocusHost) return true;
         }
         return false;
     }
@@ -537,28 +537,18 @@ public final class FocusManager {
         var r = entry.worldBounds();
         double x = r.x(), y = r.y();
         for (@Nullable var p = target.widget().parent(); p != null; p = p.parent()) {
-            if (!(p instanceof ScrollView || p instanceof VirtualList<?>)) continue;
+            if (!(p instanceof ScrollableViewport scroll)) continue;
             @Nullable var viewport = snapshot.entry(p, null);
             if (viewport == null) continue;
             var v = viewport.worldBounds();
             double dx = shift(x, r.width(), v.x(), v.width());
             double dy = shift(y, r.height(), v.y(), v.height());
-            if (p instanceof ScrollView scroll) {
-                double maxX = Math.max(0d, scroll.contentWidth() - scroll.viewportWidth());
-                double maxY = Math.max(0d, scroll.contentHeight() - scroll.viewportHeight());
-                double prevX = scroll.scrollX(), prevY = scroll.scrollY();
-                double nextX = Math.clamp(prevX + dx, 0d, maxX);
-                double nextY = Math.clamp(prevY + dy, 0d, maxY);
-                if (nextX != prevX || nextY != prevY) scroll.scrollTo(nextX, nextY);
-                x -= nextX - prevX;
-                y -= nextY - prevY;
-            } else if (p instanceof VirtualList<?> list) {
-                double maxY = Math.max(0d, list.contentExtent() - list.viewportHeight());
-                double prevY = list.scrollOffset();
-                double nextY = Math.clamp(prevY + dy, 0d, maxY);
-                if (nextY != prevY) list.scrollTo(nextY);
-                y -= nextY - prevY;
-            }
+            @Nullable var hx = scroll.horizontalScrollPosition();
+            @Nullable var vy = scroll.verticalScrollPosition();
+            double prevX = hx == null ? 0 : hx.offset(), prevY = vy == null ? 0 : vy.offset();
+            scroll.scrollByClamped(dx, dy);
+            if (hx != null) x -= hx.offset() - prevX;
+            if (vy != null) y -= vy.offset() - prevY;
         }
     }
 

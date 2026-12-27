@@ -18,6 +18,7 @@ module org.glavo.oruto.core {
     exports org.glavo.oruto.core.layout;
     exports org.glavo.oruto.core.widgets;
     exports org.glavo.oruto.core.scene;
+    exports org.glavo.oruto.core.scroll;
     exports org.glavo.oruto.core.input;
     exports org.glavo.oruto.core.dnd;
     exports org.glavo.oruto.core.focus;

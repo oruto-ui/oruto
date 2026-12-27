@@ -23,7 +23,8 @@ import org.glavo.oruto.core.input.HitTestSnapshot;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.scroll.ScrollableViewport;
+import org.glavo.oruto.core.scroll.ScrollPosition;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -551,30 +552,14 @@ public final class DragManager {
         @Nullable Widget found = null;
         float vx = 0f, vy = 0f;
         for (@Nullable Widget w = start; w != null; w = w.parent()) {
-            if (w instanceof ScrollView scroll) {
-                @Nullable HitTestEntry entry = frame.entry(scroll, null);
+            if (w instanceof ScrollableViewport viewport) {
+                @Nullable HitTestEntry entry = frame.entry(w, null);
                 if (entry != null && entry.worldBounds().contains(x, y)) {
                     Rect b = entry.worldBounds();
-                    double maxX = Math.max(0d, scroll.contentWidth() - scroll.viewportWidth());
-                    double maxY = Math.max(0d, scroll.contentHeight() - scroll.viewportHeight());
-                    float cx = edgeVelocity(x - b.x(), b.width(), scroll.scrollX(), maxX);
-                    float cy = edgeVelocity(y - b.y(), b.height(), scroll.scrollY(), maxY);
-                    if (cx != 0f || cy != 0f) {
-                        found = scroll;
-                        vx = cx;
-                        vy = cy;
-                        break;
-                    }
-                }
-            } else if (w instanceof org.glavo.oruto.core.widgets.VirtualList<?> list) {
-                @Nullable HitTestEntry entry = frame.entry(list, null);
-                if (entry != null && entry.worldBounds().contains(x, y)) {
-                    Rect b = entry.worldBounds();
-                    double maxY = Math.max(0d, list.contentExtent() - list.viewportHeight());
-                    float cy = edgeVelocity(y - b.y(), b.height(), list.scrollOffset(), maxY);
-                    if (cy != 0f) {
-                        found = list;
-                        vy = cy;
+                    vx = edgeVelocity(x - b.x(), b.width(), viewport.horizontalScrollPosition());
+                    vy = edgeVelocity(y - b.y(), b.height(), viewport.verticalScrollPosition());
+                    if (vx != 0f || vy != 0f) {
+                        found = w;
                         break;
                     }
                 }
@@ -597,7 +582,10 @@ public final class DragManager {
     }
 
     /// Returns signed velocity in dp/sec when {@code offset} lies inside the start or end edge hot-zone.
-    private static float edgeVelocity(float offset, float extent, double current, double max) {
+    private static float edgeVelocity(float offset, float extent, @Nullable ScrollPosition position) {
+        if (position == null) return 0;
+        double current = position.offset() - position.minScrollExtent();
+        double max = position.maxScrollExtent() - position.minScrollExtent();
         if (max <= 0.5d || extent <= 0f) return 0f;
         float zone = Math.min(EDGE_ZONE_DP, extent * 0.25f);
         if (zone <= 0f) return 0f;
@@ -611,6 +599,12 @@ public final class DragManager {
             return factor * MAX_SCROLL_DP_PER_SEC;
         }
         return 0f;
+    }
+
+    /// Whether the next tick has remaining travel in this direction.
+    private static boolean canTravel(@Nullable ScrollPosition position, float velocity) {
+        return position != null && (velocity < 0 && position.offset() > position.minScrollExtent()
+                || velocity > 0 && position.offset() < position.maxScrollExtent());
     }
 
     /// Advances the active scroll container for one frame tick and refreshes drop-target geometry after commit.
@@ -637,28 +631,10 @@ public final class DragManager {
             if (live == null || target != autoScrollTarget || !target.isMounted() || !mount.equals(target.mountId())) {
                 return;
             }
-            boolean moved = false;
-            boolean canContinue = false;
-            if (target instanceof ScrollView scroll) {
-                double maxX = Math.max(0d, scroll.contentWidth() - scroll.viewportWidth());
-                double maxY = Math.max(0d, scroll.contentHeight() - scroll.viewportHeight());
-                double nextX = Math.clamp(scroll.scrollX() + vx * dt, 0d, maxX);
-                double nextY = Math.clamp(scroll.scrollY() + vy * dt, 0d, maxY);
-                if (nextX != scroll.scrollX() || nextY != scroll.scrollY()) {
-                    scroll.scrollTo(nextX, nextY);
-                    moved = true;
-                }
-                canContinue = (vx < 0f && nextX > 0d) || (vx > 0f && nextX < maxX)
-                        || (vy < 0f && nextY > 0d) || (vy > 0f && nextY < maxY);
-            } else if (target instanceof org.glavo.oruto.core.widgets.VirtualList<?> list) {
-                double maxY = Math.max(0d, list.contentExtent() - list.viewportHeight());
-                double nextY = Math.clamp(list.scrollOffset() + vy * dt, 0d, maxY);
-                if (nextY != list.scrollOffset()) {
-                    list.scrollTo(nextY);
-                    moved = true;
-                }
-                canContinue = (vy < 0f && nextY > 0d) || (vy > 0f && nextY < maxY);
-            }
+            if (!(target instanceof ScrollableViewport viewport)) return;
+            boolean moved = viewport.scrollByClamped(vx * dt, vy * dt);
+            boolean canContinue = canTravel(viewport.horizontalScrollPosition(), vx)
+                    || canTravel(viewport.verticalScrollPosition(), vy);
             if (!canContinue) {
                 stopAutoScroll();
             }

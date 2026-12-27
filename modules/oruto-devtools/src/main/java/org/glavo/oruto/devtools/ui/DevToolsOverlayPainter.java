@@ -7,9 +7,8 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.core.widgets.VirtualList;
 import org.glavo.oruto.devtools.DevToolsSession;
 import org.glavo.oruto.devtools.DevToolsTelemetry;
 import org.glavo.oruto.scene.Brush;
@@ -83,10 +82,10 @@ public final class DevToolsOverlayPainter implements OverlayPainter {
             var box = p.layoutGeometry().snappedLogicalBounds();
             x += box.x();
             y += box.y();
-            if (p instanceof ScrollView scroll) {
-                x -= scroll.scrollX();
-                y -= scroll.scrollY();
-            } else if (p instanceof VirtualList<?> list) y -= list.localScrollOffset();
+            if (p instanceof ScrollableViewport scroll) {
+                x -= scroll.scrollTranslationX();
+                y -= scroll.scrollTranslationY();
+            }
         }
         return new Rect((float) x, (float) y, r.width(), r.height());
     }

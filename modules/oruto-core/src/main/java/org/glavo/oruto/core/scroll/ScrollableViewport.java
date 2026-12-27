@@ -1,0 +1,39 @@
+package org.glavo.oruto.core.scroll;
+
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Separates absolute document offsets from the translation of placed children.
+@SuppressWarnings("exports")
+@NotNullByDefault
+public interface ScrollableViewport {
+    /// Horizontal position, absent on vertical-only viewports.
+    @Nullable ScrollPosition horizontalScrollPosition();
+
+    /// Vertical position, absent on horizontal-only viewports.
+    @Nullable ScrollPosition verticalScrollPosition();
+
+    /// Horizontal offset subtracted from child coordinates for paint and hit testing.
+    default double scrollTranslationX() { return 0; }
+
+    /// Vertical offset subtracted from child coordinates for paint and hit testing.
+    default double scrollTranslationY() { return 0; }
+
+    /// Applies bounded movement on both supported axes.
+    default boolean scrollByClamped(double dx, double dy) {
+        @Nullable var horizontal = horizontalScrollPosition();
+        @Nullable var vertical = verticalScrollPosition();
+        boolean moved = false;
+        if (horizontal != null && dx != 0) moved = horizontal.scrollBy(dx);
+        if (vertical != null && dy != 0) moved |= vertical.scrollBy(dy);
+        return moved;
+    }
+
+    /// Seeks all supported axes.
+    default void jumpTo(double x, double y) {
+        @Nullable var horizontal = horizontalScrollPosition();
+        @Nullable var vertical = verticalScrollPosition();
+        if (horizontal != null) horizontal.jumpTo(x);
+        if (vertical != null) vertical.jumpTo(y);
+    }
+}

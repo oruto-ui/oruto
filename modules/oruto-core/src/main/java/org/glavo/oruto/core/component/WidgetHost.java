@@ -18,6 +18,8 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutEngine;
 import org.glavo.oruto.core.layout.LayoutGeometry;
 import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.core.scroll.AxisScrollPosition;
+import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.StyleResolver;
 import org.glavo.oruto.core.style.StyleSheet;
@@ -963,6 +965,10 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
 
     /// Reconstructs only on the exceptional rollback path.
     private void restoreTracking(Widget node) {
+        if (node instanceof ScrollableViewport viewport) {
+            if (viewport.horizontalScrollPosition() instanceof AxisScrollPosition axis) axis.resetPendingPublication();
+            if (viewport.verticalScrollPosition() instanceof AxisScrollPosition axis) axis.resetPendingPublication();
+        }
         node.queuedDirty = node.queuedStyle = true;
         dirtyNodes.add(node);
         dirtyStyleNodes.add(node);

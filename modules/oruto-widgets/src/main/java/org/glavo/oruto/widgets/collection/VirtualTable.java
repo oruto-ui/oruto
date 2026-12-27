@@ -45,6 +45,11 @@ import java.util.*;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import org.glavo.oruto.core.scroll.AxisScrollPosition;
+import org.glavo.oruto.core.scroll.ScrollAxis;
+import org.glavo.oruto.core.scroll.ScrollController;
+import org.glavo.oruto.core.scroll.ScrollPosition;
+import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -54,7 +59,40 @@ import org.jetbrains.annotations.Unmodifiable;
 /// {@link OrderLock}, and interactive dual-axis overlay scrollbars.
 @NotNullByDefault
 @SuppressWarnings("exports")
-public final class VirtualTable<T> extends ContainerWidget implements OverlayPainter, VirtualFocusHost {
+public final class VirtualTable<T> extends ContainerWidget implements ScrollableViewport, OverlayPainter, VirtualFocusHost {
+    /// Seeks the scrollable center and body together.
+    @Override public void jumpTo(double hx, double vy) { scrollTo(hx, vy); }
+
+    /// Logical horizontal travel.
+    private final AxisScrollPosition horizontalPosition = new AxisScrollPosition(
+            ScrollAxis.HORIZONTAL, () -> this.x, () -> 0, this::maxScrollX,
+            () -> this.centerViewportWidth, () -> this.centerWidth, v -> scrollTo(v, this.y));
+
+    /// Current horizontal document position.
+    @Override public ScrollPosition horizontalScrollPosition() { return horizontalPosition; }
+
+    /// Binds an optional horizontal controller for this viewport's lifetime.
+    public VirtualTable<T> horizontalController(@Nullable ScrollController controller) {
+        checkMutation();
+        horizontalPosition.controller(controller);
+        return this;
+    }
+
+    /// Logical vertical travel.
+    private final AxisScrollPosition verticalPosition = new AxisScrollPosition(
+            ScrollAxis.VERTICAL, () -> this.y, () -> 0, this::maxScrollY,
+            () -> this.body, this::bodyContentHeight, v -> scrollTo(this.x, v));
+
+    /// Current vertical document position.
+    @Override public ScrollPosition verticalScrollPosition() { return verticalPosition; }
+
+    /// Binds an optional vertical controller for this viewport's lifetime.
+    public VirtualTable<T> verticalController(@Nullable ScrollController controller) {
+        checkMutation();
+        verticalPosition.controller(controller);
+        return this;
+    }
+
     /// Drag activation distance for column header reordering in logical units.
     private static final float HEADER_DRAG_THRESHOLD_DP = 5f;
     /// Half-width of the resize handle hit zone along a column's trailing edge.
@@ -310,6 +348,8 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         if (x != horizontal) invalidateRows();
         x = Math.max(0, horizontal);
         y = Math.max(0, vertical);
+        horizontalPosition.notifyMetricsChanged();
+        verticalPosition.notifyMetricsChanged();
         markDirty(DirtyDomain.LAYOUT);
         return this;
     }
@@ -798,6 +838,8 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
 
     /// Tracks input changes and active theme updates without reordering during scrolling.
     @Override protected void onMount() {
+        horizontalPosition.mount(runtime(), v -> x = Math.max(0, v));
+        verticalPosition.mount(runtime(), v -> y = Math.max(0, v));
         watchLayout(() -> {
             items.get();
             sorts.get();
@@ -811,6 +853,8 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
 
     /// Forgets retired slots and releases any held edit lock safely on unmount.
     @Override protected void onUnmount() {
+        horizontalPosition.unmount();
+        verticalPosition.unmount();
         presses.clear();
         pressed = -1;
         reordering = false;
@@ -1193,9 +1237,12 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
         return Math.max(0d, centerWidth - centerViewportWidth);
     }
 
+    /// Data rows excluding the fixed header.
+    private double bodyContentHeight() { return order.size() * (double) height; }
+
     /// Maximum vertical scroll offset of the data body.
     private double maxScrollY() {
-        return Math.max(0d, order.size() * (double) height - body);
+        return Math.max(0d, bodyContentHeight() - body);
     }
 
     /// Computes visible windows in double precision before placement.
@@ -1253,6 +1300,8 @@ public final class VirtualTable<T> extends ContainerWidget implements OverlayPai
             cx.place(row, 0, (float) (++i * (double) height - y));
         }
         placeZonedColumns(cx, headers);
+        horizontalPosition.notifyMetricsChanged();
+        verticalPosition.notifyMetricsChanged();
         return LayoutMetrics.of(w, h);
     }
 

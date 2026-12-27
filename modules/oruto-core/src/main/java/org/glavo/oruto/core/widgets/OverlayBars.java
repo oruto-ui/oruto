@@ -5,6 +5,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.core.*;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.scene.*;
@@ -22,6 +23,8 @@ final class OverlayBars {
             WHITE = Brush.solid(Color.WHITE), BLACK = Brush.solid(Color.argb8(0xff000000));
     /// Pointer capture owner.
     private final Widget owner;
+    /// Supported axes for track layout and thumb dragging.
+    private final ScrollableViewport viewport;
     /// Runtime is available only while mounted.
     private final Supplier<UiRuntime> ui;
     /// Physical tracks.
@@ -36,7 +39,8 @@ final class OverlayBars {
     private @Nullable Track hover, drag;
 
     /// Binds a single scroll host.
-    OverlayBars(Widget owner, Supplier<UiRuntime> ui) {
+    <V extends Widget & ScrollableViewport> OverlayBars(V owner, Supplier<UiRuntime> ui) {
+        this.viewport = owner;
         this.owner = owner;
         this.ui = ui;
     }
@@ -110,17 +114,13 @@ final class OverlayBars {
     private void layout(Rect b) {
         boolean always = policy == ScrollBarPolicy.ALWAYS;
         float h = b.height(), w = b.width();
-        horizontal.visible = false;
-        if (owner instanceof ScrollView v) {
-            vertical.visible = always || v.contentHeight() > h + .5f;
-            horizontal.visible = always || v.contentWidth() > w + .5f;
-            if (vertical.visible) vertical.layout(h, v.contentHeight(), v.scrollY(), horizontal.visible, false);
-            if (horizontal.visible) horizontal.layout(w, v.contentWidth(), v.scrollX(), vertical.visible, vertical.visible && left());
-        } else {
-            var list = (VirtualList<?>) owner;
-            vertical.visible = always || list.contentExtent() > h + .5;
-            if (vertical.visible) vertical.layout(h, list.contentExtent(), list.scrollOffset(), false, false);
-        }
+        @Nullable var hx = viewport.horizontalScrollPosition();
+        @Nullable var vy = viewport.verticalScrollPosition();
+        vertical.visible = vy != null && (always || vy.contentExtent() > h + .5);
+        horizontal.visible = hx != null && (always || hx.contentExtent() > w + .5);
+        if (vy != null && vertical.visible) vertical.layout(h, vy.contentExtent(), vy.offset(), horizontal.visible, false);
+        if (hx != null && horizontal.visible)
+            horizontal.layout(w, hx.contentExtent(), hx.offset(), vertical.visible, vertical.visible && left());
     }
 
     /// Paints only visible tracks.
@@ -189,9 +189,8 @@ final class OverlayBars {
         if (drag != null && drag.visible && drag.travel > 0) {
             float coord = drag == vertical ? y : x;
             double value = drag.max * Math.clamp((coord - drag.start - grab) / drag.travel, 0, 1);
-            if (owner instanceof ScrollView v)
-                v.scrollTo(drag == horizontal ? value : v.scrollX(), drag == vertical ? value : v.scrollY());
-            else ((VirtualList<?>) owner).scrollTo(value);
+            @Nullable var position = drag == horizontal ? viewport.horizontalScrollPosition() : viewport.verticalScrollPosition();
+            if (position != null) position.jumpTo(value);
         }
         cx.preventDefault();
         cx.stopPropagation();

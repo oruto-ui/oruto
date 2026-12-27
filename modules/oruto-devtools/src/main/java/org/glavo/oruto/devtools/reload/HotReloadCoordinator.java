@@ -6,7 +6,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.focus.FocusTarget;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.scroll.ScrollableViewport;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
@@ -145,7 +145,11 @@ public final class HotReloadCoordinator implements AutoCloseable {
                 focused = key;
                 if (focus.partId() != null) partName = focus.partId().name();
             }
-            if (widget instanceof ScrollView scroll) offsets.put(key, new Offset(scroll.scrollX(), scroll.scrollY()));
+            if (widget instanceof ScrollableViewport scroll) {
+                @Nullable var hx = scroll.horizontalScrollPosition();
+                @Nullable var vy = scroll.verticalScrollPosition();
+                offsets.put(key, new Offset(hx == null ? 0 : hx.offset(), vy == null ? 0 : vy.offset()));
+            }
             int index = 0;
             for (var child : widget.children()) capture(child, path + "/" + index++, focus);
         }
@@ -153,9 +157,9 @@ public final class HotReloadCoordinator implements AutoCloseable {
         /// Focus requires published hit-test geometry.
         void restore(Widget widget, String path, UiRuntime runtime) {
             var key = key(widget, path);
-            if (widget instanceof ScrollView scroll) {
+            if (widget instanceof ScrollableViewport scroll) {
                 @Nullable Offset offset = offsets.get(key);
-                if (offset != null) scroll.scrollTo(offset.x, offset.y);
+                if (offset != null) scroll.jumpTo(offset.x, offset.y);
             }
             if (key.equals(focused)) {
                 @Nullable PartId part = null;

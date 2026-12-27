@@ -10,8 +10,7 @@ import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.control.SubPart;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.ScrollView;
-import org.glavo.oruto.core.widgets.VirtualList;
+import org.glavo.oruto.core.scroll.ScrollableViewport;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -145,15 +144,13 @@ public final class HitTestSnapshot {
         var world = new Rect((float) x, (float) y, box.width(), box.height());
         disabled |= widget.isDisabled();
         var policy = widget.hitTestPolicy();
-        if (widget instanceof ScrollView scroll) {
-            context = new ScrollContext(widget.mountId(), scroll.scrollX(), scroll.scrollY(), context);
-            dx = x - scroll.scrollX();
-            dy = y - scroll.scrollY();
-        } else if (widget instanceof VirtualList<?> list) {
-            // A floating slot origin may hide an entire document jump from the local translation.
-            context = new ScrollContext(widget.mountId(), 0, list.scrollOffset(), context);
-            dx = x;
-            dy = y - list.localScrollOffset();
+        if (widget instanceof ScrollableViewport viewport) {
+            // Epochs follow absolute travel even when placement rebases the document origin.
+            @Nullable var hx = viewport.horizontalScrollPosition();
+            @Nullable var vy = viewport.verticalScrollPosition();
+            context = new ScrollContext(widget.mountId(), hx == null ? 0 : hx.offset(), vy == null ? 0 : vy.offset(), context);
+            dx = x - viewport.scrollTranslationX();
+            dy = y - viewport.scrollTranslationY();
         } else if (widget.isViewportClipBoundary()) {
             context = new ScrollContext(widget.mountId(), widget.viewportOffsetX(), widget.viewportOffsetY(), context);
             dx = x;

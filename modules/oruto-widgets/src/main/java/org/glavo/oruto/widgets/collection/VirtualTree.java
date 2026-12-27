@@ -6,6 +6,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.layout.*;
+import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.text.WritingMode;
@@ -21,6 +22,12 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class VirtualTree<T> extends VirtualCells<TreeRow<T>> {
+    /// Binds the optional controller to the vertical axis while mounted.
+    public VirtualTree<T> controller(@Nullable ScrollController controller) {
+        bindController(controller);
+        return this;
+    }
+
     /// Ordered child provider.
     private final TreeDataSource<T> model;
     /// Expanded business keys, including those beneath collapsed nodes.

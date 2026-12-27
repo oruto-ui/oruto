@@ -26,6 +26,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import org.glavo.oruto.core.scroll.AxisScrollPosition;
+import org.glavo.oruto.core.scroll.ScrollAxis;
+import org.glavo.oruto.core.scroll.ScrollController;
+import org.glavo.oruto.core.scroll.ScrollPosition;
+import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -34,7 +39,28 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Only rows in the overscanned window own mounts. Measurement corrections preserve the reading anchor.
 @SuppressWarnings("exports")
 @NotNullByDefault
-public final class VirtualList<T> extends ContainerWidget implements VirtualFocusHost, org.glavo.oruto.core.scene.OverlayPainter, org.glavo.oruto.core.input.HoverBoundary {
+public final class VirtualList<T> extends ContainerWidget implements ScrollableViewport, VirtualFocusHost, org.glavo.oruto.core.scene.OverlayPainter, org.glavo.oruto.core.input.HoverBoundary {
+    /// Only the residual offset relative to the floating origin affects placed rows.
+    @Override public double scrollTranslationY() { return localScrollOffset(); }
+
+    /// This viewport scrolls vertically only.
+    @Override public @Nullable ScrollPosition horizontalScrollPosition() { return null; }
+
+    /// Logical vertical travel.
+    private final AxisScrollPosition verticalPosition = new AxisScrollPosition(
+            ScrollAxis.VERTICAL, () -> this.offset, () -> 0, () -> Math.max(0, contentExtent() - this.viewport),
+            this::viewportHeight, this::contentExtent, this::scrollTo);
+
+    /// Current vertical document position.
+    @Override public ScrollPosition verticalScrollPosition() { return verticalPosition; }
+
+    /// Binds an optional vertical controller for this viewport's lifetime.
+    public VirtualList<T> controller(@Nullable ScrollController controller) {
+        checkMutation();
+        verticalPosition.controller(controller);
+        return this;
+    }
+
     /// Live row bindings survive reordering but never outlive a slot.
     @NotNullByDefault
     private record Row<T>(RowBinding<T> binding, Widget widget) {}
@@ -235,6 +261,7 @@ public final class VirtualList<T> extends ContainerWidget implements VirtualFocu
         pinned = false;
         seek = null;
         offset = Math.max(0, next);
+        verticalPosition.notifyMetricsChanged();
         markDirty(DirtyDomain.LAYOUT);
         return this;
     }
@@ -288,6 +315,12 @@ public final class VirtualList<T> extends ContainerWidget implements VirtualFocu
     /// Subscribes for the lifetime of this mount.
     @Override
     protected void onMount() {
+        verticalPosition.mount(runtime(), v -> {
+            requested = true;
+            pinned = false;
+            seek = null;
+            offset = Math.max(0, v);
+        });
         watchLayout(items::get);
     }
 
@@ -314,6 +347,7 @@ public final class VirtualList<T> extends ContainerWidget implements VirtualFocu
     /// Drops the old slot descriptions after their lifetimes have ended.
     @Override
     protected void onUnmount() {
+        verticalPosition.unmount();
         bars.reset();
         active.clear();
         clearGenerated();
@@ -417,6 +451,7 @@ public final class VirtualList<T> extends ContainerWidget implements VirtualFocu
             cx.place(row.widget(), 0, (float) (top - origin));
         }
         if (start != first() || limit != end() || active.size() < limit - start) cx.requestNextLayout();
+        verticalPosition.notifyMetricsChanged();
         return size;
     }
 

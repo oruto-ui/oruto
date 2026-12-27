@@ -13,13 +13,35 @@ import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.widgets.theme.*;
 import java.util.*;
+import org.glavo.oruto.core.scroll.AxisScrollPosition;
+import org.glavo.oruto.core.scroll.ScrollAxis;
+import org.glavo.oruto.core.scroll.ScrollController;
+import org.glavo.oruto.core.scroll.ScrollPosition;
+import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Common fixed-pitch virtualizer. Slot identities and bindings survive reordering.
 @NotNullByDefault
-abstract class VirtualCells<T> extends ContainerWidget implements OverlayPainter, VirtualFocusHost {
+abstract class VirtualCells<T> extends ContainerWidget implements ScrollableViewport, OverlayPainter, VirtualFocusHost {
+    /// This viewport scrolls vertically only.
+    @Override public @Nullable ScrollPosition horizontalScrollPosition() { return null; }
+
+    /// Logical vertical travel.
+    private final AxisScrollPosition verticalPosition = new AxisScrollPosition(
+            ScrollAxis.VERTICAL, () -> this.offset, () -> 0, this::limit,
+            () -> this.viewport, this::contentExtent, this::scrollTo);
+
+    /// Current vertical document position.
+    @Override public ScrollPosition verticalScrollPosition() { return verticalPosition; }
+
+    /// Binds an optional vertical controller for this viewport's lifetime.
+    final void bindController(@Nullable ScrollController controller) {
+        checkMutation();
+        verticalPosition.controller(controller);
+    }
+
     /// Bound content owned by one visible key.
     @NotNullByDefault
     private record Slot<T>(RowBinding<T> binding, Widget widget) {}
@@ -91,8 +113,12 @@ abstract class VirtualCells<T> extends ContainerWidget implements OverlayPainter
 
     /// Maximum logical offset.
     private double limit() {
-        int rows = Math.ceilDiv(values.size(), columns);
-        return Math.max(0, (rows - 1) * pitch + height - viewport);
+        return Math.max(0, contentExtent() - viewport);
+    }
+
+    /// Document length excluding the trailing row gap.
+    private double contentExtent() {
+        return values.isEmpty() ? 0 : (Math.ceilDiv(values.size(), columns) - 1) * pitch + height;
     }
 
     /// Seeks vertically with double precision.
@@ -101,6 +127,7 @@ abstract class VirtualCells<T> extends ContainerWidget implements OverlayPainter
         if (!Double.isFinite(y)) throw new IllegalArgumentException("Invalid scroll");
         offset = Math.clamp(y, 0, viewport == 0 ? Double.MAX_VALUE : limit());
         scrolled();
+        verticalPosition.notifyMetricsChanged();
         markDirty(DirtyDomain.LAYOUT);
     }
 
@@ -126,6 +153,7 @@ abstract class VirtualCells<T> extends ContainerWidget implements OverlayPainter
     /// Tracks projection and selection throughout this mount.
     @Override
     protected final void onMount() {
+        verticalPosition.mount(runtime(), v -> offset = Math.max(0, v));
         watchLayout(this::source);
         watchPaint(() -> {
             selection.selectedKeys().get();
@@ -168,6 +196,7 @@ abstract class VirtualCells<T> extends ContainerWidget implements OverlayPainter
     /// Discards bindings at the end of this mount.
     @Override
     protected void onUnmount() {
+        verticalPosition.unmount();
         slots.clear();
         clearGenerated();
     }
@@ -236,6 +265,7 @@ abstract class VirtualCells<T> extends ContainerWidget implements OverlayPainter
             cx.layout(slot.widget(), tight);
             cx.place(slot.widget(), (float) ((i % columns) * stride), (float) ((i / columns) * pitch - offset));
         }
+        verticalPosition.notifyMetricsChanged();
         return LayoutMetrics.of(width, viewport);
     }
 

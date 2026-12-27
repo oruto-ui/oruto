@@ -6,6 +6,7 @@ import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.*;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.input.*;
+import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.widgets.theme.Theme;
@@ -19,6 +20,12 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public final class VirtualGrid<T> extends VirtualCells<T> {
+    /// Binds the optional controller to the vertical axis while mounted.
+    public VirtualGrid<T> controller(@Nullable ScrollController controller) {
+        bindController(controller);
+        return this;
+    }
+
     /// Source snapshots.
     private final ReadableSignal<List<T>> items;
     /// Key extractor.

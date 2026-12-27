@@ -2,10 +2,12 @@ package org.glavo.oruto.core.tests;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.ReadableIntSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.CommitPhaseViolationException;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.UiRuntime;
@@ -164,7 +166,7 @@ final class VirtualListTest {
     /// Inserting earlier data and correcting a preceding measured height leave the anchor fixed.
     @Test
     void keyedUpdatesAndAnchorCompensation() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UiRuntime(); var scope = new EffectScope()) {
             var source = Signal.of(rows(50));
             var shared = Signal.ofInt(0);
             var list = new VirtualList<>(source, Item::key, (item, index) -> new Probe(item, index, shared),
@@ -172,6 +174,13 @@ final class VirtualListTest {
             ui.configureViewport(new Size(100, 80), 1, Color.BLACK);
             ui.mount(list.scrollToKey(20, 3.5));
             settle(ui);
+            var position = list.verticalScrollPosition();
+            var phases = new ArrayList<CommitPhase>();
+            scope.effect(() -> {
+                position.metricsSignal().get();
+                phases.add(ui.currentPhase());
+            });
+            phases.clear();
             var retained = row(list, 20);
             var id = retained.mountId();
             var counter = retained.stateOwner().intState("counter", 9);
@@ -184,6 +193,8 @@ final class VirtualListTest {
             changed.addFirst(new Item(-1, 20));
             source.set(List.copyOf(changed));
             settle(ui);
+            assertEquals(List.of(CommitPhase.POST_COMMIT_EFFECTS), phases);
+            assertEquals(position.metrics(), position.metricsSignal().peek());
             assertSame(retained, row(list, 20));
             assertEquals(1, retained.builds);
             assertEquals(id, retained.mountId());
