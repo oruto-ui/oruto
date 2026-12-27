@@ -461,9 +461,7 @@ abstract class VirtualCells<T, V extends VirtualCells<T, V>> extends ContainerWi
         }
         if (event.action() == PointerAction.SCROLL || isDisabled() || cx.isDefaultPrevented()) return;
         if ((event.action() == PointerAction.DOWN || event.action() == PointerAction.UP) && event.button() > 1) return;
-        var frame = Objects.requireNonNull(runtime().lastHitTestSnapshot());
-        var bounds = Objects.requireNonNull(frame.entry(this, null)).worldBounds();
-        float x = event.x() - bounds.x(), y = event.y() - bounds.y();
+        float x = cx.localX(), y = cx.localY();
         if (event.kind() == PointerKind.TOUCH) {
             if (event.action() == PointerAction.DOWN && touchPointer < 0) {
                 // A nested collection may already own the press or an exclusive header drag.

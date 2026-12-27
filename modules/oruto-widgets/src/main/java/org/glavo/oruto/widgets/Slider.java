@@ -142,9 +142,10 @@ public final class Slider extends SpectrumControl<Slider> implements FocusEditab
     private void move(int count) {
         update(value() + count * (step == 0 ? (max - min) / 100 : step));
     }
-    private void track(PointerEvent e) {
+    /// Projects a captured press onto the untransformed track.
+    private void track(RoutedEventContext<PointerEvent> cx) {
         var b = hitEntry().worldBounds();
-        float offset = vertical() ? b.maxY() - e.y() : rtl() ? b.maxX() - e.x() : e.x() - b.x();
+        float offset = vertical() ? b.height() - cx.localY() : rtl() ? b.width() - cx.localX() : cx.localX();
         double fraction = (offset - 10) / Math.max(1d, (vertical() ? b.height() : b.width()) - 20);
         update(min + fraction * (max - min));
     }
@@ -161,9 +162,9 @@ public final class Slider extends SpectrumControl<Slider> implements FocusEditab
                 c.pointer = e.pointerId();
                 dispatcher.setPointerCapture(c.pointer, c, null);
                 c.setPseudoState(PseudoState.PRESSED, true);
-                c.track(e);
+                c.track(cx);
             } else if (e.pointerId() == c.pointer && e.action() == PointerAction.MOVE) {
-                c.track(e);
+                c.track(cx);
             } else if (e.pointerId() == c.pointer && (e.action() == PointerAction.UP || e.action() == PointerAction.CANCEL)) {
                 dispatcher.releasePointerCapture(c.pointer);
                 c.pointer = -1;

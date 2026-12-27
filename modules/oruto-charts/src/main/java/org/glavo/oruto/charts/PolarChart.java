@@ -456,8 +456,8 @@ public final class PolarChart extends Widget implements OverlayPainter {
         var bounds = ChartChrome.worldBounds(this, runtime().lastHitTestSnapshot());
         if (bounds == null) return;
         var e = cx.event();
-        float lx = e.x() - bounds.x();
-        float ly = e.y() - bounds.y();
+        float lx = cx.localX();
+        float ly = cx.localY();
         switch (e.action()) {
             case MOVE -> {
                 float dist = (float) Math.hypot(lx - lastCx, ly - lastCy);

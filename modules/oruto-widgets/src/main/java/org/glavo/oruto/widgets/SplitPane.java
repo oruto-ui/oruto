@@ -282,7 +282,7 @@ public final class SplitPane extends ContainerWidget {
         @Override public void pointer(Divider d, RoutedEventContext<PointerEvent> cx) {
             var e = cx.event();
             var p = d.pane;
-            float x = p.horizontal ? e.x() : e.y();
+            float x = p.horizontal ? cx.logicalX() : cx.logicalY();
             var input = d.pane.runtime().inputDispatcher();
             if (e.action() == PointerAction.DOWN && e.button() <= 1 && d.pointer < 0) {
                 cx.preventDefault();

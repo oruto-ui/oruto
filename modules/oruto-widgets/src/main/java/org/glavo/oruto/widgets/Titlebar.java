@@ -6,6 +6,7 @@ import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.Switch;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.input.HitTestSnapshot;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.Box;
@@ -14,6 +15,7 @@ import org.glavo.oruto.core.widgets.FlexItem;
 import org.glavo.oruto.core.widgets.Row;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.spi.surface.NonClientHitRegion;
 import org.glavo.oruto.spi.surface.TitlebarCapability;
 import org.glavo.oruto.spi.surface.TitlebarMode;
@@ -110,33 +112,35 @@ public final class Titlebar extends Component {
         return this;
     }
 
-    /// Uses published hit geometry so failed or pending layouts never alter native hit regions.
-    private boolean contains(@Nullable Widget widget, float x, float y, boolean allowBlocked) {
-        if (widget == null || !isMounted()) return false;
-        @Nullable var hits = runtime().lastHitTestSnapshot();
-        @Nullable var entry = hits == null ? null : hits.entry(widget, null);
-        return entry != null && entry.worldBounds().contains(x, y) && entry.clipBounds().contains(x, y)
-                && (allowBlocked || !hits.isBlocked(widget, null));
+    /// Resolves all native regions against one presentation.
+    private static boolean contains(HitTestSnapshot hits, EvaluatedPose pose, @Nullable Widget widget,
+                                    float x, float y, boolean allowBlocked) {
+        if (widget == null) return false;
+        @Nullable var entry = hits.entry(widget, null);
+        return entry != null && hits.inside(entry, x, y, PointerKind.MOUSE, pose)
+                && (allowBlocked || !hits.isBlocked(widget, null, pose));
     }
 
     /// Maps window client coordinates to native caption semantics, deferring to overlays above the bar.
     public NonClientHitRegion hitTest(float logicalX, float logicalY) {
-        if (!contains(this, logicalX, logicalY, false) || contains(leading, logicalX, logicalY, true)
-                || contains(trailing, logicalX, logicalY, true)) return NonClientHitRegion.CLIENT;
+        if (!isMounted()) return NonClientHitRegion.CLIENT;
         @Nullable var hits = runtime().lastHitTestSnapshot();
-        if (hits != null) {
-            @Nullable var top = hits.hitTest(logicalX, logicalY, PointerKind.MOUSE);
-            if (top != null) {
-                for (var overlay : hits.overlays()) {
-                    for (@Nullable Widget w = top.widget(); w != null; w = w.parent()) {
-                        if (w == overlay) return NonClientHitRegion.CLIENT;
-                    }
+        if (hits == null) return NonClientHitRegion.CLIENT;
+        var pose = runtime().visualPose();
+        if (!contains(hits, pose, this, logicalX, logicalY, false)
+                || contains(hits, pose, leading, logicalX, logicalY, true)
+                || contains(hits, pose, trailing, logicalX, logicalY, true)) return NonClientHitRegion.CLIENT;
+        @Nullable var top = hits.hitTest(logicalX, logicalY, PointerKind.MOUSE, pose);
+        if (top != null) {
+            for (var overlay : hits.overlays()) {
+                for (@Nullable Widget w = top.widget(); w != null; w = w.parent()) {
+                    if (w == overlay) return NonClientHitRegion.CLIENT;
                 }
             }
         }
-        if (contains(minimizeButton, logicalX, logicalY, false)) return NonClientHitRegion.MINIMIZE_BUTTON;
-        if (contains(maximizeButton, logicalX, logicalY, false)) return NonClientHitRegion.MAXIMIZE_BUTTON;
-        if (contains(closeButton, logicalX, logicalY, false)) return NonClientHitRegion.CLOSE_BUTTON;
+        if (contains(hits, pose, minimizeButton, logicalX, logicalY, false)) return NonClientHitRegion.MINIMIZE_BUTTON;
+        if (contains(hits, pose, maximizeButton, logicalX, logicalY, false)) return NonClientHitRegion.MAXIMIZE_BUTTON;
+        if (contains(hits, pose, closeButton, logicalX, logicalY, false)) return NonClientHitRegion.CLOSE_BUTTON;
         return NonClientHitRegion.DRAG_AREA;
     }
 

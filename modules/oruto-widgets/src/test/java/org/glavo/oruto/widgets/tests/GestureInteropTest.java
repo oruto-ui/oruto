@@ -2,10 +2,12 @@ package org.glavo.oruto.widgets.tests;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.Slider;
@@ -54,6 +56,64 @@ final class GestureInteropTest {
 
         /// Count completed takeovers.
         @Override public void onEnded(GestureArenaEntry entry) { ended++; }
+    }
+
+    /// Sends a sample with the exact pose visible to the user.
+    private static void pointer(UiRuntime ui, EvaluatedPose pose, PointerAction action, float x) {
+        var dispatcher = ui.inputDispatcher();
+        assertTrue(dispatcher.dispatch(new PointerEvent(1, PointerKind.MOUSE, action, x, 10, 500_000_000,
+                ui.surfaceGeneration(), ui.commitVersion()), pose));
+        assertNull(dispatcher.activePose());
+    }
+
+    /// Captured moves disarm and rearm a button in visual space before activating it exactly once.
+    @Test void transformedPress() {
+        try (var host = HeadlessTestPlatform.create(new Size(320, 80), 1, Color.WHITE)) {
+            var clicks = new AtomicInteger();
+            var button = ActionButton.of("Send", clicks::incrementAndGet);
+            button.fixedSize(80, 40);
+            button.animateTransform(new TranslationTrack(CompositionSlot.allocate().id(), 0, 0, 200, 0,
+                    0, 1_000_000_000, new CompositionCurve.Linear(), CompositionRepeat.ONCE));
+            host.mount(Stack.create().children(button));
+            var ui = host.runtime();
+            var pose = EvaluatedPose.sample(Objects.requireNonNull(ui.lastScene()).compositionTracks(), 500_000_000);
+            pointer(ui, pose, PointerAction.DOWN, 120);
+            pointer(ui, pose, PointerAction.MOVE, 20);
+            assertEquals(0, button.pseudoStateMask() & PseudoState.PRESSED.mask());
+            pointer(ui, pose, PointerAction.MOVE, 120);
+            assertNotEquals(0, button.pseudoStateMask() & PseudoState.PRESSED.mask());
+            pointer(ui, pose, PointerAction.UP, 120);
+            assertEquals(1, clicks.get());
+        }
+    }
+
+    /// Listeners share viewport input while a translated, scaled slider edits in track coordinates.
+    @Test void transformedSlider() {
+        try (var host = HeadlessTestPlatform.create(new Size(320, 80), 1, Color.WHITE)) {
+            var slider = Slider.of(0, 100, 1, 0);
+            slider.fixedSize(180, 40);
+            var tx = new ScalarMotion.Tween(0, 200, 0, 1_000_000_000, new CompositionCurve.Linear(),
+                    CompositionRepeat.ONCE);
+            slider.animateTransform(MotionTransformTrack.translation(CompositionSlot.allocate().id(),
+                    tx, new ScalarMotion.Constant(0)).withPivot(20, 0)
+                    .withScale(new ScalarMotion.Constant(.5f), new ScalarMotion.Constant(1)));
+            var root = Stack.create().children(Stack.offset(slider, 20, 0));
+            root.onPointer(EventPhase.CAPTURING, cx -> assertEquals(cx.event().x(), cx.localX()));
+            slider.onPointer(EventPhase.AT_TARGET, cx -> {
+                assertEquals(2 * (cx.event().x() - 120), cx.localX(), .001f);
+                assertEquals(20 + cx.localX(), cx.logicalX(), .001f);
+                assertEquals(10, cx.localY());
+            });
+            host.mount(root);
+            var ui = host.runtime();
+            var pose = EvaluatedPose.sample(Objects.requireNonNull(ui.lastScene()).compositionTracks(), 500_000_000);
+            pointer(ui, pose, PointerAction.DOWN, 145);
+            assertEquals(25, slider.value());
+            pointer(ui, pose, PointerAction.MOVE, 185);
+            assertEquals(75, slider.value());
+            pointer(ui, pose, PointerAction.UP, 185);
+            assertNull(ui.inputDispatcher().capturedTarget(1));
+        }
     }
 
     /// A tap activates once, while a competing move cancels the pressed button.

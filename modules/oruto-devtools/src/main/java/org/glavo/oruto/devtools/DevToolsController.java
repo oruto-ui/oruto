@@ -43,7 +43,7 @@ final class DevToolsController {
         if (!session.isPickerActive()) return false;
         @Nullable var snapshot = session.runtime().lastHitTestSnapshot();
         if (snapshot == null) return false;
-        @Nullable var hit = snapshot.hitTest(event.x(), event.y(), event.kind());
+        @Nullable var hit = snapshot.hitTest(event.x(), event.y(), event.kind(), session.runtime().visualPose());
         @Nullable Widget widget = hit == null ? null : hit.widget();
         if (widget == null || !session.contains(widget) || event.action() == PointerAction.LEAVE) {
             session.hover(null);

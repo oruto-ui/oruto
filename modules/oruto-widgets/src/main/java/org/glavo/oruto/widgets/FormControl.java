@@ -127,15 +127,7 @@ abstract class FormControl<C extends FormControl<C>> extends SpectrumControl<C> 
                 else c.setPartPseudoState(part, PseudoState.PRESSED, false);
                 if (event.action() == PointerAction.CANCEL) return;
                 var hits = Objects.requireNonNull(c.runtime().lastHitTestSnapshot());
-                int i = hits.entries().size();
-                while ((i = hits.hitIndex(event.x(), event.y(), event.kind(), i)) >= 0) {
-                    var hit = hits.entries().get(i);
-                    if (hit.widget() == c && hit.partId() == part) {
-                        if (!hit.disabled()) c.activate(part);
-                        break;
-                    }
-                    if (hit.policy() != HitTestPolicy.TRANSLUCENT) break;
-                }
+                if (isOverTarget(hits, event, c, part)) c.activate(part);
             }
         }
 
@@ -143,7 +135,8 @@ abstract class FormControl<C extends FormControl<C>> extends SpectrumControl<C> 
         private static <C extends FormControl<C>> boolean isOverTarget(HitTestSnapshot hits, PointerEvent event,
                                                                         C c, @Nullable PartId part) {
             int i = hits.entries().size();
-            while ((i = hits.hitIndex(event.x(), event.y(), event.kind(), i)) >= 0) {
+            var pose = c.runtime().visualPose();
+            while ((i = hits.hitIndex(event.x(), event.y(), event.kind(), i, pose)) >= 0) {
                 var hit = hits.entries().get(i);
                 if (hit.widget() == c && hit.partId() == part) return !hit.disabled();
                 if (hit.policy() != HitTestPolicy.TRANSLUCENT) return false;

@@ -904,7 +904,6 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
             var e = cx.event();
             if (e.button() > 1 && (e.action() == PointerAction.DOWN || e.action() == PointerAction.UP)) return;
             var dispatcher = c.runtime().inputDispatcher();
-            var bounds = c.hitEntry().worldBounds();
             switch (e.action()) {
                 case SCROLL -> {
                     if (c.columns != null) {
@@ -930,7 +929,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
                     return;
                 }
                 case DOWN -> {
-                    if (c.drag != -1 || c.hasPreedit() || e.x() - bounds.x() < c.gutter) return;
+                    if (c.drag != -1 || c.hasPreedit() || cx.localX() < c.gutter) return;
                     c.runtime().focusManager().requestFocus(new FocusTarget(c, null), false);
                     c.drag = e.pointerId();
                     dispatcher.setPointerCapture(c.drag, c, null);
@@ -945,10 +944,12 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
                 }
                 default -> { return; }
             }
-            int line = Math.clamp((int) Math.floor((e.y() - bounds.y() + c.scrollY) / c.lineHeight),
+            float x = cx.localX(), y = cx.localY();
+            int line = Math.clamp((int) Math.floor((y + c.scrollY) / c.lineHeight),
                     0, c.document.snapshot().lineCount() - 1);
-            int hit = c.columns != null ? c.boundary(c.columns.hitTest(e.x() - bounds.x() - c.columnOrigin(),
-                    e.y() - bounds.y() - TEXT_INSET).utf16Offset()) : c.hit(line, e.x() - bounds.x() - c.gutter - TEXT_INSET + c.scrollX);
+            int hit = c.columns != null
+                    ? c.boundary(c.columns.hitTest(x - c.columnOrigin(), y - TEXT_INSET).utf16Offset())
+                    : c.hit(line, x - c.gutter - TEXT_INSET + c.scrollX);
             boolean extend = e.action() != PointerAction.DOWN || (e.modifiersMask() & KeyEvent.SHIFT) != 0;
             c.select(extend ? c.anchor : hit, hit);
         }

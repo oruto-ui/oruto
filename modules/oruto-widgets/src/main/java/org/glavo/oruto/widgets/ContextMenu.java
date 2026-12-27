@@ -38,8 +38,9 @@ public final class ContextMenu extends Component {
             var box = entry.worldBounds();
             event.preventDefault();
             event.stopPropagation();
-            if (menu.isExpanded()) menu.reshowAt(new Point(event.event().x() - box.x(), event.event().y() - box.y()));
-            else menu.showAt(new Point(event.event().x() - box.x(), event.event().y() - box.y()));
+            var position = new Point(event.logicalX() - box.x(), event.logicalY() - box.y());
+            if (menu.isExpanded()) menu.reshowAt(position);
+            else menu.showAt(position);
             menu.retainRow(event.target());
         });
     }

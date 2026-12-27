@@ -257,8 +257,8 @@ public final class SankeyChart extends Widget implements OverlayPainter {
         @Nullable var layout = lastLayout;
         if (bounds == null || layout == null) return;
         var e = cx.event();
-        float lx = e.x() - bounds.x();
-        float ly = e.y() - bounds.y();
+        float lx = cx.localX();
+        float ly = cx.localY();
         switch (e.action()) {
             case MOVE -> {
                 @Nullable Integer nodeHit = null;

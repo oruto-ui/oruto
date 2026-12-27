@@ -230,9 +230,7 @@ public final class SelectionRegion extends ContainerWidget implements OverlayPai
             return;
         }
         if (!down && event.action() != PointerAction.MOVE && event.action() != PointerAction.UP) return;
-        var hits = Objects.requireNonNull(runtime().lastHitTestSnapshot());
-        var origin = Objects.requireNonNull(hits.entry(this, null)).worldBounds();
-        @Nullable Stop stop = hit(paragraphs(), event.x() - origin.x(), event.y() - origin.y(), !down);
+        @Nullable Stop stop = hit(paragraphs(), cx.localX(), cx.localY(), !down);
         if (down) {
             anchor = stop;
             if (stop != null) {

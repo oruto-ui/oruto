@@ -1842,8 +1842,9 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         if (isDisabled()) return;
         var frame = Objects.requireNonNull(runtime().lastHitTestSnapshot());
         var bounds = Objects.requireNonNull(frame.entry(this, null)).worldBounds();
-        float vx = e.x() - bounds.x();
-        float vy = e.y() - bounds.y();
+        float logicalX = cx.logicalX();
+        float vx = logicalX - bounds.x();
+        float vy = cx.logicalY() - bounds.y();
 
         // Scrollbar hover & drag always takes precedence over row selection / cell editing.
         if (handleScrollBarPointer(e, vx, vy)) {
@@ -1895,7 +1896,7 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
                     if (!onGrip) gripClicks.reset();
                     pressed = i;
                     pointer = id;
-                    startX = e.x();
+                    startX = logicalX;
                     startWidth = widths[i];
                     sizing = onGrip;
                     reordering = false;
@@ -1929,9 +1930,9 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
             case MOVE -> {
                 if (pressed >= 0 && id == pointer) {
                     if (sizing) {
-                        resizeColumn(columns.get(pressed).id(), startWidth + (e.x() - startX));
+                        resizeColumn(columns.get(pressed).id(), startWidth + (logicalX - startX));
                     } else if (columns.get(pressed).reorderable()) {
-                        if (!reordering && Math.abs(e.x() - startX) >= HEADER_DRAG_THRESHOLD_DP) {
+                        if (!reordering && Math.abs(logicalX - startX) >= HEADER_DRAG_THRESHOLD_DP) {
                             reordering = true;
                         }
                         if (reordering) {

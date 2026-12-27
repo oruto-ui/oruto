@@ -284,7 +284,7 @@ public final class RangeSliderStrip extends Widget implements OverlayPainter {
         var bounds = ChartChrome.worldBounds(this, runtime().lastHitTestSnapshot());
         if (bounds == null) return;
         var e = cx.event();
-        float lx = e.x() - bounds.x();
+        float lx = cx.localX();
         AxisRange active = xRangeSignal.peek() != null ? xRangeSignal.peek() : full;
         float wx0 = (float) (((active.min() - full.min()) / full.span()) * lastStripWidth);
         float wx1 = (float) (((active.max() - full.min()) / full.span()) * lastStripWidth);

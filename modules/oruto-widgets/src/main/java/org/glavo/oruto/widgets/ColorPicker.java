@@ -778,10 +778,10 @@ public final class ColorPicker extends Component {
         }
 
         /// Maps pointer coordinates to clamped `(saturation, value)`.
-        private void pick(PointerEvent e) {
+        private void pick(RoutedEventContext<PointerEvent> cx) {
             var b = hitEntry().worldBounds();
-            float s = clamp01((e.x() - b.x()) / Math.max(1f, b.width()));
-            float v = clamp01(1f - (e.y() - b.y()) / Math.max(1f, b.height()));
+            float s = clamp01(cx.localX() / Math.max(1f, b.width()));
+            float v = clamp01(1f - cx.localY() / Math.max(1f, b.height()));
             owner.commitHsv(owner.hue(), s, v, owner.alphaValue());
             markDirty(DirtyDomain.PAINT);
         }
@@ -792,12 +792,12 @@ public final class ColorPicker extends Component {
         }
 
         /// Begins pointer capture on this SV plane.
-        void beginCapture(PointerEvent e) {
+        void beginCapture(RoutedEventContext<PointerEvent> cx) {
             runtime().focusManager().requestFocus(new FocusTarget(this), FocusOrigin.POINTER);
-            pointer = e.pointerId();
+            pointer = cx.event().pointerId();
             runtime().inputDispatcher().setPointerCapture(pointer, this, null);
             setPseudoState(PseudoState.PRESSED, true);
-            pick(e);
+            pick(cx);
         }
 
         /// Releases active pointer capture.
@@ -815,9 +815,9 @@ public final class ColorPicker extends Component {
         @Override public void pointer(SvCanvas c, RoutedEventContext<PointerEvent> cx) {
             var e = cx.event();
             if (e.action() == PointerAction.DOWN && e.button() <= 1 && c.pointer < 0 && !c.owner.isEffectivelyDisabled()) {
-                c.beginCapture(e);
+                c.beginCapture(cx);
             } else if (e.pointerId() == c.pointer && e.action() == PointerAction.MOVE) {
-                c.pick(e);
+                c.pick(cx);
             } else if (e.pointerId() == c.pointer && (e.action() == PointerAction.UP || e.action() == PointerAction.CANCEL)) {
                 c.endCapture();
             } else return;
@@ -903,9 +903,9 @@ public final class ColorPicker extends Component {
         }
 
         /// Updates hue from pointer position while retaining saturation, value, and alpha.
-        private void pick(PointerEvent e) {
+        private void pick(RoutedEventContext<PointerEvent> cx) {
             var b = hitEntry().worldBounds();
-            float t = clamp01((e.x() - b.x()) / Math.max(1f, b.width()));
+            float t = clamp01(cx.localX() / Math.max(1f, b.width()));
             float degrees = t >= 1f ? 359.99f : t * 360f;
             owner.commitHsv(degrees, owner.saturation(), owner.brightness(), owner.alphaValue());
             markDirty(DirtyDomain.PAINT);
@@ -918,12 +918,12 @@ public final class ColorPicker extends Component {
         @Override public Double semanticValueNow() { return (double) owner.hue(); }
 
         /// Begins pointer capture on the hue bar.
-        void beginCapture(PointerEvent e) {
+        void beginCapture(RoutedEventContext<PointerEvent> cx) {
             runtime().focusManager().requestFocus(new FocusTarget(this), FocusOrigin.POINTER);
-            pointer = e.pointerId();
+            pointer = cx.event().pointerId();
             runtime().inputDispatcher().setPointerCapture(pointer, this, null);
             setPseudoState(PseudoState.PRESSED, true);
-            pick(e);
+            pick(cx);
         }
 
         /// Releases active pointer capture.
@@ -941,9 +941,9 @@ public final class ColorPicker extends Component {
         @Override public void pointer(HueSlider c, RoutedEventContext<PointerEvent> cx) {
             var e = cx.event();
             if (e.action() == PointerAction.DOWN && e.button() <= 1 && c.pointer < 0 && !c.owner.isEffectivelyDisabled()) {
-                c.beginCapture(e);
+                c.beginCapture(cx);
             } else if (e.pointerId() == c.pointer && e.action() == PointerAction.MOVE) {
-                c.pick(e);
+                c.pick(cx);
             } else if (e.pointerId() == c.pointer && (e.action() == PointerAction.UP || e.action() == PointerAction.CANCEL)) {
                 c.endCapture();
             } else return;
@@ -1027,9 +1027,9 @@ public final class ColorPicker extends Component {
         }
 
         /// Updates alpha from pointer position while retaining HSV hue, saturation, and value.
-        private void pick(PointerEvent e) {
+        private void pick(RoutedEventContext<PointerEvent> cx) {
             var b = hitEntry().worldBounds();
-            float a = clamp01((e.x() - b.x()) / Math.max(1f, b.width()));
+            float a = clamp01(cx.localX() / Math.max(1f, b.width()));
             owner.commitHsv(owner.hue(), owner.saturation(), owner.brightness(), a);
             markDirty(DirtyDomain.PAINT);
         }
@@ -1041,12 +1041,12 @@ public final class ColorPicker extends Component {
         @Override public Double semanticValueNow() { return (double) owner.alphaValue(); }
 
         /// Begins pointer capture on the alpha bar.
-        void beginCapture(PointerEvent e) {
+        void beginCapture(RoutedEventContext<PointerEvent> cx) {
             runtime().focusManager().requestFocus(new FocusTarget(this), FocusOrigin.POINTER);
-            pointer = e.pointerId();
+            pointer = cx.event().pointerId();
             runtime().inputDispatcher().setPointerCapture(pointer, this, null);
             setPseudoState(PseudoState.PRESSED, true);
-            pick(e);
+            pick(cx);
         }
 
         /// Releases active pointer capture.
@@ -1064,9 +1064,9 @@ public final class ColorPicker extends Component {
         @Override public void pointer(AlphaSlider c, RoutedEventContext<PointerEvent> cx) {
             var e = cx.event();
             if (e.action() == PointerAction.DOWN && e.button() <= 1 && c.pointer < 0 && !c.owner.isEffectivelyDisabled()) {
-                c.beginCapture(e);
+                c.beginCapture(cx);
             } else if (e.pointerId() == c.pointer && e.action() == PointerAction.MOVE) {
-                c.pick(e);
+                c.pick(cx);
             } else if (e.pointerId() == c.pointer && (e.action() == PointerAction.UP || e.action() == PointerAction.CANCEL)) {
                 c.endCapture();
             } else return;

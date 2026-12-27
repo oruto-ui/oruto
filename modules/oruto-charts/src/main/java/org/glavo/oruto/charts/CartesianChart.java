@@ -394,13 +394,13 @@ public final class CartesianChart extends Widget implements OverlayPainter {
         var e = cx.event();
         var bounds = ChartChrome.worldBounds(this, runtime().lastHitTestSnapshot());
         if (bounds == null) return;
-        float lx = e.x() - bounds.x();
-        float ly = e.y() - bounds.y();
+        float lx = cx.localX();
+        float ly = cx.localY();
 
         switch (e.action()) {
             case MOVE -> {
                 boolean wasInside = pointerInside;
-                pointerInside = bounds.contains(e.x(), e.y());
+                pointerInside = lx >= 0 && ly >= 0 && lx < bounds.width() && ly < bounds.height();
                 if (dragPointerId == e.pointerId()) {
                     handleDragMove(layout, lx, ly);
                     cx.stopPropagation();

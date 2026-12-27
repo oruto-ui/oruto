@@ -123,7 +123,7 @@ public final class ScrollBar extends SpectrumControl<ScrollBar> {
         @Override public void pointer(ScrollBar c, RoutedEventContext<PointerEvent> cx) {
             var e = cx.event();
             var b = c.hitEntry().worldBounds();
-            float pos = c.vertical ? e.y() - b.y() : e.x() - b.x();
+            float pos = c.vertical ? cx.localY() : cx.localX();
             float thumb = c.thumb(c.span(b)), travel = c.span(b) - thumb;
             var dispatcher = c.runtime().inputDispatcher();
             if (e.action() == PointerAction.DOWN && e.button() <= 1 && c.pointer < 0 && travel > 0) {

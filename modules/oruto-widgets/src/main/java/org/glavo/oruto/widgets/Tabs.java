@@ -454,7 +454,7 @@ public final class Tabs<K> extends Component {
                 } else if (event.button() <= 1 && c.owner.reorder != null) {
                     c.pointer = event.pointerId();
                     c.from = c.target = i;
-                    c.down = coordinate(c, event);
+                    c.down = coordinate(c, cx);
                     c.focusManager().requestFocus(new FocusTarget(c, c.ids.get(i)), false);
                     c.ui().inputDispatcher().setPointerCapture(c.pointer, c, c.ids.get(i),
                             PointerCaptureMode.INTERRUPTIBLE);
@@ -462,7 +462,7 @@ public final class Tabs<K> extends Component {
                 else return;
             } else if (c.pointer >= 0 && c.pointer == event.pointerId()) {
                 if (event.action() == PointerAction.MOVE) {
-                    c.ghost = coordinate(c, event);
+                    c.ghost = coordinate(c, cx);
                     if (!c.dragging && Math.abs(c.ghost - c.down) > 6) {
                         c.ui().inputDispatcher().setPointerCapture(c.pointer, c, c.ids.get(c.from));
                         c.dragging = true;
@@ -492,9 +492,8 @@ public final class Tabs<K> extends Component {
         }
 
         /// Maps the sample into increasing logical tab order.
-        private float coordinate(Bar<K> c, PointerEvent event) {
-            var bounds = c.world();
-            return c.vertical() ? event.y() - bounds.y() : c.rtl() ? bounds.maxX() - event.x() : event.x() - bounds.x();
+        private float coordinate(Bar<K> c, RoutedEventContext<PointerEvent> cx) {
+            return c.vertical() ? cx.localY() : c.rtl() ? c.world().width() - cx.localX() : cx.localX();
         }
 
         /// Wraps on the inline axis and skips unavailable items.
