@@ -39,9 +39,15 @@ coordinates. The scorecard counts glyphs rendered with the overlap flag.
 Low-DPI rows are diagnostic. The x-height column measures the upper edge
 of a mapped lowercase x.
 
-Native gray and LCD errors include unhinted fallbacks. The fitted peak
-reports the largest absolute channel error over successfully fitted glyphs
-in either mode. Bundled tests require a zero fitted peak.
+The 32 px unhinted comparison aligns the design pen with FreeType's scaled
+left phantom point for TrueType. Both sides measure visible ink edges,
+ignoring transparent bitmap padding. LIGHT keeps its historical comparison
+against the FreeType bitmap extent.
+
+Native gray and LCD errors include both whole-glyph and component fallbacks.
+The fitted peak excludes glyphs with either kind of fallback. Bundled tests
+require byte-exact unhinted grayscale and native grayscale and LCD masks,
+including fallback samples.
 
 Frozen numeric shaping cases and deterministic valid-input checks run without
 native libraries. The live comparison uses HarfBuzz OpenType functions.
