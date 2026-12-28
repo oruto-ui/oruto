@@ -73,10 +73,7 @@ public final class CffHintMap {
         if (smooth) grid.reset();
         java.util.Arrays.fill(lengths, 0);
         designScale = factor;
-        // Convert the 26.6 size to a 16.16 scale before deciding which stem edge is closer.
-        double units = Math.floor(factor * 64 * ONE + .5);
-        double rounded = Math.floor((units + 32) / 64) / ONE;
-        scale = smooth && rounded > 0 ? rounded : factor;
+        scale = smooth ? fixedScale(factor) : factor;
         offset = origin;
         blueScale = 0.039625;
         shift = 7;
@@ -87,6 +84,18 @@ public final class CffHintMap {
         initialEdges = -1;
         dirty = smooth;
         disabled = !(factor > 0 && Double.isFinite(factor) && Double.isFinite(origin));
+    }
+
+    /// Converts the 26.6 size to a 16.16 scale without collapsing very small outlines.
+    private static double fixedScale(double factor) {
+        double units = Math.floor(factor * 64 * ONE + .5);
+        double rounded = Math.floor((units + 32) / 64) / ONE;
+        return rounded > 0 ? rounded : factor;
+    }
+
+    /// Selects one horizontal scale for the whole glyph, independent of subsequent mask changes.
+    public double horizontalScale(double factor) {
+        return smooth && !disabled && (count > 0 || usesEmBox()) ? fixedScale(factor) : factor;
     }
 
     /// Accepts only complete, ordered delta arrays. Operands may already include blend deltas.
@@ -165,10 +174,15 @@ public final class CffHintMap {
         if (smooth && !disabled) smoothMask(data, pos, false);
     }
 
+    /// Whether ideographic alignment supplies hints even without stem declarations.
+    private boolean usesEmBox() {
+        return ideographic && (lengths[0] == 0 || lengths[0] == 4
+                && blues[0][1] < EM_BOTTOM && blues[0][2] > EM_TOP);
+    }
+
     /// Computes the initial alignment from all declarations before applying any hint mask.
     private void initializeSmooth() {
-        emBox = ideographic && (lengths[0] == 0 || lengths[0] == 4
-                && blues[0][1] < EM_BOTTOM && blues[0][2] > EM_TOP);
+        emBox = usesEmBox();
         if (emBox) {
             // Leave half a pixel of clearance for stems touching the ideographic box.
             initialSource[0] = EM_BOTTOM;

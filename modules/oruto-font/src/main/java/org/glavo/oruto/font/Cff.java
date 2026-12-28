@@ -410,6 +410,8 @@ final class Cff {
             } else if (op == 4 || op == 21 || op == 22) {
                 int args = op == 21 ? 2 : 1;
                 require(n == args || width && n == args + 1);
+                // The first move follows the stem declarations, including those in subroutines.
+                if (!open && hints != null && c == 0) a = hints.horizontalScale(a);
                 if (drawing) sink.closePath();
                 drawing = pendingReturn = false;
                 if (op != 4) x += s[n - args];

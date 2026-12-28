@@ -14,6 +14,26 @@ final class CffHintingTest {
     /// Rounded vertical scale for a ten-pixel em with 1000 design units.
     private static final double SCALE_10 = 655.0 / 65536;
 
+    /// Wide outlines expose scale quantization without changing the layout advance.
+    @Test void wideGlyphScale() {
+        byte[] path = bytes(139, 139, 21, 28, 11, 110, 6);
+        var scratch = new GlyphOutlineScratch();
+        var out = new OutlineProbe();
+        for (boolean hinted : new boolean[]{true, false}) {
+            byte[] code = hinted ? cat(bytes(139, 189, 1), path) : path;
+            var face = CffOutlineTest.face(true, cat(bytes(2, 0, 5, 0, 2, 150, 17), ints(0),
+                    CffOutlineTest.index(true, code)));
+            float advance = face.scaledHorizontalAdvance(0, 12);
+            for (var mode : OutlineHinting.values()) {
+                out.reset();
+                face.emitOutline(0, 12, false, mode, out, scratch);
+                boolean fixed = hinted && mode == OutlineHinting.SMOOTH;
+                assertEquals(fixed ? 2926 * (786.0 / 65536) : 35.112, out.coords[2], 1e-5, mode::name);
+                assertEquals(advance, face.scaledHorizontalAdvance(0, 12));
+            }
+        }
+    }
+
     /// At a near tie the fixed scale makes the upper edge closer to a pixel boundary.
     @Test void fractionalEdgeChoice() {
         var map = new CffHintMap();
@@ -137,6 +157,7 @@ final class CffHintingTest {
         var out = new OutlineProbe();
         face.emitOutline(0, 10, true, OutlineHinting.SMOOTH, out);
         assertEquals(1.5 - 500 * (721.0 / 65536), out.coords[1], 1e-5);
+        assertEquals(10 * SCALE_10, out.coords[2]);
         out.reset();
         face.emitOutline(0, 10, true, OutlineHinting.NONE, out);
         assertEquals(-3.8f, out.coords[1], 1e-5);
@@ -222,7 +243,7 @@ final class CffHintingTest {
             assertEquals(more ? 10 : 6, out.used);
             if (more) {
                 assertEquals(.4f, out.coords[7]);
-                assertEquals(.2f, out.coords[8]);
+                assertEquals(20 * SCALE_10, out.coords[8]);
             }
         }
     }
