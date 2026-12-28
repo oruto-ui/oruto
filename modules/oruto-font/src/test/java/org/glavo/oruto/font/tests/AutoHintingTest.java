@@ -330,10 +330,15 @@ final class AutoHintingTest {
         assertEquals(512, out.coords[5] * 64);
     }
 
-    /// A plain alternate input cannot mask the dot clearance required by a second input.
+    /// The dot takes precedence over both a plain input and a competing cedilla rule.
     @Test void sharedAccentAlternate() {
-        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(52, 0, 3,
-                'A', 'A', 1, 'i', 'i', 2, 'x', 'x', 3));
+        checkSharedAccent(ints('A', 'A', 1, 'i', 'i', 2, 'x', 'x', 3));
+        checkSharedAccent(ints('i', 'i', 2, 'x', 'x', 3, 0xc7, 0xc7, 1));
+    }
+
+    /// Both glyphs substitute to the same dotted form, with the i second in coverage order.
+    private static void checkSharedAccent(byte[] groups) {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(52, 0, 3), groups);
         var scripts = cat(words(1), ints(TableTag.of("latn").value()), words(8, 4, 0, 0, 65535, 1, 0));
         var features = cat(words(1), ints(TableTag.of("salt").value()), words(8, 0, 1, 0));
         var single = words(1, 0, 1, 8, 2, 10, 2, 4, 4, 1, 2, 1, 2);
