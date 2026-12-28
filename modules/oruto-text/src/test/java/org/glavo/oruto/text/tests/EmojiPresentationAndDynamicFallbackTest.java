@@ -193,4 +193,13 @@ final class EmojiPresentationAndDynamicFallbackTest {
         assertSame(color, chain.resolve(0x1f600, true));
         assertSame(mono, chain.resolve(0x1f600, false));
     }
+
+    /// An unconsumed joiner must not appear as a standalone glyph.
+    @Test void unconsumedJoiner() {
+        var face = new TestFontBuilder().script("A\u200dB", java.util.Map.of());
+        var run = face.shape("A\u200dB").glyphRuns().getFirst();
+        assertEquals(2, run.glyphCount());
+        assertEquals(10, run.glyphId(0));
+        assertEquals(12, run.glyphId(1));
+    }
 }

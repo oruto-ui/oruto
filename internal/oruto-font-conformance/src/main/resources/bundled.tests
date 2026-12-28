@@ -51,3 +51,5 @@ NotoSansMongolian-Regular.ttf;--script=mong --direction=ttb --remove-default-ign
 NotoSansMongolian-Regular.ttf;--script=mong --direction=ttb --remove-default-ignorables;U+1828,U+180E,U+1820;[1250=0@-316,-1120+0,-1750|1157=2@-459,-1319+0,-1750]
 NotoSansMongolian-Regular.ttf;--script=mong --direction=ttb --remove-default-ignorables;U+1820,U+202F,U+1828;[1157=0@-459,-1319+0,-1750|960=1@-385,-1275+0,-1750|1250=2@-316,-1120+0,-1750]
 NotoSansMongolian-Regular.ttf;--script=mong --direction=ttb --remove-default-ignorables;U+182E,U+1823,U+1829,U+182D,U+1823,U+182F;[1653=0@-246,-1316+0,-1750|1202=1@-286,-1117+0,-1750|1268=2@-307,-1223+0,-1750|1544=3@-165,-1223+0,-1750|1202=4@-286,-1117+0,-1750|1660=5@-191,-1272+0,-1750]
+GalleryEmoji-Regular.ttf;--script=zyyy --remove-default-ignorables;U+1F469,U+200D,U+1F4BB;[26=0+2600|0=0+1000]
+GalleryEmoji-Regular.ttf;--script=zyyy;U+1F44D,U+1F3FB;[22=0+2600|0=0+1000]

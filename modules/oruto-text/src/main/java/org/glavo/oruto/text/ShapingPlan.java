@@ -11,7 +11,7 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 final class ShapingPlan {
     /// Controls visible to layout lookups but excluded from final ink.
-    static final int FVS = 1 << 28, MVS = 1 << 29;
+    static final int JOINER = 1 << 27, FVS = 1 << 28, MVS = 1 << 29;
     /// Features enabled independently of joining form.
     static final int COMMON = 1;
     /// Mutually exclusive joining forms.

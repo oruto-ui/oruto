@@ -17,6 +17,8 @@ import static org.glavo.oruto.text.ShapingPlan.*;
 final class GlyphMapper {
     /// Scripts using positional forms.
     static final TableTag ARABIC = TableTag.of("arab"), MONGOLIAN = TableTag.of("mong");
+    /// Joiners can participate in emoji ligatures but have no independent ink.
+    boolean hasJoiners;
     /// Reusable boundary state for a linear pass through regional indicators.
     private final GraphemeBreaker.State graphemes = new GraphemeBreaker.State();
     /// Index of the preceding glyph capable of joining forward.
@@ -60,6 +62,7 @@ final class GlyphMapper {
         boolean mongolian = MONGOLIAN.equals(script);
         boolean cursive = ShapingPlan.cursive(script);
         pending = -1;
+        hasJoiners = false;
         forced = false;
         int barrier = 0;
         graphemes.reset();
@@ -111,7 +114,11 @@ final class GlyphMapper {
                     if (vertical && policy == TextOrientation.UPRIGHT) continue;
                     mask |= MVS;
                 } else if (hidden(cp, cls, cursive)) continue;
-                if (cls == GraphemeBreakClass.EXTEND) mask |= MARK;
+                if (cp == 0x200d) {
+                    hasJoiners = true;
+                    mask |= JOINER;
+                }
+                if (cls == GraphemeBreakClass.EXTEND && (cp < 0x1f3fb || cp > 0x1f3ff)) mask |= MARK;
                 int mapped = rtl ? UnicodeProperties.bidiMirror(cp) : cp;
                 int base = face.glyphId(mapped), id = base;
                 while (p < next && selector(text.codePointAt(p))) {
@@ -121,7 +128,7 @@ final class GlyphMapper {
                     else if (mongolian && vs >= 0x180b && vs <= 0x180f) break;
                     p += Character.charCount(vs);
                 }
-                if (id == 0 && (cp == 0x200d || cp >= 0x1f3fb && cp <= 0x1f3ff || cp == 0x20e3)) continue;
+                if (id == 0 && (cp == 0x200d || cp == 0x20e3)) continue;
                 b.add(id, cluster, next, 1, mask | barrier, orientation);
                 int main = b.size - 1;
                 while (p < next && selector(text.codePointAt(p))) {

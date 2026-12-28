@@ -114,7 +114,7 @@ final class ShapingBuffer {
     void hideControls() {
         int out = 0;
         for (int i = 0; i < size; i++) {
-            if ((featureMasks[i] & (ShapingPlan.MVS | ShapingPlan.FVS)) != 0) {
+            if ((featureMasks[i] & (ShapingPlan.MVS | ShapingPlan.FVS | ShapingPlan.JOINER)) != 0) {
                 if (out > 0 && (featureMasks[i] & ShapingPlan.MVS) != 0) {
                     advances[out - 1] += advances[i];
                     clusterEnds[out - 1] = clusterEnds[i];

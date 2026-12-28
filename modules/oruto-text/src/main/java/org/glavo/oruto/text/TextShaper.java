@@ -62,7 +62,7 @@ final class TextShaper implements ContextMatcher.Action {
         } else if (complex) IndicShaper.finish(input, text);
         if (complex) IndicShaper.splitHalfForms(input, text);
         positioner.position(input, font, style, script, plan, vertical, rtl);
-        if (GlyphMapper.MONGOLIAN.equals(script)) input.hideControls();
+        if (mapper.hasJoiners || GlyphMapper.MONGOLIAN.equals(script)) input.hideControls();
         return input;
     }
 
