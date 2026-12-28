@@ -48,7 +48,8 @@ final class PdfExporter {
                     if (fmt == null) return null;
                     return new PdfImageData(frame.pixels(), frame.width(), frame.height(), frame.strideBytes(),
                             fmt, frame.premultipliedAlpha());
-                });
+                },
+                fonts.manager().colorResolver());
     }
 
     /// Exports an immutable scene snapshot to a vector PDF file on disk.
