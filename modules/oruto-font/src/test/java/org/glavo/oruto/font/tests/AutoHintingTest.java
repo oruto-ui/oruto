@@ -360,16 +360,20 @@ final class AutoHintingTest {
 
     /// The dot takes precedence over both a plain input and a competing cedilla rule.
     @Test void sharedAccentAlternate() {
-        checkSharedAccent(ints('A', 'A', 1, 'i', 'i', 2, 'x', 'x', 3));
-        checkSharedAccent(ints('i', 'i', 2, 'x', 'x', 3, 0xc7, 0xc7, 1));
+        var plain = ints('A', 'A', 1, 'i', 'i', 2, 'x', 'x', 3);
+        var listed = words(1, 2, 1, 2);
+        checkSharedAccent(plain, listed, 448);
+        checkSharedAccent(ints('i', 'i', 2, 'x', 'x', 3, 0xc7, 0xc7, 1), listed, 448);
+        // In the final coverage range only the first input contributes an accent rule.
+        checkSharedAccent(plain, words(2, 1, 1, 2, 0), 436);
     }
 
     /// Both glyphs substitute to the same dotted form, with the i second in coverage order.
-    private static void checkSharedAccent(byte[] groups) {
+    private static void checkSharedAccent(byte[] groups, byte[] coverage, int bottom) {
         var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(52, 0, 3), groups);
         var scripts = cat(words(1), ints(TableTag.of("latn").value()), words(8, 4, 0, 0, 65535, 1, 0));
         var features = cat(words(1), ints(TableTag.of("salt").value()), words(8, 0, 1, 0));
-        var single = words(1, 0, 1, 8, 2, 10, 2, 4, 4, 1, 2, 1, 2);
+        var single = cat(words(1, 0, 1, 8, 2, 10, 2, 4, 4), coverage);
         var gsub = cat(words(1, 0, 10, 10 + scripts.length, 10 + scripts.length + features.length),
                 scripts, features, words(1, 4), single);
         var face = FontFace.parse(new TestFontBuilder().glyphs(false, bytes(), bar(700), bar(500), bar(500),
@@ -377,7 +381,7 @@ final class AutoHintingTest {
         var out = new OutlineProbe();
         face.emitOutline(4, 12, false, OutlineHinting.AUTO_LIGHT, out);
         assertEquals(6, out.coords[5]);
-        assertEquals(7, out.coords[9]);
+        assertEquals(bottom, out.coords[9] * 64);
     }
 
     /// Inner contours within a top wave retain their scaled coordinates.

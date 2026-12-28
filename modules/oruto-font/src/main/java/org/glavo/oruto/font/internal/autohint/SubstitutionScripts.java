@@ -86,9 +86,9 @@ final class SubstitutionScripts {
                     if (value == tag || value == other) script(layout.reference(list, record + 4), script.ordinal(), 0, face);
                 }
             }
-            resolveSharedAccents();
             int fallback = layout.scriptOffset(TableTag.of("DFLT"));
             if (fallback != 0) script(fallback, AutoHintScript.LATIN.ordinal(), 0, face);
+            resolveSharedAccents();
         } catch (FontException ignored) {
             // A malformed optional table must not prevent rendering an otherwise valid outline.
         }
@@ -267,6 +267,8 @@ final class SubstitutionScripts {
                 }
                 else if (kind == 2) {
                     int first = layout.wordAt(cov + 4 + 6 * i), last = layout.wordAt(cov + 6 + 6 * i);
+                    // FreeType's reverse accent map stops after the first glyph of the final range.
+                    if (sources != null && i + 1 == count) last = first;
                     for (int id = first; id <= last && --budget >= 0; id++) add((id + delta) & 0xffff, style, id, sources);
                 }
             }
@@ -280,6 +282,8 @@ final class SubstitutionScripts {
                 if (kind == 1 && i < ranges) input = layout.wordAt(cov + 4 + i * 2);
                 if (kind == 2) {
                     while (range + 1 < ranges && layout.wordAt(cov + 14 + range * 6) <= i) range++;
+                    if (sources != null && range + 1 == ranges
+                            && i > layout.wordAt(cov + 8 + range * 6)) break;
                     if (range < ranges) input = layout.wordAt(cov + 4 + range * 6) + i - layout.wordAt(cov + 8 + range * 6);
                 }
                 if (type == 1) add(layout.wordAt(field), style, input, sources);
@@ -337,6 +341,12 @@ final class SubstitutionScripts {
                     best[id] = slot;
                     mapping[id] = (mapping[id] & 2047) | (mapping[input] & ~2047);
                 }
+            }
+        }
+        // Only a substitute accessible in its assigned script can inherit an adjustment.
+        for (int i = 0; i < mapping.length; i++) {
+            if (mapping[i] >= 0 && (mapping[i] & AutoHintScript.INFERRED) != 0 && best[i] == Integer.MAX_VALUE) {
+                mapping[i] &= AutoHintScript.PROFILE_MASK;
             }
         }
     }
