@@ -96,8 +96,14 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
 
     /// Applies the same settings to both renderers and refreshes retained pixels.
     public void configureText(boolean lcd, boolean snap) {
-        order = lcd ? SubpixelLayout.RGB_HORIZONTAL : SubpixelLayout.NONE;
-        hinting = snap ? GlyphHintingMode.AUTO_VERTICAL : GlyphHintingMode.NONE;
+        configureText(lcd ? SubpixelLayout.RGB_HORIZONTAL : SubpixelLayout.NONE,
+                snap ? GlyphHintingMode.AUTO_VERTICAL : GlyphHintingMode.NONE);
+    }
+
+    /// Shares the active text policy across software and accelerated presentation.
+    @Override public void configureText(SubpixelLayout layout, GlyphHintingMode mode) {
+        order = layout;
+        hinting = mode;
         if (cpu != null) cpu.configureText(order, hinting);
         if (renderer != null) renderer.configureText(order, hinting);
         repaint = true;
