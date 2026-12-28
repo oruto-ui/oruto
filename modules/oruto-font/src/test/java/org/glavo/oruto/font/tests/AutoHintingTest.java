@@ -33,7 +33,7 @@ final class AutoHintingTest {
             sink.reset();
             face.emitOutline(i, 12, false, OutlineHinting.AUTO_LIGHT, sink, scratch);
             assertEquals(i == 3 ? 358 : 512, sink.coords[5] * 64);
-            assertEquals(6, sink.coords[4]);
+            assertEquals(i == 1 ? 393 : i == 2 ? 379 : 384, sink.coords[4] * 64);
         }
     }
 
@@ -55,7 +55,7 @@ final class AutoHintingTest {
             out.reset();
             face.emitOutline(id, 12, false, OutlineHinting.AUTO_LIGHT, out, scratch);
             assertEquals(id == 1 ? 9 : 7, out.coords[5]);
-            assertEquals(6, out.coords[4]);
+            assertEquals(id == 1 ? 393 : id == 2 ? 379 : 384, out.coords[4] * 64);
         }
         out.reset();
         face.emitOutline(1, 12, false, OutlineHinting.NONE, out, scratch);
@@ -218,12 +218,29 @@ final class AutoHintingTest {
         for (int i = 5; i < sink.used; i += 4) assertTrue(sink.coords[i] < sink.coords[i - 4]);
     }
 
+    /// A composite inherits the left phantom point before scaling or rounding.
+    @Test void inheritedLightOrigin() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(28, 0, 1, 'A', 'B', 1));
+        var builder = new TestFontBuilder().glyphs(false, bytes(), bar(500), composite(0x203, 1, 35, 0))
+                .put(TableTag.CMAP, cmap);
+        builder.tables.remove("GSUB");
+        var face = FontFace.parse(builder.build());
+        var out = new OutlineProbe();
+        face.emitOutline(2, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(36, out.coords[0] * 64);
+        assertEquals(420, out.coords[4] * 64);
+        out.reset();
+        face.emitOutline(2, 12, false, OutlineHinting.NONE, out);
+        assertEquals(.42f, out.coords[0], 1e-6f);
+    }
+
     /// A stem split over two pixels shifts by the light displacement limit without changing width.
     @Test void ideographicStem() {
         var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(28, 0, 1, 0x4e28, 0x4e28, 1));
         var stroke = cat(words(1, 60, 0, 135, 700, 3, 0), bytes(1, 1, 1, 1),
                 words(60, 75, 0, -75, 0, 0, 700, 0));
-        var face = FontFace.parse(new TestFontBuilder().glyphs(false, bytes(), stroke).put(TableTag.CMAP, cmap).build());
+        var face = FontFace.parse(new TestFontBuilder().glyphs(false, bytes(), stroke)
+                .put(TableTag.HMTX, words(500, 0, 600, 60)).put(TableTag.CMAP, cmap).build());
         var scratch = new GlyphOutlineScratch();
         var sink = new OutlineProbe();
         for (boolean flip : new boolean[]{false, true}) {
@@ -300,7 +317,8 @@ final class AutoHintingTest {
             var letter = composite(3, 5, 0, base);
             var face = FontFace.parse(new TestFontBuilder().glyphs(false, bytes(), letter, letter, letter,
                     composite(35, 5, 0, base, 3, 5, 0, 700), bar(85), bar(600), bar(610), bar(620),
-                    bar(630), bar(640), letter).put(TableTag.CMAP, cmap).build());
+                    bar(630), bar(640), letter).put(TableTag.CMAP, cmap)
+                    .put(TableTag.HMTX, words(500, 0, 600, -400, -400, -400, -400, 0, 0, 0, 0, 0, 0, -400)).build());
             int bottom = base == 275 ? 176 : 294;
             int top = base == 275 ? 230 : 349;
             for (int id : new int[]{1, 4, 11}) {

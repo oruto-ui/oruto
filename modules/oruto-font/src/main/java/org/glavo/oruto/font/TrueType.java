@@ -129,9 +129,14 @@ final class TrueType {
     }
 
     /// Replays fitted control points before constructing implicit quadratic midpoints.
-    boolean emitLight(int glyph, int cp, int em, float size, LightMetrics metrics, boolean flip,
+    boolean emitLight(FontFace origin, int glyph, int cp, float size, LightMetrics metrics, boolean flip,
                       GlyphOutlineSink sink, GlyphOutlineScratch s) {
         if (!loadDesign(glyph, s, true)) return false;
+        int em = origin.unitsPerEm();
+        int shift = origin.leftSideBearing(s.lightSource) - s.lightLeft;
+        if (shift != 0) {
+            for (int i = 0; i < s.points; i++) s.xs[i] += shift;
+        }
         if (s.lightHinter == null) s.lightHinter = new LightHinter();
         if (!s.lightHinter.fit(s, metrics, em, size, cp)) {
             float scale = size / em;
@@ -247,12 +252,17 @@ final class TrueType {
         for (int i = 0; i < depth; i++) require(s.stack[i] != glyph);
         s.stack[depth] = glyph;
         long p = location(glyph), end = location(glyph + 1);
+        if (light) {
+            s.lightSource = glyph;
+            s.lightLeft = 0;
+        }
         if (p == end) {
             if (face != null) face.phantomPoints(java.util.Objects.requireNonNull(s.hintState), depth, glyph,
                     0, 0, null, 0);
             return;
         }
         require(p + 10 <= end);
+        if (light) s.lightLeft = s16(glyf, p + 2);
         int n = s16(glyf, p), first = s.points, contour = s.contours;
         long instructions = p + 10 + 2L * n;
         Gvar.@Nullable Work deltas = null;
@@ -265,6 +275,7 @@ final class TrueType {
             if (gvar != null) {
                 deltas = gvar.apply(glyph, coords, s, depth, first, contour, points, face != null || light);
                 if (light) {
+                    s.lightLeft += Math.round(deltas.x[points]);
                     // Autofit consumes whole font units after variation interpolation.
                     for (int j = 0; j < points; j++) {
                         s.xs[first + j] += Math.round(deltas.x[j]);
@@ -385,6 +396,8 @@ final class TrueType {
         @Nullable var hint = face == null ? null : s.hintState;
         if (face != null && hint != null) face.phantomPoints(hint, depth, s.stack[depth],
                 s16(glyf, p - 8), s16(glyf, p - 2), offsets, parts);
+        int source = s.stack[depth], left = s.lightLeft;
+        if (light && offsets != null) left += Math.round(offsets.x[parts]);
         boolean instructions = false;
         do {
             require(p + 4 <= end);
@@ -417,7 +430,13 @@ final class TrueType {
             }
             int start = s.points;
             decode(child, depth + 1, s, face, light);
-            if (hint != null && (flags & 0x200) != 0) hint.inherit(depth);
+            if ((flags & 0x200) != 0) {
+                if (hint != null) hint.inherit(depth);
+                if (light) {
+                    source = s.lightSource;
+                    left = s.lightLeft;
+                }
+            }
             float dx = arg1, dy = arg2;
             if (xy && offsets != null) {
                 dx += light ? Math.round(offsets.x[component]) : offsets.x[component];
@@ -445,6 +464,10 @@ final class TrueType {
             }
             instructions |= (flags & 256) != 0;
         } while ((flags & 32) != 0);
+        if (light) {
+            s.lightSource = source;
+            s.lightLeft = left;
+        }
         if (instructions) skipInstructions(p, end);
         return instructions ? p : end;
     }

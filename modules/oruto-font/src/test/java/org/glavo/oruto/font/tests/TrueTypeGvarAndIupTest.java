@@ -50,8 +50,9 @@ class TrueTypeGvarAndIupTest {
         var font = iup().withVariations(VariationSetting.weight(605));
         var sink = new OutlineProbe();
         font.emitOutline(2, 1000, false, OutlineHinting.AUTO_LIGHT, sink);
-        assertEquals(315, sink.coords[0]);
-        assertEquals(566, sink.coords[2]);
+        // The fixture's composite has xMin = -400 and a left bearing of -7.
+        assertEquals(708, sink.coords[0]);
+        assertEquals(959, sink.coords[2]);
         sink.reset();
         font.emitOutline(2, 1000, false, OutlineHinting.NONE, sink);
         assertEquals(566.625, sink.coords[2], 0.01);

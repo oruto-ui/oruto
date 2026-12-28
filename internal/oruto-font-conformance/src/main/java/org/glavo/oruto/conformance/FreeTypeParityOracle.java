@@ -276,8 +276,8 @@ public final class FreeTypeParityOracle implements AutoCloseable {
             if (actual.contours == 0 && w * h == 0) continue;
             float k = (float) size / font.unitsPerEm();
             int origin = actual.contours == 0 ? 0 : originShift(font, id);
-            // Align the design pen with FreeType's scaled left phantom point.
-            float shift = hinted ? origin * k : FT_MulFix(origin, face.size().metrics().x_scale()) / 64f;
+            // Light outlines already include the design-space phantom point translation.
+            float shift = hinted ? 0 : FT_MulFix(origin, face.size().metrics().x_scale()) / 64f;
             int left = slot.bitmap_left(), top = -slot.bitmap_top();
             int x = 1 - Math.min(left, (int) Math.floor(actual.left * k + shift));
             int y = 1 - Math.min(top, (int) Math.floor(-actual.top * k));

@@ -855,7 +855,7 @@ public final class FontFace {
             var profile = lightMetrics(outlines, mapping & AutoHintScript.PROFILE_MASK);
             int cp = mapping >>> 11;
             if ((mapping & AutoHintScript.INFERRED) != 0) cp = -cp;
-            return outlines.emitLight(glyphId, cp, unitsPerEm(), fontSize, profile, flipY, sink, scratch);
+            return outlines.emitLight(origin, glyphId, cp, fontSize, profile, flipY, sink, scratch);
         }
         if (hinting != OutlineHinting.NONE && outlines != null && hasTrueTypeInstructions()) {
             Objects.checkIndex(glyphId, glyphCount);

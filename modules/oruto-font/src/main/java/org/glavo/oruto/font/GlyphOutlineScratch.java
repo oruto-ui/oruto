@@ -12,6 +12,10 @@ import static org.glavo.oruto.font.internal.Bytes.*;
 public final class GlyphOutlineScratch {
     /// TrueType light fitting workspace, initialized on demand.
     @Nullable LightHinter lightHinter;
+    /// Glyph supplying the horizontal bearing for automatic fitting.
+    int lightSource;
+    /// Header minimum plus the left phantom point's variation delta.
+    int lightLeft;
     /// Allocated on first use of TrueType device coordinates.
     @Nullable TrueTypeHintState hintState;
     /// Allocated on first use of compact outlines.
