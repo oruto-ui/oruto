@@ -515,4 +515,41 @@ class PdfExportTest {
         assertEquals(1, content.split("BT\n", -1).length - 1,
                 "Synthetic bold run sharing fontId must fall back to outlines instead of embedded BT/ET");
     }
+
+    /// Verifies Display P3 brushes and images emit a shared /CalRGB resource while pure sRGB keeps /DeviceRGB.
+    @Test void displayP3CalRgbAndSrgbDeviceRgb() {
+        byte[] srgbPdf = PdfDocument.create().addPage(PageSize.A4, Color.WHITE,
+                canvas -> canvas.fillRect(new Rect(10, 10, 50, 50), Brush.solid(Color.srgb(1f, 0f, 0f))))
+                .toByteArray(PdfResources.EMPTY);
+        String srgbText = new String(srgbPdf, StandardCharsets.ISO_8859_1);
+        assertFalse(srgbText.contains("/CalRGB"));
+        assertFalse(srgbText.contains("/ColorSpace <<"));
+
+        var p3ImageId = new ImageResourceId(42);
+        var p3Data = new PdfImageData(MemorySegment.ofArray(new byte[]{(byte) 255, 0, 0, (byte) 255}),
+                1, 1, 4, PdfPixelFormat.RGBA8_UNORM, false, org.glavo.oruto.base.color.ColorSpace.DISPLAY_P3);
+        var resources = new PdfResources(PdfFontResolver.EMPTY, id -> id.equals(p3ImageId) ? p3Data : null);
+        byte[] p3Pdf = PdfDocument.create().addPage(PageSize.A4, Color.WHITE, canvas -> {
+            canvas.fillRect(new Rect(10, 10, 50, 50),
+                    Brush.solid(Color.of(org.glavo.oruto.base.color.ColorSpace.DISPLAY_P3, 1f, 0f, 0f, 1f)));
+            canvas.drawImage(p3ImageId, new Rect(70, 10, 40, 40));
+            canvas.fillRect(new Rect(10, 70, 100, 20),
+                    new LinearGradient(new Point(10, 70), new Point(110, 70),
+                            List.of(new ColorStop(0f, Color.of(org.glavo.oruto.base.color.ColorSpace.DISPLAY_P3, 1f, 0f, 0f, 1f)),
+                                    new ColorStop(1f, Color.of(org.glavo.oruto.base.color.ColorSpace.DISPLAY_P3, 0f, 1f, 0f, 1f))),
+                            GradientSpread.CLAMP, GradientInterpolation.SRGB));
+            canvas.fillRect(new Rect(10, 100, 40, 20),
+                    Brush.solid(Color.of(org.glavo.oruto.base.color.ColorSpace.REC2100_PQ, 0.58f, 0.58f, 0.58f, 1f)));
+        }).toByteArray(resources);
+        var objects = parseAndVerify(p3Pdf);
+        String p3Text = new String(p3Pdf, StandardCharsets.ISO_8859_1);
+        assertEquals(1, p3Text.split("\\[/CalRGB ", -1).length - 1, "Display P3 /CalRGB array must be shared once");
+        assertTrue(p3Text.contains("/ColorSpace << /CSP3 "));
+        String stream = objects.stream()
+                .filter(o -> o.rawStream.length > 0 && !o.dict.contains("/Image") && !o.dict.contains("/Length1"))
+                .map(o -> new String(o.decodedStream(), StandardCharsets.ISO_8859_1))
+                .findFirst().orElseThrow();
+        verifyContentStreamBalance(stream);
+        assertTrue(stream.contains("/CSP3 cs 1 0 0 scn"));
+    }
 }

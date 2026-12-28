@@ -1,6 +1,10 @@
 package org.glavo.oruto.print;
 
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.color.ColorManagementPolicy;
+import org.glavo.oruto.base.color.ColorMapping;
+import org.glavo.oruto.base.color.ColorSpace;
+import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.Affine;
 import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
@@ -111,6 +115,16 @@ final class PdfPageEmitter implements DisplayListSink {
             pageGs.put(name, gsObjects.get(key));
             return name;
         }
+        /// Returns a cached Display P3 `/CalRGB` color space resource name and registers it on the active page.
+        String displayP3ColorSpace(Map<String, Integer> pageColorSpaces) {
+            try {
+                int id = images.displayP3ColorSpace(writer);
+                pageColorSpaces.put(PdfImageEncoder.DISPLAY_P3_RESOURCE_NAME, id);
+                return PdfImageEncoder.DISPLAY_P3_RESOURCE_NAME;
+            } catch (IOException ex) {
+                throw new UncheckedIOException(ex);
+            }
+        }
     }
 
     /// Document-shared resource manager.
@@ -122,6 +136,7 @@ final class PdfPageEmitter implements DisplayListSink {
     final Map<String, Integer> pageImages = new LinkedHashMap<>();
     final Map<String, Integer> pageExtGStates = new LinkedHashMap<>();
     final Map<String, Integer> pageShadings = new LinkedHashMap<>();
+    final Map<String, Integer> pageColorSpaces = new LinkedHashMap<>();
     /// Inherited opacity stack aligned with {@code q} / {@code Q} saves.
     private final Deque<Float> alphaStack = new ArrayDeque<>();
     /// Inherited PDF blend mode stack aligned with {@code q} / {@code Q} saves.
@@ -150,10 +165,13 @@ final class PdfPageEmitter implements DisplayListSink {
         float printableH = pageH - margins.topPt() - margins.bottomPt();
 
         if (opts.paintBackground() && scene.backgroundColor().alpha() > 0f) {
+            boolean customCs = scene.backgroundColor().space() == ColorSpace.DISPLAY_P3;
+            if (customCs) save();
             emitSolidFillState(scene.backgroundColor(), 1f);
             append(PdfObjectWriter.num(0)).append(' ').append(PdfObjectWriter.num(0)).append(' ')
                     .append(PdfObjectWriter.num(pageW)).append(' ').append(PdfObjectWriter.num(pageH))
                     .append(" re f\n");
+            if (customCs) restore();
         }
 
         float sceneW = scene.viewportSize().width();
@@ -786,18 +804,28 @@ final class PdfPageEmitter implements DisplayListSink {
             append('/').append(gs).append(" gs\n");
         }
         try {
-            int funcId = writeColorFunction(expanded);
+            boolean useDisplayP3 = false;
+            for (var s : expanded) {
+                if (s.color().space() == ColorSpace.DISPLAY_P3) {
+                    useDisplayP3 = true;
+                    break;
+                }
+            }
+            int funcId = writeColorFunction(expanded, useDisplayP3);
+            String colorSpaceToken = useDisplayP3
+                    ? PdfObjectWriter.ref(shared.images.displayP3ColorSpace(shared.writer))
+                    : "/DeviceRGB";
             boolean extend = spread == GradientSpread.CLAMP;
             String dict;
             if (brush instanceof LinearGradient lg) {
-                dict = "<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords ["
+                dict = "<< /ShadingType 2 /ColorSpace " + colorSpaceToken + " /Coords ["
                         + PdfObjectWriter.num(lg.start().x()) + " " + PdfObjectWriter.num(lg.start().y()) + " "
                         + PdfObjectWriter.num(lg.end().x()) + " " + PdfObjectWriter.num(lg.end().y()) + "]"
                         + " /Function " + PdfObjectWriter.ref(funcId)
                         + " /Extend [" + extend + " " + extend + "] >>";
             } else {
                 var rg = (RadialGradient) brush;
-                dict = "<< /ShadingType 3 /ColorSpace /DeviceRGB /Coords ["
+                dict = "<< /ShadingType 3 /ColorSpace " + colorSpaceToken + " /Coords ["
                         + PdfObjectWriter.num(rg.center().x()) + " " + PdfObjectWriter.num(rg.center().y()) + " 0 "
                         + PdfObjectWriter.num(rg.center().x()) + " " + PdfObjectWriter.num(rg.center().y()) + " "
                         + PdfObjectWriter.num(rg.radius()) + "]"
@@ -813,7 +841,7 @@ final class PdfPageEmitter implements DisplayListSink {
         }
     }
 
-    /// Samples OKLab or linear-sRGB gradient intervals into smooth sRGB stops for PDF DeviceRGB shadings.
+    /// Samples OKLab or linear-sRGB gradient intervals into smooth stops for PDF shadings.
     private static List<ColorStop> expandStops(List<ColorStop> stops, GradientInterpolation interpolation) {
         if (interpolation == GradientInterpolation.SRGB || stops.size() < 2) return stops;
         var out = new ArrayList<ColorStop>();
@@ -840,16 +868,16 @@ final class PdfPageEmitter implements DisplayListSink {
                     out.add(new ColorStop(off, c));
                 }
             } else {
-                var linA = a.color().toLinearSrgb();
-                var linB = b.color().toLinearSrgb();
+                var linA = a.color().toExtendedLinearSrgb();
+                var linB = b.color().toExtendedLinearSrgb();
                 for (int k = 1; k < steps; k++) {
                     float t = k / (float) steps;
                     float off = a.offset() + (b.offset() - a.offset()) * t;
-                    var c = Color.linearSrgb(
+                    var c = toPdfColor(Color.of(ColorSpace.EXTENDED_LINEAR_SRGB,
                             linA.c0() + (linB.c0() - linA.c0()) * t,
                             linA.c1() + (linB.c1() - linA.c1()) * t,
                             linA.c2() + (linB.c2() - linA.c2()) * t,
-                            a.color().alpha() + (b.color().alpha() - a.color().alpha()) * t).toSrgb();
+                            a.color().alpha() + (b.color().alpha() - a.color().alpha()) * t), false);
                     out.add(new ColorStop(off, c));
                 }
             }
@@ -859,7 +887,7 @@ final class PdfPageEmitter implements DisplayListSink {
     }
 
     /// Writes a PDF Type 2 exponential function (2 stops) or Type 3 stitching function (3+ stops).
-    private int writeColorFunction(List<ColorStop> rawStops) throws IOException {
+    private int writeColorFunction(List<ColorStop> rawStops, boolean useDisplayP3) throws IOException {
         var stops = new ArrayList<ColorStop>(rawStops.size() + 2);
         for (var stop : rawStops) {
             stops.add(new ColorStop(Math.clamp(stop.offset(), 0f, 1f), stop.color()));
@@ -878,21 +906,21 @@ final class PdfPageEmitter implements DisplayListSink {
             }
         }
         if (intervals.isEmpty()) {
-            Color c = stops.getLast().color().toSrgb();
+            Color c = toPdfColor(stops.getLast().color(), useDisplayP3);
             String rgb = rgbTriplet(c);
             return shared.writer.addObject(
                     "<< /FunctionType 2 /Domain [0 1] /C0 [" + rgb + "] /C1 [" + rgb + "] /N 1 >>");
         }
         if (intervals.size() == 1) {
             int[] pair = intervals.getFirst();
-            return shared.writer.addObject(expFunction(stops.get(pair[0]).color(), stops.get(pair[1]).color()));
+            return shared.writer.addObject(expFunction(stops.get(pair[0]).color(), stops.get(pair[1]).color(), useDisplayP3));
         }
         var funcRefs = new StringBuilder();
         var bounds = new StringBuilder();
         var encode = new StringBuilder();
         for (int i = 0; i < intervals.size(); i++) {
             int[] pair = intervals.get(i);
-            int subId = shared.writer.addObject(expFunction(stops.get(pair[0]).color(), stops.get(pair[1]).color()));
+            int subId = shared.writer.addObject(expFunction(stops.get(pair[0]).color(), stops.get(pair[1]).color(), useDisplayP3));
             if (i > 0) {
                 funcRefs.append(' ');
                 bounds.append(' ').append(PdfObjectWriter.num(stops.get(pair[0]).offset()));
@@ -905,23 +933,44 @@ final class PdfPageEmitter implements DisplayListSink {
                 + "] /Bounds [" + bounds.toString().trim() + "] /Encode [" + encode + "] >>");
     }
 
-    /// Builds a linear DeviceRGB Type 2 exponential interpolation dictionary.
-    private static String expFunction(Color c0, Color c1) {
-        return "<< /FunctionType 2 /Domain [0 1] /C0 [" + rgbTriplet(c0.toSrgb())
-                + "] /C1 [" + rgbTriplet(c1.toSrgb()) + "] /N 1 >>";
+    /// Builds a linear Type 2 exponential interpolation dictionary in sRGB or Display P3.
+    private static String expFunction(Color c0, Color c1, boolean useDisplayP3) {
+        return "<< /FunctionType 2 /Domain [0 1] /C0 [" + rgbTriplet(toPdfColor(c0, useDisplayP3))
+                + "] /C1 [" + rgbTriplet(toPdfColor(c1, useDisplayP3)) + "] /N 1 >>";
     }
 
-    /// Formats clamped sRGB triplet for PDF operators.
-    private static String rgbTriplet(Color srgb) {
-        return PdfObjectWriter.num(Math.clamp(srgb.c0(), 0f, 1f)) + " "
-                + PdfObjectWriter.num(Math.clamp(srgb.c1(), 0f, 1f)) + " "
-                + PdfObjectWriter.num(Math.clamp(srgb.c2(), 0f, 1f));
+    /// Converts a color to PDF sRGB or Display P3, tone-mapping HDR encodings safely instead of throwing.
+    private static Color toPdfColor(Color color, boolean displayP3) {
+        if (displayP3) {
+            if (color.space() == ColorSpace.DISPLAY_P3) return color;
+            return color.toDisplayP3();
+        }
+        if (color.space().isHdr()) {
+            Color lin = color.toExtendedLinearSrgb();
+            float[] mapped = new float[3];
+            ColorMapping.encodeExtendedLinearToTarget(lin.c0(), lin.c1(), lin.c2(), ColorSpace.SRGB,
+                    1.0f, ToneMappingMode.BT2408, ColorManagementPolicy.MANAGED, mapped, 0);
+            return Color.srgb(mapped[0], mapped[1], mapped[2], color.alpha());
+        }
+        return color.toSrgb();
     }
 
-    /// Sets fill RGB color and optional per-brush alpha ExtGState.
+    /// Formats clamped RGB triplet for PDF operators.
+    private static String rgbTriplet(Color rgb) {
+        return PdfObjectWriter.num(Math.clamp(rgb.c0(), 0f, 1f)) + " "
+                + PdfObjectWriter.num(Math.clamp(rgb.c1(), 0f, 1f)) + " "
+                + PdfObjectWriter.num(Math.clamp(rgb.c2(), 0f, 1f));
+    }
+
+    /// Sets fill color (preserving Display P3 via `/CalRGB`) and optional per-brush alpha ExtGState.
     private void emitSolidFillState(Color color, float extraAlpha) {
-        var srgb = color.toSrgb();
-        append(rgbTriplet(srgb)).append(" rg\n");
+        if (color.space() == ColorSpace.DISPLAY_P3) {
+            String cs = shared.displayP3ColorSpace(pageColorSpaces);
+            append('/').append(cs).append(" cs ").append(rgbTriplet(color)).append(" scn\n");
+        } else {
+            var srgb = toPdfColor(color, false);
+            append(rgbTriplet(srgb)).append(" rg\n");
+        }
         float a = Math.clamp(color.alpha() * extraAlpha, 0f, 1f);
         if (a < 1f) {
             String gs = shared.extGState(currentAlpha * a, currentAlpha, currentBlendMode, pageExtGStates);
@@ -929,10 +978,16 @@ final class PdfPageEmitter implements DisplayListSink {
         }
     }
 
-    /// Sets stroke RGB color, line width, and optional per-brush alpha ExtGState.
+    /// Sets stroke color (preserving Display P3 via `/CalRGB`), line width, and optional per-brush alpha ExtGState.
     private void emitSolidStrokeState(Color color, float strokeWidth) {
-        var srgb = color.toSrgb();
-        append(PdfObjectWriter.num(strokeWidth)).append(" w ").append(rgbTriplet(srgb)).append(" RG\n");
+        append(PdfObjectWriter.num(strokeWidth)).append(" w ");
+        if (color.space() == ColorSpace.DISPLAY_P3) {
+            String cs = shared.displayP3ColorSpace(pageColorSpaces);
+            append('/').append(cs).append(" CS ").append(rgbTriplet(color)).append(" SCN\n");
+        } else {
+            var srgb = toPdfColor(color, false);
+            append(rgbTriplet(srgb)).append(" RG\n");
+        }
         float a = Math.clamp(color.alpha(), 0f, 1f);
         if (a < 1f) {
             String gs = shared.extGState(currentAlpha, currentAlpha * a, currentBlendMode, pageExtGStates);
@@ -1013,7 +1068,7 @@ final class PdfPageEmitter implements DisplayListSink {
         if (stops.isEmpty()) return Color.BLACK;
         float r = 0f, g = 0f, b = 0f, a = 0f;
         for (var stop : stops) {
-            var s = stop.color().toSrgb();
+            var s = toPdfColor(stop.color(), false);
             r += s.c0();
             g += s.c1();
             b += s.c2();

@@ -1,5 +1,6 @@
 package org.glavo.oruto.print;
 
+import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import java.io.IOException;
@@ -34,10 +35,27 @@ final class PdfImageEncoder {
 
     /// Image and external surface resolvers.
     private final PdfResources resources;
+    /// PDF color space name for Display P3 `/CalRGB` arrays.
+    static final String DISPLAY_P3_RESOURCE_NAME = "CSP3";
+    /// Shared Display P3 `/CalRGB` PDF array definition (D65 white point, approximate sRGB gamma, P3->XYZ matrix).
+    static final String DISPLAY_P3_CAL_RGB = "[/CalRGB << /WhitePoint [0.9505 1 1.089]"
+            + " /Gamma [2.2 2.2 2.2]"
+            + " /Matrix [0.4866 0.229 0 0.2657 0.6917 0.0451 0.1982 0.0793 1.0439] >>]";
+
     /// Deduplicated XObjects already emitted to the writer.
     private final Map<ImageKey, EmbeddedImage> cache = new LinkedHashMap<>();
+    /// Indirect object ID of the shared Display P3 `/CalRGB` color space, allocated lazily on first use.
+    private int displayP3ColorSpaceId;
     /// Sequential resource name counter.
     private int nextIndex;
+
+    /// Returns the indirect object ID for the shared Display P3 `/CalRGB` color space array.
+    int displayP3ColorSpace(PdfObjectWriter writer) throws IOException {
+        if (displayP3ColorSpaceId == 0) {
+            displayP3ColorSpaceId = writer.addObject(DISPLAY_P3_CAL_RGB);
+        }
+        return displayP3ColorSpaceId;
+    }
 
     /// Creates an encoder backed by caller-supplied resolvers.
     PdfImageEncoder(PdfResources resources) {
@@ -131,9 +149,12 @@ final class PdfImageEncoder {
                     alpha);
             smaskEntry = " /SMask " + PdfObjectWriter.ref(smaskId);
         }
+        String colorSpaceEntry = data.colorSpace() == ColorSpace.DISPLAY_P3
+                ? PdfObjectWriter.ref(displayP3ColorSpace(writer))
+                : "/DeviceRGB";
         int imageId = writer.addStream(
                 "/Type /XObject /Subtype /Image /Width " + sw + " /Height " + sh
-                        + " /ColorSpace /DeviceRGB /BitsPerComponent 8" + smaskEntry,
+                        + " /ColorSpace " + colorSpaceEntry + " /BitsPerComponent 8" + smaskEntry,
                 rgb);
         String name = "Im" + (++nextIndex);
         return new EmbeddedImage(name, imageId, sw, sh);

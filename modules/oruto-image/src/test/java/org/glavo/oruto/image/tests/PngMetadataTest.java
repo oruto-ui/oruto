@@ -64,6 +64,17 @@ class PngMetadataTest {
                 assertEquals(0x49444154, ByteBuffer.wrap(plain).getInt(37));
             }
         }
+        for (var space : List.of(ColorSpace.DISPLAY_P3, ColorSpace.REC2020,
+                ColorSpace.REC2100_PQ, ColorSpace.REC2100_HLG)) {
+            try (var pixels = PixelBuffer.allocateHeap(1, 1, RGBA16_UNORM, OPAQUE, space)) {
+                var tagged = CODECS.encodeToBytes(ImageFormat.PNG, pixels, EncodeOptions.defaults());
+                var header = CODECS.readHeader(MemorySegment.ofArray(tagged));
+                assertEquals(RGBA16_UNORM, header.naturalPixelFormat());
+                assertEquals(space, header.colorInfo().colorSpace());
+                assertEquals(space.cicp(), header.colorInfo().cicp());
+                assertEquals(0x63494350, ByteBuffer.wrap(tagged).getInt(37));
+            }
+        }
         try (var ext = PixelBuffer.allocateHeap(1, 1, RGBA8_UNORM, OPAQUE, ColorSpace.EXTENDED_LINEAR_SRGB)) {
             assertThrows(org.glavo.oruto.image.UnsupportedImageFormatException.class,
                     () -> CODECS.encodeToBytes(ImageFormat.PNG, ext, EncodeOptions.defaults()));

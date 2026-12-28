@@ -89,6 +89,7 @@ final class PdfWriter {
         appendSubDict(sb, "/XObject", emitter.pageImages);
         appendSubDict(sb, "/ExtGState", emitter.pageExtGStates);
         appendSubDict(sb, "/Shading", emitter.pageShadings);
+        appendSubDict(sb, "/ColorSpace", emitter.pageColorSpaces);
         sb.append(" >>");
         return sb.toString();
     }
