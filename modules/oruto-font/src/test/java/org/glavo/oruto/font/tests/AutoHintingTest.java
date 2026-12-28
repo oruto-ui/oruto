@@ -292,6 +292,23 @@ final class AutoHintingTest {
         assertEquals(512, out.coords[5] * 64);
     }
 
+    /// A plain alternate input cannot mask the dot clearance required by a second input.
+    @Test void sharedAccentAlternate() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(52, 0, 3,
+                'A', 'A', 1, 'i', 'i', 2, 'x', 'x', 3));
+        var scripts = cat(words(1), ints(TableTag.of("latn").value()), words(8, 4, 0, 0, 65535, 1, 0));
+        var features = cat(words(1), ints(TableTag.of("salt").value()), words(8, 0, 1, 0));
+        var single = words(1, 0, 1, 8, 2, 10, 2, 4, 4, 1, 2, 1, 2);
+        var gsub = cat(words(1, 0, 10, 10 + scripts.length, 10 + scripts.length + features.length),
+                scripts, features, words(1, 4), single);
+        var face = FontFace.parse(new TestFontBuilder().glyphs(false, bytes(), bar(700), bar(500), bar(500),
+                composite(35, 3, 0, 0, 3, 5, 0, 550), bar(100)).put(TableTag.CMAP, cmap).put(TableTag.GSUB, gsub).build());
+        var out = new OutlineProbe();
+        face.emitOutline(4, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(6, out.coords[5]);
+        assertEquals(7, out.coords[9]);
+    }
+
     /// A detached dot retains one pixel of clearance above the fitted lowercase stem.
     @Test void dotClearance() {
         var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(52, 0, 3,

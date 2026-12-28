@@ -488,7 +488,8 @@ public enum AutoHintScript {
     }
 
     /// Assigns each glyph its script in the low eleven bits and the scalar for mark adjustments above it.
-    public static int @Unmodifiable [] classify(FontFace face) {
+    public static int @Unmodifiable [] classify(FontFace face,
+                                                 java.util.function.IntPredicate adjusted) {
         var scripts = SCRIPTS;
         int[] result = new int[face.glyphCount()];
         java.util.Arrays.fill(result, -1);
@@ -508,7 +509,7 @@ public enum AutoHintScript {
             }
         }
         var substitutions = face.gsub();
-        if (substitutions != null) new SubstitutionScripts(substitutions, result).assign(face);
+        if (substitutions != null) new SubstitutionScripts(substitutions, result, adjusted).assign(face);
         for (int i = 0; i < result.length; i++) if (result[i] < 0) result[i] = CJK.ordinal();
         return result;
     }

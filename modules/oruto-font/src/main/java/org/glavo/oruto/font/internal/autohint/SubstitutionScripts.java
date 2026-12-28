@@ -31,8 +31,12 @@ final class SubstitutionScripts {
     /// Additional lookups supplied by conditional versions of each feature.
     private final Map<Integer, List<Integer>> variants = new HashMap<>();
 
+    /// Accent adjustments available for a given Unicode scalar.
+    private final java.util.function.IntPredicate adjusted;
+
     /// Borrows the face's character map while building one immutable profile.
-    SubstitutionScripts(GsubTable table, int[] mapping) {
+    SubstitutionScripts(GsubTable table, int[] mapping, java.util.function.IntPredicate adjusted) {
+        this.adjusted = adjusted;
         this.table = table;
         layout = table.layout();
         this.mapping = mapping;
@@ -283,9 +287,11 @@ final class SubstitutionScripts {
     /// Carries accent adjustments through single and alternate substitutions.
     private void add(int id, int style, int input) {
         add(id, style);
-        if (id > 0 && id < mapping.length && (mapping[id] & 2047) == style
-                && input > 0 && input < mapping.length && mapping[input] > 0) {
-            mapping[id] |= AutoHintScript.INFERRED | (mapping[input] & ~2047);
+        if (id <= 0 || id >= mapping.length || input <= 0 || input >= mapping.length || mapping[input] < 0) return;
+        int from = mapping[input] >>> 11, to = mapping[id] >>> 11;
+        // A plain character must not claim an alternate shared with an accented one.
+        if (to == 0 && adjusted.test(from)) {
+            mapping[id] = (mapping[id] & AutoHintScript.PROFILE_MASK) | AutoHintScript.INFERRED | (from << 11);
         }
     }
 

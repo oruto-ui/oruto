@@ -61,7 +61,7 @@ final class AccentFitter {
     private int flags;
 
     /// FreeType autofit adjustment data, grouped by the same combination of operations.
-    private static int adjustment(int cp) {
+    static int adjustment(int cp) {
         return switch (cp) {
             case 0x0069, 0x006a, 0x00a1, 0x00aa, 0x00ba, 0x00bf, 0x00c0, 0x00c1, 0x00c2, 0x00c4, 0x00c5,
                     0x00c8, 0x00c9, 0x00ca, 0x00cb, 0x00cc, 0x00cd, 0x00ce, 0x00cf, 0x00d2, 0x00d3, 0x00d4,

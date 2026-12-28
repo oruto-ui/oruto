@@ -728,7 +728,10 @@ public final class FontFace {
         int @Nullable @Unmodifiable [] scripts = origin.hintScripts;
         if (scripts == null) synchronized (origin) {
             scripts = origin.hintScripts;
-            if (scripts == null) origin.hintScripts = scripts = AutoHintScript.classify(origin);
+            if (scripts == null) {
+                scripts = AutoHintScript.classify(origin, cp -> AccentFitter.adjustment(cp) != 0);
+                origin.hintScripts = scripts;
+            }
         }
         return scripts[glyph];
     }
