@@ -103,6 +103,16 @@ public final class FontConformanceMain {
                         c.psnr(), c.topDelta(), c.baselineDelta(), c.xHeightDelta() < 0 ? "n/a" : c.xHeightDelta(), c.oversampled()));
             }
         }
+        out.append("\n### Unhinted raster differences\n\n")
+                .append("Every original 26 dB failure counts above. The final column shows how many meet the same ")
+                .append("threshold when FreeType oversamples the outline on the same pixel grid.\n\n")
+                .append("| Face | Failed glyphs | Within tolerance with oversampling |\n|---|---:|---:|\n");
+        for (var row : reports) {
+            for (var c : row.coverage()) {
+                if (c.rasterFailures() > 0) out.append("| ").append(escape(row.name())).append(" | ")
+                        .append(c.rasterFailures()).append(" | ").append(c.overlapRecoveries()).append(" |\n");
+            }
+        }
         nativeResults(out, reports, false);
         nativeResults(out, reports, true);
     }
