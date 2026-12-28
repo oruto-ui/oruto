@@ -702,7 +702,7 @@ public final class FontFace {
         if (outlines == null) {
             if (cff == null) throw new UnsupportedFontException("No supported outlines");
             if (scratch.cff == null) scratch.cff = new Cff();
-            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, null, OutlineHinting.NONE, false);
+            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, null, OutlineHinting.NONE, 0);
         }
         return outlines.emit(glyphId, scale, flipY, sink, scratch);
     }
@@ -712,13 +712,13 @@ public final class FontFace {
     public boolean emitUnhintedRasterOutline(int glyphId, float ppem, GlyphOutlineSink sink, GlyphOutlineScratch scratch) {
         Objects.checkIndex(glyphId, glyphCount);
         metrics.factor(ppem);
+        long scale = Math.round((double) ppem * 64 * 65536 / unitsPerEm());
+        if (scale <= 0 || scale > Integer.MAX_VALUE) return emitOutline(glyphId, ppem, true, sink, scratch);
         if (outlines == null) {
             if (cff == null) throw new UnsupportedFontException("No supported outlines");
             if (scratch.cff == null) scratch.cff = new Cff();
-            return scratch.cff.emit(cff, glyphId, ppem, true, sink, coords, null, OutlineHinting.NONE, true);
+            return scratch.cff.emit(cff, glyphId, unitsPerEm(), true, sink, coords, null, OutlineHinting.NONE, (int) scale);
         }
-        long scale = Math.round((double) ppem * 64 * 65536 / unitsPerEm());
-        if (scale <= 0 || scale > Integer.MAX_VALUE) return emitOutline(glyphId, ppem, true, sink, scratch);
         return outlines.emitUnhintedRasterOutline(this, glyphId, (int) scale, sink, scratch);
     }
 
@@ -814,7 +814,7 @@ public final class FontFace {
             metrics.factor(fontSize);
             if (scratch.cff == null) scratch.cff = new Cff();
             if (scratch.cffHints == null) scratch.cffHints = new CffHintMap();
-            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, scratch.cffHints, hinting, false);
+            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, scratch.cffHints, hinting, 0);
         }
         if (hinting == OutlineHinting.NONE || outlines == null || !hasTrueTypeInstructions())
             return emitOutline(glyphId, fontSize, flipY, sink, scratch);

@@ -28,6 +28,15 @@ class CffOutlineTest {
         assertEquals(-.024f, out.coords[1], 1e-6f);
     }
 
+    /// At 32 ppem the fixed scale moves a wide endpoint across a half-unit boundary.
+    @Test void unhintedScale() {
+        byte[] code = bytes(139, 139, 21, 28, 4, 28, 6);
+        var font = face(true, cat(bytes(2, 0, 5, 0, 2, 150, 17), ints(0), index(true, code)));
+        var out = new OutlineProbe();
+        assertTrue(font.emitUnhintedRasterOutline(0, 32, out, new GlyphOutlineScratch()));
+        assertEquals(2155, out.coords[2] * 64);
+    }
+
     /// Creates a one-element CFF or CFF2 INDEX.
     static byte[] index(boolean modern, byte[] code) {
         return cat(modern ? ints(1) : words(1), bytes(1, 1, 1+code.length), code);

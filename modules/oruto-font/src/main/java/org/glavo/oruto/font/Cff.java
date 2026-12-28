@@ -10,8 +10,8 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// Reusable Type 2 interpreter for CFF and default-instance CFF2.
 @NotNullByDefault
 final class Cff {
-    /// Whether to round mask coordinates to the unhinted 26.6 grid.
-    private boolean raster;
+    /// 16.16 scale from design units to 26.6 mask coordinates, or zero for ordinary outlines.
+    private int rasterScale;
     /// Optional map shared across masks and subroutine calls.
     private @Nullable CffHintMap hints;
     /// Current table, detached on exit.
@@ -232,8 +232,8 @@ final class Cff {
 
     /// Opens an outline, resolving subroutine indices without creating table slices.
     boolean emit(MemorySegment table, int glyph, float size, boolean flip, GlyphOutlineSink sink,
-                 VariationCoordinates coords, @Nullable CffHintMap map, OutlineHinting hinting, boolean raster) {
-        this.raster = raster;
+                 VariationCoordinates coords, @Nullable CffHintMap map, OutlineHinting hinting, int rasterScale) {
+        this.rasterScale = rasterScale;
         this.coords = coords;
         data = table;
         try {
@@ -296,7 +296,9 @@ final class Cff {
     /// Keeps design and hinted geometry independent of mask quantization.
     private float coordinate(float value) {
         require(Float.isFinite(value));
-        return raster ? (float) Math.copySign(Math.floor(Math.abs(value) * 64.0 + .5) / 64, value) : value;
+        if (rasterScale == 0) return value;
+        double magnitude = Math.abs((double) value) * rasterScale / 65536;
+        return (float) Math.copySign(Math.floor(magnitude + .5) / 64, value);
     }
 
     /// Transformed horizontal position.
