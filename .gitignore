@@ -8,6 +8,8 @@ hs_err_*.log
 replay_*.log
 /local/
 
+*.pdf
+
 ### IntelliJ IDEA ###
 .idea/
 *.iws
