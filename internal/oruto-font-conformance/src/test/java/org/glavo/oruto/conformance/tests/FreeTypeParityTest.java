@@ -1,6 +1,8 @@
 package org.glavo.oruto.conformance.tests;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import org.glavo.oruto.font.TableTag;
 import java.util.List;
 import org.glavo.oruto.conformance.*;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -10,6 +12,57 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Native reference comparisons for all bundled faces.
 @NotNullByDefault
 final class FreeTypeParityTest {
+    /// One cubic ends one design unit from its start. The other returns to it exactly.
+    private static byte[] compactCurves() {
+        var cff = ByteBuffer.allocate(64);
+        // Header, name, CharStrings offset, empty strings and global subroutines.
+        for (int value : new int[]{1, 0, 4, 1, 0, 1, 1, 1, 2, 'A', 0, 1, 1, 1, 3, 160, 17, 0, 0, 0, 0})
+            cff.put((byte) value);
+        // .notdef, a horizontal stem, then two move/curve pairs.
+        for (int value : new int[]{0, 2, 1, 1, 2, 26, 14, 139, 189, 1,
+                139, 139, 21, 119, 219, 239, 139, 60, 59, 8,
+                238, 139, 21, 119, 219, 239, 139, 59, 59, 8, 14})
+            cff.put((byte) value);
+        var sfnt = ByteBuffer.allocate(384);
+        sfnt.putInt(0x4f54544f).putShort((short) 6).putShort((short) 64).putShort((short) 2).putShort((short) 32);
+        String[] tags = {"CFF ", "cmap", "head", "hhea", "hmtx", "maxp"};
+        var tables = new ByteBuffer[]{cff.flip(), ByteBuffer.allocate(40), ByteBuffer.allocate(54),
+                ByteBuffer.allocate(36), ByteBuffer.allocate(6), ByteBuffer.allocate(6)};
+        tables[1].putInt(1).putInt(0x3000a).putInt(12).putInt(12 << 16).putInt(28)
+                .putInt(0).putInt(1).putInt('A').putInt('A').putInt(1);
+        tables[2].putInt(0x10000).putInt(12, 0x5f0f3cf5).putShort(18, (short) 1000)
+                .putShort(36, (short) -20).putShort(40, (short) 180).putShort(42, (short) 80);
+        tables[3].putInt(0x10000).putShort((short) 800).putShort((short) -200).putShort(34, (short) 1);
+        tables[4].putInt(500 << 16).putShort((short) -20);
+        tables[5].putInt(0x5000).putShort((short) 2);
+        int offset = 12 + 16 * tables.length;
+        for (int i = 0; i < tables.length; i++) {
+            int length = tables[i].limit();
+            sfnt.putInt(TableTag.of(tags[i]).value()).putInt(0).putInt(offset).putInt(length);
+            sfnt.put(offset, tables[i].array(), 0, length);
+            offset += (length + 3) & ~3;
+        }
+        return sfnt.array();
+    }
+
+    /// Compares cubic controls and both kinds of closure directly with the native point array.
+    @Test void compactDeviceGrid() {
+        Assumptions.assumeTrue(LwjglOracleSupport.isAvailable());
+        try (var oracle = new FreeTypeParityOracle()) {
+            var result = oracle.compare("compact", compactCurves(), List.of()).getFirst();
+            assertTrue(result.compact());
+            assertEquals(6, result.nativeCoverage().size());
+            for (var row : result.nativeCoverage()) {
+                assertEquals(1, row.glyphs());
+                assertEquals(0, row.topology(), row::toString);
+                assertEquals(0, row.maxCoordDelta(), row::toString);
+                assertEquals(0, row.maxBoundsDelta(), row::toString);
+                assertEquals(0, row.maxDelta(), row::toString);
+                assertEquals(0, row.lcdMaxDelta(), row::toString);
+            }
+        }
+    }
+
     /// The selected component supplies the origin even when the parent stores another bearing.
     @Test void inheritedOrigin() {
         Assumptions.assumeTrue(LwjglOracleSupport.isAvailable());
