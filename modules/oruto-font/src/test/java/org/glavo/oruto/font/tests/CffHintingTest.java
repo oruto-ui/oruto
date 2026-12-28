@@ -1,0 +1,78 @@
+package org.glavo.oruto.font.tests;
+
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+import org.glavo.oruto.font.*;
+import org.glavo.oruto.font.internal.hint.CffHintMap;
+import static org.glavo.oruto.font.tests.TestFontBuilder.*;
+import static org.glavo.oruto.font.tests.VariableFontAxisAndMetricsTest.*;
+
+/// Private alignment zones, stem masks and CFF2 variation blending.
+@NotNullByDefault
+final class CffHintingTest {
+    /// Replaces one charstring, including an implicit vertical stem before the first mask.
+    @Test void masks() {
+        byte[] code = bytes(179, 159, 18, 139, 149, 19, 128, 149, 179, 21,
+                139, 159, 5, 19, 64, 149, 139, 5);
+        var face = CffOutlineTest.face(true, cat(bytes(2, 0, 5, 0, 2, 150, 17), ints(0),
+                CffOutlineTest.index(true, code)));
+        var out = new OutlineProbe();
+        assertTrue(face.hasNativeHints());
+        face.emitOutline(0, 10, false, OutlineHinting.SMOOTH, out);
+        assertEquals(.1f, out.coords[0]);
+        assertEquals(0, out.coords[1]);
+        assertEquals(1, out.coords[3]);
+        assertEquals(.6f, out.coords[5]);
+        out.reset();
+        face.emitOutline(0, 10, true, OutlineHinting.STRONG, out);
+        assertEquals(-1, out.coords[3]);
+        out.reset();
+        face.emitOutline(0, 10, false, out);
+        assertEquals(.4f, out.coords[1]);
+    }
+
+    /// Compact Type 2 subroutines inherit the active hint map and initial width.
+    @Test void classic() {
+        var face = CffOutlineTest.classic(false);
+        var out = new OutlineProbe();
+        face.emitOutline(0, 10, false, OutlineHinting.SMOOTH, out);
+        assertEquals(1.09f, out.coords[1], 1e-5);
+        assertEquals(3, out.curves);
+    }
+
+    /// A blended standard width changes the selected device stem weight.
+    @Test void variablePrivateDict() {
+        var b = variable();
+        b.version = 0x4f54544f;
+        b.tables.remove("glyf");
+        b.tables.remove("loca");
+        var regions = cat(words(store().length), store());
+        var dict = bytes(204, 159, 140, 23, 10);
+        var code = bytes(139, 209, 1, 139, 139, 21, 139, 209, 5);
+        int p = 16 + regions.length;
+        var table = cat(bytes(2, 0, 5, 0, 7, 139 + p + dict.length, 17, 155, 24,
+                139 + dict.length, 139 + p, 18), ints(0), regions, dict, CffOutlineTest.index(true, code));
+        var font = FontFace.parse(b.put(TableTag.CFF2, table).build());
+        var out = new OutlineProbe();
+        font.emitOutline(0, 20, false, OutlineHinting.SMOOTH, out);
+        assertEquals(1, out.coords[3]);
+        out.reset();
+        font.withVariations(VariationSetting.weight(800)).emitOutline(0, 20, false, OutlineHinting.SMOOTH, out);
+        assertEquals(2, out.coords[3]);
+    }
+
+    /// Blue overshoot suppression applies to both ghost directions. Excess hints disable fitting.
+    @Test void ghosts() {
+        var map = new CffHintMap();
+        map.reset(.02, 0);
+        map.parameter(6, new double[]{-30, 30, 500, 30}, 4);
+        map.declare(0, new double[]{-9, -21, 560, -20}, 4, true);
+        assertEquals(0, map.mapY(-30));
+        assertEquals(10, map.mapY(530));
+        map.reset(.02, 0);
+        map.parameter(6, new double[]{4}, 1);
+        map.declare(0, new double[194], 194, true);
+        assertEquals(.6, map.mapY(30));
+    }
+}

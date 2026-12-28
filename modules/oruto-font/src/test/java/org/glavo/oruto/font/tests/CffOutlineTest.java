@@ -14,12 +14,12 @@ import static org.glavo.oruto.font.tests.VariableFontAxisAndMetricsTest.*;
 @NotNullByDefault
 class CffOutlineTest {
     /// Creates a one-element CFF or CFF2 INDEX.
-    private static byte[] index(boolean modern, byte[] code) {
+    static byte[] index(boolean modern, byte[] code) {
         return cat(modern ? ints(1) : words(1), bytes(1, 1, 1+code.length), code);
     }
 
     /// Replaces TrueType with one compact program.
-    private static FontFace face(boolean modern, byte[] table) {
+    static FontFace face(boolean modern, byte[] table) {
         var font = new TestFontBuilder();
         font.version = 0x4f54544f;
         font.tables.remove("glyf");

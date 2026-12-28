@@ -626,10 +626,13 @@ public final class FontFace {
         if (outlines == null) {
             if (cff == null) throw new UnsupportedFontException("No supported outlines");
             if (scratch.cff == null) scratch.cff = new Cff();
-            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords);
+            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, null);
         }
         return outlines.emit(glyphId, scale, flipY, sink, scratch);
     }
+
+    /// Whether the face supports embedded TrueType programs or CFF stem hints.
+    public boolean hasNativeHints() { return hasTrueTypeInstructions() || hasCffOutlines(); }
 
     /// Whether this TrueType face carries global or glyph-specific hinting data.
     public boolean hasTrueTypeInstructions() {
@@ -690,10 +693,17 @@ public final class FontFace {
         return emitOutline(glyphId, fontSize, flipY, hinting, sink, new GlyphOutlineScratch());
     }
 
-    /// Fits TrueType outlines at physical ppem. Unsupported or failed programs use the design outline.
+    /// Fits outlines at physical ppem. Unsupported or failed programs use the design outline.
     public boolean emitOutline(int glyphId, float fontSize, boolean flipY, OutlineHinting hinting,
                                GlyphOutlineSink sink, GlyphOutlineScratch scratch) {
         Objects.requireNonNull(hinting);
+        if (hinting != OutlineHinting.NONE && outlines == null && cff != null) {
+            Objects.checkIndex(glyphId, glyphCount);
+            metrics.factor(fontSize);
+            if (scratch.cff == null) scratch.cff = new Cff();
+            if (scratch.cffHints == null) scratch.cffHints = new CffHintMap();
+            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, scratch.cffHints);
+        }
         if (hinting == OutlineHinting.NONE || outlines == null || !hasTrueTypeInstructions())
             return emitOutline(glyphId, fontSize, flipY, sink, scratch);
         Objects.checkIndex(glyphId, glyphCount);

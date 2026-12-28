@@ -2,12 +2,16 @@ package org.glavo.oruto.font;
 
 import static org.glavo.oruto.font.internal.Bytes.*;
 import java.lang.foreign.MemorySegment;
+import org.glavo.oruto.font.internal.hint.CffHintMap;
+import org.jetbrains.annotations.Nullable;
 import org.glavo.oruto.base.resource.VariationCoordinates;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Reusable Type 2 interpreter for CFF and default-instance CFF2.
 @NotNullByDefault
 final class Cff {
+    /// Optional map shared across masks and subroutine calls.
+    private @Nullable CffHintMap hints;
     /// Current table, detached on exit.
     private MemorySegment data = MemorySegment.NULL;
     /// DICT and Type 2 operand stack.
@@ -146,6 +150,7 @@ final class Cff {
                 continue;
             }
             if (op == 12) op = 1200 + read();
+            if (hints != null) hints.parameter(op, s, n);
             switch (op) {
                 case 17 -> chars = integer(0);
                 case 18 -> {
@@ -214,7 +219,8 @@ final class Cff {
     }
 
     /// Opens an outline, resolving subroutine indices without creating table slices.
-    boolean emit(MemorySegment table, int glyph, float size, boolean flip, GlyphOutlineSink sink, VariationCoordinates coords) {
+    boolean emit(MemorySegment table, int glyph, float size, boolean flip, GlyphOutlineSink sink,
+                 VariationCoordinates coords, @Nullable CffHintMap map) {
         this.coords = coords;
         data = table;
         try {
@@ -256,6 +262,10 @@ final class Cff {
             }
             pos = privateStart;
             end = pos + privateSize;
+            if (map != null && b == 0 && d != 0) {
+                hints = map;
+                map.reset(Math.abs(d), d < 0 ? -ty : ty);
+            }
             dict();
             require(chars > 0);
             select(chars, glyph);
@@ -264,6 +274,7 @@ final class Cff {
             if (open) sink.closePath();
             return open;
         } finally {
+            hints = null;
             data = MemorySegment.NULL;
             coords = VariationCoordinates.DEFAULT;
         }
@@ -278,7 +289,8 @@ final class Cff {
 
     /// Transformed vertical position.
     private float py(double x, double y) {
-        float v = (float) (b * x + d * y + ty);
+        float v = hints == null ? (float) (b * x + d * y + ty)
+                : (float) (d < 0 ? -hints.mapY(y) : hints.mapY(y));
         require(Float.isFinite(v));
         return v;
     }
@@ -352,10 +364,13 @@ final class Cff {
             }
             if (op == 1 || op == 3 || op == 18 || op == 23 || op == 19 || op == 20) {
                 require(width || n % 2 == 0);
+                if (hints != null) hints.declare(stems, s, n, op == 1 || op == 18);
                 stems += n / 2;
                 if (op == 19 || op == 20) {
-                    pos += (stems + 7) / 8;
-                    require(pos <= end);
+                    int bytes = (stems + 7) / 8;
+                    require(pos + bytes <= end);
+                    if (op == 19 && hints != null) hints.mask(data, pos);
+                    pos += bytes;
                 }
             } else if (op == 4 || op == 21 || op == 22) {
                 int args = op == 21 ? 2 : 1;

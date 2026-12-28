@@ -1,0 +1,182 @@
+package org.glavo.oruto.font.internal.hint;
+
+import org.jetbrains.annotations.NotNullByDefault;
+import java.lang.foreign.MemorySegment;
+import static org.glavo.oruto.font.internal.Bytes.u8;
+
+/// Reusable vertical Type 2 hint map. Stem indices include vertical and implicit declarations.
+@NotNullByDefault
+public final class CffHintMap {
+    /// Maximum number of Type 2 hints in one charstring.
+    private static final int LIMIT = 96;
+    /// Private dictionary alignment zones and family counterparts in design units.
+    private final double[][] blues = {new double[14], new double[10], new double[14], new double[10]};
+    /// Number of valid zone boundaries in each array.
+    private final int[] lengths = new int[4];
+    /// Standard horizontal widths and alignment parameters.
+    private final double[] widths = new double[13];
+    /// Blue zone activation threshold, overshoot and matching tolerance.
+    private double blueScale, shift, fuzz;
+    /// Number of additional standard widths.
+    private int snaps;
+    /// Stem positions and mask indices in declaration order.
+    private final double[] bottom = new double[LIMIT], top = new double[LIMIT];
+    /// Original indices and the active subset sorted by lower edge.
+    private final int[] bits = new int[LIMIT], order = new int[LIMIT];
+    /// Single-edge ghost type, zero for regular stems.
+    private final int[] ghost = new int[LIMIT];
+    /// Monotonic mapping from design positions to device rows.
+    private final double[] source = new double[2 * LIMIT], fitted = new double[2 * LIMIT];
+    /// Active dimensions and number of anchors.
+    private int count, edges;
+    /// Positive size factor and baseline translation before screen reflection.
+    private double scale, offset;
+    /// Whether a new map is pending or the hint set is unusable.
+    private boolean dirty, disabled;
+
+    /// Starts a Private DICT without carrying hints across glyphs.
+    public void reset(double factor, double origin) {
+        java.util.Arrays.fill(lengths, 0);
+        scale = factor;
+        offset = origin;
+        blueScale = 0.039625;
+        shift = 7;
+        fuzz = 1;
+        widths[0] = 0;
+        snaps = count = edges = 0;
+        dirty = false;
+        disabled = !(factor > 0 && Double.isFinite(factor) && Double.isFinite(origin));
+    }
+
+    /// Accepts only complete, ordered delta arrays. Operands may already include blend deltas.
+    public void parameter(int op, double[] stack, int n) {
+        if (op >= 6 && op <= 9 || op == 1212) {
+            boolean stem = op == 1212;
+            double[] values = stem ? widths : blues[op - 6];
+            int start = stem ? 1 : 0;
+            if (n + start > values.length || !stem && (n & 1) != 0) return;
+            if (stem) snaps = 0;
+            else lengths[op - 6] = 0;
+            double v = 0;
+            for (int i = 0; i < n; i++) {
+                v += stack[i];
+                if (!Double.isFinite(v) || i > 0 && stack[i] < 0 || stem && v <= 0) return;
+                values[i + start] = v;
+            }
+            if (stem) snaps = n;
+            else lengths[op - 6] = n;
+        } else if (n == 1 && stack[0] >= 0 && Double.isFinite(stack[0])) {
+            switch (op) {
+                case 10 -> widths[0] = stack[0];
+                case 1209 -> blueScale = stack[0];
+                case 1210 -> shift = stack[0];
+                case 1211 -> fuzz = stack[0];
+                default -> { }
+            }
+        }
+    }
+
+    /// Registers one declaration, excluding any optional initial width.
+    public void declare(int previous, double[] stack, int n, boolean horizontal) {
+        if (previous + n / 2 > LIMIT) disabled = true;
+        if (disabled || !horizontal) return;
+        double cursor = 0;
+        for (int i = n & 1; i < n; i += 2) {
+            double start = cursor + stack[i], width = stack[i + 1];
+            cursor = start + width;
+            if (!Double.isFinite(start) || !Double.isFinite(cursor)) continue;
+            if (width <= 0 && width != -20 && width != -21) continue;
+            ghost[count] = width == -20 ? 1 : width == -21 ? -1 : 0;
+            bottom[count] = width == -21 ? cursor : start;
+            top[count] = width == -20 ? start : cursor;
+            bits[count++] = previous + i / 2;
+        }
+        dirty = true;
+    }
+
+    /// Selects active horizontal stems. A negative mask position activates every hint.
+    public void mask(MemorySegment data, long pos) {
+        dirty = false;
+        edges = 0;
+        if (disabled) return;
+        int used = 0;
+        for (int i = 0; i < count; i++) {
+            int bit = bits[i];
+            if (pos >= 0 && (u8(data, pos + bit / 8) & (128 >> (bit & 7))) == 0) continue;
+            int j = used++;
+            while (j > 0 && bottom[order[j - 1]] > bottom[i]) {
+                order[j] = order[j - 1];
+                j--;
+            }
+            order[j] = i;
+        }
+        for (int j = 0; j < used; j++) fit(order[j]);
+    }
+
+    /// Finds a matching flat edge, preferring a family alignment within one pixel.
+    private double blue(double v, boolean upper) {
+        for (int set = 0; set < 2; set++) {
+            for (int i = 0; i < lengths[set]; i += 2) {
+                if (upper != (set == 0 && i > 0)) continue;
+                if (v < blues[set][i] - fuzz || v > blues[set][i + 1] + fuzz) continue;
+                int index = upper ? i : i + 1;
+                double flat = blues[set][index];
+                if (index < lengths[set + 2] && Math.abs(blues[set + 2][index] - flat) * scale < 1)
+                    flat = blues[set + 2][index];
+                double row = Math.floor(flat * scale + offset + .5);
+                double over = (upper ? v - flat : flat - v);
+                if (scale >= blueScale && over >= shift && over > 0)
+                    row += Math.copySign(Math.max(1, Math.floor(over * scale + .5)), upper ? 1 : -1);
+                return row;
+            }
+        }
+        return Double.NaN;
+    }
+
+    /// Fits a non-overlapping stem while respecting any blue anchors.
+    private void fit(int i) {
+        double lo = bottom[i], hi = top[i];
+        if (edges > 0 && lo <= source[edges - 1]) return;
+        double lower = ghost[i] > 0 ? Double.NaN : blue(lo, false);
+        double upper = ghost[i] < 0 ? Double.NaN : blue(hi, true);
+        double width = (hi - lo) * scale, best = .5;
+        double target = width;
+        for (int k = 0; k <= snaps; k++) {
+            double difference = Math.abs(widths[k] * scale - width);
+            if (widths[k] > 0 && difference < best) {
+                best = difference;
+                target = widths[k] * scale;
+            }
+        }
+        target = ghost[i] == 0 ? Math.max(1, Math.floor(target + .5)) : 0;
+        if (Double.isNaN(lower)) lower = Double.isNaN(upper)
+                ? Math.floor(lo * scale + offset + (width - target) / 2 + .5) : upper - target;
+        if (Double.isNaN(upper)) upper = lower + target;
+        if (edges > 0) lower = Math.max(lower, fitted[edges - 1]);
+        if (!Double.isFinite(lower) || !Double.isFinite(upper)) return;
+        source[edges] = lo;
+        fitted[edges++] = lower;
+        if (hi > lo) {
+            source[edges] = hi;
+            fitted[edges++] = Math.max(lower + 1, upper);
+        }
+    }
+
+    /// Interpolates interior positions and translates exterior points without changing their scale.
+    public double mapY(double y) {
+        if (dirty) mask(MemorySegment.NULL, -1);
+        if (disabled || edges == 0) return y * scale + offset;
+        int lo = 0, hi = edges;
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (source[mid] < y) lo = mid + 1;
+            else hi = mid;
+        }
+        if (lo == 0 || lo == edges) {
+            int anchor = lo == 0 ? 0 : lo - 1;
+            return fitted[anchor] + (y - source[anchor]) * scale;
+        }
+        double t = (y - source[lo - 1]) / (source[lo] - source[lo - 1]);
+        return fitted[lo - 1] + t * (fitted[lo] - fitted[lo - 1]);
+    }
+}
