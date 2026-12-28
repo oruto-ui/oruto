@@ -43,7 +43,7 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Placeholder loading block with an optional shimmer animation that schedules zero frame wakeups
 /// when disabled, unmounted, or under reduced-motion settings.
 @NotNullByDefault
-public final class Skeleton extends SpectrumControl<Skeleton> implements FrameTicker {
+public final class Skeleton extends ThemedControl<Skeleton> implements FrameTicker {
     /// Passive behavior because skeleton placeholders are non-interactive.
     @NotNullByDefault
     private static final class Passive implements ControlBehavior<Skeleton> {}

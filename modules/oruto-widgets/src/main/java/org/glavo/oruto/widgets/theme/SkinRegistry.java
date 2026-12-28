@@ -2,6 +2,7 @@ package org.glavo.oruto.widgets.theme;
 
 import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.ControlSkin;
+import org.glavo.oruto.core.control.ControlSkinProvider;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -12,7 +13,7 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Immutable factories keyed by concrete control class. Each control owns its skin instance.
 @NotNullByDefault
-public final class SkinRegistry {
+public final class SkinRegistry implements ControlSkinProvider {
     /// Empty registry retaining built-in skins.
     public static final SkinRegistry EMPTY = new SkinRegistry(Map.of());
     /// Type associations established by with.
@@ -28,6 +29,12 @@ public final class SkinRegistry {
         var copy = new HashMap<>(factories);
         copy.put(type, factory);
         return new SkinRegistry(copy);
+    }
+
+    /// Creates the registered presentation or keeps the supplied fallback.
+    @Override
+    public <C extends Control<?, ?>> ControlSkin<C> resolve(C control, ControlSkin<C> fallback) {
+        return create(control, fallback);
     }
 
     /// Resolves an exact type without reflective construction.

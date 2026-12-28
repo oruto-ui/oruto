@@ -10,7 +10,7 @@ import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
-import org.glavo.oruto.widgets.SpectrumControl;
+import org.glavo.oruto.widgets.ThemedControl;
 import org.glavo.oruto.widgets.Tone;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.icon.VectorIcons;
@@ -25,36 +25,36 @@ final class S2Drawing {
     private S2Drawing() {}
 
     /// Constrains the logical dimensions in the control's writing mode.
-    static LayoutMetrics measureBox(SpectrumControl<?> c, BoxConstraints limits, float inline, float block) {
+    static LayoutMetrics measureBox(ThemedControl<?> c, BoxConstraints limits, float inline, float block) {
         var size = limits.constrain(c.isVerticalWriting() ? new Size(block, inline) : new Size(inline, block));
         return LayoutMetrics.of(size.width(), size.height());
     }
 
     /// Inline length of a physical box.
-    static float length(SpectrumControl<?> c, Rect b) {
+    static float length(ThemedControl<?> c, Rect b) {
         return c.isVerticalWriting() ? b.height() : b.width();
     }
 
     /// Block extent of a physical box.
-    static float thickness(SpectrumControl<?> c, Rect b) {
+    static float thickness(ThemedControl<?> c, Rect b) {
         return c.isVerticalWriting() ? b.width() : b.height();
     }
 
     /// Centers a slot on the block axis at the requested inline offset.
-    static Rect slot(SpectrumControl<?> c, Rect b, float start, float span, float block) {
+    static Rect slot(ThemedControl<?> c, Rect b, float start, float span, float block) {
         if (c.isVerticalWriting()) return new Rect(b.centerX() - block / 2, b.y() + start, block, span);
         return new Rect(c.isRtlHorizontal() ? b.maxX() - start - span : b.x() + start,
                 b.centerY() - block / 2, span, block);
     }
 
     /// Shapes a single line at the selected density.
-    static @Nullable TextLayoutResult label(SpectrumControl<?> c, String text, ControlSize size, int weight) {
+    static @Nullable TextLayoutResult label(ThemedControl<?> c, String text, ControlSize size, int weight) {
         return text.isEmpty() ? null : c.shapeText(text, weight, c.environment().get(Environment.WRITING_MODE),
                 c.theme().fontSize(size));
     }
 
     /// Reserves approximate label space when the host has no font chain.
-    static float advance(SpectrumControl<?> c, @Nullable TextLayoutResult text, String fallback) {
+    static float advance(ThemedControl<?> c, @Nullable TextLayoutResult text, String fallback) {
         if (text == null) return 7f * fallback.length();
         return c.isVerticalWriting() ? text.extent().height() : text.extent().width();
     }
@@ -66,7 +66,7 @@ final class S2Drawing {
     }
 
     /// Draws a shaped label from its inline start.
-    static void text(SpectrumControl<?> c, Canvas canvas, Rect b, float start, @Nullable TextLayoutResult text, Color ink) {
+    static void text(ThemedControl<?> c, Canvas canvas, Rect b, float start, @Nullable TextLayoutResult text, Color ink) {
         if (text != null) centered(canvas, slot(c, b, start, advance(c, text, ""), thickness(c, b)), text, ink);
     }
 
@@ -77,7 +77,7 @@ final class S2Drawing {
     }
 
     /// Centers and clips a command label with logical leading and trailing icons.
-    static void content(SpectrumControl<?> c, Canvas canvas, Rect box, @Nullable TextLayoutResult label,
+    static void content(ThemedControl<?> c, Canvas canvas, Rect box, @Nullable TextLayoutResult label,
                         @Nullable StandardIcon leading, @Nullable StandardIcon trailing, float edge, Color ink) {
         if (box.isEmpty()) return;
         float width = span(advance(c, label, ""), leading, trailing, edge);
@@ -102,12 +102,12 @@ final class S2Drawing {
     }
 
     /// Draws a separator followed by a focus stroke, moving both inside a clipped edge.
-    static void focus(SpectrumControl<?> c, Canvas canvas, Rect clip, Rect box, float radius, @Nullable PartId part) {
+    static void focus(ThemedControl<?> c, Canvas canvas, Rect clip, Rect box, float radius, @Nullable PartId part) {
         focus(c, canvas, clip, box, radius, part, c.theme().palette().focusRing());
     }
 
     /// Draws the same inset focus outline in the selected part ink.
-    static void focus(SpectrumControl<?> c, Canvas canvas, Rect clip, Rect box, float radius,
+    static void focus(ThemedControl<?> c, Canvas canvas, Rect clip, Rect box, float radius,
                       @Nullable PartId part, Color ink) {
         if (!(part == null ? c.hasPseudoState(PseudoState.FOCUS_VISIBLE)
                 : c.hasPartPseudoState(part, PseudoState.FOCUS_VISIBLE))) return;
@@ -125,14 +125,14 @@ final class S2Drawing {
     }
 
     /// Accent ink for an interactive selection.
-    static Color accent(SpectrumControl<?> c) {
+    static Color accent(ThemedControl<?> c) {
         var p = c.theme().palette();
         return c.isEffectivelyDisabled() ? p.textDisabled() : c.hasPseudoState(PseudoState.PRESSED)
                 ? p.accentActive() : c.hasPseudoState(PseudoState.HOVERED) ? p.accentHover() : p.accent();
     }
 
     /// Paints shared command chrome and returns the contrasting foreground.
-    static Color command(SpectrumControl<?> c, Canvas canvas, Rect b, float radius, ControlVariant variant,
+    static Color command(ThemedControl<?> c, Canvas canvas, Rect b, float radius, ControlVariant variant,
                          ControlStyle style, boolean selected) {
         var theme = c.theme();
         var p = theme.palette();

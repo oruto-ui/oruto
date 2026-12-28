@@ -30,7 +30,6 @@ import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.ReadableIntSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.widgets.VirtualList;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.MountGuard;
 import org.glavo.oruto.core.MountId;
@@ -371,12 +370,13 @@ public abstract class Widget implements LayoutParticipant {
     public final @Nullable SharedElementSpec sharedElement() { return property(SHARED_ELEMENT); }
 
     /// Application-provided visual transitions.
-    private @Nullable CompositionBinding animation;
+    private static final PropertyKey<CompositionBinding> ANIMATION = new PropertyKey<>();
 
     /// Replaces the visual transform without affecting layout. Null removes it.
     public final void animateTransform(@Nullable CompositionTrack transform) {
         checkMutation();
-        animation = new CompositionBinding(transform, animation == null ? null : animation.opacityTrack(),
+        @Nullable var animation = property(ANIMATION);
+        updateAnimation(transform, animation == null ? null : animation.opacityTrack(),
                 animation == null ? null : animation.clipTrack());
         markDirty(DirtyDomain.PAINT);
     }
@@ -389,7 +389,8 @@ public abstract class Widget implements LayoutParticipant {
     /// Accepts either a timed opacity tween or an independent scalar motion.
     public final void animateOpacity(@Nullable CompositionTrack opacity) {
         checkMutation();
-        animation = new CompositionBinding(animation == null ? null : animation.transformTrack(), opacity,
+        @Nullable var animation = property(ANIMATION);
+        updateAnimation(animation == null ? null : animation.transformTrack(), opacity,
                 animation == null ? null : animation.clipTrack());
         markDirty(DirtyDomain.PAINT);
     }
@@ -397,9 +398,17 @@ public abstract class Widget implements LayoutParticipant {
     /// Clips the transformed widget and its hit region in parent coordinates. Null removes the clip.
     public final void animateClip(@Nullable MotionClipTrack clip) {
         checkMutation();
-        animation = new CompositionBinding(animation == null ? null : animation.transformTrack(),
+        @Nullable var animation = property(ANIMATION);
+        updateAnimation(animation == null ? null : animation.transformTrack(),
                 animation == null ? null : animation.opacityTrack(), clip);
         markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Releases the sparse slot when the last application track is removed.
+    private void updateAnimation(@Nullable CompositionTrack transform, @Nullable CompositionTrack opacity,
+                                 @Nullable CompositionTrack clip) {
+        store(ANIMATION, transform == null && opacity == null && clip == null
+                ? null : new CompositionBinding(transform, opacity, clip));
     }
 
     /// Supplies skin-specific visual motion in parent coordinates.
@@ -410,6 +419,7 @@ public abstract class Widget implements LayoutParticipant {
     /// Resolves application overrides and skin motion for projection.
     public final @Nullable CompositionBinding projectedComposition(Rect bounds, long nowNanos) {
         @Nullable var result = compositionBinding(bounds, nowNanos);
+        @Nullable var animation = property(ANIMATION);
         if (animation != null) result = animation.over(result);
         @Nullable var attachment = property(CompositionAttachment.KEY);
         if (attachment == null) return result;
@@ -699,14 +709,16 @@ public abstract class Widget implements LayoutParticipant {
     }
 
     /// Registrations in tie-breaking order, absent on widgets without gestures.
-    private @Nullable ArrayList<GestureRecognizer> recognizers;
+    private static final PropertyKey<ArrayList<GestureRecognizer>> RECOGNIZERS = new PropertyKey<>();
 
     /// Adds a recognizer by identity for subsequent presses.
     public final Widget addGestureRecognizer(GestureRecognizer recognizer) {
         checkMutation();
         Objects.requireNonNull(recognizer);
+        @Nullable var recognizers = property(RECOGNIZERS);
         if (recognizers == null) {
             recognizers = new ArrayList<>();
+            store(RECOGNIZERS, recognizers);
             invalidateGestureTarget();
         }
         for (var existing : recognizers) if (existing == recognizer) return this;
@@ -718,12 +730,13 @@ public abstract class Widget implements LayoutParticipant {
     public final Widget removeGestureRecognizer(GestureRecognizer recognizer) {
         checkMutation();
         Objects.requireNonNull(recognizer);
+        @Nullable var recognizers = property(RECOGNIZERS);
         if (recognizers == null) return this;
         for (int i = 0; i < recognizers.size(); i++) {
             if (recognizers.get(i) != recognizer) continue;
             recognizers.remove(i);
             if (recognizers.isEmpty()) {
-                recognizers = null;
+                store(RECOGNIZERS, null);
                 invalidateGestureTarget();
             }
             break;
@@ -741,12 +754,13 @@ public abstract class Widget implements LayoutParticipant {
 
     /// Snapshot of recognizers in registration order.
     public final @Unmodifiable List<GestureRecognizer> gestureRecognizers() {
+        @Nullable var recognizers = property(RECOGNIZERS);
         return recognizers == null ? List.of() : List.copyOf(recognizers);
     }
 
     /// Whether this widget has any recognizers for future presses.
     public final boolean hasGestureRecognizers() {
-        return recognizers != null;
+        return property(RECOGNIZERS) != null;
     }
 
     /// Receives borrowed pointer cursors in registration order.

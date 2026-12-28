@@ -66,6 +66,7 @@ public final class IconWidget extends Control<IconWidget, ControlBehavior<IconWi
     /// Tracks dynamic palette changes without forcing layout re-measurement.
     @Override
     protected void onMount() {
+        super.onMount();
         watchPaint(() -> Theme.from(environment()));
     }
 

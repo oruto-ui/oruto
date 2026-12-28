@@ -6,3 +6,7 @@ dependencies {
     implementation(project(":oruto-win32-abi"))
     api(project(":oruto-tui"))
 }
+
+tasks.test {
+    jvmArgs("--enable-native-access=org.glavo.oruto.tui.nativeio")
+}

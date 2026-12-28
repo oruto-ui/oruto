@@ -43,7 +43,7 @@ public final class MacosPlatformHost implements PlatformHost {
         if (!mainThread()) throw new IllegalStateException("Launch AppKit with -XstartOnFirstThread");
         try (var scope = pool()) {
             var app = ptr(cls("NSApplication"),"sharedApplication");
-            loop = new MacosEventLoop(app);
+            loop = new MacosEventLoop(app, this::report);
             msg("bl",app,"setActivationPolicy:",0L);
             MacosClasses.install();
             var bar = ptr(cls("NSMenu"),"new");
@@ -72,7 +72,16 @@ public final class MacosPlatformHost implements PlatformHost {
     public void setUncaughtUpcallHandler(@Nullable Consumer<Throwable> handler) { this.handler = handler; }
     /// Prevents user exceptions from unwinding through AppKit.
     void report(Throwable ex) {
-        try { if (handler != null) handler.accept(ex); else ex.printStackTrace(); }
+        report(handler, ex);
+    }
+
+    /// Falls back to thread diagnostics even before a surface has a host.
+    static void report(@Nullable Consumer<Throwable> handler, Throwable ex) {
+        try {
+            var thread = Thread.currentThread();
+            if (handler != null) handler.accept(ex);
+            else thread.getUncaughtExceptionHandler().uncaughtException(thread, ex);
+        }
         catch (Throwable ignored) { /* The native stack must always regain control. */ }
     }
     /// Stable host name.

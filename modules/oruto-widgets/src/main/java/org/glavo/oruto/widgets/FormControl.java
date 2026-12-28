@@ -18,7 +18,7 @@ import org.jetbrains.annotations.Nullable;
 
 /// Common activation model for labeled controls and exclusive option groups.
 @NotNullByDefault
-abstract class FormControl<C extends FormControl<C>> extends SpectrumControl<C> {
+abstract class FormControl<C extends FormControl<C>> extends ThemedControl<C> {
     /// Binds the press behavior to a replaceable skin.
     FormControl(ControlSkin<C> skin) {
         super(new Press<>(), skin);

@@ -244,7 +244,7 @@ public final class SplitPane extends ContainerWidget {
 
     /// Divider interaction state is independent for every grab zone.
     @NotNullByDefault
-    private static final class Divider extends SpectrumControl<Divider> {
+    private static final class Divider extends ThemedControl<Divider> {
         /// Accessible range part.
         final PartId part;
         /// Owning layout.

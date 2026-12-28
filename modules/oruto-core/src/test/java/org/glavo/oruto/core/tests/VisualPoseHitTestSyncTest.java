@@ -74,6 +74,41 @@ final class VisualPoseHitTestSyncTest {
         assertEquals(count, session.presentationCount());
     }
 
+    /// Clearing the final application track restores the unanimated projection.
+    @Test void clearTransform() {
+        var button = button(new AtomicInteger());
+        var bounds = new Rect(0, 0, 80, 40);
+        button.animateTransform(move(20, 0));
+        assertNotNull(button.projectedComposition(bounds, 0));
+        button.animateTransform(null);
+        assertNull(button.projectedComposition(bounds, 0));
+    }
+
+    /// Clearing one channel leaves other application tracks intact.
+    @Test void clearCompositionChannels() {
+        var target = Box.create();
+        var bounds = new Rect(0, 0, 80, 40);
+        var opacity = new OpacityTrack(CompositionSlot.allocate().id(), 0, 1, 0, DURATION,
+                LINEAR, CompositionRepeat.ONCE);
+        var zero = new ScalarMotion.Constant(0);
+        var clip = new MotionClipTrack(CompositionSlot.allocate().id(), zero, zero,
+                new ScalarMotion.Constant(80), new ScalarMotion.Constant(40), zero);
+        target.animateClip(clip);
+        target.animateOpacity(opacity);
+        target.animateTransform(move(10, 0));
+        target.animateTransform(null);
+        var remaining = Objects.requireNonNull(target.projectedComposition(bounds, 0));
+        assertSame(opacity, remaining.opacityTrack());
+        assertSame(clip, remaining.clipTrack());
+        target.animateClip(null);
+        assertSame(opacity, Objects.requireNonNull(target.projectedComposition(bounds, 0)).opacityTrack());
+        target.animateOpacity(null);
+        assertNull(target.projectedComposition(bounds, 0));
+        target.animateClip(clip);
+        target.animateClip(null);
+        assertNull(target.projectedComposition(bounds, 0));
+    }
+
     /// A frame at the same commit version can move the entire clickable area.
     @Test void movingButton() {
         for (var mode : RenderThreadingMode.values()) {

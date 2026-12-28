@@ -1,6 +1,9 @@
 package org.glavo.oruto.widgets.theme;
 
 import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.core.control.Control;
+import org.glavo.oruto.core.control.ControlSkin;
+import org.glavo.oruto.core.control.ControlSkinProvider;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.EnvironmentKey;
 import org.glavo.oruto.core.style.StyleBuilder;
@@ -67,7 +70,24 @@ public final class Theme {
     /// Explicit foreground styles take precedence. A dynamic theme tracks palette changes in place.
     public Environment environment() {
         var text = new StyleBuilder().bind(StyleKey.FOREGROUND, () -> current().palette.textPrimary()).build();
-        return Environment.empty().with(KEY, this).with(StyleSheet.THEME, text);
+        return Environment.empty().with(KEY, this).with(StyleSheet.THEME, text)
+                .with(ControlSkinProvider.KEY, binding == null ? skins : new DynamicSkinProvider(this));
+    }
+
+    /// Shares the current registry across all descendants of a live theme.
+    @NotNullByDefault
+    private record DynamicSkinProvider(Theme theme) implements ControlSkinProvider {
+        /// Uses the latest snapshot when constructing a presentation.
+        @Override
+        public <C extends Control<?, ?>> ControlSkin<C> resolve(C control, ControlSkin<C> fallback) {
+            return theme.current().skins.resolve(control, fallback);
+        }
+
+        /// Palette changes alone preserve the cached skin.
+        @Override
+        public Object skinRevision() {
+            return theme.current().skins;
+        }
     }
 
     /// Reads the active snapshot and tracks a live binding when present.

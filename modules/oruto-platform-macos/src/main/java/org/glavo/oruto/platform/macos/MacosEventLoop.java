@@ -4,6 +4,7 @@ import org.jetbrains.annotations.*;
 import org.glavo.oruto.spi.host.*;
 import java.lang.foreign.*;
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.concurrent.*;
 import static java.lang.foreign.MemorySegment.NULL;
 import static org.glavo.oruto.platform.macos.internal.MacosObjc.*;
@@ -13,6 +14,9 @@ import static org.glavo.oruto.platform.macos.internal.MacosStructs.*;
 @NotNullByDefault
 @SuppressWarnings("try")
 final class MacosEventLoop implements HostEventLoop {
+    /// Host diagnostics for failed tasks.
+    private final Consumer<Throwable> reporter;
+
     /// Deadline on the host monotonic clock.
     @NotNullByDefault
     private static final class Task implements Comparable<Task> {
@@ -48,7 +52,10 @@ final class MacosEventLoop implements HostEventLoop {
     private volatile boolean exit;
 
     /// Initializes on the first thread.
-    MacosEventLoop(MemorySegment app) { this.app = app; }
+    MacosEventLoop(MemorySegment app, Consumer<Throwable> reporter) {
+        this.app = app;
+        this.reporter = reporter;
+    }
     /// Reports thread ownership.
     @Override public boolean isPlatformThread() { return Thread.currentThread() == owner; }
     /// Queues a deadline and interrupts the native wait.
@@ -103,7 +110,7 @@ final class MacosEventLoop implements HostEventLoop {
                         try {
                             task.body.run();
                         } catch (Throwable failure) {
-                            failure.printStackTrace();
+                            reporter.accept(failure);
                         }
                     }
                 }

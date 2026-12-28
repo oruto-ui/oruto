@@ -258,7 +258,7 @@ public final class Tabs<K> extends Component {
 
     /// Header control. Each item owns a stable independent part.
     @NotNullByDefault
-    public static final class Bar<K> extends SpectrumControl<Bar<K>> {
+    public static final class Bar<K> extends ThemedControl<Bar<K>> {
         /// Owning page model.
         private final Tabs<K> owner;
         /// Independent focus identities in logical order.

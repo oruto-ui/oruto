@@ -41,7 +41,7 @@ public final class Spectrum2Theme {
 
     /// Restores the erased type argument for skins that never depend on the model's value type.
     @SuppressWarnings("unchecked")
-    private static <C extends SpectrumControl<?>> Class<C> typed(Class<? super C> type) {
+    private static <C extends ThemedControl<?>> Class<C> typed(Class<? super C> type) {
         return (Class<C>) type;
     }
 

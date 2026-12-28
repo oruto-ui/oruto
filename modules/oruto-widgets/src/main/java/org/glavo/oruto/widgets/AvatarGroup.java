@@ -160,7 +160,7 @@ public final class AvatarGroup extends ContainerWidget {
 
     /// Trailing circular `+N` chip matching the stacked avatar geometry.
     @NotNullByDefault
-    private static final class OverflowChip extends SpectrumControl<OverflowChip> {
+    private static final class OverflowChip extends ThemedControl<OverflowChip> {
         /// Hidden avatar count rendered as `+<count>`.
         private final int count;
         /// Uniform diameter matching sibling avatars.

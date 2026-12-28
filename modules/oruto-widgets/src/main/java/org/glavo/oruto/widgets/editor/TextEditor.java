@@ -16,6 +16,7 @@ import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.ControlBehavior;
 import org.glavo.oruto.core.control.ControlSkin;
+import org.glavo.oruto.core.control.ControlSkinProvider;
 import org.glavo.oruto.core.control.EditApplyResult;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.control.TextEditTransaction;
@@ -123,12 +124,8 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     private final Map<Integer, @Unmodifiable List<HighlightSpan>> colors = new HashMap<>();
     /// One pending worker per visible line.
     private final Map<Integer, Object> pending = new HashMap<>();
-    /// Last skin registry consulted.
-    private @Nullable Theme theme;
     /// Last theme observed by the layout effect.
     private @Nullable Theme lastTheme;
-    /// Cached skin instance.
-    private @Nullable ControlSkin<TextEditor> resolved;
     /// Whether the active document preedit originated from this editor.
     private boolean ownsPreedit;
     /// Document revision represented by {@link #rows}.
@@ -306,6 +303,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     /// Observes document and theme changes only while mounted.
     @Override
     protected void onMount() {
+        super.onMount();
         lastTheme = null;
         watchLayout(() -> {
             var current = Theme.from(environment());
@@ -344,15 +342,12 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         }
     }
 
-    /// Uses the active theme's skin registry.
+    /// Also accepts environments that bind only the widget theme key.
     @Override
-    protected ControlSkin<TextEditor> resolveSkin(ControlSkin<TextEditor> fallback) {
-        var current = Theme.from(environment());
-        if (theme == null || theme.skins() != current.skins()) {
-            theme = current;
-            resolved = current.skins().create(this, fallback);
-        }
-        return Objects.requireNonNull(resolved);
+    protected ControlSkinProvider skinProvider() {
+        var provider = super.skinProvider();
+        return provider == ControlSkinProvider.EMPTY && environment().containsLocal(Theme.KEY)
+                ? Theme.from(environment()).skins() : provider;
     }
 
     /// Exposes a text field without flattening the entire document on each semantic projection.

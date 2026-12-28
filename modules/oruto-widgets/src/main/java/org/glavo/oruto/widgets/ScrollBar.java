@@ -17,7 +17,7 @@ import java.util.function.Consumer;
 
 /// Controlled physical scrollbar. Track clicks page by 90 percent of the viewport.
 @NotNullByDefault
-public final class ScrollBar extends SpectrumControl<ScrollBar> {
+public final class ScrollBar extends ThemedControl<ScrollBar> {
     /// Physical axis.
     private final boolean vertical;
     /// Controlled dimensions and position in the same logical units.

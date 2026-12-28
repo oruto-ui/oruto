@@ -13,28 +13,23 @@ import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.theme.*;
-import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// A themed control whose behavior and mount survive appearance and skin changes.
 @NotNullByDefault
-public abstract class SpectrumControl<C extends SpectrumControl<C>> extends Control<C, ControlBehavior<C>> {
-    /// Last resolved registry, retained across palette changes.
-    private @Nullable SkinRegistry registry;
-    /// The current presentation created for this control.
-    private @Nullable ControlSkin<C> registered;
+public abstract class ThemedControl<C extends ThemedControl<C>> extends Control<C, ControlBehavior<C>> {
     /// Resolved once per binding change.
     private Theme current = Themes.light();
     /// Last theme observed by the layout-domain effect for order-independent comparison.
     private Theme layoutTheme = Themes.light();
 
     /// Supplies the built-in appearance used without an override.
-    protected SpectrumControl(ControlBehavior<C> behavior, ControlSkin<C> fallback) {
+    protected ThemedControl(ControlBehavior<C> behavior, ControlSkin<C> fallback) {
         super(behavior, fallback);
     }
 
-    /// A signal-backed theme updates layout only when metrics, density, or skins change.
+    /// A signal-backed theme updates layout only when metrics or density change.
     @Override
     protected void onMount() {
         super.onMount();
@@ -43,8 +38,7 @@ public abstract class SpectrumControl<C extends SpectrumControl<C>> extends Cont
         watchLayoutChange(() -> {
             var next = Theme.from(environment());
             boolean changed = next.density() != layoutTheme.density()
-                    || !next.metrics().equals(layoutTheme.metrics())
-                    || next.skins() != layoutTheme.skins();
+                    || !next.metrics().equals(layoutTheme.metrics());
             if (changed) {
                 layoutTheme = next;
                 current = next;
@@ -62,15 +56,12 @@ public abstract class SpectrumControl<C extends SpectrumControl<C>> extends Cont
     /// Current palette and dimensions.
     public final Theme theme() { return current; }
 
-    /// Instantiates the skin once per registration change.
+    /// Also accepts environments that bind only the widget theme key.
     @Override
-    @SuppressWarnings("unchecked")
-    protected final ControlSkin<C> resolveSkin(ControlSkin<C> fallback) {
-        if (registry != current.skins()) {
-            registered = current.skins().create((C) this, fallback);
-            registry = current.skins();
-        }
-        return Objects.requireNonNull(registered);
+    protected ControlSkinProvider skinProvider() {
+        var provider = super.skinProvider();
+        return provider == ControlSkinProvider.EMPTY && environment().containsLocal(Theme.KEY)
+                ? Theme.from(environment()).skins() : provider;
     }
 
     /// Checks whether this control or any ancestor is disabled for visual and animation state.

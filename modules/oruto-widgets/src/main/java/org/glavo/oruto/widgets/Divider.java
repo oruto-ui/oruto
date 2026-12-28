@@ -13,7 +13,7 @@ import org.jetbrains.annotations.*;
 
 /// A hairline separator along the inline axis or a fixed physical axis.
 @NotNullByDefault
-public final class Divider extends SpectrumControl<Divider> {
+public final class Divider extends ThemedControl<Divider> {
     private final @Nullable Boolean vertical;
     private @Nullable String label;
     private float inset;

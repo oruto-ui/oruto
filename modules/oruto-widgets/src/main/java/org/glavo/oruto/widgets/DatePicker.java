@@ -317,7 +317,7 @@ public final class DatePicker extends Component {
 
     /// Field-styled trigger displaying the formatted date, optional clear button, and calendar icon.
     @NotNullByDefault
-    private static final class Trigger extends SpectrumControl<Trigger> {
+    private static final class Trigger extends ThemedControl<Trigger> {
         /// Owning date picker.
         private final DatePicker owner;
 

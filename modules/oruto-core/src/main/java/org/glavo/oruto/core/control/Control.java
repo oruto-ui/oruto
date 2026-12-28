@@ -52,6 +52,10 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     private ControlSkin<C> skin;
     /// Local presentation overrides take priority over inherited skins.
     private boolean explicitSkin;
+    /// Identity of the registry supplying the cached presentation.
+    private @Nullable Object skinRevision;
+    /// Per-control presentation retained across unrelated theme changes.
+    private @Nullable ControlSkin<C> resolvedSkin;
     /// Overrides application-provided fonts for this control.
     private @Nullable FontFallbackChain fonts;
     /// Independent interaction flags indexed by part identity, allocated on first non-zero state.
@@ -83,9 +87,38 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         return explicitSkin ? skin : resolveSkin(skin);
     }
 
-    /// Allows theme-aware subclasses to substitute a default presentation.
+    /// Tracks inherited skin changes without replacing the mounted behavior.
+    @Override
+    protected void onMount() {
+        super.onMount();
+        if (explicitSkin) return;
+        skinRevision = skinProvider().skinRevision();
+        resolvedSkin = null;
+        watchLayoutChange(() -> {
+            if (explicitSkin) return false;
+            var next = skinProvider().skinRevision();
+            if (next == skinRevision) return false;
+            skinRevision = next;
+            resolvedSkin = null;
+            return true;
+        });
+    }
+
+    /// Returns the inherited source of default presentations.
+    protected ControlSkinProvider skinProvider() {
+        return environment().get(ControlSkinProvider.KEY);
+    }
+
+    /// Reuses a default presentation while its provider revision remains current.
     protected ControlSkin<C> resolveSkin(ControlSkin<C> fallback) {
-        return fallback;
+        var provider = skinProvider();
+        if (provider == ControlSkinProvider.EMPTY) return fallback;
+        var revision = provider.skinRevision();
+        if (resolvedSkin == null || revision != skinRevision) {
+            resolvedSkin = Objects.requireNonNull(provider.resolve(self(), fallback));
+            skinRevision = revision;
+        }
+        return resolvedSkin;
     }
 
     /// Replaces presentation while preserving the control and its state.
@@ -93,6 +126,8 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         checkMutation();
         skin = Objects.requireNonNull(value);
         explicitSkin = true;
+        resolvedSkin = null;
+        skinRevision = null;
         markDirty(DirtyDomain.LAYOUT);
         markDirty(DirtyDomain.PAINT);
         return self();
@@ -326,10 +361,12 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         return isMounted() && !isDisabled() && !partDisabled && behavior.perform(self(), part, action, argument);
     }
 
-    /// Drops transient flags when this binding retires.
+    /// Releases transient flags and inherited presentation when this binding retires.
     @Override
     protected void onUnmount() {
         if (states != null) states.clear();
+        skinRevision = null;
+        resolvedSkin = null;
     }
 
     /// Skins with moving subparts need a new input snapshot after paint invalidation.

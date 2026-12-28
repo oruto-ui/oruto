@@ -148,9 +148,9 @@ final class Spectrum2ThemeTest {
                     spinner, segments, tabs, tabs.bar(), combo, menu, badge, tag, scroll, field, field.input(),
                     popover, anchor, content);
             @Unmodifiable List<MountId> ids = controls.stream().map(Widget::mountId).toList();
-            @Unmodifiable List<SpectrumControl<?>> atomic = controls.stream().filter(w -> w instanceof SpectrumControl<?>)
-                    .<SpectrumControl<?>>map(w -> (SpectrumControl<?>) w).toList();
-            @Unmodifiable List<?> original = atomic.stream().map(SpectrumControl::skin).toList();
+            @Unmodifiable List<ThemedControl<?>> atomic = controls.stream().filter(w -> w instanceof ThemedControl<?>)
+                    .<ThemedControl<?>>map(w -> (ThemedControl<?>) w).toList();
+            @Unmodifiable List<?> original = atomic.stream().map(ThemedControl::skin).toList();
             for (var next : List.of(Spectrum2Theme.light(), Spectrum2Theme.dark(Spectrum2Accent.PURPLE),
                     Spectrum2Theme.darkest(), Spectrum2Theme.highContrast(), Themes.light())) {
                 app.runtime().runEventBatch(() -> theme.set(next));

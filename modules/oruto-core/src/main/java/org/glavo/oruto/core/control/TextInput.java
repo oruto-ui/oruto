@@ -544,6 +544,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     /// Keeps controlled values synchronized without a validation feedback loop.
     @Override
     protected void onMount() {
+        super.onMount();
         watchLayoutChange(() -> {
             String value = source.get();
             if (value.equals(document)) return false;

@@ -599,7 +599,7 @@ public final class ColorPicker extends Component {
 
     /// Focusable swatch button that opens the popover color panel.
     @NotNullByDefault
-    private static final class Trigger extends SpectrumControl<Trigger> {
+    private static final class Trigger extends ThemedControl<Trigger> {
         /// Owning picker state.
         private final ColorPicker owner;
 
@@ -750,7 +750,7 @@ public final class ColorPicker extends Component {
 
     /// Interactive 2D saturation-by-value canvas drawn strictly with two stacked linear gradients.
     @NotNullByDefault
-    private static final class SvCanvas extends SpectrumControl<SvCanvas> {
+    private static final class SvCanvas extends ThemedControl<SvCanvas> {
         /// Owning picker state.
         private final ColorPicker owner;
         /// Active pointer capture identifier or -1 when idle.
@@ -875,7 +875,7 @@ public final class ColorPicker extends Component {
 
     /// Horizontal 7-stop HSV hue bar.
     @NotNullByDefault
-    private static final class HueSlider extends SpectrumControl<HueSlider> {
+    private static final class HueSlider extends ThemedControl<HueSlider> {
         /// Owning picker state.
         private final ColorPicker owner;
         /// Active pointer capture id or -1.
@@ -999,7 +999,7 @@ public final class ColorPicker extends Component {
 
     /// Horizontal alpha slider over a deterministic checkerboard underlay.
     @NotNullByDefault
-    private static final class AlphaSlider extends SpectrumControl<AlphaSlider> {
+    private static final class AlphaSlider extends ThemedControl<AlphaSlider> {
         /// Owning picker state.
         private final ColorPicker owner;
         /// Active pointer capture id or -1.
@@ -1168,7 +1168,7 @@ public final class ColorPicker extends Component {
 
     /// Individual clickable preset color swatch chip.
     @NotNullByDefault
-    private static final class SwatchButton extends SpectrumControl<SwatchButton> {
+    private static final class SwatchButton extends ThemedControl<SwatchButton> {
         /// Owning picker state.
         private final ColorPicker owner;
         /// Preset color represented by this chip.

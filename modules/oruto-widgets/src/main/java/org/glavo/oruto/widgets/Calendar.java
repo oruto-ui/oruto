@@ -525,7 +525,7 @@ public final class Calendar extends Component {
 
     /// Fixed 6x7 day matrix with roving focus and full WAI-ARIA keyboard navigation.
     @NotNullByDefault
-    private static final class DayGrid extends SpectrumControl<DayGrid> {
+    private static final class DayGrid extends ThemedControl<DayGrid> {
         /// Owning calendar.
         private final Calendar owner;
 
@@ -831,7 +831,7 @@ public final class Calendar extends Component {
 
     /// 3x4 quick-picker selecting any month within the currently displayed year.
     @NotNullByDefault
-    private static final class MonthGrid extends SpectrumControl<MonthGrid> {
+    private static final class MonthGrid extends ThemedControl<MonthGrid> {
         /// Owning calendar.
         private final Calendar owner;
 

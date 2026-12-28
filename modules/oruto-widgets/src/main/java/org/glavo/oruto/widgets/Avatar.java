@@ -32,7 +32,7 @@ import org.jetbrains.annotations.Nullable;
 /// Identity avatar rendering clipped images, custom/derived OKLCH gradient monograms, optional rings,
 /// and reactive presence status badges.
 @NotNullByDefault
-public final class Avatar extends SpectrumControl<Avatar> {
+public final class Avatar extends ThemedControl<Avatar> {
     /// Passive behavior because avatars are non-interactive unless wrapped in a button.
     @NotNullByDefault
     private static final class Passive implements ControlBehavior<Avatar> {}

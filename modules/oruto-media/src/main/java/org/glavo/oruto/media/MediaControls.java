@@ -139,6 +139,7 @@ public final class MediaControls extends Control<MediaControls, MediaControlsBeh
 
     /// Only capability changes can alter the set of parts.
     @Override protected void onMount() {
+        super.onMount();
         watchLayout(() -> {
             player.capabilitiesSignal().get();
             markHitGeometryDirty();

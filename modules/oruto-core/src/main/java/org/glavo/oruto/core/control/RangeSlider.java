@@ -153,6 +153,7 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
     /// Invalidates part geometry when the authoritative model changes.
     @Override
     protected void onMount() {
+        super.onMount();
         watchLayout(source::get);
     }
 

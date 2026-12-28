@@ -12,7 +12,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Noninteractive progress surface driven by the host frame clock.
 @NotNullByDefault
-abstract class Indicator<C extends Indicator<C>> extends SpectrumControl<C> implements FrameTicker {
+abstract class Indicator<C extends Indicator<C>> extends ThemedControl<C> implements FrameTicker {
     /// Progress indicators have no default input actions.
     @NotNullByDefault
     private static final class Passive<C extends Control<?, ?>> implements ControlBehavior<C> {}

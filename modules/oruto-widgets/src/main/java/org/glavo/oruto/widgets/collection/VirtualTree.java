@@ -166,6 +166,7 @@ public final class VirtualTree<T> extends VirtualCells<TreeRow<T>, VirtualTree<T
         /// Invalidates presentation when disclosure, selection or theme changes without forcing layout.
         @Override
         protected void onMount() {
+            super.onMount();
             watchPaint(() -> {
                 value.get();
                 Theme.from(environment());

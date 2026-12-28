@@ -215,6 +215,7 @@ public final class TerminalView extends Control<TerminalView, TerminalViewBehavi
 
     /// Starts UI delivery and scopes clipboard access to this mount.
     @Override protected void onMount() {
+        super.onMount();
         vertical.mount(runtime(), this::scroll);
         session.colorScheme(colorScheme());
         session.clipboardAsync(this::writeClipboard, this::readClipboard);
