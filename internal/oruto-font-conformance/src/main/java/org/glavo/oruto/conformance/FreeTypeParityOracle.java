@@ -352,7 +352,7 @@ public final class FreeTypeParityOracle implements AutoCloseable {
         for (int size : new int[]{10, 12, 14, 16, 20, 24}) {
             require(FT_Set_Pixel_Sizes(face, 0, size));
             var slot = face.glyph();
-            int glyphs = 0, fallbacks = 0, different = 0, topology = 0, first = -1;
+            int glyphs = 0, fallbacks = 0, different = 0, topology = 0, first = -1, fittedPeak = 0;
             String diagnostic = "";
             float maxPoint = 0, maxBounds = 0;
             var gray = new Errors();
@@ -386,12 +386,13 @@ public final class FreeTypeParityOracle implements AutoCloseable {
                     }
                 }
                 if (actual.contours == 0) continue;
-                compareMask(slot, font, id, size, false, gray);
+                int grayPeak = compareMask(slot, font, id, size, false, gray);
                 require(FT_Load_Glyph(face, id, FT_LOAD_DEFAULT | FT_LOAD_TARGET_NORMAL | FT_LOAD_NO_BITMAP));
-                compareMask(slot, font, id, size, true, lcd);
+                int lcdPeak = compareMask(slot, font, id, size, true, lcd);
+                if (fitted) fittedPeak = Math.max(fittedPeak, Math.max(grayPeak, lcdPeak));
             }
             rows.add(new FontParityReport.NativeCoverage(size, glyphs, fallbacks, different, topology, maxPoint, maxBounds,
-                    gray.mse(), gray.peak, lcd.mse(), lcd.peak, first, diagnostic));
+                    gray.mse(), gray.peak, lcd.mse(), lcd.peak, fittedPeak, first, diagnostic));
         }
         return List.copyOf(rows);
     }
@@ -408,7 +409,7 @@ public final class FreeTypeParityOracle implements AutoCloseable {
     }
 
     /// Rasterizes with identical pixel origins and the renderer's LCD sampling policy.
-    private void compareMask(FT_GlyphSlot slot, FontFace font, int id, int size, boolean lcd, Errors errors) {
+    private int compareMask(FT_GlyphSlot slot, FontFace font, int id, int size, boolean lcd, Errors errors) {
         prepareOverlap(slot.outline());
         require(FT_Render_Glyph(slot, lcd ? FT_RENDER_MODE_LCD : FT_RENDER_MODE_NORMAL));
         var bitmap = slot.bitmap();
@@ -423,6 +424,7 @@ public final class FreeTypeParityOracle implements AutoCloseable {
         if (mask.length < area) mask = new float[area];
         boolean resolved = actual.render(font, id, size, x, y, width, height, mask, true, lcd);
         @Nullable var data = bitmap.buffer(Math.abs(pitch) * h);
+        int peak = 0;
         for (int row = 0; row < height; row++) {
             int j = row - y - top;
             for (int col = 0; col < stride; col++) {
@@ -433,10 +435,12 @@ public final class FreeTypeParityOracle implements AutoCloseable {
                 int value = lcd && !resolved && col > 0 && col + 1 < stride
                         ? SubpixelLayout.filter(mask, p) : Math.round(mask[p] * 255);
                 int d = Math.abs(value - expected);
-                errors.peak = Math.max(errors.peak, d);
+                peak = Math.max(peak, d);
                 errors.sum += (long) d * d;
             }
         }
+        errors.peak = Math.max(errors.peak, peak);
         errors.count += area;
+        return peak;
     }
 }

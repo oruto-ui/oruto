@@ -137,15 +137,16 @@ public final class FontConformanceMain {
     private static void nativeResults(StringBuilder out, List<FontParityReport> reports, boolean compact) {
         out.append(compact ? "\n### CFF1/CFF2 Native Hinting Parity\n\n" : "\n### TrueType v40 Native Hinting Parity\n\n")
                 .append("NORMAL target, no embedded bitmaps. Differences include topology mismatches and ")
-                .append("point or control box errors above 1/32 px on fitted outlines. Fallbacks are counted separately and included in both raster metrics. LCD uses horizontal RGB samples.\n\n")
-                .append("| Face | px | Glyphs | Fallbacks | Different | Topology | Max point (px) | Max box (px) | Gray MSE | Gray peak | LCD MSE | LCD peak | First difference |\n")
-                .append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n");
+                .append("point or control box errors above 1/32 px on fitted outlines. Fallbacks are counted separately and included in gray and LCD metrics. LCD uses horizontal RGB samples. ")
+                .append("Fitted peak is the largest absolute gray or LCD error excluding fallbacks.\n\n")
+                .append("| Face | px | Glyphs | Fallbacks | Different | Topology | Max point (px) | Max box (px) | Gray MSE | Gray peak | LCD MSE | LCD peak | Fitted peak | First difference |\n")
+                .append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n");
         for (var row : reports) {
             if (row.compact() != compact) continue;
             for (var c : row.nativeCoverage()) {
-                out.append(String.format(Locale.ROOT, "| %s | %d | %d | %d | %d | %d | %.5f | %.5f | %.9f | %d | %.9f | %d | %s |%n",
+                out.append(String.format(Locale.ROOT, "| %s | %d | %d | %d | %d | %d | %.5f | %.5f | %.9f | %d | %.9f | %d | %d | %s |%n",
                         escape(row.name()), c.ppem(), c.glyphs(), c.fallbacks(), c.different(), c.topology(), c.maxCoordDelta(),
-                        c.maxBoundsDelta(), c.mse(), c.maxDelta(), c.lcdMse(), c.lcdMaxDelta(), escape(c.diagnostic())));
+                        c.maxBoundsDelta(), c.mse(), c.maxDelta(), c.lcdMse(), c.lcdMaxDelta(), c.fittedPeak(), escape(c.diagnostic())));
             }
         }
         out.append('\n');
