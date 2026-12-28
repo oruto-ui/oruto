@@ -5,6 +5,16 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// Four bytes in OpenType directory order.
 @NotNullByDefault
 public record TableTag(int value) {
+    /// The fpgm table.
+    public static final TableTag FPGM = of("fpgm");
+    /// The prep table.
+    public static final TableTag PREP = of("prep");
+    /// The cvt table.
+    public static final TableTag CVT = of("cvt ");
+    /// The cvar table.
+    public static final TableTag CVAR = of("cvar");
+    /// The gasp table.
+    public static final TableTag GASP = of("gasp");
     /// The head table.
     public static final TableTag HEAD = of("head");
     /// The maxp table.
