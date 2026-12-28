@@ -11,6 +11,18 @@ import static org.glavo.oruto.font.tests.VariableFontAxisAndMetricsTest.*;
 /// Private alignment zones, stem masks and CFF2 variation blending.
 @NotNullByDefault
 final class CffHintingTest {
+    /// Rounded vertical scale for a ten-pixel em with 1000 design units.
+    private static final double SCALE_10 = 655.0 / 65536;
+
+    /// At a near tie the fixed scale makes the upper edge closer to a pixel boundary.
+    @Test void fractionalEdgeChoice() {
+        var map = new CffHintMap();
+        map.reset(.01, 0, true);
+        map.declare(0, new double[]{50, 100}, 2, true);
+        assertEquals(1 - 100 * SCALE_10, map.mapY(50));
+        assertEquals(1, map.mapY(150));
+    }
+
     /// Smooth fitting aligns the nearest edge without thickening a fractional stem.
     @Test void fractionalStem() {
         byte[] code = bytes(169, 199, 1, 149, 169, 21, 139, 199, 5);
@@ -22,7 +34,7 @@ final class CffHintingTest {
             out.reset();
             face.emitOutline(0, 10, false, mode, out, scratch);
             assertEquals(1, out.coords[3], 1e-5);
-            assertEquals(mode == OutlineHinting.SMOOTH ? .6f : 1f, out.coords[3] - out.coords[1], 1e-5);
+            assertEquals(mode == OutlineHinting.SMOOTH ? 60 * SCALE_10 : 1, out.coords[3] - out.coords[1], 1e-5);
         }
     }
 
@@ -31,8 +43,8 @@ final class CffHintingTest {
         var map = new CffHintMap();
         map.reset(.01, 0, true);
         map.declare(0, new double[]{10, 60, 40, 60}, 4, true);
-        assertEquals(.6, map.mapY(70), 1e-6);
-        assertEquals(1.4, map.mapY(110), 1e-6);
+        assertEquals(60 * SCALE_10, map.mapY(70), 1e-6);
+        assertEquals(2 - 60 * SCALE_10, map.mapY(110), 1e-6);
         assertEquals(2, map.mapY(170), 1e-6);
     }
 
@@ -43,9 +55,9 @@ final class CffHintingTest {
         map.reset(.01, 0, true);
         map.declare(0, new double[]{10, 60, 40, 60}, 4, true);
         map.mask(masks, 0);
-        assertEquals(1.4, map.mapY(110), 1e-6);
+        assertEquals(2 - 60 * SCALE_10, map.mapY(110), 1e-6);
         map.mask(masks, 1);
-        assertEquals(1.4, map.mapY(110), 1e-6);
+        assertEquals(2 - 60 * SCALE_10, map.mapY(110), 1e-6);
         map.reset(.01, 0, true);
         map.declare(0, new double[]{10, 60, 40, 60}, 4, true);
         map.mask(masks, 1);
@@ -59,7 +71,7 @@ final class CffHintingTest {
                 CffOutlineTest.index(true, code)));
         var out = new OutlineProbe();
         font.emitOutline(0, 10, false, OutlineHinting.SMOOTH, out);
-        assertEquals(1.4f, out.coords[1], 1e-5);
+        assertEquals(2 - 60 * SCALE_10, out.coords[1], 1e-5);
         assertEquals(2, out.coords[3], 1e-5);
     }
 
@@ -70,7 +82,7 @@ final class CffHintingTest {
                 ints(0), bytes(140, 12, 17), CffOutlineTest.index(true, code)));
         var out = new OutlineProbe();
         face.emitOutline(0, 10, true, OutlineHinting.SMOOTH, out);
-        assertEquals(-4, out.coords[1], 1e-5);
+        assertEquals(1.5 - 500 * (721.0 / 65536), out.coords[1], 1e-5);
         out.reset();
         face.emitOutline(0, 10, true, OutlineHinting.NONE, out);
         assertEquals(-3.8f, out.coords[1], 1e-5);
@@ -82,7 +94,7 @@ final class CffHintingTest {
         map.reset(.01, 0, true);
         map.parameter(1217, new double[]{1}, 1);
         map.parameter(6, new double[]{-160, 10, 1080, 10}, 4);
-        assertEquals(4, map.mapY(380), 1e-5);
+        assertEquals(-1.5 + 500 * (721.0 / 65536), map.mapY(380), 1e-5);
         map.reset(.01, 0, true);
         map.parameter(1217, new double[]{1}, 1);
         map.parameter(6, new double[]{-10, 10, 700, 10}, 4);
@@ -106,7 +118,7 @@ final class CffHintingTest {
         assertEquals(.6f, out.coords[5]);
         out.reset();
         face.emitOutline(0, 10, false, OutlineHinting.SMOOTH, out);
-        assertEquals(.2f, out.coords[3] - out.coords[1], 1e-5);
+        assertEquals(20 * SCALE_10, out.coords[3] - out.coords[1], 1e-5);
         assertEquals(.6f, out.coords[5]);
         out.reset();
         face.emitOutline(0, 10, true, OutlineHinting.STRONG, out);
@@ -142,7 +154,7 @@ final class CffHintingTest {
         assertEquals(1.09f, out.coords[1], 1e-5);
         out.reset();
         face.emitOutline(0, 10, false, OutlineHinting.SMOOTH, out);
-        assertEquals(.2f, out.coords[1], 1e-5);
+        assertEquals(20 * SCALE_10, out.coords[1], 1e-5);
         assertEquals(3, out.curves);
     }
 

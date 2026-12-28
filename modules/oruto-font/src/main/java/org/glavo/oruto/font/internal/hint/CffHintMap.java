@@ -11,6 +11,8 @@ public final class CffHintMap {
     private static final int LIMIT = 96;
     /// Ideographic em box in Type 2 design coordinates, just outside its boundary hints.
     private static final double EM_BOTTOM = -120 - 1.0 / 65536, EM_TOP = 880 + 1.0 / 65536;
+    /// Units per pixel in a 16.16 device coordinate.
+    private static final double ONE = 65536;
     /// Private dictionary alignment zones and family counterparts in design units.
     private final double[][] blues = {new double[14], new double[10], new double[14], new double[10]};
     /// Number of valid zone boundaries in each array.
@@ -35,6 +37,8 @@ public final class CffHintMap {
     private int locked;
     /// Positive size factor and baseline translation before screen reflection.
     private double scale, offset;
+    /// Original scale for outlines with no applicable hints.
+    private double designScale;
     /// Whether a new map is pending or the hint set is unusable.
     private boolean dirty, disabled;
 
@@ -56,7 +60,11 @@ public final class CffHintMap {
         this.smooth = smooth;
         if (smooth) grid.reset();
         java.util.Arrays.fill(lengths, 0);
-        scale = factor;
+        designScale = factor;
+        // Convert the 26.6 size to a 16.16 scale before deciding which stem edge is closer.
+        double units = Math.floor(factor * 64 * ONE + .5);
+        double rounded = Math.floor((units + 32) / 64) / ONE;
+        scale = smooth && rounded > 0 ? rounded : factor;
         offset = origin;
         blueScale = 0.039625;
         shift = 7;
@@ -171,7 +179,7 @@ public final class CffHintMap {
                     if (!emBox) y = lo * scale + offset;
                     else if (mid < EM_BOTTOM) y = lower + (lo - EM_BOTTOM) * scale;
                     else if (mid > EM_TOP) y = upper + (lo - EM_TOP) * scale;
-                    else y = lower + (mid - EM_BOTTOM) * (upper - lower) / (EM_TOP - EM_BOTTOM) - height * .5;
+                    else y = interpolate(mid, EM_BOTTOM, EM_TOP, lower, upper) - height * .5;
                 }
                 grid.add(i, lo, hi, y, height, anchored);
             }
@@ -256,7 +264,7 @@ public final class CffHintMap {
     /// Interpolates interior positions and translates exterior points without changing their scale.
     public double mapY(double y) {
         if (dirty) mask(MemorySegment.NULL, -1);
-        if (disabled || edges == 0) return y * scale + offset;
+        if (disabled || edges == 0) return y * designScale + offset;
         int lo = 0, hi = edges;
         while (lo < hi) {
             int mid = (lo + hi) >>> 1;
@@ -267,7 +275,14 @@ public final class CffHintMap {
             int anchor = lo == 0 ? 0 : lo - 1;
             return fitted[anchor] + (y - source[anchor]) * scale;
         }
-        double t = (y - source[lo - 1]) / (source[lo] - source[lo - 1]);
-        return fitted[lo - 1] + t * (fitted[lo] - fitted[lo - 1]);
+        return interpolate(y, source[lo - 1], source[lo], fitted[lo - 1], fitted[lo]);
+    }
+
+    /// Keeps exact anchors and bounds the fixed-point slope to preserve monotonicity.
+    private double interpolate(double y, double a, double b, double low, double high) {
+        if (y == b) return high;
+        double slope = (high - low) / (b - a);
+        if (!smooth) return low + (y - a) * slope;
+        return Math.min(high, low + (y - a) * (Math.floor(slope * ONE + .5) / ONE));
     }
 }
