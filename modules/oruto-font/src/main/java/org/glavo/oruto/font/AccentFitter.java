@@ -329,8 +329,9 @@ final class AccentFitter {
         }
         if (a > right || b < left) return false;
         if (gap == 64) return true;
-        if (top && (flags & (stacked ? 0x40 : 0x10)) != 0 && extent < 192
-                && (near[mark] + 64 - gap) % 64 == 0) {
+        int waveFlag = !top ? 0x20 : stacked ? 0x40 : 0x10;
+        if ((flags & waveFlag) != 0 && extent < 192
+                && (sign * near[mark] + 64 - gap) % 64 == 0) {
             int centered = 64 - gap + ((((extent + 32) & ~63) - extent) / 2);
             if (centered == 0 || centered < -2 || centered > 66 && gap < -2) return true;
         } else if (gap < -2) return true;
