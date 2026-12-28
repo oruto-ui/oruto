@@ -137,6 +137,26 @@ final class AutoHintingTest {
         assertEquals(512, out.coords[5] * 64);
     }
 
+    /// A Kannada base and its vowel sign contribute a single joined height.
+    @Test void joinedReference() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(52, 0, 3,
+                0xc85, 0xc85, 1, 0xcb8, 0xcb8, 2, 0xcbe, 0xcbe, 3));
+        var scripts = cat(words(1), ints(TableTag.of("knd2").value()), words(8, 4, 0, 0, 65535, 1, 0));
+        var features = cat(words(1), ints(TableTag.of("pres").value()), words(8, 0, 1, 0));
+        var ligature = words(4, 0, 1, 8, 1, 18, 1, 8, 1, 4, 4, 2, 3, 1, 1, 2);
+        var gsub = cat(words(1, 0, 10, 10 + scripts.length, 10 + scripts.length + features.length),
+                scripts, features, words(1, 4), ligature);
+        var builder = new TestFontBuilder().glyphs(false, bytes(), bar(700), bar(500), bar(300), bar(700))
+                .put(TableTag.CMAP, cmap).put(TableTag.GSUB, gsub);
+        var sink = new OutlineProbe();
+        FontFace.parse(builder.build()).emitOutline(1, 12, false, OutlineHinting.AUTO_LIGHT, sink);
+        assertEquals(512, sink.coords[5] * 64);
+        builder.tables.remove("GSUB");
+        sink.reset();
+        FontFace.parse(builder.build()).emitOutline(1, 12, false, OutlineHinting.AUTO_LIGHT, sink);
+        assertEquals(538, sink.coords[5] * 64);
+    }
+
     /// Isolated vertices follow a nearby edge but do not establish a new stem.
     @Test void isolatedVertex() {
         var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(40, 0, 2,

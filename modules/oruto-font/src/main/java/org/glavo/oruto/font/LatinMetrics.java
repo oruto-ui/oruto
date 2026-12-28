@@ -40,10 +40,15 @@ record LatinMetrics(int width, int widest, int xHeight, int extent, boolean desc
             String text = sample.text();
             int[] flats = new int[text.length()], rounds = new int[text.length()];
             int nf = 0, nr = 0;
+            boolean clusters = text.indexOf(' ') >= 0;
             for (int i = 0; i < text.length();) {
                 int cp = text.codePointAt(i);
-                i += Character.charCount(cp);
-                if (cp == 0x200d || !load(outlines, sampleGlyph(face, cp, lookups, normal), s)) continue;
+                int limit = clusters ? text.indexOf(' ', i) : i + Character.charCount(cp);
+                if (limit < 0) limit = text.length();
+                int id = limit == i + Character.charCount(cp) ? sampleGlyph(face, cp, lookups, normal)
+                        : cluster(face, text, i, limit, lookups);
+                i = clusters ? limit + 1 : limit;
+                if (!load(outlines, id, s)) continue;
                 int best = -1, first = 0, last = 0;
                 for (int c = 0, start = 0; c < s.contours; c++) {
                     int end = s.endPts[c];
@@ -75,6 +80,44 @@ record LatinMetrics(int width, int widest, int xHeight, int extent, boolean desc
         return new LatinMetrics(width, widest, adjust, extent, script.descending, Arrays.copyOf(zones, used));
     }
 
+    /// Measures a multicharacter sample once, using the joined outline when available.
+    private static int cluster(FontFace face, String text, int first, int end, int @Unmodifiable [] lookups) {
+        @Nullable var table = face.gsub();
+        int[] glyphs = new int[end - first];
+        int n = 0;
+        for (int i = first; i < end;) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            if (cp != 0x200d) glyphs[n++] = reference(face, cp, lookups);
+        }
+        if (n <= 1 || table == null) return glyphs[0];
+        int budget = 4096;
+        try {
+            for (int lookup : lookups) {
+                if (table.lookupType(lookup) != 4) continue;
+                for (int j = 0; j < table.subtableCount(lookup); j++) {
+                    if (--budget < 0) return 0;
+                    int offset = table.subtableOffset(lookup, j);
+                    int count = table.ligatureCount(offset, glyphs[0]);
+                    candidates:
+                    for (int k = 0; k < count; k++) {
+                        if (--budget < 0) return 0;
+                        int ligature = table.ligatureOffset(offset, glyphs[0], k);
+                        if (table.componentCount(ligature) != n - 1) continue;
+                        for (int l = 1; l < n; l++) {
+                            if (table.componentGlyph(ligature, l - 1) != glyphs[l]) continue candidates;
+                        }
+                        int id = table.ligatureGlyph(ligature);
+                        return id < face.glyphCount() ? id : 0;
+                    }
+                }
+            }
+        } catch (FontException ignored) {
+            return 0;
+        }
+        return glyphs[0];
+    }
+
     /// Optional styles are calibrated only by characters actually changed by the feature.
     private static int sampleGlyph(FontFace face, int cp, int @Unmodifiable [] lookups, int @Unmodifiable [] normal) {
         int selected = reference(face, cp, lookups);
@@ -87,7 +130,13 @@ record LatinMetrics(int width, int widest, int xHeight, int extent, boolean desc
         if (table == null) return new int[0];
         try {
             var layout = table.layout();
-            int lang = layout.languageOffset(layout.scriptOffset(TableTag.of(tag)), null);
+            String version = switch (tag) {
+                case "knda" -> "knd2";
+                case "mlym" -> "mlm2";
+                case "gujr" -> "gjr2";
+                default -> tag;
+            };
+            int lang = layout.languageOffset(layout.scriptOffset(TableTag.of(version), TableTag.of(tag)), null);
             if (lang == 0) return new int[0];
             int requested = optional.isEmpty() ? 0 : TableTag.of(optional).value();
             var enabled = new java.util.BitSet();
@@ -99,7 +148,9 @@ record LatinMetrics(int width, int widest, int xHeight, int extent, boolean desc
                 int name = layout.featureTag(feature);
                 if (i >= 0 && name != requested && name != TableTag.of("ccmp").value() && name != TableTag.of("locl").value()
                         && name != TableTag.of("liga").value() && name != TableTag.of("rlig").value()
-                        && name != TableTag.of("calt").value()) continue;
+                        && name != TableTag.of("calt").value() && name != TableTag.of("akhn").value()
+                        && name != TableTag.of("pres").value() && name != TableTag.of("abvs").value()
+                        && name != TableTag.of("blws").value() && name != TableTag.of("psts").value()) continue;
                 int n = layout.featureLookupCount(feature);
                 if (n > indices.length || (budget -= n) < 0) break;
                 layout.collectLookups(feature, indices, 0);

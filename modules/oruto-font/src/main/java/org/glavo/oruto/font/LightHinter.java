@@ -202,7 +202,7 @@ final class LightHinter {
             int i = first, initial = count;
             do {
                 int dir = direction[i];
-                if (abs(dir) != abs(major)) {
+                if (abs(dir) != abs(major) && (alphabetic || next[i] != i)) {
                     i = next[i];
                     continue;
                 }

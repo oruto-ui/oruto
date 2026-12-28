@@ -59,7 +59,7 @@ public enum AutoHintScript {
             new int[]{0x11100, 0x1114f},
             new Sample("\ud804\udd03\ud804\udd05\ud804\udd09\ud804\udd19\ud804\udd17", Boundary.TOP),
             new Sample("\ud804\udd05\ud804\udd1b\ud804\udd1d\ud804\udd17\ud804\udd13", Boundary.BOTTOM),
-            new Sample("\ud804\udd16\ud804\udd33\ud804\udd22\ud804\udd18\ud804\udd33\ud804\udd22\ud804\udd19\ud804\udd33\ud804\udd22\ud804\udd24\ud804\udd33\ud804\udd22\ud804\udd25\ud804\udd33\ud804\udd22", Boundary.BOTTOM)),
+            new Sample("\ud804\udd16\ud804\udd33\ud804\udd22 \ud804\udd18\ud804\udd33\ud804\udd22 \ud804\udd19\ud804\udd33\ud804\udd22 \ud804\udd24\ud804\udd33\ud804\udd22 \ud804\udd25\ud804\udd33\ud804\udd22", Boundary.BOTTOM)),
     /// Canadian alignment references.
     CANADIAN("cans", "\u144c\u14da", false,
             new int[]{0x1400, 0x167f, 0x18b0, 0x18ff, 0x11ab0, 0x11abf},
@@ -172,8 +172,8 @@ public enum AutoHintScript {
             new int[]{0xa80, 0xaff},
             new Sample("\u0aa4\u0aa8\u0a8b\u0a8c\u0a9b\u0a9f\u0ab0\u0ae6", Boundary.X_HEIGHT),
             new Sample("\u0a96\u0a97\u0a98\u0a9e\u0a87\u0a88\u0aa0\u0a9c", Boundary.BOTTOM),
-            new Sample("\u0a88\u0a8a\u0abf\u0ac0\u0ab2\u0ac0\u0ab6\u0acd\u0a9a\u0abf\u0a9c\u0abf\u0ab8\u0ac0", Boundary.TOP),
-            new Sample("\u0ac1\u0ac3\u0ac4\u0a96\u0ac1\u0a9b\u0ac3\u0a9b\u0ac4", Boundary.BOTTOM),
+            new Sample("\u0a88 \u0a8a \u0abf \u0ac0 \u0ab2\u0ac0 \u0ab6\u0acd\u0a9a\u0abf \u0a9c\u0abf \u0ab8\u0ac0", Boundary.TOP),
+            new Sample("\u0ac1 \u0ac3 \u0ac4 \u0a96\u0ac1 \u0a9b\u0ac3 \u0a9b\u0ac4", Boundary.BOTTOM),
             new Sample("\u0ae6\u0ae7\u0ae8\u0ae9\u0aed", Boundary.TOP)),
     /// Gurmukhi alignment references.
     GURMUKHI("guru", "\u0a20\u0a30\u0a66", true,
@@ -196,15 +196,15 @@ public enum AutoHintScript {
             new Sample("\ua908\ua918\ua900\ua90d\ua922", Boundary.BOTTOM),
             new Sample("\ua916\ua921", Boundary.TOP),
             new Sample("\ua911\ua91c\ua91e", Boundary.BOTTOM),
-            new Sample("\ua911\ua92c\ua91c\ua92d\ua914\ua92c", Boundary.BOTTOM)),
+            new Sample("\ua911\ua92c \ua91c\ua92d \ua914\ua92c", Boundary.BOTTOM)),
     /// Khmer alignment references.
     KHMER("khmr", "\u17e0", false,
             new int[]{0x1780, 0x17ff},
             new Sample("\u1781\u1791\u1793\u17a7\u17a9\u17b6", Boundary.X_HEIGHT),
-            new Sample("\u1780\u17d2\u1780\u1780\u17d2\u1781\u1780\u17d2\u1782\u1780\u17d2\u1790", Boundary.TOP),
+            new Sample("\u1780\u17d2\u1780 \u1780\u17d2\u1781 \u1780\u17d2\u1782 \u1780\u17d2\u1790", Boundary.TOP),
             new Sample("\u1781\u1783\u1785\u178b\u1794\u1798\u1799\u17b2", Boundary.BOTTOM),
-            new Sample("\u178f\u17d2\u179a\u179a\u17c0\u17b2\u17d2\u1799\u17a2\u17bf", Boundary.BOTTOM),
-            new Sample("\u1793\u17d2\u178f\u17d2\u179a\u17c3\u1784\u17d2\u1781\u17d2\u1799\u1780\u17d2\u1794\u17c0\u1785\u17d2\u179a\u17c0\u1793\u17d2\u178f\u17bf\u179b\u17d2\u1794\u17bf", Boundary.BOTTOM)),
+            new Sample("\u178f\u17d2\u179a \u179a\u17c0 \u17b2\u17d2\u1799 \u17a2\u17bf", Boundary.BOTTOM),
+            new Sample("\u1793\u17d2\u178f\u17d2\u179a\u17c3 \u1784\u17d2\u1781\u17d2\u1799 \u1780\u17d2\u1794\u17c0 \u1785\u17d2\u179a\u17c0 \u1793\u17d2\u178f\u17bf \u179b\u17d2\u1794\u17bf", Boundary.BOTTOM)),
     /// Khmer symbols alignment references.
     KHMER_SYMBOLS("khms", "\u19e1\u19ea", false,
             new int[]{0x19e0, 0x19ff},
@@ -213,7 +213,7 @@ public enum AutoHintScript {
     /// Kannada alignment references.
     KANNADA("knda", "\u0ce6\u0cac", false,
             new int[]{0xc80, 0xcff},
-            new Sample("\u0c87\u0c8a\u0c90\u0ca3\u0cb8\u0cbe\u0ca8\u0cbe\u0ca6\u0cbe\u0cb0\u0cbe", Boundary.TOP),
+            new Sample("\u0c87 \u0c8a \u0c90 \u0ca3 \u0cb8\u0cbe \u0ca8\u0cbe \u0ca6\u0cbe \u0cb0\u0cbe", Boundary.TOP),
             new Sample("\u0c85\u0c89\u0c8e\u0cb2\u0ce6\u0ce8\u0cec\u0ced", Boundary.BOTTOM)),
     /// Lao alignment references.
     LAO("lao ", "\u0ed0", false,
@@ -270,7 +270,7 @@ public enum AutoHintScript {
     /// Malayalam alignment references.
     MALAYALAM("mlym", "\u0d20\u0d31", false,
             new int[]{0xd00, 0xd7f},
-            new Sample("\u0d12\u0d1f\u0d20\u0d31\u0d1a\u0d2a\u0d1a\u0d4d\u0d1a\u0d2a\u0d4d\u0d2a", Boundary.TOP),
+            new Sample("\u0d12 \u0d1f \u0d20 \u0d31 \u0d1a \u0d2a \u0d1a\u0d4d\u0d1a \u0d2a\u0d4d\u0d2a", Boundary.TOP),
             new Sample("\u0d1f\u0d20\u0d27\u0d36\u0d18\u0d1a\u0d25\u0d32", Boundary.BOTTOM)),
     /// Medefaidrin alignment references.
     MEDEFAIDRIN("medf", "\ud81b\ude61\ud81b\ude5b\ud81b\ude6f", false,
@@ -285,7 +285,7 @@ public enum AutoHintScript {
     /// Mongolian alignment references.
     MONGOLIAN("mong", "\u1842\u182a", true,
             new int[]{0x1800, 0x18af, 0x11660, 0x1167f},
-            new Sample("\u1833\u1834\u1836\u183d\u1842\u184a\u200d\u1861\u200d\u200d\u1873\u200d", Boundary.TOP),
+            new Sample("\u1833 \u1834 \u1836 \u183d \u1842 \u184a \u200d\u1861\u200d \u200d\u1873\u200d", Boundary.TOP),
             new Sample("\u1843", Boundary.BOTTOM)),
     /// Myanmar alignment references.
     MYANMAR("mymr", "\u101d\u1004\u1002", false,
@@ -350,7 +350,7 @@ public enum AutoHintScript {
             new int[]{0xd80, 0xdff},
             new Sample("\u0d89\u0d9a\u0d9d\u0db3\u0db4\u0dba\u0dbd\u0dc6", Boundary.TOP),
             new Sample("\u0d91\u0d94\u0d9d\u0da2\u0da7\u0dae\u0db0\u0dbb", Boundary.BOTTOM),
-            new Sample("\u0daf\u0db3\u0d8b\u0dbd\u0dad\u0dd6\u0dad\u0dd4\u0db6\u0dd4\u0daf\u0dd4", Boundary.BOTTOM)),
+            new Sample("\u0daf \u0db3 \u0d8b \u0dbd \u0dad\u0dd6 \u0dad\u0dd4 \u0db6\u0dd4 \u0daf\u0dd4", Boundary.BOTTOM)),
     /// Sundanese alignment references.
     SUNDANESE("sund", "\u1bb0", false,
             new int[]{0x1b80, 0x1bbf, 0x1cc0, 0x1ccf},

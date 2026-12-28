@@ -745,8 +745,8 @@ public final class FontFace {
             profile = cache.get(script);
             if (profile == null) {
                 profile = switch (AutoHintScript.script(script)) {
-                    case CJK -> CjkMetrics.measure(data, this);
-                    case INDIC -> new CjkMetrics(50 * unitsPerEm() / 2048, 50 * unitsPerEm() / 2048, null, null);
+                    case CJK -> CjkMetrics.measure(data, this, true);
+                    case INDIC -> CjkMetrics.measure(data, this, false);
                     default -> LatinMetrics.measure(data, this, script);
                 };
                 cache.set(script, profile);

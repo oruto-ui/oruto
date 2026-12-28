@@ -13,17 +13,18 @@ record CjkMetrics(int xWidth, int yWidth, @Nullable Zone top, @Nullable Zone bot
     record Zone(int fill, int flat) {}
 
     /// Measures the face at its current variation coordinates, independently of the requested size.
-    static CjkMetrics measure(TrueType outlines, FontFace face) {
+    static CjkMetrics measure(TrueType outlines, FontFace face, boolean ideographic) {
         int em = face.unitsPerEm();
         var s = new GlyphOutlineScratch();
         int x = 50 * em / 2048, y = x;
-        int id = face.glyphId(0x7530);
-        if (id == 0) id = face.glyphId(0x56d7);
+        int id = face.glyphId(ideographic ? 0x7530 : 'o');
+        if (ideographic && id == 0) id = face.glyphId(0x56d7);
         if (load(outlines, id, s)) {
             var h = new LightHinter();
             x = h.standardWidth(s, em, true);
             y = h.standardWidth(s, em, false);
         }
+        if (!ideographic) return new CjkMetrics(x, y, null, null);
         // FreeType's Han blue strings, separated into dense and flat samples.
         return new CjkMetrics(x, y,
                 zone(outlines, face, s, true,
