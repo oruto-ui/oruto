@@ -52,6 +52,17 @@ final class CffHintingTest {
         assertEquals(1, map.mapY(110), 1e-6);
     }
 
+    /// A counter group constrains a later mask even if only its upper stem is drawn.
+    @Test void counterMask() {
+        byte[] code = bytes(149, 199, 179, 199, 18, 20, 192, 19, 64, 139, 247, 2, 21, 139, 199, 5);
+        var font = CffOutlineTest.face(true, cat(bytes(2, 0, 5, 0, 2, 150, 17), ints(0),
+                CffOutlineTest.index(true, code)));
+        var out = new OutlineProbe();
+        font.emitOutline(0, 10, false, OutlineHinting.SMOOTH, out);
+        assertEquals(1.4f, out.coords[1], 1e-5);
+        assertEquals(2, out.coords[3], 1e-5);
+    }
+
     /// LanguageGroup 1 aligns the ideographic box even without explicit stem hints.
     @Test void ideographicBox() {
         var code = bytes(139, 28, 1, 124, 21, 149, 6);

@@ -121,7 +121,7 @@ public final class CffHintMap {
         edges = locked = 0;
         if (disabled) return;
         if (smooth) {
-            smoothMask(data, pos);
+            smoothMask(data, pos, true);
             return;
         }
         int used = 0;
@@ -138,8 +138,13 @@ public final class CffHintMap {
         for (int j = 0; j < used; j++) fit(order[j]);
     }
 
+    /// Fits a counter group once without replacing the current drawing mask.
+    public void counter(MemorySegment data, long pos) {
+        if (smooth && !disabled) smoothMask(data, pos, false);
+    }
+
     /// Places cached and blue-aligned stems before fitting the remaining active stems.
-    private void smoothMask(MemorySegment data, long pos) {
+    private void smoothMask(MemorySegment data, long pos, boolean active) {
         grid.clear();
         boolean emBox = ideographic && (lengths[0] == 0 || lengths[0] == 4
                 && blues[0][1] < EM_BOTTOM && blues[0][2] > EM_TOP);
@@ -172,7 +177,7 @@ public final class CffHintMap {
             }
         }
         grid.align();
-        edges = grid.write(source, fitted);
+        if (active) edges = grid.write(source, fitted);
     }
 
     /// Matches family zones by flat edge even when the face omits a zone.

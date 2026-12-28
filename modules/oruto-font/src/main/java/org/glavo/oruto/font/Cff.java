@@ -391,7 +391,10 @@ final class Cff {
                 if (op == 19 || op == 20) {
                     int bytes = (stems + 7) / 8;
                     require(pos + bytes <= end);
-                    if (op == 19 && hints != null) hints.mask(data, pos);
+                    if (hints != null) {
+                        if (op == 19) hints.mask(data, pos);
+                        else hints.counter(data, pos);
+                    }
                     pos += bytes;
                 }
             } else if (op == 4 || op == 21 || op == 22) {
