@@ -52,6 +52,34 @@ final class CffHintingTest {
         assertEquals(1, map.mapY(110), 1e-6);
     }
 
+    /// LanguageGroup 1 aligns the ideographic box even without explicit stem hints.
+    @Test void ideographicBox() {
+        var code = bytes(139, 28, 1, 124, 21, 149, 6);
+        var face = CffOutlineTest.face(true, cat(bytes(2, 0, 5, 0, 5, 156, 17, 142, 153, 18),
+                ints(0), bytes(140, 12, 17), CffOutlineTest.index(true, code)));
+        var out = new OutlineProbe();
+        face.emitOutline(0, 10, true, OutlineHinting.SMOOTH, out);
+        assertEquals(-4, out.coords[1], 1e-5);
+        out.reset();
+        face.emitOutline(0, 10, true, OutlineHinting.NONE, out);
+        assertEquals(-3.8f, out.coords[1], 1e-5);
+    }
+
+    /// Real blue zones take precedence over synthetic ideographic boundaries.
+    @Test void ideographicZones() {
+        var map = new CffHintMap();
+        map.reset(.01, 0, true);
+        map.parameter(1217, new double[]{1}, 1);
+        map.parameter(6, new double[]{-160, 10, 1080, 10}, 4);
+        assertEquals(4, map.mapY(380), 1e-5);
+        map.reset(.01, 0, true);
+        map.parameter(1217, new double[]{1}, 1);
+        map.parameter(6, new double[]{-10, 10, 700, 10}, 4);
+        assertEquals(3.8, map.mapY(380), 1e-5);
+        map.reset(.01, 0, true);
+        assertEquals(3.8, map.mapY(380), 1e-5);
+    }
+
     /// Replaces one charstring, including an implicit vertical stem before the first mask.
     @Test void masks() {
         byte[] code = bytes(179, 159, 18, 139, 149, 19, 128, 149, 179, 21,

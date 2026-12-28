@@ -9,6 +9,8 @@ import static org.glavo.oruto.font.internal.Bytes.u8;
 public final class CffHintMap {
     /// Maximum number of Type 2 hints in one charstring.
     private static final int LIMIT = 96;
+    /// Ideographic em box in Type 2 design coordinates, just outside its boundary hints.
+    private static final double EM_BOTTOM = -120 - 1.0 / 65536, EM_TOP = 880 + 1.0 / 65536;
     /// Private dictionary alignment zones and family counterparts in design units.
     private final double[][] blues = {new double[14], new double[10], new double[14], new double[10]};
     /// Number of valid zone boundaries in each array.
@@ -26,7 +28,7 @@ public final class CffHintMap {
     /// Single-edge ghost type, zero for regular stems.
     private final int[] ghost = new int[LIMIT];
     /// Monotonic mapping from design positions to device rows.
-    private final double[] source = new double[2 * LIMIT], fitted = new double[2 * LIMIT];
+    private final double[] source = new double[2 * LIMIT + 2], fitted = new double[2 * LIMIT + 2];
     /// Active dimensions and number of anchors.
     private int count, edges;
     /// Edge count through the last ghost or blue-zone anchor.
@@ -37,9 +39,12 @@ public final class CffHintMap {
     private boolean dirty, disabled;
 
     /// Workspace for preserving fractional stem widths across masks.
-    private final CffStemGrid grid = new CffStemGrid(LIMIT);
+    private final CffStemGrid grid = new CffStemGrid(LIMIT + 2);
     /// Smooth fitting translates paired edges together.
     private boolean smooth;
+
+    /// LanguageGroup 1 requests ideographic alignment in the absence of usable blue zones.
+    private boolean ideographic;
 
     /// Starts a Private DICT without carrying hints across glyphs.
     public void reset(double factor, double origin) {
@@ -58,7 +63,8 @@ public final class CffHintMap {
         fuzz = 1;
         widths[0] = 0;
         snaps = count = edges = 0;
-        dirty = false;
+        ideographic = false;
+        dirty = smooth;
         disabled = !(factor > 0 && Double.isFinite(factor) && Double.isFinite(origin));
     }
 
@@ -85,6 +91,7 @@ public final class CffHintMap {
                 case 1209 -> blueScale = stack[0];
                 case 1210 -> shift = stack[0];
                 case 1211 -> fuzz = stack[0];
+                case 1217 -> ideographic = stack[0] == 1;
                 default -> { }
             }
         }
@@ -134,17 +141,33 @@ public final class CffHintMap {
     /// Places cached and blue-aligned stems before fitting the remaining active stems.
     private void smoothMask(MemorySegment data, long pos) {
         grid.clear();
+        boolean emBox = ideographic && (lengths[0] == 0 || lengths[0] == 4
+                && blues[0][1] < EM_BOTTOM && blues[0][2] > EM_TOP);
+        double lower = 0, upper = 0;
+        if (emBox) {
+            // Leave half a pixel of clearance for stems touching the ideographic box.
+            lower = Math.floor(EM_BOTTOM * scale + offset + .5) - .5;
+            upper = Math.floor(EM_TOP * scale + offset + .5) + .5;
+            grid.add(LIMIT, EM_BOTTOM, EM_BOTTOM, lower, 0, true);
+            grid.add(LIMIT + 1, EM_TOP, EM_TOP, upper, 0, true);
+        }
         for (int pass = 0; pass < 2; pass++) {
             for (int i = 0; i < count; i++) {
                 int bit = bits[i];
                 if (pos >= 0 && (u8(data, pos + bit / 8) & (128 >> (bit & 7))) == 0) continue;
                 double lo = bottom[i], hi = top[i], height = (hi - lo) * scale;
                 double y = grid.position(i);
-                if (Double.isNaN(y) && ghost[i] <= 0) y = blue(lo, false);
-                if (Double.isNaN(y) && ghost[i] >= 0) y = blue(hi, true) - height;
+                if (!emBox && Double.isNaN(y) && ghost[i] <= 0) y = blue(lo, false);
+                if (!emBox && Double.isNaN(y) && ghost[i] >= 0) y = blue(hi, true) - height;
                 boolean anchored = Double.isFinite(y);
                 if (anchored != (pass == 0)) continue;
-                if (!anchored) y = lo * scale + offset;
+                if (!anchored) {
+                    double mid = (lo + hi) * .5;
+                    if (!emBox) y = lo * scale + offset;
+                    else if (mid < EM_BOTTOM) y = lower + (lo - EM_BOTTOM) * scale;
+                    else if (mid > EM_TOP) y = upper + (lo - EM_TOP) * scale;
+                    else y = lower + (mid - EM_BOTTOM) * (upper - lower) / (EM_TOP - EM_BOTTOM) - height * .5;
+                }
                 grid.add(i, lo, hi, y, height, anchored);
             }
         }
