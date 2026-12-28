@@ -19,6 +19,36 @@ public final class DecodedFont {
         return font.horizontalMetricSource(glyph);
     }
 
+    /// Returns the horizontal offset translating Oruto's unscaled TrueType origin to FreeType's left phantom point.
+    public static int unscaledOriginShift(FontFace font, int glyph) {
+        return font.unscaledOriginShift(glyph);
+    }
+
+    /// Returns HVAR and gvar horizontal advance deltas in design units, or null when either table is inactive.
+    public static int @org.jetbrains.annotations.Nullable [] hvarAndGvarAdvanceDeltas(FontFace font, int glyph) {
+        return font.hvarAndGvarAdvanceDeltas(glyph);
+    }
+
+    /// Whether the last emitted outline already applied the left phantom point origin shift.
+    public static boolean originApplied(GlyphOutlineScratch scratch) {
+        return scratch.hintState != null && scratch.hintState.originApplied;
+    }
+
+    /// Returns the last top-level horizontal advance recorded in 26.6 pixels.
+    public static int hintedHorizontalAdvance26Dot6(GlyphOutlineScratch scratch) {
+        return scratch.hintState != null ? scratch.hintState.horizontalAdvance() : 0;
+    }
+
+    /// Scales font units to 26.6 pixels using a 16.16 fixed-point factor.
+    public static int scaleFUnit(int value, int scale16Dot16) {
+        return org.glavo.oruto.font.internal.hint.FixedMath.scaleFUnit(value, scale16Dot16);
+    }
+
+    /// Computes a 16.16 fixed-point ratio using TrueType rounding semantics.
+    public static int divFix(int a, int b) {
+        return org.glavo.oruto.font.internal.hint.FixedMath.divFix(a, b);
+    }
+
     /// Identifies a closing point before the device grid merges nearby compact coordinates.
     public static boolean repeatsStart(GlyphOutlineScratch scratch) {
         return scratch.cff != null && scratch.cff.repeatsStart();

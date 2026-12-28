@@ -41,13 +41,28 @@ public final class FontConformanceMain {
         System.out.println("Wrote " + file);
     }
 
+    /// Combined parity and fauntlet output for one font file.
+    @NotNullByDefault
+    private record FontAudit(List<FontParityReport> reports, FauntletComparer.Summary fauntlet) {}
+
+    /// Shared fauntlet configuration used in the scorecard summary.
+    private static final FauntletOptions.Config SCORECARD_FAUNTLET = new FauntletOptions.Config(
+            FauntletOptions.DEFAULT_PPEM_SIZES,
+            FauntletOptions.DEFAULT_VAR_COORDS,
+            List.of(FauntletHinting.Mode.NONE,
+                    new FauntletHinting.Mode(FauntletHinting.Engine.INTERPRETER, FauntletHinting.Target.NORMAL)),
+            false, false, false, 1);
+
     /// Reports external failures individually so one unsupported font cannot hide later results.
     private static void freeType(StringBuilder out) throws IOException {
         var reports = new ArrayList<FontParityReport>();
+        var fauntlet = new ArrayList<FauntletComparer.Summary>();
         var errors = new ArrayList<String>();
-        try (var oracle = new FreeTypeParityOracle()) {
+        try (var oracle = new FreeTypeParityOracle(); var comparer = new FauntletComparer()) {
             for (var name : FontCorpus.BUNDLED) {
-                reports.addAll(oracle.compare(name, FontCorpus.read(name), List.of()));
+                byte[] bytes = FontCorpus.read(name);
+                reports.addAll(oracle.compare(name, bytes, List.of()));
+                fauntlet.add(comparer.compare(name, bytes, SCORECARD_FAUNTLET, null, null));
             }
         }
         var paths = FontCorpus.external();
@@ -60,7 +75,9 @@ public final class FontConformanceMain {
                 // Consume futures in discovery order to keep the report reproducible.
                 for (int i = 0; i < results.size(); i++) {
                     try {
-                        reports.addAll(results.get(i).get());
+                        var audit = results.get(i).get();
+                        reports.addAll(audit.reports());
+                        fauntlet.add(audit.fauntlet());
                     } catch (InterruptedException ex) {
                         Thread.currentThread().interrupt();
                         throw new IOException("Interrupted font comparison", ex);
@@ -126,20 +143,43 @@ public final class FontConformanceMain {
         }
         nativeResults(out, reports, false);
         nativeResults(out, reports, true);
+        fauntletResults(out, fauntlet);
     }
 
     /// Each worker owns a native library, callback set and independent outline scratch.
-    private static @Unmodifiable List<FontParityReport> external(String name) throws IOException {
+    private static FontAudit external(String name) throws IOException {
         System.out.println("Comparing " + name);
         byte[] data = FontCorpus.read(name);
-        try (var oracle = new FreeTypeParityOracle()) {
+        try (var oracle = new FreeTypeParityOracle(); var comparer = new FauntletComparer()) {
             var results = new ArrayList<>(oracle.compare(name, data, List.of()));
-            var face = FontFace.parse(MemorySegment.ofArray(data));
-            for (var probe : FontCorpus.probes(face)) {
+            var collection = FontCollection.parse(MemorySegment.ofArray(data));
+            var probes = new LinkedHashSet<List<VariationSetting>>();
+            for (int i = 0; i < collection.faceCount(); i++) {
+                probes.addAll(FontCorpus.probes(collection.face(i)));
+            }
+            for (var probe : probes) {
                 results.addAll(oracle.compare(name + " " + probe, data, probe));
             }
-            return List.copyOf(results);
+            var summary = comparer.compare(name, data, SCORECARD_FAUNTLET, null, null);
+            return new FontAudit(List.copyOf(results), summary);
         }
+    }
+
+    /// Summarizes regularized command-level path and advance comparisons across sizes and normalized coordinates.
+    private static void fauntletResults(StringBuilder out, List<FauntletComparer.Summary> summaries) {
+        out.append("## Fauntlet Path-Element Parity\n\n")
+                .append("Regularized path commands and advance widths across ppem `[0, 8, 16, 24.8, 50, 72, 113, 144]` ")
+                .append("and normalized coordinates `[-1.0, -0.32, 0.0, 0.42, 1.0]` for `NONE` and `INTERPRETER(NORMAL)`.\n\n")
+                .append("| Font | Faces | Instances | Glyphs | Outline mismatches | Advance mismatches | Errors | First difference |\n")
+                .append("|---|---:|---:|---:|---:|---:|---:|---|\n");
+        for (var s : summaries) {
+            out.append("| ").append(escape(s.path())).append(" | ").append(s.faces())
+                    .append(" | ").append(s.instances()).append(" | ").append(s.glyphs())
+                    .append(" | ").append(s.outlineMismatches()).append(" | ").append(s.advanceMismatches())
+                    .append(" | ").append(s.errors()).append(" | ")
+                    .append(escape(s.samples().isEmpty() ? "" : s.samples().getFirst())).append(" |\n");
+        }
+        out.append('\n');
     }
 
     /// Separates cubic diagnostics from TrueType point parity.

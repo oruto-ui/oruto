@@ -24,6 +24,10 @@ public final class TrueTypeHintState {
     public boolean discarded;
     /// Whether any component has a program.
     public boolean instructed;
+    /// Whether the emitted outline has already been shifted by the left phantom origin.
+    public boolean originApplied;
+    /// Horizontal advance of the top-level glyph in 26.6 pixels.
+    private int advance26Dot6;
 
     /// Reserves metric storage for the decoder's bounded component stack.
     public TrueTypeHintState(int depth) {
@@ -34,7 +38,8 @@ public final class TrueTypeHintState {
     /// Starts a fresh glyph with a shared step budget for its components.
     void begin(TrueTypeLimits limits, HintingSizeSnapshot size) {
         snapshot = size;
-        componentFallback = instructed = false;
+        componentFallback = instructed = originApplied = false;
+        advance26Dot6 = 0;
         var e = engine;
         e.configure(limits, size.cvt.length);
         e.inGlyph = true;
@@ -50,7 +55,8 @@ public final class TrueTypeHintState {
     /// Scales raster points without executing instructions or rounding component offsets to pixels.
     public void beginUnhinted(int scale) {
         snapshot = null;
-        componentFallback = instructed = fitted = false;
+        componentFallback = instructed = fitted = originApplied = false;
+        advance26Dot6 = 0;
         engine.scale = scale;
     }
 
@@ -68,6 +74,12 @@ public final class TrueTypeHintState {
         metrics[p + 2] = scale(top);
         design[p + 3] = bottom;
         metrics[p + 3] = scale(bottom);
+        if (depth == 0) {
+            advance26Dot6 = snapshot == null ? metrics[p + 1] - metrics[p]
+                    : snapshot.defaults.compat()
+                    ? (((metrics[p + 1] - metrics[p]) + 32) & ~63)
+                    : ((metrics[p + 1] + 32) & ~63) - ((metrics[p] + 32) & ~63);
+        }
     }
 
     /// Takes the child's phantom points for USE_MY_METRICS.
@@ -108,7 +120,10 @@ public final class TrueTypeHintState {
         discarded = false;
         @Nullable var size = snapshot;
         // Unhinted masks must share the pen origin used by design-space ink bounds.
-        if (size == null) return 0;
+        if (size == null) {
+            if (depth == 0) advance26Dot6 = metrics[1] - metrics[0];
+            return 0;
+        }
         var z = e.glyph;
         int m = depth * 4, n = z.count - 4;
         for (int i = 0; i < 4; i++) {
@@ -141,8 +156,16 @@ public final class TrueTypeHintState {
             metrics[m + 2] = z.y[n + 2];
             metrics[m + 3] = z.y[n + 3];
         }
+        if (depth == 0) {
+            advance26Dot6 = size.defaults.compat()
+                    ? (((metrics[m + 1] - metrics[m]) + 32) & ~63)
+                    : (z.x[n + 1] - z.x[n]);
+        }
         return depth == 0 ? metrics[m] : 0;
     }
+
+    /// Returns the top-level horizontal advance in 26.6 pixels.
+    public int horizontalAdvance() { return advance26Dot6; }
 
     /// Fitted horizontal coordinate in 26.6 pixels.
     public int x(int i) { return engine.glyph.x[i]; }

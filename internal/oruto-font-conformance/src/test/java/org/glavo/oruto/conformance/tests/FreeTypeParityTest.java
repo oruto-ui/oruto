@@ -127,7 +127,12 @@ final class FreeTypeParityTest {
             for (var path : FontCorpus.external()) {
                 var bytes = FontCorpus.read(path);
                 var results = new java.util.ArrayList<>(oracle.compare(path, bytes, List.of()));
-                for (var probe : FontCorpus.probes(org.glavo.oruto.font.FontFace.parse(java.lang.foreign.MemorySegment.ofArray(bytes)))) {
+                var collection = org.glavo.oruto.font.FontCollection.parse(java.lang.foreign.MemorySegment.ofArray(bytes));
+                var probes = new java.util.LinkedHashSet<List<org.glavo.oruto.font.VariationSetting>>();
+                for (int i = 0; i < collection.faceCount(); i++) {
+                    probes.addAll(FontCorpus.probes(collection.face(i)));
+                }
+                for (var probe : probes) {
                     results.addAll(oracle.compare(path + " " + probe, bytes, probe));
                 }
                 for (var result : results) {

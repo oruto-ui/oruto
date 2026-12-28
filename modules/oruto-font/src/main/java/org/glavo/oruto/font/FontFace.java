@@ -581,6 +581,25 @@ public final class FontFace {
         return outlines == null ? glyphId : outlines.advanceSource(glyphId);
     }
 
+    /// Returns the horizontal offset translating Oruto's unscaled TrueType origin to FreeType's left phantom point.
+    int unscaledOriginShift(int glyphId) {
+        if (outlines == null) return 0;
+        int source = horizontalMetricSource(glyphId);
+        int base = origin.leftSideBearing(source) - outlines.xMin(source);
+        return coords.isDefault() ? base : base - outlines.leftPhantomDelta(source);
+    }
+
+    /// Returns HVAR and gvar horizontal advance deltas in design units, or null when either table is inactive.
+    int @Nullable [] hvarAndGvarAdvanceDeltas(int glyphId) {
+        if (coords.isDefault() || design == null || design.horizontal == null
+                || outlines == null || design.outlines == null) return null;
+        int source = horizontalMetricSource(glyphId);
+        return new int[]{
+                VariationStore.metric(design.horizontal, source, false, coords),
+                outlines.metric(source, false, false)
+        };
+    }
+
     /// Horizontal left bearing in design units.
     public int leftSideBearing(int glyphId) {
         Objects.checkIndex(glyphId, glyphCount);
@@ -713,14 +732,16 @@ public final class FontFace {
     private boolean emitUnhintedRasterOutline(int glyphId, float ppem, GlyphOutlineSink sink, GlyphOutlineScratch scratch) {
         Objects.checkIndex(glyphId, glyphCount);
         metrics.factor(ppem);
-        long scale = Math.round((double) ppem * 64 * 65536 / unitsPerEm());
-        if (scale <= 0 || scale > Integer.MAX_VALUE) return emitOutline(glyphId, ppem, true, sink, scratch);
+        long size26Dot6 = Math.round((double) ppem * 64);
+        int scale = size26Dot6 <= 0 || size26Dot6 > Integer.MAX_VALUE
+                ? 0 : FixedMath.divFix((int) size26Dot6, unitsPerEm());
+        if (scale <= 0) return emitOutline(glyphId, ppem, true, sink, scratch);
         if (outlines == null) {
             if (cff == null) throw new UnsupportedFontException("No supported outlines");
             if (scratch.cff == null) scratch.cff = new Cff();
-            return scratch.cff.emit(cff, glyphId, unitsPerEm(), true, sink, coords, null, OutlineHinting.NONE, (int) scale);
+            return scratch.cff.emit(cff, glyphId, unitsPerEm(), true, sink, coords, null, OutlineHinting.NONE, scale);
         }
-        return outlines.emitUnhintedRasterOutline(this, glyphId, (int) scale, sink, scratch);
+        return outlines.emitUnhintedRasterOutline(this, glyphId, scale, sink, scratch);
     }
 
     /// Associates each glyph with the closest available calibration profile.
@@ -860,16 +881,22 @@ public final class FontFace {
             if ((mapping & AutoHintScript.INFERRED) != 0) cp = -cp;
             return outlines.emitLight(origin, glyphId, cp, fontSize, profile, flipY, sink, scratch);
         }
-        if (hinting != OutlineHinting.NONE && outlines != null && hasTrueTypeInstructions()) {
+        if (hinting != OutlineHinting.NONE && outlines != null && (raster || hasTrueTypeInstructions())) {
             Objects.checkIndex(glyphId, glyphCount);
             metrics.factor(fontSize);
             if (scratch.hintState == null) scratch.hintState = new TrueTypeHintState(GlyphOutlineScratch.MAX_DEPTH);
             scratch.hintState.fitted = false;
-            if (cache().begin(this, Math.round(fontSize * 64), hinting, scratch.hintState)
-                    && outlines.tryEmitHinted(this, glyphId, flipY, sink, scratch)) return true;
+            if (cache().begin(this, Math.round(fontSize * 64), hinting, scratch.hintState)) {
+                int status = outlines.tryEmitHinted(this, glyphId, flipY, raster, sink, scratch);
+                if (status >= 0) return status > 0;
+            }
         }
-        return raster ? emitUnhintedRasterOutline(glyphId, fontSize, sink, scratch)
-                : emitOutline(glyphId, fontSize, flipY, sink, scratch);
+        if (raster) {
+            float fallbackSize = hinting != OutlineHinting.NONE && outlines != null
+                    && (u16(required(HEAD), 16) & 8) != 0 ? Math.max(1f, Math.round(fontSize)) : fontSize;
+            return emitUnhintedRasterOutline(glyphId, fallbackSize, sink, scratch);
+        }
+        return emitOutline(glyphId, fontSize, flipY, sink, scratch);
     }
 
     /// Evaluates a GPOS variation index at this face's normalized coordinates.

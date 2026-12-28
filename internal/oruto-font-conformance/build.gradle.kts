@@ -97,3 +97,14 @@ tasks.register<JavaExec>("runFontConformanceReport") {
     jvmArgs(nativeFlags)
     jvmArgumentProviders.add(arguments)
 }
+
+tasks.register<JavaExec>("runFauntlet") {
+    group = "verification"
+    dependsOn(reportClasspath)
+    val runtime = layout.buildDirectory.dir("conformance-runtime")
+    classpath = files(runtime, runtime.map { it.asFileTree.matching { include("*.jar") } })
+    mainClass = "org.glavo.oruto.conformance.FauntletMain"
+    jvmArgs(nativeFlags)
+    jvmArgumentProviders.add(arguments)
+    workingDir = rootProject.projectDir
+}

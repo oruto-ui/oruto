@@ -108,6 +108,29 @@ final class TrueType {
         }
     }
 
+    /// Returns the stored left edge without decoding an outline, or zero for empty glyphs.
+    int xMin(int glyph) {
+        long start = location(glyph);
+        return location(glyph + 1) - start < 10 ? 0 : s16(glyf, start + 2);
+    }
+
+    /// Returns the gvar horizontal delta of phantom point 0 in design units.
+    int leftPhantomDelta(int glyph) {
+        if (gvar == null) return 0;
+        var s = METRIC.get();
+        try {
+            long p = location(glyph), end = location(glyph + 1);
+            require(p == end || p + 10 <= end);
+            int paths = p == end ? 0 : s16(glyf, p);
+            require(paths >= -1 && (paths <= 0 || p + 10 + 2L * paths <= end));
+            int n = paths < 0 ? scanComponents(p + 10, end, false) : paths == 0 ? 0 : u16(glyf, p + 8 + 2L * paths) + 1;
+            gvar.apply(glyph, coords, s, 0, 0, -1, n, false);
+            return Math.round(s.work(0).x[n]);
+        } finally {
+            if (s.xs.length > 4096) METRIC.remove();
+        }
+    }
+
     /// Short locations count pairs of bytes.
     private long location(int glyph) {
         return format == 0 ? 2L * u16(loca, glyph * 2) : u32(loca, glyph * 4);
@@ -189,25 +212,29 @@ final class TrueType {
         return true;
     }
 
-    /// Returns false without emitting points when no fitted geometry is available.
-    boolean tryEmitHinted(FontFace face, int glyph, boolean flip, GlyphOutlineSink sink, GlyphOutlineScratch s) {
+    /// Returns 1 when fitted contours are emitted, 0 for a valid empty glyph, or -1 to fall back unhinted.
+    int tryEmitHinted(FontFace face, int glyph, boolean flip, boolean allowUninstructed,
+                      GlyphOutlineSink sink, GlyphOutlineScratch s) {
         var hint = java.util.Objects.requireNonNull(s.hintState);
         s.points = s.contours = s.visits = 0;
         s.overlap = false;
         boolean fitted;
         try {
             decode(glyph, 0, s, face);
-            fitted = hint.instructed || face.hasTable(TableTag.FPGM) || face.hasTable(TableTag.PREP);
+            fitted = allowUninstructed || hint.instructed
+                    || face.hasTable(TableTag.FPGM) || face.hasTable(TableTag.PREP);
         } catch (HintFailure ignored) {
             fitted = false;
         } finally {
             hint.release();
         }
-        if (!fitted || s.contours == 0) return false;
+        if (!fitted) return -1;
         hint.fitted = !hint.componentFallback;
+        if (s.contours == 0) return 0;
+        hint.originApplied = true;
         if (s.overlap || coincidentContours(s)) sink.overlappingContours();
         s.replay(1 / 64f, flip ? -1 / 64f : 1 / 64f, sink);
-        return true;
+        return 1;
     }
 
     /// Detects coincident contours introduced by fitting even in fonts without overlap flags.

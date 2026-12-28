@@ -303,7 +303,8 @@ final class Cff {
     private float coordinate(float value) {
         require(Float.isFinite(value));
         if (rasterScale == 0) return value;
-        double magnitude = Math.abs((double) value) * rasterScale / 65536;
+        double rounded = Math.copySign(Math.floor(Math.abs(value) + .5), value);
+        double magnitude = Math.abs(rounded) * rasterScale / 65536;
         return (float) Math.copySign(Math.floor(magnitude + .5) / 64, value);
     }
 

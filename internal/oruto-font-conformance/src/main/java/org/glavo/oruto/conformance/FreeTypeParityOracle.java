@@ -3,11 +3,8 @@ package org.glavo.oruto.conformance;
 import org.glavo.oruto.font.*;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.jetbrains.annotations.*;
-import org.glavo.oruto.base.resource.VariationCoordinates;
 import java.lang.foreign.MemorySegment;
 import java.util.*;
-import java.nio.ByteOrder;
-import static java.lang.foreign.ValueLayout.*;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.util.freetype.*;
@@ -101,13 +98,14 @@ public final class FreeTypeParityOracle implements AutoCloseable {
                     compareCmap(face, font);
                     compareAdvances(face, font);
                     var coverage = new ArrayList<FontParityReport.Coverage>();
-                    if (font.hasTrueTypeOutlines() || font.hasCffOutlines()) {
+                    boolean scalable = FT_IS_SCALABLE(face);
+                    if (scalable && (font.hasTrueTypeOutlines() || font.hasCffOutlines())) {
                         compareOutlines(face, font);
                         for (int size : new int[]{32, 12, 14, 16}) coverage.add(raster(face, font, size));
                     }
                     reports.add(new FontParityReport(name + "#" + i, font.hasCffOutlines(), checks, failures,
                             List.copyOf(examples), List.copyOf(coverage),
-                            font.hasNativeHints() ? compareNativeHinting(face, font) : List.of()));
+                            scalable && font.hasNativeHints() ? compareNativeHinting(face, font) : List.of()));
                 } finally {
                     require(FT_Done_Face(face));
                 }
@@ -182,19 +180,7 @@ public final class FreeTypeParityOracle implements AutoCloseable {
 
     /// FreeType shifts TrueType coordinates by the left phantom point before decomposition.
     private static int originShift(FontFace font, int id) {
-        if (!font.hasTrueTypeOutlines()) return 0;
-        // The glyf header stores the default box, so pair it with the default bearing.
-        font = font.withVariations(VariationCoordinates.DEFAULT);
-        id = DecodedFont.horizontalMetricSource(font, id);
-        var head = Objects.requireNonNull(font.tableData(TableTag.HEAD));
-        var loca = Objects.requireNonNull(font.tableData(TableTag.LOCA));
-        var glyf = Objects.requireNonNull(font.tableData(TableTag.GLYF));
-        var word = JAVA_SHORT_UNALIGNED.withOrder(ByteOrder.BIG_ENDIAN);
-        long start = head.get(word, 50) == 0 ? 2L * Short.toUnsignedInt(loca.get(word, 2L * id))
-                : Integer.toUnsignedLong(loca.get(JAVA_INT_UNALIGNED.withOrder(ByteOrder.BIG_ENDIAN), 4L * id));
-        long end = head.get(word, 50) == 0 ? 2L * Short.toUnsignedInt(loca.get(word, 2L * (id + 1)))
-                : Integer.toUnsignedLong(loca.get(JAVA_INT_UNALIGNED.withOrder(ByteOrder.BIG_ENDIAN), 4L * (id + 1)));
-        return font.leftSideBearing(id) - (end == start ? 0 : glyf.get(word, start + 2));
+        return DecodedFont.unscaledOriginShift(font, id);
     }
 
     /// Compares decomposed geometry including empty glyphs.
@@ -375,7 +361,7 @@ public final class FreeTypeParityOracle implements AutoCloseable {
             var gray = new Errors();
             var lcd = new Errors();
             for (int id = 0; id < font.glyphCount(); id++) {
-                require(FT_Load_Glyph(face, id, FT_LOAD_DEFAULT | FT_LOAD_TARGET_NORMAL | FT_LOAD_NO_BITMAP));
+                require(FT_Load_Glyph(face, id, FT_LOAD_NO_AUTOHINT | FT_LOAD_TARGET_NORMAL | FT_LOAD_NO_BITMAP));
                 reference.reset();
                 require(FT_Outline_Decompose(slot.outline(), callbacks, 0));
                 actual.measureHinted(font, id, size, OutlineHinting.SMOOTH);
@@ -404,7 +390,7 @@ public final class FreeTypeParityOracle implements AutoCloseable {
                 }
                 if (actual.contours == 0) continue;
                 int grayPeak = compareMask(slot, font, id, size, false, gray);
-                require(FT_Load_Glyph(face, id, FT_LOAD_DEFAULT | FT_LOAD_TARGET_NORMAL | FT_LOAD_NO_BITMAP));
+                require(FT_Load_Glyph(face, id, FT_LOAD_NO_AUTOHINT | FT_LOAD_TARGET_NORMAL | FT_LOAD_NO_BITMAP));
                 int lcdPeak = compareMask(slot, font, id, size, true, lcd);
                 if (fitted) fittedPeak = Math.max(fittedPeak, Math.max(grayPeak, lcdPeak));
             }

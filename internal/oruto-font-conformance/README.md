@@ -66,3 +66,30 @@ Unsupported options and Apple AAT cases have separate verdicts.
 
 The portable sweep compares both font-opening APIs and fresh versus reused
 layout workspaces. It does not mutate fonts or test malformed input.
+
+## Fauntlet command-level comparison
+
+Run `./gradlew :oruto-font-conformance:runFauntlet --args="compare-glyphs ..." --configuration-cache`
+to compare regularized path commands (`MoveTo`, `LineTo`, `QuadTo`, `CurveTo`)
+and horizontal advance widths against FreeType across fractional sizes
+(`[0, 8, 16, 24.8, 50, 72, 113, 144]`), normalized F2Dot14 variation
+coordinates (`[-1.0, -0.32, 0.0, 0.42, 1.0]`), and explicit hinting engine
+and target combinations.
+
+| Option | Effect |
+|---|---|
+| `--print-paths` | Print each font path before comparing it |
+| `--print-instances` | Print each face size, variation tuple, and hinting mode |
+| `--hinting-engine` | `none`, `interpreter`, `auto`, or `all` |
+| `--hinting-target` | `normal`, `light`, `lcd`, `vertical-lcd`, `mono`, or `all` |
+| `--exit-on-fail` | Stop after the first outline mismatch, advance mismatch, or error |
+| `--ppem` | Comma-separated ppem sizes (`0` selects unscaled design units) |
+| `--coords` | Comma-separated normalized coordinates in `[-1, 1]` |
+| `--workers` | Parallel worker count for file arguments |
+
+Positional arguments accept literal files, directories, and glob patterns
+(`*`, `?`, `**`, `[...]`) resolved from the repository root. Non-scalable
+bitmap-only faces are skipped, tricky fonts follow FreeType's forced native
+hinting path, and `Handjet` is skipped under the `auto` engine. Raw standalone
+`.cff` and PostScript Type 1 `.pfa`/`.pfb` files are outside `oruto-font`'s
+SFNT/TTC/WOFF1/WOFF2 scope and are skipped with a warning.
