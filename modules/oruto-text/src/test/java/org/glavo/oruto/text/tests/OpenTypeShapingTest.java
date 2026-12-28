@@ -253,27 +253,11 @@ final class OpenTypeShapingTest {
         }
     }
 
-    private static byte[] contextRule(int format, boolean chain) {
-        if (format == 3) return chain ? TestFontBuilder.words(3, 1, 22, 2, 28, 34, 1, 40, 1, 1, 1,
-                1, 1, 'a', 1, 1, '-', 1, 1, '>', 1, 1, 'b')
-                : TestFontBuilder.words(3, 2, 1, 14, 20, 1, 1, 1, 1, '-', 1, 1, '>');
-        boolean cls = format == 2;
-        int header = 8 + (cls ? chain ? 6 : 2 : 0);
-        int def = header + 6;
-        var rule = chain ? TestFontBuilder.words(1, cls ? 0 : 'a', 2, cls ? 1 : '>', 1, cls ? 0 : 'b', 1, 1, 1)
-                : TestFontBuilder.words(2, 1, cls ? 1 : '>', 1, 1);
-        return TestFontBuilder.cat(TestFontBuilder.words(format, header),
-                cls ? chain ? TestFontBuilder.words(def, def, def) : TestFontBuilder.words(def) : TestFontBuilder.words(),
-                TestFontBuilder.words(1, def + (cls ? 8 : 0), 1, 1, '-'),
-                cls ? TestFontBuilder.words(1, '>', 1, 1) : TestFontBuilder.words(),
-                TestFontBuilder.words(1, 4), rule);
-    }
-
     /// Both GSUB and GPOS contextual/chaining formats, including NULL backtrack/lookahead ClassDef offsets.
     @Test void contextualAndChainingFormats() {
         for (boolean chain : new boolean[]{false, true}) {
             for (int format = 1; format <= 3; format++) {
-                var rule = contextRule(format, chain);
+                var rule = TestFontBuilder.contextRule(format, chain);
                 var font = new TestFontBuilder().contextual("GSUB",
                         TestFontBuilder.lookup(chain ? 6 : 5, 8, rule),
                         TestFontBuilder.lookup(1, 0, TestFontBuilder.words(1, 6, 100, 1, 1, '>')));

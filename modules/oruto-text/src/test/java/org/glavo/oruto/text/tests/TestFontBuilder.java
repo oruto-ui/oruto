@@ -230,6 +230,11 @@ final class TestFontBuilder {
 
     /// Parses a standalone SFNT with an aligned directory and checksum adjustment.
     FontFace build() {
+        return FontFace.parse(MemorySegment.ofArray(buildBytes()));
+    }
+
+    /// Returns the complete fixture for comparison with an independent reader.
+    byte[] buildBytes() {
         int n = tables.size(), power = Integer.highestOneBit(n);
         int offset = 12 + n * 16;
         int size = offset;
@@ -245,7 +250,24 @@ final class TestFontBuilder {
             offset += (bytes.length + 3) & ~3;
         }
         file.putInt(head + 8, 0xb1b0afba - checksum(file, 0, size));
-        return FontFace.parse(MemorySegment.ofArray(file.array()));
+        return file.array();
+    }
+
+    /// Contextual rule for a two-glyph input with optional chaining.
+    static byte[] contextRule(int format, boolean chain) {
+        if (format == 3) return chain ? words(3, 1, 22, 2, 28, 34, 1, 40, 1, 1, 1,
+                1, 1, 'a', 1, 1, '-', 1, 1, '>', 1, 1, 'b')
+                : words(3, 2, 1, 14, 20, 1, 1, 1, 1, '-', 1, 1, '>');
+        boolean cls = format == 2;
+        int header = 8 + (cls ? chain ? 6 : 2 : 0);
+        int def = header + 6;
+        var rule = chain ? words(1, cls ? 0 : 'a', 2, cls ? 1 : '>', 1, cls ? 0 : 'b', 1, 1, 1)
+                : words(2, 1, cls ? 1 : '>', 1, 1);
+        return cat(words(format, header),
+                cls ? chain ? words(def, def, def) : words(def) : words(),
+                words(1, def + (cls ? 8 : 0), 1, 1, '-'),
+                cls ? words(1, '>', 1, 1) : words(),
+                words(1, 4), rule);
     }
 
     /// Adds custom binary tables for positioning and contextual lookup tests.

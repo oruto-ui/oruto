@@ -43,6 +43,11 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
+// Compile the same in-memory SFNT builder used by the text module's unit tests.
+tasks.compileJava {
+    source(rootProject.file("modules/oruto-text/src/test/java/org/glavo/oruto/text/tests/TestFontBuilder.java"))
+}
+
 tasks.processResources {
     into("fonts") {
         from(rootProject.file("modules/oruto-font/src/test/resources/org/glavo/oruto/font/tests"))
