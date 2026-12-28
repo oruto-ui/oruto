@@ -174,6 +174,8 @@ final class TrueType {
         int budget = 4096;
         for (int i = 1; i < s.contours; i++) {
             int start = s.endPts[i - 1] + 1, length = s.endPts[i] + 1 - start;
+            // A closed path through fewer than three points cannot enclose ink.
+            if (length < 3) continue;
             for (int j = 0, other = 0; j < i; other = s.endPts[j++] + 1) {
                 if (--budget < 0) return false;
                 if (s.endPts[j] + 1 - other != length) continue;

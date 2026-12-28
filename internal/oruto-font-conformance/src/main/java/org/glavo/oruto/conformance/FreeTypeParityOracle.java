@@ -225,6 +225,8 @@ public final class FreeTypeParityOracle implements AutoCloseable {
         for (int i = 1; i < ends.limit(); i++) {
             int start = ends.get(i - 1) + 1;
             int length = ends.get(i) + 1 - start;
+            // A closed path through fewer than three points cannot enclose ink.
+            if (length < 3) continue;
             for (int j = 0; j < i; j++) {
                 int other = j == 0 ? 0 : ends.get(j - 1) + 1;
                 if (ends.get(j) + 1 - other != length) continue;

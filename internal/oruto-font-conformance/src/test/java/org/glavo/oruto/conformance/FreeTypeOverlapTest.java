@@ -63,6 +63,15 @@ final class FreeTypeOverlapTest {
                     assertTrue(Float.isNaN(probe.compactDelta(outline)));
                     outline.contours().put(0, (short) 2);
                     int flags = outline.flags();
+                    // Identical two-point contours retrace a segment without covering any area.
+                    outline.contours().put(0, (short) 1).put(1, (short) 6);
+                    points.get(7).x(0).y(0);
+                    points.get(8).x(0).y(64);
+                    assertFalse(FreeTypeParityOracle.prepareOverlap(outline));
+                    assertEquals(flags, outline.flags());
+                    outline.contours().put(0, (short) 2).put(1, (short) 5);
+                    points.get(7).x(0).y(64);
+                    points.get(8).x(64).y(0);
                     assertTrue(OutlineOverlap.detect(outline));
                     points.get(8).x(65);
                     assertFalse(FreeTypeParityOracle.prepareOverlap(outline));
