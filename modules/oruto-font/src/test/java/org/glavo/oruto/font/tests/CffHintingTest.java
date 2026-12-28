@@ -45,6 +45,18 @@ final class CffHintingTest {
         assertEquals(4 + 60 * SCALE_10, map.mapY(410));
     }
 
+    /// A second-pass move changes the anchor but preserves the incoming interpolation slope.
+    @Test void counterAdjustmentSlope() {
+        var map = new CffHintMap();
+        map.reset(.01, 0, true);
+        map.parameter(1217, new double[]{1}, 1);
+        map.declare(0, new double[]{409, 47, 132, 52, 50, 47}, 6, true);
+        assertEquals(5, map.mapY(456));
+        assertEquals(7, map.mapY(640));
+        assertEquals(5 + 84 * (496.0 / 65536), map.mapY(540));
+        for (int y = 456; y < 737; y++) assertTrue(map.mapY(y) <= map.mapY(y + 1));
+    }
+
     /// Smooth fitting aligns the nearest edge without thickening a fractional stem.
     @Test void fractionalStem() {
         byte[] code = bytes(169, 199, 1, 149, 169, 21, 139, 199, 5);

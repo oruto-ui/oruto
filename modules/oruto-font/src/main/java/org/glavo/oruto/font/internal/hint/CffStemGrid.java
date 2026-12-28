@@ -2,6 +2,7 @@ package org.glavo.oruto.font.internal.hint;
 
 import java.util.Arrays;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// Places smooth CFF stems without rounding their thickness. All coordinates are baseline-relative.
 @NotNullByDefault
@@ -70,20 +71,29 @@ final class CffStemGrid {
         fixed[id] = anchor;
     }
 
-    /// Moves both edges by the same amount, favoring the closer available pixel boundary.
-    void align() {
+    /// Moves one stem to the closer available pixel boundary without changing its thickness.
+    private void alignStem(int i, int id) {
+        double a = from[id], b = to[id];
+        double down = Math.min(a - Math.floor(a), b - Math.floor(b));
+        double up = Math.min(Math.ceil(a) - a, Math.ceil(b) - b);
+        boolean below = i == 0 || a - down >= to[ids[i - 1]] + GAP;
+        boolean above = i + 1 == count || b + up <= from[ids[i + 1]] - GAP;
+        double move = above && (!below || up <= down) ? up : below ? -down : 0;
+        from[id] += move;
+        to[id] += move;
+        retry[id] = !above && (!below || up < down) ? up - move : 0;
+    }
+
+    /// Records the original edge spacing before retrying constrained upward moves.
+    void align(double @Nullable [] firstPass) {
+        int n = 0;
         for (int i = 0; i < count; i++) {
             int id = ids[i];
-            if (fixed[id]) continue;
-            double a = from[id], b = to[id];
-            double down = Math.min(a - Math.floor(a), b - Math.floor(b));
-            double up = Math.min(Math.ceil(a) - a, Math.ceil(b) - b);
-            boolean below = i == 0 || a - down >= to[ids[i - 1]] + GAP;
-            boolean above = i + 1 == count || b + up <= from[ids[i + 1]] - GAP;
-            double move = above && (!below || up <= down) ? up : below ? -down : 0;
-            from[id] += move;
-            to[id] += move;
-            retry[id] = !above && (!below || up < down) ? up - move : 0;
+            if (!fixed[id]) alignStem(i, id);
+            if (firstPass != null) {
+                firstPass[n++] = from[id];
+                if (high[id] > low[id]) firstPass[n++] = to[id];
+            }
         }
         // A higher stem may have freed space that was unavailable on the first pass.
         for (int i = count - 1; i >= 0; i--) {

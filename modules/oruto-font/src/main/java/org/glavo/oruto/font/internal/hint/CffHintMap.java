@@ -31,6 +31,8 @@ public final class CffHintMap {
     private final int[] ghost = new int[LIMIT];
     /// Monotonic mapping from design positions to device rows.
     private final double[] source = new double[2 * LIMIT + 2], fitted = new double[2 * LIMIT + 2];
+    /// Device positions defining interpolation slopes before the last counter adjustment.
+    private final double[] firstPass = new double[2 * LIMIT + 2];
     /// Blue-zone anchors shared by every mask, including inactive stems.
     private final double[] anchors = new double[LIMIT];
     /// Initial interpolation map for unanchored stem centers.
@@ -219,12 +221,12 @@ public final class CffHintMap {
                 if (anchored != (pass == 0)) continue;
                 if (!anchored) {
                     double mid = (lo + hi) * .5;
-                    y = map(mid, initialSource, initialFitted, initialEdges) - height * .5;
+                    y = map(mid, initialSource, initialFitted, initialFitted, initialEdges) - height * .5;
                 }
                 grid.add(i, lo, hi, y, height, anchored);
             }
         }
-        grid.align();
+        grid.align(active ? firstPass : null);
         if (active) edges = grid.write(source, fitted);
     }
 
@@ -312,11 +314,11 @@ public final class CffHintMap {
     public double mapY(double y) {
         if (dirty) mask(MemorySegment.NULL, -1);
         if (disabled || edges == 0) return y * designScale + offset;
-        return map(y, source, fitted, edges);
+        return map(y, source, fitted, smooth ? firstPass : fitted, edges);
     }
 
     /// Evaluates a nonempty map with linear extrapolation beyond its anchors.
-    private double map(double y, double[] source, double[] fitted, int edges) {
+    private double map(double y, double[] source, double[] fitted, double[] original, int edges) {
         int lo = 0, hi = edges;
         while (lo < hi) {
             int mid = (lo + hi) >>> 1;
@@ -327,14 +329,10 @@ public final class CffHintMap {
             int anchor = lo == 0 ? 0 : lo - 1;
             return fitted[anchor] + (y - source[anchor]) * scale;
         }
-        return interpolate(y, source[lo - 1], source[lo], fitted[lo - 1], fitted[lo]);
-    }
-
-    /// Keeps exact anchors and bounds the fixed-point slope to preserve monotonicity.
-    private double interpolate(double y, double a, double b, double low, double high) {
-        if (y == b) return high;
-        double slope = (high - low) / (b - a);
-        if (!smooth) return low + (y - a) * slope;
-        return Math.min(high, low + (y - a) * (Math.floor(slope * ONE + .5) / ONE));
+        if (y == source[lo]) return fitted[lo];
+        double slope = (original[lo] - original[lo - 1]) / (source[lo] - source[lo - 1]);
+        if (smooth) slope = Math.floor(slope * ONE + .5) / ONE;
+        // Preserve the first-pass slope without letting a raised stem cross its next anchor.
+        return Math.min(fitted[lo], fitted[lo - 1] + (y - source[lo - 1]) * slope);
     }
 }
