@@ -74,6 +74,11 @@ public final class SyntheticShapes {
                 .scriptSystem("dev2", "\u0915\u094d", Map.of("half", half)).buildBytes());
         emit.accept("hangul;--script=hang;1100,1161,11A8;[]", new TestFontBuilder()
                 .script("\u1100\u1161\u11a8\uac01", Map.of()).buildBytes());
+        emit.accept("syriac;--script=syrc;712,712,712;[]", new TestFontBuilder()
+                .scriptSystem("syrc", "\u0712", Map.of(
+                        "init", lookup(1, 0, words(1, 6, 1, 1, 1, 10)),
+                        "medi", lookup(1, 0, words(1, 6, 2, 1, 1, 10)),
+                        "fina", lookup(1, 0, words(1, 6, 3, 1, 1, 10)))).buildBytes());
         for (String row : new String[]{"deva;915,93F", "deva;915,93C", "beng;995,9C7", "taml;B95,BC6",
                 "telu;C15,C3F", "mlym;D15,D46", "mymr;1000,103C", "khmr;1780,17D2,179A",
                 "java;A98F,A9B6", "tibt;F40,F90", "sinh;D9A,DD9", "syrc;712,712"}) {

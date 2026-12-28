@@ -201,9 +201,10 @@ final class ShapingPlan {
     }
 
 
-    /// Arabic and Mongolian require contextual alternates after positional forms.
+    /// Joining scripts require contextual alternates after positional forms.
     static boolean cursive(TableTag script) {
-        return GlyphMapper.MONGOLIAN.equals(script) || GlyphMapper.ARABIC.equals(script);
+        return GlyphMapper.MONGOLIAN.equals(script) || GlyphMapper.ARABIC.equals(script)
+                || GlyphMapper.SYRIAC.equals(script);
     }
 
     /// Groups features that must share lookup order.

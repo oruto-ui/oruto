@@ -175,6 +175,16 @@ final class OpenTypeShapingTest {
         assertEquals(0, missing.glyphId(1));
     }
 
+    /// Syriac Beth joins on both sides using the positional feature masks.
+    @Test void syriacJoining() {
+        var features = new java.util.TreeMap<String, byte[]>();
+        int delta = 1;
+        for (String name : List.of("init", "medi", "fina"))
+            features.put(name, TestFontBuilder.lookup(1, 0, TestFontBuilder.words(1, 6, delta++, 1, 1, 10)));
+        var font = new TestFontBuilder().script("\u0712", features);
+        glyphs(font.shape("\u0712\u0712\u0712"), 13, 12, 11);
+    }
+
     /// Mongolian FVS is applied before contextual substitutions. MVS and NNBSP separate suffixes.
     @Test
     void mongolian() {

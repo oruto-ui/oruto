@@ -16,7 +16,8 @@ import static org.glavo.oruto.text.ShapingPlan.*;
 @NotNullByDefault
 final class GlyphMapper {
     /// Scripts using positional forms.
-    static final TableTag ARABIC = TableTag.of("arab"), MONGOLIAN = TableTag.of("mong");
+    static final TableTag ARABIC = TableTag.of("arab"), MONGOLIAN = TableTag.of("mong"),
+            SYRIAC = TableTag.of("syrc");
     /// Joiners can participate in emoji ligatures but have no independent ink.
     boolean hasJoiners;
     /// Reusable boundary state for a linear pass through regional indicators.
