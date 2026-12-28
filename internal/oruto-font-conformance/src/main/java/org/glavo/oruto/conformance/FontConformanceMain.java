@@ -33,7 +33,7 @@ public final class FontConformanceMain {
         out.append("## Valid-input consistency\n\n")
                 .append("Seed ").append(sample.seed()).append(" passed ").append(sample.iterations())
                 .append(" iterations and ").append(sample.glyphs()).append(" glyph comparisons.\n\n")
-                .append("This sweep samples unchanged bundled fonts. Malformed inputs are outside its scope.\n");
+                .append("The sweep samples unchanged bundled fonts in SMOOTH and STRONG modes at 0.5, 8, 12, 14.5, 24 and 1000 px.\n");
         Files.writeString(file, out);
         System.out.println("Wrote " + file);
     }
@@ -89,6 +89,18 @@ public final class FontConformanceMain {
                 out.append(String.format(Locale.ROOT, "| %s | %d | %d | %d | %.3f | %.3f | %.2f | %d | %d | %s | %d |%n",
                         escape(row.name()), c.ppem(), c.glyphs(), c.maxDelta(), c.mse(), c.worstMse(),
                         c.psnr(), c.topDelta(), c.baselineDelta(), c.xHeightDelta() < 0 ? "n/a" : c.xHeightDelta(), c.oversampled()));
+            }
+        }
+        out.append("\n### TrueType v40 Native Hinting Parity\n\n")
+                .append("NORMAL target, no embedded bitmaps. Differences include topology mismatches and ")
+                .append("point or control box errors above 1/32 px on fitted outlines. Fallbacks are counted separately and included in both raster metrics. LCD uses horizontal RGB samples.\n\n")
+                .append("| Face | px | Glyphs | Fallbacks | Different | Topology | Max point (px) | Max box (px) | Gray MSE | Gray peak | LCD MSE | LCD peak | First glyph |\n")
+                .append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n");
+        for (var row : reports) {
+            for (var c : row.nativeCoverage()) {
+                out.append(String.format(Locale.ROOT, "| %s | %d | %d | %d | %d | %d | %.5f | %.5f | %.3f | %d | %.3f | %d | %d |%n",
+                        escape(row.name()), c.ppem(), c.glyphs(), c.fallbacks(), c.different(), c.topology(), c.maxCoordDelta(),
+                        c.maxBoundsDelta(), c.mse(), c.maxDelta(), c.lcdMse(), c.lcdMaxDelta(), c.firstDifference()));
             }
         }
         out.append('\n');

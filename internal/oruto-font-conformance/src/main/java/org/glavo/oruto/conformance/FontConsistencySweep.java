@@ -19,6 +19,9 @@ public final class FontConsistencySweep {
     private static final @Unmodifiable List<String> SAMPLES = List.of("AV fi", "A", "\u4e2d\u6587",
             "\u0633\u0644\u0627\u0645", "\u1820\u1828", "\ud83d\udc4d\ud83c\udffd");
 
+    /// Sizes spanning fractional ppem and the renderer's normal working range.
+    private static final float @Unmodifiable [] SIZES = {8, 12, 14.5f, 24, 0.5f, 1000};
+
     /// No instances.
     private FontConsistencySweep() {}
 
@@ -61,6 +64,13 @@ public final class FontConsistencySweep {
                     a.measure(first, id);
                     b.measure(second, id);
                     if (!a.matches(b, 0)) throw new AssertionError("Outline differs at " + id);
+                    if (first.hasTrueTypeOutlines()) {
+                        float ppem = SIZES[(i + j) % SIZES.length];
+                        var mode = ((i + j / SIZES.length) & 1) == 0 ? OutlineHinting.SMOOTH : OutlineHinting.STRONG;
+                        a.measureHinted(first, id, ppem, mode);
+                        b.measureHinted(second, id, ppem, mode);
+                        if (!a.matches(b, 0)) throw new AssertionError("Fitted outline differs at " + id);
+                    }
                     glyphs++;
                 }
                 var chain = FontFallbackChain.of(new FontEntry(new FontResourceId(1), first));

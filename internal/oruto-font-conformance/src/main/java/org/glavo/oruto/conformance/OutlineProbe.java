@@ -17,7 +17,7 @@ final class OutlineProbe implements GlyphOutlineSink {
     /// Reusable grayscale descriptors.
     private final StripRasterizer strips = new StripRasterizer();
     /// Reusable outline state.
-    private final GlyphOutlineScratch scratch = new GlyphOutlineScratch();
+    final GlyphOutlineScratch scratch = new GlyphOutlineScratch();
     /// Number of move commands.
     int contours;
     /// Leftmost control point.
@@ -67,21 +67,29 @@ final class OutlineProbe implements GlyphOutlineSink {
         font.emitOutline(id, font.unitsPerEm(), false, this, scratch);
     }
 
+    /// Captures grid-fitted points in physical pixels.
+    void measureHinted(FontFace font, int id, float size, OutlineHinting mode) {
+        reset();
+        painting = false;
+        font.emitOutline(id, size, false, mode, this, scratch);
+    }
+
     /// Produces coverage with the same blue-zone and flattening settings as CPU text.
-    void render(FontFace font, int id, int size, float x, int y, int width, int height, float[] mask) {
+    void render(FontFace font, int id, int size, float x, int y, int width, int height, float[] mask,
+                boolean nativeFit, boolean lcd) {
         lines.reset(0, 0, width, height);
-        if (size != 32) {
+        if (!nativeFit && size != 32) {
             var m = font.metrics().scale(size);
             lines.beginHinting(y, m.xHeight(), m.capHeight());
         }
         path.begin(1, 0, x, 0, 1, y, 0.003f, true, lines);
         painting = true;
-        font.emitOutline(id, size, true, this, scratch);
+        font.emitOutline(id, size, true, nativeFit ? OutlineHinting.SMOOTH : OutlineHinting.NONE, this, scratch);
         path.finish();
-        lines.finishGlyph(false);
+        lines.finishGlyph(lcd);
         strips.reset();
         strips.append(lines, FillRule.NON_ZERO);
-        strips.copy(0, strips.size(), 0, 0, width, height, mask);
+        strips.copy(0, strips.size(), 0, 0, lcd ? width * 3 : width, height, mask);
     }
 
     /// Begins a contour.

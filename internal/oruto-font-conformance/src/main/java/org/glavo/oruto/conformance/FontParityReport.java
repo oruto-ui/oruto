@@ -7,7 +7,14 @@ import java.util.List;
 /// Independent check counts and per-size grayscale errors in byte units.
 @NotNullByDefault
 public record FontParityReport(String name, int checks, int failures,
-                               @Unmodifiable List<String> examples, @Unmodifiable List<Coverage> coverage) {
+                               @Unmodifiable List<String> examples, @Unmodifiable List<Coverage> coverage,
+                               @Unmodifiable List<NativeCoverage> nativeCoverage) {
+    /// Device-space outline and coverage comparisons at one physical size.
+    @NotNullByDefault
+    public record NativeCoverage(int ppem, int glyphs, int fallbacks, int different, int topology, float maxCoordDelta,
+                                 float maxBoundsDelta, double mse, int maxDelta, double lcdMse, int lcdMaxDelta,
+                                 int firstDifference) {}
+
     /// Ink bounds are relative to the shared baseline. Low-DPI results are diagnostic.
     @NotNullByDefault
     public record Coverage(int ppem, int glyphs, int maxDelta, double mse, double worstMse,

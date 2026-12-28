@@ -38,6 +38,12 @@ public final class FreeTypeParityOracle implements AutoCloseable {
             var out = stack.mallocPointer(1);
             require(FT_Init_FreeType(out));
             library = out.get(0);
+            var version = stack.malloc(Integer.BYTES).putInt(0, TT_INTERPRETER_VERSION_40);
+            int error = FT_Property_Set(library, "truetype", "interpreter-version", version);
+            if (error != 0) {
+                FT_Done_FreeType(library);
+                require(error);
+            }
         }
         var bounds = reference;
         callbacks = FT_Outline_Funcs.calloc()
@@ -99,7 +105,8 @@ public final class FreeTypeParityOracle implements AutoCloseable {
                         for (int size : new int[]{32, 12, 14, 16}) coverage.add(raster(face, font, size));
                     }
                     reports.add(new FontParityReport(name + "#" + i, checks, failures,
-                            List.copyOf(examples), List.copyOf(coverage)));
+                            List.copyOf(examples), List.copyOf(coverage),
+                            font.hasTrueTypeInstructions() ? compareNativeHinting(face, font) : List.of()));
                 } finally {
                     require(FT_Done_Face(face));
                 }
@@ -260,7 +267,7 @@ public final class FreeTypeParityOracle implements AutoCloseable {
             int height = y + Math.max(top + h, (int) Math.ceil(-actual.bottom * k)) + 1;
             int area = Math.multiplyExact(width, height);
             if (mask.length < area) mask = new float[area];
-            actual.render(font, id, size, x + shift, y, width, height, mask);
+            actual.render(font, id, size, x + shift, y, width, height, mask, false, false);
             @Nullable var data = bitmap.buffer(Math.abs(pitch) * h);
             long error = 0;
             int first = height, last = -1;
@@ -295,5 +302,95 @@ public final class FreeTypeParityOracle implements AutoCloseable {
         }
         return new FontParityReport.Coverage(size, count, peak, (double) squared / Math.max(1, pixels),
                 worst, topDelta, baselineDelta, xHeightDelta, oversampled);
+    }
+
+    /// Compares the same glyph set in NORMAL and LCD rendering modes at six device sizes.
+    private @Unmodifiable List<FontParityReport.NativeCoverage> compareNativeHinting(FT_Face face, FontFace font) {
+        var rows = new ArrayList<FontParityReport.NativeCoverage>();
+        for (int size : new int[]{10, 12, 14, 16, 20, 24}) {
+            require(FT_Set_Pixel_Sizes(face, 0, size));
+            var slot = face.glyph();
+            int glyphs = 0, fallbacks = 0, different = 0, topology = 0, first = -1;
+            float maxPoint = 0, maxBounds = 0;
+            var gray = new Errors();
+            var lcd = new Errors();
+            for (int id = 0; id < font.glyphCount(); id++) {
+                require(FT_Load_Glyph(face, id, FT_LOAD_DEFAULT | FT_LOAD_TARGET_NORMAL | FT_LOAD_NO_BITMAP));
+                reference.reset();
+                require(FT_Outline_Decompose(slot.outline(), callbacks, 0));
+                actual.measureHinted(font, id, size, OutlineHinting.SMOOTH);
+                if (actual.contours == 0 && reference.contours == 0) continue;
+                glyphs++;
+                boolean fitted = DecodedFont.fitted(actual.scratch);
+                if (!fitted) fallbacks++;
+                float delta = fitted ? DecodedFont.pointDelta(actual.scratch, slot.outline()) : 0;
+                if (Float.isNaN(delta)) topology++;
+                else maxPoint = Math.max(maxPoint, delta);
+                float bounds = 0;
+                if (fitted && actual.contours != 0 && reference.contours != 0) {
+                    bounds = Math.max(Math.max(Math.abs(actual.left - reference.left / 64),
+                            Math.abs(actual.right - reference.right / 64)),
+                            Math.max(Math.abs(actual.top - reference.top / 64),
+                                    Math.abs(actual.bottom - reference.bottom / 64)));
+                    maxBounds = Math.max(maxBounds, bounds);
+                }
+                if (delta > 1f / 32 || bounds > 1f / 32 || Float.isNaN(delta)) {
+                    different++;
+                    if (first < 0) first = id;
+                }
+                if (actual.contours == 0) continue;
+                compareMask(slot, font, id, size, false, gray);
+                require(FT_Load_Glyph(face, id, FT_LOAD_DEFAULT | FT_LOAD_TARGET_NORMAL | FT_LOAD_NO_BITMAP));
+                compareMask(slot, font, id, size, true, lcd);
+            }
+            rows.add(new FontParityReport.NativeCoverage(size, glyphs, fallbacks, different, topology, maxPoint, maxBounds,
+                    gray.mse(), gray.peak, lcd.mse(), lcd.peak, first));
+        }
+        return List.copyOf(rows);
+    }
+
+    /// Byte coverage errors accumulated over the union of both ink boxes.
+    @NotNullByDefault
+    private static final class Errors {
+        /// Sample count and squared differences.
+        long count, sum;
+        /// Largest absolute error.
+        int peak;
+        /// Mean squared error per channel.
+        double mse() { return (double) sum / Math.max(1, count); }
+    }
+
+    /// Rasterizes with identical pixel origins and the renderer's three-tap LCD filter.
+    private void compareMask(FT_GlyphSlot slot, FontFace font, int id, int size, boolean lcd, Errors errors) {
+        prepareOverlap(slot.outline());
+        require(FT_Render_Glyph(slot, lcd ? FT_RENDER_MODE_LCD : FT_RENDER_MODE_NORMAL));
+        var bitmap = slot.bitmap();
+        int w = bitmap.width(), h = bitmap.rows(), pitch = bitmap.pitch(), channels = lcd ? 3 : 1;
+        int left = slot.bitmap_left(), top = -slot.bitmap_top();
+        int x = 2 - Math.min(left, (int) Math.floor(actual.left));
+        int y = 1 - Math.min(top, (int) Math.floor(-actual.top));
+        int width = x + Math.max(left + w / channels, (int) Math.ceil(actual.right)) + 2;
+        int height = y + Math.max(top + h, (int) Math.ceil(-actual.bottom)) + 1;
+        int stride = Math.multiplyExact(width, channels), area = Math.multiplyExact(stride, height);
+        if (area > 16_777_216) throw new IllegalArgumentException("Excessive glyph bounds");
+        if (mask.length < area) mask = new float[area];
+        actual.render(font, id, size, x, y, width, height, mask, true, lcd);
+        @Nullable var data = bitmap.buffer(Math.abs(pitch) * h);
+        for (int row = 0; row < height; row++) {
+            int j = row - y - top;
+            for (int col = 0; col < stride; col++) {
+                int i = col - (x + left) * channels;
+                int expected = i < 0 || i >= w || j < 0 || j >= h ? 0 :
+                        Objects.requireNonNull(data).get((pitch < 0 ? h - j - 1 : j) * Math.abs(pitch) + i) & 255;
+                int p = row * stride + col;
+                int value = Math.round(mask[p] * 255);
+                if (lcd && col > 0 && col + 1 < stride)
+                    value = (Math.round(mask[p - 1] * 255) + value * 2 + Math.round(mask[p + 1] * 255) + 2) >> 2;
+                int d = Math.abs(value - expected);
+                errors.peak = Math.max(errors.peak, d);
+                errors.sum += (long) d * d;
+            }
+        }
+        errors.count += area;
     }
 }
