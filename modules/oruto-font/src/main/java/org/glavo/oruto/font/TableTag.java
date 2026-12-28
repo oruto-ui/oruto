@@ -5,6 +5,8 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// Four bytes in OpenType directory order.
 @NotNullByDefault
 public record TableTag(int value) {
+    /// Mixed-script baseline coordinates.
+    public static final TableTag BASE = of("BASE");
     /// The fpgm table.
     public static final TableTag FPGM = of("fpgm");
     /// The prep table.

@@ -57,6 +57,10 @@ public final class FontFace {
     private final CharacterMap cmap;
     /// Horizontal metric records.
     private final MemorySegment horizontal;
+    /// Optional mixed-script baseline directory.
+    private final @Nullable MemorySegment baseData;
+    /// Shared validation of BASE axis records.
+    private volatile @Nullable BaseTable baseTable;
     /// Embedded SVG document data, validated on first lookup.
     private final @Nullable MemorySegment svg;
     /// Parsed document ranges shared by all variations.
@@ -146,6 +150,7 @@ public final class FontFace {
         kern = tableData(KERN);
         colr = tableData(COLR);
         cpal = tableData(CPAL);
+        baseData = tableData(BASE);
         svg = tableData(SVG);
         sbix = tableData(SBIX);
         cbdt = tableData(CBDT);
@@ -184,6 +189,7 @@ public final class FontFace {
         kern = source.kern;
         colr = source.colr;
         cpal = source.cpal;
+        baseData = source.baseData;
         svg = source.svg;
         sbix = source.sbix;
         cbdt = source.cbdt;
@@ -367,6 +373,30 @@ public final class FontFace {
     /// A CFF or CFF2 table is present.
     public boolean hasCffOutlines() {
         return hasTable(CFF) || hasTable(CFF2);
+    }
+
+    /// Whether the font contains a BASE table.
+    public boolean hasBaselineTable() { return baseData != null; }
+
+    /// Opens shared baseline directories on first use.
+    private BaseTable baselines() {
+        @Nullable var table = origin.baseTable;
+        if (table == null) synchronized (origin) {
+            table = origin.baseTable;
+            if (table == null) origin.baseTable = table = new BaseTable(Objects.requireNonNull(baseData));
+        }
+        return table;
+    }
+
+    /// Default baseline for a script or its DFLT fallback, if present.
+    public @Nullable BaselineTag defaultBaseline(String openTypeScriptTag, boolean vertical) {
+        return baseData == null ? null : baselines().defaultBaseline(openTypeScriptTag, vertical);
+    }
+
+    /// Unhinted coordinate in design units at this instance's variation settings.
+    public java.util.OptionalInt baselineOffset(BaselineTag baseline, String openTypeScriptTag, boolean vertical) {
+        return baseData == null ? java.util.OptionalInt.empty()
+                : baselines().baseline(baseline, openTypeScriptTag, vertical, coords);
     }
 
     /// Whether the face contains embedded vector artwork.
