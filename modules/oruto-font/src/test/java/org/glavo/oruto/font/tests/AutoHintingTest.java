@@ -137,10 +137,28 @@ final class AutoHintingTest {
         assertEquals(512, out.coords[5] * 64);
     }
 
+    /// Isolated vowel signs contribute a dotted base only when the script has a shaping system.
+    @Test void isolatedVowelSign() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(40, 0, 2,
+                0x966, 0x966, 1, 0x25cc, 0x25cc, 2));
+        var scripts = cat(words(1), ints(TableTag.of("dev2").value()), words(8, 4, 0, 0, 65535, 0));
+        var gsub = cat(words(1, 0, 10, 10 + scripts.length, 12 + scripts.length), scripts, words(0, 0));
+        var builder = new TestFontBuilder().glyphs(false, bytes(), bar(700), bar(700))
+                .put(TableTag.CMAP, cmap).put(TableTag.GSUB, gsub);
+        var out = new OutlineProbe();
+        FontFace.parse(builder.build()).emitOutline(1, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(512, out.coords[5] * 64);
+        builder.tables.remove("GSUB");
+        out.reset();
+        FontFace.parse(builder.build()).emitOutline(1, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(538, out.coords[5] * 64);
+    }
+
     /// A Kannada base and its vowel sign contribute a single joined height.
     @Test void joinedReference() {
-        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(52, 0, 3,
-                0xc85, 0xc85, 1, 0xcb8, 0xcb8, 2, 0xcbe, 0xcbe, 3));
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(88, 0, 6,
+                0xc85, 0xc85, 1, 0xca6, 0xca6, 2, 0xca8, 0xca8, 2,
+                0xcb0, 0xcb0, 2, 0xcb8, 0xcb8, 2, 0xcbe, 0xcbe, 3));
         var scripts = cat(words(1), ints(TableTag.of("knd2").value()), words(8, 4, 0, 0, 65535, 1, 0));
         var features = cat(words(1), ints(TableTag.of("pres").value()), words(8, 0, 1, 0));
         var ligature = words(4, 0, 1, 8, 1, 18, 1, 8, 1, 4, 4, 2, 3, 1, 1, 2);
@@ -222,6 +240,18 @@ final class AutoHintingTest {
         var out = new OutlineProbe();
         FontFace.parse(builder.build()).emitOutline(3, 12, false, OutlineHinting.AUTO_LIGHT, out);
         assertEquals(-192, out.coords[1] * 64);
+    }
+
+    /// Adlam's non-base range must not suppress the Latin Extended-G baseline.
+    @Test void supplementaryLatinBaseline() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(40, 0, 2,
+                'H', 'H', 1, 0x1df00, 0x1df00, 2));
+        var builder = new TestFontBuilder().glyphs(false, bytes(), bar(700), bar(700)).put(TableTag.CMAP, cmap);
+        builder.tables.remove("GSUB");
+        var out = new OutlineProbe();
+        FontFace.parse(builder.build()).emitOutline(2, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(0, out.coords[1] * 64);
+        assertEquals(512, out.coords[5] * 64);
     }
 
     /// A detached dot retains one pixel of clearance above the fitted lowercase stem.
