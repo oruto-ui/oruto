@@ -79,6 +79,20 @@ class CffOutlineTest {
         }
     }
 
+    /// Empty moves and zero-length lines do not add contours to compact outlines.
+    @Test void emptyContours() {
+        byte[] first = bytes(149,159,21,139,139,5);
+        var empty = face(true, cat(bytes(2,0,5,0,2,150,17), ints(0), index(true,first)));
+        var sink = new OutlineProbe();
+        assertFalse(empty.emitOutline(0,1000,false,sink));
+        assertEquals(0,sink.used);
+        byte[] code = cat(first, bytes(144,139,21,149,6), first);
+        var font = face(true, cat(bytes(2,0,5,0,2,150,17), ints(0), index(true,code)));
+        assertTrue(font.emitOutline(0,1000,false,sink));
+        assertEquals(1,sink.contours);
+        assertArrayEquals(new float[]{15,20,25,20}, Arrays.copyOf(sink.coords,sink.used));
+    }
+
     /// Alternating, constrained and flex curves share one operand workspace.
     @Test void compactCurves() {
         for (int op : new int[] {26,27,30,31,34,35,36,37}) {

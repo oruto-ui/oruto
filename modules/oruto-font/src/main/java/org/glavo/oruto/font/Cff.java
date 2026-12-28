@@ -30,6 +30,10 @@ final class Cff {
     private double x, y, a, b, c, d, tx, ty;
     /// Format and contour state.
     private boolean modern, open, width;
+    /// Pending origins are emitted only when a segment creates actual contour geometry.
+    private float startX, startY;
+    /// Whether this contour has started and whether the glyph has any contours.
+    private boolean drawing, drawn;
 
     /// Reads an INDEX count.
     private long count(long p) {
@@ -235,7 +239,7 @@ final class Cff {
             vs = stems = 0;
             seed = glyph + 1;
             java.util.Arrays.fill(transientValues, 0);
-            open = matrix = false;
+            open = drawing = drawn = matrix = false;
             width = !modern;
             if (modern) {
                 pos = header;
@@ -271,8 +275,8 @@ final class Cff {
             select(chars, glyph);
             budget = 1_000_000;
             run(sink, 0);
-            if (open) sink.closePath();
-            return open;
+            if (drawing) sink.closePath();
+            return drawn;
         } finally {
             hints = null;
             data = MemorySegment.NULL;
@@ -295,8 +299,17 @@ final class Cff {
         return v;
     }
 
+    /// Skips empty moves without losing their effect on later relative coordinates.
+    private void beginContour(GlyphOutlineSink sink) {
+        if (!drawing) {
+            sink.moveTo(startX, startY);
+            drawn = drawing = true;
+        }
+    }
+
     /// Emits one relative cubic.
     private void curve(GlyphOutlineSink sink, double u, double v, double w, double h, double dx, double dy) {
+        beginContour(sink);
         double x1 = x + u, y1 = y + v, x2 = x1 + w, y2 = y1 + h;
         x = x2 + dx;
         y = y2 + dy;
@@ -310,6 +323,8 @@ final class Cff {
 
     /// Emits a relative line.
     private void line(GlyphOutlineSink sink, double dx, double dy) {
+        if (dx == 0 && dy == 0) return;
+        beginContour(sink);
         x += dx;
         y += dy;
         sink.lineTo(px(x, y), py(x, y));
@@ -375,10 +390,12 @@ final class Cff {
             } else if (op == 4 || op == 21 || op == 22) {
                 int args = op == 21 ? 2 : 1;
                 require(n == args || width && n == args + 1);
-                if (open) sink.closePath();
+                if (drawing) sink.closePath();
+                drawing = false;
                 if (op != 4) x += s[n - args];
                 if (op != 22) y += s[n - 1];
-                sink.moveTo(px(x, y), py(x, y));
+                startX = px(x, y);
+                startY = py(x, y);
                 open = true;
             } else if (modern && op == 15) {
                 require(n == 1);
