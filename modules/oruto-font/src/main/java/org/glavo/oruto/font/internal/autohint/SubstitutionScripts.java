@@ -6,8 +6,13 @@ import org.glavo.oruto.font.TableTag;
 import org.glavo.oruto.font.table.GsubTable;
 import org.glavo.oruto.font.table.OpenTypeLayout;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /// Resolves unassigned glyphs from the writing systems that expose their GSUB lookups.
 @NotNullByDefault
@@ -23,6 +28,9 @@ final class SubstitutionScripts {
     /// Already processed lookup indices.
     private final BitSet seen = new BitSet();
 
+    /// Additional lookups supplied by conditional versions of each feature.
+    private final Map<Integer, List<Integer>> variants = new HashMap<>();
+
     /// Borrows the face's character map while building one immutable profile.
     SubstitutionScripts(GsubTable table, int[] mapping) {
         this.table = table;
@@ -32,6 +40,7 @@ final class SubstitutionScripts {
 
     /// Visits named scripts first, followed by the default language system.
     void assign(FontFace face) {
+        collectVariations();
         try {
             int list = layout.scriptListOffset();
             int count = layout.wordAt(list);
@@ -75,6 +84,51 @@ final class SubstitutionScripts {
         }
     }
 
+    /// Includes alternate features regardless of the current design coordinates.
+    private void collectVariations() {
+        try {
+            if (layout.wordAt(0) != 1 || layout.wordAt(2) < 1) return;
+            int start = unsignedInt(10);
+            if (start == 0 || layout.wordAt(start) != 1) return;
+            int records = unsignedInt(start + 4);
+            int remaining = 65536;
+            for (int i = 0; i < records && --remaining >= 0; i++) {
+                int substitution = offset(start, start + 12 + 8 * i);
+                if (substitution == start || layout.wordAt(substitution) != 1) continue;
+                int count = layout.wordAt(substitution + 4);
+                for (int j = 0; j < count && --remaining >= 0; j++) {
+                    int field = substitution + 6 + 6 * j;
+                    int feature = layout.wordAt(field);
+                    int alternate = offset(substitution, field + 2);
+                    if (alternate == substitution) continue;
+                    int n = layout.wordAt(alternate + 2);
+                    for (int k = 0; k < n && --remaining >= 0; k++) {
+                        int lookup = layout.wordAt(alternate + 4 + 2 * k);
+                        if (lookup < table.lookupCount()) {
+                            variants.computeIfAbsent(feature, _ -> new ArrayList<>()).add(lookup);
+                        }
+                    }
+                }
+            }
+        } catch (FontException ignored) {
+            // A malformed variation record must not hide the default features.
+        }
+    }
+
+    /// Reads an unsigned count or offset representable by the layout API.
+    private int unsignedInt(int field) {
+        int value = layout.wordAt(field) << 16 | layout.wordAt(field + 2);
+        org.glavo.oruto.font.internal.Bytes.require(value >= 0);
+        return value;
+    }
+
+    /// Resolves a 32-bit relative offset within the addressable layout table.
+    private int offset(int base, int field) {
+        long value = (long) base + unsignedInt(field);
+        org.glavo.oruto.font.internal.Bytes.require(value <= Integer.MAX_VALUE);
+        return (int) value;
+    }
+
     /// Collects all language-specific features without applying language selection.
     private void script(int offset, int style, int requested, FontFace face) {
         int languages = layout.wordAt(offset + 2);
@@ -91,6 +145,13 @@ final class SubstitutionScripts {
                 for (int k = 0; k < count && --budget >= 0; k++) {
                     int lookup = layout.wordAt(p + 4 + 2 * k);
                     visit(lookup, style, 0);
+                }
+                @Nullable var extra = variants.get(feature);
+                if (extra != null) {
+                    for (int k : extra) {
+                        if (--budget < 0) return;
+                        visit(k, style, 0);
+                    }
                 }
             }
         }
