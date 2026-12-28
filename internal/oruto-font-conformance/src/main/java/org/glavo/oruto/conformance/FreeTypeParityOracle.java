@@ -184,13 +184,16 @@ public final class FreeTypeParityOracle implements AutoCloseable {
         if (!font.hasTrueTypeOutlines()) return 0;
         // The glyf header stores the default box, so pair it with the default bearing.
         font = font.withVariations(VariationCoordinates.DEFAULT);
+        id = DecodedFont.horizontalMetricSource(font, id);
         var head = Objects.requireNonNull(font.tableData(TableTag.HEAD));
         var loca = Objects.requireNonNull(font.tableData(TableTag.LOCA));
         var glyf = Objects.requireNonNull(font.tableData(TableTag.GLYF));
         var word = JAVA_SHORT_UNALIGNED.withOrder(ByteOrder.BIG_ENDIAN);
         long start = head.get(word, 50) == 0 ? 2L * Short.toUnsignedInt(loca.get(word, 2L * id))
                 : Integer.toUnsignedLong(loca.get(JAVA_INT_UNALIGNED.withOrder(ByteOrder.BIG_ENDIAN), 4L * id));
-        return font.leftSideBearing(id) - glyf.get(word, start + 2);
+        long end = head.get(word, 50) == 0 ? 2L * Short.toUnsignedInt(loca.get(word, 2L * (id + 1)))
+                : Integer.toUnsignedLong(loca.get(JAVA_INT_UNALIGNED.withOrder(ByteOrder.BIG_ENDIAN), 4L * (id + 1)));
+        return font.leftSideBearing(id) - (end == start ? 0 : glyf.get(word, start + 2));
     }
 
     /// Compares decomposed geometry including empty glyphs.

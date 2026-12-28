@@ -12,6 +12,11 @@ public final class SyntheticShapes {
     /// No instances.
     private SyntheticShapes() {}
 
+    /// TrueType composite whose own hmtx bearing must not shift inherited outlines.
+    public static byte[] inheritedOrigin() {
+        return new TestFontBuilder().inheritedOrigin().buildBytes();
+    }
+
     /// Supplies one hb-shape input and its font at a time.
     public static void visit(BiConsumer<String, byte[]> emit) {
         byte[] basic = new TestFontBuilder().buildBytes();

@@ -10,6 +10,19 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Native reference comparisons for all bundled faces.
 @NotNullByDefault
 final class FreeTypeParityTest {
+    /// The selected component supplies the origin even when the parent stores another bearing.
+    @Test void inheritedOrigin() {
+        Assumptions.assumeTrue(LwjglOracleSupport.isAvailable());
+        try (var oracle = new FreeTypeParityOracle()) {
+            var bytes = org.glavo.oruto.text.tests.SyntheticShapes.inheritedOrigin();
+            var face = org.glavo.oruto.font.FontFace.parse(java.lang.foreign.MemorySegment.ofArray(bytes));
+            assertEquals('A', org.glavo.oruto.font.DecodedFont.horizontalMetricSource(face, ' '));
+            assertEquals(75, face.leftSideBearing(' '));
+            var result = oracle.compare("inherited", bytes, List.of()).getFirst();
+            assertEquals(0, result.failures(), result.examples()::toString);
+        }
+    }
+
     /// Enforces point parity for bundled and explicitly enabled local font corpora.
     @Test void parity() throws IOException {
         Assumptions.assumeTrue(LwjglOracleSupport.isAvailable());

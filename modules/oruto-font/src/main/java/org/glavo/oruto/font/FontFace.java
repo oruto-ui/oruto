@@ -566,8 +566,13 @@ public final class FontFace {
     /// Horizontal advance in design units, honoring TrueType component metric inheritance.
     public int horizontalAdvance(int glyphId) {
         Objects.checkIndex(glyphId, glyphCount);
-        int source = outlines == null ? glyphId : outlines.advanceSource(glyphId);
+        int source = horizontalMetricSource(glyphId);
         return u16(horizontal, 4 * Math.min(source, hCount - 1)) + adjustment(source, false, false);
+    }
+
+    /// TrueType component supplying both horizontal phantom points.
+    int horizontalMetricSource(int glyphId) {
+        return outlines == null ? glyphId : outlines.advanceSource(glyphId);
     }
 
     /// Horizontal left bearing in design units.

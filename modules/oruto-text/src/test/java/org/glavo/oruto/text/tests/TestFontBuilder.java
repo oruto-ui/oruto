@@ -100,6 +100,20 @@ final class TestFontBuilder {
         return this;
     }
 
+    /// Replaces a space with an inherited-metrics composite whose own bearing differs.
+    TestFontBuilder inheritedOrigin() {
+        var locations = ByteBuffer.wrap(tables.get("loca"));
+        int offset = Short.toUnsignedInt(locations.getShort(64)) * 2;
+        byte[] outline = words(-1, 0, 0, 200, 400, 0x203, 'A', 0, 0);
+        byte[] data = tables.get("glyf");
+        System.arraycopy(data, offset, data, offset + outline.length, data.length - offset - outline.length);
+        System.arraycopy(outline, 0, data, offset, outline.length);
+        for (int i = 33; i <= COUNT; i++) locations.putShort(2 * i,
+                (short) (locations.getShort(2 * i) + outline.length / 2));
+        ByteBuffer.wrap(tables.get("hmtx")).putShort(66, (short) 75);
+        return this;
+    }
+
     /// Adds distinct post and OS/2 decoration metrics.
     TestFontBuilder decorations() {
         tables.put("post", ByteBuffer.allocate(32).putInt(0x30000).put(8, words(-100, 50)).array());

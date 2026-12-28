@@ -14,6 +14,11 @@ public final class DecodedFont {
         return fonts.data();
     }
 
+    /// Returns the component that supplies the unscaled horizontal origin.
+    public static int horizontalMetricSource(FontFace font, int glyph) {
+        return font.horizontalMetricSource(glyph);
+    }
+
     /// Compares explicit contour points before decomposition introduces implied midpoints.
     public static float pointDelta(GlyphOutlineScratch scratch, org.lwjgl.util.freetype.FT_Outline outline) {
         if (scratch.points != outline.n_points() || scratch.contours != outline.n_contours()) return Float.NaN;
