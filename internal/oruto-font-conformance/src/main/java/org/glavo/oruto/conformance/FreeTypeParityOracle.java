@@ -281,12 +281,17 @@ public final class FreeTypeParityOracle implements AutoCloseable {
             @Nullable var data = bitmap.buffer(Math.abs(pitch) * h);
             long error = 0;
             int first = height, last = -1;
+            int referenceFirst = height, referenceLast = -1;
             for (int row = 0; row < height; row++) {
                 int j = row - y - top;
                 for (int col = 0; col < width; col++) {
                     int i = col - x - left;
                     int expected = i < 0 || i >= w || j < 0 || j >= h ? 0 :
                             Objects.requireNonNull(data).get((pitch < 0 ? h - j - 1 : j) * Math.abs(pitch) + i) & 255;
+                    if (expected > 0) {
+                        referenceFirst = Math.min(referenceFirst, row);
+                        referenceLast = row;
+                    }
                     int value = Math.round(mask[row * width + col] * 255);
                     if (value > 0) {
                         first = Math.min(row, first);
@@ -297,10 +302,16 @@ public final class FreeTypeParityOracle implements AutoCloseable {
                     error += (long) delta * delta;
                 }
             }
-            if (last >= 0 && h > 0) {
-                if (id == xGlyph && id != 0) xHeightDelta = Math.abs(first - y - top);
-                topDelta = Math.max(topDelta, Math.abs(first - y - top));
-                baselineDelta = Math.max(baselineDelta, Math.abs(last + 1 - y - top - h));
+            // LIGHT tracks bitmap extents historically. Unhinted comparisons use ink on both sides.
+            if (hinted && h > 0) {
+                referenceFirst = y + top;
+                referenceLast = referenceFirst + h - 1;
+            }
+            if (last >= 0 && referenceLast >= 0) {
+                int upper = Math.abs(first - referenceFirst);
+                if (id == xGlyph && id != 0) xHeightDelta = upper;
+                topDelta = Math.max(topDelta, upper);
+                baselineDelta = Math.max(baselineDelta, Math.abs(last - referenceLast));
             }
             count++;
             squared += error;

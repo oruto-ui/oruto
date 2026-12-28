@@ -33,7 +33,10 @@ final class FreeTypeParityTest {
                     System.out.println(result);
                     failures += result.failures();
                     for (var row : result.coverage()) {
-                        if (row.ppem() == 32) assertEquals(0, row.maxDelta(), row::toString);
+                        if (row.ppem() != 32) continue;
+                        assertEquals(0, row.maxDelta(), row::toString);
+                        assertEquals(0, row.topDelta(), row::toString);
+                        assertEquals(0, row.baselineDelta(), row::toString);
                     }
                     for (var row : result.nativeCoverage()) {
                         sizes++;
