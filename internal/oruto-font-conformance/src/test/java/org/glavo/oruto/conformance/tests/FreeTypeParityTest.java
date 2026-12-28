@@ -36,7 +36,7 @@ final class FreeTypeParityTest {
                 for (var result : oracle.compare(path, FontCorpus.read(path), List.of())) {
                     System.out.println(result);
                     for (var row : result.nativeCoverage()) {
-                        assertEquals(0, row.different(), () -> path + " " + row);
+                        if (!result.compact()) assertEquals(0, row.different(), () -> path + " " + row);
                         assertTrue(Double.isFinite(row.mse()) && Double.isFinite(row.lcdMse()));
                     }
                 }

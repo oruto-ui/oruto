@@ -1,0 +1,23 @@
+# Light hinting comparison
+
+The same glyphs and physical origins were measured against FreeType LIGHT before and after moving alignment from flattened line segments to font outlines. MSE uses 8-bit grayscale samples. Higher PSNR indicates less error. Reproduce the current measurements with `./gradlew :oruto-font-conformance:runFontConformanceReport --configuration-cache`.
+
+| Face | px | Line MSE | Outline MSE | Line PSNR (dB) | Outline PSNR (dB) |
+|---|---:|---:|---:|---:|---:|
+| GallerySansCJK | 12 | 877.347 | 570.530 | 18.70 | 20.57 |
+| GallerySansCJK | 14 | 810.493 | 538.001 | 19.04 | 20.82 |
+| GallerySansCJK | 16 | 809.098 | 444.236 | 19.05 | 21.65 |
+| GallerySansArabic | 12 | 950.302 | 793.358 | 18.35 | 19.14 |
+| GallerySansArabic | 14 | 883.684 | 742.415 | 18.67 | 19.42 |
+| GallerySansArabic | 16 | 1112.417 | 1095.644 | 17.67 | 17.73 |
+| GalleryEmoji | 12 | 242.584 | 169.409 | 24.28 | 25.84 |
+| GalleryEmoji | 14 | 631.797 | 126.732 | 20.13 | 27.10 |
+| GalleryEmoji | 16 | 578.705 | 183.355 | 20.51 | 25.50 |
+| triplets.ttf | 12 | 39.638 | 10.825 | 32.15 | 37.79 |
+| triplets.ttf | 14 | 184.372 | 20.736 | 25.47 | 34.96 |
+| triplets.ttf | 16 | 223.773 | 2.335 | 24.63 | 44.45 |
+| NotoSansMongolian | 12 | 715.430 | 837.798 | 19.59 | 18.90 |
+| NotoSansMongolian | 14 | 720.815 | 412.978 | 19.55 | 21.97 |
+| NotoSansMongolian | 16 | 619.669 | 758.028 | 20.21 | 19.33 |
+
+The Mongolian fallback improves at 14 px but diverges more at 12 and 16 px. These measurements are diagnostics. Native TrueType checks use a separate point tolerance.

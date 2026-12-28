@@ -61,7 +61,7 @@ public final class FontConformanceMain {
                 }
             }
         }
-        out.append("## FreeType\n\n")
+        out.append("## FreeType Unhinted Parity\n\n")
                 .append("Exact metrics, Unicode mappings and design advances. Scaled advances allow 1/64 px, ")
                 .append("control bounds allow 0.001 em and each 32 px unhinted glyph requires 26 dB.\n\n")
                 .append("| Face | Checks | Failed | Passed | First differences |\n|---|---:|---:|---:|---|\n");
@@ -78,8 +78,8 @@ public final class FontConformanceMain {
                 .append(" completed checks passed. External load errors excluded from this rate: ")
                 .append(errors.size()).append(".\n\n");
         for (String error : errors) out.append("- ").append(escape(error)).append('\n');
-        out.append("\n### Grayscale coverage\n\n")
-                .append("8-bit coverage. The 12, 14 and 16 px rows compare vertical hinting with FreeType LIGHT ")
+        out.append("\n### Multi-Script Light Autohint vs FreeType LIGHT Diagnostics\n\n")
+                .append("8-bit coverage. The 12, 14 and 16 px rows compare AUTO_LIGHT with FreeType LIGHT ")
                 .append("for diagnostics only. Ink edges are measured relative to the common baseline. ")
                 .append("Oversampled counts FreeType glyphs with the overlap flag.\n\n")
                 .append("| Face | px | Glyphs | Max delta | MSE | Worst MSE | PSNR (dB) | Top delta | Bottom delta | x-height delta | Oversampled |\n")
@@ -91,12 +91,19 @@ public final class FontConformanceMain {
                         c.psnr(), c.topDelta(), c.baselineDelta(), c.xHeightDelta() < 0 ? "n/a" : c.xHeightDelta(), c.oversampled()));
             }
         }
-        out.append("\n### TrueType v40 Native Hinting Parity\n\n")
+        nativeResults(out, reports, false);
+        nativeResults(out, reports, true);
+    }
+
+    /// Separates cubic diagnostics from TrueType point parity.
+    private static void nativeResults(StringBuilder out, List<FontParityReport> reports, boolean compact) {
+        out.append(compact ? "\n### CFF1/CFF2 Native Hinting Parity\n\n" : "\n### TrueType v40 Native Hinting Parity\n\n")
                 .append("NORMAL target, no embedded bitmaps. Differences include topology mismatches and ")
                 .append("point or control box errors above 1/32 px on fitted outlines. Fallbacks are counted separately and included in both raster metrics. LCD uses horizontal RGB samples.\n\n")
                 .append("| Face | px | Glyphs | Fallbacks | Different | Topology | Max point (px) | Max box (px) | Gray MSE | Gray peak | LCD MSE | LCD peak | First glyph |\n")
                 .append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n");
         for (var row : reports) {
+            if (row.compact() != compact) continue;
             for (var c : row.nativeCoverage()) {
                 out.append(String.format(Locale.ROOT, "| %s | %d | %d | %d | %d | %d | %.5f | %.5f | %.3f | %d | %.3f | %d | %d |%n",
                         escape(row.name()), c.ppem(), c.glyphs(), c.fallbacks(), c.different(), c.topology(), c.maxCoordDelta(),

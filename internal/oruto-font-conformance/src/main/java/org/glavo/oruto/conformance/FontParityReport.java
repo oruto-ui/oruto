@@ -6,7 +6,7 @@ import java.util.List;
 
 /// Independent check counts and per-size grayscale errors in byte units.
 @NotNullByDefault
-public record FontParityReport(String name, int checks, int failures,
+public record FontParityReport(String name, boolean compact, int checks, int failures,
                                @Unmodifiable List<String> examples, @Unmodifiable List<Coverage> coverage,
                                @Unmodifiable List<NativeCoverage> nativeCoverage) {
     /// Device-space outline and coverage comparisons at one physical size.

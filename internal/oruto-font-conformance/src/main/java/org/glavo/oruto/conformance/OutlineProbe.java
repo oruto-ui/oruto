@@ -31,9 +31,27 @@ final class OutlineProbe implements GlyphOutlineSink {
     /// Whether to forward the current outline to the rasterizer.
     private boolean painting;
 
+    /// Explicit cubic points in drawing order, without synthetic closing lines.
+    private float[] coordinates = new float[256];
+    /// Number of stored scalar coordinates.
+    private int used;
+
+    /// Compares compact outlines directly against the slot's original cubic points.
+    float compactDelta(org.lwjgl.util.freetype.FT_Outline outline) {
+        if (contours != outline.n_contours() || used != 2 * outline.n_points()) return Float.NaN;
+        float delta = 0;
+        var points = outline.points();
+        for (int i = 0; i < used; i += 2) {
+            var p = points.get(i / 2);
+            delta = Math.max(delta, Math.max(Math.abs(coordinates[i] - p.x() / 64f),
+                    Math.abs(coordinates[i + 1] - p.y() / 64f)));
+        }
+        return delta;
+    }
+
     /// Clears the previous bounds.
     void reset() {
-        contours = 0;
+        used = contours = 0;
         left = bottom = Float.POSITIVE_INFINITY;
         right = top = Float.NEGATIVE_INFINITY;
     }
@@ -47,6 +65,9 @@ final class OutlineProbe implements GlyphOutlineSink {
 
     /// Accumulates extrema including off-curve points.
     private void include(float x, float y) {
+        if (used == coordinates.length) coordinates = java.util.Arrays.copyOf(coordinates, used * 2);
+        coordinates[used++] = x;
+        coordinates[used++] = y;
         left = Math.min(left, x);
         bottom = Math.min(bottom, y);
         right = Math.max(right, x);
@@ -78,13 +99,10 @@ final class OutlineProbe implements GlyphOutlineSink {
     void render(FontFace font, int id, int size, float x, int y, int width, int height, float[] mask,
                 boolean nativeFit, boolean lcd) {
         lines.reset(0, 0, width, height);
-        if (!nativeFit && size != 32) {
-            var m = font.metrics().scale(size);
-            lines.beginHinting(y, m.xHeight(), m.capHeight());
-        }
         path.begin(1, 0, x, 0, 1, y, 0.003f, true, lines);
         painting = true;
-        font.emitOutline(id, size, true, nativeFit ? OutlineHinting.SMOOTH : OutlineHinting.NONE, this, scratch);
+        font.emitOutline(id, size, true, nativeFit ? OutlineHinting.SMOOTH
+                : size == 32 ? OutlineHinting.NONE : OutlineHinting.AUTO_LIGHT, this, scratch);
         path.finish();
         lines.finishGlyph(lcd);
         strips.reset();

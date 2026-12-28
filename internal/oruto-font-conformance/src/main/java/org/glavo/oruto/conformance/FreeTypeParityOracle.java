@@ -104,9 +104,9 @@ public final class FreeTypeParityOracle implements AutoCloseable {
                         compareOutlines(face, font);
                         for (int size : new int[]{32, 12, 14, 16}) coverage.add(raster(face, font, size));
                     }
-                    reports.add(new FontParityReport(name + "#" + i, checks, failures,
+                    reports.add(new FontParityReport(name + "#" + i, font.hasCffOutlines(), checks, failures,
                             List.copyOf(examples), List.copyOf(coverage),
-                            font.hasTrueTypeInstructions() ? compareNativeHinting(face, font) : List.of()));
+                            font.hasNativeHints() ? compareNativeHinting(face, font) : List.of()));
                 } finally {
                     require(FT_Done_Face(face));
                 }
@@ -321,9 +321,10 @@ public final class FreeTypeParityOracle implements AutoCloseable {
                 actual.measureHinted(font, id, size, OutlineHinting.SMOOTH);
                 if (actual.contours == 0 && reference.contours == 0) continue;
                 glyphs++;
-                boolean fitted = DecodedFont.fitted(actual.scratch);
+                boolean fitted = font.hasCffOutlines() || DecodedFont.fitted(actual.scratch);
                 if (!fitted) fallbacks++;
-                float delta = fitted ? DecodedFont.pointDelta(actual.scratch, slot.outline()) : 0;
+                float delta = font.hasCffOutlines() ? actual.compactDelta(slot.outline())
+                        : fitted ? DecodedFont.pointDelta(actual.scratch, slot.outline()) : 0;
                 if (Float.isNaN(delta)) topology++;
                 else maxPoint = Math.max(maxPoint, delta);
                 float bounds = 0;
