@@ -10,7 +10,8 @@ dependencies {
 }
 
 val decoderExports = listOf("--add-exports",
-    "org.glavo.oruto.font/org.glavo.oruto.font.internal=org.glavo.oruto.font.tests")
+    "org.glavo.oruto.font/org.glavo.oruto.font.internal=org.glavo.oruto.font.tests",
+    "--add-exports", "org.glavo.oruto.font/org.glavo.oruto.font.internal.hint=org.glavo.oruto.font.tests")
 tasks.compileTestJava {
     options.compilerArgs.addAll(decoderExports)
 }
