@@ -57,6 +57,10 @@ public final class FontFace {
     private final CharacterMap cmap;
     /// Horizontal metric records.
     private final MemorySegment horizontal;
+    /// Embedded SVG document data, validated on first lookup.
+    private final @Nullable MemorySegment svg;
+    /// Parsed document ranges shared by all variations.
+    private volatile @Nullable SvgTable svgTable;
     /// Optional vertical metrics, legacy kerning, color, and bitmap tables.
     final @Nullable MemorySegment vertical, kern, vorg, colr, cpal, sbix, cbdt, cblc;
     /// Cached palette view populated lazily so parse tolerates stub CPAL tables.
@@ -142,6 +146,7 @@ public final class FontFace {
         kern = tableData(KERN);
         colr = tableData(COLR);
         cpal = tableData(CPAL);
+        svg = tableData(SVG);
         sbix = tableData(SBIX);
         cbdt = tableData(CBDT);
         cblc = tableData(CBLC);
@@ -179,6 +184,7 @@ public final class FontFace {
         kern = source.kern;
         colr = source.colr;
         cpal = source.cpal;
+        svg = source.svg;
         sbix = source.sbix;
         cbdt = source.cbdt;
         cblc = source.cblc;
@@ -361,6 +367,31 @@ public final class FontFace {
     /// A CFF or CFF2 table is present.
     public boolean hasCffOutlines() {
         return hasTable(CFF) || hasTable(CFF2);
+    }
+
+    /// Whether the face contains embedded vector artwork.
+    public boolean hasSvgOutlines() { return svg != null; }
+
+    /// Returns the lazily validated document directory.
+    private SvgTable svgDirectory() {
+        @Nullable var table = origin.svgTable;
+        if (table == null) synchronized (origin) {
+            table = origin.svgTable;
+            if (table == null) origin.svgTable = table = new SvgTable(Objects.requireNonNull(svg), glyphCount);
+        }
+        return table;
+    }
+
+    /// Checks whether a glyph is covered by an SVG record without decoding XML.
+    public boolean hasSvgGlyph(int glyphId) {
+        Objects.checkIndex(glyphId, glyphCount);
+        return svg != null && svgDirectory().hasGlyph(glyphId);
+    }
+
+    /// Returns the decoded document shared by the glyph range, or null when absent.
+    public @Nullable SvgGlyphDocument findSvgGlyph(int glyphId) {
+        Objects.checkIndex(glyphId, glyphCount);
+        return svg == null ? null : svgDirectory().find(glyphId);
     }
 
     /// Both color layers and palettes are present.

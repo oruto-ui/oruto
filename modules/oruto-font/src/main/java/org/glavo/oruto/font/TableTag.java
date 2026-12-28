@@ -15,6 +15,8 @@ public record TableTag(int value) {
     public static final TableTag CVAR = of("cvar");
     /// The gasp table.
     public static final TableTag GASP = of("gasp");
+    /// OpenType vector glyph documents.
+    public static final TableTag SVG = of("SVG ");
     /// The head table.
     public static final TableTag HEAD = of("head");
     /// The maxp table.

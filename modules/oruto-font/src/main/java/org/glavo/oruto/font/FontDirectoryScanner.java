@@ -112,7 +112,8 @@ public final class FontDirectoryScanner {
                     result.add(new Entry(family, style, path, i, FontFace.rangePair(os, 42),
                             FontFace.rangePair(os, 50), FontFace.codePageRange(os),
                             FontFace.table(data, directory, FVAR) != null,
-                            FontFace.table(data, directory, COLR) != null && FontFace.table(data, directory, CPAL) != null,
+                            FontFace.table(data, directory, SVG) != null || FontFace.table(data, directory, COLR) != null
+                                    && FontFace.table(data, directory, CPAL) != null,
                             FontFace.table(data, directory, SBIX) != null ||
                                     FontFace.table(data, directory, CBDT) != null && FontFace.table(data, directory, CBLC) != null,
                             FontFace.localizedFamilies(names)));
