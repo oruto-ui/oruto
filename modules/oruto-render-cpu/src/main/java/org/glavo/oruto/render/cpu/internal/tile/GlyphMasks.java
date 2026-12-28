@@ -21,7 +21,7 @@ final class GlyphMasks implements LineSegmentSink {
     /// At most 8 MiB of mask payload, allocated on demand.
     private static final int SLOTS = 2048, MAX_BYTES = 4096;
     /// Effective coverage policies stored in the mask cache.
-    static final byte NONE = 0, AUTO = 1, NATIVE = 2, LIGHT = 3;
+    static final byte NONE = 0, AUTO = 1, NATIVE = 2, LIGHT = 3, RASTER = 4;
     /// Canonical pen location before adding fractional phase.
     static final int ORIGIN = 96;
 
@@ -129,7 +129,7 @@ final class GlyphMasks implements LineSegmentSink {
         hash = 31 * hash + Double.hashCode(sy);
         hash = 31 * hash + Double.hashCode(fx);
         hash = 31 * hash + Double.hashCode(fy);
-        hash = 31 * hash + hintingKind + (lcd ? 4 : 0);
+        hash = 31 * hash + hintingKind + (lcd ? 8 : 0);
         hash = (hash ^ (hash >>> 16)) * 0x9e3779b9;
         int start = ((hash ^ (hash >>> 16)) & (SLOTS / WAYS - 1)) * WAYS;
         int slot = -1;
@@ -154,7 +154,10 @@ final class GlyphMasks implements LineSegmentSink {
         overflow = false;
         lines.reset(0, 0, 2 * ORIGIN, 2 * ORIGIN);
         boolean found;
-        if (hintingKind == NATIVE || hintingKind == LIGHT) {
+        if (hintingKind == RASTER) {
+            flat.begin(1, 0, ORIGIN + fx, 0, 1, ORIGIN + fy, 0.003f, true, this);
+            found = resolver.emitUnhintedRasterOutline(run.fontId(), id, ppem, run.variations(), flat.hintedGlyph(false));
+        } else if (hintingKind == NATIVE || hintingKind == LIGHT) {
             flat.begin(1, 0, ORIGIN + fx, 0, 1, ORIGIN, 0.003f, true, this);
             found = hintingKind == LIGHT
                     ? resolver.emitAutoLightOutline(run.fontId(), id, ppem, run.variations(), flat)
@@ -168,7 +171,8 @@ final class GlyphMasks implements LineSegmentSink {
         if (!found) return MISSING;
         if (overflow) return null;
         strips.reset();
-        boolean resolved = hintingKind == NATIVE && strips.appendHintedGlyph(lines, lcd, flat.oversampledGlyph());
+        boolean resolved = (hintingKind == NATIVE || hintingKind == RASTER)
+                && strips.appendHintedGlyph(lines, lcd, flat.oversampledGlyph());
         if (!resolved) {
             lines.finishGlyph(lcd);
             strips.append(lines, FillRule.NON_ZERO);

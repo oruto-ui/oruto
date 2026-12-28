@@ -342,11 +342,11 @@ final class Commands extends CommandTable {
         finish(i, rule, false);
     }
 
-    /// Resolves native glyphs before the sparse fallback can oversample their edges.
-    private void finish(int i, FillRule rule, boolean nativeGlyph) {
+    /// Resolves device glyphs before the sparse fallback can oversample their edges.
+    private void finish(int i, FillRule rule, boolean deviceGlyph) {
         flat.finish();
         first[i] = strips.size();
-        if (nativeGlyph && strips.appendHintedGlyph(lines, has(i, LCD), flat.oversampledGlyph())) resolvedLcd[i] = has(i, LCD);
+        if (deviceGlyph && strips.appendHintedGlyph(lines, has(i, LCD), flat.oversampledGlyph())) resolvedLcd[i] = has(i, LCD);
         else if (glyphSize[i] > 0) strips.appendGlyph(lines, has(i, LCD));
         else strips.append(lines, rule);
         stripBounds(i);
@@ -640,7 +640,11 @@ final class Commands extends CommandTable {
             else if (uniform && resources.glyphs().supportsAutoLightHinting(run.fontId())) kind = GlyphMasks.LIGHT;
             else kind = GlyphMasks.AUTO;
         }
+        if (kind == GlyphMasks.NONE && upright && !subpixel && matrix[m] == matrix[m+4]
+                && run.syntheticObliqueSkew() == 0 && size > 0 && size <= 128
+                && resources.glyphs().supportsUnhintedRasterOutlines()) kind = GlyphMasks.RASTER;
         boolean deviceFit = kind == GlyphMasks.NATIVE || kind == GlyphMasks.LIGHT;
+        boolean physical = deviceFit || kind == GlyphMasks.RASTER;
         boolean local = upright && run.fontSize() * Math.max(matrix[m], matrix[m+4]) <= 64;
         @Nullable GlyphMasks cache = cacheGlyphs && local ? glyphs : null;
         int batch = -1;
@@ -708,14 +712,14 @@ final class Commands extends CommandTable {
                 // Match cached outlines down to the float rounding of fractional device coordinates.
                 int dx = (int) Math.floor(gx) - origin, dy = (int) Math.floor(gy) - origin;
                 lines.reset(-dx, -dy, width - dx, height - dy);
-                flat.begin(deviceFit ? 1 : matrix[m], 0, gx - dx, 0, deviceFit ? 1 : matrix[m+4], gy - dy,
+                flat.begin(physical ? 1 : matrix[m], 0, gx - dx, 0, physical ? 1 : matrix[m+4], gy - dy,
                         0.003f, true, lines);
                 if (kind == GlyphMasks.AUTO) {
                     deviceBaseline = (float) gy;
                     localBaseline = (float) (gy - dy);
                     resources.glyphs().beginHinting(run.fontId(), size, deviceBaseline, localZones);
                 }
-            } else if (deviceFit) {
+            } else if (physical) {
                 lines.reset(0, 0, width, height);
                 flat.begin(1, 0, gx, 0, 1, gy, 0.003f, true, lines);
             } else {
@@ -726,10 +730,12 @@ final class Commands extends CommandTable {
                     ? resources.glyphs().emitAutoLightOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat)
                     : kind == GlyphMasks.NATIVE
                     ? resources.glyphs().emitHintedOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat.hintedGlyph(subpixel))
+                    : kind == GlyphMasks.RASTER
+                    ? resources.glyphs().emitUnhintedRasterOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat.hintedGlyph(false))
                     : resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
             popTransform();
             if (found) {
-                finish(i, FillRule.NON_ZERO, kind == GlyphMasks.NATIVE);
+                finish(i, FillRule.NON_ZERO, kind == GlyphMasks.NATIVE || kind == GlyphMasks.RASTER);
                 color(i, brush);
             } else {
                 flat.finish();

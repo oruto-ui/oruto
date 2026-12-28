@@ -110,7 +110,16 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
     /// Emits the same variation instance used for layout.
     @Override public boolean emitOutline(FontResourceId id, int gid, float size,
                                          VariationCoordinates coords, PathSink sink) {
-        return emit(id, gid, size, coords, sink, OutlineHinting.NONE);
+        return emit(id, gid, size, coords, sink, OutlineHinting.NONE, false);
+    }
+
+    /// Unhinted masks scale the explicit points before forming quadratic midpoints.
+    @Override public boolean supportsUnhintedRasterOutlines() { return true; }
+
+    /// Supplies device coordinates without running a glyph program.
+    @Override public boolean emitUnhintedRasterOutline(FontResourceId id, int gid, float ppem,
+                                                       VariationCoordinates coords, PathSink sink) {
+        return emit(id, gid, ppem, coords, sink, OutlineHinting.NONE, true);
     }
 
     /// Reports support for pre-flattening light hinting.
@@ -122,7 +131,7 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
     /// Emits a fitted outline at the requested physical size.
     @Override public boolean emitAutoLightOutline(FontResourceId id, int gid, float ppem,
                                                   VariationCoordinates coords, PathSink sink) {
-        return emit(id, gid, ppem, coords, sink, OutlineHinting.AUTO_LIGHT);
+        return emit(id, gid, ppem, coords, sink, OutlineHinting.AUTO_LIGHT, false);
     }
 
     /// Consults the face's grid-fitting policy at physical ppem.
@@ -134,12 +143,12 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
     /// Requests smooth grid fitting on the same variation instance as layout.
     @Override public boolean emitHintedOutline(FontResourceId id, int gid, float ppem,
                                                VariationCoordinates coords, PathSink sink) {
-        return emit(id, gid, ppem, coords, sink, OutlineHinting.SMOOTH);
+        return emit(id, gid, ppem, coords, sink, OutlineHinting.SMOOTH, false);
     }
 
     /// Shares the design lookup and thread-local outline scratch.
     private boolean emit(FontResourceId id, int gid, float size, VariationCoordinates coords,
-                         PathSink sink, OutlineHinting hinting) {
+                         PathSink sink, OutlineHinting hinting, boolean raster) {
         if (closed) return false;
         @Nullable var base = faces.get(id);
         if (base == null || !base.hasTrueTypeOutlines() && !base.hasCffOutlines()) return false;
@@ -162,6 +171,7 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
         var state = outlines.get();
         state.sink = sink;
         try {
+            if (raster) return instance.emitUnhintedRasterOutline(gid, size, state, state.scratch);
             return instance.emitOutline(gid, size, true, hinting, state, state.scratch);
         } finally {
             state.sink = null;

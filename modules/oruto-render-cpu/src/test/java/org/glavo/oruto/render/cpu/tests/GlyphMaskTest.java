@@ -58,6 +58,22 @@ class GlyphMaskTest {
             return null;
         }
 
+        /// Enables unhinted raster outlines for selected tests.
+        boolean rasterAvailable;
+        /// Counts unhinted device outlines.
+        int rasterCalls;
+
+        /// Opts into the physical mask path.
+        @Override public boolean supportsUnhintedRasterOutlines() { return rasterAvailable; }
+
+        /// Records the physical size of each mask.
+        @Override public boolean emitUnhintedRasterOutline(FontResourceId id, int glyph, float size,
+                                                            VariationCoordinates coords, PathSink sink) {
+            rasterCalls++;
+            ppem = size;
+            return emitOutline(id, glyph, size, sink);
+        }
+
         /// Enables font-aware light hinting for selected tests.
         @Override public boolean supportsAutoLightHinting(FontResourceId id) { return lightAvailable; }
 
@@ -132,6 +148,26 @@ class GlyphMaskTest {
             assertEquals(i, provider.bounds);
             assertEquals(2, provider.calls);
         }
+    }
+
+    /// Unhinted coverage preserves the fractional baseline in the cache and on a direct draw.
+    @Test void unhintedMasks() {
+        var renderer = new CpuRenderer();
+        renderer.configureText(SubpixelLayout.NONE, GlyphHintingMode.NONE);
+        var provider = new Outlines();
+        provider.rasterAvailable = true;
+        var glyphs = run(VariationCoordinates.DEFAULT);
+        var list = DisplayList.record(c -> c.drawGlyphRun(glyphs, 13.25f, 21.25f, WHITE));
+        var cached = draw(renderer, list, provider);
+        assertEquals(2, provider.rasterCalls);
+        assertArrayEquals(cached, draw(renderer, list, provider));
+        assertEquals(2, provider.rasterCalls);
+        provider.key = null;
+        assertArrayEquals(cached, draw(renderer, list, provider));
+        assertEquals(6, provider.rasterCalls);
+        var shifted = DisplayList.record(c -> c.drawGlyphRun(glyphs, 13.25f, 21, WHITE));
+        assertFalse(java.util.Arrays.equals(cached, draw(renderer, shifted, provider)));
+        assertEquals(0, provider.autoCalls + provider.nativeCalls);
     }
 
     /// Native LCD coverage is resolved once for both cached and directly emitted glyphs.
