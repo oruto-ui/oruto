@@ -97,7 +97,7 @@ final class TrueTypeHintingVmTest {
         var scratch = new GlyphOutlineScratch();
         for (int i = 0; i < 2; i++) {
             var mask = new Probe();
-            assertTrue(face.emitUnhintedRasterOutline(0, 12, mask, scratch));
+            assertTrue(face.emitRasterOutline(0, 12, OutlineHinting.NONE, mask, scratch));
             assertEquals(0, mask.y, 0);
             assertEquals(154, (mask.right - mask.x) * 64);
             var design = new Probe();
@@ -261,6 +261,20 @@ final class TrueTypeHintingVmTest {
             assertEquals(0, parent.y);
             assertEquals(2 + 333f / 64, parent.top);
         }
+    }
+
+    /// A rejected standalone program yields the same mask as NONE without changing design geometry.
+    @Test void rejectedRasterProgram() {
+        var face = FontFace.parse(font(bytes(0, 0xb1, 0, 64, 0x48, 0x2b)).build());
+        var scratch = new GlyphOutlineScratch();
+        var plain = new Probe();
+        var rejected = new Probe();
+        assertTrue(face.emitRasterOutline(0, 12, NONE, plain, scratch));
+        assertTrue(face.emitRasterOutline(0, 12, SMOOTH, rejected, scratch));
+        assertEquals(plain.y, rejected.y);
+        assertEquals(plain.right, rejected.right);
+        assertEquals(154, (rejected.right - rejected.x) * 64);
+        assertEquals(2.4f, probe(face, 0, 12, SMOOTH).right, 1e-6f);
     }
 
     /// Other operand errors still discard the entire composite.

@@ -19,7 +19,7 @@ class CffOutlineTest {
         var font = face(true, cat(bytes(2, 0, 5, 0, 2, 150, 17), ints(0), index(true, code)));
         var scratch = new GlyphOutlineScratch();
         var out = new OutlineProbe();
-        assertTrue(font.emitUnhintedRasterOutline(0, 12, out, scratch));
+        assertTrue(font.emitRasterOutline(0, 12, OutlineHinting.NONE, out, scratch));
         assertEquals(2, out.coords[0] * 64);
         assertEquals(-2, out.coords[1] * 64);
         out.reset();
@@ -33,7 +33,7 @@ class CffOutlineTest {
         byte[] code = bytes(139, 139, 21, 28, 4, 28, 6);
         var font = face(true, cat(bytes(2, 0, 5, 0, 2, 150, 17), ints(0), index(true, code)));
         var out = new OutlineProbe();
-        assertTrue(font.emitUnhintedRasterOutline(0, 32, out, new GlyphOutlineScratch()));
+        assertTrue(font.emitRasterOutline(0, 32, OutlineHinting.NONE, out, new GlyphOutlineScratch()));
         assertEquals(2155, out.coords[2] * 64);
     }
 

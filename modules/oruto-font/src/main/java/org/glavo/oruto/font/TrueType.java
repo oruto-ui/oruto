@@ -163,9 +163,8 @@ final class TrueType {
         return true;
     }
 
-    /// Replays completed geometry and tracks whether every component was fitted.
-    boolean emitHinted(FontFace face, int glyph, float scale, boolean flip, GlyphOutlineSink sink,
-                       GlyphOutlineScratch s) {
+    /// Returns false without emitting points when no fitted geometry is available.
+    boolean tryEmitHinted(FontFace face, int glyph, boolean flip, GlyphOutlineSink sink, GlyphOutlineScratch s) {
         var hint = java.util.Objects.requireNonNull(s.hintState);
         s.points = s.contours = s.visits = 0;
         s.overlap = false;
@@ -178,8 +177,7 @@ final class TrueType {
         } finally {
             hint.release();
         }
-        if (!fitted) return emit(glyph, scale, flip, sink, s);
-        if (s.contours == 0) return false;
+        if (!fitted || s.contours == 0) return false;
         hint.fitted = !hint.componentFallback;
         if (s.overlap || coincidentContours(s)) sink.overlappingContours();
         s.replay(1 / 64f, flip ? -1 / 64f : 1 / 64f, sink);

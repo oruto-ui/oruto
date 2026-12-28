@@ -143,7 +143,7 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
     /// Requests smooth grid fitting on the same variation instance as layout.
     @Override public boolean emitHintedOutline(FontResourceId id, int gid, float ppem,
                                                VariationCoordinates coords, PathSink sink) {
-        return emit(id, gid, ppem, coords, sink, OutlineHinting.SMOOTH, false);
+        return emit(id, gid, ppem, coords, sink, OutlineHinting.SMOOTH, true);
     }
 
     /// Shares the design lookup and thread-local outline scratch.
@@ -171,7 +171,7 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
         var state = outlines.get();
         state.sink = sink;
         try {
-            if (raster) return instance.emitUnhintedRasterOutline(gid, size, state, state.scratch);
+            if (raster) return instance.emitRasterOutline(gid, size, hinting, state, state.scratch);
             return instance.emitOutline(gid, size, true, hinting, state, state.scratch);
         } finally {
             state.sink = null;

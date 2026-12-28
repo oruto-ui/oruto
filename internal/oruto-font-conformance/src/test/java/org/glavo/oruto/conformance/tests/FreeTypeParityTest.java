@@ -41,7 +41,8 @@ final class FreeTypeParityTest {
                         assertEquals(0, row.different(), row::toString);
                         assertTrue(row.maxCoordDelta() <= 1f / 32 && row.maxBoundsDelta() <= 1f / 32);
                         assertEquals(0, row.fittedPeak(), row::toString);
-                        assertTrue(row.mse() <= 16 && row.lcdMse() <= 32, row::toString);
+                        assertEquals(0, row.maxDelta(), row::toString);
+                        assertEquals(0, row.lcdMaxDelta(), row::toString);
                         // Two components with missing CALL operands and their two composite parents.
                         if (name.equals("NotoSansMongolian-Regular.ttf")) assertEquals(4, row.fallbacks());
                     }

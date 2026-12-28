@@ -709,7 +709,7 @@ public final class FontFace {
 
     /// Emits an unhinted raster outline in screen pixels, including the TrueType phantom origin.
     /// Use emitOutline for geometry without device quantization.
-    public boolean emitUnhintedRasterOutline(int glyphId, float ppem, GlyphOutlineSink sink, GlyphOutlineScratch scratch) {
+    private boolean emitUnhintedRasterOutline(int glyphId, float ppem, GlyphOutlineSink sink, GlyphOutlineScratch scratch) {
         Objects.checkIndex(glyphId, glyphCount);
         metrics.factor(ppem);
         long scale = Math.round((double) ppem * 64 * 65536 / unitsPerEm());
@@ -799,9 +799,21 @@ public final class FontFace {
         return emitOutline(glyphId, fontSize, flipY, hinting, sink, new GlyphOutlineScratch());
     }
 
+    /// Emits Y-down mask geometry at physical ppem. Unhinted and rejected programs use the same device grid.
+    public boolean emitRasterOutline(int glyphId, float ppem, OutlineHinting hinting,
+                                     GlyphOutlineSink sink, GlyphOutlineScratch scratch) {
+        return emitOutline(glyphId, ppem, true, hinting, sink, scratch, true);
+    }
+
     /// Fits outlines at physical ppem. Unsupported or failed programs use the design outline.
     public boolean emitOutline(int glyphId, float fontSize, boolean flipY, OutlineHinting hinting,
                                GlyphOutlineSink sink, GlyphOutlineScratch scratch) {
+        return emitOutline(glyphId, fontSize, flipY, hinting, sink, scratch, false);
+    }
+
+    /// Selects the fallback geometry before exposing any points to the sink.
+    private boolean emitOutline(int glyphId, float fontSize, boolean flipY, OutlineHinting hinting,
+                                GlyphOutlineSink sink, GlyphOutlineScratch scratch, boolean raster) {
         Objects.requireNonNull(hinting);
         if (hinting == OutlineHinting.AUTO_LIGHT) {
             Objects.checkIndex(glyphId, glyphCount);
@@ -816,15 +828,16 @@ public final class FontFace {
             if (scratch.cffHints == null) scratch.cffHints = new CffHintMap();
             return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, scratch.cffHints, hinting, 0);
         }
-        if (hinting == OutlineHinting.NONE || outlines == null || !hasTrueTypeInstructions())
-            return emitOutline(glyphId, fontSize, flipY, sink, scratch);
-        Objects.checkIndex(glyphId, glyphCount);
-        float scale = metrics.factor(fontSize);
-        if (scratch.hintState == null) scratch.hintState = new TrueTypeHintState(GlyphOutlineScratch.MAX_DEPTH);
-        scratch.hintState.fitted = false;
-        if (!cache().begin(this, Math.round(fontSize * 64), hinting, scratch.hintState))
-            return outlines.emit(glyphId, scale, flipY, sink, scratch);
-        return outlines.emitHinted(this, glyphId, scale, flipY, sink, scratch);
+        if (hinting != OutlineHinting.NONE && outlines != null && hasTrueTypeInstructions()) {
+            Objects.checkIndex(glyphId, glyphCount);
+            metrics.factor(fontSize);
+            if (scratch.hintState == null) scratch.hintState = new TrueTypeHintState(GlyphOutlineScratch.MAX_DEPTH);
+            scratch.hintState.fitted = false;
+            if (cache().begin(this, Math.round(fontSize * 64), hinting, scratch.hintState)
+                    && outlines.tryEmitHinted(this, glyphId, flipY, sink, scratch)) return true;
+        }
+        return raster ? emitUnhintedRasterOutline(glyphId, fontSize, sink, scratch)
+                : emitOutline(glyphId, fontSize, flipY, sink, scratch);
     }
 
     /// Evaluates a GPOS variation index at this face's normalized coordinates.

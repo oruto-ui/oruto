@@ -125,8 +125,7 @@ final class OutlineProbe implements GlyphOutlineSink {
         boolean deviceGrid = mode != OutlineHinting.AUTO_LIGHT;
         drawing = deviceGrid ? path.hintedGlyph(lcd) : path;
         painting = true;
-        if (mode == OutlineHinting.NONE) font.emitUnhintedRasterOutline(id, size, this, scratch);
-        else font.emitOutline(id, size, true, mode, this, scratch);
+        font.emitRasterOutline(id, size, mode, this, scratch);
         path.finish();
         strips.reset();
         boolean resolved = deviceGrid && strips.appendHintedGlyph(lines, lcd, path.oversampledGlyph());
