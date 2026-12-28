@@ -58,6 +58,15 @@ final class ParityResources implements GlyphOutlineResolver, GpuGlyphOutlineReso
         return emitOutline(id, glyph, size, sink);
     }
 
+    /// Enables the same device raster path on both backends.
+    @Override public boolean supportsUnhintedRasterOutlines() { return true; }
+
+    /// Supplies unhinted screen coordinates for the grayscale fixture.
+    @Override public boolean emitUnhintedRasterOutline(FontResourceId id, int glyph, float ppem,
+                                                       VariationCoordinates coords, PathSink sink) {
+        return face.emitRasterOutline(glyph, ppem, OutlineHinting.NONE, new Outline(sink), scratch);
+    }
+
     /// Reports support for pre-flattening light hinting.
     @Override public boolean supportsAutoLightHinting(FontResourceId id) {
         return true;
