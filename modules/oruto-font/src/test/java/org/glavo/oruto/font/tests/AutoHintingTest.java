@@ -306,6 +306,20 @@ final class AutoHintingTest {
         assertEquals(0xb5, face.unicodeMappingsForGlyphs(java.util.List.of(1)).get(1));
     }
 
+    /// A descending script can follow a serif base across an intermediate edge.
+    @Test void descendingSerif() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(52, 0, 3,
+                0x915, 0x915, 1, 0x920, 0x920, 2, 0x932, 0x932, 3));
+        var builder = new TestFontBuilder().glyphs(false, bytes(), bar(155), bar(80),
+                composite(35, 4, 0, 0, 35, 2, 240, 40, 3, 5, 120, 100), bar(95), bar(55))
+                .put(TableTag.CMAP, cmap);
+        builder.tables.remove("GSUB");
+        var out = new OutlineProbe();
+        FontFace.parse(builder.build()).emitOutline(3, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(107, out.coords[5] * 64);
+        assertEquals(128, out.coords[13] * 64);
+    }
+
     /// Greek descenders remain eligible for alignment without a designated small-letter baseline.
     @Test void greekDescender() {
         var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(52, 0, 3,

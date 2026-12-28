@@ -613,7 +613,7 @@ final class LightHinter {
         int high = Math.max(Math.max(a.firstHigh, a.lastHigh), Math.max(b.firstHigh, b.lastHigh));
         for (int i = first + 1; i < last; i++) {
             var e = edges[i];
-            if (e.firstLow <= high && e.firstHigh >= low) return true;
+            if (Math.min(e.firstLow, e.lastLow) <= high && Math.max(e.firstHigh, e.lastHigh) >= low) return true;
         }
         return false;
     }
@@ -673,7 +673,8 @@ final class LightHinter {
             var e = edges[i];
             if (e.done) continue;
             int distance = e.serif < 0 || e.link >= 0 ? Integer.MAX_VALUE : abs(e.initial - edges[e.serif].initial);
-            if (distance < 96 && obstructed(Math.min(i, e.serif), Math.max(i, e.serif))) continue;
+            // FreeType searches only forward from the lower edge.
+            if (!descending && distance < 96 && obstructed(Math.min(i, e.serif), Math.max(i, e.serif))) continue;
             if (distance < 80) {
                 e.follow(edges[e.serif]);
             } else if (anchor < 0) {
