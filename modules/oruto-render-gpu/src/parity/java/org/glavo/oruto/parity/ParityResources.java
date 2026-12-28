@@ -3,13 +3,17 @@ package org.glavo.oruto.parity;
 import org.glavo.oruto.base.resource.FontResourceId;
 import org.glavo.oruto.font.*;
 import org.glavo.oruto.scene.PathSink;
+import org.glavo.oruto.scene.GlyphBlueZones;
+import org.glavo.oruto.base.resource.VariationCoordinates;
+import org.glavo.oruto.render.cpu.GlyphOutlineResolver;
+import org.glavo.oruto.render.gpu.GpuGlyphOutlineResolver;
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Deterministic texture and in-memory TrueType contours shared by both renderers.
 @NotNullByDefault
-final class ParityResources {
+final class ParityResources implements GlyphOutlineResolver, GpuGlyphOutlineResolver {
     /// A single F-shaped glyph encoded with signed 16-bit coordinate deltas.
     private static FontFace font() {
         var sfnt = ByteBuffer.allocate(320);
@@ -21,8 +25,9 @@ final class ParityResources {
             sfnt.putInt(TableTag.of(tags[i]).value()).putInt(0).putInt(offset).putInt(sizes[i]);
             offset += (sizes[i] + 3) & ~3;
         }
-        for (int n : new int[] {1, 0, 0, 500, 700, 9, 0}) sfnt.putShort((short) n);
-        for (int i = 0; i < 10; i++) sfnt.put((byte) 1);
+        for (int n : new int[] {1, 0, 0, 500, 700, 9, 8}) sfnt.putShort((short) n);
+        // Fit the top and baseline, then interpolate untouched points. Repeat the on-curve flag.
+        sfnt.put(new byte[]{0, (byte) 0xb1, 0, 1, 0x2f, 0x2f, 0x30, 0x31, 9, 9});
         for (int n : new int[] {0, 0, 500, 0, -350, 0, 250, 0, -250, 0,
                                0, 700, 0, -150, 0, -150, 0, -150, 0, -250}) sfnt.putShort((short) n);
         sfnt.putInt(172, 0x10000).putInt(184, 0x5f0f3cf5).putShort(190, (short) 1000);
@@ -43,8 +48,30 @@ final class ParityResources {
     private final GlyphOutlineScratch scratch = new GlyphOutlineScratch();
 
     /// Supplies identical outlines to both renderers.
-    boolean glyph(FontResourceId id, int glyph, float size, PathSink sink) {
+    @Override public boolean emitOutline(FontResourceId id, int glyph, float size, PathSink sink) {
         return face.emitOutline(glyph, size, true, new Outline(sink), scratch);
+    }
+
+    /// Uses the only design in the synthetic font.
+    @Override public boolean emitOutline(FontResourceId id, int glyph, float size,
+                                         VariationCoordinates coords, PathSink sink) {
+        return emitOutline(id, glyph, size, sink);
+    }
+
+    /// Confirms the synthetic glyph carries bytecode.
+    @Override public boolean supportsNativeHinting(FontResourceId id, float ppem) {
+        return face.hasTrueTypeInstructions();
+    }
+
+    /// Runs the same bytecode for both backends.
+    @Override public boolean emitHintedOutline(FontResourceId id, int glyph, float ppem,
+                                               VariationCoordinates coords, PathSink sink) {
+        return face.emitOutline(glyph, ppem, true, OutlineHinting.SMOOTH, new Outline(sink), scratch);
+    }
+
+    /// No blue zones in the synthetic fixture.
+    @Override public void beginHinting(FontResourceId id, float size, float baseline, GlyphBlueZones zones) {
+        zones.beginHinting(baseline, 0, 0);
     }
 
     /// Forwards font-space commands into scene geometry.

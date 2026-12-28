@@ -38,30 +38,39 @@ public abstract class CpuParitySuite {
 
     /// Runs identical scenes and limits on every adapter.
     private void compare(String label, SceneNode root, int limit, double mseLimit) {
+        compare(label, root, limit, mseLimit, GlyphHintingMode.NONE);
+    }
+
+    /// Uses one raster policy on both backends.
+    private void compare(String label, SceneNode root, int limit, double mseLimit, GlyphHintingMode mode) {
         int count = adapterCount();
         Assumptions.assumeTrue(count > 0, "No compatible graphics adapter");
         for (int index = 0; index < count; index++) {
             try (var device = open(index)) {
-                compare(device, label, root, limit, mseLimit);
+                compare(device, label, root, limit, mseLimit, mode);
             }
         }
     }
 
     /// Compares encoded RGBA channels, including the clear region and all antialiased edges.
-    private static void compare(GpuDevice device, String label, SceneNode root, int limit, double mseLimit) {
+    private static void compare(GpuDevice device, String label, SceneNode root, int limit, double mseLimit,
+                                GlyphHintingMode mode) {
         var scene = Scene.of(1, new Size(W, H), 1, BACKGROUND, root);
         var data = new ParityResources();
         var expected = new byte[W * H * 4];
         var actual = new byte[expected.length];
         var target = CpuRenderTarget.of(MemorySegment.ofArray(expected), W, H, W * 4,
                 CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
-        new CpuRenderer().render(scene, target, new RenderResources(id -> new ImageView(data.pixels,
-                4, 2, 16, CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB), data::glyph));
+        var cpu = new CpuRenderer();
+        cpu.configureText(SubpixelLayout.NONE, mode);
+        cpu.render(scene, target, new RenderResources(id -> new ImageView(data.pixels,
+                4, 2, 16, CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB), data));
         var resources = new GpuRenderResources(id -> new GpuImageData(data.pixels,
-                4, 2, 16, GpuTextureFormat.RGBA8_UNORM, false), data::glyph);
+                4, 2, 16, GpuTextureFormat.RGBA8_UNORM, false), data);
         int usage = GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_SRC.mask();
         try (var texture = device.createTexture(new GpuTextureDescriptor(W, H, GpuTextureFormat.RGBA8_UNORM, usage, label));
              var renderer = new GpuRenderer(device)) {
+            renderer.configureText(SubpixelLayout.NONE, mode);
             long fence = renderer.renderToTexture(scene, texture, resources, null);
             Objects.requireNonNull(device.queryCapability(GpuReadbackCapability.class))
                     .readback(texture, MemorySegment.ofArray(actual), W * 4);
@@ -98,6 +107,15 @@ public abstract class CpuParitySuite {
                 assertEquals(-1, source.segment().mismatch(decoded.segment()));
             }
         }
+    }
+
+    /// Compares native glyphs on fractional baselines and quarter-pixel horizontal phases.
+    @Test protected void nativeGlyphs() {
+        var run = GlyphRun.of(new FontResourceId(1), 19, new int[]{1, 1, 1, 1},
+                new float[]{0, 16.25f, 32.5f, 48.75f}, new float[4], new Rect(0, -16, 65, 20));
+        compare("Native glyphs", draw(1, c -> {
+            for (int row = 0; row < 5; row++) c.drawGlyphRun(run, 28, 26.625f + row * 24, Brush.solid(BLUE));
+        }), 3, 0.3, GlyphHintingMode.NATIVE);
     }
 
     /// Records one display list in the root coordinate system.
