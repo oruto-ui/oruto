@@ -413,7 +413,7 @@ final class SceneBatcher extends SceneTraversal {
                 lines.reset(0, 0, width, height);
                 flat.begin(1, 0, matrix[m+2], 0, 1, Math.round(matrix[m+5]), 0.003f, true, lines);
                 found = light ? resources.glyphs().emitAutoLightOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat)
-                        : resources.glyphs().emitHintedOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat);
+                        : resources.glyphs().emitHintedOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat.hintedGlyph());
             } else {
                 start();
                 if (effective == GlyphHintingMode.AUTO_VERTICAL)
@@ -884,7 +884,7 @@ final class SceneBatcher extends SceneTraversal {
             boolean found = light
                     ? resources.glyphs().emitAutoLightOutline(run.fontId(), key.glyphId(), size, run.variations(), flat)
                     : deviceFit
-                    ? resources.glyphs().emitHintedOutline(run.fontId(), key.glyphId(), size, run.variations(), flat)
+                    ? resources.glyphs().emitHintedOutline(run.fontId(), key.glyphId(), size, run.variations(), flat.hintedGlyph())
                     : resources.glyphs().emitOutline(run.fontId(), key.glyphId(), run.fontSize(), run.variations(), flat);
             flat.finish();
             lines.finishGlyph(lcd);

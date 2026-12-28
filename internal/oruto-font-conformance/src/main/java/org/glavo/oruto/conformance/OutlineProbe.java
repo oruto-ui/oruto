@@ -3,6 +3,7 @@ package org.glavo.oruto.conformance;
 import org.glavo.oruto.font.*;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.scene.FillRule;
+import org.glavo.oruto.scene.PathSink;
 import org.glavo.oruto.scene.geometry.PathFlattener;
 import org.glavo.oruto.scene.strips.*;
 import org.lwjgl.util.freetype.FT_Vector;
@@ -12,6 +13,8 @@ import org.lwjgl.util.freetype.FT_Vector;
 final class OutlineProbe implements GlyphOutlineSink {
     /// Flattening workspace for one glyph.
     private final PathFlattener path = new PathFlattener();
+    /// Input selected for the current rasterization mode.
+    private PathSink drawing = path;
     /// Device-space edges.
     private final LineBuffer lines = new LineBuffer();
     /// Reusable grayscale descriptors.
@@ -119,6 +122,7 @@ final class OutlineProbe implements GlyphOutlineSink {
                 boolean nativeFit, boolean lcd) {
         lines.reset(0, 0, width, height);
         path.begin(1, 0, x, 0, 1, y, 0.003f, true, lines);
+        drawing = nativeFit ? path.hintedGlyph() : path;
         painting = true;
         font.emitOutline(id, size, true, nativeFit ? OutlineHinting.SMOOTH
                 : size == 32 ? OutlineHinting.NONE : OutlineHinting.AUTO_LIGHT, this, scratch);
@@ -131,7 +135,7 @@ final class OutlineProbe implements GlyphOutlineSink {
 
     /// Begins a contour.
     @Override public void moveTo(float x, float y) {
-        if (painting) path.moveTo(x, y);
+        if (painting) drawing.moveTo(x, y);
         else {
             contourStart = used;
             if (contours == ends.length) ends = java.util.Arrays.copyOf(ends, contours * 2);
@@ -142,13 +146,13 @@ final class OutlineProbe implements GlyphOutlineSink {
 
     /// Adds a straight segment.
     @Override public void lineTo(float x, float y) {
-        if (painting) path.lineTo(x, y);
+        if (painting) drawing.lineTo(x, y);
         else include(x, y);
     }
 
     /// Adds a quadratic segment.
     @Override public void quadTo(float cx, float cy, float x, float y) {
-        if (painting) path.quadTo(cx, cy, x, y);
+        if (painting) drawing.quadTo(cx, cy, x, y);
         else {
             include(cx, cy, 0);
             include(x, y);
@@ -157,7 +161,7 @@ final class OutlineProbe implements GlyphOutlineSink {
 
     /// Adds a cubic segment.
     @Override public void cubicTo(float a, float b, float c, float d, float x, float y) {
-        if (painting) path.cubicTo(a, b, c, d, x, y);
+        if (painting) drawing.cubicTo(a, b, c, d, x, y);
         else {
             include(a, b, 2);
             include(c, d, 2);
@@ -168,7 +172,7 @@ final class OutlineProbe implements GlyphOutlineSink {
     /// Closes the current contour.
     @Override public void closePath() {
         if (painting) {
-            path.closePath();
+            drawing.closePath();
         } else {
             // FT_Outline links the final controls back to the first on-curve point implicitly.
             if (used > contourStart + 2 && coordinates[used - 2] == coordinates[contourStart]

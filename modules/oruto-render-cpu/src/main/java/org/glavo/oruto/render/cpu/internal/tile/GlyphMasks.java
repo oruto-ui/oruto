@@ -156,7 +156,7 @@ final class GlyphMasks implements LineSegmentSink {
             flat.begin(1, 0, ORIGIN + fx, 0, 1, ORIGIN, 0.003f, true, this);
             found = hintingKind == LIGHT
                     ? resolver.emitAutoLightOutline(run.fontId(), id, ppem, run.variations(), flat)
-                    : resolver.emitHintedOutline(run.fontId(), id, ppem, run.variations(), flat);
+                    : resolver.emitHintedOutline(run.fontId(), id, ppem, run.variations(), flat.hintedGlyph());
         } else {
             flat.begin(sx, 0, ORIGIN + fx, 0, sy, ORIGIN + fy, 0.003f, true, this);
             if (hintingKind == AUTO) resolver.beginHinting(run.fontId(), ppem, (float) (ORIGIN + fy), lines);

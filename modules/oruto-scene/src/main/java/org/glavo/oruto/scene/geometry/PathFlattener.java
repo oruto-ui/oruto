@@ -12,6 +12,8 @@ import org.jetbrains.annotations.Nullable;
 public final class PathFlattener implements PathSink {
     /// Convenience workspace per recording thread.
     private static final ThreadLocal<PathFlattener> LOCAL = ThreadLocal.withInitial(PathFlattener::new);
+    /// Reusable input adapter for native glyphs in device pixels.
+    private final HintedGlyphPath hinted = new HintedGlyphPath(this);
     /// Device mapping.
     private double a, b, c, d, e, f;
     /// Current point and contour start.
@@ -25,6 +27,12 @@ public final class PathFlattener implements PathSink {
 
     /// Creates a reusable streaming flattener.
     public PathFlattener() {
+    }
+
+    /// Returns the input for a native hinted glyph after begin. Glyph coordinates use screen Y
+    /// and physical pixels. Subdivision precedes the fractional pen translation.
+    public PathSink hintedGlyph() {
+        return hinted;
     }
 
     /// Emits transformed segments with a positive finite error tolerance.
