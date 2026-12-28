@@ -29,6 +29,8 @@ public final class CffHintMap {
     private final double[] source = new double[2 * LIMIT], fitted = new double[2 * LIMIT];
     /// Active dimensions and number of anchors.
     private int count, edges;
+    /// Edge count through the last ghost or blue-zone anchor.
+    private int locked;
     /// Positive size factor and baseline translation before screen reflection.
     private double scale, offset;
     /// Whether a new map is pending or the hint set is unusable.
@@ -97,7 +99,7 @@ public final class CffHintMap {
     /// Selects active horizontal stems. A negative mask position activates every hint.
     public void mask(MemorySegment data, long pos) {
         dirty = false;
-        edges = 0;
+        edges = locked = 0;
         if (disabled) return;
         int used = 0;
         for (int i = 0; i < count; i++) {
@@ -139,6 +141,7 @@ public final class CffHintMap {
         if (edges > 0 && lo <= source[edges - 1]) return;
         double lower = ghost[i] > 0 ? Double.NaN : blue(lo, false);
         double upper = ghost[i] < 0 ? Double.NaN : blue(hi, true);
+        boolean aligned = !Double.isNaN(lower) || !Double.isNaN(upper);
         double width = (hi - lo) * scale, best = .5;
         double target = width;
         for (int k = 0; k <= snaps; k++) {
@@ -152,14 +155,22 @@ public final class CffHintMap {
         if (Double.isNaN(lower)) lower = Double.isNaN(upper)
                 ? Math.floor(lo * scale + offset + (width - target) / 2 + .5) : upper - target;
         if (Double.isNaN(upper)) upper = lower + target;
-        if (edges > 0) lower = Math.max(lower, fitted[edges - 1]);
         if (!Double.isFinite(lower) || !Double.isFinite(upper)) return;
+        // A shared pixel row would erase the counter and push every later stem up.
+        // Keep blue anchors in preference to unlocked stems when space runs out.
+        int keep = edges;
+        while (keep > 0 && lower <= fitted[keep - 1]) {
+            if (!aligned || keep <= locked) return;
+            keep -= 2;
+        }
+        edges = keep;
         source[edges] = lo;
         fitted[edges++] = lower;
         if (hi > lo) {
             source[edges] = hi;
             fitted[edges++] = Math.max(lower + 1, upper);
         }
+        if (aligned || hi == lo) locked = edges;
     }
 
     /// Interpolates interior positions and translates exterior points without changing their scale.

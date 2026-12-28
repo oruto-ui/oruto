@@ -62,6 +62,29 @@ final class CffHintingTest {
         assertEquals(2, out.coords[3]);
     }
 
+    /// Closely spaced stems must leave ink-free space even when rounded edges coincide.
+    @Test void denseCounters() {
+        var map = new CffHintMap();
+        map.reset(.01, 0);
+        map.declare(0, new double[]{0, 60, 40, 60, 40, 60}, 6, true);
+        assertEquals(1, map.mapY(60));
+        assertTrue(map.mapY(60) < map.mapY(100));
+        assertTrue(map.mapY(100) < map.mapY(160));
+        assertTrue(map.mapY(160) < map.mapY(200));
+        assertEquals(3, map.mapY(260));
+    }
+
+    /// An upper alignment zone takes precedence over a competing interior stem.
+    @Test void blueCounter() {
+        var map = new CffHintMap();
+        map.reset(.01, 0);
+        map.parameter(6, new double[]{-10, 10, 200, 10}, 4);
+        map.declare(0, new double[]{40, 70, 30, 60}, 4, true);
+        assertEquals(2, map.mapY(200));
+        assertEquals(1, map.mapY(140));
+        assertTrue(map.mapY(110) < map.mapY(140));
+    }
+
     /// Blue overshoot suppression applies to both ghost directions. Excess hints disable fitting.
     @Test void ghosts() {
         var map = new CffHintMap();
