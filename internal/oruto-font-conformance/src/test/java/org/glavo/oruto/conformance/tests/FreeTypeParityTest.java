@@ -52,7 +52,10 @@ final class FreeTypeParityTest {
             var result = oracle.compare("compact", compactCurves(), List.of()).getFirst();
             assertTrue(result.compact());
             for (var row : result.coverage()) {
-                if (row.ppem() != 32) assertEquals(0, row.maxDelta(), row::toString);
+                if (row.ppem() == 32) continue;
+                assertEquals(0, row.maxDelta(), row::toString);
+                assertEquals(0, row.topDelta(), row::toString);
+                assertEquals(0, row.baselineDelta(), row::toString);
             }
             assertEquals(6, result.nativeCoverage().size());
             for (var row : result.nativeCoverage()) {

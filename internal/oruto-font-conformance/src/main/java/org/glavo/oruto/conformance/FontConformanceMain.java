@@ -92,7 +92,7 @@ public final class FontConformanceMain {
         for (String error : errors) out.append("- ").append(escape(error)).append('\n');
         out.append("\n### Light Rendering vs FreeType LIGHT Diagnostics\n\n")
                 .append("8-bit coverage. The 12, 14 and 16 px rows compare native CFF or automatic TrueType fitting with FreeType LIGHT ")
-                .append("for diagnostics only. Edges use visible ink at 32 px and the FreeType bitmap extent for LIGHT. ")
+                .append("for diagnostics only. Edges use visible ink on both sides, excluding transparent padding. ")
                 .append("Oversampled counts FreeType glyphs with the overlap flag.\n\n")
                 .append("| Face | px | Glyphs | Max delta | MSE | Worst MSE | PSNR (dB) | Top delta | Bottom delta | x-height delta | Oversampled |\n")
                 .append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n");

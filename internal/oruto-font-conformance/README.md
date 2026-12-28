@@ -40,9 +40,9 @@ Low-DPI rows are diagnostic. The x-height column measures the upper edge
 of a mapped lowercase x.
 
 The 32 px unhinted comparison aligns the design pen with FreeType's scaled
-left phantom point for TrueType. Both sides measure visible ink edges,
-ignoring transparent bitmap padding. LIGHT keeps its historical comparison
-against the FreeType bitmap extent.
+left phantom point for TrueType. Both unhinted and LIGHT comparisons measure
+visible ink edges on both sides, ignoring transparent bitmap padding.
+LIGHT uses native smooth fitting for CFF and automatic fitting for TrueType.
 
 Native gray and LCD errors include both whole-glyph and component fallbacks.
 The fitted peak excludes glyphs with either kind of fallback. Bundled tests

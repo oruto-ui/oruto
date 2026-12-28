@@ -303,11 +303,6 @@ public final class FreeTypeParityOracle implements AutoCloseable {
                     error += (long) delta * delta;
                 }
             }
-            // LIGHT tracks bitmap extents historically. Unhinted comparisons use ink on both sides.
-            if (hinted && h > 0) {
-                referenceFirst = y + top;
-                referenceLast = referenceFirst + h - 1;
-            }
             if (last >= 0 && referenceLast >= 0) {
                 int upper = Math.abs(first - referenceFirst);
                 if (id == xGlyph && id != 0) xHeightDelta = upper;
