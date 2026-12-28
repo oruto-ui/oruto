@@ -20,6 +20,16 @@ public interface GpuGlyphOutlineResolver {
                                 VariationCoordinates variations, PathSink sink) {
         return emitOutline(fontId, glyphId, fontSize, sink);
     }
+
+    /// Whether the provider can scale unhinted points before curve decomposition.
+    default boolean supportsUnhintedRasterOutlines() { return false; }
+
+    /// Emits screen-oriented mask geometry in physical pixels without grid fitting.
+    default boolean emitUnhintedRasterOutline(FontResourceId id, int glyph, float ppem,
+                                              VariationCoordinates coords, PathSink sink) {
+        return emitOutline(id, glyph, ppem, coords, sink);
+    }
+
     /// Supplies blue zones in physical pixels before flattening.
     default void beginHinting(FontResourceId id, float ppem, float baseline,
                               org.glavo.oruto.scene.GlyphBlueZones lines) {

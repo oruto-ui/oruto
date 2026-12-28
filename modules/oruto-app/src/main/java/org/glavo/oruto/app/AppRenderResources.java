@@ -87,6 +87,17 @@ public final class AppRenderResources {
             return source.emitAutoLightOutline(id, gid, ppem, coords, sink);
         }
 
+        /// Preserves the CPU provider's unhinted mask capability.
+        @Override public boolean supportsUnhintedRasterOutlines() {
+            return source.supportsUnhintedRasterOutlines();
+        }
+
+        /// Forwards unhinted device outlines without snapping the pen.
+        @Override public boolean emitUnhintedRasterOutline(FontResourceId id, int gid, float ppem,
+                                                           VariationCoordinates coords, PathSink sink) {
+            return source.emitUnhintedRasterOutline(id, gid, ppem, coords, sink);
+        }
+
         /// Preserves the face-specific device policy.
         @Override public boolean supportsNativeHinting(FontResourceId id, float ppem) {
             return source.supportsNativeHinting(id, ppem);

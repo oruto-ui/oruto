@@ -63,6 +63,44 @@ class GpuGlyphAtlasTest {
         }
     }
 
+    /// An unhinted atlas miss and a direct gradient draw both use device coordinates.
+    @Test void unhintedRasterOutlines() {
+        var run = GlyphRun.of(new FontResourceId(1), 12, new int[]{1}, new float[1], new float[1],
+                new Rect(0, -12, 12, 12));
+        var scene = GpuBatchingTest.scene(DisplayList.record(c -> {
+            c.drawGlyphRun(run, 10.25f, 20, Brush.solid(Color.BLACK));
+            c.drawGlyphRun(run, 30.25f, 20, Brush.solid(Color.BLACK));
+            c.drawGlyphRun(run, 50.25f, 20, Gradient.linearOklab(0, 0, 100, 0, Color.WHITE, Color.BLACK));
+        }));
+        int[] calls = {0};
+        var resolver = new GpuGlyphOutlineResolver() {
+            /// Opts into device-space coverage.
+            @Override public boolean supportsUnhintedRasterOutlines() { return true; }
+
+            /// No design-space path is needed for these upright glyphs.
+            @Override public boolean emitOutline(FontResourceId id, int glyph, float size, PathSink sink) {
+                return fail();
+            }
+
+            /// Emits a device-space triangle.
+            @Override public boolean emitUnhintedRasterOutline(FontResourceId id, int glyph, float size,
+                                                               VariationCoordinates coords, PathSink sink) {
+                calls[0]++;
+                assertEquals(12, size);
+                sink.moveTo(0, 0);
+                sink.lineTo(6, -10);
+                sink.lineTo(10, 0);
+                sink.closePath();
+                return true;
+            }
+        };
+        try (var d = new RecordingGpuDevice(); var renderer = new GpuRenderer(d)) {
+            renderer.configureText(SubpixelLayout.NONE, GlyphHintingMode.NONE);
+            renderer.renderToTexture(scene, d.target(512, 512), new GpuRenderResources(key -> null, resolver), null);
+            assertEquals(2, calls[0]);
+        }
+    }
+
     /// Warm glyphs reuse coverage across frames.
     @Test void phases() {
         int[] count = {0};

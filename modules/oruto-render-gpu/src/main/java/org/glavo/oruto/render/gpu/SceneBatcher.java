@@ -279,11 +279,11 @@ final class SceneBatcher extends SceneTraversal {
         return finish(rule, false);
     }
 
-    /// Rasterizes native glyphs directly when no atlas region is available.
-    private int finish(FillRule rule, boolean nativeGlyph) {
+    /// Rasterizes device outlines directly when no atlas region is available.
+    private int finish(FillRule rule, boolean deviceGlyph) {
         flat.finish();
         int first = strips.size();
-        if (!nativeGlyph || !strips.appendHintedGlyph(lines, false, flat.oversampledGlyph())) strips.append(lines, rule);
+        if (!deviceGlyph || !strips.appendHintedGlyph(lines, false, flat.oversampledGlyph())) strips.append(lines, rule);
         return first;
     }
 
@@ -407,14 +407,21 @@ final class SceneBatcher extends SceneTraversal {
             }
             boolean light = eligible && effective == GlyphHintingMode.AUTO_VERTICAL
                     && resources.glyphs().supportsAutoLightHinting(run.fontId());
+            boolean raster = eligible && upright && effective == GlyphHintingMode.NONE && size > 0 && size <= 128
+                    && resources.glyphs().supportsUnhintedRasterOutlines();
             if (brush instanceof SolidBrush solid && eligible && size <= 128
-                    && cachedGlyph(run, j, solid, effective, light)) {
+                    && cachedGlyph(run, j, solid, effective, light, raster)) {
                 popTransform();
                 continue;
             }
             materialize();
             boolean found;
-            if (light || effective == GlyphHintingMode.NATIVE) {
+            if (raster) {
+                lines.reset(0, 0, width, height);
+                flat.begin(1, 0, matrix[m+2], 0, 1, matrix[m+5], 0.003f, true, lines);
+                found = resources.glyphs().emitUnhintedRasterOutline(run.fontId(), run.glyphId(j), size,
+                        run.variations(), flat.hintedGlyph(false));
+            } else if (light || effective == GlyphHintingMode.NATIVE) {
                 lines.reset(0, 0, width, height);
                 flat.begin(1, 0, matrix[m+2], 0, 1, Math.round(matrix[m+5]), 0.003f, true, lines);
                 found = light ? resources.glyphs().emitAutoLightOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat)
@@ -426,7 +433,7 @@ final class SceneBatcher extends SceneTraversal {
                 found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
             }
             popTransform();
-            if (found) emit(finish(FillRule.NON_ZERO, effective == GlyphHintingMode.NATIVE),
+            if (found) emit(finish(FillRule.NON_ZERO, raster || effective == GlyphHintingMode.NATIVE),
                     brush, SRC_OVER_PREMULTIPLIED, glyphSize(run));
             else flat.finish();
         }
@@ -863,7 +870,8 @@ final class SceneBatcher extends SceneTraversal {
     private byte[] pixels = new byte[0];
 
     /// Emits one device-aligned instance per resident monochrome glyph.
-    private boolean cachedGlyph(GlyphRun run, int j, SolidBrush solid, GlyphHintingMode effective, boolean light) {
+    private boolean cachedGlyph(GlyphRun run, int j, SolidBrush solid, GlyphHintingMode effective,
+                                boolean light, boolean raster) {
         double x = matrix[m + 2], y = matrix[m + 5];
         boolean deviceFit = light || effective == GlyphHintingMode.NATIVE;
         float size = deviceFit ? glyphSize(run) : Math.round(glyphSize(run) * 4) * 0.25f;
@@ -884,17 +892,22 @@ final class SceneBatcher extends SceneTraversal {
         if (region == null) {
             lines.reset(0, 0, 512, 512);
             if (!light && effective == GlyphHintingMode.AUTO_VERTICAL) resources.glyphs().beginHinting(run.fontId(), size, 256, lines);
-            float scale = deviceFit ? 1 : size / run.fontSize();
+            boolean mask = raster && !lcd;
+            float scale = deviceFit || mask ? 1 : size / run.fontSize();
             if (upright) flat.begin(scale, 0, 256 + phase * 0.25f, 0, scale, 256, 0.003f, true, lines);
             else flat.begin(0, -scale, 256, scale, 0, 256 + phase * 0.25f, 0.003f, true, lines);
-            boolean found = light
+            boolean found = mask
+                    ? resources.glyphs().emitUnhintedRasterOutline(run.fontId(), key.glyphId(), size,
+                            run.variations(), flat.hintedGlyph(false))
+                    : light
                     ? resources.glyphs().emitAutoLightOutline(run.fontId(), key.glyphId(), size, run.variations(), flat)
                     : deviceFit
                     ? resources.glyphs().emitHintedOutline(run.fontId(), key.glyphId(), size, run.variations(), flat.hintedGlyph(lcd))
                     : resources.glyphs().emitOutline(run.fontId(), key.glyphId(), run.fontSize(), run.variations(), flat);
             flat.finish();
             glyphs.reset();
-            boolean resolved = found && effective == GlyphHintingMode.NATIVE && glyphs.appendHintedGlyph(lines, lcd, flat.oversampledGlyph());
+            boolean resolved = found && (mask || effective == GlyphHintingMode.NATIVE)
+                    && glyphs.appendHintedGlyph(lines, lcd, flat.oversampledGlyph());
             if (found && !resolved) {
                 lines.finishGlyph(lcd);
                 glyphs.append(lines, FillRule.NON_ZERO);
