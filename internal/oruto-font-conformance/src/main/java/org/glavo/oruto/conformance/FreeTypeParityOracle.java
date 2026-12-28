@@ -251,7 +251,7 @@ public final class FreeTypeParityOracle implements AutoCloseable {
         require(FT_Set_Pixel_Sizes(face, 0, size));
         var slot = face.glyph();
         int count = 0, peak = 0, topDelta = 0, baselineDelta = 0, xHeightDelta = -1;
-        int oversampled = 0, rasterFailures = 0, overlapRecoveries = 0;
+        int oversampled = 0, rasterFailures = 0, overlapping = 0, overlapRecoveries = 0;
         int xGlyph = font.glyphId('x');
         long squared = 0, pixels = 0;
         double worst = 0;
@@ -307,20 +307,20 @@ public final class FreeTypeParityOracle implements AutoCloseable {
                 double limit = 255 * 255 / Math.pow(10, 2.6);
                 if (mse > limit) {
                     rasterFailures++;
-                    double alternate = overlapError(face, id, flags, x, y, width, height);
+                    require(FT_Load_Glyph(face, id, flags));
+                    if (OutlineOverlap.detect(slot.outline())) overlapping++;
+                    double alternate = overlapError(slot, x, y, width, height);
                     if (alternate <= limit) overlapRecoveries++;
                     check(false, String.format(Locale.ROOT, "raster MSE %.2f (oversampled %.2f) gid", mse, alternate), id);
                 } else check(true, "raster", id);
             }
         }
         return new FontParityReport.Coverage(size, count, peak, (double) squared / Math.max(1, pixels),
-                worst, topDelta, baselineDelta, xHeightDelta, oversampled, rasterFailures, overlapRecoveries);
+                worst, topDelta, baselineDelta, xHeightDelta, oversampled, rasterFailures, overlapping, overlapRecoveries);
     }
 
     /// Diagnostic second rendering on the same pixel grid. The original failure remains in the score.
-    private double overlapError(FT_Face face, int id, int flags, int x, int y, int width, int height) {
-        require(FT_Load_Glyph(face, id, flags));
-        var slot = face.glyph();
+    private double overlapError(FT_GlyphSlot slot, int x, int y, int width, int height) {
         var outline = slot.outline();
         MemoryUtil.memPutInt(outline.address() + FT_Outline.FLAGS, outline.flags() | FT_OUTLINE_OVERLAP);
         require(FT_Render_Glyph(slot, FT_RENDER_MODE_NORMAL));

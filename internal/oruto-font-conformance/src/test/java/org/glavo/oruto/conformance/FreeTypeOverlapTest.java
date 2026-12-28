@@ -11,6 +11,22 @@ import static org.lwjgl.util.freetype.FreeType.*;
 /// Checks the reference rasterizer's handling of coincident contours.
 @NotNullByDefault
 final class FreeTypeOverlapTest {
+    /// Touching boundaries and counter-wound holes do not imply multiple ink coverage.
+    @Test void winding() {
+        var probe = new OutlineOverlap();
+        probe.accept(0, 0, 0, 1);
+        probe.accept(2, 1, 2, 0);
+        probe.accept(2, 0, 2, 1);
+        probe.accept(3, 1, 3, 0);
+        assertFalse(probe.detected());
+        probe.accept(.5f, 1, .5f, 0);
+        probe.accept(1, 0, 1, 1);
+        assertFalse(probe.detected());
+        probe.accept(1.5f, 0, 1.5f, 1);
+        probe.accept(4, 1, 4, 0);
+        assertTrue(probe.detected());
+    }
+
     /// Both coordinates and curve tags must agree before adding the overlap flag.
     @Test void coincidentContours() {
         Assumptions.assumeTrue(LwjglOracleSupport.isAvailable());
@@ -47,6 +63,7 @@ final class FreeTypeOverlapTest {
                     assertTrue(Float.isNaN(probe.compactDelta(outline)));
                     outline.contours().put(0, (short) 2);
                     int flags = outline.flags();
+                    assertTrue(OutlineOverlap.detect(outline));
                     points.get(8).x(65);
                     assertFalse(FreeTypeParityOracle.prepareOverlap(outline));
                     points.get(8).x(64);
