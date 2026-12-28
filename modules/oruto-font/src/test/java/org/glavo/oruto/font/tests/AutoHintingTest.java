@@ -37,6 +37,27 @@ final class AutoHintingTest {
         }
     }
 
+    /// An unencoded outline uses the neutral profile when the script counts tie in either glyph order.
+    @Test void tiedScripts() {
+        byte[] stroke = bar(714);
+        for (int latin : new int[]{1, 2}) {
+            int symbol = 3 - latin;
+            var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(40, 0, 2,
+                    72, 72, latin, 0x1f600, 0x1f600, symbol));
+            var face = FontFace.parse(new TestFontBuilder().glyphs(false, bytes(), stroke, stroke, stroke)
+                    .put(TableTag.CMAP, cmap).build());
+            var sink = new OutlineProbe();
+            face.emitOutline(symbol, 12, false, OutlineHinting.AUTO_LIGHT, sink);
+            float neutral = sink.coords[5];
+            sink.reset();
+            face.emitOutline(latin, 12, false, OutlineHinting.AUTO_LIGHT, sink);
+            assertNotEquals(neutral, sink.coords[5]);
+            sink.reset();
+            face.emitOutline(3, 12, false, OutlineHinting.AUTO_LIGHT, sink);
+            assertEquals(neutral, sink.coords[5]);
+        }
+    }
+
     /// Three closely spaced bars retain their ink and counters after reflection.
     @Test void denseStems() {
         var sink = new OutlineProbe();

@@ -44,17 +44,23 @@ public enum AutoHintScript {
         };
     }
 
-    /// Compact mapping shared by every variation of a face. Unencoded ligatures use the dominant script.
+    /// Compact mapping shared by every variation of a face. Unencoded glyphs use the unique dominant script or the default profile.
     public static byte @Unmodifiable [] classify(FontFace face) {
         byte[] result = new byte[face.glyphCount()];
         var ids = new java.util.ArrayList<Integer>(result.length);
         for (int i = 1; i < result.length; i++) ids.add(i);
         int[] counts = new int[values().length];
-        int dominant = DEFAULT.ordinal();
         for (var entry : face.unicodeMappingsForGlyphs(ids).entrySet()) {
             int id = script(entry.getValue()).ordinal();
             result[entry.getKey()] = (byte) (id + 1);
-            if (++counts[id] > counts[dominant]) dominant = id;
+            counts[id]++;
+        }
+        // The order of the reverse cmap is unspecified. A tie gives no evidence for one script.
+        int dominant = DEFAULT.ordinal(), most = 0;
+        for (int i = 0; i < counts.length; i++) {
+            if (counts[i] < most) continue;
+            dominant = counts[i] == most ? DEFAULT.ordinal() : i;
+            most = counts[i];
         }
         // Contextual Mongolian forms often have no cmap entry in Latin-dominant faces.
         int fallback = dominant;

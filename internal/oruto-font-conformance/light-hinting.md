@@ -10,9 +10,9 @@ The same glyphs and physical origins were measured against FreeType LIGHT before
 | GallerySansArabic | 12 | 950.302 | 793.358 | 18.35 | 19.14 |
 | GallerySansArabic | 14 | 883.684 | 742.415 | 18.67 | 19.42 |
 | GallerySansArabic | 16 | 1112.417 | 1095.644 | 17.67 | 17.73 |
-| GalleryEmoji | 12 | 242.584 | 169.409 | 24.28 | 25.84 |
-| GalleryEmoji | 14 | 631.797 | 126.732 | 20.13 | 27.10 |
-| GalleryEmoji | 16 | 578.705 | 183.355 | 20.51 | 25.50 |
+| GalleryEmoji | 12 | 242.584 | 52.168 | 24.28 | 30.96 |
+| GalleryEmoji | 14 | 631.797 | 60.474 | 20.13 | 30.32 |
+| GalleryEmoji | 16 | 578.705 | 88.644 | 20.51 | 28.65 |
 | triplets.ttf | 12 | 39.638 | 10.825 | 32.15 | 37.79 |
 | triplets.ttf | 14 | 184.372 | 20.736 | 25.47 | 34.96 |
 | triplets.ttf | 16 | 223.773 | 2.335 | 24.63 | 44.45 |
@@ -20,4 +20,6 @@ The same glyphs and physical origins were measured against FreeType LIGHT before
 | NotoSansMongolian | 14 | 720.815 | 412.978 | 19.55 | 21.97 |
 | NotoSansMongolian | 16 | 619.669 | 391.285 | 20.21 | 22.21 |
 
-All 15 face and size combinations improve over line fitting. Aligning the shared Mongolian joining stroke reduced outline MSE from 837.798 to 440.369 at 12 px and from 758.028 to 391.285 at 16 px. At 14 px it stayed at 412.978. These measurements are diagnostics. Native TrueType checks use a separate point tolerance.
+All 15 face and size combinations improve over line fitting. GalleryEmoji has 13 Latin and 13 default-profile mappings. With no unique dominant script, unencoded glyphs use the default profile regardless of map iteration order.
+
+Aligning the shared Mongolian joining stroke reduced outline MSE from 837.798 to 440.369 at 12 px and from 758.028 to 391.285 at 16 px. At 14 px it stayed at 412.978. These measurements are diagnostics. Native TrueType checks use a separate point tolerance.
