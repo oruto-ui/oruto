@@ -98,6 +98,23 @@ final class CffHintingTest {
         assertEquals(1, map.mapY(110), 1e-6);
     }
 
+    /// Odd widths round symmetrically and retain their upper edge across mask changes.
+    @Test void oddStemWidth() {
+        var map = new CffHintMap();
+        var masks = java.lang.foreign.MemorySegment.ofArray(bytes(128, 0, 128));
+        map.reset(.01, 0, true);
+        map.declare(0, new double[]{10, 47}, 2, true);
+        map.mask(masks, 0);
+        double upper = (47 * 655 + 1) / 65536.0;
+        assertEquals(0, map.mapY(10));
+        assertEquals(upper, map.mapY(57));
+        map.mask(masks, 1);
+        assertEquals(.57, map.mapY(57), 1e-6);
+        map.mask(masks, 2);
+        assertEquals(0, map.mapY(10));
+        assertEquals(upper, map.mapY(57));
+    }
+
     /// A counter group constrains a later mask even if only its upper stem is drawn.
     @Test void counterMask() {
         byte[] code = bytes(149, 199, 179, 199, 18, 20, 192, 19, 64, 139, 247, 2, 21, 139, 199, 5);
@@ -205,7 +222,8 @@ final class CffHintingTest {
         assertEquals(1.09f, out.coords[1], 1e-5);
         out.reset();
         face.emitOutline(0, 10, false, OutlineHinting.SMOOTH, out);
-        assertEquals(20 * SCALE_10, out.coords[1], 1e-5);
+        // The first eleven design units span a rounded pair of half-widths.
+        assertEquals((11 * 655 + 1) / 65536.0 + 9 * SCALE_10, out.coords[1]);
         assertEquals(3, out.curves);
     }
 

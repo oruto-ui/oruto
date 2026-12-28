@@ -216,12 +216,16 @@ public final class CffHintMap {
                 if (pos >= 0 && (u8(data, pos + bit / 8) & (128 >> (bit & 7))) == 0) continue;
                 double lo = bottom[i], hi = top[i], height = (hi - lo) * scale;
                 double y = grid.position(i);
-                if (!emBox && Double.isNaN(y)) y = anchors[i];
+                if (!Double.isNaN(y)) height = grid.topPosition(i) - y;
+                else if (!emBox) y = anchors[i];
                 boolean anchored = Double.isFinite(y);
                 if (anchored != (pass == 0)) continue;
                 if (!anchored) {
-                    double mid = (lo + hi) * .5;
-                    y = map(mid, initialSource, initialFitted, initialFitted, initialEdges) - height * .5;
+                    // Round the center and half-width independently so both edges remain on the 16.16 grid.
+                    double mid = map((lo + hi) * .5, initialSource, initialFitted, initialFitted, initialEdges);
+                    double half = Math.floor(height * .5 * ONE + .5) / ONE;
+                    height = 2 * half;
+                    y = Math.floor(mid * ONE + .5) / ONE - half;
                 }
                 grid.add(i, lo, hi, y, height, anchored);
             }

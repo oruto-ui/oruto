@@ -10,7 +10,7 @@ final class CffStemGrid {
     /// Minimum room left for a counter when moving a stem to a pixel boundary.
     private static final double GAP = .5;
     /// Previously used stem positions survive changes of hint mask within one glyph.
-    private final double[] placed;
+    private final double[] placed, placedTop;
     /// Active stems in ascending order of design height.
     private final int[] ids;
     /// First and last design ordinate for each stem, equal for a ghost.
@@ -25,6 +25,7 @@ final class CffStemGrid {
     /// Reserves the bounded Type 2 stem workspace.
     CffStemGrid(int capacity) {
         placed = new double[capacity];
+        placedTop = new double[capacity];
         ids = new int[capacity];
         low = new double[capacity];
         high = new double[capacity];
@@ -47,6 +48,11 @@ final class CffStemGrid {
     /// Returns a reusable lower edge, or NaN on the first activation.
     double position(int id) {
         return placed[id];
+    }
+
+    /// Returns the exact upper edge after a previous placement.
+    double topPosition(int id) {
+        return placedTop[id];
     }
 
     /// Inserts a non-overlapping stem. A locked stem has priority over later candidates.
@@ -103,6 +109,7 @@ final class CffStemGrid {
                 to[id] += retry[id];
             }
             placed[id] = from[id];
+            placedTop[id] = to[id];
         }
     }
 
