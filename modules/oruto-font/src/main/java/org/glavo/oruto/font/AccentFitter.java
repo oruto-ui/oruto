@@ -284,14 +284,14 @@ final class AccentFitter {
         int delta = ((base + 32) & ~63) - base;
         if (target < 192) delta += (((target + 32) & ~63) - target) / 2;
         for (int i = start; i <= end; i++) wave[i] = base + delta + (int) ((long) (wave[i] - base) * target / extent);
-        if (stacked) {
-            for (int c = 0, first = 0; c < s.contours; c++) {
-                int last = s.endPts[c];
-                if (min[c] > base && min[c] < max[c]) {
-                    for (int i = first; i <= last; i++) wave[i] = LightHinter.mul(Math.round(s.ys[i]), scale) + target - extent + delta;
-                }
-                first = last + 1;
+        // A wave shields all contours above its base from ordinary stem fitting.
+        for (int c = 0, first = 0; c < s.contours; c++) {
+            int last = s.endPts[c];
+            if (c != mark && min[c] >= base && min[c] < max[c]) {
+                int offset = stacked && min[c] > base ? target - extent + delta : 0;
+                for (int i = first; i <= last; i++) wave[i] = LightHinter.mul(Math.round(s.ys[i]), scale) + offset;
             }
+            first = last + 1;
         }
     }
 

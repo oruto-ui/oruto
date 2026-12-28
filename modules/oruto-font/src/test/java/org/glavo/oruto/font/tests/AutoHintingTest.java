@@ -366,6 +366,20 @@ final class AutoHintingTest {
         assertEquals(7, out.coords[9]);
     }
 
+    /// Inner contours within a top wave retain their scaled coordinates.
+    @Test void waveWithInnerContour() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(40, 0, 2,
+                'H', 'H', 1, 0xc3, 0xc3, 2));
+        var builder = new TestFontBuilder().glyphs(false, bytes(), bar(700),
+                composite(35, 3, 0, 375, 3, 4, 0, 280), bar(55), bar(230)).put(TableTag.CMAP, cmap);
+        builder.tables.remove("GSUB");
+        var out = new OutlineProbe();
+        FontFace.parse(builder.build()).emitOutline(2, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(288, out.coords[1] * 64);
+        assertEquals(330, out.coords[5] * 64);
+        assertEquals(199, out.coords[9] * 64);
+    }
+
     /// Centering a short wave can bring its required separation back inside the movement limit.
     @Test void centeredWaveClearance() {
         var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(40, 0, 2,
