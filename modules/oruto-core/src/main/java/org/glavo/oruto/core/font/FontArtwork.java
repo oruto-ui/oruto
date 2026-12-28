@@ -104,6 +104,24 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
     /// Emits the same variation instance used for layout.
     @Override public boolean emitOutline(FontResourceId id, int gid, float size,
                                          VariationCoordinates coords, PathSink sink) {
+        return emit(id, gid, size, coords, sink, OutlineHinting.NONE);
+    }
+
+    /// Consults the face's grid-fitting policy at physical ppem.
+    @Override public boolean supportsNativeHinting(FontResourceId id, float ppem) {
+        @Nullable var face = faces.get(id);
+        return !closed && face != null && face.hasTrueTypeInstructions() && face.shouldGridFit(ppem);
+    }
+
+    /// Requests smooth grid fitting on the same variation instance as layout.
+    @Override public boolean emitHintedOutline(FontResourceId id, int gid, float ppem,
+                                               VariationCoordinates coords, PathSink sink) {
+        return emit(id, gid, ppem, coords, sink, OutlineHinting.SMOOTH);
+    }
+
+    /// Shares the design lookup and thread-local outline scratch.
+    private boolean emit(FontResourceId id, int gid, float size, VariationCoordinates coords,
+                         PathSink sink, OutlineHinting hinting) {
         if (closed) return false;
         @Nullable var base = faces.get(id);
         if (base == null || !base.hasTrueTypeOutlines() && !base.hasCffOutlines()) return false;
@@ -126,7 +144,7 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
         var state = outlines.get();
         state.sink = sink;
         try {
-            return instance.emitOutline(gid, size, true, state, state.scratch);
+            return instance.emitOutline(gid, size, true, hinting, state, state.scratch);
         } finally {
             state.sink = null;
         }

@@ -76,6 +76,17 @@ public final class AppRenderResources {
     /// Bridges CPU glyph outline lookup into the GPU renderer contract.
     @NotNullByDefault
     private record OutlinesAdapter(GlyphOutlineResolver source) implements GpuGlyphOutlineResolver {
+        /// Preserves the face-specific device policy.
+        @Override public boolean supportsNativeHinting(FontResourceId id, float ppem) {
+            return source.supportsNativeHinting(id, ppem);
+        }
+
+        /// Forwards physical-pixel outlines unchanged.
+        @Override public boolean emitHintedOutline(FontResourceId id, int gid, float ppem,
+                                                   VariationCoordinates coords, PathSink sink) {
+            return source.emitHintedOutline(id, gid, ppem, coords, sink);
+        }
+
         /// Prepares vertical hinting metrics for the active glyph batch.
         @Override
         public void beginHinting(FontResourceId id, float ppem, float baseline, GlyphBlueZones lines) {

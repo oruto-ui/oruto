@@ -26,4 +26,14 @@ public interface GpuGlyphOutlineResolver {
         lines.beginHinting(baseline, 0, 0);
     }
 
+    /// Whether the face permits native grid fitting at this physical size.
+    default boolean supportsNativeHinting(FontResourceId fontId, float ppem) {
+        return false;
+    }
+
+    /// Emits a Y-down outline in physical pixels, with no additional scaling or auto-hinting.
+    default boolean emitHintedOutline(FontResourceId fontId, int glyphId, float ppem,
+                                      VariationCoordinates variations, PathSink sink) {
+        return emitOutline(fontId, glyphId, ppem, variations, sink);
+    }
 }
