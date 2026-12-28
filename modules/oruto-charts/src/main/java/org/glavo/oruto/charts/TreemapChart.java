@@ -220,7 +220,7 @@ public final class TreemapChart extends Widget implements OverlayPainter {
             canvas.strokeRoundedRect(rr, isHovered ? 2f : 1f,
                     Brush.solid(isHovered ? palette.accent() : (tile.node().isLeaf() ? ChartChrome.withAlpha(palette.surface(), 0.6f) : tile.color())));
 
-            Color ink = tile.node().isLeaf() ? ExtendedTracePainter.contrastInk(fill) : palette.textPrimary();
+            Color ink = tile.node().isLeaf() ? StatisticalSeriesPainter.contrastInk(fill) : palette.textPrimary();
             canvas.withClip(b, clip -> {
                 if (b.width() >= 34f && b.height() >= 18f) {
                     var tl = ChartRenderer.shapeText(engine, fonts, tile.node().label(), 10.5f, ink);

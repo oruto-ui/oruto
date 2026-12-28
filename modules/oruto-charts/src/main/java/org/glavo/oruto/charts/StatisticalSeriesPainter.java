@@ -35,14 +35,14 @@ import org.jetbrains.annotations.Nullable;
 /// Stateless painters and hover-label helpers for Slice 36B financial and statistical traces:
 /// {@link CandlestickTrace}, {@link HeatmapTrace} (+ {@code ColorBar}), {@link HistogramTrace}, and {@link BoxPlotTrace}.
 @NotNullByDefault
-final class ExtendedTracePainter {
+final class StatisticalSeriesPainter {
     /// Reserved horizontal width for a heatmap ColorBar including ticks and caption.
     static final float COLOR_BAR_RESERVE = 62f;
     /// Vertical gradient strip width inside a ColorBar.
     private static final float COLOR_BAR_WIDTH = 12f;
 
     /// Utility container only.
-    private ExtendedTracePainter() {}
+    private StatisticalSeriesPainter() {}
 
     /// Paints OHLC ticks or Candlestick bodies with binary-search X culling and thin-stem zoom-out fallback.
     static int paintCandlestick(Canvas canvas, ChartLayout layout, CandlestickTrace trace,

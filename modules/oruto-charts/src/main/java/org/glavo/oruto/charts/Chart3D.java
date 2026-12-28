@@ -474,7 +474,7 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
         // Optional continuous color bar.
         if (cp.colorBar() != null) {
             float barX = layout.plotRect().x() + layout.plotRect().width() + 12f;
-            ExtendedTracePainter.paintColorBar(canvas,
+            StatisticalSeriesPainter.paintColorBar(canvas,
                     new Rect(barX, layout.plotRect().y() + 16f, 12f, Math.max(48f, layout.plotRect().height() - 32f)),
                     cp.colorBar().min(), cp.colorBar().max(), cp.colorBar().scale(), cp.colorBar().title(),
                     null, ChartChrome.textEngine(), fonts, locale, p);
