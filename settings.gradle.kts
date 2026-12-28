@@ -31,5 +31,5 @@ includeIn(
     "oruto-terminal", "oruto-terminal-pty",
     "oruto-tui", "oruto-tui-native", "oruto-output-spout"
 )
-includeIn("internal", "oruto-arch-checks", "oruto-benchmarks", "oruto-wasm-smoke")
+includeIn("internal", "oruto-arch-checks", "oruto-benchmarks", "oruto-wasm-smoke", "oruto-font-conformance")
 include(":examples:common", ":examples:gallery", ":examples:chat", ":examples:android-demo")

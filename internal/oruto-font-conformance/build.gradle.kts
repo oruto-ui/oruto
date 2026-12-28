@@ -1,0 +1,86 @@
+plugins { java }
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+tasks.withType<JavaCompile>().configureEach {
+    options.compilerArgs.add("-Xlint:all,-serial,-processing,-exports")
+    options.encoding = "UTF-8"
+}
+
+fun lwjglNativesClassifier(): String? {
+    val os = System.getProperty("os.name").lowercase()
+    val platform = when {
+        os.startsWith("windows") -> "windows"
+        os.startsWith("mac") -> "macos"
+        os.startsWith("linux") -> "linux"
+        else -> return null
+    }
+    return when (System.getProperty("os.arch").lowercase()) {
+        "amd64", "x86_64" -> "natives-$platform"
+        "aarch64", "arm64" -> "natives-$platform-arm64"
+        else -> null
+    }
+}
+
+val classifier = lwjglNativesClassifier()
+dependencies {
+    implementation(project(":oruto-font"))
+    implementation(project(":oruto-text"))
+    implementation(project(":oruto-scene"))
+    implementation(project(":oruto-render-cpu"))
+    implementation(platform(libs.lwjgl.bom))
+    implementation(libs.lwjgl.asProvider())
+    implementation(libs.lwjgl.freetype)
+    implementation(libs.lwjgl.harfbuzz)
+    if (classifier != null) {
+        for (artifact in listOf("lwjgl", "lwjgl-freetype", "lwjgl-harfbuzz")) {
+            runtimeOnly("org.lwjgl:$artifact::$classifier")
+        }
+    }
+    compileOnly(libs.jetbrains.annotations)
+    testCompileOnly(libs.jetbrains.annotations)
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+tasks.processResources {
+    into("fonts") {
+        from(rootProject.file("modules/oruto-font/src/test/resources/org/glavo/oruto/font/tests"))
+        from(rootProject.file("modules/oruto-core/src/test/resources/org/glavo/oruto/core/tests")) {
+            exclude("slice.woff2")
+        }
+        from(rootProject.file("examples/gallery/src/wasm/fonts"))
+        from(rootProject.file("examples/common/src/main/resources/org/glavo/oruto/example/common/fonts"))
+        include("*.ttf", "*.woff", "*.woff2")
+    }
+}
+
+abstract class ConformanceArguments : CommandLineArgumentProvider {
+    @get:Input abstract val properties: MapProperty<String, String>
+    override fun asArguments() = properties.get().map { (key, value) -> "-Doruto.conformance.$key=$value" }
+}
+
+val arguments = objects.newInstance<ConformanceArguments>()
+arguments.properties.put("nativeHost", (classifier != null).toString())
+arguments.properties.put("reportDir", layout.buildDirectory.dir("reports/conformance").get().asFile.absolutePath)
+for (key in listOf("fontDir", "harfbuzzDir", "systemFonts", "fuzzIterations", "reportDir", "seed")) {
+    providers.gradleProperty("oruto.conformance.$key").orNull?.let {
+        arguments.properties.put(key, if (key.endsWith("Dir")) rootProject.file(it).absolutePath else it)
+    }
+}
+
+val nativeFlags = listOf("--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow")
+tasks.test {
+    useJUnitPlatform()
+    jvmArgs(nativeFlags)
+    jvmArgumentProviders.add(arguments)
+    if (arguments.properties.get().keys.any { it in setOf("fontDir", "systemFonts", "harfbuzzDir") }) outputs.upToDateWhen { false }
+}
+
+tasks.register<JavaExec>("runFontConformanceReport") {
+    group = "verification"
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass = "org.glavo.oruto.conformance.FontConformanceMain"
+    jvmArgs(nativeFlags)
+    jvmArgumentProviders.add(arguments)
+}

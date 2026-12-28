@@ -1,10 +1,15 @@
 [versions]
+lwjgl = "3.4.3"
 jmh = "1.37"
 junit-bom = "6.0.0"
 jetbrains-annotations = "26.1.0"
 shadow = "9.6.1"
 
 [libraries]
+lwjgl-bom = { module = "org.lwjgl:lwjgl-bom", version.ref = "lwjgl" }
+lwjgl = { module = "org.lwjgl:lwjgl" }
+lwjgl-freetype = { module = "org.lwjgl:lwjgl-freetype" }
+lwjgl-harfbuzz = { module = "org.lwjgl:lwjgl-harfbuzz" }
 graalvm-nativeimage = { module = "org.graalvm.sdk:nativeimage", version = "25.0.2" }
 webimage-preview = { module = "org.graalvm.sdk:webimage-preview", version = "25.6.5.1" }
 jmh-core = { module = "org.openjdk.jmh:jmh-core", version.ref = "jmh" }
