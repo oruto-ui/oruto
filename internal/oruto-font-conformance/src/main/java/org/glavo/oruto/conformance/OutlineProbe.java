@@ -122,19 +122,25 @@ final class OutlineProbe implements GlyphOutlineSink {
                 boolean nativeFit, boolean lcd) {
         lines.reset(0, 0, width, height);
         path.begin(1, 0, x, 0, 1, y, 0.003f, true, lines);
-        drawing = nativeFit ? path.hintedGlyph() : path;
+        drawing = nativeFit ? path.hintedGlyph(lcd) : path;
         painting = true;
         font.emitOutline(id, size, true, nativeFit ? OutlineHinting.SMOOTH
                 : size == 32 ? OutlineHinting.NONE : OutlineHinting.AUTO_LIGHT, this, scratch);
         path.finish();
         strips.reset();
-        boolean resolved = nativeFit && strips.appendHintedGlyph(lines, lcd);
+        boolean resolved = nativeFit && strips.appendHintedGlyph(lines, lcd, path.oversampledGlyph());
         if (!resolved) {
             lines.finishGlyph(lcd);
             strips.append(lines, FillRule.NON_ZERO);
         }
         strips.copy(0, strips.size(), 0, 0, lcd ? width * 3 : width, height, mask);
         return resolved;
+    }
+
+    /// Propagates overlap only to the native raster path.
+    @Override public void overlappingContours() {
+        if (painting && drawing instanceof org.glavo.oruto.scene.geometry.HintedGlyphPath glyph)
+            glyph.overlappingContours();
     }
 
     /// Begins a contour.

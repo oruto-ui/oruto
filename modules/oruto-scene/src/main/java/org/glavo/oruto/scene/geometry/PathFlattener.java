@@ -31,8 +31,14 @@ public final class PathFlattener implements PathSink {
 
     /// Returns the input for a native hinted glyph after begin. Glyph coordinates use screen Y
     /// and physical pixels. Subdivision precedes the fractional pen translation.
-    public PathSink hintedGlyph() {
+    public HintedGlyphPath hintedGlyph(boolean lcd) {
+        hinted.reset(lcd);
         return hinted;
+    }
+
+    /// Whether the last native input requested grayscale supersampling.
+    public boolean oversampledGlyph() {
+        return hinted.oversampled();
     }
 
     /// Emits transformed segments with a positive finite error tolerance.

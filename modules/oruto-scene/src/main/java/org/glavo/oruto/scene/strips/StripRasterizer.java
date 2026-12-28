@@ -104,9 +104,9 @@ public final class StripRasterizer {
 
     /// Appends an unclipped native glyph relative to the clip origin, with final LCD channels.
     /// Returns false when the caller should use the normal strip path and its LCD filter.
-    public boolean appendHintedGlyph(LineBuffer lines, boolean lcd) {
+    public boolean appendHintedGlyph(LineBuffer lines, boolean lcd, boolean overlap) {
         if (glyphCoverage == null) glyphCoverage = new GlyphCoverage();
-        return glyphCoverage.append(this, lines, lcd);
+        return glyphCoverage.append(this, lines, lcd, overlap);
     }
 
     /// Packs nonempty four-by-four mask blocks in row-major strip order.

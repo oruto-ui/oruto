@@ -15,7 +15,7 @@ final class HintedGlyphPathTest {
         var edges = new ArrayList<float[]>();
         for (boolean nativeFit : new boolean[]{true, false}) {
             flat.begin(1, 0, .3, 0, 1, 2, .003f, false, (a, b, c, d) -> edges.add(new float[]{a, b, c, d}));
-            var path = nativeFit ? flat.hintedGlyph() : flat;
+            var path = nativeFit ? flat.hintedGlyph(false) : flat;
             path.moveTo(-.01f, -.01f);
             path.lineTo(.01f, .01f);
             flat.finish();
@@ -25,12 +25,36 @@ final class HintedGlyphPathTest {
         assertArrayEquals(new float[]{.29f, 1.99f, .31f, 2.01f}, edges.get(1), 1e-6f);
     }
 
+    /// Implied TrueType midpoints retain a half grid step during overlap sampling.
+    @Test void overlapMidpoint() {
+        var flat = new PathFlattener();
+        var edges = new ArrayList<float[]>();
+        flat.begin(1, 0, 0, 0, 1, 0, .003f, false, (a, b, c, d) -> edges.add(new float[]{a, b, c, d}));
+        var path = flat.hintedGlyph(false);
+        path.overlappingContours();
+        path.moveTo(-1f / 128, 1f / 128);
+        path.lineTo(1, 1);
+        flat.finish();
+        assertArrayEquals(new float[]{-1f / 128, 1f / 128, 1, 1}, edges.getFirst());
+    }
+
+    /// Neither LCD sampling nor the next glyph inherits a grayscale overlap request.
+    @Test void overlapScope() {
+        var flat = new PathFlattener();
+        flat.hintedGlyph(false).overlappingContours();
+        assertTrue(flat.oversampledGlyph());
+        flat.hintedGlyph(false);
+        assertFalse(flat.oversampledGlyph());
+        flat.hintedGlyph(true).overlappingContours();
+        assertFalse(flat.oversampledGlyph());
+    }
+
     /// A mixed contour preserves its extrema, endpoints and closing segment.
     @Test void mixedCurves() {
         var flat = new PathFlattener();
         var edges = new ArrayList<float[]>();
         flat.begin(1, 0, 0, 0, 1, 0, .003f, true, (a, b, c, d) -> edges.add(new float[]{c, d}));
-        var path = flat.hintedGlyph();
+        var path = flat.hintedGlyph(false);
         path.moveTo(0, 0);
         path.quadTo(1, -2, 2, 0);
         path.cubicTo(2, 2, 4, 2, 4, 0);

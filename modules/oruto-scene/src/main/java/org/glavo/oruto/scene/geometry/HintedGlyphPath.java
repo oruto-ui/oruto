@@ -5,12 +5,16 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Flattens native hinted outlines on a 26.6 point grid with eight fractional bits for coverage.
 @NotNullByDefault
-final class HintedGlyphPath implements PathSink {
+public final class HintedGlyphPath implements PathSink {
     /// Maximum subdivision depth, matching the general path segment limit.
     private static final int LIMIT = 16;
     /// Receives a polyline in screen coordinates before the pen translation.
     private final PathSink target;
-    /// Current point in upward-positive 1/256 pixel units.
+    /// LCD apertures are sampled independently and do not use overlap supersampling.
+    private boolean lcd;
+    /// Coverage samples per pixel along each axis.
+    private int scale = 1;
+    /// Current point in upward-positive 1/256 sample units.
     private double x, y;
 
     /// Binds the reusable path to its destination.
@@ -18,21 +22,37 @@ final class HintedGlyphPath implements PathSink {
         this.target = target;
     }
 
+    /// Clears overlap state for the next glyph.
+    void reset(boolean lcd) {
+        this.lcd = lcd;
+        scale = 1;
+    }
+
+    /// Requests finer grayscale coverage before the first contour.
+    public void overlappingContours() {
+        if (!lcd) scale = 4;
+    }
+
+    /// Whether the receiving rasterizer should integrate four samples on each axis.
+    public boolean oversampled() {
+        return scale == 4;
+    }
+
     /// Converts a fitted coordinate to the outline grid before subdivision.
-    private static double grid(float value) {
-        return Math.floor(value * 64.0) * 4;
+    private double grid(float value) {
+        return Math.floor(value * 64.0 * scale) * 4;
     }
 
     /// Starts a contour at its quantized origin.
     @Override public void moveTo(float px, float py) {
         x = grid(px);
         y = grid(-py);
-        target.moveTo((float) (x / 256), (float) (-y / 256));
+        target.moveTo((float) (x / (256 * scale)), (float) (-y / (256 * scale)));
     }
 
     /// Emits an endpoint on the coverage grid.
     private void point(double u, double v) {
-        target.lineTo((float) (u / 256), (float) (-v / 256));
+        target.lineTo((float) (u / (256 * scale)), (float) (-v / (256 * scale)));
     }
 
     /// Ends a straight edge at a fitted outline point.

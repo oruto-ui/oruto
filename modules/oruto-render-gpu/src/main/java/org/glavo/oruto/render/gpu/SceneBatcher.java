@@ -283,7 +283,7 @@ final class SceneBatcher extends SceneTraversal {
     private int finish(FillRule rule, boolean nativeGlyph) {
         flat.finish();
         int first = strips.size();
-        if (!nativeGlyph || !strips.appendHintedGlyph(lines, false)) strips.append(lines, rule);
+        if (!nativeGlyph || !strips.appendHintedGlyph(lines, false, flat.oversampledGlyph())) strips.append(lines, rule);
         return first;
     }
 
@@ -418,7 +418,7 @@ final class SceneBatcher extends SceneTraversal {
                 lines.reset(0, 0, width, height);
                 flat.begin(1, 0, matrix[m+2], 0, 1, Math.round(matrix[m+5]), 0.003f, true, lines);
                 found = light ? resources.glyphs().emitAutoLightOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat)
-                        : resources.glyphs().emitHintedOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat.hintedGlyph());
+                        : resources.glyphs().emitHintedOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat.hintedGlyph(false));
             } else {
                 start();
                 if (effective == GlyphHintingMode.AUTO_VERTICAL)
@@ -890,11 +890,11 @@ final class SceneBatcher extends SceneTraversal {
             boolean found = light
                     ? resources.glyphs().emitAutoLightOutline(run.fontId(), key.glyphId(), size, run.variations(), flat)
                     : deviceFit
-                    ? resources.glyphs().emitHintedOutline(run.fontId(), key.glyphId(), size, run.variations(), flat.hintedGlyph())
+                    ? resources.glyphs().emitHintedOutline(run.fontId(), key.glyphId(), size, run.variations(), flat.hintedGlyph(lcd))
                     : resources.glyphs().emitOutline(run.fontId(), key.glyphId(), run.fontSize(), run.variations(), flat);
             flat.finish();
             glyphs.reset();
-            boolean resolved = found && effective == GlyphHintingMode.NATIVE && glyphs.appendHintedGlyph(lines, lcd);
+            boolean resolved = found && effective == GlyphHintingMode.NATIVE && glyphs.appendHintedGlyph(lines, lcd, flat.oversampledGlyph());
             if (found && !resolved) {
                 lines.finishGlyph(lcd);
                 glyphs.append(lines, FillRule.NON_ZERO);

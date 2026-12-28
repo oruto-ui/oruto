@@ -18,7 +18,7 @@ final class GlyphCoverage {
     private byte[] samples = new byte[0];
 
     /// Appends unclipped masks in viewport coordinates. Returns false without writing for generic fallback.
-    boolean append(StripRasterizer output, LineBuffer edges, boolean lcd) {
+    boolean append(StripRasterizer output, LineBuffer edges, boolean lcd, boolean overlap) {
         if (edges.clipped) return false;
         if (edges.size == 0) return true;
         // A winding contribution per edge is at most twice one pixel's area.
@@ -38,30 +38,42 @@ final class GlyphCoverage {
         int left = (int) Math.floor(minX - fringe), top = (int) Math.floor(minY);
         int width = (int) Math.ceil(maxX + fringe) - left, height = (int) Math.ceil(maxY) - top;
         if (width == 0 || height == 0) return true;
-        if (width * height > MAX_PIXELS) return false;
+        int scale = overlap && !lcd ? 4 : 1;
+        int columns = width * scale, rows = height * scale;
+        if (columns * rows > MAX_PIXELS) return false;
 
-        int stride = width + 1, channels = lcd ? 3 : 1;
-        int cells = stride * height, bytes = width * height * channels;
+        int stride = columns + 1, channels = lcd ? 3 : 1;
+        int cells = stride * rows, bytes = width * height * channels;
         if (differences.length < cells) differences = new int[Math.max(cells, differences.length * 2)];
         if (samples.length < bytes) samples = new byte[Math.max(bytes, samples.length * 2)];
+        if (scale > 1) Arrays.fill(samples, 0, bytes, (byte) 0);
+        int units = UNIT * scale;
         for (int channel = 0; channel < channels; channel++) {
             Arrays.fill(differences, 0, cells, 0);
             int bias = lcd ? (1 - channel) * (UNIT / 64 * OFFSET) : 0;
             for (int i = 0; i < edges.size; i++) {
                 // Integrate in upward-positive coordinates relative to the top of the mask.
-                edge(Math.round((edges.x0[i] - left) * UNIT) + bias, Math.round((top - edges.y0[i]) * UNIT),
-                        Math.round((edges.x1[i] - left) * UNIT) + bias, Math.round((top - edges.y1[i]) * UNIT),
-                        stride, height);
+                edge(Math.round((edges.x0[i] - left) * units) + bias, Math.round((top - edges.y0[i]) * units),
+                        Math.round((edges.x1[i] - left) * units) + bias, Math.round((top - edges.y1[i]) * units),
+                        stride, rows);
             }
             int dst = channel;
-            for (int y = 0; y < height; y++) {
+            for (int y = 0; y < rows; y++) {
                 int area = 0;
-                for (int x = 0; x < width; x++) {
+                for (int x = 0; x < columns; x++) {
                     area += differences[y * stride + x];
                     // Twice the signed area in 1/256 units. Negative windings use the opposite half-open edge.
                     int alpha = area >> 9;
-                    samples[dst] = (byte) Math.min(alpha < 0 ? ~alpha : alpha, 255);
-                    dst += channels;
+                    int coverage = Math.min(alpha < 0 ? ~alpha : alpha, 255);
+                    if (scale == 1) {
+                        samples[dst] = (byte) coverage;
+                        dst += channels;
+                    } else {
+                        // Saturate each subcell before combining the sixteen contributions.
+                        int pixel = (y >> 2) * width + (x >> 2);
+                        int sum = (samples[pixel] & 255) + ((coverage + 8) >> 4);
+                        samples[pixel] = (byte) Math.min(255, sum);
+                    }
                 }
             }
         }

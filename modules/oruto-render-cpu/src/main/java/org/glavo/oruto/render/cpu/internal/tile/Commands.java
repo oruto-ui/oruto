@@ -346,7 +346,7 @@ final class Commands extends CommandTable {
     private void finish(int i, FillRule rule, boolean nativeGlyph) {
         flat.finish();
         first[i] = strips.size();
-        if (nativeGlyph && strips.appendHintedGlyph(lines, has(i, LCD))) resolvedLcd[i] = has(i, LCD);
+        if (nativeGlyph && strips.appendHintedGlyph(lines, has(i, LCD), flat.oversampledGlyph())) resolvedLcd[i] = has(i, LCD);
         else if (glyphSize[i] > 0) strips.appendGlyph(lines, has(i, LCD));
         else strips.append(lines, rule);
         stripBounds(i);
@@ -725,7 +725,7 @@ final class Commands extends CommandTable {
             boolean found = kind == GlyphMasks.LIGHT
                     ? resources.glyphs().emitAutoLightOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat)
                     : kind == GlyphMasks.NATIVE
-                    ? resources.glyphs().emitHintedOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat.hintedGlyph())
+                    ? resources.glyphs().emitHintedOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat.hintedGlyph(subpixel))
                     : resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
             popTransform();
             if (found) {

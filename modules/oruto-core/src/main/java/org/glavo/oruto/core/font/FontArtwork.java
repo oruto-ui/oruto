@@ -25,6 +25,10 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
     private static final class State implements GlyphOutlineSink {
         /// Borrowed only while emitting one outline.
         @Nullable PathSink sink;
+        /// Forwards overlap metadata to native glyph rasterizers.
+        @Override public void overlappingContours() {
+            if (sink instanceof org.glavo.oruto.scene.geometry.HintedGlyphPath glyph) glyph.overlappingContours();
+        }
         /// Starts a contour.
         public void moveTo(float x, float y) { sink.moveTo(x, y); }
         /// Adds a line.
