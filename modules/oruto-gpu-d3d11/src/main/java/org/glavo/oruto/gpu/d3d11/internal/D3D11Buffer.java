@@ -9,7 +9,6 @@ import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.*;
 
 /// Dynamic vertex or index storage with discard uploads and preserved partial writes.
-@SuppressWarnings("exports")
 @NotNullByDefault
 final class D3D11Buffer implements GpuBuffer {
     /// Owning immediate context.

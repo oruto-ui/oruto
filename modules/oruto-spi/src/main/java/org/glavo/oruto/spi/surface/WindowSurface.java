@@ -5,7 +5,6 @@ import org.glavo.oruto.spi.tray.TrayIconImage;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Top-level surface with owned popup support.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface WindowSurface extends Surface {
     /// Changes the host title.

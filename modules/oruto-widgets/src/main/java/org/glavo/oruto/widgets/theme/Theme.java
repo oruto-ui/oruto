@@ -12,7 +12,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Retained theme tokens. Use from to resolve local overrides and accessibility preferences.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Theme {
     /// A provider replaces the inherited theme for its descendants.

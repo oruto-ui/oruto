@@ -12,7 +12,6 @@ import java.util.Objects;
 import java.util.function.Function;
 
 /// Keyed variable-length items with double-precision Fenwick sums and logarithmic seeks.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class VariableExtentIndex {
     /// Source order including off-screen business keys.

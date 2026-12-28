@@ -6,7 +6,6 @@ import org.jetbrains.annotations.Unmodifiable;
 import java.util.List;
 
 /// Discovery metadata. Selection and fallback policy belong to the application.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface GpuHalProvider {
     /// Stable lowercase backend identifier.

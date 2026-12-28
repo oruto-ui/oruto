@@ -8,7 +8,6 @@ import org.jetbrains.annotations.Nullable;
 ///
 /// Callers supply canonical clip-space MVP matrices with depth in {@code [0, 1]} and counter-clockwise
 /// front-face winding. Drivers map NDC coordinates and depth ranges to native conventions transparently.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface Gpu3dCapability {
     /// Starts a 3D render pass targeting a color attachment and matching {@link GpuTextureFormat#DEPTH32_FLOAT} depth buffer.

@@ -5,7 +5,6 @@ import org.glavo.oruto.spi.host.HostEventLoop;
 
 /// Optional controller driver discovered by service loading.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface ControllerProvider {
     /// Stable backend identifier.
     String id();

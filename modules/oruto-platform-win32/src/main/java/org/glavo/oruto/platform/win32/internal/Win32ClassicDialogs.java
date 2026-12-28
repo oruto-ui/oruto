@@ -18,7 +18,6 @@ import static java.nio.charset.StandardCharsets.UTF_16LE;
 
 /// Explorer-style common dialogs for systems without the Common Item Dialog.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class Win32ClassicDialogs {
     /// Capacity in UTF-16 code units, including all selected names.
     private static final int CAPACITY = 65_536;

@@ -9,7 +9,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Ordered fonts with optional lazy fallback. Missing characters use the primary face's .notdef.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class FontFallbackChain {
     /// Nonempty snapshot in priority order.

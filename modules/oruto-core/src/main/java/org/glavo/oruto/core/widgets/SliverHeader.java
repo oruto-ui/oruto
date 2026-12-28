@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Objects;
 
 /// A persistent header that collapses to its minimum length and optionally pins there.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SliverHeader extends Sliver {
     /// Clips the tightly sized child and intercepts hits on uncovered header space.

@@ -21,7 +21,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Identity key defining the type, default, inheritance and invalidation cost of a style property.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class StyleKey<T> {
     /// Surface fill. Only solid brush pairs blend continuously.

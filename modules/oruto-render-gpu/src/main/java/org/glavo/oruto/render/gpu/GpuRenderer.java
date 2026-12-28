@@ -16,7 +16,6 @@ import org.jetbrains.annotations.Nullable;
 /// Single-threaded scene submitter. The caller owns the device, swapchains and render targets.
 /// A partial repaint requires retained pixels. Targets used with backdrop blur must also be sampleable.
 /// The HAL must preserve queue ordering between uploads and submitted reads.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class GpuRenderer implements AutoCloseable {
     /// Shared submission device.

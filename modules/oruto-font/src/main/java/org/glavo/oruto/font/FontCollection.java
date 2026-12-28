@@ -8,7 +8,6 @@ import static org.glavo.oruto.font.internal.Bytes.*;
 
 /// Borrowed SFNT or TTC storage. Keep the backing bytes alive and unchanged.
 /// Concurrent readers require a shared segment.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class FontCollection {
     /// Read-only view including all TTC faces and shared tables.

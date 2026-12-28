@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Arbitrates pointer streams on the UI thread. A shared instance can have multiple
 /// simultaneous entries, so keep per-contact state keyed by the entry.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface GestureRecognizer {
     /// Higher priorities win ties. Equal priorities follow target-first enrollment order.

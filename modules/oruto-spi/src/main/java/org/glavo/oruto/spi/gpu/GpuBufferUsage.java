@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.gpu;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Combinable buffer binding flags.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum GpuBufferUsage {
     /// Vertex.

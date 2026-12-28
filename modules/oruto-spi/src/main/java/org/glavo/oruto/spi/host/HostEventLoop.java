@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import java.util.Objects;
 
 /// Coordinates platform events and UI tasks on a shared thread.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface HostEventLoop {
     /// Whether the caller owns the platform loop.

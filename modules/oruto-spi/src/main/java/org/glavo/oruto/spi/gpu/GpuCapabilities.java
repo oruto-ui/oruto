@@ -4,7 +4,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Adapter limits and optional rendering features.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record GpuCapabilities(GpuBackendKind backendKind, int maxTextureDimension,
                               boolean supportsDualSourceBlending, boolean supportsLinearRenderTargets,

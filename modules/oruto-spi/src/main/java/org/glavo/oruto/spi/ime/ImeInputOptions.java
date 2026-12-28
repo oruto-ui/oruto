@@ -5,7 +5,6 @@ import java.util.Objects;
 
 /// Keyboard purpose and editing hints. Passwords always disable learning hints.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record ImeInputOptions(ImeInputMode mode, boolean multiline, boolean autocorrect, boolean autocapitalize) {
     /// Normalizes sensitive input regardless of the requested flags.
     public ImeInputOptions {

@@ -6,7 +6,6 @@ import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.font.internal.Bytes.*;
 
 /// Growable scratch for one active outline. Use separate instances for concurrent or nested calls.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class GlyphOutlineScratch {
     /// Allocated on first use of compact outlines.

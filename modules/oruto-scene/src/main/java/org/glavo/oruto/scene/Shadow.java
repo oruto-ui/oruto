@@ -6,7 +6,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Offset and blur of an inset or outer shadow.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record Shadow(float offsetX, float offsetY, float blurRadius, float spreadRadius, Color color, boolean inset) {
     /// Requires finite geometry and a nonnegative blur.

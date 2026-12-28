@@ -7,7 +7,6 @@ import static org.glavo.oruto.spi.controller.UiNavigationAction.*;
 
 /// Caller-clocked cardinal navigation with hysteresis.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class StickNavigationRepeater {
     /// Activation magnitude on the dominant axis.
     private final float press;

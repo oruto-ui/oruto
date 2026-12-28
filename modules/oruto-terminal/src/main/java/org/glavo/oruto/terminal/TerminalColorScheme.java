@@ -6,7 +6,6 @@ import org.jetbrains.annotations.Unmodifiable;
 import java.util.Objects;
 
 /// Immutable terminal defaults and ANSI base palette. Extended xterm colors are scheme independent.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record TerminalColorScheme(Color foreground, Color background, Color cursor, Color selectionBackground,
                                   Color @Unmodifiable [] ansi16) {

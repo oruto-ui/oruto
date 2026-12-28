@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Physical keyboard transition with optional printable text.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record KeyEvent(KeyAction action, PhysicalKey physicalKey, @Nullable String text,
                        int modifiersMask, long timestampNanos) {

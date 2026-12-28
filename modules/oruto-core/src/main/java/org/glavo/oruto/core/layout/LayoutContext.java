@@ -6,7 +6,6 @@ import org.glavo.oruto.text.WritingMode;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Lexical access to a participant's direct children during final measurement.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class LayoutContext {
     /// Current layout pass.

@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Writer-confined latest-request-wins slot. Workers use only the cancellation token,
 /// then marshal completion back to the writer before calling runIfCurrent.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class LatestTaskSlot {
     /// Host mount.

@@ -3,7 +3,6 @@ package org.glavo.oruto.core;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Independent reasons for a logical commit.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum DirtyDomain {
     /// Reactive effects or active tickers.

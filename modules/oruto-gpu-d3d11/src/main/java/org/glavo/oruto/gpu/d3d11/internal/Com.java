@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import static java.lang.foreign.ValueLayout.*;
 
 /// A single owned COM reference. Destruction is idempotent.
-@SuppressWarnings("exports")
 @NotNullByDefault
 final class Com implements AutoCloseable {
     /// Borrowed until close.

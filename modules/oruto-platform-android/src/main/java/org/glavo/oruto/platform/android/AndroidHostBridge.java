@@ -13,7 +13,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Outgoing asynchronous bridge connecting [AndroidPlatformHost] to an Android Activity or JNI shell.
 /// Implementations must not block the Oruto UI thread waiting on Android's Main thread.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface AndroidHostBridge {
     /// Requests display of the soft keyboard configured for the supplied editor options.

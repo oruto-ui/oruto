@@ -8,7 +8,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Immutable renderable node in a {@link Scene3d}.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record Node3d(String id, Mesh3d mesh, Material3d material, Mat4 transform,
                      boolean visible, boolean pickable, @Nullable Object userData) {

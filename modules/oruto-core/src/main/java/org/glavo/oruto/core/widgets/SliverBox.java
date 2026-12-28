@@ -12,7 +12,6 @@ import java.util.Objects;
 /// A permanently mounted section with a tight cross axis and unbounded main axis.
 /// A nested same-axis scrollable collapses to zero unless given a finite main-axis size,
 /// for example with {@link Widget#fixedSize(float, float)}.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SliverBox extends Sliver {
     /// The same widget keeps its state and focus outside the cache window.

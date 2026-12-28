@@ -7,7 +7,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// A TCP listener or a local Unix-domain socket.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public sealed interface WebListenAddress {
     /// An explicit interface and port. Port zero selects an ephemeral port.
     @NotNullByDefault

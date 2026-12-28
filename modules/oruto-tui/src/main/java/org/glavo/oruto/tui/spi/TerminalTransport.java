@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Byte-stream terminal I/O abstraction isolating TTY modes, blocking reads, and wakeups.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface TerminalTransport extends AutoCloseable {
     /// Current viewport dimensions in character cells.

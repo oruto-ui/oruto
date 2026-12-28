@@ -9,7 +9,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Immutable surface shading and pipeline state parameters for a {@link Node3d}.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Material3d {
     /// Default lit opaque white matte-gloss material.

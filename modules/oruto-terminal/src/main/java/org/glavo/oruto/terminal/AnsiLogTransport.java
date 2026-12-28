@@ -12,7 +12,6 @@ import java.util.function.Consumer;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /// Read-only ANSI output. Append mode delivers synchronously, including on single-threaded hosts.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class AnsiLogTransport implements TerminalTransport {
     /// Optional stream consumed by the session reader.

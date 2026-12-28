@@ -5,7 +5,6 @@ import java.lang.foreign.MemorySegment;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Device buffer with queue-ordered uploads.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface GpuBuffer extends CapabilityProvider, AutoCloseable {
     /// Allocation length in bytes.

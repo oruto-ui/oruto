@@ -10,7 +10,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Packed contours. Bounds include all control points without flattening curves.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Path {
     /// Path without operations.

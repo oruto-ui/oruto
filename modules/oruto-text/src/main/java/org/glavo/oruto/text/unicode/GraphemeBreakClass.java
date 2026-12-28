@@ -3,7 +3,6 @@ package org.glavo.oruto.text.unicode;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// UAX #29 grapheme cluster break class.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum GraphemeBreakClass {
     /// Control.

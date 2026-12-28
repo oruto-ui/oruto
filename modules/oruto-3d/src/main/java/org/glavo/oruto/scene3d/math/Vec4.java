@@ -3,7 +3,6 @@ package org.glavo.oruto.scene3d.math;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Immutable 4D float vector.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record Vec4(float x, float y, float z, float w) {
     /// Zero vector.

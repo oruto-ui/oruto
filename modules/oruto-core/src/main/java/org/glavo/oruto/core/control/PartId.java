@@ -4,7 +4,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// An identity token. Names are diagnostic and do not participate in equality.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class PartId {
     /// Diagnostic name.

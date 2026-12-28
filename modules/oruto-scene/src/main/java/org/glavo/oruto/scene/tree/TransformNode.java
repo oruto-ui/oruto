@@ -8,7 +8,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Maps child coordinates into the parent with a local affine transform.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record TransformNode(long nodeId, Affine transform, SceneNode child, long compositionSlot) implements SceneNode {
     /// Constructs a static decorator.

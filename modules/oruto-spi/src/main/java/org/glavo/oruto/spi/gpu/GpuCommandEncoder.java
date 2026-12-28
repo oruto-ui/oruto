@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Ordered passes using top-left pixels and UVs. Drivers map to native NDC and depth [0, 1].
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface GpuCommandEncoder extends CapabilityProvider, AutoCloseable {
     /// Starts a pass targeting a renderable texture.

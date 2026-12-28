@@ -24,7 +24,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Reactive, DisplayList-cached vector widget backed by an immutable {@link SvgDocument}.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SvgWidget extends Widget implements OverlayPainter {
     /// Reactive document source.

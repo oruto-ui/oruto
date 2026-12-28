@@ -34,7 +34,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Hardware Z-buffered 3D scene renderer driving {@link Gpu3dCapability} with cached mesh/texture uploads
 /// and aligned 256-byte {@code Mesh3dUniforms} slots.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Gpu3dSceneRenderer implements AutoCloseable {
     /// Device bound to this cache's allocated buffers and textures.

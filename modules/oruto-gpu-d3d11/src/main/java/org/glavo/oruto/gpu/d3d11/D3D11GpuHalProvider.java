@@ -10,7 +10,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Discovers a complete 64-bit Windows Direct3D runtime.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class D3D11GpuHalProvider implements GpuHalProvider {
     /// Service loader entry point.

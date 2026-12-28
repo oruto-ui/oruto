@@ -17,7 +17,6 @@ import java.util.function.Function;
 
 /// Keyed variable-length rows. The source publishes immutable snapshots and the builder
 /// receives live inputs for each business key while its slot remains in the cache window.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SliverList<T> extends Sliver {
     /// Source of immutable documents.

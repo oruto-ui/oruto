@@ -8,7 +8,6 @@ import java.util.Comparator;
 import java.util.List;
 
 /// Immutable tracks ordered by target slot.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class CompositionTrackTable {
     /// Shared static scene table.

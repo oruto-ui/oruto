@@ -8,7 +8,6 @@ import java.util.List;
 import org.jetbrains.annotations.*;
 
 /// Flow layout with logical inline wrapping and block progression.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TagGroup extends ContainerWidget {
     private float gap = 6;

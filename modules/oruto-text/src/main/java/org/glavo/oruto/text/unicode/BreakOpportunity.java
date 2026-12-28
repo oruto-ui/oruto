@@ -3,7 +3,6 @@ package org.glavo.oruto.text.unicode;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Permitted action before the next grapheme.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum BreakOpportunity {
     /// No line break.

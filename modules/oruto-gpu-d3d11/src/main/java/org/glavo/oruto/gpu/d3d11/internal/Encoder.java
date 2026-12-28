@@ -9,7 +9,6 @@ import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.*;
 
 /// Immediate-context encoder. The device permits only one active frame.
-@SuppressWarnings("exports")
 @NotNullByDefault
 final class Encoder implements GpuCommandEncoder, Gpu3dCapability {
     /// Owner and immutable pipeline objects.

@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.output;
 import org.jetbrains.annotations.*;
 
 /// ServiceLoader factory for an optional output protocol.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface SharedTextureOutputProvider {
     /// Stable protocol identifier.

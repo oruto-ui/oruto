@@ -19,7 +19,6 @@ import java.util.SplittableRandom;
 import static org.glavo.oruto.core.input.PhysicalKey.*;
 
 /// Seeded interaction checks against a mounted tree and a virtual clock.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class UiMonkey {
     /// The second Tab slot exercises reverse traversal.

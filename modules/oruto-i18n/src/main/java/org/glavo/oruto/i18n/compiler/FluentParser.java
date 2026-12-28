@@ -7,7 +7,6 @@ import java.nio.file.Path;
 
 /// Reads Fluent key-value bundles.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class FluentParser {
     private FluentParser() {}
 

@@ -27,6 +27,7 @@ import org.glavo.oruto.core.style.StyleResolver;
 import org.glavo.oruto.core.style.StyleSheet;
 import org.glavo.oruto.core.widgets.RichTextWidget;
 import org.glavo.oruto.core.internal.CompositionAttachment;
+import org.glavo.oruto.core.internal.CoreInternalAccess;
 import org.glavo.oruto.core.internal.PaintOrder;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import java.util.Comparator;
@@ -44,7 +45,6 @@ import org.jetbrains.annotations.Unmodifiable;
 import static org.glavo.oruto.core.CommitPhase.*;
 
 /// Tree ownership and reconciliation shared by the commit phases. Only UiRuntime can drive them.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public abstract sealed class WidgetHost implements CommitScheduler permits UiRuntime {
     /// Work captured for a particular mount, never for a later reuse of the same node.
@@ -500,8 +500,12 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         markSubtreePaintDirty(node);
     }
 
+    static {
+        CoreInternalAccess.registerWidgetHost(WidgetHost::buildPaintOrderInternal);
+    }
+
     /// Captures elevation once per projection attempt.
-    protected final PaintOrder buildPaintOrder() {
+    private PaintOrder buildPaintOrderInternal() {
         return root == null ? PaintOrder.EMPTY : PaintOrder.fromRanked(root, rankedOverlayNodes);
     }
 

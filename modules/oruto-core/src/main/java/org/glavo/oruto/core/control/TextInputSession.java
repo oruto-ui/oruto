@@ -6,7 +6,6 @@ import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A single writer's IME connection. A focus change invalidates all old transactions.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TextInputSession {
     /// Process-local session identity allocator.

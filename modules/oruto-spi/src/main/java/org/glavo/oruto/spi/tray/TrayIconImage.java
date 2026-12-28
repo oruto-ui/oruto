@@ -4,7 +4,6 @@ import java.util.Arrays;
 import org.jetbrains.annotations.*;
 /// Immutable top-down, straight-alpha sRGB icon.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record TrayIconImage(int width, int height, byte @Unmodifiable [] rgba8Pixels) {
     /// Requires exactly four bytes per pixel.
     public TrayIconImage {

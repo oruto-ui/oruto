@@ -4,7 +4,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Frame rate and maximum number of presentations awaiting completion.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record FramePacingConfig(FramePacingMode mode, int maxFps, int maxInFlightFrames) {
     /// Idle until needed, with at most two outstanding frames.

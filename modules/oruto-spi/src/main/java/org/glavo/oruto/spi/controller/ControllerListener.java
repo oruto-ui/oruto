@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Platform-thread events with monotonic timestamps.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface ControllerListener {
     /// A device became available.
     default void onConnected(ControllerInfo info) {}

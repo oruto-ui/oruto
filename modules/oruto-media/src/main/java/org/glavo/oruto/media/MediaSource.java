@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Objects;
 
 /// Immutable media location or byte snapshot.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public sealed interface MediaSource {
     /// A resource with optional request headers.

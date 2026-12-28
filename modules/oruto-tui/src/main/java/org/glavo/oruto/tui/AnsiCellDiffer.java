@@ -8,7 +8,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Computes minimal synchronized ANSI/VT UTF-8 diffs between consecutive {@link CellBuffer} frames.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class AnsiCellDiffer {
     /// Begins synchronized output mode so compliant terminals present frames tear-free.

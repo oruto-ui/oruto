@@ -6,7 +6,6 @@ import java.util.function.*;
 
 /// Common platform-thread lifetime and engine hooks for a native child.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public abstract class NativeChildSlot implements NativeViewHandle, NativeHandleCapability {
     /// Slot retirement callback.
     private final Consumer<NativeChildSlot> remove;

@@ -10,7 +10,6 @@ import org.jetbrains.annotations.Nullable;
 /// Shelf-packed texture pages shared by renderers on one device. Keys identify immutable content.
 /// Serialize each beginFrame to endFrame interval on the cache monitor when sharing across threads.
 /// The budget limits resident pages. Evicted pages remain alive until their final GPU fence.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class PagedAtlasCache implements AutoCloseable {
     /// Pixel coordinates in a borrowed atlas page, valid for the recording frame.

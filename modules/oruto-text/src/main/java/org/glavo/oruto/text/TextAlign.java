@@ -3,7 +3,6 @@ package org.glavo.oruto.text;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Alignment within the available inline extent.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum TextAlign {
     /// Logical leading edge.

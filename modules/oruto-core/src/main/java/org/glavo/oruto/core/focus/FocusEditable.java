@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Opts a focused control into explicit directional and rotary adjustment.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface FocusEditable {
     /// Whether the part, or the whole widget for null, accepts edit mode.

@@ -14,7 +14,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// IMM32 composition bridge. A context is borrowed only while accessing the input method.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Win32Ime implements ImeInputCapability {
     /// Client window receiving composition messages.

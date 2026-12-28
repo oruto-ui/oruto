@@ -5,7 +5,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Immutable encoding hints.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class EncodeOptions {
     /// Shared default configuration.

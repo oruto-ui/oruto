@@ -11,7 +11,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Shared locale catalog, directionality, and writing-mode helpers for standalone Oruto examples.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class ExampleLocales {
     /// Supported locales in menu display order: English, Simplified Chinese, Japanese, Arabic, and Traditional Mongolian.
     public static final @Unmodifiable List<Locale> SUPPORTED = List.of(

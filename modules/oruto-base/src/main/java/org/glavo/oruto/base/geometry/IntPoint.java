@@ -3,7 +3,6 @@ package org.glavo.oruto.base.geometry;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A position in two dimensions.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record IntPoint(int x, int y) {
     /// The origin.

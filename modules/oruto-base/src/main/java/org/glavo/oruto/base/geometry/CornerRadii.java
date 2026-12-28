@@ -3,7 +3,6 @@ package org.glavo.oruto.base.geometry;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Circular corner radii in clockwise order.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record CornerRadii(float topLeft, float topRight, float bottomRight, float bottomLeft) {
     /// Square corners.

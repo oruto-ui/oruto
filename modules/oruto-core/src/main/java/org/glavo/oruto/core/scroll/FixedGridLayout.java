@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import java.util.Objects;
 
 /// Fixed-pitch row geometry shared by both scroll axes. All distances are logical units.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class FixedGridLayout {
     /// Fixed track count, or zero for adaptive sizing.

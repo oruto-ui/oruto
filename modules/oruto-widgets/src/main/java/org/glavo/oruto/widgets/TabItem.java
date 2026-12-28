@@ -9,7 +9,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// A stable page identity and its lazily mounted content.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record TabItem<K>(K key, String label, @Nullable StandardIcon icon, boolean disabled, Supplier<Widget> content, boolean closable) {
     /// Requires a key, an accessible label and a content factory.
     public TabItem {

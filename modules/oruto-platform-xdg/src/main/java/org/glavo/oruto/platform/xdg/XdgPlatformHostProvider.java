@@ -9,7 +9,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Session-aware discovery without native library initialization.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class XdgPlatformHostProvider implements PlatformHostProvider {
     /// ServiceLoader constructor.

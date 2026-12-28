@@ -16,7 +16,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Rebuilds one application subtree without replacing its window or inspector.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class HotReloadCoordinator implements AutoCloseable {
     /// Typed application registrations.

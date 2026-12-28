@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.gpu;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Depth comparison function for hardware Z-buffer testing.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum GpuCompareOp {
     /// Depth test always passes.

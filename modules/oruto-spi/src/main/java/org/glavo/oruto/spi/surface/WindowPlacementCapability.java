@@ -5,7 +5,6 @@ import org.glavo.oruto.base.geometry.Rect;
 
 /// Logical outer frame. Wayland reports a local extent and ignores global placement.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface WindowPlacementCapability {
     /// Current bounds.
     Rect screenBounds();

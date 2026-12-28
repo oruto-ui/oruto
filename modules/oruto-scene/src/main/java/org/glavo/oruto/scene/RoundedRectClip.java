@@ -6,7 +6,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A clip defined by a local RoundedRect.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record RoundedRectClip(RoundedRect roundedRect) implements ClipShape {
     /// Requires complete clip geometry.

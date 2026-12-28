@@ -3,7 +3,6 @@ package org.glavo.oruto.core.layout;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A single final measurement, optionally preceded by one bottom-up intrinsic probe.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface LayoutParticipant {
     /// Measures and places direct children within the supplied physical constraints.

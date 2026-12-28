@@ -21,7 +21,6 @@ import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.*;
 
 /// One immediate context. Serialize all calls, including destruction, on the rendering thread.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class D3D11Device implements GpuDevice, GpuReadbackCapability, SharedTextureExportCapability, SharedTextureImportCapability {
     /// One immediate encoder for the lifetime of the device.

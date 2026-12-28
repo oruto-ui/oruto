@@ -8,7 +8,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Flex factors and optional cross-axis override attached to a direct child.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record FlexItem(float flexGrow, float flexShrink, @Nullable CrossAxisAlignment alignSelf) {
     /// Sparse storage for per-child factors.

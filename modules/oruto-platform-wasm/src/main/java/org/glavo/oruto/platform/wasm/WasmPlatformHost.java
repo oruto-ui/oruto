@@ -25,7 +25,6 @@ import java.util.function.LongSupplier;
 /// A single browser canvas on the creating thread. The browser owns the event loop.
 /// All operations, including posting and dispatching tasks, run on this thread.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
     /// Browser adapter for asynchronous one-shot timers on the UI thread.
     @FunctionalInterface

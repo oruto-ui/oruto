@@ -10,7 +10,6 @@ import java.util.regex.Pattern;
 
 /// DOM adapter with explicit postMessage communication across origins.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class WebIframeWebViewEngineProvider implements WebViewEngineProvider {
     /// ServiceLoader entry point.
     public WebIframeWebViewEngineProvider() {}

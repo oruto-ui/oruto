@@ -11,7 +11,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Read-only choices with type-ahead and a non-modal inline popup.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class ComboBox<T> extends PopupChoice<ComboBox<T>> {
     /// Immutable logical values.
     private final @Unmodifiable List<T> options;

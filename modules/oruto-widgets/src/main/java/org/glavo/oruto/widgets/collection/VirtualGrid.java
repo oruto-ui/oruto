@@ -20,7 +20,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Fixed-size keyed cells with a document-space marquee. Supply immutable data snapshots.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class VirtualGrid<T> extends VirtualCells<T, VirtualGrid<T>> {
     /// Preserves the concrete type of fluent scroll settings.
     @Override VirtualGrid<T> self() { return this; }

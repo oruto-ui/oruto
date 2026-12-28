@@ -4,7 +4,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Resource lookup bundle decouple-supplied by callers during PDF export.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record PdfResources(PdfFontResolver fonts, PdfImageResolver images, PdfExternalSurfaceResolver externals) {
     /// Empty bundle returning null for every font, image, and external surface.

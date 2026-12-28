@@ -4,7 +4,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A reading position measured from the start of a stable item in logical units.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record ScrollAnchor(Object businessKey, double intraItemOffsetDp, AnchorGravity gravity) {
     /// Requires a stable key and a finite local offset.

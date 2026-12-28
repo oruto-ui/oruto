@@ -31,7 +31,6 @@ import java.util.Objects;
 
 /// A single scroll position shared by persistent widgets and virtualized sections.
 /// Sections share one realization budget. Measured length changes preserve the reading key.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SliverViewport extends ContainerWidget
         implements ScrollableViewport, OverlayPainter, HoverBoundary, SliverHost {

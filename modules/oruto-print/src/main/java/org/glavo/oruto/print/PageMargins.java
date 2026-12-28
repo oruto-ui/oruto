@@ -3,7 +3,6 @@ package org.glavo.oruto.print;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Non-negative page margins in PDF points.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record PageMargins(float topPt, float rightPt, float bottomPt, float leftPt) {
     /// Zero margins on all four sides.

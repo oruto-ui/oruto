@@ -24,7 +24,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Per-mount cascade and presentation cache. Bindings are evaluated only during resolution.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class StyleResolver implements AutoCloseable {
     /// One property and the dependency scope of its winning binding.

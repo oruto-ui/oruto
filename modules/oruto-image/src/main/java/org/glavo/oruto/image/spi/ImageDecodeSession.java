@@ -10,7 +10,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Single-consumer cursor. Returned frames outlive this session.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface ImageDecodeSession extends AutoCloseable {
     /// Returns encoded metadata.

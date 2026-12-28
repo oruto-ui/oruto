@@ -3,7 +3,6 @@ package org.glavo.oruto.core.input;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Direction used to decide whether a drag can start. Samples retain both coordinates.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum DragDirection {
     /// Horizontal displacement must dominate.

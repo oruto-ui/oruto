@@ -16,7 +16,6 @@ import java.util.function.Consumer;
 import org.jetbrains.annotations.*;
 
 /// Expandable sections with cyclic keyboard navigation among enabled headers.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Accordion extends Component {
     private final @Unmodifiable List<AccordionItem> items;

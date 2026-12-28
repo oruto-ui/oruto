@@ -3,7 +3,6 @@ package org.glavo.oruto.core.semantics;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Operations supported by semantic targets.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum SemanticAction {
     /// Activate the control.

@@ -14,7 +14,6 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Enabling this config publishes a Web App Manifest, PNG icons, and an optional navigation-fallback
 /// Service Worker without caching authenticated HTML, cookies, or WebSocket traffic.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class WebPwaConfig {
     /// Allowed Web App Manifest `display` values.
     private static final @Unmodifiable Set<String> VALID_DISPLAY_MODES =
@@ -22,7 +21,6 @@ public final class WebPwaConfig {
 
     /// One PNG icon exposed for installation.
     @NotNullByDefault
-    @SuppressWarnings("exports")
     public record Icon(int size, byte @Unmodifiable [] pngBytes, boolean maskable) {
         /// Validates positive dimensions and defensively copies the PNG bytes.
         public Icon {

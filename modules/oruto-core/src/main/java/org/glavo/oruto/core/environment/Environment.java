@@ -27,7 +27,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Persistent identity-keyed environment. Values should themselves be immutable.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Environment {
     /// Most recent input family.

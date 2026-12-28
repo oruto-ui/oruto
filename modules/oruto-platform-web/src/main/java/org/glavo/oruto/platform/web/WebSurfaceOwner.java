@@ -12,46 +12,46 @@ import org.jetbrains.annotations.Nullable;
 
 /// Platform boundary shared by mirrored, independent and isolated browser surfaces.
 @NotNullByDefault
-interface WebSurfaceOwner extends PlatformHost, DesktopLaunchCapability, SystemAppearanceCapability {
+abstract class WebSurfaceOwner implements PlatformHost, DesktopLaunchCapability, SystemAppearanceCapability {
     /// Transport and upload limits.
-    WebServerConfig config();
+    public abstract WebServerConfig config();
 
     /// Optional native mirror policy.
-    default @Nullable WebMirrorConfig mirror() { return null; }
+    public @Nullable WebMirrorConfig mirror() { return null; }
 
     /// Services confined to this UI loop.
-    WebHostServices services();
+    abstract WebHostServices services();
 
     /// Allocates surface and request identifiers on the owning loop.
-    long nextId();
+    public abstract long nextId();
 
     /// Resolves a viewer within this platform host.
-    @Nullable Connection viewer(@Nullable WindowSurface owner);
+    abstract @Nullable Connection viewer(@Nullable WindowSurface owner);
 
     /// Tracks unfinished gestures for disconnect cancellation.
-    void track(Connection peer, WebSurface surface, SurfaceEventListener events, HostPointerEvent event);
+    abstract void track(Connection peer, WebSurface surface, SurfaceEventListener events, HostPointerEvent event);
 
     /// Discards captures belonging to a retired surface.
-    void releaseCaptures(WebSurface surface);
+    abstract void releaseCaptures(WebSurface surface);
 
     /// Decodes a browser pointer identity within this host.
-    default int pointer(Connection peer, Wire message) { return message.integer("pointerId"); }
+    int pointer(Connection peer, Wire message) { return message.integer("pointerId"); }
 
     /// Rejects mutations from another UI writer.
-    default void check() {
+    final void check() {
         if (!eventLoop().isPlatformThread()) throw new IllegalStateException("Not the platform thread");
     }
 
     /// Returns the latest browser preferences.
-    @Override default SystemAppearance currentAppearance() { return services().appearance; }
+    @Override public SystemAppearance currentAppearance() { return services().appearance; }
 
     /// Installs a host-local preference listener.
-    @Override default void setListener(@Nullable Consumer<SystemAppearance> listener) {
+    @Override public void setListener(@Nullable Consumer<SystemAppearance> listener) {
         services().appearanceListener = listener;
     }
 
     /// Notifies the active interactive tab. Browser popup policy remains authoritative.
-    @Override default CompletableFuture<Boolean> openUri(URI uri) {
+    @Override public CompletableFuture<Boolean> openUri(URI uri) {
         String value = DesktopLaunchCapability.validateExternalUri(uri).toASCIIString();
         @Nullable var tab = viewer(null);
         if (tab == null || tab.role() != WebMirrorRole.INTERACTIVE) return CompletableFuture.completedFuture(false);
@@ -60,11 +60,11 @@ interface WebSurfaceOwner extends PlatformHost, DesktopLaunchCapability, SystemA
     }
 
     /// Local paths never cross the browser connection.
-    @Override default CompletableFuture<Boolean> openPath(Path path) {
+    @Override public CompletableFuture<Boolean> openPath(Path path) {
         DesktopLaunchCapability.validateLocalPath(path);
         return CompletableFuture.completedFuture(false);
     }
 
     /// Browsers cannot reveal server-side files.
-    @Override default CompletableFuture<Boolean> revealInFileManager(Path path) { return openPath(path); }
+    @Override public CompletableFuture<Boolean> revealInFileManager(Path path) { return openPath(path); }
 }

@@ -12,7 +12,6 @@ import static org.glavo.oruto.shader.ir.ShaderType.*;
 
 /// Standalone SPIR-V 1.3 modules for Vulkan 1.1, one entry point per module.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class SpirvEmitter {
     /// Instruction stream in little-endian word order.
     @NotNullByDefault

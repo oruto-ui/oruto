@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Optional visual-only decorators outside a widget's recorded content.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record CompositionBinding(@Nullable CompositionTrack transformTrack,
                                  @Nullable CompositionTrack opacityTrack,

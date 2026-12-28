@@ -10,7 +10,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Reads fontconfig alias preferences without evaluating includes, entities or match rules.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class FontconfigParser {
     /// No instances.

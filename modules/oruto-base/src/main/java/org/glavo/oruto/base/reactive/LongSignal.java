@@ -5,7 +5,6 @@ import java.util.function.LongSupplier;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A writable long value owned by its creating thread.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class LongSignal extends Node implements ReadableLongSignal {
     /// Latest value, immediately visible within a batch.

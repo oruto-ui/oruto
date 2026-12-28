@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Unassociated RGB components with finite extended range and unit alpha.
 /// Converting PQ or HLG requires a tone mapping policy and throws UnsupportedOperationException.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record Color(ColorSpace space, float c0, float c1, float c2, float alpha) {
     /// Transparent black.

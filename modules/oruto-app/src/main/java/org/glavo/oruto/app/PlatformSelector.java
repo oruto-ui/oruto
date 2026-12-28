@@ -9,7 +9,6 @@ import java.util.List;
 
 /// Application policy for platform host selection.
 @FunctionalInterface
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface PlatformSelector {
     /// Selects a host given available providers in descending priority order.

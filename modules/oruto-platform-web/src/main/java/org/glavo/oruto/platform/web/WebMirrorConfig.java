@@ -5,7 +5,6 @@ import java.util.*;
 
 /// Credentials are generated independently for each configuration.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class WebMirrorConfig {
     /// Browser transport and observation policy.
     private final WebServerConfig server;

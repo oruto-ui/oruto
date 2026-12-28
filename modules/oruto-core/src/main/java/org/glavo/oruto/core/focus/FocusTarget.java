@@ -7,7 +7,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Focus belongs to one widget or to an independently navigable part.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record FocusTarget(Widget widget, @Nullable PartId partId) {
     /// A whole-widget target has no part.

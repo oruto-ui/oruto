@@ -25,7 +25,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Convenience wrapper attaching typed in-app drag initiation and optional active dimming to any child widget.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Draggable extends Component {
     /// Opacity applied to the wrapped content while this source is actively dragged.

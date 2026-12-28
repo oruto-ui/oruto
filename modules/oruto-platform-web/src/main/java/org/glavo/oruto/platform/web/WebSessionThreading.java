@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Threading policy for independent browser tabs.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public enum WebSessionThreading {
     /// Processes all tabs on the server's platform thread.
     SHARED_LOOP,

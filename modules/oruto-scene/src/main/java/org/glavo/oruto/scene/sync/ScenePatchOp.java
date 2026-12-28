@@ -16,7 +16,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// One independent edit in a scene patch. All child references resolve against the final
 /// node map, so insertions, removals and reparenting can be applied in any order.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public sealed interface ScenePatchOp {
     /// Replaces all animation descriptors independently of node edits.

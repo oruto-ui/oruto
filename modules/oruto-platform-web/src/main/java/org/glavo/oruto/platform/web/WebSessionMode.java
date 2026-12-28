@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Ownership of the top-level browser surface.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public enum WebSessionMode {
     /// Multiple tabs share the first window.
     MIRROR_SINGLE_WINDOW,

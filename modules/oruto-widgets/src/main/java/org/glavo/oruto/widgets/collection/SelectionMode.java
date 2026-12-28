@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Maximum selection cardinality.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public enum SelectionMode {
     /// Allow navigation only.
     NONE,

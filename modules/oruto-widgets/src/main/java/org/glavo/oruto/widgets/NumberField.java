@@ -19,7 +19,6 @@ import java.text.DecimalFormatSymbols;
 import java.text.NumberFormat;
 
 /// Locale-aware numeric editor. Drafts are committed on Enter, stepping or focus loss.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class NumberField extends Component {
     private final ReadableSignal<Double> source;

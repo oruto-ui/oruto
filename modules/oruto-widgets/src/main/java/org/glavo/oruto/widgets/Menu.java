@@ -12,7 +12,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// A button opening a keyboard-navigable command menu.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class Menu extends PopupChoice<Menu> implements HoverBoundary {
     /// Parent row for each command, or minus one at the top level.
     private final int[] parents;

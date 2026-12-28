@@ -10,7 +10,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Service provider exposing {@link TuiPlatformHost} under id {@code "tui"} and kind {@link PlatformHostKind#TERMINAL}.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TuiPlatformHostProvider implements PlatformHostProvider {
     /// Public no-arg constructor required for {@link java.util.ServiceLoader} and AOT discovery.

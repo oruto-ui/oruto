@@ -5,7 +5,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Per-page physical size, margins, fitting mode, and background fill configuration.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record PageOptions(PageSize size, PageMargins margins, PageFitMode fitMode, boolean paintBackground) {
     /// Validates non-null options and positive printable area.

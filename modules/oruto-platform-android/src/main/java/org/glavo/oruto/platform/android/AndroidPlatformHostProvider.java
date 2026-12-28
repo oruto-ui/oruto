@@ -10,7 +10,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Service provider discovering the native Android platform host when an Activity bridge is attached.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class AndroidPlatformHostProvider implements PlatformHostProvider {
     /// Service loader entry point.

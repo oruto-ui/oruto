@@ -4,7 +4,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Immutable surface sample, passed unchanged through every step of a route.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class PointerEvent {
     /// Identity for this pointer stream.

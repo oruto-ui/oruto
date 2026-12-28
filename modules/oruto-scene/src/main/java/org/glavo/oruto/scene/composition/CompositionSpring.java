@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Damped harmonic oscillator evaluated directly at elapsed time in seconds.
 /// The rest threshold applies to both displacement and speed in units per second.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record CompositionSpring(float stiffness, float damping, float mass, float restThreshold) {
     /// Fast, critically damped response.

@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Optional connection information for a remotely presented host.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface RemoteEndpointCapability {
     /// Authenticated HTTP endpoint for TCP. Treat this URI as sensitive.

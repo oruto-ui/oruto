@@ -4,7 +4,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A physical key with an exact modifier mask.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record KeyStroke(PhysicalKey key, int modifiersMask) {
     /// Requires a physical key.

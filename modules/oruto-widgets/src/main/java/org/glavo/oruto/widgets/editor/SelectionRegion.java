@@ -41,7 +41,6 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Coordinates a directional selection across mounted, read-only paragraphs.
 /// Nested regions own their own selection. Sensitive paragraphs are excluded.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class SelectionRegion extends ContainerWidget implements OverlayPainter {
     /// Default pointer feedback for this control.
     private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.TEXT).build();

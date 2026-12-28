@@ -6,7 +6,6 @@ import java.util.concurrent.CompletableFuture;
 
 /// Platform-thread browser engine.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface WebViewEngine extends AutoCloseable {
     /// Navigates the current view.
     void loadUrl(String url);

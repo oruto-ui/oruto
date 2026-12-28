@@ -4,7 +4,6 @@ import org.glavo.oruto.text.TextDirection;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A contiguous logical UTF-16 range with a single resolved embedding level.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record BidiRun(int start, int end, byte level) {
     /// Requires a non-empty range and a UAX #9 resolved level.

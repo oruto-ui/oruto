@@ -43,7 +43,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Immutable, thread-safe parsed SVG document ready to render into any Oruto {@link Canvas},
 /// {@link DisplayList}, or {@link Scene}.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SvgDocument {
     /// Compiled draw tree node.

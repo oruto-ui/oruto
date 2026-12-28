@@ -22,7 +22,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// - Slot 15: {@code materialParams} ({@code x=specularStrength, y=shininess, z=useTexture, w=alphaCutoff})
 ///
 /// Indexed draws always use 32-bit unsigned integer indices ({@code uint32}).
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum Gpu3dPipelineKind {
     /// Hemisphere-ambient + Lambert diffuse + Blinn-Phong specular lit mesh pipeline.

@@ -24,7 +24,6 @@ import java.util.concurrent.atomic.AtomicReference;
 /// Owns one engine and video surface. Create and read signals on the UI thread.
 /// Void commands from other threads are posted to the same serial UI executor.
 /// Close the player when its last view is no longer needed.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class MediaPlayer implements AutoCloseable {
     /// Preferences used to create this session.

@@ -3,7 +3,6 @@ package org.glavo.oruto.core.input;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Summary of an active consecutive click sequence on a stable logical target.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record ClickSequence(int count, long firstTimestampNanos, long lastTimestampNanos) {
     /// Empty sequence before any click.

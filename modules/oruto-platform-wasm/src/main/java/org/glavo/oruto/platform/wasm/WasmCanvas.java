@@ -33,7 +33,6 @@ import java.util.function.Consumer;
 /// Binds a browser canvas to one window in a GraalVM Web Image.
 /// Give the canvas explicit CSS dimensions independent of its backing store.
 /// Close this binding before replacing the canvas or unmounting the application.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class WasmCanvas implements AutoCloseable {
     /// Packed words have red in the low byte and alpha in the high byte.

@@ -11,7 +11,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Immutable style ranges and atomic objects in one UTF-16 string.
 /// At a style change inside a grapheme, its first scalar determines styling.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TextParagraph {
     /// Backing string with one replacement character per embed.

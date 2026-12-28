@@ -6,7 +6,6 @@ import java.util.Map;
 
 /// Parsed expressions with formatting options resolved at compile time.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public sealed interface MessagePart {
     /// Verbatim text.
     @NotNullByDefault

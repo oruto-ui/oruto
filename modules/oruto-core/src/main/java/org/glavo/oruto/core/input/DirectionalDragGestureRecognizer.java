@@ -9,7 +9,6 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /// Locks a drag to the dominant displacement at threshold crossing, then reports both axes.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class DirectionalDragGestureRecognizer implements GestureRecognizer {
     /// Configures a horizontal drag.

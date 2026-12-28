@@ -19,7 +19,6 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /// Keyed fixed-pitch cells in row-major order. Sources publish immutable snapshots.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SliverGrid<T> extends Sliver {
     /// Source of immutable documents.

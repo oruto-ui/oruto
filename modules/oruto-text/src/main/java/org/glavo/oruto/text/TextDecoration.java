@@ -8,7 +8,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Line positions share one pattern, color override and font-relative thickness multiplier.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record TextDecoration(@Unmodifiable Set<TextDecorationLine> lines, TextDecorationStyle style,
                              @Nullable Color color, float thicknessScale, boolean skipInk) {

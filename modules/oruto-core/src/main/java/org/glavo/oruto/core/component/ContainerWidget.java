@@ -4,7 +4,6 @@ import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// General-purpose ordered child container without layout policy.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public class ContainerWidget extends Widget {
     /// Starts empty.

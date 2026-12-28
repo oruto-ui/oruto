@@ -10,7 +10,6 @@ import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.*;
 
 /// Single-mip texture with explicit linear data or sRGB color attachment views.
-@SuppressWarnings("exports")
 @NotNullByDefault
 final class D3D11Texture implements GpuTexture {
     /// Device owning this resource.

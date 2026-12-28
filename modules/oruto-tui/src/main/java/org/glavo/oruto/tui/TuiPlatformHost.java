@@ -32,7 +32,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Pure-Java terminal {@link PlatformHost} driving a zero-spin VT event loop with guaranteed terminal restoration.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TuiPlatformHost implements PlatformHost {
     /// One-shot callbacks sharing the platform wait.

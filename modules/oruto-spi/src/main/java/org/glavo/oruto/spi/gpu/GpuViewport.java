@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.gpu;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Top-left device pixel rectangle.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record GpuViewport(int x, int y, int width, int height) {
     /// Rejects malformed descriptors before driver allocation.

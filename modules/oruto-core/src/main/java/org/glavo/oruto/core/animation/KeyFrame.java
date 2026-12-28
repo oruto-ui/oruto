@@ -4,7 +4,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A scalar target. Easing applies to the interval ending at this frame.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record KeyFrame(float fraction, float value, Easing easing) {
     /// Requires a normalized time and finite value.

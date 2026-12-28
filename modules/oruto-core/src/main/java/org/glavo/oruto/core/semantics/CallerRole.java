@@ -3,7 +3,6 @@ package org.glavo.oruto.core.semantics;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Host-authenticated source of a command or action.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum CallerRole {
     /// Local assistive technology.

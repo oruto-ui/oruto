@@ -12,7 +12,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Reusable, single-threaded conversion to closed nonzero-winding outlines.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class StrokeExpander implements LineSegmentSink {
     /// Workspace for the static convenience entry point.

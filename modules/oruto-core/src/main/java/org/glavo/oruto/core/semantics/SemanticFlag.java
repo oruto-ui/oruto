@@ -3,7 +3,6 @@ package org.glavo.oruto.core.semantics;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Independent state and disclosure flags.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum SemanticFlag {
     /// Interaction is allowed.

@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Packed input attribute in declaration order.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record VertexAttributeReflection(String semanticName,
         int semanticIndex,
         int location,

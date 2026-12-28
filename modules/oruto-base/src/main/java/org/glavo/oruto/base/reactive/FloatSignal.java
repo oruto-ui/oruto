@@ -4,7 +4,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A writable float value owned by its creating thread.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class FloatSignal extends Node implements ReadableFloatSignal {
     /// Latest value, immediately visible within a batch.

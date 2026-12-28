@@ -6,7 +6,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Locale;
 
 /// Read-only runtime and display session hints for backend selection.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record HostEnvironmentInfo(String osName, String osVersion, String arch, boolean sixtyFourBit,
                                   int availableProcessors, long maxHeapBytes, boolean headlessSession,

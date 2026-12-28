@@ -4,7 +4,6 @@ import org.jetbrains.annotations.*;
 import java.util.Arrays;
 
 /// Case-insensitive subsequence ranking with UTF-16 highlight offsets.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class FuzzyMatcher {
     /// Matches with no visible highlights.

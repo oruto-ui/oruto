@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// A command directed to a specific published binding. The host supplies the caller role.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record SemanticActionRequest(long targetSemanticId, MountId expectedMountId, SemanticAction action,
                                     @Nullable Object argument, CallerRole caller) {

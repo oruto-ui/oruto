@@ -6,7 +6,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Unicode 17.0 properties for code points in 0..0x10FFFF, including lone surrogates.
 /// All lookups are allocation-free after initialization.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class UnicodeProperties {
     /// Shared Unicode database.

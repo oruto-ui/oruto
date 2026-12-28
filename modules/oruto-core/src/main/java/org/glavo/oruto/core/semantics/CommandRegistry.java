@@ -12,7 +12,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Discovers commands independently of menus. Executability is checked again on invocation.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class CommandRegistry {
     /// Public metadata contains no executable capability.

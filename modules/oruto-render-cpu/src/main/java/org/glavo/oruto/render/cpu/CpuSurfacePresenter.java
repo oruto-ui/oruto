@@ -14,7 +14,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Renders translucent scenes with premultiplied alpha. Use one presenter per render thread.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class CpuSurfacePresenter {
     /// Reusable tile storage.

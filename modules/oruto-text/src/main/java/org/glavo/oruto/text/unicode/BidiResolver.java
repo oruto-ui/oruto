@@ -9,7 +9,6 @@ import org.jetbrains.annotations.Unmodifiable;
 import static org.glavo.oruto.text.unicode.BidiClass.*;
 
 /// Resolves UAX #9 paragraph levels without relying on platform text services.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class BidiResolver {
     /// Maximum explicit embedding level allowed by UAX #9.

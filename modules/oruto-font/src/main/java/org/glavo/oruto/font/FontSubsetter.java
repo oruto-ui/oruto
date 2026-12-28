@@ -11,7 +11,6 @@ import static org.glavo.oruto.font.TableTag.*;
 
 /// Produces a static embedding font for already selected glyphs. CFF retains original glyph slots.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class FontSubsetter {
     private FontSubsetter() {}
 

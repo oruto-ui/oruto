@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Matches a departing element with an arriving element in the same namespace.
 /// Both components must retain stable equality and hash codes throughout a flight.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record SharedElementKey(Object namespace, Object id) {
     /// Shared by keys created without an explicit namespace.

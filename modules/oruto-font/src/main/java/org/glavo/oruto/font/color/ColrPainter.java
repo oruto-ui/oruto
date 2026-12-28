@@ -5,7 +5,6 @@ import org.glavo.oruto.base.geometry.*;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Receives balanced paint commands in design units with Y pointing up.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface ColrPainter {
     /// Concatenates a local transform.

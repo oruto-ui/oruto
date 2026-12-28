@@ -11,7 +11,7 @@ import static org.glavo.oruto.platform.macos.internal.MacosObjc.*;
 
 /// AppKit owns the process main thread. Launch with -XstartOnFirstThread.
 @NotNullByDefault
-@SuppressWarnings({"try","exports"})
+@SuppressWarnings("try")
 public final class MacosPlatformHost implements PlatformHost {
     /// On-demand game controller service.
     private final MacosControllers controllers = new MacosControllers(this);

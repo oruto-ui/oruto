@@ -3,7 +3,6 @@ package org.glavo.oruto.media;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Playback state of the current source.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum MediaState {
     /// No source has been opened.

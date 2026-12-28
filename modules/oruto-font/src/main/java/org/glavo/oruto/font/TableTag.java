@@ -3,7 +3,6 @@ package org.glavo.oruto.font;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Four bytes in OpenType directory order.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record TableTag(int value) {
     /// The head table.

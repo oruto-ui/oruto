@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Vulkan 1.1 factory. Construction does not access native code.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class VulkanGpuHal implements GpuHal {
     /// Native enumeration index, or -1 for automatic selection.
     private final int adapterIndex;

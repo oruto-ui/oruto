@@ -48,7 +48,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Unified font, decoded image, SVG, and resource-lifetime store shared across windows and presenters.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class AppAssets implements AutoCloseable {
     /// Default UI family stack deferring script fallback selection to {@link FontManager}.
     private static final @Unmodifiable List<String> UI_STACK = List.of("system-ui");

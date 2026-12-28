@@ -21,7 +21,6 @@ import java.util.function.*;
 import org.jetbrains.annotations.*;
 
 /// Non-modal floating card. Connect the anchor's action to toggle or a controlled signal.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Popover extends ContainerWidget {
     private final Widget anchor;

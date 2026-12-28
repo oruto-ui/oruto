@@ -12,7 +12,6 @@ import java.util.Objects;
 
 /// One document section. Only its ordinary widget slots enter the mounted tree.
 /// A descriptor belongs to at most one mounted viewport at a time.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public abstract class Sliver {
     /// Unique identity unless replaced by a business key.

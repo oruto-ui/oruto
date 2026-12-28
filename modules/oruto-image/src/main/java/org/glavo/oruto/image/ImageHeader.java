@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Encoded dimensions and metadata available before decoding pixels.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record ImageHeader(ImageFormat format, ContainerKind containerKind, int width, int height,
                           PixelFormat naturalPixelFormat, AlphaMode alphaMode, ImageOrientation orientation,

@@ -11,7 +11,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Switches permanently to the alternate presenter after loss or unavailability.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class FallbackSurfacePresenter implements SurfacePresenter {
     /// Reports whether the selected backend depends on platform dispatch.

@@ -20,7 +20,6 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /// Spawns local interactive processes using the operating system's pseudo terminal facilities.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class NativeTerminalPtyProvider implements TerminalPtyProvider {
     /// Host family determines both process argument and environment conventions.

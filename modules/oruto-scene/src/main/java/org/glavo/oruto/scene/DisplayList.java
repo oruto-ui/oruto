@@ -15,7 +15,6 @@ import org.jetbrains.annotations.Unmodifiable;
 import static org.glavo.oruto.scene.Tape.*;
 
 /// Immutable drawing commands with local bounds and transitive resource dependencies.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class DisplayList {
     /// Shared empty recording.

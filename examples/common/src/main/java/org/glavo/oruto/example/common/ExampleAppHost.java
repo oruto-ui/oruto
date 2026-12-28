@@ -39,7 +39,6 @@ import org.jetbrains.annotations.Nullable;
 /// Standard window bootstrapper shared by standalone Oruto example applications, delegating core discovery,
 /// asset management, presentation, and PNG export to `:oruto-app`.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class ExampleAppHost {
     /// Mounted root widget paired with lifecycle and smoke hooks.
     @NotNullByDefault

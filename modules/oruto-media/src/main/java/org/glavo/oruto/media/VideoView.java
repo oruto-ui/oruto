@@ -24,7 +24,6 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /// Presents a borrowed player without polling its playback clock.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class VideoView extends Widget implements OverlayPainter {
     /// Natural size before metadata arrives.

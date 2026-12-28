@@ -17,7 +17,6 @@ import java.util.function.Supplier;
 
 /// A selectable styled paragraph with inline links and shared line metrics.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class RichTextWidget extends TextBlock {
     /// One inline background rectangle in local coordinates.
     @NotNullByDefault

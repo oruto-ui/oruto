@@ -3,7 +3,6 @@ package org.glavo.oruto.base.reactive;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A provisional attachment with rollback on uncommitted exit.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TentativeScope implements AutoCloseable {
     /// Child owned by the parent during both preparation and commit.

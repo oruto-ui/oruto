@@ -37,7 +37,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Themed container accepting typed in-app drag payloads with reactive highlight and insertion cues.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class DropZone<T> extends Component {
     /// Wrapped content subtree.

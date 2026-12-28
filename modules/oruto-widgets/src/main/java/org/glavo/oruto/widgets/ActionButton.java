@@ -15,7 +15,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// A command with optional leading and trailing icons.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ActionButton extends FormControl<ActionButton> {
     /// Accessible command label.

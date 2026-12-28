@@ -3,7 +3,6 @@ package org.glavo.oruto.platform.android;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Lifecycle callbacks delivered by an Android Activity hosting an Oruto surface.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum AndroidActivityState {
     /// Activity was created and is not yet visible.

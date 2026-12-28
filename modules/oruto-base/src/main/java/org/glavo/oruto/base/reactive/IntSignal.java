@@ -5,7 +5,6 @@ import java.util.function.IntSupplier;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A writable int value owned by its creating thread.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class IntSignal extends Node implements ReadableIntSignal {
     /// Latest value, immediately visible within a batch.

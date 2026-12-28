@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.surface;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Packed sRGB scanline layouts for software presentation.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum SoftwarePixelLayout {
     /// Red, green, blue and premultiplied alpha.

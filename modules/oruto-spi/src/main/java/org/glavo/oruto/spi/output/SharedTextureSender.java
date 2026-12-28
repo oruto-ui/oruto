@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.output;
 import org.jetbrains.annotations.*;
 
 /// Protocol registration independent of caller-owned textures.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface SharedTextureSender extends AutoCloseable {
     /// Public stream name.

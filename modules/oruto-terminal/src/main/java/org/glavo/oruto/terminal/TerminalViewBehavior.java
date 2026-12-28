@@ -9,7 +9,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Routes a terminal's keyboard and pointer stream to local selection or the guest's active protocol.
 /// A behavior instance belongs to one view.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TerminalViewBehavior implements ControlBehavior<TerminalView> {
     /// Captured logical pointer.

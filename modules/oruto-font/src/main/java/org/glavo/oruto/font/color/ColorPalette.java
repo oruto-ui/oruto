@@ -6,7 +6,6 @@ import java.lang.foreign.MemorySegment;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Borrowed CPAL view. Palette entries use straight sRGB.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ColorPalette {
     /// Read-only table.

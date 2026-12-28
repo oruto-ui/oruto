@@ -38,7 +38,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Native Android (API 26+) platform host driving Oruto on a dedicated `ALooper` UI thread.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class AndroidPlatformHost implements PlatformHost {
     /// Timeout protecting synchronous `onSurfaceDestroyed` teardown barriers.

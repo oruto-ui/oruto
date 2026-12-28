@@ -13,7 +13,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Synchronous presentation boundary. Calls finish using all leased resources before returning.
 @FunctionalInterface
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface SurfacePresenter {
     /// Releases private presentation resources on the rendering thread.

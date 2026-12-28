@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Stage output or render target.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record StageOutput(String name,
         ShaderType type,
         @Nullable ShaderBuiltIn builtIn,

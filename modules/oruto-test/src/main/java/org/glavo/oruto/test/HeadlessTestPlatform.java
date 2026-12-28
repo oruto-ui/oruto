@@ -49,7 +49,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// A writer-thread UI host with explicit virtual time, semantic queries and CPU rendering.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class HeadlessTestPlatform implements AutoCloseable {
     /// Upper bound on each virtual animation step.

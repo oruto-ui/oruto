@@ -5,7 +5,6 @@ import java.util.Objects;
 
 /// Independently animated local clip edges and uniform corner radius.
 /// Crossed edges collapse the corresponding dimension to zero.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record MotionClipTrack(long slotId, ScalarMotion left, ScalarMotion top, ScalarMotion right,
                               ScalarMotion bottom, ScalarMotion cornerRadius) implements CompositionTrack {

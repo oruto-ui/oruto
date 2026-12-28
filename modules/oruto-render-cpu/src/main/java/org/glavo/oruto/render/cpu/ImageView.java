@@ -5,7 +5,6 @@ import java.lang.foreign.MemorySegment;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Borrowed image with rows in sRGB or linear sRGB.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record ImageView(MemorySegment segment, int width, int height, int strideBytes,
                         CpuPixelFormat pixelFormat, CpuAlphaMode alphaMode, ColorSpace colorSpace) {

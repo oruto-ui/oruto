@@ -26,7 +26,6 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 /// Owns a duplex transport and one parser. The reader never touches widgets or publishes reactive signals.
 /// Attach and detach on the UI writer. The supplied executor must dispatch onto that writer.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TerminalSession implements AutoCloseable {
     /// Reader naming sequence.

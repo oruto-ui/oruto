@@ -3,7 +3,6 @@ package org.glavo.oruto.terminal.spi;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Optional receiver for bounded control strings not consumed by the emulator.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface TerminalExtensionHandler {
     /// Handles an operating system command without its numeric prefix.

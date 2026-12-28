@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Lifecycle callbacks attached to a widget that can initiate an in-app drag operation.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface DragSourceHandler {
     /// Invoked when the source reaches its activation threshold or hold deadline.

@@ -5,7 +5,6 @@ import java.util.function.DoubleSupplier;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A writable double value owned by its creating thread.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class DoubleSignal extends Node implements ReadableDoubleSignal {
     /// Latest value, immediately visible within a batch.

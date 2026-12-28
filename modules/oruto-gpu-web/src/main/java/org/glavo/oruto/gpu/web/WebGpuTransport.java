@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Ordered delivery of one canvas's GPU batches. A transport may serve successive device generations.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface WebGpuTransport {
     /// The only surface for which this transport accepts swapchains.

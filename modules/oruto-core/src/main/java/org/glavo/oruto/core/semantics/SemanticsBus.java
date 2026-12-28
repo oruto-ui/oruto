@@ -23,7 +23,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Writer-confined semantic projections with transactional publication and checked actions.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SemanticsBus implements AutoCloseable {
     /// A subscription starts with a complete tree, then receives incremental patches.

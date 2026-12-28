@@ -28,7 +28,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.function.Consumer;
 
 /// Inline presentation with a full repaint after each renderer change.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     /// Backend in use or pending negotiation.

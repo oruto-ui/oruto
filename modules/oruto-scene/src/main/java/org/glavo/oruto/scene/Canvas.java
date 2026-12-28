@@ -12,7 +12,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Lexically scoped drawing target. Each handle is valid only during its recording callback.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface Canvas {
     /// Applies a local transform for the duration of the callback.

@@ -4,7 +4,6 @@ import org.glavo.oruto.text.WritingMode;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Measured physical size in logical units. A missing baseline is NaN.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record LayoutMetrics(float width, float height, float alphabeticBaseline, float centralBaseline) {
     /// Baselines can lie outside the box but cannot be infinite.

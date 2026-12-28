@@ -25,7 +25,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Centered placeholder surface communicating empty results, onboarding prompts, or recoverable states.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class EmptyState extends Component {
     /// Heading summarizing the empty condition.

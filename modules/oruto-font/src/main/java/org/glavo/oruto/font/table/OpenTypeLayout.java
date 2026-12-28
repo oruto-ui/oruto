@@ -9,7 +9,6 @@ import static org.glavo.oruto.font.internal.Bytes.*;
 
 /// Shared script, language, feature and lookup directories. Offsets are table-relative.
 /// Zero denotes an absent optional offset. Indices use -1 for absence.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class OpenTypeLayout {
     /// Default script tag.

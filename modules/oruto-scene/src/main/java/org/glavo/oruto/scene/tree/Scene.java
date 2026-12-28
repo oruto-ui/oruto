@@ -12,7 +12,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Immutable logical frame with the complete resource footprint of its tree.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Scene {
     /// Independent animation descriptors.

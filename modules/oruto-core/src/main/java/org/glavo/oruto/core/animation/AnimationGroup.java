@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Composes standalone tracks at their natural durations under one playback rate.
 /// Each track can belong to only one group. Bind the outermost group to a UI scope.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class AnimationGroup extends Animation {
     /// Tracks in declaration order, including nested groups.

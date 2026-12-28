@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Uniform descriptor with standard column-major packing.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record UniformBlock(String name,
         int set,
         int binding,

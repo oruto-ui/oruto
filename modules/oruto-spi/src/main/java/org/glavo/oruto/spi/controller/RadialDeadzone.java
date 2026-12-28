@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Direction-preserving stick and trigger normalization.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class RadialDeadzone {
     /// Rest radius.
     public static final float DEFAULT_INNER = .15f;

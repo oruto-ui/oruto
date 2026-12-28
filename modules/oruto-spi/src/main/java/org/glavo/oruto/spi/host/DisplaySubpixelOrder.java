@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.host;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Physical subpixel arrangement reported by the display or platform compositor.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum DisplaySubpixelOrder {
     /// Unreported or unreliable panel geometry (treated as grayscale).

@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import java.util.Objects;
 
 /// Opacity interpolated over one traversal.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record OpacityTrack(long slotId, float fromOpacity, float toOpacity,
                             long startTimeNanos, long durationNanos, CompositionCurve curve,

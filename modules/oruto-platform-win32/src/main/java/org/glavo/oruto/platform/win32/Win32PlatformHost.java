@@ -15,7 +15,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Owns a Win32 message pump and its windows on the creating platform thread.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Win32PlatformHost implements PlatformHost {
     /// Stateless shell adapter.

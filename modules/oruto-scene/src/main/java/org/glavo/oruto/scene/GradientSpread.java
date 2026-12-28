@@ -4,7 +4,6 @@ import org.glavo.oruto.base.color.Color;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Color outside the gradient interval.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum GradientSpread {
     /// Extend the endpoint colors.

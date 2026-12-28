@@ -6,7 +6,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Logical identity scoped by resource kind.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record ResourceKey(ResourceKind kind, long id) {
     /// Requires a namespace.

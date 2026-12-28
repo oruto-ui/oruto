@@ -10,7 +10,6 @@ import java.util.List;
 
 /// Application policy for graphics adapter selection.
 @FunctionalInterface
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface GpuSelector {
     /// Returns the adapters to try in order, or an empty list to use software rendering.

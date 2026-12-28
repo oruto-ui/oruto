@@ -4,7 +4,6 @@ import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A live subtree whose mount, environment and state survive reparenting.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class MovableContent extends Widget {
     /// Wraps an unattached child.

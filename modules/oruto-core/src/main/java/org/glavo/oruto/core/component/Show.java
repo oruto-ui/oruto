@@ -8,7 +8,6 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A conditional branch with no retained subscriptions while hidden.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Show extends Widget {
     /// Visibility dependency.

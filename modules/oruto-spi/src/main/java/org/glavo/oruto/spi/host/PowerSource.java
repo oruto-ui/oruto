@@ -2,7 +2,6 @@ package org.glavo.oruto.spi.host;
 
 import org.jetbrains.annotations.*;
 /// Power supply currently driving the system.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum PowerSource {
     /// No reliable source information.

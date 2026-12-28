@@ -6,7 +6,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Optional platform accessibility adapter.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface AccessibilityCapability {
     /// Replaces or detaches the semantic source.

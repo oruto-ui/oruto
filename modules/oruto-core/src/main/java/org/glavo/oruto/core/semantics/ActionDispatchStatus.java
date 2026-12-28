@@ -3,7 +3,6 @@ package org.glavo.oruto.core.semantics;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Outcome of an action checked against the current UI.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum ActionDispatchStatus {
     /// Action completed.

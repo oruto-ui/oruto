@@ -20,7 +20,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Platform-thread owner of one native XDG display connection.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class XdgPlatformHost implements PlatformHost {
     /// Descriptor-driven controller service.

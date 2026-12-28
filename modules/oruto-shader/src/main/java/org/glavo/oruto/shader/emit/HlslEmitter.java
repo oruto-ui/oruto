@@ -10,7 +10,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Deterministic HLSL SM 5.0 source with explicit std140 packing.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class HlslEmitter {
     /// Output of a single emission.
     private final StringBuilder source = new StringBuilder();

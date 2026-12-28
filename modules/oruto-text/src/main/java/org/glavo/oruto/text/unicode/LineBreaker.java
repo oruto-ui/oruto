@@ -5,7 +5,6 @@ import static org.glavo.oruto.text.unicode.LineBreakClass.*;
 import static org.glavo.oruto.text.unicode.UnicodeProperties.*;
 
 /// UAX #14 with grapheme-safe wrapping and optional SA dictionary tailoring.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class LineBreaker {
     /// Static traversal only.

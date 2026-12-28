@@ -5,7 +5,6 @@ import java.util.function.BiConsumer;
 
 /// Browser-owned frame commands and channel messages.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface WebIframeSlotCapability {
     /// Navigates to a web page.
     void setUrl(String url);

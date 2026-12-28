@@ -16,7 +16,6 @@ import java.util.function.Consumer;
 import org.jetbrains.annotations.*;
 
 /// An optional checkbox with a separate, accessible remove target.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Tag extends FormControl<Tag> {
     private static final PartId REMOVE = PartId.of("remove");

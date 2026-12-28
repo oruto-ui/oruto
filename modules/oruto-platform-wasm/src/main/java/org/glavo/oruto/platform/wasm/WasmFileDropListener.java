@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Receives local files dropped onto or images pasted into a [WasmCanvas].
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface WasmFileDropListener {
     /// Invoked on the browser thread after a dropped or pasted file has been validated and read.
     void onFile(FileTransferPayload file, boolean pasted);

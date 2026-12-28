@@ -17,7 +17,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Determinate or animated inline progress track.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ProgressBar extends Indicator<ProgressBar> {
     /// Track supports BACKGROUND, BORDER_COLOR, BORDER_WIDTH and CORNER_RADII.

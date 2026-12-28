@@ -23,7 +23,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Single-writer navigation over the geometry of the latest accepted frame.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class FocusManager {
     /// A remembered target cannot outlive its mount generation.

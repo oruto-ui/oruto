@@ -6,7 +6,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Maps normalized time to progress. Curves can overshoot the target.
 @FunctionalInterface
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface Easing {
     /// Constant speed.

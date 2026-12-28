@@ -3,7 +3,6 @@ package org.glavo.oruto.core.style;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Origin of the winning declaration at a mounted widget.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum StyleOrigin {
     /// Key fallback.

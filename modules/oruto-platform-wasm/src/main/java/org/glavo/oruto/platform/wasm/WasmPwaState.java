@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Immutable lifecycle snapshot of a WebAssembly Progressive Web App.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record WasmPwaState(
         WasmPwaDisplayMode displayMode,
         boolean installAvailable,

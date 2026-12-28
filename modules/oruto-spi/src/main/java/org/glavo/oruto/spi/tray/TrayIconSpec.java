@@ -5,7 +5,6 @@ import java.util.*;
 
 /// Initial icon state. Callbacks run on the platform thread.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record TrayIconSpec(String id, String tooltip, TrayIconImage icon, @Unmodifiable List<TrayMenuItem> menu,
                            @Nullable Runnable onPrimaryClick) {
     /// Snapshots the initial menu.

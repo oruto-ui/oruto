@@ -7,7 +7,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Gradient factories. Two-color overloads clamp outside the unit interval.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Gradient {
     /// No instances.

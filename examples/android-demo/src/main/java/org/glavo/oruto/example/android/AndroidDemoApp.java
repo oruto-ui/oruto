@@ -43,7 +43,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Touch-first Oruto showcase runnable both on desktop (phone viewport) and inside an Android APK.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class AndroidDemoApp {
     /// Bottom navigation tabs exposed by the mobile showcase.

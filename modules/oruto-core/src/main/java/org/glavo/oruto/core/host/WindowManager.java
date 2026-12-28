@@ -22,7 +22,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Coordinates multiple top-level windows sharing a {@link PlatformHost}, resource tracker, and base environment.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class WindowManager implements AutoCloseable {
     /// Environment binding exposing the owning manager to widgets inside managed windows.

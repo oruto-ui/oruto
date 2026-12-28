@@ -27,7 +27,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Immutable configuration passed to {@link OrutoApp} when launching an application.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class AppLaunchConfig {
     /// Default GPU atlas cache budget (32 MiB).
     public static final long DEFAULT_ATLAS_BUDGET_BYTES = 32L << 20;

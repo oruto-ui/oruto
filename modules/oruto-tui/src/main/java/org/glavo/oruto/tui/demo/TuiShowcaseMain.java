@@ -53,7 +53,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Interactive terminal UI showcase demonstrating tabs, lookless skins, virtual scrolling,
 /// Braille vector paths, keyboard navigation, and SGR 1006 mouse interaction.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TuiShowcaseMain {
     /// Static application entry point.

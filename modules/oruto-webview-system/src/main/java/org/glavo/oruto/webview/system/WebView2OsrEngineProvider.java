@@ -8,7 +8,6 @@ import org.glavo.oruto.webview.system.internal.*;
 
 /// Windowless WebView2 backed by Windows Graphics Capture.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class WebView2OsrEngineProvider implements WebViewEngineProvider {
     /// Service provider constructor.
     public WebView2OsrEngineProvider() {}

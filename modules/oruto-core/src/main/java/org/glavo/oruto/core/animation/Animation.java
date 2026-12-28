@@ -8,7 +8,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// A manually stepped or runtime-bound playback clock. Groups own their child clocks.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public abstract sealed class Animation implements FrameTicker permits AnimationController, AnimationGroup {
     /// Natural duration at unit playback rate.

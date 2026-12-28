@@ -3,7 +3,6 @@ package org.glavo.oruto.widgets.theme;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Treatment of control surfaces.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum ControlStyle {
     /// Solid surface.

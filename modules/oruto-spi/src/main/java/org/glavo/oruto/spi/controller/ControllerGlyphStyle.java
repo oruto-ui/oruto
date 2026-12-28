@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Prompt family, independent of confirm policy.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public enum ControllerGlyphStyle {
     /// Xbox ABXY and LB/RB.
     XBOX,

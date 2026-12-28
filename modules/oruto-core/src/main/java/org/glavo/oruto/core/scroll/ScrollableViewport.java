@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Separates absolute document offsets from the translation of placed children.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface ScrollableViewport {
     /// Horizontal position, absent on vertical-only viewports.

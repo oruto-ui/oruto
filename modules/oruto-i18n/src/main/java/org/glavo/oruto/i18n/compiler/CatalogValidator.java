@@ -5,7 +5,6 @@ import java.util.*;
 
 /// Verifies that all translations can share the base Java API.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class CatalogValidator {
     private CatalogValidator() {}
 

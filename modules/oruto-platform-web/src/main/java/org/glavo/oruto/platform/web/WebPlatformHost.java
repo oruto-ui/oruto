@@ -21,8 +21,7 @@ import org.jetbrains.annotations.Nullable;
 
 /// Browser host. Construct and run the event loop on the same thread.
 @NotNullByDefault
-@SuppressWarnings("exports")
-public final class WebPlatformHost implements WebSurfaceOwner, RemoteEndpointCapability, MultiSessionHostCapability {
+public final class WebPlatformHost extends WebSurfaceOwner implements RemoteEndpointCapability, MultiSessionHostCapability {
     /// Shared controller stream or independent tab stream during session creation.
     private final WebControllers gamepads = new WebControllers();
     /// Independent input scope.
@@ -34,7 +33,7 @@ public final class WebPlatformHost implements WebSurfaceOwner, RemoteEndpointCap
     private @Nullable Connection active;
 
     /// Returns services belonging to the coordinator loop.
-    @Override public WebHostServices services() { return services; }
+    @Override WebHostServices services() { return services; }
 
     /// Returns the immutable server settings.
     @Override public WebServerConfig config() { return config; }
@@ -43,7 +42,7 @@ public final class WebPlatformHost implements WebSurfaceOwner, RemoteEndpointCap
     @Override public @Nullable WebMirrorConfig mirror() { return mirror; }
 
     /// Selects a viewer belonging to the requested window.
-    @Override public @Nullable Connection viewer(@Nullable WindowSurface owner) {
+    @Override @Nullable Connection viewer(@Nullable WindowSurface owner) {
         if (closed) return null;
         if (active != null && (owner == null || tabs.get(active).window == owner)) return active;
         for (var entry : tabs.entrySet()) {
@@ -71,12 +70,12 @@ public final class WebPlatformHost implements WebSurfaceOwner, RemoteEndpointCap
     int controllers() { return controllers; }
 
     /// Associates raw pointer ownership with its tab.
-    @Override public void track(Connection peer, WebSurface surface, SurfaceEventListener events, HostPointerEvent event) {
+    @Override void track(Connection peer, WebSurface surface, SurfaceEventListener events, HostPointerEvent event) {
         tabs.get(peer).track(surface, event);
     }
 
     /// Removes pending gesture captures belonging to a closing surface across all attached peers.
-    @Override public void releaseCaptures(WebSurface surface) {
+    @Override void releaseCaptures(WebSurface surface) {
         for (var peer : surface.viewers) {
             @Nullable WebTab tab = tabs.get(peer);
             if (tab != null) tab.release(surface);
@@ -84,7 +83,7 @@ public final class WebPlatformHost implements WebSurfaceOwner, RemoteEndpointCap
     }
 
     /// Allocates distinct high-range identities even for peers using identical pointer IDs.
-    @Override public int pointer(Connection peer, Wire message) {
+    @Override int pointer(Connection peer, Wire message) {
         int id = message.integer("pointerId");
         if (mirror == null) return id;
         var ids = tabs.get(peer).pointers;

@@ -3,7 +3,6 @@ package org.glavo.oruto.i18n.compiler;
 import org.jetbrains.annotations.*;
 /// A source diagnostic with one-based coordinates.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class I18nCompileException extends IllegalArgumentException {
     /// Source file or logical input name.
     private final String file;

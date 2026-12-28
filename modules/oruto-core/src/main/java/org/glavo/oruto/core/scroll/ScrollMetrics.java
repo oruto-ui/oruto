@@ -3,7 +3,6 @@ package org.glavo.oruto.core.scroll;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Logical distances along one axis. A programmatic offset may lie outside the travel range.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record ScrollMetrics(double offset, double minScrollExtent, double maxScrollExtent,
                             double viewportExtent, double contentExtent) {

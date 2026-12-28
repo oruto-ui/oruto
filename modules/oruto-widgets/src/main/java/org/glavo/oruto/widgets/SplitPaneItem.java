@@ -6,7 +6,6 @@ import java.util.Objects;
 
 /// Pane limits are logical units. Weights are relative to the other visible panes.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record SplitPaneItem(Widget content, float minExtent, float maxExtent, float initialWeight, boolean collapsible) {
     /// Rejects contradictory limits and invalid proportions.
     public SplitPaneItem {

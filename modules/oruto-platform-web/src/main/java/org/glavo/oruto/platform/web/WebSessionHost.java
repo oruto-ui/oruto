@@ -17,8 +17,7 @@ import org.jetbrains.annotations.Nullable;
 
 /// One browser connection with its own platform thread, capabilities and initial viewport.
 @NotNullByDefault
-@SuppressWarnings("exports")
-public final class WebSessionHost implements WebSurfaceOwner {
+public final class WebSessionHost extends WebSurfaceOwner {
     /// Unique within the listening endpoint.
     private final long sessionId;
     /// Only recipient of this session's messages.
@@ -98,7 +97,7 @@ public final class WebSessionHost implements WebSurfaceOwner {
     @Override public WebServerConfig config() { return config; }
 
     /// Returns the session-local browser services.
-    @Override public WebHostServices services() { return services; }
+    @Override WebHostServices services() { return services; }
 
     /// Allocates identifiers within the connection.
     @Override public long nextId() { return ++sequence; }
@@ -109,7 +108,7 @@ public final class WebSessionHost implements WebSurfaceOwner {
     }
 
     /// Only a window in this session can initiate file and URI operations.
-    @Override public @Nullable Connection viewer(@Nullable WindowSurface owner) {
+    @Override @Nullable Connection viewer(@Nullable WindowSurface owner) {
         return !closing.get() && (owner == null || owner == tab.window) ? peer : null;
     }
 
@@ -123,12 +122,12 @@ public final class WebSessionHost implements WebSurfaceOwner {
     }
 
     /// Tracks gestures until release or disconnect.
-    @Override public void track(Connection peer, WebSurface surface, SurfaceEventListener events, HostPointerEvent event) {
+    @Override void track(Connection peer, WebSurface surface, SurfaceEventListener events, HostPointerEvent event) {
         tab.track(surface, event);
     }
 
     /// Retires gestures belonging to a closed surface.
-    @Override public void releaseCaptures(WebSurface surface) { tab.release(surface); }
+    @Override void releaseCaptures(WebSurface surface) { tab.release(surface); }
 
     /// Requests owner-thread teardown without waiting for callbacks on another thread.
     @Override public void close() {

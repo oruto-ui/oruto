@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Supported ANSI color fidelity levels.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum TerminalColorProfile {
     /// 24-bit RGB SGR sequences (`38;2;r;g;b` / `48;2;r;g;b`).

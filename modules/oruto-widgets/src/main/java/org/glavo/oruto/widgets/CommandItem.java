@@ -5,7 +5,6 @@ import org.glavo.oruto.widgets.icon.StandardIcon;
 import java.util.List;
 
 /// An executable command and its searchable metadata.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record CommandItem(String id,
         String label,

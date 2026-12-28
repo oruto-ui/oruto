@@ -13,7 +13,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Shape and paint properties shared by a span of text.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TextStyle {
     /// Priority order for missing glyphs.

@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Ordering of equal elements is always stable.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public enum SortDirection {
     /// Preserve the source order.
     NONE,

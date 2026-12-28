@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Path-independent options for saving or downloading a byte payload.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record FileSaveRequest(
         String title,
         String suggestedFileName,

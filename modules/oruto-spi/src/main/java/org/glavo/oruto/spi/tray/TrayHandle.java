@@ -6,7 +6,6 @@ import java.util.concurrent.CompletableFuture;
 
 /// Platform-thread ownership of one tray entry.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface TrayHandle extends AutoCloseable {
     /// Wait for asynchronous watcher acceptance before hiding the last window.
     default CompletableFuture<Boolean> ready() { return CompletableFuture.completedFuture(true); }

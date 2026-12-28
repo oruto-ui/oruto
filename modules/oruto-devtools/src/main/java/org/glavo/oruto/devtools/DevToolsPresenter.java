@@ -10,7 +10,6 @@ import org.glavo.oruto.spi.surface.Surface;
 import org.jetbrains.annotations.*;
 
 /// Measures synchronous presentation including optional simulated latency.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class DevToolsPresenter implements SurfacePresenter {
     /// Reports whether the selected backend depends on platform dispatch.

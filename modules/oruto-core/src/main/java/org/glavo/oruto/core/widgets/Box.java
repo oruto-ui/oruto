@@ -19,7 +19,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// A single-child decoration. Explicit dimensions include padding and border.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Box extends ContainerWidget {
     /// Explicit lens override, independent of the local style sheet.

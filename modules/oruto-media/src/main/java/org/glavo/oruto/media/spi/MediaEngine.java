@@ -8,7 +8,6 @@ import java.time.Duration;
 
 /// A single reusable playback session controlled by the UI writer.
 /// Stop publishing previous frames on open and release all producers before close returns.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface MediaEngine extends AutoCloseable {
     /// Stable provider identifier.

@@ -8,7 +8,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// UI-thread handle for one recognizer, mount and pointer sequence.
 /// Retained handles become inert when their sequence ends.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface GestureArenaEntry {
     /// Device pointer identifier, which the platform may reuse.

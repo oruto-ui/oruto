@@ -13,7 +13,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Stable business keys with independent navigation and range endpoints.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class SelectionModel<K> {
     /// Selection policy.
     private final SelectionMode mode;

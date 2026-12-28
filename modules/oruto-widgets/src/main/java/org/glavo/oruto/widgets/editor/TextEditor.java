@@ -63,7 +63,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Single-caret editor with virtualized horizontal lines or wrapped vertical columns.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEditor>> implements TextInputClient {
     /// Multiline keyboard configuration.

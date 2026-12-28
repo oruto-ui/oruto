@@ -3,7 +3,6 @@ package org.glavo.oruto.core.control;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Outcome of a versioned text edit.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum EditApplyResult {
     /// All changes were accepted as one operation.

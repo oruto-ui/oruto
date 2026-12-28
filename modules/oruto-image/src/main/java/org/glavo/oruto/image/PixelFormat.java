@@ -3,7 +3,6 @@ package org.glavo.oruto.image;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Channel order and component representation.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum PixelFormat {
     /// Four unsigned normalized bytes in RGBA order.

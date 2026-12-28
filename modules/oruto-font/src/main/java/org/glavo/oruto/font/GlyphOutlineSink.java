@@ -3,7 +3,6 @@ package org.glavo.oruto.font;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Receives closed contours at the requested scale and orientation.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface GlyphOutlineSink {
     /// Starts a contour.

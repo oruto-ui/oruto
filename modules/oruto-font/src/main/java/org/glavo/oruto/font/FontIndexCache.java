@@ -13,7 +13,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Persistent directory index. Missing, incompatible or corrupt files are rebuilt on demand.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class FontIndexCache {
     /// File signature "OFIX".

@@ -5,7 +5,6 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Rounds absolute edges so neighboring boxes share the same pixel boundary.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class PixelSnapper {
     /// Static operations only.

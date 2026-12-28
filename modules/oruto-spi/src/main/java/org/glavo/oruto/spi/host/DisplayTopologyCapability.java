@@ -6,7 +6,6 @@ import java.util.List;
 
 /// Snapshot and platform-thread notification of monitor changes.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface DisplayTopologyCapability {
     /// Currently connected monitors.
     @Unmodifiable List<DisplayInfo> displays();

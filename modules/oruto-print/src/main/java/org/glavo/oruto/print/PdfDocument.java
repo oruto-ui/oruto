@@ -22,7 +22,6 @@ import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Multi-page pure-Java PDF 1.7 document builder emitting vector primitives, images, and subsetted TrueType fonts.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class PdfDocument {
     /// Single page entry combining its scene snapshot, physical options, and optional vertical tile offset.

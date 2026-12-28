@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.resource;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Reclamation eligibility of a registered lifetime.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum ResourceLivenessState {
     /// Pinned by a logical owner or cache.

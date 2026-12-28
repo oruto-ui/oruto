@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import java.util.Objects;
 
 /// Rotation interpolated over one traversal.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record RotationTrack(long slotId, float pivotX, float pivotY, float fromRadians, float toRadians,
                             long startTimeNanos, long durationNanos, CompositionCurve curve,

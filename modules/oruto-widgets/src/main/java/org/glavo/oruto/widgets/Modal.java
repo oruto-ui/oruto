@@ -34,7 +34,6 @@ import java.util.function.Supplier;
 
 /// Focus-trapping surface intended as the last child of a viewport stack.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class Modal extends Component {
     /// Content created once per presentation.
     private final Supplier<Widget> content;

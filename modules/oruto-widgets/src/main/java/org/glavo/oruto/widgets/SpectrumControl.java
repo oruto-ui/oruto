@@ -18,7 +18,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// A themed control whose behavior and mount survive appearance and skin changes.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public abstract class SpectrumControl<C extends SpectrumControl<C>> extends Control<C, ControlBehavior<C>> {
     /// Last resolved registry, retained across palette changes.

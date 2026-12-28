@@ -5,7 +5,6 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Typed key compared by identity. The fallback is evaluated only when absent.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class EnvironmentKey<T> {
     /// Supplier for unbound lookups.

@@ -18,7 +18,6 @@ import org.glavo.oruto.widgets.editor.*;
 import java.util.function.Consumer;
 
 /// Multi-line form editor with bounded row growth and optional character feedback.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TextArea extends Component {
     /// Committed text and undo history.

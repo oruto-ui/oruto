@@ -10,7 +10,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Raster identity within a shared glyph atlas.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record GlyphCacheKey(FontResourceId fontId, int glyphId, float pixelSize, int subpixelPhase,
                             VariationCoordinates variations, SubpixelLayout layout, boolean hinted,

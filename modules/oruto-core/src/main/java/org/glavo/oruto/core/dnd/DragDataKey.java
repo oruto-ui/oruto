@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Typed identity token for entries inside a {@link DragPayload}.
 /// Equality is reference-based so unrelated keys sharing a diagnostic name never collide.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class DragDataKey<T> {
     /// Human-readable label for debugging and diagnostics.

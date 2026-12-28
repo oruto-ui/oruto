@@ -4,7 +4,6 @@ import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A lexical phase-five capability restricted to one viewport's immediate slots.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class VirtualizationScope {
     /// Writer that granted this scope.

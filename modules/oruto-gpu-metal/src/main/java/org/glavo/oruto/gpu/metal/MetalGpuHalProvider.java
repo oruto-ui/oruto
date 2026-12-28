@@ -10,7 +10,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Lazy discovery without loading frameworks during service enumeration.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class MetalGpuHalProvider implements GpuHalProvider {
     /// ServiceLoader entry point.

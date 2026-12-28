@@ -8,7 +8,6 @@ import java.nio.file.Path;
 
 /// Optional Windows Spout2 output.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class Spout2OutputProvider implements SharedTextureOutputProvider {
     /// Does not load native libraries.
     public Spout2OutputProvider() {}

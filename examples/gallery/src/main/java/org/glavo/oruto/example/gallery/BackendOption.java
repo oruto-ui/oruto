@@ -2,7 +2,6 @@ package org.glavo.oruto.example.gallery;
 
 import org.jetbrains.annotations.*;
 /// A stable selection value independent of device generations.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record BackendOption(String id, String label, boolean gpu) {
     /// Uses the same labels for discovery, automatic fallback and explicit selection.

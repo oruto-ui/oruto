@@ -6,7 +6,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Borrowed writable target. Keep storage alive and exclusive throughout rendering.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class CpuRenderTarget {
     /// Borrowed writable storage.

@@ -16,7 +16,6 @@ import java.util.Objects;
 import java.util.function.Predicate;
 
 /// Explicit test and preview backend with a manually advanced clock and no worker threads.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SyntheticMediaBackend implements MediaBackendProvider {
     /// Software video with simulated stream selection and no audio device.

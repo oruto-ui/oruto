@@ -16,7 +16,6 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Immutable 3D mesh stored in Oruto's canonical 64-byte vertex format ({@code 16 floats} per vertex:
 /// {@code pos(x,y,z,1)}, {@code normal(nx,ny,nz,0)}, {@code uv(u,v,0,0)}, {@code color(r,g,b,a)} in linear RGBA)
 /// with 32-bit unsigned indices.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Mesh3d {
     /// Number of float components per canonical vertex ({@code 64 / 4}).

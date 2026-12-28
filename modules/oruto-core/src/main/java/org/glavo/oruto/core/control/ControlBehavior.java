@@ -8,7 +8,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Default interactions invoked only after routing has allowed a control action.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface ControlBehavior<C extends Control<?, ?>> {
     /// Handles a pointer default action.

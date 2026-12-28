@@ -51,7 +51,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Opens the showcase by default. Pass `--smoke` for a hidden self-check or `--preview=file.png`
 /// to save the first interactive frame without showing a window.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Win32SmokeDemo {
     /// Entry point only.

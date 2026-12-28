@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Semantic navigation shared by controllers and remotes.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public enum UiNavigationAction {
     /// Move focus upward.
     UP,

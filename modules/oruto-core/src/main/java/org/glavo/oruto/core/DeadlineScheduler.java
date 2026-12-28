@@ -7,7 +7,6 @@ import java.time.Duration;
 import java.util.Objects;
 
 /// One-shot UI tasks on an unscaled monotonic clock. All operations belong to the writer thread.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface DeadlineScheduler {
     /// Current monotonic timestamp in nanoseconds.

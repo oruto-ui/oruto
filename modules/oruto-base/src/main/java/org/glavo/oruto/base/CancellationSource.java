@@ -3,7 +3,6 @@ package org.glavo.oruto.base;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Publishes a one-way cancellation request across threads.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class CancellationSource {
     /// Shared token with no associated source.

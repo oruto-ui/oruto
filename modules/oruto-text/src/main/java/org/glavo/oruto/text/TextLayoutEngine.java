@@ -5,7 +5,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Single-thread layout workspace. Results are immutable and independent of later calls.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TextLayoutEngine {
     /// Reused substitution and positioning scratch.

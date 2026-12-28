@@ -5,7 +5,6 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.*;
 
 /// An expandable section with a stable id and lazily supplied content.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record AccordionItem(String id, String title, Supplier<Widget> content, @Nullable Widget trailing, boolean disabled) {
     public static AccordionItem of(String id, String title, Widget content) { return of(id, title, () -> content); }

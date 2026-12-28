@@ -11,7 +11,6 @@ import java.util.Objects;
 
 /// Imperative focus and reactive state for a single widget or pane.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class FocusHandle {
     /// Direct focus, including a focused control part.
     private final BooleanSignal focused = Signal.ofBoolean(false);

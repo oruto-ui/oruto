@@ -41,7 +41,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// A vertical list of variable-height, keyed rows. Each source value must be an immutable snapshot.
 /// Only rows in the overscanned window own mounts. Measurement corrections preserve the reading anchor.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class VirtualList<T> extends ContainerWidget implements ScrollableViewport, VirtualFocusHost, org.glavo.oruto.core.scene.OverlayPainter, org.glavo.oruto.core.input.HoverBoundary {
     /// Only the residual offset relative to the floating origin affects placed rows.

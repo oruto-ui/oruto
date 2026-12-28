@@ -11,7 +11,6 @@ import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
 
 /// A viewport-owned position reading live geometry without reactive writes during layout.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class AxisScrollPosition implements ScrollPosition {
     /// Animated seek supplied by the viewport.

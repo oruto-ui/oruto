@@ -15,7 +15,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Example window presenter delegating GPU/CPU presentation, popup isolation, and fallback to {@link AppPresenter}.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class ExamplePresenter implements SurfacePresenter, AutoCloseable {
     /// Universal presenter handling native GPU, remote GPU, 3D surfaces, popups, and CPU fallback.
     private final AppPresenter delegate;

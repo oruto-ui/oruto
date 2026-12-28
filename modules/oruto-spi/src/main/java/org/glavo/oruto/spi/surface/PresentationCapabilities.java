@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.surface;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Separates composition sampling, raster work and delivery without UI message processing.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record PresentationCapabilities(boolean independentSampling, boolean independentRasterization,
                                        boolean independentPresentation) {

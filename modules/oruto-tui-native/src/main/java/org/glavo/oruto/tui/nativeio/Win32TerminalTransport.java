@@ -19,7 +19,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Pure Java 25 FFM Windows Console VT transport using {@code WaitForMultipleObjects} for zero-spin wakeups.
-@SuppressWarnings("exports")
 @NotNullByDefault
 final class Win32TerminalTransport implements TerminalTransport {
     /// Win32 standard handle selectors.

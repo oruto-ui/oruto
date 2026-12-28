@@ -5,7 +5,6 @@ import java.nio.charset.StandardCharsets;
 
 /// Immutable in-memory response.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record WebResourceResponse(int status, String mimeType, byte @Unmodifiable [] body) {
     /// Snapshots the response.
     public WebResourceResponse { body = body.clone(); }

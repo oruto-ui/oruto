@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Hosts an isolated platform and initial window per client. All sessions must finish before
 /// the server event loop returns.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface MultiSessionHostCapability {
     /// Opens each session on its platform thread and closes the result there on disconnect.

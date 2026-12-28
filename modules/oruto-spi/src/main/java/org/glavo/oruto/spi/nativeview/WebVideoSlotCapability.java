@@ -6,7 +6,6 @@ import java.nio.file.Path;
 
 /// Browser-owned media playback on a native video slot.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface WebVideoSlotCapability {
     /// Opens a browser URL relative to the document.
     void openUrl(long generation, String url);

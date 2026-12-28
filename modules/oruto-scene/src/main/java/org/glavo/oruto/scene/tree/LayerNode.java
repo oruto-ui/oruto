@@ -8,7 +8,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Composites a child as one isolated layer.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record LayerNode(long nodeId, LayerSpec spec, SceneNode child, long compositionSlot) implements SceneNode {
     /// Constructs a static decorator.

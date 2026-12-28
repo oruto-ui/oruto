@@ -6,7 +6,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Absolute geometry in the current scroll content space, before and after snapping.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record LayoutGeometry(Rect logicalBounds, Rect snappedLogicalBounds, IntRect devicePixelBounds,
                              LayoutMetrics metrics, boolean relayoutBoundary) {

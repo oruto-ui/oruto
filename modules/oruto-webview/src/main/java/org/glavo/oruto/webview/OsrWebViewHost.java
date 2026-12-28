@@ -15,7 +15,6 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /// Focusable offscreen browser and versioned IME client.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextInputClient {
     /// Unique editor sessions across remounts.
     private static final AtomicLong IDS = new AtomicLong();

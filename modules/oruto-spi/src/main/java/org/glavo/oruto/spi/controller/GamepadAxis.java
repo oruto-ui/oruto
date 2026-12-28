@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Signed sticks point right and down at +1. Triggers range from zero to one.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public enum GamepadAxis {
     /// Left stick, positive right.
     LEFT_X,

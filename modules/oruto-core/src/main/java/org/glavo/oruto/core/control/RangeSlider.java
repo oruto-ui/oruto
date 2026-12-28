@@ -40,7 +40,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Two ordered values with independently focusable, draggable thumbs.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class RangeSlider extends Control<RangeSlider, ControlBehavior<RangeSlider>> implements FocusEditable {
     /// Only individual thumbs are adjustable.

@@ -21,7 +21,6 @@ import java.math.RoundingMode;
 import java.util.function.*;
 
 /// Single-value slider. A zero step enables continuous motion.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Slider extends SpectrumControl<Slider> implements FocusEditable {
     /// Track supports BACKGROUND, BORDER_COLOR, BORDER_WIDTH and CORNER_RADII.

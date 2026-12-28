@@ -6,7 +6,6 @@ import org.glavo.oruto.core.style.TweenTransition;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Default response curves for physical and time-based interactions.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record ThemeMotion(SpringSpec spring, TweenTransition tween) {
     /// Standard desktop response.

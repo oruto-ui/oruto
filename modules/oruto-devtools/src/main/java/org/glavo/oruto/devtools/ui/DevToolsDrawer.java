@@ -41,7 +41,6 @@ import static org.glavo.oruto.core.style.StyleKey.*;
 
 /// A docked inspector. Live rows are projected at paint time without scheduling another frame.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class DevToolsDrawer extends ContainerWidget implements OverlayPainter {
     /// Session shared by controls and diagnostics.
     private final DevToolsSession session;

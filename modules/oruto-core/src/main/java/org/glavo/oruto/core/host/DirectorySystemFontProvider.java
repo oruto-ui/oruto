@@ -12,7 +12,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Recursively indexes directory fonts without retaining native handles.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class DirectorySystemFontProvider implements SystemFontProvider {
     /// Immutable face and alias snapshot.

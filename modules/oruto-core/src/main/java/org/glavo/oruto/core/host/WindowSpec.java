@@ -14,7 +14,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Fluent specification describing a top-level window opened through {@link WindowManager}.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class WindowSpec {
     /// Native window creation descriptor.

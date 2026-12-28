@@ -8,7 +8,6 @@ import org.glavo.oruto.tui.spi.TerminalSize;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Fixed cell-grid metrics mapping terminal cells to Oruto logical coordinates.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TuiMetrics {
     /// Logical width of one standard monospace terminal cell.

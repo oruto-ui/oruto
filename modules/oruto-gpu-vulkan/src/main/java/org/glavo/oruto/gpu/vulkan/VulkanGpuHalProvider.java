@@ -10,7 +10,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Discovers Vulkan independently of the native window system.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class VulkanGpuHalProvider implements GpuHalProvider {
     /// Service loader entry point.
     public VulkanGpuHalProvider() {}

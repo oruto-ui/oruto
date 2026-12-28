@@ -25,7 +25,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Reactive state store managing conversations, messages, group announcements, attachments, and UI overlays.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class ChatStore {
     /// Current user identifier.
     static final String SELF_ID = "self";

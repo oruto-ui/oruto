@@ -26,7 +26,6 @@ import java.util.function.IntConsumer;
 /// Shared application and system font catalog. Close after the last layout and render
 /// consumers finish using its borrowed faces, fallback chains and glyph resolvers.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class FontManager implements AutoCloseable {
     /// Identities remain unique across window and renderer caches.
     static final AtomicLong NEXT_ID = new AtomicLong(1L << 40);

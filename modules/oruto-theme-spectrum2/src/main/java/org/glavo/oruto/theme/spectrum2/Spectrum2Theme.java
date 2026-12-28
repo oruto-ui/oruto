@@ -9,7 +9,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Spectrum 2 themes using the host's font chain. All presets share one immutable skin registry.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Spectrum2Theme {
     /// Shared control geometry, type scale and elevations in logical units.

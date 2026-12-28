@@ -22,7 +22,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Shares image, font and external frame resolution between software and GPU presenters.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class AppRenderResources {
     /// Static adapters only.

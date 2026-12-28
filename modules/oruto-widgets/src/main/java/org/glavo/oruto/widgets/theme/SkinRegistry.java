@@ -11,7 +11,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Immutable factories keyed by concrete control class. Each control owns its skin instance.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SkinRegistry {
     /// Empty registry retaining built-in skins.

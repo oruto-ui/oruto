@@ -5,7 +5,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Semantic colors in presentation order. All colors are independent of control type.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record ThemePalette(
         Color canvas, Color surface, Color surfaceElevated, Color surfaceSubtle,

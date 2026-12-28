@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.ServiceLoader;
 
 /// Stateless backend discovery and host-specific selection.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class MediaBackendRegistry {
     /// No instances.

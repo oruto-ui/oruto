@@ -7,7 +7,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Borrowed for synchronous delivery only. Retain the event snapshot, never this cursor.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class RoutedEventContext<E> {
     /// Writer that may borrow the cursor.

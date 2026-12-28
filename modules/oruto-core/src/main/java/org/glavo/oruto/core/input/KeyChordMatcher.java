@@ -9,7 +9,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Writer-confined shortcut sequence. Only initial presses advance the match.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class KeyChordMatcher {
     /// Maximum gap between successive presses.

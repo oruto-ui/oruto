@@ -9,7 +9,6 @@ import static org.glavo.oruto.i18n.PluralCategory.*;
 /// CLDR 48 cardinal and ordinal rules for ordinary (non-compact) numbers.
 /// Mongolian uses the Studio single-form convention. See META-INF/LICENSE-CLDR.txt.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class PluralRules {
     private PluralRules() {}
 

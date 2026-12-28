@@ -14,7 +14,6 @@ import java.util.function.Consumer;
 
 /// UI-thread browser controls. One mounted view per controller.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class WebViewController implements AutoCloseable, WebViewHostCallbacks {
     /// Creation preferences.
     final WebViewConfig config;

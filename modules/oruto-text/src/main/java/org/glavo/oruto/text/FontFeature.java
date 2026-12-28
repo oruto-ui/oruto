@@ -5,7 +5,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A feature override. Zero disables it and positive values select one-based alternatives.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record FontFeature(TableTag tag, int value) {
     /// Standard ligatures.

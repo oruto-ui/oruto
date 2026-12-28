@@ -8,7 +8,6 @@ import org.jetbrains.annotations.Unmodifiable;
 import java.util.List;
 
 /// Provider selection and initial playback preferences.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record MediaPlayerConfig(@Nullable String preferredBackendId, @Nullable MediaBackendProvider explicitProvider,
                                 boolean hardwareDecoding, boolean autoPlay, boolean looping, boolean muted,

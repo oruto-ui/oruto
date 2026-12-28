@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Immutable program shared between emitters.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record ShaderModule(String name,
         @Unmodifiable List<UniformBlock> uniforms,
         @Unmodifiable List<TextureBinding> textures,

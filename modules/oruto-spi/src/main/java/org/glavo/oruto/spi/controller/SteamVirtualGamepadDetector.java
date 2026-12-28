@@ -7,7 +7,6 @@ import java.util.regex.Pattern;
 
 /// Steam and Windows duplicate-device hints.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class SteamVirtualGamepadDetector {
     /// Hexadecimal vendor and product pair.
     private static final Pattern PAIR = Pattern.compile("(?i)(?:0x)?([0-9a-f]{4})\\s*[:/]\\s*(?:0x)?([0-9a-f]{4})");

@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// A byte range in the source with an optional label and timestamp (-1 if unknown).
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record AuxiliaryItemDescriptor(AuxiliaryKind kind, String mimeType, long byteOffset, long byteLength,
                                       long presentationTimestampNanos, @Nullable String label) {

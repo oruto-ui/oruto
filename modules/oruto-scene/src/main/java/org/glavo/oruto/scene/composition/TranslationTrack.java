@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import java.util.Objects;
 
 /// Translation interpolated over one traversal.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record TranslationTrack(long slotId, float fromX, float fromY, float toX, float toY,
                             long startTimeNanos, long durationNanos, CompositionCurve curve,

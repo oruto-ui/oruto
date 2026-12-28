@@ -19,7 +19,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Exclusive choice with one sequential focus stop and individually addressable parts.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class RadioGroup<T> extends FormControl<RadioGroup<T>> {
     /// Immutable choices in document order.

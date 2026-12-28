@@ -8,7 +8,6 @@ import java.util.Arrays;
 
 /// Indexed triangles with normalized texture coordinates and straight sRGB colors, red in the low byte.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class TriangleMesh {
     /// Vertex data.
     private final float @Unmodifiable [] positions;

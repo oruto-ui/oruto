@@ -5,7 +5,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// An interruptible physical transition with a rest threshold.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record SpringTransition(SpringSpec spec) implements TransitionSpec {
     /// Requires physical parameters.

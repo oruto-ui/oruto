@@ -23,7 +23,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Window-local font catalog backed by {@link AppAssets}, adding the bundled Mongolian OFL face and mono stack.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class ExampleFonts implements AutoCloseable {
     /// Default monospace coding stack with automatic fallback.
     private static final List<String> MONO_STACK =

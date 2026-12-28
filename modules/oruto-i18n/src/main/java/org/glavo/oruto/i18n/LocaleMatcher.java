@@ -6,7 +6,6 @@ import java.util.Locale;
 
 /// BCP 47 lookup with script-preserving Chinese fallback.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class LocaleMatcher {
     private LocaleMatcher() {}
 

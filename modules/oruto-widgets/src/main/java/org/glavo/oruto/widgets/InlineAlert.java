@@ -15,7 +15,6 @@ import org.glavo.oruto.core.layout.*;
 import org.jetbrains.annotations.*;
 
 /// Persistent in-flow notification with optional action and dismissal.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class InlineAlert extends Component {
     private final Tone tone;

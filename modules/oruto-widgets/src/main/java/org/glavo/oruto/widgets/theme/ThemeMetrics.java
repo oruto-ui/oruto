@@ -6,7 +6,6 @@ import org.glavo.oruto.scene.Shadow;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Shared dimensions in logical units except for explicit physical borders.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record ThemeMetrics(float spacing, float radiusSm, float radiusMd, float radiusLg, float radiusFull,
                            BorderWidth hairline, BorderWidth stroke, float focusRingWidth, float focusRingOffset,

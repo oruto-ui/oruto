@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Standard stroke glyphs in a sixteen-unit square.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public enum StandardIcon {
     /// Affirmative mark.
     CHECK,

@@ -5,7 +5,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Request identity, worker-visible cancellation token and writer-confined effect lifetime.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record TaskHandle(long epoch, CancellationToken cancellationToken, EffectScope taskScope) {
     /// Requires a positive epoch and both lifetime handles.

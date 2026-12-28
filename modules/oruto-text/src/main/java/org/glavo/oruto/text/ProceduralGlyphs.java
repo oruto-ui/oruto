@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Cell-local terminal contours, measured from the upper left corner.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ProceduralGlyphs {
     /// Two bits per arm in left, right, up, down order. Values denote absent, light, heavy and double.

@@ -10,7 +10,6 @@ import java.util.*;
 
 /// A browser view of a native window. Mutations run on the supplied platform loop.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class WebMirrorEndpoint implements AutoCloseable {
     /// Transport owner borrowing the native loop.
     private final WebPlatformHost host;

@@ -9,7 +9,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Immutable typed map exchanged between a drag source and drop targets without reflection.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class DragPayload {
     /// Shared empty payload instance.

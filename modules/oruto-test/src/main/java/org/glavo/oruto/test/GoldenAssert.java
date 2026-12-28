@@ -7,7 +7,6 @@ import java.lang.foreign.ValueLayout;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Compares visible pixel data independently of row padding or backing storage.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class GoldenAssert {
     /// Static assertions only.

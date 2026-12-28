@@ -9,7 +9,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Conservative damage in logical coordinates of the current viewport.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SceneDamage {
     /// No instances.

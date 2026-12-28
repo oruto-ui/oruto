@@ -3,7 +3,6 @@ package org.glavo.oruto.core.scroll;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Independent document travel, painted area and consumed layout space of a section.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record SliverGeometry(
         double scrollExtent,

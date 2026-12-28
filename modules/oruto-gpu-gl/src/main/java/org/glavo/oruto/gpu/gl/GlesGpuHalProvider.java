@@ -9,7 +9,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Discovers OpenGL ES 3.0 via EGL on Android and Linux/BSD (and desktop hosts when explicitly enabled).
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class GlesGpuHalProvider implements GpuHalProvider {
     /// Service loader entry point.
     public GlesGpuHalProvider() {}

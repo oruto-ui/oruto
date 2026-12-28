@@ -10,7 +10,6 @@ import java.util.function.*;
 
 /// Expandable section with optional retained content.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class Disclosure extends Component {
     /// Accessible label of the toggle.
     private final String title;

@@ -4,7 +4,6 @@ import org.jetbrains.annotations.*;
 import java.util.*;
 
 /// Liang pattern trie. Odd winning scores permit breaks, even scores suppress them.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class LiangHyphenator implements HyphenationProvider {
     /// A compact English starter vocabulary, replaceable by an application dictionary.

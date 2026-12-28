@@ -9,7 +9,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Single-writer piece table with persistent snapshots and transient composition.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class PieceTableDocument {
     /// Committed text and selection on either side of one atomic change.
     @NotNullByDefault

@@ -5,7 +5,6 @@ import org.glavo.oruto.scene.PathSink;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Streams a font outline to a scene path.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record OutlineAdapter(PathSink sink) implements GlyphOutlineSink {
     /// Starts a contour.

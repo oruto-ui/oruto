@@ -2,7 +2,6 @@ package org.glavo.oruto.text;
 
 import org.jetbrains.annotations.*;
 /// Glyph orientation policy for vertical writing.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum TextOrientation {
     /// Follow Unicode vertical orientation.

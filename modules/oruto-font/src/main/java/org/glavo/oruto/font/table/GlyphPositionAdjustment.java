@@ -3,7 +3,6 @@ package org.glavo.oruto.font.table;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Caller-owned accumulator of design-unit positioning adjustments.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class GlyphPositionAdjustment {
     /// Horizontal and vertical placement deltas.

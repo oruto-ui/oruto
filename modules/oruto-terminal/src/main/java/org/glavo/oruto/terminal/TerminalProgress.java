@@ -3,7 +3,6 @@ package org.glavo.oruto.terminal;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// OSC 9 progress with a percentage in the range 0 to 100.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record TerminalProgress(State state, int percent) {
     /// Progress states in wire order.

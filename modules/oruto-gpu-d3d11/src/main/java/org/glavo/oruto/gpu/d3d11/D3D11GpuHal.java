@@ -6,7 +6,6 @@ import java.lang.foreign.ValueLayout;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Opens single-encoder D3D11 devices on 64-bit Windows.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class D3D11GpuHal implements GpuHal {
     /// Native enumeration index, or -1 for automatic selection.

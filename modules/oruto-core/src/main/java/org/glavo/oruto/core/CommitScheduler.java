@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Host-facing logical commit API, independent of display refresh.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface CommitScheduler {
     /// Phase currently running on the writer.

@@ -4,7 +4,6 @@ import org.glavo.oruto.base.color.Color;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Shared palettes with OKLCH neutral ramps and contrasting action colors.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Themes {
     /// Desktop defaults.

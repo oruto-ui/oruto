@@ -6,7 +6,6 @@ import java.util.Arrays;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Flat primitive-array terminal cell grid avoiding per-cell object allocations.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class CellBuffer {
     /// Bold / bright intensity attribute bit.

@@ -10,7 +10,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Stateless decoder borrowing read-only input for the session lifetime.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface ImageDecoder {
     /// Recognized format.

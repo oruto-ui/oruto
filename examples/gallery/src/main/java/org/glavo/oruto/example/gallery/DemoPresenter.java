@@ -28,7 +28,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Routes the primary window to a GPU on request and keeps popups on the software surface.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     /// Reports whether the selected backend depends on platform dispatch.
     @Override public boolean supportsIndependentPresentation(Surface surface) {

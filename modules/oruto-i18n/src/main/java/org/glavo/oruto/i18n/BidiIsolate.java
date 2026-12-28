@@ -3,7 +3,6 @@ package org.glavo.oruto.i18n;
 import org.jetbrains.annotations.*;
 /// First-strong bidirectional isolation for interpolations.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class BidiIsolate {
     private BidiIsolate() {}
 

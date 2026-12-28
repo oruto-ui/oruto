@@ -6,7 +6,6 @@ import java.util.concurrent.CompletableFuture;
 
 /// Engine backed by a native slot.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface NativeHostWebViewEngine extends WebViewEngine {
     /// Binds a live slot.
     void attach(org.glavo.oruto.spi.nativeview.NativeViewHandle handle);

@@ -20,7 +20,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Non-interactive inspection marks in the application's viewport.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class DevToolsOverlayPainter implements OverlayPainter {
     /// Per-thread reusable text shaper for inspector overlays and rows.
     private static final ThreadLocal<TextLayoutEngine> TEXT_ENGINE = ThreadLocal.withInitial(TextLayoutEngine::new);

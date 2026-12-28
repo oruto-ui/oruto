@@ -7,7 +7,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Immutable perspective camera mapping canonical clip-space depth to {@code [0, 1]}.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record PerspectiveCamera(Vec3 position, Vec3 target, Vec3 up,
                                 float fovYRadians, float near, float far) implements Camera3d {

@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Paints non-interactive decoration above a widget's children.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface OverlayPainter {
     /// Records in widget-local coordinates, clipped to the supplied bounds.
     void paintOverlay(Canvas canvas, Rect localBounds);

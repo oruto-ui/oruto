@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Browser display mode reported for a WebAssembly Progressive Web App.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public enum WasmPwaDisplayMode {
     /// Standard browser tab or window with full browser chrome.
     BROWSER,

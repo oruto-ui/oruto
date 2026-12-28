@@ -5,7 +5,6 @@ import java.lang.foreign.MemorySegment;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Exclusive write lease for a single region. Storage is borrowed until presentation or close.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface SoftwareRegion extends AutoCloseable {
     /// Physical bounds inside the frame with a 32-pixel aligned origin.

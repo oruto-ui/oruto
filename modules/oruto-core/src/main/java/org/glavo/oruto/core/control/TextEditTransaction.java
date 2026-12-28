@@ -4,7 +4,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Atomic replacement and composition update. Offsets use UTF-16 code units.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record TextEditTransaction(long sessionId, long baseEditRevision, long opSequence, int replaceStartUtf16,
                                   int replaceEndUtf16, String commitText, String preeditText,

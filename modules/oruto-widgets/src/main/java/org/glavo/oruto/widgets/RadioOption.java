@@ -4,7 +4,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Stable option value, accessible label and interaction policy.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record RadioOption<T>(T value, String label, boolean disabled) {
     /// Null is reserved for the absence of selection.

@@ -15,7 +15,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /// Single-producer-stream mailbox. Frame notifications run outside the lock on the publishing thread.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class ExternalSurfaceChannel implements AutoCloseable {
     /// Allocates stable identities without allocating any pixel storage.
     public ExternalSurfaceChannel() {}

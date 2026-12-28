@@ -6,7 +6,6 @@ import org.glavo.oruto.core.control.PartId;
 import org.jetbrains.annotations.Nullable;
 
 /// Cumulative scale and clockwise rotation with incremental deltas since the previous sample.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record ScaleUpdateEvent(Widget owner, @Nullable PartId partId,
                                float focalPointX, float focalPointY,

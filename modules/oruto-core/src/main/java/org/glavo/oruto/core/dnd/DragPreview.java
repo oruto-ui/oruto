@@ -11,7 +11,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Visual preview rendered in the non-hit-testable top overlay pass during an active drag.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class DragPreview {
     /// Representation mode for the floating preview.

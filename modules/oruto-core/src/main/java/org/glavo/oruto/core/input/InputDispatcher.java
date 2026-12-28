@@ -26,7 +26,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Single-writer pointer and keyboard routing over committed geometry.
 /// Listener traversal borrows one cursor and the same event instance from root to target and back.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class InputDispatcher {
     /// A gesture stays bound to one mount, even if the same widget is later reattached.

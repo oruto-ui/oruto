@@ -8,7 +8,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Resolves safe text subpixel rasterization without inventing unreliable 2D OLED/PenTile filters.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SubpixelLayoutResolver {
     /// Static helper only.

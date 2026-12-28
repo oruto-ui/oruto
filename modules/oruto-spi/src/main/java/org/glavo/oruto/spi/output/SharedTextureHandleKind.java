@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.output;
 import org.jetbrains.annotations.*;
 
 /// Transport-specific handle namespace.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum SharedTextureHandleKind {
     /// Legacy IDXGIResource shared handle, never passed to CloseHandle.

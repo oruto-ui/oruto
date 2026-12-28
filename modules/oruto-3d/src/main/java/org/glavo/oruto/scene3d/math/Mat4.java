@@ -10,7 +10,6 @@ import org.jetbrains.annotations.Unmodifiable;
 ///
 /// Projection matrices follow right-handed Y-up coordinates and map canonical clip-space depth to {@code [0, 1]}
 /// ({@code -near -> 0.0}, {@code -far -> 1.0}).
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Mat4 {
     /// Multiplicative identity matrix.

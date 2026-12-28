@@ -9,7 +9,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Immutable paragraph levels indexed by UTF-16 offset, reusable for different line widths.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class BidiParagraph {
     /// Direction of the first paragraph.

@@ -3,7 +3,6 @@ package org.glavo.oruto.base.geometry;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Axis-aligned rectangle with exclusive right and bottom edges.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record IntRect(int x, int y, int width, int height) {
     /// Empty rectangle at the origin.

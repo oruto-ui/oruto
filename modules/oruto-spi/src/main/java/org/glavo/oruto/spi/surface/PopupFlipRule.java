@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.surface;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Axes on which a host may flip a popup to avoid clipping.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum PopupFlipRule {
     /// Preserve original placement.

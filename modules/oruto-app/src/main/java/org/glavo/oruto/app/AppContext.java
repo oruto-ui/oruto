@@ -41,7 +41,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Per-application runtime handle injected via {@link #CURRENT} into every managed window.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class AppContext {
     /// Environment binding exposing the owning {@link AppContext} to mounted widgets.
     public static final EnvironmentKey<@Nullable AppContext> CURRENT = EnvironmentKey.of(() -> null);

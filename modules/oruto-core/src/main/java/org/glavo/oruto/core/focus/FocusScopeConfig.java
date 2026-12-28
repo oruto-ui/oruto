@@ -4,7 +4,6 @@ import org.jetbrains.annotations.*;
 
 /// Negative tab indices omit the target from sequential traversal.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record FocusScopeConfig(boolean trapFocus, int tabIndex, boolean rememberLastFocus,
                                boolean autoFocus, boolean inert, FocusBoundaryPolicy boundaryPolicy) {
     /// Natural document order.

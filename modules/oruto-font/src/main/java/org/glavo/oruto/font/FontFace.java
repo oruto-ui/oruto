@@ -21,7 +21,6 @@ import static org.glavo.oruto.font.internal.Bytes.*;
 
 /// Immutable face over borrowed storage. Keep the source alive and unchanged.
 /// Share only storage accessible to all reader threads and use one scratch per active outline.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class FontFace {
     /// Original file, including any TTC prefix.

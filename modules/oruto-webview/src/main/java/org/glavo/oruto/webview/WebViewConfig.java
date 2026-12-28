@@ -6,7 +6,6 @@ import java.util.List;
 
 /// Engine creation preferences. Native adapters may support a subset.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record WebViewConfig(@Nullable String initialUrl,
                             @Nullable String initialHtml,
                             @Nullable String baseUrl,

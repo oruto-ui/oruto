@@ -6,7 +6,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Objects;
 
 /// A selectable stream. Unknown or inapplicable numeric attributes are zero.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record MediaTrack(String id, MediaTrackKind kind, @Nullable String label, @Nullable String language,
                          boolean selected, int width, int height, float frameRate, int sampleRateHz,

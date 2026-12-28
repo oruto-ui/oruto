@@ -14,7 +14,6 @@ import java.util.function.*;
 import org.jetbrains.annotations.*;
 
 /// Non-interactive status pill, count or dot.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Badge extends FormControl<Badge> {
     private final Supplier<String> source;

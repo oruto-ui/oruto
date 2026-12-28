@@ -5,7 +5,6 @@ import java.util.*;
 
 /// One definition with source location and ordered inferred signature.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record MessageEntry(String id, @Unmodifiable List<MessagePart> parts,
                            @Unmodifiable Map<String, ParamType> parameters, String file, int line, int column) {
     /// Freezes the expression tree and signature.

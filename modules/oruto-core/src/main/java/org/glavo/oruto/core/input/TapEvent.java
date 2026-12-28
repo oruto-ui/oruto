@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Press, release or cancellation sample for a tap in logical window coordinates.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record TapEvent(Widget owner, @Nullable PartId partId, int pointerId, PointerKind kind,
                        float x, float y, int button,

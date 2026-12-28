@@ -9,7 +9,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Immutable, shareable declarations. Reactive bindings are subscribed per mount.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class StyleSheet {
     /// No local overrides.

@@ -3,7 +3,6 @@ package org.glavo.oruto.print;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Physical page dimensions in PDF points ({@code 1 pt = 1/72 inch}).
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record PageSize(float widthPt, float heightPt) {
     /// ISO A4 portrait page size ({@code 210 x 297 mm}).

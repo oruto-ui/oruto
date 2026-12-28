@@ -3,7 +3,6 @@ package org.glavo.oruto.core.input;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Layout-independent keyboard positions. Printable text travels separately.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum PhysicalKey {
     /// A key position.

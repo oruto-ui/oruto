@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.gpu;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Premultiplied linear blending operator.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum GpuBlendState {
     /// Src over premultiplied.

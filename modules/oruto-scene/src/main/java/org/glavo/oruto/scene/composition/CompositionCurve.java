@@ -3,7 +3,6 @@ package org.glavo.oruto.scene.composition;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Pure easing function over normalized time.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public sealed interface CompositionCurve {
     /// Evaluates clamped time. Bezier ordinates may overshoot.

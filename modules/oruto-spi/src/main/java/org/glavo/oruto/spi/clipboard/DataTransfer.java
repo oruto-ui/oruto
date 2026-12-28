@@ -12,7 +12,6 @@ import org.jetbrains.annotations.Unmodifiable;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /// Immutable MIME snapshot. Text formats use UTF-8 without a terminator.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class DataTransfer {
     /// Plain Unicode text.

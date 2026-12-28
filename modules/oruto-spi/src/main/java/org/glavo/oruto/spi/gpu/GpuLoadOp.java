@@ -5,7 +5,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Attachment initialization for one render pass.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record GpuLoadOp(GpuLoadAction action, Color clearColor) {
     /// Retained contents.

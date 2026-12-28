@@ -16,7 +16,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// {@link SurfacePresenter} projecting Oruto scenes to incremental synchronized ANSI frames.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TuiSurfacePresenter implements SurfacePresenter {
     /// Target byte transport receiving ANSI frame deltas.

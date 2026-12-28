@@ -12,7 +12,6 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 /// Immutable compiler output. All stages share one source payload per text target.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class ShaderBundle {
     /// Stable offline asset name.
     private final String name;

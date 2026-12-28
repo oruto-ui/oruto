@@ -3,7 +3,6 @@ package org.glavo.oruto.font.color;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// PaintComposite operators in OpenType order.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum ColrCompositeMode {
     CLEAR, SRC, DEST, SRC_OVER, DEST_OVER, SRC_IN, DEST_IN, SRC_OUT, DEST_OUT, SRC_ATOP, DEST_ATOP,

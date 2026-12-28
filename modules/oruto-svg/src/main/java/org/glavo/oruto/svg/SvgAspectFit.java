@@ -3,7 +3,6 @@ package org.glavo.oruto.svg;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Viewport fitting policy used when rendering an {@link SvgDocument} into a destination rectangle.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum SvgAspectFit {
     /// Honors the document's own `preserveAspectRatio` attribute (`xMidYMid meet` by default).

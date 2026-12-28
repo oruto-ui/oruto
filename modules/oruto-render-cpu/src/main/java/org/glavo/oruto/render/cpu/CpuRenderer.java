@@ -20,7 +20,6 @@ import org.jetbrains.annotations.Nullable;
 /// Large draws can use helpers with shared source images. Caller-confined targets use
 /// a temporary buffer for up to 32 MiB of output, with larger writes confined to the caller.
 /// Bicubic image draws use an area prefilter on axes reduced by at least a factor of two.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class CpuRenderer {
     /// Requested physical channel layout, preserved across scratch resets.

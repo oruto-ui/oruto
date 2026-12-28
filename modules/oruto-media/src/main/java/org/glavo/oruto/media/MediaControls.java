@@ -17,7 +17,6 @@ import java.util.Objects;
 
 /// A replaceable playback toolbar. The caller retains ownership of the player.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class MediaControls extends Control<MediaControls, MediaControlsBehavior> {
     /// Start or suspend playback.
     public static final PartId PLAY_PAUSE = PartId.of("play-pause");

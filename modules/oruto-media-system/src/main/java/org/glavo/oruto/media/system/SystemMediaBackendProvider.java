@@ -16,7 +16,6 @@ import java.util.Set;
 
 /// Desktop playback using only system-installed frameworks and codecs.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class SystemMediaBackendProvider implements MediaBackendProvider {
     /// Platform selection never initializes a foreign framework on another OS.
     private static final String OS = System.getProperty("os.name").toLowerCase(Locale.ROOT);

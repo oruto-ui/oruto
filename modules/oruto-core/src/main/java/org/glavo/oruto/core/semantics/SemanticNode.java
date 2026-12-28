@@ -11,7 +11,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// An immutable view of one mounted widget or part. Private content is erased on construction.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record SemanticNode(long semanticId, long widgetNodeId, MountId mountId, @Nullable PartId partId,
                            SemanticRole role, String name, @Nullable String testTag, @Nullable String value,

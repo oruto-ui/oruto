@@ -27,7 +27,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Single-selection pages with a roving tab stop and lazy page content.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class Tabs<K> extends Component {
     /// Current ordered snapshot.
     private @Unmodifiable List<TabItem<K>> items;
@@ -258,7 +257,6 @@ public final class Tabs<K> extends Component {
     }
 
     /// Header control. Each item owns a stable independent part.
-    @SuppressWarnings("exports")
     @NotNullByDefault
     public static final class Bar<K> extends SpectrumControl<Bar<K>> {
         /// Owning page model.

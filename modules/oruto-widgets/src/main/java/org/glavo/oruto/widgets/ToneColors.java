@@ -6,7 +6,6 @@ import org.glavo.oruto.widgets.theme.*;
 import org.jetbrains.annotations.*;
 
 /// Palette-relative colors for status content.
-@SuppressWarnings("exports")
 @NotNullByDefault
 final class ToneColors {
     private ToneColors() {}

@@ -6,8 +6,16 @@ import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.classfile.Attributes;
 import java.lang.classfile.ClassFile;
+import java.lang.classfile.ClassModel;
+import java.lang.classfile.ClassSignature;
 import java.lang.classfile.CodeBuilder;
+import java.lang.classfile.FieldModel;
+import java.lang.classfile.MethodModel;
+import java.lang.classfile.MethodSignature;
+import java.lang.classfile.Signature;
+import java.lang.classfile.attribute.InnerClassInfo;
 import java.lang.classfile.constantpool.ClassEntry;
 import java.lang.classfile.constantpool.MemberRefEntry;
 import java.lang.classfile.constantpool.MethodTypeEntry;
@@ -18,7 +26,12 @@ import java.lang.constant.MethodTypeDesc;
 import java.lang.module.ModuleDescriptor;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Consumer;
@@ -271,5 +284,248 @@ class ArchitectureGuardrailsTest {
         assertEquals(Set.of(), probe(code -> code.aconst_null()
                 .invokestatic(segment, "ofArray", MethodTypeDesc.of(segment, CD_byte.arrayType()), true)
                 .pop().getstatic(layout, "JAVA_INT_UNALIGNED", layout.nested("OfInt"))));
+    }
+
+    /// Every type exposed in an unqualified exported API must belong to java.base, an unqualified
+    /// export of the declaring module, a compile-only annotation package, or a transitively required module.
+    @Test
+    void checksTransitiveExports() throws IOException {
+        var descriptors = new LinkedHashMap<String, ModuleDescriptor>();
+        var moduleDirs = new LinkedHashMap<String, Path>();
+        for (String property : List.of("oruto.classes", "oruto.desktopBridges", "oruto.backends", "oruto.abi")) {
+            for (String entry : System.getProperty(property).split(File.pathSeparator)) {
+                var root = Path.of(entry);
+                try (var input = Files.newInputStream(root.resolve("module-info.class"))) {
+                    var descriptor = ModuleDescriptor.read(input);
+                    assertNull(descriptors.put(descriptor.name(), descriptor), "Duplicate module " + descriptor.name());
+                    moduleDirs.put(descriptor.name(), root);
+                }
+            }
+        }
+
+        var allDescriptors = new HashMap<String, ModuleDescriptor>(descriptors);
+        var packageToModule = new HashMap<String, String>();
+        var unqualifiedExports = new HashMap<String, Set<String>>();
+        for (var module : ModuleLayer.boot().modules()) {
+            var descriptor = module.getDescriptor();
+            allDescriptors.putIfAbsent(descriptor.name(), descriptor);
+            for (String pkg : descriptor.packages()) {
+                packageToModule.putIfAbsent(pkg, descriptor.name());
+            }
+            var exports = new HashSet<String>();
+            for (var export : descriptor.exports()) {
+                if (!export.isQualified()) exports.add(export.source());
+            }
+            unqualifiedExports.put(descriptor.name(), exports);
+        }
+
+        for (var entry : descriptors.entrySet()) {
+            String moduleName = entry.getKey();
+            var descriptor = entry.getValue();
+            var exports = new HashSet<String>();
+            for (var export : descriptor.exports()) {
+                if (!export.isQualified()) exports.add(export.source());
+                packageToModule.put(export.source(), moduleName);
+            }
+            unqualifiedExports.put(moduleName, exports);
+            var root = moduleDirs.get(moduleName);
+            try (var files = Files.walk(root)) {
+                for (var path : files.filter(p -> p.toString().endsWith(".class")).toList()) {
+                    String name = path.getFileName().toString();
+                    if (name.equals("module-info.class")) continue;
+                    String rel = root.relativize(path).toString().replace(File.separatorChar, '/');
+                    int slash = rel.lastIndexOf('/');
+                    if (slash > 0) {
+                        packageToModule.put(rel.substring(0, slash).replace('/', '.'), moduleName);
+                    }
+                }
+            }
+        }
+
+        var transitiveDeps = new HashMap<String, Set<String>>();
+        for (String moduleName : descriptors.keySet()) {
+            var reachable = new HashSet<String>();
+            reachable.add(moduleName);
+            reachable.add("java.base");
+            var queue = new ArrayDeque<String>();
+            queue.add(moduleName);
+            while (!queue.isEmpty()) {
+                @SuppressWarnings("null")
+                var current = allDescriptors.get(queue.poll());
+                if (current == null) continue;
+                for (var req : current.requires()) {
+                    if (req.modifiers().contains(ModuleDescriptor.Requires.Modifier.TRANSITIVE)
+                            && reachable.add(req.name())) {
+                        queue.add(req.name());
+                    }
+                }
+            }
+            transitiveDeps.put(moduleName, reachable);
+        }
+
+        var failures = new TreeSet<String>();
+        for (var entry : descriptors.entrySet()) {
+            String moduleName = entry.getKey();
+            var exportedPkgs = unqualifiedExports.getOrDefault(moduleName, Set.of());
+            var root = moduleDirs.get(moduleName);
+            var models = new HashMap<String, ClassModel>();
+            var innerInfo = new HashMap<String, InnerClassInfo>();
+            try (var files = Files.walk(root)) {
+                for (var path : files.filter(p -> p.toString().endsWith(".class")).toList()) {
+                    String fileName = path.getFileName().toString();
+                    if (fileName.equals("module-info.class") || fileName.equals("package-info.class")) continue;
+                    var model = ClassFile.of().parse(Files.readAllBytes(path));
+                    String internalName = model.thisClass().asInternalName();
+                    models.put(internalName, model);
+                    model.findAttribute(Attributes.innerClasses()).ifPresent(attr -> {
+                        for (var info : attr.classes()) {
+                            if (info.innerClass().asInternalName().equals(internalName)) {
+                                innerInfo.put(internalName, info);
+                            }
+                        }
+                    });
+                }
+            }
+
+            var deps = transitiveDeps.get(moduleName);
+            for (var model : models.values()) {
+                String internalName = model.thisClass().asInternalName();
+                String pkg = packageOf(internalName);
+                if (!exportedPkgs.contains(pkg)) continue;
+                if (!isApiVisible(internalName, models, innerInfo)) continue;
+
+                var classRefs = new TreeSet<String>();
+                model.superclass().ifPresent(s -> classRefs.add(s.asInternalName()));
+                for (var iface : model.interfaces()) classRefs.add(iface.asInternalName());
+                model.findAttribute(Attributes.signature()).ifPresent(attr -> {
+                    ClassSignature sig = attr.asClassSignature();
+                    for (var param : sig.typeParameters()) collectTypeParamTypes(param, classRefs);
+                    collectSignatureTypes(sig.superclassSignature(), classRefs);
+                    for (var iface : sig.superinterfaceSignatures()) collectSignatureTypes(iface, classRefs);
+                });
+                checkExportedRefs(moduleName, internalName, classRefs, exportedPkgs, deps,
+                        packageToModule, unqualifiedExports, failures);
+
+                for (FieldModel field : model.fields()) {
+                    int flags = field.flags().flagsMask();
+                    if ((flags & ClassFile.ACC_SYNTHETIC) != 0
+                            || (flags & (ClassFile.ACC_PUBLIC | ClassFile.ACC_PROTECTED)) == 0) continue;
+                    var refs = new TreeSet<String>();
+                    collectDescriptorTypes(field.fieldType().stringValue(), refs);
+                    field.findAttribute(Attributes.signature()).ifPresent(attr ->
+                            collectSignatureTypes(attr.asTypeSignature(), refs));
+                    checkExportedRefs(moduleName, internalName + "." + field.fieldName().stringValue(), refs,
+                            exportedPkgs, deps, packageToModule, unqualifiedExports, failures);
+                }
+
+                for (MethodModel method : model.methods()) {
+                    int flags = method.flags().flagsMask();
+                    if ((flags & (ClassFile.ACC_SYNTHETIC | ClassFile.ACC_BRIDGE)) != 0
+                            || (flags & (ClassFile.ACC_PUBLIC | ClassFile.ACC_PROTECTED)) == 0) continue;
+                    var refs = new TreeSet<String>();
+                    collectDescriptorTypes(method.methodType().stringValue(), refs);
+                    method.findAttribute(Attributes.exceptions()).ifPresent(attr -> {
+                        for (var ex : attr.exceptions()) refs.add(ex.asInternalName());
+                    });
+                    method.findAttribute(Attributes.signature()).ifPresent(attr -> {
+                        MethodSignature sig = attr.asMethodSignature();
+                        for (var param : sig.typeParameters()) collectTypeParamTypes(param, refs);
+                        for (var arg : sig.arguments()) collectSignatureTypes(arg, refs);
+                        collectSignatureTypes(sig.result(), refs);
+                        for (var ex : sig.throwableSignatures()) collectSignatureTypes(ex, refs);
+                    });
+                    checkExportedRefs(moduleName, internalName + "." + method.methodName().stringValue(), refs,
+                            exportedPkgs, deps, packageToModule, unqualifiedExports, failures);
+                }
+            }
+        }
+        assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
+    }
+
+    /// Recursively checks whether a top-level or nested class is visible in the exported API.
+    private static boolean isApiVisible(String internalName, Map<String, ClassModel> models,
+                                        Map<String, InnerClassInfo> innerInfo) {
+        var model = models.get(internalName);
+        if (model == null) return false;
+        var info = innerInfo.get(internalName);
+        if (info == null) {
+            return (model.flags().flagsMask() & ClassFile.ACC_PUBLIC) != 0;
+        }
+        if (info.innerName().isEmpty()) return false;
+        if ((info.flagsMask() & (ClassFile.ACC_PUBLIC | ClassFile.ACC_PROTECTED)) == 0) return false;
+        var outer = info.outerClass();
+        return outer.isEmpty() || isApiVisible(outer.get().asInternalName(), models, innerInfo);
+    }
+
+    /// Extracts all object internal names referenced inside a JVM field or method descriptor.
+    private static void collectDescriptorTypes(String descriptor, Set<String> out) {
+        var matcher = OBJECT_TYPE.matcher(descriptor);
+        while (matcher.find()) {
+            out.add(matcher.group(1));
+        }
+    }
+
+    /// Collects binary class references declared in generic type parameter bounds.
+    private static void collectTypeParamTypes(Signature.TypeParam param, Set<String> out) {
+        param.classBound().ifPresent(bound -> collectSignatureTypes(bound, out));
+        for (var bound : param.interfaceBounds()) collectSignatureTypes(bound, out);
+    }
+
+    /// Recursively collects binary class references from a generic signature tree.
+    private static void collectSignatureTypes(Signature sig, Set<String> out) {
+        switch (sig) {
+            case Signature.ClassTypeSig classSig -> {
+                out.add(internalName(classSig));
+                classSig.outerType().ifPresent(outer -> collectSignatureTypes(outer, out));
+                for (var arg : classSig.typeArgs()) {
+                    if (arg instanceof Signature.TypeArg.Bounded bounded) {
+                        collectSignatureTypes(bounded.boundType(), out);
+                    }
+                }
+            }
+            case Signature.ArrayTypeSig arraySig -> collectSignatureTypes(arraySig.componentSignature(), out);
+            default -> {}
+        }
+    }
+
+    /// Reconstructs the JVM internal class name for a possibly nested class signature.
+    private static String internalName(Signature.ClassTypeSig sig) {
+        var outer = sig.outerType();
+        if (outer.isPresent()) {
+            return internalName(outer.get()) + "$" + sig.className();
+        }
+        return sig.className();
+    }
+
+    /// Extracts the dot-separated package name from a JVM internal class name.
+    private static String packageOf(String internalName) {
+        int slash = internalName.lastIndexOf('/');
+        return slash < 0 ? "" : internalName.substring(0, slash).replace('/', '.');
+    }
+
+    /// Validates that each referenced API type is transitively readable and unqualifiedly exported.
+    private static void checkExportedRefs(String moduleName, String member, Set<String> refs,
+                                          Set<String> exportedPkgs, Set<String> deps,
+                                          Map<String, String> packageToModule,
+                                          Map<String, Set<String>> unqualifiedExports,
+                                          Set<String> failures) {
+        for (String internal : refs) {
+            String pkg = packageOf(internal);
+            if (pkg.isEmpty() || pkg.equals("org.jetbrains.annotations") || pkg.startsWith("org.graalvm.")) continue;
+            String targetMod = packageToModule.get(pkg);
+            if (targetMod == null) {
+                failures.add(moduleName + " :: " + member + " -> unresolved package " + pkg + " (" + internal + ")");
+            } else if ("java.base".equals(targetMod)) {
+                continue;
+            } else if (targetMod.equals(moduleName)) {
+                if (!exportedPkgs.contains(pkg)) {
+                    failures.add(moduleName + " :: " + member + " -> non-exported internal type " + internal);
+                }
+            } else if (!deps.contains(targetMod)
+                    || !unqualifiedExports.getOrDefault(targetMod, Set.of()).contains(pkg)) {
+                failures.add(moduleName + " :: " + member + " -> " + internal
+                        + " (from " + targetMod + ", package " + pkg + ")");
+            }
+        }
     }
 }

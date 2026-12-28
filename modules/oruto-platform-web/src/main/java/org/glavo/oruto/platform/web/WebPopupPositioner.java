@@ -8,7 +8,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Computes popup placement in owner-local logical units.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class WebPopupPositioner {
     /// Static geometry only.
     private WebPopupPositioner() {}

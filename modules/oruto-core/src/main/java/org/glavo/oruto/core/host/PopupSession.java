@@ -8,7 +8,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// An anchored child with its own widget tree, frame queue and resource pins.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class PopupSession implements AutoCloseable {
     /// Owner of the popup UI and renderer.

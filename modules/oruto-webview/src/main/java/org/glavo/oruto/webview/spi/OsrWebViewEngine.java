@@ -6,7 +6,6 @@ import java.util.concurrent.CompletableFuture;
 
 /// Offscreen browser input and frame bridge.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface OsrWebViewEngine extends WebViewEngine {
     /// Borrows the frame mailbox.
     void attach(org.glavo.oruto.spi.external.ExternalSurfaceChannel channel);

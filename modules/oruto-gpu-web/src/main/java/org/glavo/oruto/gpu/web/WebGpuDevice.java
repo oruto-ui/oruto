@@ -12,7 +12,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Single-writer command stream. Only loss and completion cross the presentation boundary.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class WebGpuDevice implements GpuDevice {
     /// Independent queue namespace.

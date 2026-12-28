@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Reproducible input distribution, virtual time range and assertion policy.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record MonkeyConfig(long seed, int steps, int renderEvery, Duration minTimeStep, Duration maxTimeStep,
                            int clickWeight, int dragWeight, int moveWeight, int scrollWeight,

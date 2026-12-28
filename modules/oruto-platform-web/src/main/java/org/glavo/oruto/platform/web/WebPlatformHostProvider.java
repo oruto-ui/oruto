@@ -13,7 +13,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Discovers the raster backend without opening a socket until creation.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class WebPlatformHostProvider implements PlatformHostProvider {
     /// Stateless service entry.
     public WebPlatformHostProvider() {}

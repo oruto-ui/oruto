@@ -6,7 +6,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Resolves external surface snapshots to packed 8-bit pixel data for printing.
 @FunctionalInterface
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface PdfExternalSurfaceResolver {
     /// Empty resolver returning null for every identifier.

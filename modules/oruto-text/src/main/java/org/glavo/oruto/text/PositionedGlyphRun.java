@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// One visual span. Glyph offsets include the origin (x, y), so draw the run at (0, 0).
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class PositionedGlyphRun {
     /// Absolute paragraph coordinates, in visual order.

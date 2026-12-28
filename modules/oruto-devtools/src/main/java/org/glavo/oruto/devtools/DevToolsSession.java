@@ -19,7 +19,6 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.*;
 
 /// One inspector per UI runtime. Attach before mounting and close on the UI thread.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class DevToolsSession implements AutoCloseable {
     /// Runtime detached on close.

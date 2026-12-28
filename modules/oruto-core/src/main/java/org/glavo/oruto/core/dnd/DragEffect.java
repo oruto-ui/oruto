@@ -4,7 +4,6 @@ import org.glavo.oruto.spi.surface.CursorShape;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Transfer operation negotiated between a drag source and the active drop target.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum DragEffect {
     /// Drop is not accepted at the current position.

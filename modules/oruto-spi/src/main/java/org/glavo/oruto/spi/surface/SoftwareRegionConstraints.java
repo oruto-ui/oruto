@@ -7,7 +7,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// Zero merge limits disable optional transfer-oriented coalescing.
 /// Full-width bands may split into columns if a tile row exceeds the budget or width limit.
 /// Non-retaining surfaces require fresh pixels for the whole frame.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record SoftwareRegionConstraints(int maxRegionBytes, int maxRegionWidth, int maxRegionHeight,
                                         SoftwarePixelLayout pixelLayout, boolean dither,

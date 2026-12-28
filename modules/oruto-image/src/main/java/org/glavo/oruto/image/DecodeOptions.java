@@ -7,7 +7,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Immutable decoding policy and resource limits.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class DecodeOptions {
     /// Shared default configuration.

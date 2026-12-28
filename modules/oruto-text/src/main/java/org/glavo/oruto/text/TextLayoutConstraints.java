@@ -8,7 +8,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// A positive chunk budget limits each visual line to batches of 4096 UTF-16 units.
 /// Infinite measure allows unwrapped text up to that safety limit.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record TextLayoutConstraints(float maxInlineExtent, WritingMode writingMode, TextDirection baseDirection,
                                     TextAlign alignment, long revision, int maxLineChunks,

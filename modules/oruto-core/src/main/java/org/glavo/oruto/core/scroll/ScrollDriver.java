@@ -26,7 +26,6 @@ import java.util.function.IntPredicate;
 import java.util.function.Supplier;
 
 /// Coordinates wheel travel, arena drags and finite motion for a single viewport.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ScrollDriver {
     /// Observes the lifetime of a gesture and its subsequent settling motion.

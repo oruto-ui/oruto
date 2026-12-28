@@ -3,7 +3,6 @@ package org.glavo.oruto.font;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Raw OS/2 embedding flags. Subsetting and embedding are independent checks.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record FontEmbeddingLicense(int fsType) {
     /// No embedding level bit is set.

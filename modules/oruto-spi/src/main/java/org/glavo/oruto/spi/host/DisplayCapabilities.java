@@ -4,7 +4,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Immutable physical capabilities reported for a single display output.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record DisplayCapabilities(
         /// Exact refresh rate in Hz, or `0f` when unknown.

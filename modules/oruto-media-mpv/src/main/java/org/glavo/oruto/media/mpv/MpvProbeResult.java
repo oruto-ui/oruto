@@ -6,7 +6,6 @@ import java.nio.file.Path;
 
 /// Diagnostic snapshot. System loader names may have no absolute path.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record MpvProbeResult(MpvProbeStatus status, @Nullable Path resolvedPath, long clientApiVersion,
                              @Nullable String mpvVersion, @Nullable String ffmpegVersion, @Nullable String message) {
     /// Whether the client initialized successfully.

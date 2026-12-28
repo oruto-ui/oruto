@@ -4,7 +4,6 @@ import org.glavo.oruto.spi.surface.Surface;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Portable device factory independent of the window host.
-@SuppressWarnings("exports")
 @NotNullByDefault
 @FunctionalInterface
 public interface GpuHal {

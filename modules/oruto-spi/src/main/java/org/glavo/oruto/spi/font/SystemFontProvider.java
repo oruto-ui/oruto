@@ -8,7 +8,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// A snapshot of discoverable fonts independent of a particular renderer.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface SystemFontProvider {
     /// All faces in deterministic order.

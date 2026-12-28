@@ -17,7 +17,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Deterministic in-memory {@link TerminalTransport} for headless testing and ANSI capture.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class InMemoryTerminalTransport implements TerminalTransport {
     /// Synchronizes input buffer, wakeup state, and frame captures.

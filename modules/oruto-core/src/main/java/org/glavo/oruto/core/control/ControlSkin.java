@@ -11,7 +11,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Stateless or per-control presentation. Bounds are in local logical units.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface ControlSkin<C extends Control<?, ?>> {
     /// Measures one control using its final limits.

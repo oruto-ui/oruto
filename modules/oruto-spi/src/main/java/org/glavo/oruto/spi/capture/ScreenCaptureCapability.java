@@ -6,7 +6,6 @@ import java.util.concurrent.CompletableFuture;
 
 /// Asynchronous screen snapshots. Denial or cancellation completes with null.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface ScreenCaptureCapability {
     /// Captures a monitor by its current topology identifier.
     CompletableFuture<@Nullable CapturedFrame> captureDisplay(long displayId);

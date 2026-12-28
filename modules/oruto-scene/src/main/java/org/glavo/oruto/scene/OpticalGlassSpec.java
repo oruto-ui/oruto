@@ -6,7 +6,6 @@ import java.util.Objects;
 
 /// Backdrop lens parameters in logical pixels with a unit rim intensity.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record OpticalGlassSpec(float blurRadius, float refractionStrength, float dispersion, float rimHighlight, Color tint) {
     /// Two-pass optical glass blur weights for small radii.
     private static final float @Unmodifiable [] GLASS_BLUR_2 = {0.28f, 0.49f};

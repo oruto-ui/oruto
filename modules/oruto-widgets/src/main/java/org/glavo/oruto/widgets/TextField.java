@@ -21,7 +21,6 @@ import java.util.ArrayList;
 import java.util.function.*;
 
 /// Single-line editor with shared field chrome and inline accessories.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public sealed class TextField extends Component permits SearchField, PasswordField {
     private final TextInput input;

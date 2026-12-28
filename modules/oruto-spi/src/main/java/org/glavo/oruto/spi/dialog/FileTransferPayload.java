@@ -9,7 +9,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Immutable byte payload transferred across a path-independent file open or save boundary.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class FileTransferPayload {
     /// Display or suggested file name without embedded null characters.
     private final String fileName;

@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Outcome of a library and client API probe.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public enum MpvProbeStatus {
     /// All required symbols and a usable client were found.
     OK,

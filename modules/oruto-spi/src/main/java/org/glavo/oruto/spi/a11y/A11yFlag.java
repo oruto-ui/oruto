@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.a11y;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Independent state and disclosure flags.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum A11yFlag {
     /// Interaction is permitted.

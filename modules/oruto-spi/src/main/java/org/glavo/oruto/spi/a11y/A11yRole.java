@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.a11y;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Accessible node purpose.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum A11yRole {
     /// Top-level surface.

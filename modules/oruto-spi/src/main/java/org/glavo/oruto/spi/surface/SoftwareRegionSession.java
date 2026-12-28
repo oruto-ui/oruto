@@ -6,7 +6,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// One streamed frame. Close each region before acquiring another or committing.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface SoftwareRegionSession extends AutoCloseable {
     /// Monotonically increasing identifier on this output.

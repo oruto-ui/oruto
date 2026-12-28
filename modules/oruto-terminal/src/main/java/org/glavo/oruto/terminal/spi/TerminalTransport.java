@@ -6,7 +6,6 @@ import java.util.OptionalInt;
 import java.util.function.Consumer;
 
 /// Duplex terminal byte stream. Closing must unblock outstanding reads.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface TerminalTransport extends AutoCloseable {
     /// Reads a chunk, returning -1 after the last byte.

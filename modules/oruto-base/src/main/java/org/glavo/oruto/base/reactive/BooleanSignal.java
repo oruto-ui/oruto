@@ -5,7 +5,6 @@ import java.util.function.BooleanSupplier;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A writable boolean value owned by its creating thread.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class BooleanSignal extends Node implements ReadableBooleanSignal {
     /// Latest value, immediately visible within a batch.

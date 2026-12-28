@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Exposes Progressive Web App install, update, display-mode, and connectivity state on the browser thread.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface WasmPwaCapability {
     /// Returns the latest lifecycle snapshot.

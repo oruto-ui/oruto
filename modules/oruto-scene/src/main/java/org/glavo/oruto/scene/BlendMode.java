@@ -3,7 +3,6 @@ package org.glavo.oruto.scene;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Compositing operator for an isolated layer.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum BlendMode {
     /// Source over destination.

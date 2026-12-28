@@ -3,7 +3,6 @@ package org.glavo.oruto.terminal;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Cursor appearance in DECSCUSR parameter order.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum TerminalCursorStyle {
     /// Blinking block.

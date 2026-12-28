@@ -7,7 +7,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Stateful spherical orbit camera controller emitting immutable {@link PerspectiveCamera} snapshots.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class OrbitCameraController {
     /// Minimum allowed elevation angle (~-88.8 degrees).

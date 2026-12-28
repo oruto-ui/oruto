@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.surface;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Transition in a platform pointer stream.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum HostPointerAction {
     /// Contact or button press.

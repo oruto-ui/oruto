@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Theme appearance mode controlled by an {@link AppContext} or {@link AppLaunchConfig}.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public enum AppThemeMode {
     /// Follow the operating system color-scheme and high-contrast preferences.
     SYSTEM,

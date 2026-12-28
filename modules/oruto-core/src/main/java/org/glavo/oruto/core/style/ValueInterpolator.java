@@ -5,7 +5,6 @@ import org.glavo.oruto.base.geometry.CornerRadii;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Interpolates style values. Spring motion can extrapolate outside the unit interval.
-@SuppressWarnings("exports")
 @FunctionalInterface
 @NotNullByDefault
 public interface ValueInterpolator<T> {

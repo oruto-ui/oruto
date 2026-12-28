@@ -8,7 +8,6 @@ import static org.glavo.oruto.font.internal.Bytes.*;
 import static org.glavo.oruto.font.table.OpenTypeLayout.*;
 
 /// Read-only GPOS queries over caller-owned, stable storage.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class GposTable {
     /// Optional coordinates for VariationIndex device records.

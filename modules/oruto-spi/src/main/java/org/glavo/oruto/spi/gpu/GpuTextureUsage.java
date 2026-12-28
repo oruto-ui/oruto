@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.gpu;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Combinable texture access flags.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum GpuTextureUsage {
     /// Sampled.

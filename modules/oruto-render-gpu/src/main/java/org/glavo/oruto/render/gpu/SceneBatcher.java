@@ -21,7 +21,6 @@ import static org.glavo.oruto.spi.gpu.GpuFilterMode.*;
 import static org.glavo.oruto.spi.gpu.GpuPipelineKind.*;
 
 /// Lowers shared traversal into hardware instances and ordered attachment passes.
-@SuppressWarnings("exports")
 @NotNullByDefault
 final class SceneBatcher extends SceneTraversal {
     /// Transparent attachment initialization.

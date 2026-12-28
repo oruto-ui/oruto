@@ -7,7 +7,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Positions a reusable fragment at a local offset.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record DisplayListNode(long nodeId, Point offset, DisplayList displayList) implements SceneNode {
     /// Requires complete node data.

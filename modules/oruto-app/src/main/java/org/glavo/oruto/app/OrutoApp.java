@@ -47,7 +47,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Entry points for launching Oruto desktop, web, and headless applications with minimal boilerplate.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class OrutoApp {
     /// Static entry-point container only.
     private OrutoApp() {}

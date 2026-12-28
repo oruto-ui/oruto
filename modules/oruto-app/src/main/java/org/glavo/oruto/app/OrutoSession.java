@@ -32,7 +32,6 @@ import org.jetbrains.annotations.Nullable;
 /// An application context driven by the host's platform thread. The caller owns the host,
 /// any supplied shared assets and the render executor.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class OrutoSession implements AutoCloseable {
     /// Immutable launch settings.
     private final AppLaunchConfig config;

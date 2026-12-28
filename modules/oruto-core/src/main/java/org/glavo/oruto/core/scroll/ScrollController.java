@@ -11,7 +11,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.function.DoubleConsumer;
 
 /// A single-axis application handle with at most one live viewport.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ScrollController {
     /// Offset requested while detached.

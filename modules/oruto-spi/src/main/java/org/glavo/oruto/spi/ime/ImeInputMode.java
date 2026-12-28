@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.ime;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Requested input purpose.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum ImeInputMode {
     /// Ordinary editable text.

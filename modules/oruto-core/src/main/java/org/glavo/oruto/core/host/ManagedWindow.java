@@ -15,7 +15,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Handle representing one top-level window coordinated by {@link WindowManager}.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ManagedWindow implements AutoCloseable {
     /// Owning manager coordinating lifecycle and shared environment updates.

@@ -4,7 +4,6 @@ import org.jetbrains.annotations.*;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 
 /// A selectable value with optional grouping and presentation.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record AutocompleteOption<T>(T value,
         String label,

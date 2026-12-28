@@ -10,7 +10,6 @@ import java.util.function.LongSupplier;
 
 /// Owner-thread event loop for offscreen scenes. No native window or timer is created.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class VirtualOutputHost implements PlatformHost, HostEventLoop {
     /// One-shot callbacks sharing the platform wait.
     private final PlatformAlarms alarms = new PlatformAlarms();

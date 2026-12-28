@@ -20,7 +20,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Shared lookless choice trigger with a transient inline overlay.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends SpectrumControl<C> permits ComboBox, Menu {
     /// Logical order shared by the skin and the item navigator.
     final @Unmodifiable List<String> labels;

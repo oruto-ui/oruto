@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Service provider of reusable codecs.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface ImageCodecProvider {
     /// Available readers.

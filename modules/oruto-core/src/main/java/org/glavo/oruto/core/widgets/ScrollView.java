@@ -26,7 +26,6 @@ import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A two-axis viewport. Scroll offsets are absolute logical content coordinates, without clamping.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ScrollView extends ContainerWidget implements ScrollableViewport, org.glavo.oruto.core.scene.OverlayPainter, org.glavo.oruto.core.input.HoverBoundary {
     /// Attaches both axes before layout.

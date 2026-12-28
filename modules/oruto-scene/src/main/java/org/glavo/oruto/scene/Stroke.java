@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Immutable stroke style with lengths in local units.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Stroke {
     /// Full stroke width.

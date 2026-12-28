@@ -11,7 +11,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Persistent component state, independent of a mount's subscriptions.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class StateOwner {
     /// Process-local identity sequence.

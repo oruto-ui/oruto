@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Optional document information dictionary entries embedded in the PDF trailer.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record PdfMetadata(@Nullable String title, @Nullable String author, @Nullable String subject,
                           @Nullable String creator, @Nullable String keywords, @Nullable Instant creationDate) {

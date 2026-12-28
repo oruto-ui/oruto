@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// One slot's animation on the host monotonic clock. Tracks with independent scalar channels
 /// have no shared timing and throw [UnsupportedOperationException] for single-timeline queries.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public sealed interface CompositionTrack permits RotationTrack, TranslationTrack, ScaleTrack, OpacityTrack,
         MotionOpacityTrack, MotionTransformTrack, MotionClipTrack {

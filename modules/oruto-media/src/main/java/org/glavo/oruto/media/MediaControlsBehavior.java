@@ -16,7 +16,6 @@ import static org.glavo.oruto.media.MediaControls.*;
 
 /// Shared pointer, keyboard and semantic actions for playback controls.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class MediaControlsBehavior implements ControlBehavior<MediaControls> {
     /// Creates a stateless command handler.
     public MediaControlsBehavior() {}

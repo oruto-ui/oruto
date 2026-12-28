@@ -15,7 +15,6 @@ import java.util.concurrent.CompletableFuture;
 
 /// Deterministic OSR fixture. Supports document queries and message echo without executing JavaScript.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class MockOsrWebViewEngine extends DocumentEngine implements OsrWebViewEngine {
     /// Explicit selection only.
     @NotNullByDefault

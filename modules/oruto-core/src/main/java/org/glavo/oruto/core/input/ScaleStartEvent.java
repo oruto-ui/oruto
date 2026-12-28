@@ -6,7 +6,6 @@ import org.glavo.oruto.core.control.PartId;
 import org.jetbrains.annotations.Nullable;
 
 /// Initial focal point of a combined gesture in surface coordinates.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record ScaleStartEvent(Widget owner, @Nullable PartId partId,
                               float focalPointX, float focalPointY,

@@ -4,7 +4,6 @@ import org.jetbrains.annotations.*;
 import org.glavo.oruto.spi.gpu.GpuTexture;
 
 /// Owns a renderable texture and its externally visible storage.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface SharedRenderTarget extends AutoCloseable {
     /// Borrowed render target with sampling support.

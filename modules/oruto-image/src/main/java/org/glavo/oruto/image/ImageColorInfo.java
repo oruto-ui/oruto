@@ -7,7 +7,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Optional color metadata with a borrowed, read-only ICC profile.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record ImageColorInfo(@Nullable ColorSpace colorSpace, @Nullable Cicp cicp,
                              @Nullable MemorySegment iccProfile, boolean hasGainMap) {

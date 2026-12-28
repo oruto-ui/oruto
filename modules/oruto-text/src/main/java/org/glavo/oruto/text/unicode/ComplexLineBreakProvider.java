@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Optional dictionary decisions at grapheme stops within complex scripts.
 @FunctionalInterface
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface ComplexLineBreakProvider {
     /// Without a dictionary any internal grapheme boundary is eligible.

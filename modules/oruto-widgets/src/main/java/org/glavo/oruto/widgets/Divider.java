@@ -12,7 +12,6 @@ import org.glavo.oruto.widgets.theme.*;
 import org.jetbrains.annotations.*;
 
 /// A hairline separator along the inline axis or a fixed physical axis.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Divider extends SpectrumControl<Divider> {
     private final @Nullable Boolean vertical;

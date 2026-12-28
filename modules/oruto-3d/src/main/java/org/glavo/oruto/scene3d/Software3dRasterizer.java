@@ -22,7 +22,6 @@ import org.jetbrains.annotations.Nullable;
 ///
 /// Scratch color and depth arrays are reused across calls of equal or smaller resolution.
 /// Use separate instances for concurrent renders.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Software3dRasterizer {
     /// Floats stored per clipped vertex: clip(4), normal(3), uv(2), color(4).

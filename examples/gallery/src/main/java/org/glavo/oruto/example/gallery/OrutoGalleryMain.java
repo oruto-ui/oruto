@@ -30,7 +30,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Showcase launcher. Only auto mode may fall back from native to browser presentation.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class OrutoGalleryMain {
     /// Opts into shell access outside the authenticated loopback default.
     private static final String LOCAL_TERMINAL = "--enable-local-terminal";

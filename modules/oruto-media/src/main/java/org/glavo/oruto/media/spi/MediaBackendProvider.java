@@ -7,7 +7,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Discoverable factory for independent media sessions.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface MediaBackendProvider {
     /// Stable lowercase identifier for explicit selection.

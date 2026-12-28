@@ -3,7 +3,6 @@ package org.glavo.oruto.core.scroll;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Projects a resting position onto discrete stops independently of scroll physics.
-@SuppressWarnings("exports")
 @NotNullByDefault
 @FunctionalInterface
 public interface ScrollSnapPolicy {

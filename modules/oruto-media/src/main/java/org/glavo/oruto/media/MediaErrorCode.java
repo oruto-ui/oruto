@@ -3,7 +3,6 @@ package org.glavo.oruto.media;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Portable playback failure categories.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum MediaErrorCode {
     /// No requested backend can run on this host.

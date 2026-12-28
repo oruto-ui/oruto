@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import java.util.Objects;
 
 /// Section-local logical offsets and paint and cache budgets for one layout pass.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record SliverConstraints(
         ScrollAxis axis,

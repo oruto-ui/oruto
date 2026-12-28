@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// One immutable animation channel on the host monotonic clock.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public sealed interface ScalarMotion permits ScalarMotion.Constant, ScalarMotion.Tween,
         ScalarMotion.Spring, ScalarMotion.Keyframes {

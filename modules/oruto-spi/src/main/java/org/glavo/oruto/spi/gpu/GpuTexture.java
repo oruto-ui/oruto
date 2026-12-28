@@ -5,7 +5,6 @@ import java.lang.foreign.MemorySegment;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Device image with top-left origin and queue-ordered uploads.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface GpuTexture extends CapabilityProvider, AutoCloseable {
     /// Physical width.

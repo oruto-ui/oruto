@@ -6,7 +6,6 @@ import java.nio.file.Path;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Opens a macOS GPU without an external shader toolchain.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class MetalGpuHal implements GpuHal {
     /// Native enumeration index, or -1 for automatic selection.

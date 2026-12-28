@@ -8,7 +8,6 @@ import org.glavo.oruto.webview.system.internal.*;
 
 /// Native WkWebView provider for a compatible desktop host.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class WkWebViewEngineProvider implements WebViewEngineProvider {
     /// Service provider constructor.
     public WkWebViewEngineProvider() {}

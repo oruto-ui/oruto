@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// A host-managed presentation target.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface Surface extends CapabilityProvider, AutoCloseable {
     /// Replaces the platform-thread listener or detaches it with null.

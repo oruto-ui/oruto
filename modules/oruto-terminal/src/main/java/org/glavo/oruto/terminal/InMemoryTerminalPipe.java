@@ -10,7 +10,6 @@ import java.util.OptionalInt;
 import java.util.function.BiConsumer;
 
 /// A bounded, bidirectional byte pipe. Each side can be passed to a different guest or reader.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class InMemoryTerminalPipe implements TerminalTransport {
     /// Connected endpoints.

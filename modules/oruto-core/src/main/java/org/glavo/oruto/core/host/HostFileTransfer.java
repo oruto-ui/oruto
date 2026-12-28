@@ -21,7 +21,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Adapts [FileDialogCapability] and an optional [FileDownloadCapability] to [FileTransferCapability].
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class HostFileTransfer implements FileTransferCapability {
     /// Owning platform host providing the event loop for download handoffs.
     private final PlatformHost host;

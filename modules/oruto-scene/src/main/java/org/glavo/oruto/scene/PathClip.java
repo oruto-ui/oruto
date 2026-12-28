@@ -5,7 +5,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A clip defined by a local Path.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record PathClip(Path path, FillRule fillRule) implements ClipShape {
     /// Requires complete clip geometry.

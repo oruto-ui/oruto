@@ -4,7 +4,6 @@ import org.glavo.oruto.text.WritingMode;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Physical coordinate of a line's alignment reference.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum BaselineKind {
     /// Distance from the top.

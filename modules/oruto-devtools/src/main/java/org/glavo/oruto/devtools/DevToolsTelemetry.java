@@ -11,7 +11,6 @@ import java.util.*;
 import org.jetbrains.annotations.*;
 
 /// Bounded histories shared between the UI writer and the presentation worker.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class DevToolsTelemetry {
     /// Commit and presentation timings in microseconds. A negative present time denotes an unpresented commit.

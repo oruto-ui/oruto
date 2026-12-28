@@ -4,7 +4,6 @@ import org.glavo.oruto.text.unicode.UnicodeProperties;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Pure-Java Unicode East Asian cell-width helper delegating to {@link UnicodeProperties#terminalCellWidth(int)}.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TerminalCharWidth {
     /// Static helper only.

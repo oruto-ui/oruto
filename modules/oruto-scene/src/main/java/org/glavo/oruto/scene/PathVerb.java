@@ -3,7 +3,6 @@ package org.glavo.oruto.scene;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Operations in a vector path.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum PathVerb {
     /// Begin a contour.

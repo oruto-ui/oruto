@@ -8,7 +8,6 @@ import java.util.regex.Pattern;
 
 /// Immutable SDL controller mappings. Later rows override earlier rows on the same platform.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class GameControllerDb {
     /// Physical source.
     @NotNullByDefault public sealed interface Binding permits ButtonBinding, AxisBinding, HatBinding {}

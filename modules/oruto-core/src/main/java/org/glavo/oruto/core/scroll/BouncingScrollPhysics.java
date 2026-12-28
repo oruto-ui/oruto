@@ -3,7 +3,6 @@ package org.glavo.oruto.core.scroll;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Damped boundary stretch with a bounded return to the logical offset.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class BouncingScrollPhysics implements ScrollPhysics {
     /// Default decay rate in inverse seconds.

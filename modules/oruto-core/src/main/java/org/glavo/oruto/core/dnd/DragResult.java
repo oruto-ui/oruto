@@ -4,7 +4,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Final outcome delivered to {@link DragSourceHandler#onDragEnd} when a drag finishes.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record DragResult(boolean accepted, DragEffect effect) {
     /// Drag was aborted via Escape, pointer cancellation, window deactivation, or source unmount.

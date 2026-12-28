@@ -3,7 +3,6 @@ package org.glavo.oruto.base.color;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// H.273 coding-independent code points, including unassigned byte values.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record Cicp(int colorPrimaries, int transferCharacteristics, int matrixCoefficients, boolean fullRange) {
     /// Full-range SRGB RGB.

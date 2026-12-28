@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import java.util.Objects;
 
 /// Immutable input and physics settings shared by scrollable viewports.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record ScrollBehavior(ScrollPhysics physics, boolean userScrollEnabled, boolean touchDragEnabled,
                              boolean pointerDragEnabled, boolean scrollChaining) {

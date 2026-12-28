@@ -14,7 +14,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Thread-safe resource lifetimes shared by scene owners, frame consumers and device queues.
 /// Registration starts without pins. Callers must pin or lease resources before allowing collection.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ResourceLifecycleTracker {
     /// One live registration, independent of earlier uses of the same key.

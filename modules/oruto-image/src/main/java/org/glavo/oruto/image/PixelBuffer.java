@@ -9,7 +9,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Strided pixel storage. Finish all reads and writes before closing.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class PixelBuffer implements AutoCloseable {
     /// Width in pixels.

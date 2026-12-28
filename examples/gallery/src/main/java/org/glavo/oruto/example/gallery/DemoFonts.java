@@ -30,7 +30,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Window-local typography shared with popup and mirror presenters.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class DemoFonts implements AutoCloseable {
     /// Default specimen stack used before the user selects an explicit sample family.
     private static final @Unmodifiable List<String> DEFAULT_SPECIMEN_STACK =

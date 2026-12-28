@@ -29,7 +29,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Thread-safe registry of pinned procedural and decoded images backed by {@link AppAssets} when available.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class ExampleImageRegistry implements ImageResourceResolver, AutoCloseable {
     /// Metadata returned when an image is stored in the registry.
     @NotNullByDefault

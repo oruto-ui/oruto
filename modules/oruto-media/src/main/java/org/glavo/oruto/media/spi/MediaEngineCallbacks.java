@@ -9,7 +9,6 @@ import java.time.Duration;
 import java.util.List;
 
 /// Decoder notifications from any thread. Use the generation supplied to the originating open call.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface MediaEngineCallbacks {
     /// Reports a playback transition.

@@ -14,7 +14,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Exported GraalVM Native Image C ABI entry points matching `oruto_android_bridge.h`.
 /// Every entry point catches all [Throwable] instances so exceptions never unwind across C frames.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class AndroidCEntryPoints {
     /// Static native exports only.

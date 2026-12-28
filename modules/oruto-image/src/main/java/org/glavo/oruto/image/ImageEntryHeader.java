@@ -4,7 +4,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// An independently addressable image entry.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record ImageEntryHeader(int index, int width, int height, PixelFormat naturalPixelFormat,
                                AlphaMode alphaMode, int bitsPerPixel) {

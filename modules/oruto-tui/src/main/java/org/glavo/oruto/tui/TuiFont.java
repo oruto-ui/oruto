@@ -11,7 +11,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Built-in pure-Java monospaced SFNT font covering ASCII, Box Drawing, Block Elements, and Braille.
 /// Guarantees exact {@code 0.5 em} ({@code 8px} at {@code 16px}) cell advances even on fontless hosts.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TuiFont {
     /// Registered family name.

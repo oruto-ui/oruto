@@ -5,7 +5,6 @@ import org.jetbrains.annotations.Unmodifiable;
 import static org.glavo.oruto.text.unicode.GraphemeBreakClass.*;
 
 /// Extended grapheme clusters (UAX #29). Offsets count UTF-16 code units.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class GraphemeBreaker {
     /// Previous break class, with zero reserved for start of text.

@@ -5,7 +5,6 @@ import java.util.*;
 import java.util.regex.Pattern;
 
 /// Immutable, inclusive CSS unicode-range intervals.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class UnicodeRangeSet {
     /// All Unicode code points, including unassigned values.

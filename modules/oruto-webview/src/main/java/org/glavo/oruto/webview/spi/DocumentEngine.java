@@ -8,7 +8,6 @@ import java.nio.charset.StandardCharsets;
 
 /// Host-driven document history for adapters without browser chrome.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public abstract class DocumentEngine implements WebViewEngine {
     /// Application callbacks.
     protected final WebViewHostCallbacks host;

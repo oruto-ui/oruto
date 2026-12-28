@@ -4,7 +4,6 @@ import org.glavo.oruto.core.component.Widget;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A captured generation for delayed UI callbacks.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class MountGuard {
     /// Node whose lifetime was captured.

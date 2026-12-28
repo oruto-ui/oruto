@@ -1,0 +1,137 @@
+package org.glavo.oruto.core.internal;
+
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetHost;
+import org.glavo.oruto.core.input.HitTestSnapshot;
+import org.glavo.oruto.core.scene.SceneProjector;
+import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.scene.tree.Scene;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.UnmodifiableView;
+
+/// Reflection-free bridge allowing {@code UiRuntime} to call package-internal hooks on exported classes
+/// without exposing {@code org.glavo.oruto.core.internal} types in public or protected signatures.
+@NotNullByDefault
+public final class CoreInternalAccess {
+    /// Hook extracting a ranked paint order from {@link WidgetHost}.
+    @FunctionalInterface
+    @NotNullByDefault
+    public interface WidgetHostAccess {
+        /// Builds the paint order for the host's current root.
+        PaintOrder buildPaintOrder(WidgetHost host);
+    }
+
+    /// Hook attaching transitions to a {@link SceneProjector}.
+    @FunctionalInterface
+    @NotNullByDefault
+    public interface SceneProjectorBinder {
+        /// Attaches the transition coordinator and returns the projector.
+        SceneProjector bind(SceneProjector projector, @Nullable TransitionCoordinator transitions);
+    }
+
+    /// Hook reading the candidate visual transform map from a {@link SceneProjector}.
+    @FunctionalInterface
+    @NotNullByDefault
+    public interface ProjectedTransformsAccess {
+        /// Returns an unmodifiable view of staged or accepted projected transforms.
+        @UnmodifiableView Map<Widget, ProjectedComposition> projectedTransforms(SceneProjector projector);
+    }
+
+    /// Hook staging a scene using a precomputed paint order.
+    @FunctionalInterface
+    @NotNullByDefault
+    public interface SceneStageAccess {
+        /// Stages the next immutable scene snapshot.
+        Scene stage(SceneProjector projector, @Nullable Widget root, long version, Size viewport, float scale,
+                    Color background, @Nullable Consumer<Canvas> topOverlay, long frameTimeNanos,
+                    @Nullable PaintOrder precomputedOrder);
+    }
+
+    /// Hook constructing a {@link HitTestSnapshot} with precomputed order and visual transforms.
+    @FunctionalInterface
+    @NotNullByDefault
+    public interface HitTestSnapshotFactory {
+        /// Creates a snapshot sharing the staged scene's ordering and transforms.
+        HitTestSnapshot create(long commitVersion, long surfaceGeneration, Size viewportSize, float scaleFactor,
+                               @Nullable Widget root, @Nullable HitTestSnapshot previous,
+                               @Nullable PaintOrder precomputedOrder,
+                               @Nullable Map<Widget, ProjectedComposition> transforms);
+    }
+
+    /// Registered {@link WidgetHost} hook.
+    private static volatile @Nullable WidgetHostAccess widgetHost;
+    /// Registered {@link SceneProjector} transition binder.
+    private static volatile @Nullable SceneProjectorBinder projectorBinder;
+    /// Registered {@link SceneProjector} transform reader.
+    private static volatile @Nullable ProjectedTransformsAccess projectedTransforms;
+    /// Registered {@link SceneProjector} staging hook.
+    private static volatile @Nullable SceneStageAccess sceneStage;
+    /// Registered {@link HitTestSnapshot} factory.
+    private static volatile @Nullable HitTestSnapshotFactory hitTestFactory;
+
+    /// Utility holder only.
+    private CoreInternalAccess() {}
+
+    /// Registers {@link WidgetHost}'s internal paint-order hook.
+    public static void registerWidgetHost(WidgetHostAccess access) {
+        widgetHost = Objects.requireNonNull(access);
+    }
+
+    /// Registers {@link SceneProjector}'s internal hooks.
+    public static void registerSceneProjector(SceneProjectorBinder binder,
+                                              ProjectedTransformsAccess transforms,
+                                              SceneStageAccess stage) {
+        projectorBinder = Objects.requireNonNull(binder);
+        projectedTransforms = Objects.requireNonNull(transforms);
+        sceneStage = Objects.requireNonNull(stage);
+    }
+
+    /// Registers {@link HitTestSnapshot}'s internal factory hook.
+    public static void registerHitTestSnapshot(HitTestSnapshotFactory factory) {
+        hitTestFactory = Objects.requireNonNull(factory);
+    }
+
+    /// Builds the ranked paint order for {@code host}.
+    public static PaintOrder buildPaintOrder(WidgetHost host) {
+        return Objects.requireNonNull(widgetHost, "WidgetHost access not initialized").buildPaintOrder(host);
+    }
+
+    /// Attaches a transition coordinator to {@code projector}.
+    public static SceneProjector bindTransitions(SceneProjector projector,
+                                                 @Nullable TransitionCoordinator transitions) {
+        return Objects.requireNonNull(projectorBinder, "SceneProjector access not initialized")
+                .bind(projector, transitions);
+    }
+
+    /// Reads the staged or accepted projected transforms from {@code projector}.
+    public static @UnmodifiableView Map<Widget, ProjectedComposition> projectedTransforms(SceneProjector projector) {
+        return Objects.requireNonNull(projectedTransforms, "SceneProjector access not initialized")
+                .projectedTransforms(projector);
+    }
+
+    /// Stages a scene snapshot with an optional precomputed paint order.
+    public static Scene stageScene(SceneProjector projector, @Nullable Widget root, long version, Size viewport,
+                                   float scale, Color background, @Nullable Consumer<Canvas> topOverlay,
+                                   long frameTimeNanos, @Nullable PaintOrder precomputedOrder) {
+        return Objects.requireNonNull(sceneStage, "SceneProjector access not initialized")
+                .stage(projector, root, version, viewport, scale, background, topOverlay, frameTimeNanos,
+                        precomputedOrder);
+    }
+
+    /// Constructs a hit-test snapshot sharing precomputed ordering and visual transforms.
+    public static HitTestSnapshot createHitTestSnapshot(long commitVersion, long surfaceGeneration,
+                                                        Size viewportSize, float scaleFactor, @Nullable Widget root,
+                                                        @Nullable HitTestSnapshot previous,
+                                                        @Nullable PaintOrder precomputedOrder,
+                                                        @Nullable Map<Widget, ProjectedComposition> transforms) {
+        return Objects.requireNonNull(hitTestFactory, "HitTestSnapshot access not initialized")
+                .create(commitVersion, surfaceGeneration, viewportSize, scaleFactor, root, previous,
+                        precomputedOrder, transforms);
+    }
+}

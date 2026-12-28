@@ -8,7 +8,6 @@ import java.util.Locale;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Service provider supplying a native Windows Console or POSIX termios {@link TerminalTransport}.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class NativeTerminalTransportProvider implements TerminalTransportProvider {
     /// Whether the host runs Windows.

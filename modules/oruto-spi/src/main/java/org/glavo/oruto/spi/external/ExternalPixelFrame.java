@@ -10,7 +10,6 @@ import java.util.List;
 
 /// Read-only rows. An empty damage list denotes a full update.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record ExternalPixelFrame(long revision, int width, int height, int strideBytes, GpuTextureFormat format,
                                  boolean premultipliedAlpha, MemorySegment pixels, @Unmodifiable List<IntRect> dirtyRects) {
     /// Rejects truncated rows and damage outside the image.

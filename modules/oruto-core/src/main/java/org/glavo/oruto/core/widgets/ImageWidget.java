@@ -14,7 +14,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A logical image reference. The intrinsic size also defines the coordinate space for source crops.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ImageWidget extends Widget {
     /// Resource resolved by the renderer.

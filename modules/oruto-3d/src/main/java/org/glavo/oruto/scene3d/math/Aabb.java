@@ -3,7 +3,6 @@ package org.glavo.oruto.scene3d.math;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Immutable axis-aligned 3D bounding box.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record Aabb(Vec3 min, Vec3 max) {
     /// Sentinel empty bounding box.

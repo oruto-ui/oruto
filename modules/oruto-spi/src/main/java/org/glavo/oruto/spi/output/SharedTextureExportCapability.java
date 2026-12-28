@@ -4,7 +4,6 @@ import org.jetbrains.annotations.*;
 import org.glavo.oruto.spi.gpu.*;
 
 /// Device-local sharing service.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface SharedTextureExportCapability {
     /// Whether the current adapter permits export.

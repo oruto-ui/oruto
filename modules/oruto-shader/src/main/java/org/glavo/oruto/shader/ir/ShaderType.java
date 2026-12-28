@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Numeric value shapes. Matrices are square with column-major storage.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public enum ShaderType {
     BOOL, INT, UINT, FLOAT,
     BVEC2, BVEC3, BVEC4, IVEC2, IVEC3, IVEC4, UVEC2, UVEC3, UVEC4, VEC2, VEC3, VEC4,

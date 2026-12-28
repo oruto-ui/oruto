@@ -9,7 +9,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Discovers Desktop OpenGL 3.3 Core via WGL on Windows or EGL on Linux/BSD.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class GlGpuHalProvider implements GpuHalProvider {
     /// Service loader entry point.
     public GlGpuHalProvider() {}

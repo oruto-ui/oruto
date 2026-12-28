@@ -3,7 +3,6 @@ package org.glavo.oruto.base.geometry;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Nonnegative dimensions.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record IntSize(int width, int height) {
     /// Zero dimensions.

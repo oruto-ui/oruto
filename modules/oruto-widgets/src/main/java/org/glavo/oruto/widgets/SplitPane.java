@@ -22,7 +22,6 @@ import java.util.function.*;
 
 /// Proportional panes with keyboard-accessible dividers in logical order.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class SplitPane extends ContainerWidget {
     /// Pointer target around each one-unit rule.
     private static final float GRAB = 8;

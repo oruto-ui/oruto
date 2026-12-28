@@ -11,7 +11,6 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Immutable limits and authentication policy for one browser endpoint.
 /// Reusing a configuration also reuses its authentication token.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class WebServerConfig {
     /// Bound listener.
     private final WebListenAddress listenAddress;

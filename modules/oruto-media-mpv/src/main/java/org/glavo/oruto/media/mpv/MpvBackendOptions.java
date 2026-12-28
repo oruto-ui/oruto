@@ -11,7 +11,6 @@ import java.util.Set;
 
 /// Per-player library and rendering settings. Supply only trusted library paths and mpv options.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record MpvBackendOptions(@Nullable Path libraryPath, boolean hardwareDecoding,
                                 int maxRenderWidth, int maxRenderHeight,
                                 @Unmodifiable Map<String, String> extraMpvOptions) {

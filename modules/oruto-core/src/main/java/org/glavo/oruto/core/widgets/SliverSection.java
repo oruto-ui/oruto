@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Objects;
 
 /// A header and its body share one sticky range. The next section pushes the header away.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SliverSection extends Sliver {
     /// Header followed by body sections in document order.

@@ -80,7 +80,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Spectrum 2 desktop application shell hosting the Oruto Gallery showcase.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class OrutoShowcase {
     /// Persistent gallery model shared across pages, theme updates, locale changes, and hot remounts.
     private final GalleryState state;

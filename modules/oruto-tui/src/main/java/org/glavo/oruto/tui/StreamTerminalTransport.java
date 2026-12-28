@@ -16,7 +16,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Linker-free {@link TerminalTransport} backed by arbitrary byte streams (e.g., SSH channels or pipes).
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class StreamTerminalTransport implements TerminalTransport {
     /// Underlying input stream.

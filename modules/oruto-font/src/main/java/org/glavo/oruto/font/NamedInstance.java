@@ -4,7 +4,6 @@ import org.jetbrains.annotations.*;
 import java.util.*;
 
 /// Named design position in fvar axis order.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record NamedInstance(int subfamilyNameId, @Nullable Integer postScriptNameId, float @Unmodifiable [] coordinates) {
     /// Copies all coordinates.

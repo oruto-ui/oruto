@@ -11,7 +11,6 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Immutable mount capture for a single component build and later event handlers.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class BuildContext {
     /// Persistent state, independent of the current mount.

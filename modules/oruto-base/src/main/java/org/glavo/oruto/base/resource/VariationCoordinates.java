@@ -5,7 +5,6 @@ import java.util.Arrays;
 
 /// Canonical normalized F2Dot14 tuple. Omitted trailing axes are zero.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class VariationCoordinates {
     /// Shared default instance.
     public static final VariationCoordinates DEFAULT = new VariationCoordinates(new short[0]);

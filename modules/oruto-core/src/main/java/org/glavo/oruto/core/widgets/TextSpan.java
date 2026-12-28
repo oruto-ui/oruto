@@ -8,7 +8,6 @@ import java.util.Objects;
 
 /// An immutable inline subtree. Null properties inherit from the containing span.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record TextSpan(String text, @Nullable InlineEmbed embed, @Unmodifiable List<TextSpan> children,
                        @Nullable @Unmodifiable List<String> fontFamily,
                        @Nullable Float fontSize,

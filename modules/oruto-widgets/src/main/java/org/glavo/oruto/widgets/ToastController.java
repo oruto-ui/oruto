@@ -7,7 +7,6 @@ import java.util.Objects;
 
 /// UI-thread FIFO of visible and queued notifications.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class ToastController {
     /// Immutable FIFO snapshots including waiting requests.
     private final Signal<List<ToastEntry>> entries = Signal.of(List.of());

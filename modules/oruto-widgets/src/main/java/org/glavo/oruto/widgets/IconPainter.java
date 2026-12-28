@@ -6,7 +6,6 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.Canvas;
 
 /// Paints a custom icon within the supplied logical bounds.
-@SuppressWarnings("exports")
 @NotNullByDefault
 @FunctionalInterface
 public interface IconPainter {

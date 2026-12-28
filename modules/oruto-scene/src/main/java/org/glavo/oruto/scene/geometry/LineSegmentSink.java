@@ -3,7 +3,6 @@ package org.glavo.oruto.scene.geometry;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Receives directed line segments in contour order.
-@SuppressWarnings("exports")
 @NotNullByDefault
 @FunctionalInterface
 public interface LineSegmentSink {

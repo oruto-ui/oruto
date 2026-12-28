@@ -12,7 +12,7 @@ import static java.lang.foreign.MemorySegment.NULL;
 
 /// Single-writer sender. Use a platform thread because Windows mutex ownership is thread-local.
 @NotNullByDefault
-@SuppressWarnings({"exports", "restricted"})
+@SuppressWarnings("restricted")
 public final class Spout2Sender implements SharedTextureSender {
     /// Public sender metadata.
     private final String name, description;

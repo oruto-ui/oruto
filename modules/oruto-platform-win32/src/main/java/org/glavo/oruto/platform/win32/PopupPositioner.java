@@ -8,7 +8,6 @@ import org.glavo.oruto.spi.surface.PopupFlipRule;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Places an owned popup in the monitor's physical work area.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class PopupPositioner {
     /// No instances.

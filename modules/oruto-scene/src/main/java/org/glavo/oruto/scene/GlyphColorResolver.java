@@ -7,7 +7,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Resolves optional immutable baseline-relative artwork in local screen coordinates.
-@SuppressWarnings("exports")
 @NotNullByDefault
 @FunctionalInterface
 public interface GlyphColorResolver {

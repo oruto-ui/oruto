@@ -3,7 +3,6 @@ package org.glavo.oruto.print;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Encoding options controlling compression and font subset embedding.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record PdfExportOptions(boolean compressStreams, boolean embedSubsetFonts,
                                boolean allowRestrictedLicenseForPreview) {

@@ -13,7 +13,6 @@ import java.util.*;
 import org.jetbrains.annotations.*;
 
 /// Logical path with a compact menu for hidden ancestors.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Breadcrumb extends Component {
     private final @Unmodifiable List<BreadcrumbItem> items;

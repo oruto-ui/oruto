@@ -3,7 +3,6 @@ package org.glavo.oruto.core.widgets;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Distribution of spare space after flex allocation.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum MainAxisAlignment {
     /// Pack against the leading edge.

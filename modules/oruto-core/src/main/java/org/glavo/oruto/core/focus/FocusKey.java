@@ -8,7 +8,6 @@ import java.util.function.Function;
 
 /// Retains a viewport's logical item across slot recycling, never a retired widget.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class FocusKey {
     /// Owner receives temporary focus while the item is absent.
     private final Widget owner;

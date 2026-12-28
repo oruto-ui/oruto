@@ -15,7 +15,6 @@ import java.util.Objects;
 
 /// One browser canvas and its application resources. All operations run on the browser thread.
 /// Closing the window or leaving the page closes the application.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class WasmApplication implements AutoCloseable {
     /// Mounts application content after renderer negotiation.

@@ -3,7 +3,6 @@ package org.glavo.oruto.core.layout;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Natural size requested along a writing axis.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum IntrinsicKind {
     /// Narrowest inline extent.

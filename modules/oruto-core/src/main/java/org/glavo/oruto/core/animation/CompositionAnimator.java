@@ -17,7 +17,6 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Target transitions configured before mounting start on mount. Explicit scalar motions
 /// use their own absolute timestamps. A mount's animations are discarded on disposal.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class CompositionAnimator {
     /// One component of the visual pose, including its neutral value for reset.
     @NotNullByDefault

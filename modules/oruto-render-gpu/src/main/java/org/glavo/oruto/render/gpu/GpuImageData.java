@@ -5,7 +5,6 @@ import java.lang.foreign.MemorySegment;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Borrowed top-down texels. Keep the storage stable for the lifetime of the image ID.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record GpuImageData(MemorySegment pixels, int width, int height, int strideBytes,
                            GpuTextureFormat format, boolean premultiplied) {

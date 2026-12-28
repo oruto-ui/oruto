@@ -3,7 +3,6 @@ package org.glavo.oruto.core.scroll;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Hard boundaries with velocity-proportional coasting.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ClampingScrollPhysics implements ScrollPhysics {
     /// Default decay rate in inverse seconds.

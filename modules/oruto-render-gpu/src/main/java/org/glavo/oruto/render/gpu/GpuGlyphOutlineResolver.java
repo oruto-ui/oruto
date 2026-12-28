@@ -6,7 +6,6 @@ import org.glavo.oruto.scene.PathSink;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Streams screen-oriented outlines in local coordinates.
-@SuppressWarnings("exports")
 @NotNullByDefault
 @FunctionalInterface
 public interface GpuGlyphOutlineResolver {

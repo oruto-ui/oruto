@@ -7,7 +7,6 @@ import java.util.function.LongSupplier;
 
 /// Synchronous controller injection driven by the host clock.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class VirtualControllerCapability implements ControllerCapability {
     /// Last accepted motor command.
     @NotNullByDefault public record Rumble(float lowFrequency, float highFrequency, int durationMillis) {}

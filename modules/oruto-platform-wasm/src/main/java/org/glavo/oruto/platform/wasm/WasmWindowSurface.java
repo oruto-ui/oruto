@@ -16,7 +16,6 @@ import java.util.Objects;
 /// Browser canvas with CSS-pixel input, device-pixel RGBA output and no native popups.
 /// The embedding page owns the title, pointer capture and event subscriptions.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCapability, SoftwareRegionPresentCapability {
     /// Owning browser and frame scheduler.
     private final WasmPlatformHost host;

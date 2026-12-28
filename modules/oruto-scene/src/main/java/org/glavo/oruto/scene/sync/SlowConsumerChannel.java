@@ -18,7 +18,6 @@ import org.jetbrains.annotations.Unmodifiable;
 /// The budget covers queued patch data and reliable records, excluding the shared latest scene
 /// and fixed mailbox overhead. Record overflow uses temporary storage until delivery or close.
 /// Each polled frame keeps its lease until the consumer retires it using the target commit version.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SlowConsumerChannel implements AutoCloseable {
     /// Exclusive owner of this channel's frame leases.

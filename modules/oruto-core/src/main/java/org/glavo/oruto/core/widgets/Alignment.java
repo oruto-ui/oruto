@@ -3,7 +3,6 @@ package org.glavo.oruto.core.widgets;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Physical alignment of a child within a stack.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum Alignment {
     /// Top left.

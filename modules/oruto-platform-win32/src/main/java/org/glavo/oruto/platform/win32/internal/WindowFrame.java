@@ -15,7 +15,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Non-client geometry and transparent input regions for one HWND.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class WindowFrame implements TitlebarCapability, OverlayCapability, WindowBackdropCapability {
     /// Window owning the native frame.

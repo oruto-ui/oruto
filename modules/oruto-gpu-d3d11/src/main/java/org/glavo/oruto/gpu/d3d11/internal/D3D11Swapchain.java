@@ -13,7 +13,6 @@ import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.*;
 
 /// Adaptive DXGI swapchain for a borrowed HWND.
-@SuppressWarnings("exports")
 @NotNullByDefault
 final class D3D11Swapchain implements GpuSwapchain {
     /// Becomes valid only after the first complete presentation of this size.

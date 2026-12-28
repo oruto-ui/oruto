@@ -8,7 +8,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Direct Linux and FreeBSD console host, ranked below desktop sessions.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class KmsPlatformHostProvider implements PlatformHostProvider {
     /// Service loader entry point.
     public KmsPlatformHostProvider() {}

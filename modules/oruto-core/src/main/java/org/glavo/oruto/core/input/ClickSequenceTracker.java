@@ -7,7 +7,6 @@ import java.time.Duration;
 import java.util.Objects;
 
 /// Counts consecutive presses on a logical key without allocating per sample.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ClickSequenceTracker {
     /// Maximum gap between consecutive presses.

@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.surface;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Receives surface notifications on the platform main thread.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface SurfaceEventListener {
     /// Updates the client area and device scale together.

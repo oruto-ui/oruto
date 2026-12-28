@@ -17,7 +17,6 @@ import org.glavo.oruto.text.WritingMode;
 import java.util.function.Supplier;
 
 /// Square command with an accessible label and optional selection and notification states.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class IconButton extends FormControl<IconButton> {
     /// Standard or custom vector source.

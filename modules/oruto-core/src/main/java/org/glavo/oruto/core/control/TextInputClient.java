@@ -9,7 +9,6 @@ import org.glavo.oruto.spi.ime.ImeEvent;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A focusable editing control with a versioned native input connection.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface TextInputClient {
     /// Whether the document currently accepts edits.

@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Physical positions independent of printed labels.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public enum GamepadButton {
     /// Lower face button.
     SOUTH,

@@ -8,7 +8,6 @@ import java.io.OutputStream;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Stateless encoder. The caller owns the output stream.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface ImageEncoder {
     /// Encoded format.

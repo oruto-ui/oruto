@@ -10,7 +10,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Selects one lazy branch by value equality.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Switch<K> extends Widget {
     /// Reactive branch key.

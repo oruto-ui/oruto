@@ -17,7 +17,6 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /// Desktop client for an externally installed libmpv. Enable native access for org.glavo.oruto.media.mpv.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class MpvMediaBackendProvider implements MediaBackendProvider {
     /// Application preference consulted on each discovery.
     private static final AtomicReference<@Nullable Path> CONFIGURED = new AtomicReference<>();

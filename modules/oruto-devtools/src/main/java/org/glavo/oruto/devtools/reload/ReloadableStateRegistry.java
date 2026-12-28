@@ -8,7 +8,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// UI-thread state bindings. A stable key must keep the same value type across builds.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ReloadableStateRegistry {
     /// A new mount can briefly overlap the retiring mount during reconciliation.

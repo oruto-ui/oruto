@@ -18,7 +18,6 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 /// The header contains magic, a two-byte version and the 32-byte source digest.
 /// UTF-8 strings and binary blobs carry byte lengths. Empty payload keys denote shared code.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class ShaderBundleCodec {
     /// OSHD in network byte order.
     private static final int MAGIC = 0x4f534844;

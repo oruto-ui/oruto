@@ -4,7 +4,6 @@ import java.io.IOException;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Service provider supplying a platform-native or custom {@link TerminalTransport}.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface TerminalTransportProvider {
     /// Stable selection identifier. Existing unnamed providers remain eligible for automatic selection.

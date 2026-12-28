@@ -5,7 +5,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Initial logical window size, host-managed frame preferences, and screen placement policy.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record WindowDescriptor(String title, Size initialLogicalSize, boolean resizable, boolean decorated,
                                WindowInitialPlacement initialPlacement) {

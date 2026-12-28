@@ -15,7 +15,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Immutable snapshot of a complete 3D scene ready for rendering and ray picking.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record Scene3d(Camera3d camera, LightRig3d lights, Color backgroundColor,
                       @Unmodifiable List<Node3d> nodes) {

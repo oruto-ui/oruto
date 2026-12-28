@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Dynamic rendering parameters applied when painting an immutable {@link SvgDocument}.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record SvgRenderOptions(Color currentColor, @Nullable Color tintOverride, SvgAspectFit fit) {
     /// Default rendering options: black `currentColor`, no tint override, document aspect ratio.

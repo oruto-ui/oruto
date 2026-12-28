@@ -7,7 +7,6 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Builds one description per mount. Reactive dependencies belong to bindings and effects.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public abstract class Component extends Widget {
     /// May be supplied by a compatible replacement.

@@ -7,7 +7,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Complete host binding contract for one named entry.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record ShaderEntryReflection(String name,
         ShaderStage stage,
         int uniformSizeBytes,

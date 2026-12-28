@@ -7,7 +7,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// A linear gradient with ordered stops, including coincident stops for hard edges.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record LinearGradient(Point start, Point end, @Unmodifiable List<ColorStop> stops,
                              GradientSpread spread, GradientInterpolation interpolation) implements Brush {

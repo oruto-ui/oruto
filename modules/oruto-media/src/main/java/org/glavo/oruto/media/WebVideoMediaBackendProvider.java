@@ -15,7 +15,6 @@ import java.util.Locale;
 
 /// Browser-native decoding and presentation for Web and WebAssembly hosts.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class WebVideoMediaBackendProvider implements MediaBackendProvider {
     /// Browser playback features, subject to codec and device availability.
     private static final MediaCapabilities FEATURES =

@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.gpu;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Storage format of a texel.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum GpuTextureFormat {
     /// Rgba8 unorm.

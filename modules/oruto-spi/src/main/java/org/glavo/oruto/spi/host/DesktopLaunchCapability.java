@@ -7,7 +7,6 @@ import java.util.concurrent.CompletableFuture;
 
 /// Optional external actions. Implementations validate before invoking the shell.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface DesktopLaunchCapability {
     /// Requests the default handler for HTTP, HTTPS or mail.
     CompletableFuture<Boolean> openUri(URI uri);

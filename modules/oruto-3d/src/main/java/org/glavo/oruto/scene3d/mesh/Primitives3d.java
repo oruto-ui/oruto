@@ -8,7 +8,6 @@ import org.glavo.oruto.spi.gpu.GpuTopology;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Procedural 3D primitive mesh generators using counter-clockwise ({@code CCW}) outward-facing winding.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Primitives3d {
     /// Static utility class.

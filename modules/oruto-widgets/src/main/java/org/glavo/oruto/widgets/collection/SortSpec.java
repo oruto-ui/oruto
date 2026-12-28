@@ -5,7 +5,6 @@ import java.util.Objects;
 
 /// A sort column and direction.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record SortSpec(String columnId, SortDirection direction) {
     /// Requires both components.
     public SortSpec {

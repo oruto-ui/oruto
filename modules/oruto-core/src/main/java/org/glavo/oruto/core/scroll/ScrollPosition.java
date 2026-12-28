@@ -5,7 +5,6 @@ import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// One logical axis of a viewport, in double-precision logical pixels.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface ScrollPosition {
     /// Direction of travel.

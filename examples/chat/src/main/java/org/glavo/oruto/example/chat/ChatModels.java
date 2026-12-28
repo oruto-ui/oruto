@@ -9,7 +9,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Immutable data records and enumerations backing the Oruto Chat messenger example.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class ChatModels {
     /// Utility container only.
     private ChatModels() {}

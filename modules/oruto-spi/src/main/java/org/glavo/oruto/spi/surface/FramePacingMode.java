@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.surface;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Presentation scheduling policy.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum FramePacingMode {
     /// Waits for refresh only when work is pending.

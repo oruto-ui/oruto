@@ -9,7 +9,6 @@ import java.util.Map;
 
 /// Launch arguments, directory, environment overrides and initial character dimensions.
 /// An empty argument list selects the platform shell.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record TerminalPtyConfig(@Unmodifiable List<String> command, @Nullable Path workingDirectory,
                                 @Unmodifiable Map<String, String> environment, int columns, int rows,

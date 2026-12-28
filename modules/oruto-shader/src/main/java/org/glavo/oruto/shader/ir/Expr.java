@@ -6,7 +6,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Typed shader value without side effects.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public sealed interface Expr {
     /// Shape after scalar broadcast and lane selection.
     ShaderType type();

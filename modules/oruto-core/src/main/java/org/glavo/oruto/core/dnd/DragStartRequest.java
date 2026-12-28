@@ -8,7 +8,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Configuration returned by {@link DragSourceHandler#onDragStart} when a drag begins.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record DragStartRequest(DragPayload payload, @Unmodifiable Set<DragEffect> allowedEffects,
                                @Nullable DragPreview preview) {

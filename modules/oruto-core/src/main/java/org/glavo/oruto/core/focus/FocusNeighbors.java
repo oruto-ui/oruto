@@ -4,7 +4,6 @@ import org.jetbrains.annotations.*;
 
 /// Explicit directional links take precedence over spatial scoring.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record FocusNeighbors(@Nullable FocusHandle up, @Nullable FocusHandle down,
                              @Nullable FocusHandle left, @Nullable FocusHandle right) {
     /// Leaves all directions to spatial traversal.

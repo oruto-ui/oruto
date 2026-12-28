@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Isolated composition with optional local bounds.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record LayerSpec(float opacity, BlendMode blendMode, @Nullable Rect bounds, float backdropBlurRadius) {
     /// Requires unit opacity and finite nonnegative blur.

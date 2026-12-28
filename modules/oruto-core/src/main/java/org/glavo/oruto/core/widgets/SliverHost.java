@@ -5,7 +5,6 @@ import org.glavo.oruto.core.scroll.ScrollAxis;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Mount-scoped row bindings and invalidation for layout descriptors.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface SliverHost {
     /// Creates the private inputs for a new slot.

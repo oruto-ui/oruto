@@ -5,7 +5,6 @@ import org.glavo.oruto.text.WritingMode;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Independent inclusive physical limits. Only maxima can be infinite.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record BoxConstraints(float minWidth, float maxWidth, float minHeight, float maxHeight) {
     /// Rejects negative, inverted or indeterminate intervals.

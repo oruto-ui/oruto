@@ -3,7 +3,6 @@ package org.glavo.oruto.core.host;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Presentation scheduling policy. A shared pool must outlive all its surfaces.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public abstract sealed class RenderExecutor permits RenderExecutor.Local, SharedRenderPool {
     /// Synchronous policy shared by all platform threads.

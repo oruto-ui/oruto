@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Unmodifiable;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Discovers the Windows backend without resolving native symbols.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Win32PlatformHostProvider implements PlatformHostProvider {
     /// Service loader entry point.

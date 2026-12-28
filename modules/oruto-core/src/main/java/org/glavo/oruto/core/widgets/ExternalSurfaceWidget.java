@@ -15,7 +15,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /// Composites a caller-owned offscreen view and its popup.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public class ExternalSurfaceWidget extends Widget implements OverlayPainter {
     /// Producer mailbox.
     protected final ExternalSurfaceChannel channel;

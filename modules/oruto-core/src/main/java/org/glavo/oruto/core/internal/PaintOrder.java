@@ -17,7 +17,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Stable overlay ordering shared by visual and input projections.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class PaintOrder {
     /// Shared order for trees without elevated content.
     public static final PaintOrder EMPTY = new PaintOrder();

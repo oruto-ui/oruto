@@ -13,7 +13,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Computes and combines in-memory patches without encoding drawing commands.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SceneDeltaEngine {
     /// Static operations only.

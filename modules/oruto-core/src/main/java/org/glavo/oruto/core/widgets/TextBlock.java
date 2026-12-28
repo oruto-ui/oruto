@@ -6,7 +6,6 @@ import org.glavo.oruto.text.TextLayoutResult;
 
 /// A paragraph accessible to ancestor selection regions.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public abstract sealed class TextBlock extends Widget permits TextWidget, RichTextWidget {
     /// Only built-in paragraphs participate in layout projection.
     TextBlock() {}

@@ -8,7 +8,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Primitive playback target. Geometric arguments are local to the current transform.
 /// All object arguments are immutable and may be retained by the backend.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface DisplayListSink {
     /// Concatenates a local transform.

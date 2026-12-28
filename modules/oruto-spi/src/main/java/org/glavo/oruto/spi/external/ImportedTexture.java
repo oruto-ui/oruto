@@ -6,7 +6,6 @@ import org.glavo.oruto.spi.output.*;
 
 /// Owns the sampled view, leaving the original producer handle untouched.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface ImportedTexture extends AutoCloseable {
     /// Sampleable device texture.
     GpuTexture texture();

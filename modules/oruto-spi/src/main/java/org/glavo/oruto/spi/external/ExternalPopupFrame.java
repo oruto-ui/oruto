@@ -10,7 +10,6 @@ import java.util.List;
 
 /// Offscreen popup in the view's local logical space.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record ExternalPopupFrame(long revision, Rect logicalBounds, int width, int height, int strideBytes,
                                  GpuTextureFormat format, boolean premultipliedAlpha, MemorySegment pixels) {
     /// Requires valid bounds and complete rows.

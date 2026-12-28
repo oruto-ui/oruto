@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Reusable render targets bucketed by visible pixel extent on one ordered queue.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class OffscreenLayerPool implements AutoCloseable {
     /// Tracks occupancy and last-used frame for one pooled attachment.

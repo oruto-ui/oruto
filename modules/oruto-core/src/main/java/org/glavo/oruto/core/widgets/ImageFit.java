@@ -3,7 +3,6 @@ package org.glavo.oruto.core.widgets;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// How a centered image uses the space allocated by its parent.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum ImageFit {
     /// Preserve aspect ratio and show the whole image.

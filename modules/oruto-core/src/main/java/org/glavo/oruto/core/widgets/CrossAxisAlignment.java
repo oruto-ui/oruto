@@ -3,7 +3,6 @@ package org.glavo.oruto.core.widgets;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Position perpendicular to a flex container's main axis.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum CrossAxisAlignment {
     /// Align leading edges.

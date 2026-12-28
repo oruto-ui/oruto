@@ -9,7 +9,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// ServiceLoader entry point invoked by `oruto-android-entry` inside an Android APK.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class AndroidDemoEntryPoint implements AndroidAppEntryPoint {
     /// Public no-arg constructor required by `ServiceLoader`.

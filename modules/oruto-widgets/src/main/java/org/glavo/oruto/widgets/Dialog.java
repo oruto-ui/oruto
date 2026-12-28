@@ -38,7 +38,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// A modal viewport overlay. Mount as the last child of a bounded stack.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class Dialog extends Component {
     /// Prefer the non-destructive action on entry.
     private boolean preferCancel;

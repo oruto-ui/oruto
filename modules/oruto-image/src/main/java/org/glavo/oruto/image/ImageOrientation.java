@@ -3,7 +3,6 @@ package org.glavo.oruto.image;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Stored-to-display EXIF transformation.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum ImageOrientation {
     /// Display as stored.

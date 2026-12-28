@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Structured statement with lexical scope.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public sealed interface Stmt {
 
     /// Mutable local declaration.

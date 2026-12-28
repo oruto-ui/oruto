@@ -6,7 +6,6 @@ import org.glavo.oruto.spi.output.*;
 
 /// Optional GPU interop without a CPU readback.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface SharedTextureImportCapability {
     /// Whether imports are currently available.
     boolean supportsSharedImport();

@@ -10,7 +10,6 @@ import org.jetbrains.annotations.*;
 import java.util.function.Consumer;
 
 /// Masked input with an optional reveal button.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class PasswordField extends TextField {
     private final Signal<Boolean> revealable = Signal.of(true);

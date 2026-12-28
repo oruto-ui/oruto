@@ -7,7 +7,6 @@ import java.util.List;
 
 /// Platform-thread controller access.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface ControllerCapability {
     /// Snapshot of currently discovered devices.
     @Unmodifiable List<ControllerInfo> connectedControllers();

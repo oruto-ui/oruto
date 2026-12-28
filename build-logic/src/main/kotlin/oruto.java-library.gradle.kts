@@ -10,7 +10,9 @@ java.toolchain.languageVersion.set(JavaLanguageVersion.of(25))
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
     options.release.set(25)
-    options.compilerArgs.addAll(listOf("-parameters", "-Xlint:all,-serial,-processing", "-Xpkginfo:always"))
+    // Transitive JPMS export completeness is enforced by ArchitectureGuardrailsTest.checksTransitiveExports(),
+    // allowing compile-only JetBrains annotations without @SuppressWarnings("exports").
+    options.compilerArgs.addAll(listOf("-parameters", "-Xlint:all,-serial,-processing,-exports", "-Xpkginfo:always"))
 }
 
 val catalog = versionCatalogs.named("libs")

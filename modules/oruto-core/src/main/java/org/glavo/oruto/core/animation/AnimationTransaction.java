@@ -9,7 +9,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Animation policy carried by mutations, including deferred reactive effects.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record AnimationTransaction(@Nullable TransitionSpec spec, boolean disablesAnimation) {
     /// Snaps both implicit and locally configured transitions.

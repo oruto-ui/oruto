@@ -36,7 +36,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// A retained plain-text paragraph using a direct chain, font manager or inherited FONTS.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TextWidget extends TextBlock {
     /// Optional local preferences take precedence over inherited style.

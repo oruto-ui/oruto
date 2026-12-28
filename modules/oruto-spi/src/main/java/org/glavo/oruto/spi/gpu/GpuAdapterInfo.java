@@ -6,7 +6,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Objects;
 
 /// Adapter descriptor scoped to a backend enumeration. Unknown numeric properties are zero.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record GpuAdapterInfo(String backendId, GpuBackendKind backendKind, int adapterIndex, String name,
                              int vendorId, int deviceId, GpuAdapterKind kind, long dedicatedVideoMemoryBytes,

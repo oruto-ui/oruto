@@ -5,7 +5,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Borrowed immutable 8-bit pixel buffer for embedding raster images in PDF output.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record PdfImageData(MemorySegment pixels, int width, int height, int strideBytes,
                            PdfPixelFormat format, boolean premultipliedAlpha) {

@@ -5,7 +5,6 @@ import java.util.List;
 
 /// A command, separator or nested application menu.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record AppMenuItem(String id, String label, String shortcut, boolean disabled, boolean checked,
                           boolean separator, @Unmodifiable List<AppMenuItem> children) {
     /// Snapshots the menu tree.

@@ -5,7 +5,6 @@ import java.util.Objects;
 
 /// Device snapshot. Battery percentage is -1 when unavailable.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record ControllerInfo(long id, String name, int vendorId, int productId, String guid,
                              ControllerGlyphStyle glyphStyle, boolean hasRumble, boolean hasTriggerRumble,
                              boolean hasGyro, int batteryPercent, boolean charging, String backendId) {

@@ -5,7 +5,6 @@ import org.glavo.oruto.core.MountId;
 import org.jetbrains.annotations.*;
 
 /// Reactive workspace preferences. Selection never owns a widget.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class DevToolsState {
     /// Drawer visibility.

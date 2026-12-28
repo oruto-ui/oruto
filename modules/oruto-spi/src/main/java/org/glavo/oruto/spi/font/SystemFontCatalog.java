@@ -8,7 +8,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// A detached font snapshot searchable by canonical or localized family names.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SystemFontCatalog implements SystemFontProvider {
     /// All faces, in discovery order.

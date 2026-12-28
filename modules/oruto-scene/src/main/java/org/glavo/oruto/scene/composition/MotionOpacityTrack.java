@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import java.util.Objects;
 
 /// Layer opacity driven by a scalar motion, clamped to the unit interval at presentation.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record MotionOpacityTrack(long slotId, ScalarMotion opacity) implements CompositionTrack {
     /// Requires a positive target slot and an opacity channel.

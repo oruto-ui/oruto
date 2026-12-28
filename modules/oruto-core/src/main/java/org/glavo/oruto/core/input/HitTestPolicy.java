@@ -3,7 +3,6 @@ package org.glavo.oruto.core.input;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// How a painted region participates in front-to-back input traversal.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum HitTestPolicy {
     /// Consumes the hit even without a handler.

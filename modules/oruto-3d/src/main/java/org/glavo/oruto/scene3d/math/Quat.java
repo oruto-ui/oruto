@@ -3,7 +3,6 @@ package org.glavo.oruto.scene3d.math;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Immutable unit quaternion representing a 3D rotation.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record Quat(float x, float y, float z, float w) {
     /// Identity rotation.

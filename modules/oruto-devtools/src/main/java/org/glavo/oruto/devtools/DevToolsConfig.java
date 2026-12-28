@@ -3,7 +3,6 @@ package org.glavo.oruto.devtools;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Initial inspector visibility and preferred drawer width in logical pixels.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record DevToolsConfig(boolean open, float drawerWidth) {
     /// The application occupies the full viewport until inspection starts.

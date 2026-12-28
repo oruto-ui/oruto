@@ -10,6 +10,7 @@ import org.glavo.oruto.base.reactive.ReactiveContext;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.MovableContent;
+import org.glavo.oruto.core.internal.CoreInternalAccess;
 import org.glavo.oruto.core.internal.TransitionCoordinator;
 import org.glavo.oruto.core.component.WidgetHost;
 import org.glavo.oruto.core.dnd.DragManager;
@@ -40,7 +41,6 @@ import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.core.CommitPhase.*;
 
 /// Single-writer logical commit loop. No clock, thread or presentation wait is created here.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class UiRuntime extends WidgetHost implements AutoCloseable {
     /// Bounds callbacks that schedule more work for the current instant.
@@ -338,8 +338,13 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     private Color background = Color.TRANSPARENT;
     /// Stages transfers and exit snapshots alongside the scene.
     private final TransitionCoordinator transitions = new TransitionCoordinator(this);
+    static {
+        // Ensure HitTestSnapshot registers its internal factory before first commit.
+        new HitTestSnapshot(0, 0, new Size(0, 0), 1, null);
+    }
+
     /// Retained fragments and their transactional projection cache.
-    private final SceneProjector projector = new SceneProjector(transitions);
+    private final SceneProjector projector = CoreInternalAccess.bindTransitions(new SceneProjector(), transitions);
 
     /// Snapshots only live content from the previously accepted scene.
     @Override protected void onBeforeUnmount(Widget node, @Nullable AnimationTransaction transaction) {
@@ -715,9 +720,9 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
                 while (true) {
                     @Nullable Widget activeRoot = root();
                     try {
-                        var order = buildPaintOrder();
-                        candidate = projector.stage(activeRoot, commitVersion() + 1, size, scale, background,
-                                drag.overlayPainter(), compositionTimeNanos, order);
+                        var order = CoreInternalAccess.buildPaintOrder(this);
+                        candidate = CoreInternalAccess.stageScene(projector, activeRoot, commitVersion() + 1, size,
+                                scale, background, drag.overlayPainter(), compositionTimeNanos, order);
                         boolean reuseHits = hits != null && !hitGeometryDirty && !projector.transformsChanged()
                                 && hits.surfaceGeneration() == surfaceGeneration
                                 && (pending & DirtyDomain.STRUCTURE.mask()) == 0
@@ -726,8 +731,9 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
                         rebuiltHits = !reuseHits;
                         geometry = reuseHits
                                 ? hits.withVersion(commitVersion() + 1)
-                                : new HitTestSnapshot(commitVersion() + 1, surfaceGeneration, size, scale,
-                                        activeRoot, hits, order, projector.projectedTransforms());
+                                : CoreInternalAccess.createHitTestSnapshot(commitVersion() + 1, surfaceGeneration,
+                                        size, scale, activeRoot, hits, order,
+                                        CoreInternalAccess.projectedTransforms(projector));
                         break;
                     } catch (HitTestSnapshot.PartFailure failure) {
                         projector.rejectProjection();

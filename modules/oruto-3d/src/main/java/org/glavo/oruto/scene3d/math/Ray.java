@@ -3,7 +3,6 @@ package org.glavo.oruto.scene3d.math;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Immutable 3D ray with unit-length direction.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record Ray(Vec3 origin, Vec3 direction) {
     /// Normalizes the direction vector.

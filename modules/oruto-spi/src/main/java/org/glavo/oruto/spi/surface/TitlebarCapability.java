@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Optional custom caption integration.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface TitlebarCapability {
     /// Selects the caption layout.

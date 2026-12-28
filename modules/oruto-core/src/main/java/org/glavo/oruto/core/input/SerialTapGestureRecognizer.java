@@ -15,7 +15,6 @@ import java.util.function.Consumer;
 /// Counts successive winning taps without keeping a pointer arena open between presses.
 /// In exclusive mode an unrelated press reaching this recognizer commits the previous series immediately.
 /// A matching press that loses arbitration cancels the series instead.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SerialTapGestureRecognizer implements GestureRecognizer {
     /// Recognizes double taps with the default thresholds.

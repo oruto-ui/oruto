@@ -8,7 +8,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// `submitNanos` measures time spent submitting, syncing or committing completed pixels.
 /// `transferRegions` is the number of transfer regions submitted (zero for empty frames).
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record CpuRenderStats(int damageRects, int dirtyTiles, int totalTiles, long renderNanos, long syncedBytes,
                              long acquireWaitNanos, long submitNanos, int transferRegions) {
     /// Before the first successful frame.

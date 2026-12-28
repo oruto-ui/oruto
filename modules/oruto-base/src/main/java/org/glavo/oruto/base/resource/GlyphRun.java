@@ -8,7 +8,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Immutable, already positioned glyphs in a single font face.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class GlyphRun {
     /// Referenced font face.

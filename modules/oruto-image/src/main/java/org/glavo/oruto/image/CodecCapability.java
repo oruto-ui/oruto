@@ -3,7 +3,6 @@ package org.glavo.oruto.image;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Optional decoding features.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum CodecCapability {
     /// Supports decoding before end of input.

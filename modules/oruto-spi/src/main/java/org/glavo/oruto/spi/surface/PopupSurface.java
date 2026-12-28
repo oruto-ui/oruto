@@ -4,7 +4,6 @@ import org.glavo.oruto.base.geometry.Size;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Secondary surface positioned relative to its owner.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface PopupSurface extends Surface {
     /// Current requested placement.

@@ -12,7 +12,6 @@ import java.util.function.*;
 
 /// Owns a native slot for the lifetime of a mounted widget.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class NativeViewWidget extends Widget {
     /// Optional geometry-only placeholder.
     private @Nullable NativeViewHandle mirror;

@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Writer-confined owner of effects and LIFO disposal callbacks.
 /// Closing a parent also closes its children. Failures are reported after every cleanup has run.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class EffectScope implements AutoCloseable {
     /// Intrusive node allowing O(1) LIFO insertion and O(1) arbitrary detachment.

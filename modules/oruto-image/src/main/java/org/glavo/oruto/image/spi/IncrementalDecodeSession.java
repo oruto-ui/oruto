@@ -7,7 +7,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Single-consumer decoder driven by cumulative input prefixes.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface IncrementalDecodeSession extends AutoCloseable {
     /// Borrows the entire prefix until the next update or close. The final update seals input.

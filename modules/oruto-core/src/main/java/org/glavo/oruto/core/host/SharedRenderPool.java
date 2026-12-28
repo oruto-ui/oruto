@@ -7,7 +7,6 @@ import java.util.concurrent.TimeUnit;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Bounded platform workers shared by independent surfaces, with a lazy composition timer.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SharedRenderPool extends RenderExecutor implements AutoCloseable {
     /// Identifies pool workers independently of thread names or the current window's presenter.

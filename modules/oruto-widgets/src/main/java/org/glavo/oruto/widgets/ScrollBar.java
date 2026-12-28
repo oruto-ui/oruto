@@ -16,7 +16,6 @@ import org.glavo.oruto.widgets.theme.*;
 import java.util.function.Consumer;
 
 /// Controlled physical scrollbar. Track clicks page by 90 percent of the viewport.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ScrollBar extends SpectrumControl<ScrollBar> {
     /// Physical axis.

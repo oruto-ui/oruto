@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import java.util.Objects;
 
 /// Scale interpolated over one traversal.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record ScaleTrack(long slotId, float pivotX, float pivotY, float fromScaleX, float fromScaleY, float toScaleX, float toScaleY,
                             long startTimeNanos, long durationNanos, CompositionCurve curve,

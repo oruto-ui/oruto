@@ -3,7 +3,6 @@ package org.glavo.oruto.core.semantics;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// The meaning of a published widget or part.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum SemanticRole {
     /// Root window.

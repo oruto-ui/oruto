@@ -5,7 +5,6 @@ import org.glavo.oruto.core.input.KeyEvent;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Platform conventions for shortcuts and command ordering.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record PlatformEtiquette(int primaryModifierMask, boolean confirmButtonFirst, boolean windowControlsOnRight) {
     /// Desktop convention with leading confirmation.

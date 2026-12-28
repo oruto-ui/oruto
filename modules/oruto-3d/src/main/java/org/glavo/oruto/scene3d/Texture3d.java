@@ -7,7 +7,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Immutable straight-alpha RGBA8 texture asset shared by hardware and software 3D renderers.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Texture3d {
     /// Process-wide monotonic identifier generator for GPU texture caching.

@@ -5,7 +5,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
 
 /// Dense sample in ascending slot order. Workspace samples are borrowed until the next evaluation.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class EvaluatedPose {
     /// No overrides.

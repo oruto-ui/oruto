@@ -4,7 +4,6 @@ import org.glavo.oruto.core.component.Widget;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Drop receiver callbacks attached to a widget participating in in-app drag and drop.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface WidgetDropHandler {
     /// Fast compatibility check performed during the ancestor walk above the hit point.

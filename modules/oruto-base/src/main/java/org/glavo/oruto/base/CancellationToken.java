@@ -3,7 +3,6 @@ package org.glavo.oruto.base;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Read-only view of a cancellation request.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public sealed interface CancellationToken permits CancellationSource.State {
     /// Returns the shared token that never cancels.

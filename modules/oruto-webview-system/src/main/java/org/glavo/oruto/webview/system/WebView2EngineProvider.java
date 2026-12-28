@@ -8,7 +8,6 @@ import org.glavo.oruto.webview.system.internal.*;
 
 /// Native WebView2 provider for a compatible desktop host.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class WebView2EngineProvider implements WebViewEngineProvider {
     /// Service provider constructor.
     public WebView2EngineProvider() {}

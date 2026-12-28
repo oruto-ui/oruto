@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.function.*;
 
 /// Edge sheet with a scrolling body and optional pinned header and footer.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Drawer extends Component {
     /// Shared presentation and dismissal lifecycle.

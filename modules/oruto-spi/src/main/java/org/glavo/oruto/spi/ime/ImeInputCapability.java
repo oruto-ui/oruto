@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Optional composition service on the platform thread.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface ImeInputCapability {
     /// Password mode disables composition and learning.

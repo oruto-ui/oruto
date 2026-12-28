@@ -17,7 +17,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// Glass lanes hold xywh, radii, premultiplied tint, and (refraction, dispersion, highlight, rim width).
 /// Layer and blur lanes hold xywh, UV endpoints, (opacity, dx, dy, flags), and four zeros.
 /// Layer mask alpha comes from texture 1 at the same UV as texture 0.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class GpuInstanceLayout {
     /// Byte distance between adjacent instances.

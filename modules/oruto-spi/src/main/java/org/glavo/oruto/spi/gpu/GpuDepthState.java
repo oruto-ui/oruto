@@ -4,7 +4,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Depth testing and writing state for 3D render passes.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record GpuDepthState(boolean testEnabled, boolean writeEnabled, GpuCompareOp compareOp) {
     /// Disables depth testing and depth writes.

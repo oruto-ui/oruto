@@ -18,7 +18,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Per-writer constraint solver. A retained measurement is independent of absolute placement.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class LayoutEngine {
     /// Installs the current participant in the host's phase-five capability stack.

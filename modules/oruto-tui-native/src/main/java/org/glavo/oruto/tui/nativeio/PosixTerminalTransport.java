@@ -18,7 +18,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Pure Java 25 FFM POSIX termios transport using {@code poll()} and a self-pipe for zero-spin wakeups.
-@SuppressWarnings("exports")
 @NotNullByDefault
 final class PosixTerminalTransport implements TerminalTransport {
     /// Standard POSIX file descriptors.

@@ -9,7 +9,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// An immutable visual update and the ordered control records that accompany it.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SceneDelta {
     /// Identity of the synchronized view.

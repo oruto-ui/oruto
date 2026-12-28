@@ -6,7 +6,6 @@ import static org.glavo.oruto.font.internal.Bytes.*;
 import static org.glavo.oruto.font.table.OpenTypeLayout.*;
 
 /// Read-only GSUB queries over caller-owned, stable storage.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class GsubTable {
     /// Table-relative address space.

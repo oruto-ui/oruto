@@ -3,7 +3,6 @@ package org.glavo.oruto.tui.spi;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Character-grid dimensions of a terminal viewport.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record TerminalSize(int columns, int rows) {
     /// Rejects zero or negative cell dimensions.

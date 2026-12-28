@@ -3,7 +3,6 @@ package org.glavo.oruto.core;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Work performed for the latest successfully published frame.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record CommitMetrics(int styleResolvedNodes, int layoutVisitedNodes, int layoutMeasuredNodes,
                             int layoutPlacedNodes, int projectedNodes, int recordedDisplayLists,

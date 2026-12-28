@@ -9,7 +9,6 @@ import java.util.Objects;
 import java.util.function.Supplier;
 
 /// CSS face declaration. Supplier storage must remain readable across threads until the manager closes.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record WebFontFaceSource(String familyName, FontStyle style, @Nullable UnicodeRangeSet unicodeRange,
                                 int faceIndex, Supplier<MemorySegment> supplier) {

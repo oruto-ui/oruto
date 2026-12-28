@@ -15,7 +15,6 @@ import java.util.Map;
 
 /// Application commands hosted by the platform or the widget tree.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class MenuBar extends Component {
     /// Snapshot of the top-level command groups.
     private final @Unmodifiable List<MenuBarMenu> menus;

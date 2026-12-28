@@ -13,7 +13,6 @@ import org.jetbrains.annotations.Unmodifiable;
 import static org.glavo.oruto.text.ParagraphLayout.*;
 
 /// Immutable visual layout. All text offsets count UTF-16 code units.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TextLayoutResult {
     /// Caller-supplied snapshot version.

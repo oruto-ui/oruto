@@ -19,6 +19,7 @@ import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.internal.CoreInternalAccess;
 import org.glavo.oruto.core.internal.FlipLayoutTracker;
 import org.glavo.oruto.core.internal.PaintOrder;
 import org.glavo.oruto.core.internal.TransitionCoordinator;
@@ -65,7 +66,6 @@ import static org.glavo.oruto.core.style.StyleKey.*;
 
 /// Single-writer projection from snapped layout to immutable scenes. Only the resulting scene
 /// crosses the render-thread boundary. Cached fragments expire with their widget mounts.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SceneProjector {
     /// Local drawing commands are independent of descendant changes and translations.
@@ -101,8 +101,13 @@ public final class SceneProjector {
     /// Adding, removing or baking a visual transform invalidates paint-only hit reuse.
     public boolean transformsChanged() { return pendingTransforms != null; }
 
+    static {
+        CoreInternalAccess.registerSceneProjector(SceneProjector::bindTransitions,
+                SceneProjector::projectedTransformsInternal, SceneProjector::stageWithOrder);
+    }
+
     /// The exact slots and static matrices used by the candidate scene.
-    public @UnmodifiableView Map<Widget, ProjectedComposition> projectedTransforms() {
+    private @UnmodifiableView Map<Widget, ProjectedComposition> projectedTransformsInternal() {
         @Nullable var result = pendingTransforms != null ? pendingTransforms : transforms;
         return result == null ? Map.of() : Collections.unmodifiableMap(result);
     }
@@ -125,16 +130,17 @@ public final class SceneProjector {
     private @Nullable Widget failure;
 
     /// Starts with no retained fragments.
-    public SceneProjector() { this(null); }
+    public SceneProjector() {}
 
     /// Runtime-owned presence and transfer state, absent in standalone projections.
-    private final @Nullable TransitionCoordinator transitions;
+    private @Nullable TransitionCoordinator transitions;
     /// Number of active arrivals encountered in this pass, including elevated descendants.
     private int transitioning;
 
     /// Coordinates retained fragments with the runtime's transition publication.
-    public SceneProjector(@Nullable TransitionCoordinator transitions) {
+    private SceneProjector bindTransitions(@Nullable TransitionCoordinator transitions) {
         this.transitions = transitions;
+        return this;
     }
 
     /// Layout coordinates of a previously published fragment.
@@ -196,7 +202,7 @@ public final class SceneProjector {
     /// Projects all independent motion against one host timestamp.
     public Scene stage(@Nullable Widget root, long version, Size viewport, float scale, Color background,
                        @Nullable Consumer<Canvas> topOverlay, long frameTimeNanos) {
-        return stage(root, version, viewport, scale, background, topOverlay, frameTimeNanos, null);
+        return stageWithOrder(root, version, viewport, scale, background, topOverlay, frameTimeNanos, null);
     }
 
     /// Projection visits and recordings in the latest stage.
@@ -215,8 +221,9 @@ public final class SceneProjector {
     }
 
     /// Uses the host's elevated branches when available.
-    public Scene stage(@Nullable Widget root, long version, Size viewport, float scale, Color background,
-                       @Nullable Consumer<Canvas> topOverlay, long frameTimeNanos, @Nullable PaintOrder precomputedOrder) {
+    private Scene stageWithOrder(@Nullable Widget root, long version, Size viewport, float scale, Color background,
+                                 @Nullable Consumer<Canvas> topOverlay, long frameTimeNanos,
+                                 @Nullable PaintOrder precomputedOrder) {
         lastProjectedNodes = lastRecordedDisplayLists = 0;
         staged.clear();
         pendingTransforms = null;

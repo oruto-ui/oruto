@@ -23,7 +23,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Binary setting with a reversible thumb transition.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ToggleSwitch extends FormControl<ToggleSwitch> implements FrameTicker {
     /// Track supports BACKGROUND, BORDER_COLOR, BORDER_WIDTH and CORNER_RADII.

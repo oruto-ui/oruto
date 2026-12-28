@@ -5,7 +5,6 @@ import java.util.Objects;
 
 /// Immutable notification. Zero duration makes the card sticky.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record ToastRequest(String message, ToastTone tone, @Nullable String actionLabel,
                            @Nullable Runnable onAction, long durationMillis, boolean dismissible) {
     /// Requires paired action fields and a nonnegative lifetime.

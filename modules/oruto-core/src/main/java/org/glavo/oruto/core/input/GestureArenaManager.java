@@ -14,7 +14,6 @@ import java.util.Objects;
 import java.util.function.Predicate;
 
 /// Arbitrates independent pointer sequences for one input dispatcher on its UI thread.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class GestureArenaManager {
     /// Writer and source of the latest committed geometry for delayed resolutions.

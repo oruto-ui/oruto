@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Immutable descriptor for a same-frame offscreen hardware Z-buffered 3D surface revision.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record External3dFrame(long revision, int width, int height, External3dProducer producer) {
     /// Rejects non-positive dimensions or missing producer callbacks.
     public External3dFrame {

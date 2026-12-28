@@ -3,7 +3,6 @@ package org.glavo.oruto.scene;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Receives a stream of path operations in contour order.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface PathSink {
     /// Begins a new contour.

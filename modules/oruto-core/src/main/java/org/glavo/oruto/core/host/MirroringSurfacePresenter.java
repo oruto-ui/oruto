@@ -12,7 +12,6 @@ import java.util.function.BooleanSupplier;
 /// Fans immutable scenes out to an independently leased, coalescing render worker.
 /// The caller owns the native presenter and both surfaces.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class MirroringSurfacePresenter implements SurfacePresenter, AutoCloseable {
     /// Reports whether the selected backend depends on platform dispatch.
     @Override public boolean supportsIndependentPresentation(Surface surface) {

@@ -13,7 +13,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Parsed command-line configuration shared across standalone Oruto example applications.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record ExampleLaunchOptions(
         String platform,
         String backend,

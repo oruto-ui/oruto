@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.surface;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Native titlebar behavior at a client point.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum NonClientHitRegion {
     /// Application content.

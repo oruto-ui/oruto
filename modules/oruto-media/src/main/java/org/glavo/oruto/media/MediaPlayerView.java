@@ -18,7 +18,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// A borrowed player with a tappable viewport, status overlay and optional docked transport controls.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class MediaPlayerView extends ContainerWidget {
     /// Frame presenter.
     private final VideoView video;

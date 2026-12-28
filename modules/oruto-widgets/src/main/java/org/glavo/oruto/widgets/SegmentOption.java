@@ -4,7 +4,6 @@ import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.*;
 
 /// Segment label doubles as its accessible name, including in icon-only mode.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record SegmentOption<T>(T value, String label, @Nullable StandardIcon icon, boolean disabled,
                                boolean iconOnly) {

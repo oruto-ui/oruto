@@ -9,7 +9,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Immutable drag event snapshot delivered to {@link WidgetDropHandler} callbacks.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record DragEvent(DragPayload payload, Widget source, float windowX, float windowY,
                         float localX, float localY, Rect targetBounds,

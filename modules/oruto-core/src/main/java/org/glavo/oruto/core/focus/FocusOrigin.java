@@ -4,7 +4,6 @@ import org.jetbrains.annotations.*;
 
 /// Cause of a focus transition.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public enum FocusOrigin {
     POINTER, KEYBOARD, GAMEPAD, PROGRAMMATIC, ACCESSIBILITY, WINDOW_RESTORE,
     /// Sequential rotary navigation.

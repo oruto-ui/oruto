@@ -21,7 +21,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Decorative glyph that leaves input to the surrounding control.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class IconWidget extends Control<IconWidget, ControlBehavior<IconWidget>> {
     /// Shared stateless interaction handler.
     private static final ControlBehavior<IconWidget> BEHAVIOR = new Decorative();

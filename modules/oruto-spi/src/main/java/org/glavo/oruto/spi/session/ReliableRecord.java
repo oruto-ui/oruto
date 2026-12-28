@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Session-ordered notification retained even when visual frames are skipped.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record ReliableRecord(long sequenceNumber, ReliableRecordKind kind, long commitVersion,
                              @Nullable ResourceKey resourceKey, @Nullable String payload) {

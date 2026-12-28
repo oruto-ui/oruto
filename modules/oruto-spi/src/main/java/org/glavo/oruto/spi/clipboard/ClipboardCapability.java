@@ -5,7 +5,6 @@ import java.util.concurrent.CompletableFuture;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Optional platform clipboard service.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface ClipboardCapability {
     /// Publishes a snapshot on the platform thread, replacing previous contents.

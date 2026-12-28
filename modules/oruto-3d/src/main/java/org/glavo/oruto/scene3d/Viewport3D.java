@@ -55,7 +55,6 @@ import org.jetbrains.annotations.Nullable;
 ///
 /// Stationary viewports register zero tickers and submit new revisions only when scene, camera, dimensions,
 /// or rendering mode actually change.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Viewport3D extends Widget implements OverlayPainter {
     /// Default grab cursor feedback for orbitable viewports.

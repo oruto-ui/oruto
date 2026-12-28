@@ -7,7 +7,6 @@ import org.glavo.oruto.spi.surface.Surface;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// One GPU generation. Drivers map top-left pixel and UV coordinates to native NDC and depth [0, 1].
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface GpuDevice extends CapabilityProvider, AutoCloseable {
     /// Unique lifetime of the adapter connection.

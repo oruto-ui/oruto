@@ -64,7 +64,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Locale-aware calendar grid supporting single-date and date-range selection with a fixed 6x7 day matrix
 /// and a toggleable 12-month quick-picker.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Calendar extends Component {
     /// Number of visible weekday columns.

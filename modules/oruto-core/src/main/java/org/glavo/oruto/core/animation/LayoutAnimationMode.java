@@ -3,7 +3,6 @@ package org.glavo.oruto.core.animation;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// How a widget approaches its new layout geometry.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum LayoutAnimationMode {
     /// Moves the origin without distorting the contents.

@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Editing context passed to {@link TableCellEditor#createEditor(CellEditContext)} when a cell enters edit mode.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class CellEditContext<T> {
     /// Live value snapshot of the row when editing began.

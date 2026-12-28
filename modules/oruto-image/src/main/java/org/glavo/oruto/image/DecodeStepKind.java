@@ -3,7 +3,6 @@ package org.glavo.oruto.image;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Outcome of an incremental step.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum DecodeStepKind {
     /// Supply a longer prefix before advancing.

@@ -52,7 +52,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Single-line editor with a committed UTF-16 selection and a separate preedit overlay.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TextInput extends Control<TextInput, ControlBehavior<TextInput>> implements TextInputClient {
     /// Opt-in selection on sequential or directional entry.

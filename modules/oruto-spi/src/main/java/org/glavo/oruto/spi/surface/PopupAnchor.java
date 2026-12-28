@@ -6,7 +6,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Placement relative to the owner's logical coordinate system.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record PopupAnchor(Rect anchorRectLogical, Point offsetLogical, PopupFlipRule flipRule) {
     /// Requires the owner rectangle, offset and flip policy.

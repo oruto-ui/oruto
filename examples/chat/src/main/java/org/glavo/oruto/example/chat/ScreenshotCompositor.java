@@ -9,7 +9,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Pure-Java image cropper and annotation compositor producing pixel-accurate exports matching the live overlay.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class ScreenshotCompositor {
     /// Utility container only.
     private ScreenshotCompositor() {}

@@ -2,7 +2,6 @@ package org.glavo.oruto.spi.surface;
 
 import org.jetbrains.annotations.*;
 /// Detaches a retired graphics API without replacing the top-level window.
-@SuppressWarnings("exports")
 @NotNullByDefault
 @FunctionalInterface
 public interface PresentationSurfaceResetCapability {

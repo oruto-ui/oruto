@@ -11,7 +11,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Constrains a child to a local shape, optionally overridden by a composition slot.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record ClipNode(long nodeId, ClipShape clip, SceneNode child, long compositionSlot) implements SceneNode {
     /// Constructs a static decorator.

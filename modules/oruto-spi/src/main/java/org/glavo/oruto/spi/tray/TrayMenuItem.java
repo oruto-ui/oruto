@@ -5,7 +5,6 @@ import java.util.Objects;
 
 /// Flat system tray menu entry.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public sealed interface TrayMenuItem {
     /// A null check state denotes a plain command.
     @NotNullByDefault

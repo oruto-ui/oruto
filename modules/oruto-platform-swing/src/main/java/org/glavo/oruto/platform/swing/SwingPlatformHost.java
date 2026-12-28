@@ -13,7 +13,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Explicit EDT attachment for embedding. This host never participates in platform discovery.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class SwingPlatformHost implements PlatformHost {
     /// Adapter for the current EDT.
     private final SwingEventLoop loop = new SwingEventLoop();

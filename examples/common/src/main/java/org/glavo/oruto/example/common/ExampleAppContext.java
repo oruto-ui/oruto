@@ -21,7 +21,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Runtime services and reactive theme state handed to an example application on startup.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class ExampleAppContext {
     /// Underlying platform host.
     private final PlatformHost host;

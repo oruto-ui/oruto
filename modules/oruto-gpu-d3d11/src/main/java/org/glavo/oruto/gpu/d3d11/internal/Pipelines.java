@@ -13,7 +13,6 @@ import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.*;
 
 /// Immutable shader pairs, input layout and fixed function state for a single D3D11 device.
-@SuppressWarnings("exports")
 @NotNullByDefault
 final class Pipelines implements AutoCloseable {
     /// Created references in ownership order.

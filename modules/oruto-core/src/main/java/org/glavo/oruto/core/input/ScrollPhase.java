@@ -3,7 +3,6 @@ package org.glavo.oruto.core.input;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Phase of direct or system-driven scroll motion.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum ScrollPhase {
     /// Stateless sample.

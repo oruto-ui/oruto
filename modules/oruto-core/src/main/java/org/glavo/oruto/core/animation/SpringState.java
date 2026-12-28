@@ -4,7 +4,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Mutable spring in local units and seconds. Retargeting preserves position and velocity.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SpringState {
     /// Convergence threshold for displacement and speed.

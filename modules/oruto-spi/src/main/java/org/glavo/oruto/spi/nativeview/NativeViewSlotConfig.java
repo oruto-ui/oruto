@@ -5,7 +5,6 @@ import java.util.Objects;
 
 /// Child label, background preference and presentation type.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record NativeViewSlotConfig(String label, boolean transparentBackground, NativeViewSlotKind kind) {
     /// Requires a diagnostic name and a content type.
     public NativeViewSlotConfig {

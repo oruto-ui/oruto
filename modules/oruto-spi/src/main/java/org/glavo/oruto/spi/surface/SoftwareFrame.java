@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Exclusive writable sRGB frame. Close on the acquiring thread, even if presentation fails.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface SoftwareFrame extends AutoCloseable {
     /// Writable top-down four-byte pixels, valid only while this lease is open.

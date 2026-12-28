@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Menu entry with an optional visible keyboard hint. A leaf without an action denotes a separator.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record MenuItem(String label, String shortcut, boolean disabled, @Nullable Runnable action,
                        boolean checked, @Unmodifiable List<MenuItem> children) {
     /// Snapshots the submenu entries.

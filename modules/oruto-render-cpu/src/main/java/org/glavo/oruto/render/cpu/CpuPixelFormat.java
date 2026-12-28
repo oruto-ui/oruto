@@ -3,7 +3,6 @@ package org.glavo.oruto.render.cpu;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Packed CPU output layouts.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum CpuPixelFormat {
     /// Red first.

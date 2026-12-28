@@ -14,7 +14,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.UnmodifiableView;
 
 /// Immutable codec snapshot. Probing follows registration order.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ImageCodecRegistry {
     /// Signature readers in stable order.

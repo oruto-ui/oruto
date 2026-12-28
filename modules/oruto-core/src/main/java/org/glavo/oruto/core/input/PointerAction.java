@@ -3,7 +3,6 @@ package org.glavo.oruto.core.input;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Phase or motion supplied by a pointing device.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum PointerAction {
     /// Initial contact or button press.

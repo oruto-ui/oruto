@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Measured logical changes, physical tile coverage, three-stage presentation timings and synchronization traffic.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record PresentationMetrics(int damageRects, int dirtyTiles, int totalTiles, long syncedBytes,
                                   long acquireWaitNanos, long rasterNanos, long submitNanos, int transferRegions) {
     /// No presentation yet.

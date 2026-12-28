@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Optional overlay window policy.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface OverlayCapability {
     /// Changes the window stacking band without activation.

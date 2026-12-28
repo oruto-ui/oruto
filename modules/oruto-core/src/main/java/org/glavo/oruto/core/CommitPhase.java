@@ -3,7 +3,6 @@ package org.glavo.oruto.core;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Ordered write barriers of one logical UI publication.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum CommitPhase {
     /// External mutations in a coalesced batch.

@@ -3,7 +3,6 @@ package org.glavo.oruto.core;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A mutation or synchronous re-entry violated the current commit phase.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class CommitPhaseViolationException extends IllegalStateException {
     /// Phase that rejected the action.

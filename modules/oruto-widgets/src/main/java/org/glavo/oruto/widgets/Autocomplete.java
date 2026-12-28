@@ -14,7 +14,6 @@ import org.glavo.oruto.core.focus.FocusTarget;
 
 /// Editable picker with a non-activating popup and optional removable selections.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class Autocomplete<T> extends Component {
     /// Live option catalog.
     private final ReadableSignal<List<AutocompleteOption<T>>> options;

@@ -7,7 +7,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// A radial gradient with ordered stops, including coincident stops for hard edges.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record RadialGradient(Point center, float radius, @Unmodifiable List<ColorStop> stops,
                              GradientSpread spread, GradientInterpolation interpolation) implements Brush {

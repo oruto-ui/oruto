@@ -3,6 +3,7 @@ package org.glavo.oruto.core.input;
 import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.internal.CoreInternalAccess;
 import org.glavo.oruto.core.internal.ProjectedComposition;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.geometry.Size;
@@ -26,7 +27,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Immutable paint-order index in logical viewport coordinates. Geometry queries never inspect live state.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class HitTestSnapshot {
     /// Identifies a skin whose part declaration failed during projection.
@@ -97,23 +97,20 @@ public final class HitTestSnapshot {
         return overlays;
     }
 
+    static {
+        CoreInternalAccess.registerHitTestSnapshot(HitTestSnapshot::new);
+    }
+
     /// Compares offsets against the last accepted geometry without retaining the previous frame.
     public HitTestSnapshot(long commitVersion, long surfaceGeneration, Size viewportSize,
                            float scaleFactor, @Nullable Widget root, @Nullable HitTestSnapshot previous) {
-        this(commitVersion, surfaceGeneration, viewportSize, scaleFactor, root, previous, null);
-    }
-
-    /// Shares the visual ordering of the current projection.
-    public HitTestSnapshot(long commitVersion, long surfaceGeneration, Size viewportSize,
-                           float scaleFactor, @Nullable Widget root, @Nullable HitTestSnapshot previous,
-                           @Nullable PaintOrder precomputedOrder) {
-        this(commitVersion, surfaceGeneration, viewportSize, scaleFactor, root, previous, precomputedOrder, null);
+        this(commitVersion, surfaceGeneration, viewportSize, scaleFactor, root, previous, null, null);
     }
 
     /// Shares the staged scene's exact transform slots and static matrices without repeating skin callbacks.
-    public HitTestSnapshot(long commitVersion, long surfaceGeneration, Size viewportSize,
-                           float scaleFactor, @Nullable Widget root, @Nullable HitTestSnapshot previous,
-                           @Nullable PaintOrder precomputedOrder, @Nullable Map<Widget, ProjectedComposition> transforms) {
+    private HitTestSnapshot(long commitVersion, long surfaceGeneration, Size viewportSize,
+                            float scaleFactor, @Nullable Widget root, @Nullable HitTestSnapshot previous,
+                            @Nullable PaintOrder precomputedOrder, @Nullable Map<Widget, ProjectedComposition> transforms) {
         this.commitVersion = commitVersion;
         this.surfaceGeneration = surfaceGeneration;
         this.viewportSize = viewportSize;

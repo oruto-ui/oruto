@@ -3,7 +3,6 @@ package org.glavo.oruto.core.animation;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Damped oscillator parameters. Rest requires both distance and speed below the threshold.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record SpringSpec(float stiffness, float damping, float mass, float restThreshold) {
     /// Fast, critically damped response.

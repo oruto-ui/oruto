@@ -3,7 +3,6 @@ package org.glavo.oruto.svg;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Safety limits and unit resolution settings for parsing an SVG document.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record SvgParseOptions(
         int maxNestingDepth, int maxNodes, int maxUseDepth, float defaultDpi, int maxDocumentBytes) {

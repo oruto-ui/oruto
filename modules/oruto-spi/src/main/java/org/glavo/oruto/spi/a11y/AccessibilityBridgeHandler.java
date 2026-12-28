@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// UI-thread view of the current published semantic tree.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface AccessibilityBridgeHandler {
     /// Starts projection on first demand.

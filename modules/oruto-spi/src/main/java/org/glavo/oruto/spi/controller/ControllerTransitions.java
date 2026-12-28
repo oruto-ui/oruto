@@ -4,7 +4,6 @@ import org.jetbrains.annotations.*;
 
 /// Last delivered state for one controller. Confined to the platform thread.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class ControllerTransitions {
     /// Positional button order.
     private static final GamepadButton @Unmodifiable [] BUTTONS = GamepadButton.values();

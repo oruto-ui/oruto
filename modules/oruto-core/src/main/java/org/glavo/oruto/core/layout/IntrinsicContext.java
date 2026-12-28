@@ -6,7 +6,6 @@ import org.glavo.oruto.text.WritingMode;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Access only to the results of this probe's bottom-up traversal.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class IntrinsicContext {
     /// Current engine.

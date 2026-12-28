@@ -16,7 +16,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Tri-state choice. Activating a mixed checkbox selects it.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Checkbox extends FormControl<Checkbox> {
     /// Box supports BACKGROUND, BORDER_COLOR, BORDER_WIDTH and CORNER_RADII.

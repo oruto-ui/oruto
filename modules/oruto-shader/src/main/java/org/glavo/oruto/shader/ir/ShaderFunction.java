@@ -7,7 +7,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Entry or helper. A null stage denotes a helper and a null result denotes void.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record ShaderFunction(String name,
         @Nullable ShaderStage stage,
         @Unmodifiable List<Parameter> parameters,

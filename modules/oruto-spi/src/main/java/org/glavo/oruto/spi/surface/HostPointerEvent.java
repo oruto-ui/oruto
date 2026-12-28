@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import java.util.Objects;
 
 /// Surface-local pointer sample in logical units on the platform clock.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record HostPointerEvent(int pointerId, HostPointerKind kind, HostPointerAction action,
                                float logicalX, float logicalY, float scrollDeltaX, float scrollDeltaY,

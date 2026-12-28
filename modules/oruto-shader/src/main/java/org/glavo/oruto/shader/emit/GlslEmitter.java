@@ -13,7 +13,6 @@ import org.jetbrains.annotations.Nullable;
 /// Both profiles share identical uniform block, sampler, varying, and expression lowering so a
 /// single OpenGL backend can run unchanged across desktop OpenGL 3.3 Core and OpenGL ES 3.0.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class GlslEmitter {
     /// Output source buffer for one entry point.
     private final StringBuilder source = new StringBuilder();

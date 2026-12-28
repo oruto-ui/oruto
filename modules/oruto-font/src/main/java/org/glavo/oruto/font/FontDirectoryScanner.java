@@ -13,7 +13,6 @@ import org.jetbrains.annotations.Unmodifiable;
 import static org.glavo.oruto.font.TableTag.*;
 
 /// Scans font trees without following symbolic links, retaining mappings or loading outlines.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class FontDirectoryScanner {
     /// Maximum distance from each root, counting the font file itself.

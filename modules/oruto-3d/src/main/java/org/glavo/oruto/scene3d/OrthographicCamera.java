@@ -7,7 +7,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Immutable orthographic camera mapping canonical clip-space depth to {@code [0, 1]}.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record OrthographicCamera(Vec3 position, Vec3 target, Vec3 up,
                                  float halfHeight, float near, float far) implements Camera3d {

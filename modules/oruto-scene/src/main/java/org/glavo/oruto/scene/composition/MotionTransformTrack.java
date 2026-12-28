@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import java.util.Objects;
 
 /// Independently timed channels. Scale and rotation share a pivot and precede translation.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record MotionTransformTrack(long slotId, ScalarMotion translateX, ScalarMotion translateY,
                                    ScalarMotion scaleX, ScalarMotion scaleY, ScalarMotion rotationRadians,

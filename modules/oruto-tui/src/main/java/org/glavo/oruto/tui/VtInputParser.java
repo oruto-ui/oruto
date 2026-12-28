@@ -15,7 +15,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Incremental streaming parser decoding raw UTF-8, VT/CSI/SS3, CSI-u, SGR 1006 mouse,
 /// bracketed paste, and terminal focus sequences into Oruto host events.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class VtInputParser {
     /// Oruto Shift modifier bit matching {@code KeyEvent.SHIFT}.

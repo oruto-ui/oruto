@@ -10,7 +10,6 @@ import org.jetbrains.annotations.*;
 import java.util.function.Consumer;
 
 /// Search input that clears on Escape outside composition.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SearchField extends TextField {
     private SearchField(String initial, @Nullable ReadableSignal<String> source, Consumer<String> change) {

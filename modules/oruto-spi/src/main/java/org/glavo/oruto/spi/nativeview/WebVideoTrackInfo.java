@@ -6,7 +6,6 @@ import java.util.Objects;
 
 /// A browser stream and its current selection state.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record WebVideoTrackInfo(String id, String kind, @Nullable String label, @Nullable String language,
                                 boolean selected) {
     /// Requires a stable identifier and a stream kind.

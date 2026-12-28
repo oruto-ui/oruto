@@ -5,7 +5,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Column-vector mapping with `x' = m00 * x + m01 * y + m02`
 /// and `y' = m10 * x + m11 * y + m12`.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record Affine(float m00, float m01, float m02, float m10, float m11, float m12) {
     /// Leaves all coordinates unchanged.

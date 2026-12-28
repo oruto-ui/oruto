@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Initial screen placement preference for a newly created top-level window.
 /// Platforms that disallow client-chosen top-level coordinates (such as Wayland) treat placement as best-effort.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public sealed interface WindowInitialPlacement permits WindowInitialPlacement.Standard, WindowInitialPlacement.Explicit {
     /// Standard named placement strategies.

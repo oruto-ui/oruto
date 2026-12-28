@@ -13,7 +13,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Shared icon centerlines in a normalized 16 by 16 view box.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class VectorIcons {
     /// One immutable geometry per icon.
     private static final Path @Unmodifiable [] PATHS = Arrays.stream(StandardIcon.values())

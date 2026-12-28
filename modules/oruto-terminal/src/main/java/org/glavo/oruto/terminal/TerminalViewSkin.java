@@ -26,7 +26,6 @@ import java.util.List;
 
 /// Records only visible rows. Terminal graphics snap to shared physical boundaries,
 /// and the compositor can animate the cursor without republishing the grid.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TerminalViewSkin implements ControlSkin<TerminalView> {
     /// Creates the default terminal presentation.

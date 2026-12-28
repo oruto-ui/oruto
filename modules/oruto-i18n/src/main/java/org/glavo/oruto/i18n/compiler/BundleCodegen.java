@@ -6,7 +6,6 @@ import java.util.*;
 
 /// Emits self-contained Java methods. No catalog or expression parser is needed at runtime.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class BundleCodegen {
     /// Reserved Java keywords and literals invalid in packages, types, and identifiers.
     private static final @Unmodifiable Set<String> JAVA_KEYWORDS = Set.of((
@@ -54,7 +53,7 @@ public final class BundleCodegen {
         for (var catalog : catalogs.values()) CatalogValidator.validate(base, catalog, policy);
         var out = new StringBuilder("package " + pkg + ";\n\nimport org.glavo.oruto.i18n.*;\n"
                 + "import java.util.Locale;\nimport java.util.List;\nimport java.time.*;\nimport java.time.format.FormatStyle;\n"
-                + "import org.jetbrains.annotations.*;\n\n/// Generated localized messages. Do not edit.\n@NotNullByDefault\n@SuppressWarnings(\"exports\")\n"
+                + "import org.jetbrains.annotations.*;\n\n/// Generated localized messages. Do not edit.\n@NotNullByDefault\n"
                 + "public final class " + type + " {\n"
                 + "    /// Supported locales in canonical tag order.\n    private static final @Unmodifiable List<Locale> LOCALES = List.of(");
         var tags = new StringJoiner(", ");

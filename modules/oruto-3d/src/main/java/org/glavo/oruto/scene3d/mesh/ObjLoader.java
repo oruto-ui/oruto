@@ -14,7 +14,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Pure-Java Wavefront {@code .obj} mesh parser supporting {@code v}, {@code vt}, {@code vn},
 /// negative relative indices, and fan triangulation for convex N-gons.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ObjLoader {
     /// Static utility class.

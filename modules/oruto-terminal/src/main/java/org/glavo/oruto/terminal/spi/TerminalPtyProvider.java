@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import java.io.IOException;
 
 /// Optional local pseudo-terminal backend discovered on the module path.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface TerminalPtyProvider {
     /// Stable provider identifier.

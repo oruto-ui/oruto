@@ -5,7 +5,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Inclusive calendar date interval whose end date is never before its start date.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record DateRange(LocalDate start, LocalDate end) {
     /// Rejects null endpoints or inverted intervals.

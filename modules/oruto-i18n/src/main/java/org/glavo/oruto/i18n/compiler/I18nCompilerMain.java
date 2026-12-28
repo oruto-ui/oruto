@@ -7,7 +7,6 @@ import java.util.*;
 
 /// Command-line entry point for a directory of UTF-8 locale files.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class I18nCompilerMain {
     private I18nCompilerMain() {}
 

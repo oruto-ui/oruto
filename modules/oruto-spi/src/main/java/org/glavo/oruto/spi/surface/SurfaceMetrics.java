@@ -8,7 +8,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Logical and physical extents with device scale and safe insets.
 /// The x, y, width and height of safeInsets give left, top, right and bottom logical inset distances.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record SurfaceMetrics(Size logicalSize, IntSize physicalSize, float scaleFactor, Rect safeInsets) {
     /// Requires positive finite device pixels per logical unit.

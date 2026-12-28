@@ -4,7 +4,6 @@ import org.glavo.oruto.base.color.ColorSpace;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Supplies writable buffers whose ownership transfers to the caller.
-@SuppressWarnings("exports")
 @NotNullByDefault
 @FunctionalInterface
 public interface PixelBufferAllocator {

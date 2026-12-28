@@ -6,7 +6,6 @@ import org.jetbrains.annotations.*;
 
 /// Alternative upload, zero-copy, and same-frame offscreen 3D surface paths.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public sealed interface GpuExternalSurface {
     /// Immutable pixel snapshot.
     @NotNullByDefault record PixelSurface(ExternalPixelFrame frame) implements GpuExternalSurface {}

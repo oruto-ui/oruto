@@ -4,7 +4,6 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Unscaled design metrics in font units with positive Y pointing up.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record FontMetrics(int unitsPerEm, int ascent, int descent, int lineGap, int capHeight, int xHeight,
                           int underlinePosition, int underlineThickness, int strikeoutPosition,

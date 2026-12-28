@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Thread-safe committed text. LF and CRLF each terminate one line.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class DocumentSnapshot implements CharSequence {
     /// Shared immutable piece sequence.
     final Piece root;

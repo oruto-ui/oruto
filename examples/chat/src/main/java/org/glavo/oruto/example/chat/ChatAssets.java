@@ -9,7 +9,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Procedural pure-Java RGBA8 generators for chat stickers, sample media cards, and fallback capture frames.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class ChatAssets {
     /// Sticker bitmap edge length in pixels.
     public static final int STICKER_SIZE = 128;

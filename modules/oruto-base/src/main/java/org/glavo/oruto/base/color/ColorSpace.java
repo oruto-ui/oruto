@@ -3,7 +3,6 @@ package org.glavo.oruto.base.color;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// RGB encoding and dynamic range.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum ColorSpace {
     /// Standard sRGB.

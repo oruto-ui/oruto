@@ -16,7 +16,6 @@ import java.util.function.Function;
 
 /// A local, synchronous VT demonstration. Only built-in commands and explicitly registered
 /// callbacks are executed. No process, network connection, worker or polling loop is needed.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class DemoTerminalShell implements TerminalTransport {
     /// Prompt boundaries allow clients to distinguish command output from user input.

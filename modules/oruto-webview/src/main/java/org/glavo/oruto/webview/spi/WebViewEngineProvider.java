@@ -6,7 +6,6 @@ import java.util.concurrent.CompletableFuture;
 import org.glavo.oruto.spi.host.PlatformHost;
 /// Selectable engine factory.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface WebViewEngineProvider {
     /// Stable provider identifier.
     String id();

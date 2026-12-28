@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import java.util.Objects;
 
 /// Stable section, item and intra-item reading position.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record SliverAnchor(Object sectionKey, Object itemKey, double intraItemOffsetDp) {
     /// Requires stable keys and a finite offset within the item.

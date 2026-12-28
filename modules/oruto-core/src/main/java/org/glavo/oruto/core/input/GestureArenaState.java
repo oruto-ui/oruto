@@ -3,7 +3,6 @@ package org.glavo.oruto.core.input;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Lifetime of a recognizer in a single pointer sequence.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum GestureArenaState {
     /// Collecting candidates along the dispatched press routes.

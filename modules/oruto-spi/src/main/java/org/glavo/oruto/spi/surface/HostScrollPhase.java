@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.surface;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Phase of direct or system-driven scroll motion.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum HostScrollPhase {
     /// Stateless sample.

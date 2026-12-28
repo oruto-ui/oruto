@@ -21,7 +21,6 @@ import static org.glavo.oruto.media.MediaControlsBehavior.seconds;
 
 /// Compact transport strip with a flexible timeline and font-independent icons.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class MediaControlsSkin implements ControlSkin<MediaControls> {
     /// Default horizontal toolbar.
     public MediaControlsSkin() {}

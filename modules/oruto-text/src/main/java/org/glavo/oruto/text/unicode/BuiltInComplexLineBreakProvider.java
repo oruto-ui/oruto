@@ -3,7 +3,6 @@ package org.glavo.oruto.text.unicode;
 import org.jetbrains.annotations.*;
 
 /// Frequent words and syllable boundaries for scripts without space-delimited words.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum BuiltInComplexLineBreakProvider implements ComplexLineBreakProvider {
     INSTANCE;

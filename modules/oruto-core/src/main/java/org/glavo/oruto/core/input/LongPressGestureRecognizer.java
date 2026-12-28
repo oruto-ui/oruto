@@ -11,7 +11,6 @@ import java.time.Duration;
 import java.util.function.Consumer;
 
 /// Recognizes a stationary press on the unscaled monotonic clock and optionally tracks its drag.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class LongPressGestureRecognizer implements GestureRecognizer {
     /// Configures callbacks and recognition thresholds.

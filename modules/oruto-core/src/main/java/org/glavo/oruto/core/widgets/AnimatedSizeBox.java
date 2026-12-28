@@ -28,7 +28,6 @@ import org.jetbrains.annotations.Nullable;
 /// A content change discovers the destination using one natural measurement. Each subsequent
 /// frame measures the child once at the interpolated size, subject to the parent's constraints.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class AnimatedSizeBox extends ContainerWidget implements FrameTicker {
     /// Width and height share the transition clock but preserve independent spring velocities.
     @NotNullByDefault

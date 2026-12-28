@@ -3,10 +3,10 @@ module org.glavo.oruto.example.gallery {
     requires static org.jetbrains.annotations;
     requires static jdk.management;
     requires java.net.http;
-    requires org.glavo.oruto.app;
+    requires transitive org.glavo.oruto.app;
     requires org.glavo.oruto.core;
     requires org.glavo.oruto.i18n;
-    requires org.glavo.oruto.platform.web;
+    requires transitive org.glavo.oruto.platform.web;
     requires org.glavo.oruto.devtools;
     requires org.glavo.oruto.widgets;
     requires org.glavo.oruto.theme.spectrum2;

@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Ordered tree with unique, stable keys. Collapsed descendants need not be loaded.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface TreeDataSource<T> {
     /// Top-level entries.
     List<T> roots();

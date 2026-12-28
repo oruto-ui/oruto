@@ -14,7 +14,6 @@ import org.jetbrains.annotations.Nullable;
 /// A non-blocking, EDT-confined application context shared by independently disposable panels.
 /// Close this context when the Swing container is permanently retired.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class OrutoSwingContext implements AutoCloseable {
     /// Panel defaults.
     private final AppLaunchConfig config;

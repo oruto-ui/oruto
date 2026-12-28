@@ -12,7 +12,6 @@ import org.jetbrains.annotations.Nullable;
 /// Immutable column definition. Each table owns its runtime widths, visibility, pin zones, and display order.
 /// The builder receives the live row value and its current visual index.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record TableColumn<T>(String id, String title, float width, float minWidth, float maxWidth,
                              boolean resizable, @Nullable Comparator<T> comparator,
                              BiFunction<ReadableSignal<T>, ReadableIntSignal, Widget> cellBuilder,

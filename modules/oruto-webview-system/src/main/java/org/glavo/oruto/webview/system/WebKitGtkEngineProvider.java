@@ -8,7 +8,6 @@ import org.glavo.oruto.webview.system.internal.*;
 
 /// Native WebKitGtk provider for a compatible desktop host.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class WebKitGtkEngineProvider implements WebViewEngineProvider {
     /// Service provider constructor.
     public WebKitGtkEngineProvider() {}

@@ -3,7 +3,6 @@ package org.glavo.oruto.core.layout;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A nonnegative line width in logical units or physical pixels.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record BorderWidth(float value, boolean physicalPixels) {
     /// Rejects invalid widths.

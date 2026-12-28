@@ -15,7 +15,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Reconciles a non-virtual collection by unique, non-null business keys.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class KeyedEach<T> extends Widget {
     /// Item and index handles are stable for the entire life of a key.

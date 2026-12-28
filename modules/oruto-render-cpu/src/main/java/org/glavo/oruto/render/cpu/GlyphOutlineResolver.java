@@ -7,7 +7,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Supplies scaled glyph outlines at a local origin.
-@SuppressWarnings("exports")
 @NotNullByDefault
 @FunctionalInterface
 public interface GlyphOutlineResolver {

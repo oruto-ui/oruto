@@ -3,7 +3,6 @@ package org.glavo.oruto.text.unicode;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// UAX #14 line break class before tailoring.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum LineBreakClass {
     /// Ambiguous.

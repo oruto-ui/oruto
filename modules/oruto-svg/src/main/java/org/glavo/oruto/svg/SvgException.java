@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Unchecked exception raised when SVG XML is malformed, invalid, or exceeds configured safety limits.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SvgException extends RuntimeException {
     /// One-based source line number, or `-1` when unavailable.

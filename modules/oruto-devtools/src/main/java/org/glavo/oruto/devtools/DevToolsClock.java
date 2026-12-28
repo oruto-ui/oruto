@@ -4,7 +4,6 @@ import java.util.function.LongUnaryOperator;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Scales successive host deltas without rescaling elapsed time.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class DevToolsClock implements LongUnaryOperator {
     /// Last host timestamp and accumulated animation time.

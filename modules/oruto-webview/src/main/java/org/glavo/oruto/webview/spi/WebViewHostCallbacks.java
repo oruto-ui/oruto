@@ -6,7 +6,6 @@ import java.util.concurrent.CompletableFuture;
 
 /// Engine notifications on the UI thread.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface WebViewHostCallbacks {
     /// Replaces navigation state.
     void onStateChanged(WebViewState state);

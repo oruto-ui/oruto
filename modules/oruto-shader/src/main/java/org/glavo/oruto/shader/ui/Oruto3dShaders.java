@@ -20,7 +20,6 @@ import static org.glavo.oruto.shader.ui.UiExpressions.*;
 /// {@code GlslEmitter} automatically flips Y and remaps {@code z_gl = 2*z - w} for OpenGL / GLES3 / WebGL2.
 /// Fragment outputs are premultiplied linear RGBA.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class Oruto3dShaders {
     /// Entry-point name for the lit vertex shader.
     public static final String VS_LIT = "vs_mesh3d_lit";

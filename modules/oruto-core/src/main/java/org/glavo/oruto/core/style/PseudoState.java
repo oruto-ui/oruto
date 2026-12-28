@@ -3,7 +3,6 @@ package org.glavo.oruto.core.style;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Independent flags that can be combined in a single style rule.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum PseudoState {
     /// Interaction is disabled.

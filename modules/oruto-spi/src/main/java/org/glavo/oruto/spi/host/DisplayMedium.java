@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.host;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Physical display medium class guiding theme contrast, motion, and partial-refresh policies.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum DisplayMedium {
     /// Standard transmissive LCD or unspecified display.

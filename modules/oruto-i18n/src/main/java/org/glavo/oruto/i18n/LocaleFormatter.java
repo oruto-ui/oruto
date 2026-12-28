@@ -11,7 +11,6 @@ import java.util.Locale;
 
 /// Locale-explicit formatting with no shared mutable formatter state.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class LocaleFormatter {
     private LocaleFormatter() {}
 

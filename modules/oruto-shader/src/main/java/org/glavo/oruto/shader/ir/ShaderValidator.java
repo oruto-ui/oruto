@@ -12,7 +12,6 @@ import static org.glavo.oruto.shader.ir.ShaderType.*;
 
 /// Checks the portable shader subset before target-specific lowering.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class ShaderValidator {
     /// Identifier syntax common to both targets.
     private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");

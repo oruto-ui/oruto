@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Path-independent options for selecting and reading a single file.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public record FileOpenRequest(
         String title,
         @Unmodifiable List<FileFilter> filters,

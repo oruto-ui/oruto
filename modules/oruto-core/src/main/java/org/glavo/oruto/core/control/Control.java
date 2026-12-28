@@ -44,7 +44,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// A lookless leaf. The first type parameter must be the concrete control type.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public abstract class Control<C extends Control<C, B>, B extends ControlBehavior<C>> extends Widget {
     /// Interaction logic retained across presentation changes.

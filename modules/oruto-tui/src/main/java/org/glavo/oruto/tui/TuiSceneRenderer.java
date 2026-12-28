@@ -46,7 +46,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Projects any Oruto {@link Scene} onto a {@link CellBuffer} using Box-Drawing borders,
 /// reverse-cmap text decoding, and 2x4 Braille sub-cell path rasterization.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TuiSceneRenderer implements DisplayListSink {
     /// Box-drawing connector bitmask flags.

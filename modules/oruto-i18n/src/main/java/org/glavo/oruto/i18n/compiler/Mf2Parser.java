@@ -7,7 +7,6 @@ import java.nio.file.Path;
 
 /// Reads MessageFormat 2 key-value bundles.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class Mf2Parser {
     private Mf2Parser() {}
 

@@ -17,7 +17,6 @@ import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Overlays children in document order. Offsets apply after alignment and do not affect sizing.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Stack extends ContainerWidget {
     /// Child-specific translation from the aligned origin.

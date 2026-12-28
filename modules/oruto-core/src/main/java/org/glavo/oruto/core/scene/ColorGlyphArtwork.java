@@ -15,7 +15,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Records baseline-relative glyph fragments for either renderer.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ColorGlyphArtwork implements ColrPainter {
     /// Design-space face.

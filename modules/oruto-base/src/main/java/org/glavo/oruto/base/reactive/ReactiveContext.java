@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Per-writer batching and nested mutation policies.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ReactiveContext {
     /// Graph shared by all sources on this thread.

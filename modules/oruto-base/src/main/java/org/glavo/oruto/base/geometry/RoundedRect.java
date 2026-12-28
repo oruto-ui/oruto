@@ -4,7 +4,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A rectangle with independently specified circular corners.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record RoundedRect(Rect bounds, CornerRadii radii) {
     /// Requires bounds and radii.

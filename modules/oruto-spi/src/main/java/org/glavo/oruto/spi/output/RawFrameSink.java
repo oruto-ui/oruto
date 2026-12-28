@@ -6,7 +6,6 @@ import java.lang.foreign.MemorySegment;
 
 /// Synchronous top-down pixel stream.
 @FunctionalInterface
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface RawFrameSink {
     /// Pixels are borrowed only during this call. Copy for retention. Null damage denotes the entire frame.

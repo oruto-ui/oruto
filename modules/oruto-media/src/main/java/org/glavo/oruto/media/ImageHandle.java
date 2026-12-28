@@ -7,7 +7,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import java.util.Objects;
 
 /// Borrowed poster resource and its logical dimensions.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record ImageHandle(ImageResourceId imageId, Size intrinsicSize) {
     /// Requires a drawable image with positive dimensions.

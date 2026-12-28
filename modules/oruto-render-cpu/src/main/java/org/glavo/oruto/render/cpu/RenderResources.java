@@ -5,7 +5,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Frame-local lookup services.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record RenderResources(ImageResourceResolver images, GlyphOutlineResolver glyphs,
         GlyphColorResolver colors, ExternalSurfaceResolver externals) {

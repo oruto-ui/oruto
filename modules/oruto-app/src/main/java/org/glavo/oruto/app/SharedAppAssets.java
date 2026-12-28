@@ -21,7 +21,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Shared fonts and immutable image preloads. Close only after all derived sessions have closed.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class SharedAppAssets implements AutoCloseable {
     /// Independently pinned catalog with image IDs from 1 through 999,999.
     private final AppAssets catalog;

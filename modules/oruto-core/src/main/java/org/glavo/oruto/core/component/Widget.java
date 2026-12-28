@@ -71,7 +71,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Thin retained node. A mount owns its effects, while extension slots are paid for on demand.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public abstract class Widget implements LayoutParticipant {
     /// Sparse direct and bubbling callbacks.

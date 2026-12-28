@@ -9,7 +9,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Frozen geometry in viewport units, paired with the generation that produced it.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record HitTestEntry(Widget widget, MountId mountId, @Nullable PartId partId,
                            Rect worldBounds, Rect clipBounds, HitTestPolicy policy,

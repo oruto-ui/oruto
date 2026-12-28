@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Stable location and style of a single face.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record SystemFontDescriptor(String familyName, int weight, boolean italic, boolean monospace,
                                    Path filePath, int faceIndex, long unicodeRangeLo, long unicodeRangeHi,

@@ -7,7 +7,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// A control-local region shared by hit testing, focus navigation and accessibility.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record SubPart(PartId id, Rect localBounds, boolean focusable, boolean touchSlopEnabled,
                       SemanticRole role, String accessibleName, @Nullable Double valueMin,

@@ -6,7 +6,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Surface presentation queue with borrowed backbuffers.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface GpuSwapchain extends CapabilityProvider, AutoCloseable {
     /// Physical width.

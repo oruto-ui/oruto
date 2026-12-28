@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import static org.glavo.oruto.font.internal.Bytes.*;
 
 /// Glyph definitions and mark filtering sets over a borrowed GDEF table.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class GdefTable {
     /// Complete read-only table.

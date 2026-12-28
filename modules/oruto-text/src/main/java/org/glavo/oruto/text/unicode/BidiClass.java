@@ -3,7 +3,6 @@ package org.glavo.oruto.text.unicode;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// UAX #9 bidirectional class.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum BidiClass {
     /// Arabic Letter.

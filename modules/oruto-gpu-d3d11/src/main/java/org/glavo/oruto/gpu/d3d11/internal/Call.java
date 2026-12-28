@@ -12,7 +12,6 @@ import org.jetbrains.annotations.Unmodifiable;
 import static java.lang.foreign.ValueLayout.*;
 
 /// Win64 ABI for system exports and COM vtable slots. No DLL is opened for metadata queries.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum Call {
     /// d3d11.dll export.

@@ -7,7 +7,6 @@ import org.jetbrains.annotations.*;
 
 /// Conservative logical repaint coverage with a bounded number of disjoint rectangles.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class DamageRegion {
     /// Default complexity budget per frame.
     public static final int DEFAULT_MAX_RECTS = 16;

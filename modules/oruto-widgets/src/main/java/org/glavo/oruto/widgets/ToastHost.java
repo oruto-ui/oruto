@@ -19,7 +19,6 @@ import java.util.Objects;
 
 /// Non-modal overlay. Only visible cards consume their countdown.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class ToastHost extends ContainerWidget {
     /// Notification queue inherited by the hosted application.
     public static final EnvironmentKey<@Nullable ToastController> CONTROLLER = EnvironmentKey.of(() -> null);

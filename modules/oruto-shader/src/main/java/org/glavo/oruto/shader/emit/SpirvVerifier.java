@@ -11,7 +11,6 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Structural verifier for the single-entry SPIR-V 1.3 dialect emitted by this module.
 /// Checks instruction framing, ID ownership, interface declarations and control flow.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class SpirvVerifier {
     /// Original words, including the five-word module header.
     private final int @Unmodifiable [] words;

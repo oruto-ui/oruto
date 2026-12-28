@@ -41,7 +41,6 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Universal per-window presenter supporting native GPU backends, browser remote WebGPU/WebGL2,
 /// offscreen 3D/shared/pixel external surfaces, thread-local CPU popups, and zero-crash CPU fallback.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     /// Reports whether the selected backend depends on platform dispatch.
     @Override public boolean supportsIndependentPresentation(Surface surface) {

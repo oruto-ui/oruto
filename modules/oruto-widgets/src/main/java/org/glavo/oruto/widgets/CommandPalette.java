@@ -16,7 +16,6 @@ import org.glavo.oruto.scene.OpticalGlassSpec;
 
 /// Searchable, keyboard-driven command launcher for a window's root stack.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class CommandPalette extends Component {
     /// Searchable source in default display order.
     private final ReadableSignal<List<CommandItem>> commands;

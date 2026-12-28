@@ -4,7 +4,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Accepts bounded software-rendered regions instead of requiring a frame-sized write lease.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface SoftwareRegionPresentCapability {
     /// Starts a frame or returns null for empty extents or temporary unavailability.

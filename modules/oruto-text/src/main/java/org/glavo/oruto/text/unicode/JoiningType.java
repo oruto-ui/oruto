@@ -3,7 +3,6 @@ package org.glavo.oruto.text.unicode;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Contextual joining behavior.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum JoiningType {
     /// Join Causing.

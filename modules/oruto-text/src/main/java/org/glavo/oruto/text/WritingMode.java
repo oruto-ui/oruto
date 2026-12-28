@@ -3,7 +3,6 @@ package org.glavo.oruto.text;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Inline and block axes for paragraph layout.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum WritingMode {
     /// Horizontal lines stacked downwards.

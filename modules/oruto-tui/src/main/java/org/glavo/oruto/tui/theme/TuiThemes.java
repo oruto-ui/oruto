@@ -46,7 +46,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Terminal-native lookless themes and {@link SkinRegistry} factories aligned to cell coordinates.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TuiThemes {
     /// Zero-shadow metrics with exact 16px row heights and 8px spacing.

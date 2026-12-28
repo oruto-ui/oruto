@@ -3,7 +3,6 @@ package org.glavo.oruto.scene;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Working space for interpolation.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum GradientInterpolation {
     /// Encoded sRGB.

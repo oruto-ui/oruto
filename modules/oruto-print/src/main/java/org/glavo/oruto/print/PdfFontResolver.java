@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Resolves scene font resource identifiers to parsed {@link FontFace} instances.
 @FunctionalInterface
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface PdfFontResolver {
     /// Empty resolver returning null for every identifier.

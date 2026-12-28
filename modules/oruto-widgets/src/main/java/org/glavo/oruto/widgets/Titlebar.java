@@ -29,7 +29,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Merged window caption with optional client-owned slots. Configure before mounting.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class Titlebar extends Component {
     /// Window title.
     private final String title;

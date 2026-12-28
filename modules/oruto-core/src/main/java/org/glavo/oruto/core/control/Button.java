@@ -31,7 +31,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// A press-and-release action with a centered label and replaceable skin.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Button extends Control<Button, ControlBehavior<Button>> {
     /// Shared stateless interaction handler.

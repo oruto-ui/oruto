@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.gpu;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Backend family reported by a device.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum GpuBackendKind {
     /// D3d11.

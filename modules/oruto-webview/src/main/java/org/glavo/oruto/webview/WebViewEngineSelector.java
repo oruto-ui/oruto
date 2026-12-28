@@ -10,7 +10,6 @@ import java.util.List;
 
 /// Application policy for browser engine selection.
 @FunctionalInterface
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface WebViewEngineSelector {
     /// Returns engines to try in order until creation succeeds.

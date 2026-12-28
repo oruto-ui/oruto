@@ -12,7 +12,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Entry point for the standalone Oruto Chat desktop messenger example.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class ChatAppMain {
     /// Entry point only.
     private ChatAppMain() {}

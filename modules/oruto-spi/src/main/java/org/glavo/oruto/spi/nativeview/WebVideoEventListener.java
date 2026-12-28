@@ -6,7 +6,6 @@ import java.util.List;
 
 /// Browser video notifications tagged with the originating source generation.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface WebVideoEventListener {
     /// Reports initial metadata. Unknown duration and dimensions are zero.
     void onPrepared(long generation, double durationSeconds, int videoWidth, int videoHeight,

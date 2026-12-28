@@ -4,7 +4,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Receives source publications on the writer thread. Implementations must not mutate the graph.
-@SuppressWarnings("exports")
 @FunctionalInterface
 @NotNullByDefault
 public interface ReactiveObserver {

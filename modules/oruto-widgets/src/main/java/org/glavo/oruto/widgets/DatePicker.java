@@ -48,7 +48,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Popover-backed date and date-range picker sharing chrome and validation semantics with {@link TextField}.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class DatePicker extends Component {
     /// Part identifier for the optional clear icon button inside the trigger.

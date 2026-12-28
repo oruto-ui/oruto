@@ -5,7 +5,6 @@ import java.util.function.Consumer;
 
 /// System power preferences on the platform thread.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface SystemPowerCapability {
     /// Returns the latest snapshot or UNKNOWN.
     SystemPowerState currentPowerState();

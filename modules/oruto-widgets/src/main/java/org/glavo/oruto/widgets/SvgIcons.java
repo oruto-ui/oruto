@@ -7,7 +7,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Helpers for adapting immutable {@link SvgDocument} assets to widget icon slots.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class SvgIcons {
     /// Static utility class.

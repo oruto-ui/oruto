@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.ime;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Composition lifecycle.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum ImeEventKind {
     /// Begins a provisional edit.

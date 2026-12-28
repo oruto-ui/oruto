@@ -11,7 +11,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Metal 2.1 source with explicit resource parameters and direct device-buffer instance fetches.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class MslEmitter {
     /// Declarations and complete function definitions.
     private final StringBuilder source = new StringBuilder("#include <metal_stdlib>\nusing namespace metal;\n");

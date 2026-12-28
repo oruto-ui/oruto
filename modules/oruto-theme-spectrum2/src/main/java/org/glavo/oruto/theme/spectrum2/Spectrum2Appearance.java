@@ -3,7 +3,6 @@ package org.glavo.oruto.theme.spectrum2;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Surface families for the Spectrum 2 theme.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum Spectrum2Appearance {
     /// Bright neutral surfaces.

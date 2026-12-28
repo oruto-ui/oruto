@@ -3,7 +3,6 @@ package org.glavo.oruto.core.host;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Application exit policy enforced by {@link WindowManager} as top-level windows close.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum WindowClosePolicy {
     /// Requests event-loop exit after the last managed window has closed.

@@ -9,7 +9,6 @@ import java.util.Objects;
 /// - DXGI uses typed formats 87, 28 and 10.
 /// - IOSurface uses BGRA (0x42475241), RGBA (0x52474241) and RGhA (0x52476841).
 /// - DRM uses ARGB8888 (0x34325241), ABGR8888 (0x34324241) and ABGR16161616F (0x48344241).
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record SharedTextureDescriptor(SharedTextureHandleKind kind, long handleValue, int width, int height,
                                       GpuTextureFormat format, int nativeFormatCode, int rowStrideBytes) {

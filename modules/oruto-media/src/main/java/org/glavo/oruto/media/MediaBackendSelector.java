@@ -11,7 +11,6 @@ import java.util.List;
 
 /// Application policy for media backend selection.
 @FunctionalInterface
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface MediaBackendSelector {
     /// Returns providers in opening order, including any fallbacks for unsupported formats.

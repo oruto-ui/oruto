@@ -12,7 +12,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Attaches a secondary-click command menu to a widget subtree.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class ContextMenu extends Component {
     /// Contextual trigger region.
     private final Stack stack;

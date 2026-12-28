@@ -5,7 +5,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A clip defined by a local Rect.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record RectClip(Rect rect) implements ClipShape {
     /// Requires complete clip geometry.

@@ -5,7 +5,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Applies a retained set of overrides only to descendants.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class EnvironmentProvider extends ContainerWidget {
     /// Explicit bindings layered on the inherited snapshot.

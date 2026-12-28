@@ -63,7 +63,6 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Pure-vector HSV/RGB/OKLCH color picker available as a popover swatch trigger or inline panel.
 /// Retains the last chromatic hue when saturation or value drops to zero.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ColorPicker extends Component {
     /// Logical inner width shared by the SV canvas, sliders, and format controls.

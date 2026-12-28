@@ -58,7 +58,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Single-writer coordinator for typed in-app drag and drop, preview painting, and edge auto-scrolling.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class DragManager {
     /// Default drag activation distance for mouse and pen pointers.

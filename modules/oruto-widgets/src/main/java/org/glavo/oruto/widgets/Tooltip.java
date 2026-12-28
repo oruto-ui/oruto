@@ -18,7 +18,6 @@ import java.util.function.*;
 
 /// Non-activating hover and focus hint. Delays use the owning runtime clock.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class Tooltip extends ContainerWidget implements HoverBoundary {
     /// Last dismissal time per runtime, without extending the window lifetime.
     private static final java.util.Map<UiRuntime, Long> CLOSED =

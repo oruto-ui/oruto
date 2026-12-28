@@ -12,7 +12,6 @@ import org.jetbrains.annotations.Nullable;
 /// Visual state at the start of entry or the end of exit. Slides combine fixed offsets
 /// in logical units with fractions of the measured width and height. Scale uses the center.
 /// A null timing inherits the transaction or defaults to a smooth spring.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record PresenceTransition(@Nullable Float opacityFrom, float slideX, float slideY,
                                  float slideFractionX, float slideFractionY, @Nullable Float scaleFrom,

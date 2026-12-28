@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Resolves logical images for the current frame.
-@SuppressWarnings("exports")
 @NotNullByDefault
 @FunctionalInterface
 public interface ImageResourceResolver {

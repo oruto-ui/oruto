@@ -9,7 +9,6 @@ import org.jetbrains.annotations.Unmodifiable;
 import java.util.*;
 
 /// Stable viewport and guest state captured together. Cell coordinates are zero-based (column, row).
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TerminalSnapshot {
     /// Frozen rows shared across unchanged revisions.

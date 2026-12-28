@@ -23,7 +23,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Single-line flex layout. Shrinkable items use intrinsic bases and grow-only items start at zero.
 /// Unbounded main axes take the natural size of every child.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public sealed class Flex extends ContainerWidget permits Row, Column {
     /// Physical or writing-relative axis.

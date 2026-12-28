@@ -12,7 +12,6 @@ import java.util.function.Predicate;
 
 /// Combines contacts on one mounted owner into pan, pinch and clockwise rotation.
 /// Changing the contact set preserves accumulated transforms and starts a new velocity window.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ScaleGestureRecognizer implements GestureRecognizer {
     /// Creates a configuration for a two-contact gesture.

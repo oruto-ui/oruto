@@ -13,7 +13,6 @@ import org.jetbrains.annotations.*;
 import java.util.function.Supplier;
 
 /// Label and accessory row with a single validation or description slot.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class FormField extends Component {
     private final String label;

@@ -5,7 +5,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// External resource lookups for one scene.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record GpuRenderResources(GpuImageResolver images, GpuGlyphOutlineResolver glyphs,
         GlyphColorResolver colors, GpuExternalSurfaceResolver externals) {

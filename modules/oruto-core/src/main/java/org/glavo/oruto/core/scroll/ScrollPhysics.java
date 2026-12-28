@@ -3,7 +3,6 @@ package org.glavo.oruto.core.scroll;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Boundary response and ballistic coasting math for one scroll axis.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface ScrollPhysics {
     /// Clamping physics with hard boundaries and smooth ease-out deceleration.

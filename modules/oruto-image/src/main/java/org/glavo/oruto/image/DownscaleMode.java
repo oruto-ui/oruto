@@ -3,7 +3,6 @@ package org.glavo.oruto.image;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Policy for target size hints.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum DownscaleMode {
     /// Keep the original resolution.

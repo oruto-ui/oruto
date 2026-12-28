@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Computes line decorations against an immutable snapshot.
-@SuppressWarnings("exports")
 @NotNullByDefault
 @FunctionalInterface
 public interface LineHighlighter {

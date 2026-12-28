@@ -5,7 +5,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A half-open UTF-16 decoration range within one committed line.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record HighlightSpan(int startUtf16InLine, int endUtf16InLine, Color color, boolean bold, boolean italic) {
     /// Rejects reversed ranges.

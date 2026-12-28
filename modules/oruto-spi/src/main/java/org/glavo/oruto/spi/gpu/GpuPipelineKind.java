@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.gpu;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Portable built-in instanced pipeline.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum GpuPipelineKind {
     /// Sdf box.

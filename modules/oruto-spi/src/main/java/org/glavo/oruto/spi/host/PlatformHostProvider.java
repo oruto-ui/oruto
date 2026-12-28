@@ -5,7 +5,6 @@ import org.jetbrains.annotations.Unmodifiable;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Discovery metadata. Selection and fallback policy belong to the application.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface PlatformHostProvider {
     /// Stable lowercase backend identifier.

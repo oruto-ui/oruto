@@ -11,7 +11,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// A writable reference value owned by its creating thread.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Signal<T extends @Nullable Object> extends Node implements ReadableSignal<T> {
     /// Latest value, immediately visible within a batch.

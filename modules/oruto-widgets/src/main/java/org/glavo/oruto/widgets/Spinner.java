@@ -13,7 +13,6 @@ import org.glavo.oruto.widgets.theme.*;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Indeterminate circular activity indicator.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Spinner extends Indicator<Spinner> {
     /// Stable decorator for this mount.

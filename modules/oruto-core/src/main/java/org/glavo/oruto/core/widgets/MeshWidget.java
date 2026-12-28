@@ -12,7 +12,6 @@ import java.util.Objects;
 
 /// A mesh in local logical coordinates, clipped to its layout box.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public class MeshWidget extends Widget implements OverlayPainter {
     /// Immutable current geometry.
     private TriangleMesh mesh;

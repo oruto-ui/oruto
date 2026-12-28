@@ -7,7 +7,6 @@ import java.util.function.Predicate;
 
 /// Platform-thread child slot.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public interface NativeViewHandle extends CapabilityProvider, AutoCloseable {
     /// Stable until removal.
     long viewId();

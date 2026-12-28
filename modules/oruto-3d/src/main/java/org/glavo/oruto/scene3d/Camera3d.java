@@ -6,7 +6,6 @@ import org.glavo.oruto.scene3d.math.Vec3;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Immutable 3D camera producing right-handed Y-up view matrices and canonical {@code [0, 1]} depth projections.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public sealed interface Camera3d permits PerspectiveCamera, OrthographicCamera {
     /// World-space eye position.

@@ -6,7 +6,6 @@ import java.util.function.Function;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Catches a descendant failure and lazily mounts one replacement per binding.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ErrorBoundary extends Widget {
     /// Original description for later remounts.

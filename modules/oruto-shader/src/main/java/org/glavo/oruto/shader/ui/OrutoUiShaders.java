@@ -17,7 +17,6 @@ import static org.glavo.oruto.shader.ui.UiExpressions.*;
 
 /// Single-source programs for Oruto's four-lane, 64-byte GPU instance format.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class OrutoUiShaders {
     /// Static shader library.
     private OrutoUiShaders() {}

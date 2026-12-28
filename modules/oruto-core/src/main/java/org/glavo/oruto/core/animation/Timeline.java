@@ -8,7 +8,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Immutable scalar track. Cue history belongs to each playback controller.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class Timeline {
     /// Key frames ordered by increasing time.

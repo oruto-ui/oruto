@@ -8,7 +8,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Iterative Wang subdivision in transformed coordinates.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class PathFlattener implements PathSink {
     /// Convenience workspace per recording thread.

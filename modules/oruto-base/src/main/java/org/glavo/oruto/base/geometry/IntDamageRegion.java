@@ -7,7 +7,6 @@ import org.jetbrains.annotations.*;
 
 /// Disjoint physical pixels. Only bounded accumulation may add pixels outside the exact union.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class IntDamageRegion {
     /// Default budget for conservative pending damage.
     public static final int DEFAULT_MAX_RECTS = 32;

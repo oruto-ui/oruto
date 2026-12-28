@@ -4,7 +4,6 @@ import org.glavo.oruto.base.color.Color;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Indexed gradient stops with foreground and opacity resolved.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface ColrColorLine {
     /// Number of stops.

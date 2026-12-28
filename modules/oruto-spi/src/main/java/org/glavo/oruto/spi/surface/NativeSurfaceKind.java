@@ -3,7 +3,6 @@ package org.glavo.oruto.spi.surface;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Window-system families for borrowed surface handles.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum NativeSurfaceKind {
     /// Legacy or unspecified handle.

@@ -9,7 +9,6 @@ import org.jetbrains.annotations.Nullable;
 /// Layout motion for a widget and optionally its direct children.
 /// A null transition opts into motion only within an animation transaction.
 /// Compositor modes snap for undamped springs and easings without a composition curve.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record LayoutAnimationSpec(@Nullable TransitionSpec transition, LayoutAnimationMode mode,
                                   boolean animateChildren) {

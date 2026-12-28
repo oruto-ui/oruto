@@ -6,7 +6,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Immutable lighting rig with one directional key light and a hemisphere sky/ground ambient fill.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record LightRig3d(Vec3 keyDirection, Color keyColor, float keyIntensity,
                          Color ambientSky, Color ambientGround, float ambientIntensity) {

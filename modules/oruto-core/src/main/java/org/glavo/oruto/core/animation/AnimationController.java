@@ -6,7 +6,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A scalar playback controller. Standalone playback uses explicit ticks, bound playback uses UI frames.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class AnimationController extends Animation {
     /// Unit interval for linear motion.

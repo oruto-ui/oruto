@@ -13,7 +13,6 @@ import java.util.ServiceLoader;
 import java.util.function.BiFunction;
 
 /// Controller driver choice shared by windows and their popups.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class ControllerSelectionPolicy {
     /// Standard provider precedence.

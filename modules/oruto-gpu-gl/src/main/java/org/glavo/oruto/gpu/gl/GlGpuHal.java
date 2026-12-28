@@ -10,7 +10,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Pure-Java FFM OpenGL 3.3 Core / OpenGL ES 3.0 factory. Construction does not touch native libraries.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class GlGpuHal implements GpuHal {
     /// Selected OpenGL API profile.
     private final GlApi api;

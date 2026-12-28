@@ -7,7 +7,6 @@ import java.util.*;
 
 /// Probes the ABI without linking AppKit.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class MacosPlatformHostProvider implements PlatformHostProvider {
     /// Service loader entry point.
     public MacosPlatformHostProvider() {}

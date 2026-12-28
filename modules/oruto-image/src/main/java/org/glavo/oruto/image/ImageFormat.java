@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Image format identified solely by its normalized ID.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record ImageFormat(String id, String mimeType, @Unmodifiable List<String> extensions) {
     /// QOI format.

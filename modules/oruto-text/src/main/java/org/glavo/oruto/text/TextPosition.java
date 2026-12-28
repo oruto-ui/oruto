@@ -4,7 +4,6 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// UTF-16 insertion index and its preferred neighboring cluster.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record TextPosition(int utf16Offset, CaretAffinity affinity) {
     /// Rejects negative offsets.

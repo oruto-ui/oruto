@@ -31,7 +31,6 @@ import java.util.function.Consumer;
 
 /// A focusable terminal surface with independent scrollback, selection and an IME connection.
 /// A session may have one attached view at a time.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TerminalView extends Control<TerminalView, TerminalViewBehavior>
         implements TextInputClient, ScrollableViewport {

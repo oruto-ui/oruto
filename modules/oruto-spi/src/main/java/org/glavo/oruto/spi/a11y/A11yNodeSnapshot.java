@@ -8,7 +8,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Immutable, redacted view of one accessible element.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record A11yNodeSnapshot(long id, A11yRole role, String name, @Nullable String value,
                                Rect logicalBounds, int flags, @Unmodifiable List<Long> childIds,

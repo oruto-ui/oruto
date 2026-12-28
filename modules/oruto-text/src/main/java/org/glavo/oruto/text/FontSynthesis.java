@@ -3,7 +3,6 @@ package org.glavo.oruto.text;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Permitted approximations when no matching face or variable axis exists.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum FontSynthesis {
     NONE, WEIGHT, STYLE, ALL;

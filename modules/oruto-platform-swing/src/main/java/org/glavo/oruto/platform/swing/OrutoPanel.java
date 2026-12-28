@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
 /// A Swing component backed by an Oruto surface. Removing it from a container only suspends
 /// presentation. Call [#dispose()] on the EDT when it will no longer be reused.
 @NotNullByDefault
-@SuppressWarnings({"exports", "serial"})
+@SuppressWarnings("serial")
 public final class OrutoPanel extends JComponent implements AutoCloseable {
     /// Swing presentation and input endpoint.
     private final SwingSurface surface;

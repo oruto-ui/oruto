@@ -9,7 +9,6 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 /// Recognizes a release within the press tolerance and the original hit route.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class TapGestureRecognizer implements GestureRecognizer {
     /// Creates a tap recognizer with the default thresholds.

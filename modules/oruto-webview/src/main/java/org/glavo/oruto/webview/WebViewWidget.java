@@ -10,7 +10,6 @@ import java.util.Objects;
 
 /// Builds the presentation selected by the controller.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class WebViewWidget extends Component {
     /// Retained application controller.
     private final WebViewController controller;

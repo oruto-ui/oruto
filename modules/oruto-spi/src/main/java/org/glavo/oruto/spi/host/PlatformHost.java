@@ -5,7 +5,6 @@ import org.glavo.oruto.spi.surface.WindowSurface;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Supplies a platform event loop, clock and window factory.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public interface PlatformHost extends CapabilityProvider, AutoCloseable {
     /// Human-readable backend identifier.

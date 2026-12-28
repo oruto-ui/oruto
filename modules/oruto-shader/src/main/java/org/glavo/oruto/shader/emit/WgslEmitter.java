@@ -10,7 +10,6 @@ import org.jetbrains.annotations.Nullable;
 
 /// Deterministic WebGPU translation of the validated UI shader subset.
 @NotNullByDefault
-@SuppressWarnings("exports")
 public final class WgslEmitter {
     /// One translation unit.
     private final StringBuilder source = new StringBuilder();

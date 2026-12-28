@@ -26,7 +26,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Builds declarations from low-priority defaults through explicit inline values.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class StyleBuilder {
     /// Current rule layer.

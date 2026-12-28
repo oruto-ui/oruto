@@ -3,7 +3,6 @@ package org.glavo.oruto.image;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Purpose of a secondary payload.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public enum AuxiliaryKind {
     /// Video associated with a still image.

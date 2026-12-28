@@ -5,7 +5,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Completed actions and the last 25 replay diagnostics. Keys include typed characters.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public record MonkeyReport(long seed, int stepsExecuted, int clicks, int drags, int scrolls,
                            int keys, int navigations, int framesRendered,

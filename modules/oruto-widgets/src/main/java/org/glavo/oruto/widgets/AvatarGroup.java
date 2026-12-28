@@ -27,7 +27,6 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Overlapping horizontal (or vertical-axis) stack of {@link Avatar} instances with a trailing `+N` overflow chip.
-@SuppressWarnings("exports")
 @NotNullByDefault
 public final class AvatarGroup extends ContainerWidget {
     /// Source avatars in logical display order.
