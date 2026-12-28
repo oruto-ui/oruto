@@ -18,20 +18,24 @@ The task writes per-face measurements to `build/reports/conformance/scorecard.md
 
 All 52 unhinted failures were 32 px grayscale comparisons below 26 dB. Nirmala accounted for 34, Bahnschrift for 17 and Source Han Sans SC Light for one. A winding scan detected overlapping ink in all 51 TrueType cases. The remaining CFF glyph (63139) has one small cubic contour. All 52 met the same threshold with an oversampled FreeType reference. The table retains the original failures.
 
-TrueType fell back for four Noto Sans Mongolian glyphs at each size. Fallbacks are excluded from fitted point comparisons and included in raster measurements.
+## Native coverage
 
-CFF smooth fitting keeps stem edges ordered. After a second-pass adjustment, the original slope can carry an interior point past the next edge. The comparison covers both axes, contour boundaries and point types. Grayscale and LCD MSE are unweighted means across 102 face and size combinations.
+All 9,315,876 fitted samples matched the FreeType grayscale and horizontal LCD masks byte for byte at the tested origins. The largest fitted pixel error was zero in all 360 face and size rows. TrueType points and control bounds matched exactly. The largest CFF point and control bound differences were both 0.01561 px before rasterization.
 
-| Native CFF measurement | Initial | Before horizontal scale rounding | Current |
-|---|---:|---:|---:|
-| Differing outlines | 6,040,515 | 3 | 0 |
-| Of these, topology differences | 309,719 | 0 | 0 |
-| Grayscale MSE | 2,821.446 | 13.765 | 13.940 |
-| LCD MSE | 2,808.474 | 42.936 | 43.117 |
+| Native comparison | Rows | Previous gray MSE | Current gray MSE | Previous LCD MSE | Current LCD MSE |
+|---|---:|---:|---:|---:|---:|
+| TrueType v40 | 258 | 7.017671 | 0.003205 | 31.618779 | 0.003075 |
+| CFF1/CFF2 | 102 | 13.940127 | 0 | 43.116873 | 0 |
 
-Using a 16.16 horizontal scale for hinted CFF outlines brought the last three 12 px glyphs within tolerance. The maximum reported point and control bound differences were both 0.01563 px. Layout advances are unchanged.
+The table averages per-row MSE with equal weight. Previous values use the three-decimal rows from `af3653f3`. Both metrics include fallbacks. Only Noto Sans Mongolian had nonzero raster errors, with a peak of 233 at 12 px. Glyphs 3477 and 3493 execute a CALL with an empty stack. They and their composite parents 3618 and 3620 fall back to unhinted outlines at each size. The fitted comparisons exclude all 24 fallbacks.
 
-Raster coverage still differs. Both grayscale and LCD MSE fell in the 34 rows at 10 and 12 px and rose in the 68 rows at 14, 16, 20 and 24 px. The [LIGHT comparison](light-hinting.md) measures automatic fitting separately.
+The reference enables overlap sampling for identical contours that can enclose ink. Retraced two-point segments no longer trigger this override. With the original FreeType flags, Noto Serif CJK SC Medium glyph 61784 at 10 px matches in both modes.
+
+CFF smooth fitting keeps stem edges ordered and preserves the original interpolation slope after a second alignment pass. An interior point can move past the next edge. Horizontal scale rounding previously brought the last three wide glyphs within the outline tolerance. Rounding blue-zone edges and signed displacements separately resolved the remaining fitted pixel differences. Layout advances are unchanged.
+
+The [LIGHT comparison](light-hinting.md) measures automatic fitting separately.
+
+## Shaping and consistency
 
 Shaping checks require identical glyph IDs and clusters with a one-design-unit position tolerance. This run used no external HarfBuzz test directory.
 
