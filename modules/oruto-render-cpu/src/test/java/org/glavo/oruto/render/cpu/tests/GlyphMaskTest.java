@@ -21,18 +21,24 @@ class GlyphMaskTest {
     @NotNullByDefault
     private static final class Outlines implements GlyphOutlineResolver, GlyphColorResolver {
         /// Current design generation.
-        Object key = new Object();
+        @Nullable Object key = new Object();
         /// Number of frame-level provider queries.
         int keys, bounds;
         /// Number of outlines emitted.
         int calls;
+        /// Native and automatic fitting callbacks.
+        int nativeCalls, autoCalls;
+        /// Whether native outlines are available for this run.
+        boolean nativeAvailable;
+        /// Last requested device size.
+        float ppem;
         /// Additional width after a font change.
         float extra;
         /// Optional unavailability on first use.
         boolean missing;
 
         /// The provider can replace a font under the same logical ID.
-        @Override public Object glyphCacheKey() {
+        @Override public @Nullable Object glyphCacheKey() {
             keys++;
             return key;
         }
@@ -46,6 +52,25 @@ class GlyphMaskTest {
         /// Falls back to the outline for every glyph.
         @Override public @Nullable DisplayList resolve(FontResourceId font, int id, float size, Color foreground) {
             return null;
+        }
+
+        /// Advertises native fitting on demand.
+        @Override public boolean supportsNativeHinting(FontResourceId id, float size) {
+            return nativeAvailable;
+        }
+
+        /// Distinguishes native coverage from the design outline.
+        @Override public boolean emitHintedOutline(FontResourceId id, int glyph, float size,
+                                                   VariationCoordinates coords, PathSink sink) {
+            nativeCalls++;
+            ppem = size;
+            return emitOutline(id, glyph, size - 2, sink);
+        }
+
+        /// Counts vertical auto-hinting requests.
+        @Override public void beginHinting(FontResourceId id, float size, float baseline, GlyphBlueZones zones) {
+            autoCalls++;
+            zones.beginHinting(baseline, 0, 0);
         }
 
         /// Gives each design a slightly different footprint.
@@ -92,6 +117,38 @@ class GlyphMaskTest {
             assertEquals(i, provider.bounds);
             assertEquals(2, provider.calls);
         }
+    }
+
+    /// Switching policies never reuses the wrong mask and uncached baselines agree.
+    @Test void nativeMasks() {
+        var renderer = new CpuRenderer();
+        var provider = new Outlines();
+        var run = run(VariationCoordinates.DEFAULT);
+        var list = DisplayList.record(c -> c.drawGlyphRun(run, 13.25f, 20.625f, WHITE));
+        var aligned = DisplayList.record(c -> c.drawGlyphRun(run, 13.25f, 21, WHITE));
+        renderer.configureText(SubpixelLayout.NONE, GlyphHintingMode.NONE);
+        draw(renderer, list, provider);
+        renderer.configureText(SubpixelLayout.NONE, GlyphHintingMode.NATIVE);
+        draw(renderer, list, provider);
+        assertEquals(2, provider.autoCalls);
+        assertEquals(0, provider.nativeCalls);
+        provider.nativeAvailable = true;
+        var fitted = draw(renderer, list, provider);
+        assertEquals(2, provider.nativeCalls);
+        assertEquals(2, provider.autoCalls);
+        assertEquals(12, provider.ppem);
+        assertArrayEquals(fitted, draw(renderer, aligned, provider));
+        assertEquals(2, provider.nativeCalls);
+        provider.key = null;
+        assertArrayEquals(fitted, draw(renderer, list, provider));
+        assertEquals(6, provider.nativeCalls);
+        var scaled = DisplayList.record(c -> c.withTransform(Affine.scale(1.25f, 1.25f),
+                v -> v.drawGlyphRun(run, 4, 21, WHITE)));
+        draw(renderer, scaled, provider);
+        assertEquals(15, provider.ppem);
+        assertFalse(GlyphHintingMode.NATIVE.active(1.5f, 12));
+        assertTrue(GlyphHintingMode.NATIVE.prefersNative(1, 32));
+        assertFalse(GlyphHintingMode.NATIVE.prefersNative(1, 33));
     }
 
     /// Sharing is independent of paint, order and tile boundaries.

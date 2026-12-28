@@ -625,7 +625,13 @@ final class Commands extends CommandTable {
                 && run.orientation() == GlyphOrientation.HORIZONTAL_0;
         boolean subpixel = upright && !run.verticalLayout() && order != SubpixelLayout.NONE && displayScale < 1.5f
                 && size <= 32 && isolation == 0 && brush instanceof SolidBrush;
-        boolean hinted = upright && hinting.active(displayScale, size);
+        byte kind = GlyphMasks.NONE;
+        if (upright && hinting.active(displayScale, size)) {
+            kind = hinting.prefersNative(displayScale, size) && Math.abs(matrix[m] - matrix[m+4]) <= 1e-4
+                    && run.syntheticObliqueSkew() == 0 && resources.glyphs().supportsNativeHinting(run.fontId(), size)
+                    ? GlyphMasks.NATIVE : GlyphMasks.AUTO;
+        }
+        boolean nativeFit = kind == GlyphMasks.NATIVE;
         boolean local = upright && run.fontSize() * Math.max(matrix[m], matrix[m+4]) <= 64;
         @Nullable GlyphMasks cache = cacheGlyphs && local ? glyphs : null;
         int batch = -1;
@@ -638,9 +644,9 @@ final class Commands extends CommandTable {
             if (cache != null) {
                 double tx = matrix[m] * px + matrix[m+2], ty = matrix[m+4] * py + matrix[m+5];
                 if (Math.abs(tx) < Integer.MAX_VALUE / 2 && Math.abs(ty) < Integer.MAX_VALUE / 2) {
-                    int ix = (int) Math.floor(tx), iy = (int) Math.floor(ty);
+                    int ix = (int) Math.floor(tx), iy = nativeFit ? (int) Math.round(ty) : (int) Math.floor(ty);
                     @Nullable var mask = cache.lookup(resources.glyphs(), run, j, matrix[m], matrix[m+4],
-                            tx - ix, ty - iy, size, hinted, subpixel);
+                            tx - ix, nativeFit ? 0 : ty - iy, size, kind, subpixel);
                     if (mask != null) {
                         int l = ix + mask.dx, a = iy + mask.dy, r = l + mask.width, b = a + mask.height;
                         if (mask.width == 0 || l >= workR || r <= workL || a >= workB || b <= workT) continue;
@@ -685,23 +691,30 @@ final class Commands extends CommandTable {
             pushGlyph(run, px, py);
             if (subpixel) mark(i, LCD);
             double gx = matrix[m+2], gy = matrix[m+5];
+            if (nativeFit) gy = Math.round(gy);
             int origin = GlyphMasks.ORIGIN;
             if (local && gx >= -origin && gx <= width + (double) origin
                     && gy >= -origin && gy <= height + (double) origin && height <= Integer.MAX_VALUE - 2 * origin) {
                 // Match cached outlines down to the float rounding of fractional device coordinates.
                 int dx = (int) Math.floor(gx) - origin, dy = (int) Math.floor(gy) - origin;
                 lines.reset(-dx, -dy, width - dx, height - dy);
-                flat.begin(matrix[m], 0, gx - dx, 0, matrix[m+4], gy - dy, 0.003f, true, lines);
-                if (hinted) {
+                flat.begin(nativeFit ? 1 : matrix[m], 0, gx - dx, 0, nativeFit ? 1 : matrix[m+4], gy - dy,
+                        0.003f, true, lines);
+                if (kind == GlyphMasks.AUTO) {
                     deviceBaseline = (float) gy;
                     localBaseline = (float) (gy - dy);
                     resources.glyphs().beginHinting(run.fontId(), size, deviceBaseline, localZones);
                 }
+            } else if (nativeFit) {
+                lines.reset(0, 0, width, height);
+                flat.begin(1, 0, gx, 0, 1, gy, 0.003f, true, lines);
             } else {
                 start(i);
-                if (hinted) resources.glyphs().beginHinting(run.fontId(), size, (float) gy, lines);
+                if (kind == GlyphMasks.AUTO) resources.glyphs().beginHinting(run.fontId(), size, (float) gy, lines);
             }
-            boolean found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
+            boolean found = nativeFit
+                    ? resources.glyphs().emitHintedOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat)
+                    : resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
             popTransform();
             if (found) {
                 finish(i, FillRule.NON_ZERO);
