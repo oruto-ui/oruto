@@ -29,7 +29,7 @@ val desktopBridgeClasses = configurations.create("desktopBridgeClasses") {
 
 dependencies {
     desktopBridgeClasses(project(path = ":oruto-platform-swing", configuration = "architectureClasses"))
-    for (module in listOf("platform-macos", "platform-xdg", "platform-kms", "platform-win32",
+    for (module in listOf("platform-macos", "platform-xdg", "platform-kms", "platform-win32", "platform-android",
             "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system", "media-mpv", "media-system", "tui-native", "terminal-pty")) {
         platformClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
