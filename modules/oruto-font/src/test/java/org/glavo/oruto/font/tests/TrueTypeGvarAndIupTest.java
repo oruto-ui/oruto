@@ -45,6 +45,15 @@ class TrueTypeGvarAndIupTest {
         assertArrayEquals(new float[]{330,110,630,110,630,510,330,510},java.util.Arrays.copyOf(sink.coords,8));
     }
 
+    /// A composite can inherit its component's varied phantom-point advance without HVAR.
+    @Test void inheritedPhantomAdvance() {
+        var builder = variable();
+        builder.glyphs(false, bytes(), rectangle(), composite(0x203, 1, 0, 0),
+                bytes(), bytes(), bytes(), bytes(), bytes(), bytes(), bytes(), bytes(), bytes());
+        var font = face(builder, cat(words(0x8001,8,5,0),bytes(3,2,1,2,2,2,100,0,50,0x82)));
+        assertEquals(650, font.withVariations(VariationSetting.weight(800)).horizontalAdvance(2));
+    }
+
     /// A missing vmtx centers the varied glyph including component translation.
     @Test void variedVerticalOrigin() {
         var builder = variable();

@@ -484,10 +484,11 @@ public final class FontFace {
         return index(cmap.glyph(codepoint, variationSelector), glyphCount);
     }
 
-    /// Horizontal advance in design units.
+    /// Horizontal advance in design units, honoring TrueType component metric inheritance.
     public int horizontalAdvance(int glyphId) {
         Objects.checkIndex(glyphId, glyphCount);
-        return u16(horizontal, 4 * Math.min(glyphId, hCount - 1)) + adjustment(glyphId,false,false);
+        int source = outlines == null ? glyphId : outlines.advanceSource(glyphId);
+        return u16(horizontal, 4 * Math.min(source, hCount - 1)) + adjustment(source, false, false);
     }
 
     /// Horizontal left bearing in design units.

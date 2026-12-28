@@ -29,6 +29,31 @@ class VariableFontAxisAndMetricsTest {
                 store(),bytes(0,1,0,1,1),bytes(1,1),ints(1),bytes(2));
     }
 
+    /// USE_MY_METRICS selects the component's base width and variation row together.
+    @Test void compositeAdvances() {
+        var builder = variable().glyphs(false, rectangle(), rectangle(),
+                composite(0x203, 1, 0, 0),
+                composite(0x223, 0, 0, 0, 0x203, 2, 0, 0),
+                composite(0x203, 0, 0, 0),
+                composite(3, 1, 0, 0));
+        var base = FontFace.parse(builder.put(HVAR, cat(ints(65536, 20, 0, 0, 0), store())).build());
+        var varied = base.withVariations(VariationSetting.weight(800));
+        assertEquals(500, base.horizontalAdvance(4));
+        assertEquals(700, varied.horizontalAdvance(2));
+        assertEquals(700, varied.horizontalAdvance(3));
+        assertEquals(500, varied.horizontalAdvance(4));
+        assertEquals(600, varied.horizontalAdvance(5));
+        assertEquals(14f, varied.scaledHorizontalAdvance(3, 20), 0.001f);
+    }
+
+    /// A metric reference must terminate at a valid component.
+    @Test void invalidMetricSource() {
+        var face = FontFace.parse(new TestFontBuilder().glyphs(false, rectangle(),
+                composite(0x203, 2, 0, 0), composite(0x203, 1, 0, 0), composite(0x203, 4, 0, 0)).build());
+        assertThrows(CorruptFontException.class, () -> face.horizontalAdvance(1));
+        assertThrows(CorruptFontException.class, () -> face.horizontalAdvance(3));
+    }
+
     /// LONG_WORDS stores a signed 32-bit delta followed by a signed short.
     @Test void longWords() {
         var regions = cat(words(1), ints(12), words(1), ints(28),

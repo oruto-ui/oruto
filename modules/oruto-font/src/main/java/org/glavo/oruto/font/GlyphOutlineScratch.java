@@ -18,8 +18,10 @@ public final class GlyphOutlineScratch {
     byte[] flags = new byte[64];
     /// Inclusive contour ends.
     int[] endPts = new int[16];
+    /// Maximum active component chain length including the root.
+    static final int MAX_DEPTH = 17;
     /// Active component chain including the top-level glyph.
-    final int[] stack = new int[17];
+    final int[] stack = new int[MAX_DEPTH];
     /// Live points, contours and component visits.
     int points, contours, visits;
     /// Parent component offsets survive recursive child decoding.

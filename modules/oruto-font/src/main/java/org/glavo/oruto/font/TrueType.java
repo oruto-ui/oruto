@@ -49,18 +49,31 @@ final class TrueType {
         }
     }
 
-    /// Each composite record contributes one independently varied origin.
-    private int components(long p, long end) {
-        int flags, n = 0;
+    /// Resolves the last USE_MY_METRICS component at each level, without decoding any points.
+    int advanceSource(int glyph) {
+        for (int depth = 0; depth < GlyphOutlineScratch.MAX_DEPTH; depth++) {
+            long start = location(glyph), end = location(glyph + 1);
+            if (end - start < 10 || s16(glyf, start) != -1) return glyph;
+            int child = scanComponents(start + 10, end, true);
+            if (child == -1) return glyph;
+            glyph = index(child, count);
+        }
+        throw new CorruptFontException("Excessive composite metric depth");
+    }
+
+    /// Returns the number of component origins or the selected metric source (-1 if absent).
+    private int scanComponents(long p, long end, boolean findSource) {
+        int flags, n = 0, source = -1;
         do {
             require(p + 4 <= end && ++n <= 65536);
             flags = u16(glyf, p);
             require(Integer.bitCount(flags & 0xc8) <= 1);
+            if ((flags & 0x0200) != 0) source = u16(glyf, p + 2);
             p += 4 + ((flags & 1) != 0 ? 4 : 2)
                     + ((flags & 8) != 0 ? 2 : (flags & 64) != 0 ? 4 : (flags & 128) != 0 ? 8 : 0);
             require(p <= end);
         } while ((flags & 32) != 0);
-        return n;
+        return findSource ? source : n;
     }
 
     /// Phantom-point changes relative to the unmodified hmtx or vmtx values.
@@ -72,7 +85,7 @@ final class TrueType {
             require(p == end || p+10 <= end);
             int paths = p == end ? 0 : s16(glyf,p);
             require(paths >= -1 && (paths <= 0 || p+10+2L*paths <= end));
-            int n = paths < 0 ? components(p+10,end) : paths == 0 ? 0 : u16(glyf,p+8+2L*paths)+1;
+            int n = paths < 0 ? scanComponents(p + 10, end, false) : paths == 0 ? 0 : u16(glyf,p+8+2L*paths)+1;
             float bound = 0;
             if (bearing && paths != 0) {
                 s.points = s.contours = s.visits = 0;
@@ -198,7 +211,7 @@ final class TrueType {
     private void composite(long p, long end, int depth, GlyphOutlineScratch s) {
         int base = s.points, flags, component = 0;
         Gvar.@Nullable Work offsets = gvar == null ? null :
-                gvar.apply(s.stack[depth], coords, s, depth, 0, -1, components(p, end));
+                gvar.apply(s.stack[depth], coords, s, depth, 0, -1, scanComponents(p, end, false));
         boolean instructions = false;
         do {
             require(p + 4 <= end);
