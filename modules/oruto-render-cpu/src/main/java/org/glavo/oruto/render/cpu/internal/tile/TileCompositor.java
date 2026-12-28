@@ -921,7 +921,8 @@ final class TileCompositor {
                 if (dst[p * 4 + 3] == 1) {
                     for (int channel = 0; channel < 3; channel++) {
                         int tap = s + (rgb ? channel : 2 - channel);
-                        float amount = SubpixelLayout.filter(subpixels, tap) * (clipCoverage / 255);
+                        float amount = t.resolvedLcd[i] ? subpixels[tap] * clipCoverage
+                                : SubpixelLayout.filter(subpixels, tap) * (clipCoverage / 255);
                         int offset = p * 4 + channel;
                         dst[offset] += (ink[channel] - dst[offset] * ink[3]) * amount;
                     }

@@ -79,6 +79,8 @@ abstract class CommandTable extends SceneTraversal {
     float[] scale = new float[64];
     /// Device ppem, zero for non-glyph commands.
     float[] glyphSize = new float[64];
+    /// Native glyph strips already contain coverage at the physical LCD apertures.
+    boolean[] resolvedLcd = new boolean[64];
     /// Index into the operation-specific data, or -1 for an untextured mesh.
     int[] payload = new int[64];
     /// Layer compositing operators.
@@ -146,6 +148,7 @@ abstract class CommandTable extends SceneTraversal {
             opacity = Arrays.copyOf(opacity, capacity);
             scale = Arrays.copyOf(scale, capacity);
             glyphSize = Arrays.copyOf(glyphSize, capacity);
+            resolvedLcd = Arrays.copyOf(resolvedLcd, capacity);
             payload = Arrays.copyOf(payload, capacity);
             mode = Arrays.copyOf(mode, capacity);
             paint = Arrays.copyOf(paint, capacity);

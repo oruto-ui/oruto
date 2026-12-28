@@ -46,6 +46,8 @@ final class GlyphMasks implements LineSegmentSink {
         private long used;
         /// Pixel offset and extent including LCD fringes.
         int dx, dy, width, height;
+        /// Whether the mask already contains coverage at each physical subpixel.
+        boolean resolved;
         /// Bytes per scanline including the neighboring taps for LCD filtering.
         int stride;
         /// Coverage samples before stem darkening and subpixel filtering.
@@ -58,7 +60,7 @@ final class GlyphMasks implements LineSegmentSink {
 
         /// Applies the three-tap horizontal filter with the renderer's byte rounding.
         int filter(int p) {
-            return SubpixelLayout.filter(samples, p);
+            return resolved ? samples[p] & 255 : SubpixelLayout.filter(samples, p);
         }
     }
 
@@ -165,9 +167,12 @@ final class GlyphMasks implements LineSegmentSink {
         flat.finish();
         if (!found) return MISSING;
         if (overflow) return null;
-        lines.finishGlyph(lcd);
         strips.reset();
-        strips.append(lines, FillRule.NON_ZERO);
+        boolean resolved = hintingKind == NATIVE && strips.appendHintedGlyph(lines, lcd);
+        if (!resolved) {
+            lines.finishGlyph(lcd);
+            strips.append(lines, FillRule.NON_ZERO);
+        }
         int l = 2 * ORIGIN, a = 2 * ORIGIN, r = 0, b = 0;
         for (int i = 0; i < strips.size(); i++) {
             l = Math.min(l, lcd ? (strips.left(i) - 1) / 3 : strips.left(i));
@@ -185,6 +190,7 @@ final class GlyphMasks implements LineSegmentSink {
         mask.width = r - l;
         mask.height = b - a;
         mask.lcd = lcd;
+        mask.resolved = resolved;
         if (mask == pending) return mask;
         if (mask.samples.length < length) mask.samples = new byte[length];
         strips.copy(0, strips.size(), lcd ? 3 * l - 1 : l, a, stride, b - a, coverage);

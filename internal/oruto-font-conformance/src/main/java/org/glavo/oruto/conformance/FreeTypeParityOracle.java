@@ -405,7 +405,7 @@ public final class FreeTypeParityOracle implements AutoCloseable {
         double mse() { return (double) sum / Math.max(1, count); }
     }
 
-    /// Rasterizes with identical pixel origins and the renderer's three-tap LCD filter.
+    /// Rasterizes with identical pixel origins and the renderer's LCD sampling policy.
     private void compareMask(FT_GlyphSlot slot, FontFace font, int id, int size, boolean lcd, Errors errors) {
         prepareOverlap(slot.outline());
         require(FT_Render_Glyph(slot, lcd ? FT_RENDER_MODE_LCD : FT_RENDER_MODE_NORMAL));
@@ -419,7 +419,7 @@ public final class FreeTypeParityOracle implements AutoCloseable {
         int stride = Math.multiplyExact(width, channels), area = Math.multiplyExact(stride, height);
         if (area > 16_777_216) throw new IllegalArgumentException("Excessive glyph bounds");
         if (mask.length < area) mask = new float[area];
-        actual.render(font, id, size, x, y, width, height, mask, true, lcd);
+        boolean resolved = actual.render(font, id, size, x, y, width, height, mask, true, lcd);
         @Nullable var data = bitmap.buffer(Math.abs(pitch) * h);
         for (int row = 0; row < height; row++) {
             int j = row - y - top;
@@ -428,7 +428,7 @@ public final class FreeTypeParityOracle implements AutoCloseable {
                 int expected = i < 0 || i >= w || j < 0 || j >= h ? 0 :
                         Objects.requireNonNull(data).get((pitch < 0 ? h - j - 1 : j) * Math.abs(pitch) + i) & 255;
                 int p = row * stride + col;
-                int value = lcd && col > 0 && col + 1 < stride
+                int value = lcd && !resolved && col > 0 && col + 1 < stride
                         ? SubpixelLayout.filter(mask, p) : Math.round(mask[p] * 255);
                 int d = Math.abs(value - expected);
                 errors.peak = Math.max(errors.peak, d);

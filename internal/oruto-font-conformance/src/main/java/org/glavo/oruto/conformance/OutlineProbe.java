@@ -117,8 +117,8 @@ final class OutlineProbe implements GlyphOutlineSink {
         font.emitOutline(id, size, false, mode, this, scratch);
     }
 
-    /// Produces coverage with the same blue-zone and flattening settings as CPU text.
-    void render(FontFace font, int id, int size, float x, int y, int width, int height, float[] mask,
+    /// Produces CPU text coverage and reports whether the channels are already resolved.
+    boolean render(FontFace font, int id, int size, float x, int y, int width, int height, float[] mask,
                 boolean nativeFit, boolean lcd) {
         lines.reset(0, 0, width, height);
         path.begin(1, 0, x, 0, 1, y, 0.003f, true, lines);
@@ -127,10 +127,14 @@ final class OutlineProbe implements GlyphOutlineSink {
         font.emitOutline(id, size, true, nativeFit ? OutlineHinting.SMOOTH
                 : size == 32 ? OutlineHinting.NONE : OutlineHinting.AUTO_LIGHT, this, scratch);
         path.finish();
-        lines.finishGlyph(lcd);
         strips.reset();
-        strips.append(lines, FillRule.NON_ZERO);
+        boolean resolved = nativeFit && strips.appendHintedGlyph(lines, lcd);
+        if (!resolved) {
+            lines.finishGlyph(lcd);
+            strips.append(lines, FillRule.NON_ZERO);
+        }
         strips.copy(0, strips.size(), 0, 0, lcd ? width * 3 : width, height, mask);
+        return resolved;
     }
 
     /// Begins a contour.

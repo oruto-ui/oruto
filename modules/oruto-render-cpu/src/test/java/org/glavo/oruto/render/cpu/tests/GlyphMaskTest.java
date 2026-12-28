@@ -134,6 +134,21 @@ class GlyphMaskTest {
         }
     }
 
+    /// Native LCD coverage is resolved once for both cached and directly emitted glyphs.
+    @Test void nativeSubpixels() {
+        var renderer = new CpuRenderer();
+        var list = DisplayList.record(c -> c.drawGlyphRun(run(VariationCoordinates.DEFAULT), 13.25f, 21, WHITE));
+        var provider = new Outlines();
+        provider.nativeAvailable = true;
+        renderer.configureText(SubpixelLayout.RGB_HORIZONTAL, GlyphHintingMode.NATIVE);
+        var cached = draw(renderer, list, provider);
+        assertEquals(2, provider.nativeCalls);
+        provider.key = null;
+        assertArrayEquals(cached, draw(renderer, list, provider));
+        renderer.configureText(SubpixelLayout.BGR_HORIZONTAL, GlyphHintingMode.NATIVE);
+        assertFalse(java.util.Arrays.equals(cached, draw(renderer, list, provider)));
+    }
+
     /// Switching policies never reuses the wrong mask and uncached baselines agree.
     @Test void nativeMasks() {
         var renderer = new CpuRenderer();

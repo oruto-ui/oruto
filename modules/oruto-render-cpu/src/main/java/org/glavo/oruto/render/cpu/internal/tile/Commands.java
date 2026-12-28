@@ -314,6 +314,7 @@ final class Commands extends CommandTable {
     private int command(int tag) {
         int i = add(tag);
         glyphSize[i] = 0;
+        resolvedLcd[i] = false;
         inverse(i);
         return i;
     }
@@ -338,9 +339,15 @@ final class Commands extends CommandTable {
 
     /// Publishes a range and derives its work bounds from emitted strips.
     private void finish(int i, FillRule rule) {
+        finish(i, rule, false);
+    }
+
+    /// Resolves native glyphs before the sparse fallback can oversample their edges.
+    private void finish(int i, FillRule rule, boolean nativeGlyph) {
         flat.finish();
         first[i] = strips.size();
-        if (glyphSize[i] > 0) strips.appendGlyph(lines, has(i, LCD));
+        if (nativeGlyph && strips.appendHintedGlyph(lines, has(i, LCD))) resolvedLcd[i] = has(i, LCD);
+        else if (glyphSize[i] > 0) strips.appendGlyph(lines, has(i, LCD));
         else strips.append(lines, rule);
         stripBounds(i);
     }
@@ -661,6 +668,7 @@ final class Commands extends CommandTable {
                                 if (subpixel) mark(i, LCD);
                                 first[i] = strips.size();
                                 cache.copyPending(strips, ix, iy);
+                                resolvedLcd[i] = subpixel && mask.resolved;
                                 stripBounds(i);
                                 color(i, brush);
                                 continue;
@@ -721,7 +729,7 @@ final class Commands extends CommandTable {
                     : resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
             popTransform();
             if (found) {
-                finish(i, FillRule.NON_ZERO);
+                finish(i, FillRule.NON_ZERO, kind == GlyphMasks.NATIVE);
                 color(i, brush);
             } else {
                 flat.finish();

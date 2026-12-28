@@ -276,9 +276,14 @@ final class SceneBatcher extends SceneTraversal {
 
     /// Appends the current winding coverage.
     private int finish(FillRule rule) {
+        return finish(rule, false);
+    }
+
+    /// Rasterizes native glyphs directly when no atlas region is available.
+    private int finish(FillRule rule, boolean nativeGlyph) {
         flat.finish();
         int first = strips.size();
-        strips.append(lines, rule);
+        if (!nativeGlyph || !strips.appendHintedGlyph(lines, false)) strips.append(lines, rule);
         return first;
     }
 
@@ -421,7 +426,8 @@ final class SceneBatcher extends SceneTraversal {
                 found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
             }
             popTransform();
-            if (found) emit(finish(FillRule.NON_ZERO), brush, SRC_OVER_PREMULTIPLIED, glyphSize(run));
+            if (found) emit(finish(FillRule.NON_ZERO, effective == GlyphHintingMode.NATIVE),
+                    brush, SRC_OVER_PREMULTIPLIED, glyphSize(run));
             else flat.finish();
         }
     }
@@ -887,9 +893,12 @@ final class SceneBatcher extends SceneTraversal {
                     ? resources.glyphs().emitHintedOutline(run.fontId(), key.glyphId(), size, run.variations(), flat.hintedGlyph())
                     : resources.glyphs().emitOutline(run.fontId(), key.glyphId(), run.fontSize(), run.variations(), flat);
             flat.finish();
-            lines.finishGlyph(lcd);
             glyphs.reset();
-            if (found) glyphs.append(lines, FillRule.NON_ZERO);
+            boolean resolved = found && effective == GlyphHintingMode.NATIVE && glyphs.appendHintedGlyph(lines, lcd);
+            if (found && !resolved) {
+                lines.finishGlyph(lcd);
+                glyphs.append(lines, FillRule.NON_ZERO);
+            }
             if (glyphs.size() == 0) return true;
             int l = lcd ? 1536 : 512, t = 512, r = 0, b = 0;
             for (int k = 0; k < glyphs.size(); k++) {
@@ -906,7 +915,7 @@ final class SceneBatcher extends SceneTraversal {
             int w = Math.max(1, r - l + 2), h = Math.max(1, b - t + 2);
             if (lcd) {
                 if (pixels.length < w * h * 4) pixels = new byte[w * h * 4];
-                packLcd(l - 1, t - 1, w, h);
+                packLcd(l - 1, t - 1, w, h, resolved);
             } else {
                 int needed = w * h;
                 if (coverage.length < needed) coverage = new float[needed];
@@ -979,7 +988,8 @@ final class SceneBatcher extends SceneTraversal {
     private @Nullable GpuTexture opaqueTarget;
     private float[] lcdCoverage = new float[0];
 
-    private void packLcd(int l, int t, int w, int h) {
+    /// Packs either resolved physical apertures or oversampled strips into the atlas.
+    private void packLcd(int l, int t, int w, int h, boolean resolved) {
         int stride = w * 3 + 2;
         if (lcdCoverage.length < stride * h) lcdCoverage = new float[stride * h];
         glyphs.copy(0, glyphs.size(), l * 3 - 1, t, stride, h, lcdCoverage);
@@ -987,9 +997,9 @@ final class SceneBatcher extends SceneTraversal {
         for (int y = 0, out = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
                 int mid = y * stride + x * 3 + 2;
-                int red = SubpixelLayout.filter(lcdCoverage, mid - step);
-                int green = SubpixelLayout.filter(lcdCoverage, mid);
-                int blue = SubpixelLayout.filter(lcdCoverage, mid + step);
+                int red = resolved ? Math.round(lcdCoverage[mid - step] * 255) : SubpixelLayout.filter(lcdCoverage, mid - step);
+                int green = resolved ? Math.round(lcdCoverage[mid] * 255) : SubpixelLayout.filter(lcdCoverage, mid);
+                int blue = resolved ? Math.round(lcdCoverage[mid + step] * 255) : SubpixelLayout.filter(lcdCoverage, mid + step);
                 pixels[out++] = (byte) red;
                 pixels[out++] = (byte) green;
                 pixels[out++] = (byte) blue;
