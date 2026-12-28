@@ -80,14 +80,16 @@ public final class TrueTypeHintState {
         for (int c = 0; c < paths; c++) z.ends[c] = ends[contour + c] - base;
     }
 
-    /// Loads integral design units, fractional variation units or pre-scaled composite positions.
-    public void point(int i, int x, int y, int flag, boolean composite, boolean fractional) {
-        var z = engine.glyph;
-        if (composite) z.set(i, x, y, x, y, flag);
-        else if (fractional) {
-            // Retain six fractional design bits through the scale operation.
-            z.set(i, (x + 32) >> 6, (y + 32) >> 6, (scale(x) + 32) >> 6, (scale(y) + 32) >> 6, flag);
-        } else z.set(i, x, y, scale(x), scale(y), flag);
+    /// Loads integral design units or pre-scaled composite positions.
+    public void point(int i, int x, int y, int flag, boolean composite) {
+        engine.glyph.set(i, x, y, composite ? x : scale(x), composite ? y : scale(y), flag);
+    }
+
+    /// Rounds design coordinates independently of the 26.6 variation coordinates used for scaling.
+    public void variedPoint(int i, double x, double y, int flag) {
+        int sx = scale((int) Math.floor(x * 64 + .5)), sy = scale((int) Math.floor(y * 64 + .5));
+        engine.glyph.set(i, (int) Math.floor(x + .5), (int) Math.floor(y + .5),
+                (sx + 32) >> 6, (sy + 32) >> 6, flag);
     }
 
     /// Applies the local program and returns the horizontal origin for final placement.

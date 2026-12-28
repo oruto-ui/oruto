@@ -66,7 +66,7 @@ final class Gvar {
     }
 
     /// Circular interpolation in original contour space, independently for each dimension.
-    private static void interpolate(float[] original,int base,float[] delta,boolean[] touched,int first,int last) {
+    private static void interpolate(float[] original,int base,float[] delta,boolean[] touched,int first,int last,boolean hinted) {
         int anchor=first;
         while (anchor<=last && !touched[anchor]) anchor++;
         if (anchor>last) return;
@@ -75,11 +75,18 @@ final class Gvar {
             int b=a;
             do { b=b==last ? first : b+1; } while (!touched[b]);
             float left=original[base+a], right=original[base+b];
+            double slope = 0;
+            if (hinted && left != right) {
+                double ratio = 1 + ((double) delta[b] - delta[a]) / (right - left);
+                slope = Math.copySign(Math.floor(Math.abs(ratio) * 65536 + .5) / 65536, ratio) - 1;
+            }
             for (int j=a==last ? first : a+1;j!=b;j=j==last ? first : j+1) {
                 float v=original[base+j];
                 if (left==right) delta[j] = delta[a] == delta[b] ? delta[a] : 0;
                 else if (v<=Math.min(left,right)) delta[j]=left<right ? delta[a] : delta[b];
                 else if (v>=Math.max(left,right)) delta[j]=left>right ? delta[a] : delta[b];
+                else if (hinted) delta[j] = (float) (left < right
+                        ? delta[a] + (v - left) * slope : delta[b] + (v - right) * slope);
                 else delta[j]=delta[a]+(delta[b]-delta[a])*((v-left)/(right-left));
             }
             a=b;
@@ -87,8 +94,9 @@ final class Gvar {
     }
 
     /// Evaluates a glyph into scratch. Components and phantom points never participate in IUP.
+    /// Hinted points retain separate deltas until both design and device coordinates are rounded.
     Work apply(int glyph, VariationCoordinates coords, GlyphOutlineScratch s, int depth,
-               int start,int contour,int count) {
+               int start,int contour,int count,boolean hinted) {
         var w=s.work(depth);
         int n=count+4;
         w.reset(n);
@@ -127,14 +135,23 @@ final class Gvar {
             int used=local ? w.points(data,ids,n,pos) : common;
             w.deltas(data,w.dx,ids,used,n,pos);
             w.deltas(data,w.dy,ids,used,n,pos);
+            if (hinted && used != 0 && weight != 1) {
+                // Interpolate the scaled endpoints on the 16.16 grid.
+                weight = Math.round(weight * 65536) / 65536f;
+                for (int i = 0; i < used; i++) {
+                    w.dx[ids[i]] *= weight;
+                    w.dy[ids[i]] *= weight;
+                }
+                weight = 1;
+            }
             if (used!=0 && contour>=0) {
                 Arrays.fill(w.touched,0,n,false);
                 for (int i=0;i<used;i++) w.touched[ids[i]]=true;
                 int first=0;
                 for (int i=contour;i<s.contours;i++) {
                     int last=s.endPts[i]-start;
-                    interpolate(s.xs,start,w.dx,w.touched,first,last);
-                    interpolate(s.ys,start,w.dy,w.touched,first,last);
+                    interpolate(s.xs,start,w.dx,w.touched,first,last,hinted);
+                    interpolate(s.ys,start,w.dy,w.touched,first,last,hinted);
                     first=last+1;
                 }
             }
@@ -143,7 +160,7 @@ final class Gvar {
                 w.y[i]+=weight*w.dy[i];
             }
         }
-        if (contour>=0) for (int i=0;i<count;i++) {
+        if (!hinted && contour>=0) for (int i=0;i<count;i++) {
             s.xs[start+i]+=w.x[i];
             s.ys[start+i]+=w.y[i];
         }

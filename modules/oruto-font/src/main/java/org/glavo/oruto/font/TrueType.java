@@ -98,7 +98,7 @@ final class TrueType {
                         extreme = vertical ? Math.max(extreme,s.ys[i]) : Math.min(extreme,s.xs[i]);
                     bound = extreme - s16(glyf,p+(vertical ? 8 : 2));
                 }
-            } else gvar.apply(glyph,coords,s,0,0,-1,n);
+            } else gvar.apply(glyph,coords,s,0,0,-1,n,false);
             var work = s.work(0);
             if (vertical) return Math.round(work.y[n+2] - (bearing ? bound : work.y[n+3]));
             return Math.round((bearing ? bound : work.x[n+1]) - work.x[n]);
@@ -213,31 +213,34 @@ final class TrueType {
         require(p + 10 <= end);
         int n = s16(glyf, p), first = s.points, contour = s.contours;
         long instructions = p + 10 + 2L * n;
+        Gvar.@Nullable Work deltas = null;
         if (n == -1) instructions = composite(p + 10, end, depth, s, face);
         else {
             require(n >= 0);
             if (n > 0) simple(p + 10, end, n, s);
             else if (instructions < end) skipInstructions(instructions, end);
             int points = s.points - first;
-            Gvar.@Nullable Work deltas = gvar == null ? null :
-                    gvar.apply(glyph, coords, s, depth, first, contour, points);
+            if (gvar != null) deltas = gvar.apply(glyph, coords, s, depth, first, contour, points, face != null);
             if (face != null) face.phantomPoints(java.util.Objects.requireNonNull(s.hintState), depth, glyph,
                     s16(glyf, p + 2), s16(glyf, p + 8), deltas, points);
         }
-        if (face != null) fit(s, first, contour, depth, n == -1, instructions,
+        if (face != null) fit(s, first, contour, depth, n == -1, deltas, instructions,
                 instructions == end ? 0 : u16(glyf, instructions));
     }
 
     /// Converts decoder coordinates at the VM boundary, retaining the parent's completed points.
     private void fit(GlyphOutlineScratch s, int base, int contour, int depth, boolean composite,
-                     long instructions, int length) {
+                     Gvar.@Nullable Work deltas, long instructions, int length) {
         var hint = java.util.Objects.requireNonNull(s.hintState);
-        boolean fractional = !composite && !coords.isDefault();
-        int factor = fractional ? 64 : 1;
         hint.prepare(base, s.points - base, s.endPts, contour, s.contours - contour);
-        for (int i = base; i < s.points; i++)
-            hint.point(i - base, Math.round(s.xs[i] * factor), Math.round(s.ys[i] * factor),
-                    s.flags[i], composite, fractional);
+        for (int i = base; i < s.points; i++) {
+            int j = i - base;
+            if (deltas == null) {
+                hint.point(j, Math.round(s.xs[i]), Math.round(s.ys[i]), s.flags[i], composite);
+            } else {
+                hint.variedPoint(j, (double) s.xs[i] + deltas.x[j], (double) s.ys[i] + deltas.y[j], s.flags[i]);
+            }
+        }
         int origin = hint.fit(glyf, instructions + 2, length, depth, composite);
         for (int i = base; i < s.points; i++) {
             s.xs[i] = hint.x(i - base) - origin;
@@ -318,7 +321,7 @@ final class TrueType {
         int base = s.points, flags, component = 0;
         int parts = gvar == null ? 0 : scanComponents(p, end, false);
         Gvar.@Nullable Work offsets = gvar == null ? null :
-                gvar.apply(s.stack[depth], coords, s, depth, 0, -1, parts);
+                gvar.apply(s.stack[depth], coords, s, depth, 0, -1, parts, false);
         @Nullable var hint = face == null ? null : s.hintState;
         if (face != null && hint != null) face.phantomPoints(hint, depth, s.stack[depth],
                 s16(glyf, p - 8), s16(glyf, p - 2), offsets, parts);

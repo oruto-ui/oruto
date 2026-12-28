@@ -45,6 +45,21 @@ class TrueTypeGvarAndIupTest {
         assertArrayEquals(new float[]{330,110,630,110,630,510,330,510},java.util.Arrays.copyOf(sink.coords,8));
     }
 
+    /// MD reads 200.495 as 200 design units while the scaled endpoint retains its fraction.
+    @Test void independentPointRounding() {
+        byte[] code = bytes(0x01, 0xb2, 0, 1, 0, 0x4a, 0x00, 0x48);
+        byte[] glyph = cat(words(1, 0, 0, 200, 400, 3, code.length), code,
+                java.util.Arrays.copyOfRange(rectangle(), 14, rectangle().length));
+        var builder = variable().glyphs(false, bytes(), glyph, composite(3, 1, 0, 0),
+                        bytes(), bytes(), bytes(), bytes(), bytes(), bytes(), bytes(), bytes(), bytes())
+                .put(MAXP, cat(ints(65536), words(12, 4, 1, 8, 2, 2, 8, 16, 16, 8, 256, 256, 2, 2)));
+        var font = face(builder, cat(words(0x8001, 8, 4, 0), bytes(2, 1, 0, 1, 1, 0, 1, 0x81)))
+                .withVariations(VariationSetting.weight(598));
+        var outline = TrueTypeHintingVmTest.probe(font, 1, 20, OutlineHinting.SMOOTH);
+        assertEquals(256, outline.y * 64);
+        assertEquals(257, (outline.right - outline.x) * 64);
+    }
+
     /// A composite can inherit its component's varied phantom-point advance without HVAR.
     @Test void inheritedPhantomAdvance() {
         var builder = variable();
