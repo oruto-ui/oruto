@@ -16,8 +16,8 @@ The same glyphs and physical origins were measured against FreeType LIGHT before
 | triplets.ttf | 12 | 39.638 | 10.825 | 32.15 | 37.79 |
 | triplets.ttf | 14 | 184.372 | 20.736 | 25.47 | 34.96 |
 | triplets.ttf | 16 | 223.773 | 2.335 | 24.63 | 44.45 |
-| NotoSansMongolian | 12 | 715.430 | 837.798 | 19.59 | 18.90 |
+| NotoSansMongolian | 12 | 715.430 | 440.369 | 19.59 | 21.69 |
 | NotoSansMongolian | 14 | 720.815 | 412.978 | 19.55 | 21.97 |
-| NotoSansMongolian | 16 | 619.669 | 758.028 | 20.21 | 19.33 |
+| NotoSansMongolian | 16 | 619.669 | 391.285 | 20.21 | 22.21 |
 
-The Mongolian fallback improves at 14 px but diverges more at 12 and 16 px. These measurements are diagnostics. Native TrueType checks use a separate point tolerance.
+All 15 face and size combinations improve over line fitting. Aligning the shared Mongolian joining stroke reduced outline MSE from 837.798 to 440.369 at 12 px and from 758.028 to 391.285 at 16 px. At 14 px it stayed at 412.978. These measurements are diagnostics. Native TrueType checks use a separate point tolerance.
