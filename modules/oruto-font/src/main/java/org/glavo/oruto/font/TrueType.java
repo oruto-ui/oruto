@@ -1,5 +1,7 @@
 package org.glavo.oruto.font;
 
+import org.glavo.oruto.font.internal.hint.*;
+
 import java.lang.foreign.MemorySegment;
 import java.util.Arrays;
 import org.jetbrains.annotations.Nullable;
@@ -89,7 +91,7 @@ final class TrueType {
             float bound = 0;
             if (bearing && paths != 0) {
                 s.points = s.contours = s.visits = 0;
-                decode(glyph,0,s);
+                decode(glyph,0,s,null);
                 if (s.points > 0) {
                     float extreme = vertical ? s.ys[0] : s.xs[0];
                     for (int i=1;i<s.points;i++)
@@ -114,34 +116,104 @@ final class TrueType {
     /// Fully validates the requested outline before exposing any callbacks.
     boolean emit(int glyph, float scale, boolean flip, GlyphOutlineSink sink, GlyphOutlineScratch s) {
         s.points = s.contours = s.visits = 0;
-        decode(glyph, 0, s);
+        decode(glyph, 0, s, null);
         if (s.contours == 0) return false;
         s.replay(scale, flip ? -scale : scale, sink);
         return true;
     }
 
+    /// Checks only instruction lengths and component flags, leaving outline validation to decoding.
+    boolean hasInstructions() {
+        for (int glyph = 0; glyph < count; glyph++) {
+            long p = location(glyph), end = location(glyph + 1);
+            if (p + 10 > end) continue;
+            int n = s16(glyf, p);
+            p += 10;
+            if (n >= 0) {
+                p += 2L * n;
+                if (p + 2 <= end && u16(glyf, p) != 0) return true;
+            } else {
+                while (p + 4 <= end) {
+                    int flags = u16(glyf, p);
+                    if ((flags & 256) != 0) return true;
+                    if ((flags & 32) == 0) break;
+                    p += 4 + ((flags & 1) != 0 ? 4 : 2)
+                            + ((flags & 8) != 0 ? 2 : (flags & 64) != 0 ? 4 : (flags & 128) != 0 ? 8 : 0);
+                }
+            }
+        }
+        return false;
+    }
+
+    /// Commits fitted geometry only after all components and the parent succeed.
+    boolean emitHinted(FontFace face, int glyph, float scale, boolean flip, GlyphOutlineSink sink,
+                       GlyphOutlineScratch s) {
+        var hint = java.util.Objects.requireNonNull(s.hintState);
+        s.points = s.contours = s.visits = 0;
+        boolean fitted;
+        try {
+            decode(glyph, 0, s, face);
+            fitted = hint.instructed || face.hasTable(TableTag.FPGM) || face.hasTable(TableTag.PREP);
+        } catch (HintFailure ignored) {
+            fitted = false;
+        } finally {
+            hint.release();
+        }
+        if (!fitted) return emit(glyph, scale, flip, sink, s);
+        if (s.contours == 0) return false;
+        hint.fitted = true;
+        s.replay(1 / 64f, flip ? -1 / 64f : 1 / 64f, sink);
+        return true;
+    }
+
     /// Bounds both recursion depth and total work on branching composite graphs.
-    private void decode(int glyph, int depth, GlyphOutlineScratch s) {
+    private void decode(int glyph, int depth, GlyphOutlineScratch s, @Nullable FontFace face) {
         require(glyph < count && depth < s.stack.length && ++s.visits <= 65536);
         for (int i = 0; i < depth; i++) require(s.stack[i] != glyph);
         s.stack[depth] = glyph;
         long p = location(glyph), end = location(glyph + 1);
-        if (p == end) return;
-        require(p + 10 <= end);
-        int n = s16(glyf, p);
-        if (n > 0) {
-            int first = s.points, contour = s.contours;
-            simple(p + 10, end, n, s);
-            if (gvar != null) gvar.apply(glyph, coords, s, depth, first, contour, s.points-first);
+        if (p == end) {
+            if (face != null) face.phantomPoints(java.util.Objects.requireNonNull(s.hintState), depth, glyph,
+                    0, 0, null, 0);
+            return;
         }
-        else if (n == -1) composite(p + 10, end, depth, s);
+        require(p + 10 <= end);
+        int n = s16(glyf, p), first = s.points, contour = s.contours;
+        long instructions = p + 10 + 2L * n;
+        if (n == -1) instructions = composite(p + 10, end, depth, s, face);
         else {
-            require(n == 0);
-            if (p + 10 < end) skipInstructions(p + 10, end);
+            require(n >= 0);
+            if (n > 0) simple(p + 10, end, n, s);
+            else if (instructions < end) skipInstructions(instructions, end);
+            int points = s.points - first;
+            Gvar.@Nullable Work deltas = gvar == null ? null :
+                    gvar.apply(glyph, coords, s, depth, first, contour, points);
+            if (face != null) face.phantomPoints(java.util.Objects.requireNonNull(s.hintState), depth, glyph,
+                    s16(glyf, p + 2), s16(glyf, p + 8), deltas, points);
+        }
+        if (face != null) fit(s, first, contour, depth, n == -1, instructions,
+                instructions == end ? 0 : u16(glyf, instructions));
+    }
+
+    /// Converts decoder coordinates at the VM boundary, retaining the parent's completed points.
+    private void fit(GlyphOutlineScratch s, int base, int contour, int depth, boolean composite,
+                     long instructions, int length) {
+        var hint = java.util.Objects.requireNonNull(s.hintState);
+        boolean fractional = !composite && !coords.isDefault();
+        int factor = fractional ? 64 : 1;
+        hint.prepare(base, s.points - base, s.endPts, contour, s.contours - contour);
+        for (int i = base; i < s.points; i++)
+            hint.point(i - base, Math.round(s.xs[i] * factor), Math.round(s.ys[i] * factor),
+                    s.flags[i], composite, fractional);
+        int origin = hint.fit(glyf, instructions + 2, length, depth, composite);
+        for (int i = base; i < s.points; i++) {
+            s.xs[i] = hint.x(i - base) - origin;
+            s.ys[i] = hint.y(i - base);
+            s.flags[i] = hint.flag(i - base);
         }
     }
 
-    /// Instructions are bounded but never executed.
+    /// Checks the instruction extent before any bytecode is consumed.
     private long skipInstructions(long p, long end) {
         require(p + 2 <= end);
         long next = p + 2 + u16(glyf, p);
@@ -208,10 +280,14 @@ final class TrueType {
     }
 
     /// Appends child points, then maps them into the current parent's coordinate system.
-    private void composite(long p, long end, int depth, GlyphOutlineScratch s) {
+    private long composite(long p, long end, int depth, GlyphOutlineScratch s, @Nullable FontFace face) {
         int base = s.points, flags, component = 0;
+        int parts = gvar == null ? 0 : scanComponents(p, end, false);
         Gvar.@Nullable Work offsets = gvar == null ? null :
-                gvar.apply(s.stack[depth], coords, s, depth, 0, -1, scanComponents(p, end, false));
+                gvar.apply(s.stack[depth], coords, s, depth, 0, -1, parts);
+        @Nullable var hint = face == null ? null : s.hintState;
+        if (face != null && hint != null) face.phantomPoints(hint, depth, s.stack[depth],
+                s16(glyf, p - 8), s16(glyf, p - 2), offsets, parts);
         boolean instructions = false;
         do {
             require(p + 4 <= end);
@@ -242,7 +318,8 @@ final class TrueType {
                 p += 8;
             }
             int start = s.points;
-            decode(child, depth + 1, s);
+            decode(child, depth + 1, s, face);
+            if (hint != null && (flags & 0x200) != 0) hint.inherit(depth);
             float dx = arg1, dy = arg2;
             if (xy && offsets != null) {
                 dx += offsets.x[component];
@@ -259,6 +336,10 @@ final class TrueType {
                 dy = b * dx + d * dy;
                 dx = tx;
             }
+            if (hint != null && xy) {
+                dx = hint.offset(Math.round(dx), (flags & 4) != 0, true);
+                dy = hint.offset(Math.round(dy), (flags & 4) != 0, false);
+            }
             for (int i = start; i < s.points; i++) {
                 float x = s.xs[i], y = s.ys[i];
                 s.xs[i] = a * x + c * y + dx;
@@ -267,6 +348,7 @@ final class TrueType {
             instructions |= (flags & 256) != 0;
         } while ((flags & 32) != 0);
         if (instructions) skipInstructions(p, end);
+        return instructions ? p : end;
     }
 
     /// Conservatively tests a font-unit band before decoding the outline.
@@ -289,7 +371,7 @@ final class TrueType {
         var scratch = METRIC.get();
         try {
             scratch.points = scratch.contours = scratch.visits = 0;
-            decode(glyph, 0, scratch);
+            decode(glyph, 0, scratch, null);
             if (scratch.points == 0) return fallback;
             float bottom = scratch.ys[0], top = bottom;
             for (int i = 1; i < scratch.points; i++) {

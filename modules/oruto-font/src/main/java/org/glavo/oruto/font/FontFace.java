@@ -1,5 +1,7 @@
 package org.glavo.oruto.font;
 
+import org.glavo.oruto.font.internal.hint.*;
+
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.font.color.*;
@@ -23,6 +25,15 @@ import static org.glavo.oruto.font.internal.Bytes.*;
 /// Share only storage accessible to all reader threads and use one scratch per active outline.
 @NotNullByDefault
 public final class FontFace {
+    /// Shared lazy bytecode definitions and per-instance size cache.
+    private volatile @Nullable TrueTypeFontProgram fontProgram;
+    /// Prepared sizes for this variation instance.
+    private volatile @Nullable TrueTypeProgramCache hintCache;
+    /// Unknown, absent or present instruction status on the origin.
+    private volatile int instructionStatus;
+    /// Optional grid-fitting ranges.
+    private final @Nullable MemorySegment gasp;
+
     /// Original file, including any TTC prefix.
     private final MemorySegment data;
     /// Offset table within the file.
@@ -131,6 +142,7 @@ public final class FontFace {
         cblc = tableData(CBLC);
         require(hasTable(GLYF) == hasTable(LOCA));
         outlines = hasTable(GLYF) ? new TrueType(required(GLYF), required(LOCA), s16(head, 50), glyphCount) : null;
+        gasp = outlines == null ? null : tableData(GASP);
         cff = hasTable(CFF2) ? required(CFF2) : tableData(CFF);
         definition = tableData(GDEF);
         gdef = definition == null ? null : new GdefTable(definition);
@@ -169,6 +181,7 @@ public final class FontFace {
         hCount = source.hCount;
         vCount = source.vCount;
         cff = source.cff;
+        gasp = source.gasp;
         definition = source.definition;
         gdef = source.gdef;
         gsub = source.gsub;
@@ -616,6 +629,80 @@ public final class FontFace {
             return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords);
         }
         return outlines.emit(glyphId, scale, flipY, sink, scratch);
+    }
+
+    /// Whether this TrueType face carries global or glyph-specific hinting data.
+    public boolean hasTrueTypeInstructions() {
+        if (outlines == null) return false;
+        if (origin.instructionStatus == 0)
+            origin.instructionStatus = hasTable(FPGM) || hasTable(PREP) || hasTable(CVT)
+                    || outlines.hasInstructions() ? 1 : -1;
+        return origin.instructionStatus > 0;
+    }
+
+    /// Whether the gasp range allows grid fitting. Absent or unusable ranges allow it.
+    public boolean shouldGridFit(float ppem) {
+        if (gasp == null || gasp.byteSize() < 4 || u16(gasp, 0) > 1) return true;
+        int n = u16(gasp, 2);
+        if (gasp.byteSize() < 4L + 4L * n) return true;
+        for (int i = 0; i < n; i++) {
+            if (Math.round(ppem) <= u16(gasp, 4 + 4 * i)) return (u16(gasp, 6 + 4 * i) & 9) != 0;
+        }
+        return true;
+    }
+
+    /// Builds definitions only on the origin and only on first requested use.
+    private synchronized TrueTypeFontProgram program() {
+        if (fontProgram == null) fontProgram = new TrueTypeFontProgram(this,
+                TrueTypeLimits.read(required(MAXP), unitsPerEm(), u16(required(HEAD), 16)));
+        return fontProgram;
+    }
+
+    /// Obtains the bounded cache without allocating on hits.
+    private TrueTypeProgramCache cache() {
+        @Nullable var cache = hintCache;
+        if (cache == null) synchronized (this) {
+            cache = hintCache;
+            if (cache == null) hintCache = cache = new TrueTypeProgramCache(origin.program());
+        }
+        return cache;
+    }
+
+    /// Initializes unvaried metric points with gvar displacements applied exactly once.
+    void phantomPoints(TrueTypeHintState hint, int depth, int glyph, int xMin, int yMax,
+                       Gvar.@Nullable Work variation, int n) {
+        int left = xMin - s16(horizontal, bearing(glyph, hCount));
+        int right = left + u16(horizontal, 4 * Math.min(glyph, hCount - 1));
+        int top = vertical == null ? metrics.ascent() : yMax + s16(vertical, bearing(glyph, vCount));
+        int bottom = vertical == null ? metrics.descent() : top - u16(vertical, 4 * Math.min(glyph, vCount - 1));
+        if (variation != null) {
+            left += Math.round(variation.x[n]);
+            right += Math.round(variation.x[n + 1]);
+            top += Math.round(variation.y[n + 2]);
+            bottom += Math.round(variation.y[n + 3]);
+        }
+        hint.metrics(depth, left, right, top, bottom);
+    }
+
+    /// Streams the outline with the requested device grid fitting.
+    public boolean emitOutline(int glyphId, float fontSize, boolean flipY, OutlineHinting hinting,
+                               GlyphOutlineSink sink) {
+        return emitOutline(glyphId, fontSize, flipY, hinting, sink, new GlyphOutlineScratch());
+    }
+
+    /// Fits TrueType outlines at physical ppem. Unsupported or failed programs use the design outline.
+    public boolean emitOutline(int glyphId, float fontSize, boolean flipY, OutlineHinting hinting,
+                               GlyphOutlineSink sink, GlyphOutlineScratch scratch) {
+        Objects.requireNonNull(hinting);
+        if (hinting == OutlineHinting.NONE || outlines == null || !hasTrueTypeInstructions())
+            return emitOutline(glyphId, fontSize, flipY, sink, scratch);
+        Objects.checkIndex(glyphId, glyphCount);
+        float scale = metrics.factor(fontSize);
+        if (scratch.hintState == null) scratch.hintState = new TrueTypeHintState(GlyphOutlineScratch.MAX_DEPTH);
+        scratch.hintState.fitted = false;
+        if (!cache().begin(this, Math.round(fontSize * 64), hinting, scratch.hintState))
+            return outlines.emit(glyphId, scale, flipY, sink, scratch);
+        return outlines.emitHinted(this, glyphId, scale, flipY, sink, scratch);
     }
 
     /// Evaluates a GPOS variation index at this face's normalized coordinates.

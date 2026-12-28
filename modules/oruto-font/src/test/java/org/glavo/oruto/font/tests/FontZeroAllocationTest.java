@@ -1,6 +1,7 @@
 package org.glavo.oruto.font.tests;
 
 import org.glavo.oruto.font.FontFace;
+import org.glavo.oruto.font.OutlineHinting;
 import org.glavo.oruto.font.GlyphOutlineScratch;
 import org.glavo.oruto.font.VariationSetting;
 import org.glavo.oruto.font.table.GlyphPositionAdjustment;
@@ -56,6 +57,24 @@ class FontZeroAllocationTest {
         assertEquals(0L, bytes);
         assertNotEquals(0, sum);
         assertEquals(warm, sum * 4);
+    }
+
+    /// Cached sizes and reusable point arrays keep both grid-fitting policies allocation-free.
+    @Test void hintedNoAllocations() {
+        var bean = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
+        if (!bean.isThreadAllocatedMemoryEnabled()) bean.setThreadAllocatedMemoryEnabled(true);
+        var face = FontFace.parse(TrueTypeHintingVmTest.font(TestFontBuilder.bytes(0, 0xb0, 2, 0x2f, 0x30)).build());
+        for (int pass = 0; pass < 3; pass++) {
+            long start = bean.getCurrentThreadAllocatedBytes();
+            for (int i = 0; i < 20000; i++) {
+                sink.reset();
+                face.emitOutline(2, 13.25f, true, (i & 1) == 0 ? OutlineHinting.SMOOTH : OutlineHinting.STRONG,
+                        sink, scratch);
+            }
+            long allocated = bean.getCurrentThreadAllocatedBytes() - start;
+            if (pass == 2) assertEquals(0, allocated);
+            assertEquals(2, sink.contours);
+        }
     }
 
     /// Heap and shared native views must both avoid record and segment allocations.
