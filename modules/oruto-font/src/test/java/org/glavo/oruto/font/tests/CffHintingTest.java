@@ -11,6 +11,47 @@ import static org.glavo.oruto.font.tests.VariableFontAxisAndMetricsTest.*;
 /// Private alignment zones, stem masks and CFF2 variation blending.
 @NotNullByDefault
 final class CffHintingTest {
+    /// Smooth fitting aligns the nearest edge without thickening a fractional stem.
+    @Test void fractionalStem() {
+        byte[] code = bytes(169, 199, 1, 149, 169, 21, 139, 199, 5);
+        var face = CffOutlineTest.face(true, cat(bytes(2, 0, 5, 0, 2, 150, 17), ints(0),
+                CffOutlineTest.index(true, code)));
+        var scratch = new GlyphOutlineScratch();
+        var out = new OutlineProbe();
+        for (var mode : new OutlineHinting[]{OutlineHinting.SMOOTH, OutlineHinting.STRONG, OutlineHinting.SMOOTH}) {
+            out.reset();
+            face.emitOutline(0, 10, false, mode, out, scratch);
+            assertEquals(1, out.coords[3], 1e-5);
+            assertEquals(mode == OutlineHinting.SMOOTH ? .6f : 1f, out.coords[3] - out.coords[1], 1e-5);
+        }
+    }
+
+    /// Tight counters can prevent either stem from moving towards its neighbor.
+    @Test void fractionalCounters() {
+        var map = new CffHintMap();
+        map.reset(.01, 0, true);
+        map.declare(0, new double[]{10, 60, 40, 60}, 4, true);
+        assertEquals(.6, map.mapY(70), 1e-6);
+        assertEquals(1.4, map.mapY(110), 1e-6);
+        assertEquals(2, map.mapY(170), 1e-6);
+    }
+
+    /// Reactivating a stem with different neighbors must preserve both fitted positions.
+    @Test void stableMaskPositions() {
+        var map = new CffHintMap();
+        var masks = java.lang.foreign.MemorySegment.ofArray(bytes(192, 64));
+        map.reset(.01, 0, true);
+        map.declare(0, new double[]{10, 60, 40, 60}, 4, true);
+        map.mask(masks, 0);
+        assertEquals(1.4, map.mapY(110), 1e-6);
+        map.mask(masks, 1);
+        assertEquals(1.4, map.mapY(110), 1e-6);
+        map.reset(.01, 0, true);
+        map.declare(0, new double[]{10, 60, 40, 60}, 4, true);
+        map.mask(masks, 1);
+        assertEquals(1, map.mapY(110), 1e-6);
+    }
+
     /// Replaces one charstring, including an implicit vertical stem before the first mask.
     @Test void masks() {
         byte[] code = bytes(179, 159, 18, 139, 149, 19, 128, 149, 179, 21,
@@ -19,10 +60,14 @@ final class CffHintingTest {
                 CffOutlineTest.index(true, code)));
         var out = new OutlineProbe();
         assertTrue(face.hasNativeHints());
-        face.emitOutline(0, 10, false, OutlineHinting.SMOOTH, out);
+        face.emitOutline(0, 10, false, OutlineHinting.STRONG, out);
         assertEquals(.1f, out.coords[0]);
         assertEquals(0, out.coords[1]);
         assertEquals(1, out.coords[3]);
+        assertEquals(.6f, out.coords[5]);
+        out.reset();
+        face.emitOutline(0, 10, false, OutlineHinting.SMOOTH, out);
+        assertEquals(.2f, out.coords[3] - out.coords[1], 1e-5);
         assertEquals(.6f, out.coords[5]);
         out.reset();
         face.emitOutline(0, 10, true, OutlineHinting.STRONG, out);
@@ -39,7 +84,7 @@ final class CffHintingTest {
         var face = CffOutlineTest.face(true, cat(bytes(2, 0, 5, 0, 2, 150, 17), ints(0),
                 CffOutlineTest.index(true, code)));
         var out = new OutlineProbe();
-        face.emitOutline(0, 10, false, OutlineHinting.SMOOTH, out);
+        face.emitOutline(0, 10, false, OutlineHinting.STRONG, out);
         assertEquals(6, out.used);
         assertEquals(1, out.coords[3]);
         assertEquals(1.1f, out.coords[5]);
@@ -54,8 +99,11 @@ final class CffHintingTest {
     @Test void classic() {
         var face = CffOutlineTest.classic(false);
         var out = new OutlineProbe();
-        face.emitOutline(0, 10, false, OutlineHinting.SMOOTH, out);
+        face.emitOutline(0, 10, false, OutlineHinting.STRONG, out);
         assertEquals(1.09f, out.coords[1], 1e-5);
+        out.reset();
+        face.emitOutline(0, 10, false, OutlineHinting.SMOOTH, out);
+        assertEquals(.2f, out.coords[1], 1e-5);
         assertEquals(3, out.curves);
     }
 
@@ -73,10 +121,10 @@ final class CffHintingTest {
                 139 + dict.length, 139 + p, 18), ints(0), regions, dict, CffOutlineTest.index(true, code));
         var font = FontFace.parse(b.put(TableTag.CFF2, table).build());
         var out = new OutlineProbe();
-        font.emitOutline(0, 20, false, OutlineHinting.SMOOTH, out);
+        font.emitOutline(0, 20, false, OutlineHinting.STRONG, out);
         assertEquals(1, out.coords[3]);
         out.reset();
-        font.withVariations(VariationSetting.weight(800)).emitOutline(0, 20, false, OutlineHinting.SMOOTH, out);
+        font.withVariations(VariationSetting.weight(800)).emitOutline(0, 20, false, OutlineHinting.STRONG, out);
         assertEquals(2, out.coords[3]);
     }
 

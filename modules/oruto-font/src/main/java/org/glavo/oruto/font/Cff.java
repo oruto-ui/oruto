@@ -224,7 +224,7 @@ final class Cff {
 
     /// Opens an outline, resolving subroutine indices without creating table slices.
     boolean emit(MemorySegment table, int glyph, float size, boolean flip, GlyphOutlineSink sink,
-                 VariationCoordinates coords, @Nullable CffHintMap map) {
+                 VariationCoordinates coords, @Nullable CffHintMap map, OutlineHinting hinting) {
         this.coords = coords;
         data = table;
         try {
@@ -268,7 +268,7 @@ final class Cff {
             end = pos + privateSize;
             if (map != null && b == 0 && d != 0) {
                 hints = map;
-                map.reset(Math.abs(d), d < 0 ? -ty : ty);
+                map.reset(Math.abs(d), d < 0 ? -ty : ty, hinting == OutlineHinting.SMOOTH);
             }
             dict();
             require(chars > 0);

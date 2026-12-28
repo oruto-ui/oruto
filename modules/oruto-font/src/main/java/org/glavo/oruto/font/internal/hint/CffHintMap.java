@@ -36,8 +36,20 @@ public final class CffHintMap {
     /// Whether a new map is pending or the hint set is unusable.
     private boolean dirty, disabled;
 
+    /// Workspace for preserving fractional stem widths across masks.
+    private final CffStemGrid grid = new CffStemGrid(LIMIT);
+    /// Smooth fitting translates paired edges together.
+    private boolean smooth;
+
     /// Starts a Private DICT without carrying hints across glyphs.
     public void reset(double factor, double origin) {
+        reset(factor, origin, false);
+    }
+
+    /// Selects smooth or whole-pixel fitting for a new glyph.
+    public void reset(double factor, double origin, boolean smooth) {
+        this.smooth = smooth;
+        if (smooth) grid.reset();
         java.util.Arrays.fill(lengths, 0);
         scale = factor;
         offset = origin;
@@ -101,6 +113,10 @@ public final class CffHintMap {
         dirty = false;
         edges = locked = 0;
         if (disabled) return;
+        if (smooth) {
+            smoothMask(data, pos);
+            return;
+        }
         int used = 0;
         for (int i = 0; i < count; i++) {
             int bit = bits[i];
@@ -113,6 +129,27 @@ public final class CffHintMap {
             order[j] = i;
         }
         for (int j = 0; j < used; j++) fit(order[j]);
+    }
+
+    /// Places cached and blue-aligned stems before fitting the remaining active stems.
+    private void smoothMask(MemorySegment data, long pos) {
+        grid.clear();
+        for (int pass = 0; pass < 2; pass++) {
+            for (int i = 0; i < count; i++) {
+                int bit = bits[i];
+                if (pos >= 0 && (u8(data, pos + bit / 8) & (128 >> (bit & 7))) == 0) continue;
+                double lo = bottom[i], hi = top[i], height = (hi - lo) * scale;
+                double y = grid.position(i);
+                if (Double.isNaN(y) && ghost[i] <= 0) y = blue(lo, false);
+                if (Double.isNaN(y) && ghost[i] >= 0) y = blue(hi, true) - height;
+                boolean anchored = Double.isFinite(y);
+                if (anchored != (pass == 0)) continue;
+                if (!anchored) y = lo * scale + offset;
+                grid.add(i, lo, hi, y, height, anchored);
+            }
+        }
+        grid.align();
+        edges = grid.write(source, fitted);
     }
 
     /// Matches family zones by flat edge even when the face omits a zone.

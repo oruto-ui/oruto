@@ -7,9 +7,9 @@ import org.jetbrains.annotations.NotNullByDefault;
 public enum OutlineHinting {
     /// Scale the design outline without running instructions.
     NONE,
-    /// Preserve subpixel spacing while fitting vertical stems in ClearType compatibility mode.
+    /// Preserve fractional CFF stem widths or fit TrueType outlines in ClearType compatibility mode.
     SMOOTH,
-    /// Fit both TrueType axes or apply vertical CFF stem alignment.
+    /// Fit both TrueType axes or round CFF stem widths to whole pixels.
     STRONG,
     /// Align vertical features from script-specific reference outlines without executing font programs.
     AUTO_LIGHT

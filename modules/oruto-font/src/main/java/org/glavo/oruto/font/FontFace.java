@@ -702,7 +702,7 @@ public final class FontFace {
         if (outlines == null) {
             if (cff == null) throw new UnsupportedFontException("No supported outlines");
             if (scratch.cff == null) scratch.cff = new Cff();
-            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, null);
+            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, null, OutlineHinting.NONE);
         }
         return outlines.emit(glyphId, scale, flipY, sink, scratch);
     }
@@ -799,7 +799,7 @@ public final class FontFace {
             metrics.factor(fontSize);
             if (scratch.cff == null) scratch.cff = new Cff();
             if (scratch.cffHints == null) scratch.cffHints = new CffHintMap();
-            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, scratch.cffHints);
+            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, scratch.cffHints, hinting);
         }
         if (hinting == OutlineHinting.NONE || outlines == null || !hasTrueTypeInstructions())
             return emitOutline(glyphId, fontSize, flipY, sink, scratch);
