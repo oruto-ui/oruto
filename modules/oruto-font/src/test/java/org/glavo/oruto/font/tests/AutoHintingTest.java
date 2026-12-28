@@ -334,6 +334,21 @@ final class AutoHintingTest {
         assertEquals(128, out.coords[13] * 64);
     }
 
+    /// Glyphs mapped to U+058B and U+058C share the capital alignment zones.
+    @Test void armenianSymbols() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(40, 0, 2,
+                0x531, 0x531, 1, 0x58b, 0x58c, 2));
+        var builder = new TestFontBuilder().glyphs(false, bytes(), bar(700), bar(700), bar(700))
+                .put(TableTag.CMAP, cmap);
+        builder.tables.remove("GSUB");
+        var face = FontFace.parse(builder.build());
+        for (int id : new int[]{2, 3}) {
+            var out = new OutlineProbe();
+            face.emitOutline(id, 12, false, OutlineHinting.AUTO_LIGHT, out);
+            assertEquals(512, out.coords[5] * 64);
+        }
+    }
+
     /// Greek descenders remain eligible for alignment without a designated small-letter baseline.
     @Test void greekDescender() {
         var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(52, 0, 3,
