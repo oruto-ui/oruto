@@ -13,7 +13,14 @@ import org.jetbrains.annotations.NotNullByDefault;
 @NotNullByDefault
 public record GlyphCacheKey(FontResourceId fontId, int glyphId, float pixelSize, int subpixelPhase,
                             VariationCoordinates variations, SubpixelLayout layout, GlyphHintingMode hinting,
-                            GlyphOrientation orientation) {
+                            GlyphOrientation orientation, boolean autoLight) {
+    /// Keys from providers without pre-flattening automatic fitting.
+    public GlyphCacheKey(FontResourceId fontId, int glyphId, float pixelSize, int subpixelPhase,
+                         VariationCoordinates variations, SubpixelLayout layout, GlyphHintingMode hinting,
+                         GlyphOrientation orientation) {
+        this(fontId, glyphId, pixelSize, subpixelPhase, variations, layout, hinting, orientation, false);
+    }
+
     /// Preserves the previous boolean constructor, including rotated keys.
     public GlyphCacheKey(FontResourceId fontId, int glyphId, float pixelSize, int subpixelPhase,
                          VariationCoordinates variations, SubpixelLayout layout, boolean hinted,

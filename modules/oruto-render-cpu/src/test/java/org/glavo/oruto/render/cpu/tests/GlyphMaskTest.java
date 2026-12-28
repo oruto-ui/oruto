@@ -30,6 +30,10 @@ class GlyphMaskTest {
         int nativeCalls, autoCalls;
         /// Whether native outlines are available for this run.
         boolean nativeAvailable;
+        /// Whether this resolver can fit curves before flattening.
+        boolean lightAvailable;
+        /// Number of physical light requests.
+        int lightCalls;
         /// Last requested device size.
         float ppem;
         /// Additional width after a font change.
@@ -52,6 +56,17 @@ class GlyphMaskTest {
         /// Falls back to the outline for every glyph.
         @Override public @Nullable DisplayList resolve(FontResourceId font, int id, float size, Color foreground) {
             return null;
+        }
+
+        /// Enables font-aware light hinting for selected tests.
+        @Override public boolean supportsAutoLightHinting(FontResourceId id) { return lightAvailable; }
+
+        /// Tracks the pre-fitted path separately from post-flattening hints.
+        @Override public boolean emitAutoLightOutline(FontResourceId id, int glyph, float size,
+                                                      VariationCoordinates coords, PathSink sink) {
+            lightCalls++;
+            ppem = size;
+            return emitOutline(id, glyph, size, sink);
         }
 
         /// Advertises native fitting on demand.
@@ -149,6 +164,23 @@ class GlyphMaskTest {
         assertFalse(GlyphHintingMode.NATIVE.active(1.5f, 12));
         assertTrue(GlyphHintingMode.NATIVE.prefersNative(1, 32));
         assertFalse(GlyphHintingMode.NATIVE.prefersNative(1, 33));
+    }
+
+    /// Native fallback and explicit light fitting share device-space coverage.
+    @Test void lightMasks() {
+        var renderer = new CpuRenderer();
+        var provider = new Outlines();
+        provider.lightAvailable = true;
+        var run = run(VariationCoordinates.DEFAULT);
+        var list = DisplayList.record(c -> c.drawGlyphRun(run, 13.25f, 20.625f, WHITE));
+        renderer.configureText(SubpixelLayout.NONE, GlyphHintingMode.NATIVE);
+        var pixels = draw(renderer, list, provider);
+        assertEquals(2, provider.lightCalls);
+        provider.key = null;
+        renderer.configureText(SubpixelLayout.NONE, GlyphHintingMode.AUTO_VERTICAL);
+        assertArrayEquals(pixels, draw(renderer, list, provider));
+        assertEquals(6, provider.lightCalls);
+        assertEquals(0, provider.autoCalls);
     }
 
     /// Sharing is independent of paint, order and tile boundaries.

@@ -118,6 +118,15 @@ public abstract class CpuParitySuite {
         }), 3, 0.3, GlyphHintingMode.NATIVE);
     }
 
+    /// Compares light-fitted glyphs on fractional baselines and quarter-pixel horizontal phases.
+    @Test protected void lightGlyphs() {
+        var run = GlyphRun.of(new FontResourceId(1), 19, new int[]{1, 1, 1, 1},
+                new float[]{0, 16.25f, 32.5f, 48.75f}, new float[4], new Rect(0, -16, 65, 20));
+        compare("Light glyphs", draw(1, c -> {
+            for (int row = 0; row < 5; row++) c.drawGlyphRun(run, 28, 26.625f + row * 24, Brush.solid(BLUE));
+        }), 3, 0.3, GlyphHintingMode.AUTO_VERTICAL);
+    }
+
     /// Records one display list in the root coordinate system.
     private static DisplayListNode draw(long id, Consumer<Canvas> body) {
         return new DisplayListNode(id, Point.ZERO, DisplayList.record(body));

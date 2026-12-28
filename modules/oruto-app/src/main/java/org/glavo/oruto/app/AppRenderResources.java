@@ -76,6 +76,17 @@ public final class AppRenderResources {
     /// Bridges CPU glyph outline lookup into the GPU renderer contract.
     @NotNullByDefault
     private record OutlinesAdapter(GlyphOutlineResolver source) implements GpuGlyphOutlineResolver {
+        /// Reports support for pre-flattening light hinting.
+        @Override public boolean supportsAutoLightHinting(FontResourceId id) {
+            return source.supportsAutoLightHinting(id);
+        }
+
+        /// Emits a fitted outline at the requested physical size.
+        @Override public boolean emitAutoLightOutline(FontResourceId id, int gid, float ppem,
+                                                      VariationCoordinates coords, PathSink sink) {
+            return source.emitAutoLightOutline(id, gid, ppem, coords, sink);
+        }
+
         /// Preserves the face-specific device policy.
         @Override public boolean supportsNativeHinting(FontResourceId id, float ppem) {
             return source.supportsNativeHinting(id, ppem);

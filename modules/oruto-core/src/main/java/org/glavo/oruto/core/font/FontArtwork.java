@@ -107,10 +107,22 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
         return emit(id, gid, size, coords, sink, OutlineHinting.NONE);
     }
 
+    /// Reports support for pre-flattening light hinting.
+    @Override public boolean supportsAutoLightHinting(FontResourceId id) {
+        @Nullable var face = faces.get(id);
+        return !closed && face != null && (face.hasTrueTypeOutlines() || face.hasCffOutlines());
+    }
+
+    /// Emits a fitted outline at the requested physical size.
+    @Override public boolean emitAutoLightOutline(FontResourceId id, int gid, float ppem,
+                                                  VariationCoordinates coords, PathSink sink) {
+        return emit(id, gid, ppem, coords, sink, OutlineHinting.AUTO_LIGHT);
+    }
+
     /// Consults the face's grid-fitting policy at physical ppem.
     @Override public boolean supportsNativeHinting(FontResourceId id, float ppem) {
         @Nullable var face = faces.get(id);
-        return !closed && face != null && face.hasTrueTypeInstructions() && face.shouldGridFit(ppem);
+        return !closed && face != null && face.hasNativeHints() && face.shouldGridFit(ppem);
     }
 
     /// Requests smooth grid fitting on the same variation instance as layout.

@@ -20,7 +20,7 @@ final class GlyphMasks implements LineSegmentSink {
     /// At most 8 MiB of mask payload, allocated on demand.
     private static final int SLOTS = 2048, MAX_BYTES = 4096;
     /// Effective coverage policies stored in the mask cache.
-    static final byte NONE = 0, AUTO = 1, NATIVE = 2;
+    static final byte NONE = 0, AUTO = 1, NATIVE = 2, LIGHT = 3;
     /// Canonical pen location before adding fractional phase.
     static final int ORIGIN = 96;
 
@@ -152,9 +152,11 @@ final class GlyphMasks implements LineSegmentSink {
         overflow = false;
         lines.reset(0, 0, 2 * ORIGIN, 2 * ORIGIN);
         boolean found;
-        if (hintingKind == NATIVE) {
+        if (hintingKind == NATIVE || hintingKind == LIGHT) {
             flat.begin(1, 0, ORIGIN + fx, 0, 1, ORIGIN, 0.003f, true, this);
-            found = resolver.emitHintedOutline(run.fontId(), id, ppem, run.variations(), flat);
+            found = hintingKind == LIGHT
+                    ? resolver.emitAutoLightOutline(run.fontId(), id, ppem, run.variations(), flat)
+                    : resolver.emitHintedOutline(run.fontId(), id, ppem, run.variations(), flat);
         } else {
             flat.begin(sx, 0, ORIGIN + fx, 0, sy, ORIGIN + fy, 0.003f, true, this);
             if (hintingKind == AUTO) resolver.beginHinting(run.fontId(), ppem, (float) (ORIGIN + fy), lines);

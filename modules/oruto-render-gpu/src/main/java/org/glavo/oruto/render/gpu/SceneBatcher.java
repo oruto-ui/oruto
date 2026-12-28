@@ -400,17 +400,20 @@ final class SceneBatcher extends SceneTraversal {
                         && resources.glyphs().supportsNativeHinting(run.fontId(), size)
                         ? GlyphHintingMode.NATIVE : GlyphHintingMode.AUTO_VERTICAL;
             }
+            boolean light = eligible && effective == GlyphHintingMode.AUTO_VERTICAL
+                    && resources.glyphs().supportsAutoLightHinting(run.fontId());
             if (brush instanceof SolidBrush solid && eligible && size <= 128
-                    && cachedGlyph(run, j, solid, effective)) {
+                    && cachedGlyph(run, j, solid, effective, light)) {
                 popTransform();
                 continue;
             }
             materialize();
             boolean found;
-            if (effective == GlyphHintingMode.NATIVE) {
+            if (light || effective == GlyphHintingMode.NATIVE) {
                 lines.reset(0, 0, width, height);
                 flat.begin(1, 0, matrix[m+2], 0, 1, Math.round(matrix[m+5]), 0.003f, true, lines);
-                found = resources.glyphs().emitHintedOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat);
+                found = light ? resources.glyphs().emitAutoLightOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat)
+                        : resources.glyphs().emitHintedOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat);
             } else {
                 start();
                 if (effective == GlyphHintingMode.AUTO_VERTICAL)
@@ -854,10 +857,10 @@ final class SceneBatcher extends SceneTraversal {
     private byte[] pixels = new byte[0];
 
     /// Emits one device-aligned instance per resident monochrome glyph.
-    private boolean cachedGlyph(GlyphRun run, int j, SolidBrush solid, GlyphHintingMode effective) {
+    private boolean cachedGlyph(GlyphRun run, int j, SolidBrush solid, GlyphHintingMode effective, boolean light) {
         double x = matrix[m + 2], y = matrix[m + 5];
-        boolean nativeFit = effective == GlyphHintingMode.NATIVE;
-        float size = nativeFit ? glyphSize(run) : Math.round(glyphSize(run) * 4) * 0.25f;
+        boolean deviceFit = light || effective == GlyphHintingMode.NATIVE;
+        float size = deviceFit ? glyphSize(run) : Math.round(glyphSize(run) * 4) * 0.25f;
         if (size <= 0) return false;
         double inline = run.orientation() == org.glavo.oruto.base.resource.GlyphOrientation.HORIZONTAL_0 ? x : y;
         int phase = Math.clamp((int) ((inline - Math.floor(inline)) * 4), 0, 3);
@@ -868,17 +871,19 @@ final class SceneBatcher extends SceneTraversal {
         int index = ((run.glyphId(j) * 31 + (int) (size * 4)) * 4 + phase) & 4095;
         var key = keys[index];
         if (key == null || !key.fontId().equals(run.fontId()) || key.glyphId() != run.glyphId(j)
-                || key.orientation() != run.orientation() || key.layout() != layout || key.hinting() != effective || key.pixelSize() != size || key.subpixelPhase() != phase || !key.variations().equals(run.variations())) {
-            keys[index] = key = new GlyphCacheKey(run.fontId(), run.glyphId(j), size, phase, run.variations(), layout, effective, run.orientation());
+                || key.orientation() != run.orientation() || key.layout() != layout || key.hinting() != effective || key.autoLight() != light || key.pixelSize() != size || key.subpixelPhase() != phase || !key.variations().equals(run.variations())) {
+            keys[index] = key = new GlyphCacheKey(run.fontId(), run.glyphId(j), size, phase, run.variations(), layout, effective, run.orientation(), light);
         }
         var region = atlas.lookup(key);
         if (region == null) {
             lines.reset(0, 0, 512, 512);
-            if (effective == GlyphHintingMode.AUTO_VERTICAL) resources.glyphs().beginHinting(run.fontId(), size, 256, lines);
-            float scale = nativeFit ? 1 : size / run.fontSize();
+            if (!light && effective == GlyphHintingMode.AUTO_VERTICAL) resources.glyphs().beginHinting(run.fontId(), size, 256, lines);
+            float scale = deviceFit ? 1 : size / run.fontSize();
             if (upright) flat.begin(scale, 0, 256 + phase * 0.25f, 0, scale, 256, 0.003f, true, lines);
             else flat.begin(0, -scale, 256, scale, 0, 256 + phase * 0.25f, 0.003f, true, lines);
-            boolean found = nativeFit
+            boolean found = light
+                    ? resources.glyphs().emitAutoLightOutline(run.fontId(), key.glyphId(), size, run.variations(), flat)
+                    : deviceFit
                     ? resources.glyphs().emitHintedOutline(run.fontId(), key.glyphId(), size, run.variations(), flat)
                     : resources.glyphs().emitOutline(run.fontId(), key.glyphId(), run.fontSize(), run.variations(), flat);
             flat.finish();

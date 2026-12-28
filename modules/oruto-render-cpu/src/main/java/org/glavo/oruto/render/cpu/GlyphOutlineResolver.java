@@ -45,4 +45,13 @@ public interface GlyphOutlineResolver {
                                       VariationCoordinates variations, PathSink sink) {
         return emitOutline(fontId, glyphId, ppem, variations, sink);
     }
+
+    /// Whether the provider can fit design outlines before flattening.
+    default boolean supportsAutoLightHinting(FontResourceId fontId) { return false; }
+
+    /// Emits a vertically fitted outline in physical pixels on an integer baseline.
+    default boolean emitAutoLightOutline(FontResourceId fontId, int glyphId, float ppem,
+                                         VariationCoordinates variations, PathSink sink) {
+        return emitOutline(fontId, glyphId, ppem, variations, sink);
+    }
 }

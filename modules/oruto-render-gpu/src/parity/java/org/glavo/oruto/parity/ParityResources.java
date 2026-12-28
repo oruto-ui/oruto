@@ -58,6 +58,17 @@ final class ParityResources implements GlyphOutlineResolver, GpuGlyphOutlineReso
         return emitOutline(id, glyph, size, sink);
     }
 
+    /// Reports support for pre-flattening light hinting.
+    @Override public boolean supportsAutoLightHinting(FontResourceId id) {
+        return true;
+    }
+
+    /// Emits a fitted outline at the requested physical size.
+    @Override public boolean emitAutoLightOutline(FontResourceId id, int gid, float ppem,
+                                                  VariationCoordinates coords, PathSink sink) {
+        return face.emitOutline(gid, ppem, true, OutlineHinting.AUTO_LIGHT, new Outline(sink), scratch);
+    }
+
     /// Confirms the synthetic glyph carries bytecode.
     @Override public boolean supportsNativeHinting(FontResourceId id, float ppem) {
         return face.hasTrueTypeInstructions();
