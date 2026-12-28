@@ -23,6 +23,28 @@ final class CffHintingTest {
         assertEquals(1, map.mapY(150));
     }
 
+    /// Small sizes boost the flat edge while suppressing the overshoot itself.
+    @Test void smallBlueZones() {
+        var map = new CffHintMap();
+        map.reset(.01, 0, true);
+        map.parameter(6, new double[]{-13, 13, 540, 14, 178, 13}, 6);
+        map.declare(0, new double[]{-13, 66, 627, 65}, 4, true);
+        assertEquals(0, map.mapY(-13));
+        assertEquals(8, map.mapY(745));
+        assertEquals(8 - 65 * SCALE_10, map.mapY(680));
+    }
+
+    /// The initial map includes an inactive top ghost and preserves the baseline.
+    @Test void maskedBlueAnchor() {
+        var map = new CffHintMap();
+        map.reset(.01, 0, true);
+        map.parameter(6, new double[]{-10, 10, 730, 15}, 4);
+        map.declare(0, new double[]{350, 60, 320, -20}, 4, true);
+        map.mask(java.lang.foreign.MemorySegment.ofArray(bytes(128)), 0);
+        assertEquals(4, map.mapY(350));
+        assertEquals(4 + 60 * SCALE_10, map.mapY(410));
+    }
+
     /// Smooth fitting aligns the nearest edge without thickening a fractional stem.
     @Test void fractionalStem() {
         byte[] code = bytes(169, 199, 1, 149, 169, 21, 139, 199, 5);

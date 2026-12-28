@@ -31,6 +31,16 @@ public final class CffHintMap {
     private final int[] ghost = new int[LIMIT];
     /// Monotonic mapping from design positions to device rows.
     private final double[] source = new double[2 * LIMIT + 2], fitted = new double[2 * LIMIT + 2];
+    /// Blue-zone anchors shared by every mask, including inactive stems.
+    private final double[] anchors = new double[LIMIT];
+    /// Initial interpolation map for unanchored stem centers.
+    private final double[] initialSource = new double[2 * LIMIT + 2], initialFitted = new double[2 * LIMIT + 2];
+    /// Negative until the initial map has been built.
+    private int initialEdges;
+    /// Whether synthetic ideographic anchors replace the blue zones.
+    private boolean emBox;
+    /// Outward adjustment for small sizes, negative when overshoots are visible.
+    private double boost;
     /// Active dimensions and number of anchors.
     private int count, edges;
     /// Edge count through the last ghost or blue-zone anchor.
@@ -72,6 +82,7 @@ public final class CffHintMap {
         widths[0] = 0;
         snaps = count = edges = 0;
         ideographic = false;
+        initialEdges = -1;
         dirty = smooth;
         disabled = !(factor > 0 && Double.isFinite(factor) && Double.isFinite(origin));
     }
@@ -120,6 +131,7 @@ public final class CffHintMap {
             top[count] = width == -20 ? start : cursor;
             bits[count++] = previous + i / 2;
         }
+        initialEdges = -1;
         dirty = true;
     }
 
@@ -151,18 +163,50 @@ public final class CffHintMap {
         if (smooth && !disabled) smoothMask(data, pos, false);
     }
 
-    /// Places cached and blue-aligned stems before fitting the remaining active stems.
-    private void smoothMask(MemorySegment data, long pos, boolean active) {
-        grid.clear();
-        boolean emBox = ideographic && (lengths[0] == 0 || lengths[0] == 4
+    /// Computes the initial alignment from all declarations before applying any hint mask.
+    private void initializeSmooth() {
+        emBox = ideographic && (lengths[0] == 0 || lengths[0] == 4
                 && blues[0][1] < EM_BOTTOM && blues[0][2] > EM_TOP);
-        double lower = 0, upper = 0;
         if (emBox) {
             // Leave half a pixel of clearance for stems touching the ideographic box.
-            lower = Math.floor(EM_BOTTOM * scale + offset + .5) - .5;
-            upper = Math.floor(EM_TOP * scale + offset + .5) + .5;
-            grid.add(LIMIT, EM_BOTTOM, EM_BOTTOM, lower, 0, true);
-            grid.add(LIMIT + 1, EM_TOP, EM_TOP, upper, 0, true);
+            initialSource[0] = EM_BOTTOM;
+            initialSource[1] = EM_TOP;
+            initialFitted[0] = Math.floor(EM_BOTTOM * scale + offset + .5) - .5;
+            initialFitted[1] = Math.floor(EM_TOP * scale + offset + .5) + .5;
+            initialEdges = 2;
+            return;
+        }
+        double threshold = blueScale;
+        for (int set = 0; set < 2; set++) {
+            for (int i = 0; i < lengths[set]; i += 2) {
+                double height = blues[set][i + 1] - blues[set][i];
+                if (height > 0) threshold = Math.min(threshold, 1 / height);
+            }
+        }
+        boost = scale < threshold ? Math.min(.5 - 1 / ONE, .6 * (1 - scale / threshold)) : -1;
+        grid.clear();
+        for (int i = 0; i < count; i++) {
+            double height = (top[i] - bottom[i]) * scale;
+            double y = ghost[i] <= 0 ? blue(bottom[i], false) : Double.NaN;
+            if (Double.isNaN(y) && ghost[i] >= 0) y = blue(top[i], true) - height;
+            anchors[i] = y;
+            if (Double.isFinite(y)) grid.add(i, bottom[i], top[i], y, height, true);
+        }
+        initialEdges = grid.write(initialSource, initialFitted);
+        // A one-sided set of zones must not translate the baseline.
+        if (initialEdges == 0 || initialSource[0] > 0 || initialSource[initialEdges - 1] < 0) {
+            grid.add(LIMIT, 0, 0, offset, 0, true);
+            initialEdges = grid.write(initialSource, initialFitted);
+        }
+    }
+
+    /// Places cached and blue-aligned stems before fitting the remaining active stems.
+    private void smoothMask(MemorySegment data, long pos, boolean active) {
+        if (initialEdges < 0) initializeSmooth();
+        grid.clear();
+        if (emBox) {
+            grid.add(LIMIT, EM_BOTTOM, EM_BOTTOM, initialFitted[0], 0, true);
+            grid.add(LIMIT + 1, EM_TOP, EM_TOP, initialFitted[1], 0, true);
         }
         for (int pass = 0; pass < 2; pass++) {
             for (int i = 0; i < count; i++) {
@@ -170,16 +214,12 @@ public final class CffHintMap {
                 if (pos >= 0 && (u8(data, pos + bit / 8) & (128 >> (bit & 7))) == 0) continue;
                 double lo = bottom[i], hi = top[i], height = (hi - lo) * scale;
                 double y = grid.position(i);
-                if (!emBox && Double.isNaN(y) && ghost[i] <= 0) y = blue(lo, false);
-                if (!emBox && Double.isNaN(y) && ghost[i] >= 0) y = blue(hi, true) - height;
+                if (!emBox && Double.isNaN(y)) y = anchors[i];
                 boolean anchored = Double.isFinite(y);
                 if (anchored != (pass == 0)) continue;
                 if (!anchored) {
                     double mid = (lo + hi) * .5;
-                    if (!emBox) y = lo * scale + offset;
-                    else if (mid < EM_BOTTOM) y = lower + (lo - EM_BOTTOM) * scale;
-                    else if (mid > EM_TOP) y = upper + (lo - EM_TOP) * scale;
-                    else y = interpolate(mid, EM_BOTTOM, EM_TOP, lower, upper) - height * .5;
+                    y = map(mid, initialSource, initialFitted, initialEdges) - height * .5;
                 }
                 grid.add(i, lo, hi, y, height, anchored);
             }
@@ -213,8 +253,15 @@ public final class CffHintMap {
                 if (v < blues[set][i] - fuzz || v > blues[set][i + 1] + fuzz) continue;
                 int index = upper ? i : i + 1;
                 double flat = blues[set][index];
-                double row = Math.floor(familyEdge(flat, upper) * scale + offset + .5);
-                double over = (upper ? v - flat : flat - v);
+                double target = familyEdge(flat, upper) * scale + offset;
+                double over = upper ? v - flat : flat - v;
+                if (smooth && boost >= 0) return Math.floor(target + (upper ? boost : -boost) + .5);
+                double row = Math.floor(target + .5);
+                if (smooth) {
+                    double actual = Math.floor(v * scale + offset + .5);
+                    if (over < shift) return actual;
+                    return upper ? Math.max(row + 1, actual) : Math.min(row - 1, actual);
+                }
                 if (scale >= blueScale && over >= shift && over > 0)
                     row += Math.copySign(Math.max(1, Math.floor(over * scale + .5)), upper ? 1 : -1);
                 return row;
@@ -265,6 +312,11 @@ public final class CffHintMap {
     public double mapY(double y) {
         if (dirty) mask(MemorySegment.NULL, -1);
         if (disabled || edges == 0) return y * designScale + offset;
+        return map(y, source, fitted, edges);
+    }
+
+    /// Evaluates a nonempty map with linear extrapolation beyond its anchors.
+    private double map(double y, double[] source, double[] fitted, int edges) {
         int lo = 0, hi = edges;
         while (lo < hi) {
             int mid = (lo + hi) >>> 1;
