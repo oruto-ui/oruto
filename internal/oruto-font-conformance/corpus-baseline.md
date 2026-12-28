@@ -12,7 +12,7 @@ The task writes per-face measurements to `build/reports/conformance/scorecard.md
 |---|---:|---:|---:|
 | FreeType unhinted checks | 7,438,013 | 52 | — |
 | TrueType v40 glyphs at each size | 3,265,524 | 0 | 24 |
-| CFF native glyphs at each size | 6,050,376 | 3 | 0 |
+| CFF native glyphs at each size | 6,050,376 | 0 | 0 |
 | Bundled HarfBuzz cases | 57 | 0 | — |
 | Synthetic HarfBuzz cases | 52 | 0 | — |
 
@@ -22,16 +22,16 @@ TrueType fell back for four Noto Sans Mongolian glyphs at each size. Fallbacks a
 
 CFF smooth fitting keeps stem edges ordered. After a second-pass adjustment, the original slope can carry an interior point past the next edge. The comparison covers both axes, contour boundaries and point types. Grayscale and LCD MSE are unweighted means across 102 face and size combinations.
 
-| Native CFF measurement | Initial | Before edge and closure fixes | Current |
+| Native CFF measurement | Initial | Before horizontal scale rounding | Current |
 |---|---:|---:|---:|
-| Differing outlines | 6,040,515 | 9,524 | 3 |
-| Of these, topology differences | 309,719 | 1,274 | 0 |
-| Grayscale MSE | 2,821.446 | 13.781 | 13.765 |
-| LCD MSE | 2,808.474 | 42.952 | 42.936 |
+| Differing outlines | 6,040,515 | 3 | 0 |
+| Of these, topology differences | 309,719 | 0 | 0 |
+| Grayscale MSE | 2,821.446 | 13.765 | 13.940 |
+| LCD MSE | 2,808.474 | 42.936 | 43.117 |
 
-All 102 rows have fewer outline differences. At the reported precision, one grayscale MSE and five LCD MSE values increased by 0.001 each.
+Using a 16.16 horizontal scale for hinted CFF outlines brought the last three 12 px glyphs within tolerance. The maximum reported point and control bound differences were both 0.01563 px. Layout advances are unchanged.
 
-The three remaining differences occur at 12 px in Noto Serif CJK SC Bold (glyph 63051), Source Han Sans SC Bold (63157) and Noto Sans SC Bold (30433). Oruto preserves unhinted horizontal coordinates. For a point at 2,926 design units, Oruto returns 35.112 px and FreeType returns 35.078125 px. The [LIGHT comparison](light-hinting.md) measures automatic fitting separately.
+Raster coverage still differs. Both grayscale and LCD MSE fell in the 34 rows at 10 and 12 px and rose in the 68 rows at 14, 16, 20 and 24 px. The [LIGHT comparison](light-hinting.md) measures automatic fitting separately.
 
 Shaping checks require identical glyph IDs and clusters with a one-design-unit position tolerance. This run used no external HarfBuzz test directory.
 
