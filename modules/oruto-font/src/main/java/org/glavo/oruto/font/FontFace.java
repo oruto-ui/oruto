@@ -738,13 +738,13 @@ public final class FontFace {
         @Nullable var cache = lightMetrics;
         if (cache == null) synchronized (this) {
             cache = lightMetrics;
-            if (cache == null) lightMetrics = cache = new AtomicReferenceArray<>(AutoHintScript.values().length);
+            if (cache == null) lightMetrics = cache = new AtomicReferenceArray<>(AutoHintScript.PROFILE_COUNT);
         }
         @Nullable var profile = cache.get(script);
         if (profile == null) synchronized (cache) {
             profile = cache.get(script);
             if (profile == null) {
-                profile = switch (AutoHintScript.values()[script]) {
+                profile = switch (AutoHintScript.script(script)) {
                     case CJK -> CjkMetrics.measure(data, this);
                     case INDIC -> new CjkMetrics(50 * unitsPerEm() / 2048, 50 * unitsPerEm() / 2048, null, null);
                     default -> LatinMetrics.measure(data, this, script);
@@ -852,8 +852,10 @@ public final class FontFace {
             metrics.factor(fontSize);
             if (outlines == null) return false;
             int mapping = hintScript(glyphId);
-            var profile = lightMetrics(outlines, mapping & 255);
-            return outlines.emitLight(glyphId, mapping >>> 8, unitsPerEm(), fontSize, profile, flipY, sink, scratch);
+            var profile = lightMetrics(outlines, mapping & AutoHintScript.PROFILE_MASK);
+            int cp = mapping >>> 11;
+            if ((mapping & AutoHintScript.INFERRED) != 0) cp = -cp;
+            return outlines.emitLight(glyphId, cp, unitsPerEm(), fontSize, profile, flipY, sink, scratch);
         }
         if (hinting != OutlineHinting.NONE && outlines != null && hasTrueTypeInstructions()) {
             Objects.checkIndex(glyphId, glyphCount);

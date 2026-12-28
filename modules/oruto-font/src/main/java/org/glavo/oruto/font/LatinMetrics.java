@@ -16,17 +16,19 @@ record LatinMetrics(int width, int widest, int xHeight, int extent, boolean desc
 
     /// Samples control polygons for this face, retaining independent medians for flat and curved runs.
     static LatinMetrics measure(TrueType outlines, FontFace face, int index) {
-        var script = AutoHintScript.values()[index];
+        var script = AutoHintScript.script(index);
+        String feature = AutoHintScript.feature(index);
         var samples = script.samples;
         String standard = script.standard;
         int em = face.unitsPerEm();
         var s = new GlyphOutlineScratch();
-        int @Unmodifiable [] lookups = referenceLookups(face, script.tag);
+        int @Unmodifiable [] lookups = referenceLookups(face, script.tag, feature);
+        int @Unmodifiable [] normal = feature.isEmpty() ? lookups : referenceLookups(face, script.tag, "");
         int width = 50 * em / 2048, widest = 0;
         for (int i = 0; i < standard.length();) {
             int cp = standard.codePointAt(i);
             i += Character.charCount(cp);
-            if (!load(outlines, reference(face, cp, lookups), s)) continue;
+            if (!load(outlines, sampleGlyph(face, cp, lookups, normal), s)) continue;
             var h = new LightHinter();
             width = h.standardWidth(s, em, false);
             widest = h.widest;
@@ -41,7 +43,7 @@ record LatinMetrics(int width, int widest, int xHeight, int extent, boolean desc
             for (int i = 0; i < text.length();) {
                 int cp = text.codePointAt(i);
                 i += Character.charCount(cp);
-                if (cp == 0x200d || !load(outlines, reference(face, cp, lookups), s)) continue;
+                if (cp == 0x200d || !load(outlines, sampleGlyph(face, cp, lookups, normal), s)) continue;
                 int best = -1, first = 0, last = 0;
                 for (int c = 0, start = 0; c < s.contours; c++) {
                     int end = s.endPts[c];
@@ -73,14 +75,21 @@ record LatinMetrics(int width, int widest, int xHeight, int extent, boolean desc
         return new LatinMetrics(width, widest, adjust, extent, script.descending, Arrays.copyOf(zones, used));
     }
 
+    /// Optional styles are calibrated only by characters actually changed by the feature.
+    private static int sampleGlyph(FontFace face, int cp, int @Unmodifiable [] lookups, int @Unmodifiable [] normal) {
+        int selected = reference(face, cp, lookups);
+        return lookups != normal && selected == reference(face, cp, normal) ? 0 : selected;
+    }
+
     /// Collects default single-character substitutions in lookup order.
-    private static int @Unmodifiable [] referenceLookups(FontFace face, String tag) {
+    private static int @Unmodifiable [] referenceLookups(FontFace face, String tag, String optional) {
         @Nullable var table = face.gsub();
         if (table == null) return new int[0];
         try {
             var layout = table.layout();
             int lang = layout.languageOffset(layout.scriptOffset(TableTag.of(tag)), null);
             if (lang == 0) return new int[0];
+            int requested = optional.isEmpty() ? 0 : TableTag.of(optional).value();
             var enabled = new java.util.BitSet();
             int[] indices = new int[table.lookupCount()];
             int budget = 65536;
@@ -88,7 +97,7 @@ record LatinMetrics(int width, int widest, int xHeight, int extent, boolean desc
                 int feature = i < 0 ? layout.requiredFeatureIndex(lang) : layout.featureIndex(lang, i);
                 if (feature < 0) continue;
                 int name = layout.featureTag(feature);
-                if (i >= 0 && name != TableTag.of("ccmp").value() && name != TableTag.of("locl").value()
+                if (i >= 0 && name != requested && name != TableTag.of("ccmp").value() && name != TableTag.of("locl").value()
                         && name != TableTag.of("liga").value() && name != TableTag.of("rlig").value()
                         && name != TableTag.of("calt").value()) continue;
                 int n = layout.featureLookupCount(feature);

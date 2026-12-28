@@ -444,6 +444,29 @@ public enum AutoHintScript {
         }
     }
 
+    /// Optional alphabetic styles, in FreeType priority order.
+    private static final String @Unmodifiable [] FEATURES = {
+            "", "c2cp", "c2sc", "ordn", "pcap", "sinf", "smcp", "subs", "sups", "titl"
+    };
+    /// Stable script indices shared across all sizes and variations.
+    static final AutoHintScript @Unmodifiable [] SCRIPTS = values();
+    /// Mask for the profile stored below the Unicode scalar.
+    public static final int PROFILE_MASK = 1023;
+    /// An inferred scalar carries accent adjustments but has no direct non-base classification.
+    public static final int INFERRED = 1024;
+    /// Maximum number of cached script and feature combinations.
+    public static final int PROFILE_COUNT = FEATURES.length * SCRIPTS.length;
+
+    /// Retrieves the writing system of a feature-specific profile.
+    public static AutoHintScript script(int profile) {
+        return SCRIPTS[profile % SCRIPTS.length];
+    }
+
+    /// Returns the optional feature tag or the empty string for the default profile.
+    public static String feature(int profile) {
+        return FEATURES[profile / SCRIPTS.length];
+    }
+
     /// OpenType script system for reference substitutions.
     public final String tag;
     /// Standard stem candidates, in order of preference.
@@ -464,9 +487,9 @@ public enum AutoHintScript {
         this.samples = samples;
     }
 
-    /// Assigns each glyph its script in the low byte and the scalar for mark adjustments above it.
+    /// Assigns each glyph its script in the low eleven bits and the scalar for mark adjustments above it.
     public static int @Unmodifiable [] classify(FontFace face) {
-        var scripts = values();
+        var scripts = SCRIPTS;
         int[] result = new int[face.glyphCount()];
         java.util.Arrays.fill(result, -1);
         var ids = new java.util.ArrayList<Integer>(result.length);
@@ -478,14 +501,14 @@ public enum AutoHintScript {
                 int[] ranges = script.ranges;
                 for (int i = 0; i < ranges.length; i += 2) {
                     if (ranges[i] <= cp && cp <= ranges[i + 1]) {
-                        result[entry.getKey()] = cp << 8 | script.ordinal();
+                        result[entry.getKey()] = cp << 11 | script.ordinal();
                         break search;
                     }
                 }
             }
         }
         var substitutions = face.gsub();
-        if (substitutions != null) new SubstitutionScripts(substitutions, result).assign();
+        if (substitutions != null) new SubstitutionScripts(substitutions, result).assign(face);
         for (int i = 0; i < result.length; i++) if (result[i] < 0) result[i] = CJK.ordinal();
         return result;
     }

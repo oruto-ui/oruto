@@ -1,6 +1,7 @@
 package org.glavo.oruto.font.internal.autohint;
 
 import org.glavo.oruto.font.FontException;
+import org.glavo.oruto.font.FontFace;
 import org.glavo.oruto.font.TableTag;
 import org.glavo.oruto.font.table.GsubTable;
 import org.glavo.oruto.font.table.OpenTypeLayout;
@@ -30,11 +31,22 @@ final class SubstitutionScripts {
     }
 
     /// Visits named scripts first, followed by the default language system.
-    void assign() {
+    void assign(FontFace face) {
         try {
             int list = layout.scriptListOffset();
             int count = layout.wordAt(list);
-            for (var script : AutoHintScript.values()) {
+            for (var script : AutoHintScript.SCRIPTS) {
+                if (script != AutoHintScript.CYRILLIC && script != AutoHintScript.GREEK && script != AutoHintScript.LATIN) continue;
+                int offset = layout.scriptOffset(TableTag.of(script.tag));
+                if (offset == 0 || offset == layout.scriptOffset(TableTag.of("DFLT"))) continue;
+                int step = AutoHintScript.SCRIPTS.length;
+                for (int profile = script.ordinal() + step; profile < AutoHintScript.PROFILE_COUNT; profile += step) {
+                    int feature = TableTag.of(AutoHintScript.feature(profile)).value();
+                    script(offset, profile, feature, face);
+                }
+            }
+            seen.clear();
+            for (var script : AutoHintScript.SCRIPTS) {
                 String alias = switch (script) {
                     case DEVANAGARI -> "dev2";
                     case BENGALI -> "bng2";
@@ -53,18 +65,18 @@ final class SubstitutionScripts {
                     if (--budget < 0) return;
                     int record = list + 2 + 6 * i;
                     int value = layout.wordAt(record) << 16 | layout.wordAt(record + 2);
-                    if (value == tag || value == other) script(layout.reference(list, record + 4), script.ordinal());
+                    if (value == tag || value == other) script(layout.reference(list, record + 4), script.ordinal(), 0, face);
                 }
             }
             int fallback = layout.scriptOffset(TableTag.of("DFLT"));
-            if (fallback != 0) script(fallback, AutoHintScript.LATIN.ordinal());
+            if (fallback != 0) script(fallback, AutoHintScript.LATIN.ordinal(), 0, face);
         } catch (FontException ignored) {
             // A malformed optional table must not prevent rendering an otherwise valid outline.
         }
     }
 
     /// Collects all language-specific features without applying language selection.
-    private void script(int offset, int style) {
+    private void script(int offset, int style, int requested, FontFace face) {
         int languages = layout.wordAt(offset + 2);
         for (int i = -1; i < languages && --budget >= 0; i++) {
             int lang = i < 0 ? layout.languageOffset(offset, null) : layout.reference(offset, offset + 8 + i * 6);
@@ -72,15 +84,35 @@ final class SubstitutionScripts {
             int n = layout.featureCount(lang);
             for (int j = -1; j < n && --budget >= 0; j++) {
                 int feature = j < 0 ? layout.requiredFeatureIndex(lang) : layout.featureIndex(lang, j);
-                if (feature < 0) continue;
+                if (feature < 0 || requested != 0 && layout.featureTag(feature) != requested) continue;
                 int p = layout.featureOffset(feature);
                 int count = layout.featureLookupCount(feature);
+                if (requested != 0 && !affectsSample(face, style, p, count)) continue;
                 for (int k = 0; k < count && --budget >= 0; k++) {
                     int lookup = layout.wordAt(p + 4 + 2 * k);
                     visit(lookup, style, 0);
                 }
             }
         }
+    }
+
+    /// Ignores decorative features without any usable alignment reference.
+    private boolean affectsSample(FontFace face, int style, int feature, int count) {
+        for (int i = 0; i < count && --budget >= 0; i++) {
+            int lookup = layout.wordAt(feature + 4 + i * 2);
+            if (lookup >= table.lookupCount() || table.lookupType(lookup) != 1) continue;
+            int n = table.subtableCount(lookup);
+            for (int j = 0; j < n && --budget >= 0; j++) {
+                int subtable = table.subtableOffset(lookup, j);
+                for (var sample : AutoHintScript.script(style).samples) {
+                    for (int k = 0; k < sample.text().length(); k++) {
+                        int id = face.glyphId(sample.text().charAt(k));
+                        if (id != 0 && table.lookupSingleSubst(subtable, id) >= 0) return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /// Includes nested substitutions referenced only by contextual rules.
@@ -153,31 +185,56 @@ final class SubstitutionScripts {
             int kind = layout.wordAt(cov);
             int count = layout.wordAt(cov + 2);
             for (int i = 0; i < count && --budget >= 0; i++) {
-                if (kind == 1) add((layout.wordAt(cov + 4 + 2 * i) + delta) & 0xffff, style);
+                if (kind == 1) {
+                    int input = layout.wordAt(cov + 4 + 2 * i);
+                    add((input + delta) & 0xffff, style, input);
+                }
                 else if (kind == 2) {
                     int first = layout.wordAt(cov + 4 + 6 * i), last = layout.wordAt(cov + 6 + 6 * i);
-                    for (int id = first; id <= last && --budget >= 0; id++) add((id + delta) & 0xffff, style);
+                    for (int id = first; id <= last && --budget >= 0; id++) add((id + delta) & 0xffff, style, id);
                 }
             }
         } else if (format == (type == 1 ? 2 : 1)) {
             int count = layout.wordAt(p + 4);
+            int cov = layout.reference(p, p + 2);
+            int kind = layout.wordAt(cov), ranges = layout.wordAt(cov + 2), range = 0;
             for (int i = 0; i < count && --budget >= 0; i++) {
                 int field = p + 6 + 2 * i;
-                if (type == 1) add(layout.wordAt(field), style);
+                int input = 0;
+                if (kind == 1 && i < ranges) input = layout.wordAt(cov + 4 + i * 2);
+                if (kind == 2) {
+                    while (range + 1 < ranges && layout.wordAt(cov + 14 + range * 6) <= i) range++;
+                    if (range < ranges) input = layout.wordAt(cov + 4 + range * 6) + i - layout.wordAt(cov + 8 + range * 6);
+                }
+                if (type == 1) add(layout.wordAt(field), style, input);
                 else {
                     int set = layout.reference(p, field);
                     int n = layout.wordAt(set);
                     for (int j = 0; j < n && --budget >= 0; j++) {
                         int item = set + 2 + 2 * j;
-                        add(layout.wordAt(type == 4 ? layout.reference(set, item) : item), style);
+                        add(layout.wordAt(type == 4 ? layout.reference(set, item) : item), style, type == 3 ? input : 0);
                     }
                 }
             }
         }
     }
 
+    /// Carries accent adjustments through single and alternate substitutions.
+    private void add(int id, int style, int input) {
+        add(id, style);
+        if (id > 0 && id < mapping.length && (mapping[id] & 2047) == style
+                && input > 0 && input < mapping.length && mapping[input] > 0) {
+            mapping[id] |= AutoHintScript.INFERRED | (mapping[input] & ~2047);
+        }
+    }
+
     /// Unicode and higher-priority assignments take precedence over inferred scripts.
     private void add(int id, int style) {
-        if (id > 0 && id < mapping.length && mapping[id] < 0) mapping[id] = style;
+        if (id == 0 || id >= mapping.length) return;
+        if (mapping[id] < 0 || style >= AutoHintScript.SCRIPTS.length
+                && (mapping[id] & AutoHintScript.PROFILE_MASK) < AutoHintScript.SCRIPTS.length
+                && (mapping[id] & AutoHintScript.PROFILE_MASK) >= style % AutoHintScript.SCRIPTS.length) {
+            mapping[id] = (mapping[id] < 0 ? 0 : mapping[id] & ~2047) | style;
+        }
     }
 }

@@ -118,6 +118,25 @@ final class AutoHintingTest {
         assertEquals(538, out.coords[5] * 64);
     }
 
+    /// Small capitals calibrate against their own substituted reference height.
+    @Test void smallCapitalProfile() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(40, 0, 2,
+                'H', 'H', 1, 'x', 'x', 2));
+        var scripts = cat(words(1), ints(TableTag.of("latn").value()), words(8, 4, 0, 0, 65535, 1, 0));
+        var features = cat(words(1), ints(TableTag.of("c2sc").value()), words(8, 0, 1, 0));
+        var single = words(1, 0, 1, 8, 1, 6, 2, 1, 1, 1);
+        var gsub = cat(words(1, 0, 10, 10 + scripts.length, 10 + scripts.length + features.length),
+                scripts, features, words(1, 4), single);
+        var face = FontFace.parse(new TestFontBuilder().glyphs(false, bytes(), bar(700), bar(500), bar(535))
+                .put(TableTag.CMAP, cmap).put(TableTag.GSUB, gsub).build());
+        var out = new OutlineProbe();
+        face.emitOutline(3, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(384, out.coords[5] * 64);
+        out.reset();
+        face.emitOutline(1, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(512, out.coords[5] * 64);
+    }
+
     /// Isolated vertices follow a nearby edge but do not establish a new stem.
     @Test void isolatedVertex() {
         var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(40, 0, 2,

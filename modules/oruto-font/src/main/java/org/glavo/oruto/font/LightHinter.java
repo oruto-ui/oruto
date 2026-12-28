@@ -555,7 +555,7 @@ final class LightHinter {
             int adjusted = ratio(scale, (scaled + 40) & ~63, scaled);
             if (adjusted > 0 && abs(mul(metrics.extent(), adjusted - scale)) < 128) scale = adjusted;
         }
-        accents.prepare(cp, metrics, scale, em);
+        accents.prepare(abs(cp), metrics, scale, em);
         accents.wave(s, scale, prev, next);
         if (!analyze(s, em, false, true)) return false;
         pair(em, true, metrics.widest());
