@@ -267,7 +267,9 @@ public final class FreeTypeParityOracle implements AutoCloseable {
             actual.measure(font, id);
             if (actual.contours == 0 && w * h == 0) continue;
             float k = (float) size / font.unitsPerEm();
-            float shift = actual.contours == 0 ? 0 : originShift(font, id) * k;
+            int origin = actual.contours == 0 ? 0 : originShift(font, id);
+            // Align the design pen with FreeType's scaled left phantom point.
+            float shift = hinted ? origin * k : FT_MulFix(origin, face.size().metrics().x_scale()) / 64f;
             int left = slot.bitmap_left(), top = -slot.bitmap_top();
             int x = 1 - Math.min(left, (int) Math.floor(actual.left * k + shift));
             int y = 1 - Math.min(top, (int) Math.floor(-actual.top * k));
@@ -275,8 +277,7 @@ public final class FreeTypeParityOracle implements AutoCloseable {
             int height = y + Math.max(top + h, (int) Math.ceil(-actual.bottom * k)) + 1;
             int area = Math.multiplyExact(width, height);
             if (mask.length < area) mask = new float[area];
-            // Unhinted device outlines already include the left phantom origin.
-            actual.render(font, id, size, hinted ? x + shift : x, y, width, height, mask,
+            actual.render(font, id, size, x + shift, y, width, height, mask,
                     hinted ? OutlineHinting.AUTO_LIGHT : OutlineHinting.NONE, false);
             @Nullable var data = bitmap.buffer(Math.abs(pitch) * h);
             long error = 0;

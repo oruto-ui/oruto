@@ -107,7 +107,8 @@ public final class TrueTypeHintState {
         var e = engine;
         discarded = false;
         @Nullable var size = snapshot;
-        if (size == null) return depth == 0 ? metrics[0] : 0;
+        // Unhinted masks must share the pen origin used by design-space ink bounds.
+        if (size == null) return 0;
         var z = e.glyph;
         int m = depth * 4, n = z.count - 4;
         for (int i = 0; i < 4; i++) {

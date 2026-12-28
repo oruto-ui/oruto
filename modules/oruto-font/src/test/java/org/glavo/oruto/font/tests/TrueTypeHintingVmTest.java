@@ -109,6 +109,15 @@ final class TrueTypeHintingVmTest {
         }
     }
 
+    /// A bearing distinct from xMin must not shift the mask away from the layout ink.
+    @Test void unhintedRasterRetainsDesignPen() {
+        var face = FontFace.parse(font(bytes(0)).put(HMTX, words(500, 100, 600, 12, -7)).build());
+        var mask = new Probe();
+        assertTrue(face.emitRasterOutline(0, 20, NONE, mask, new GlyphOutlineScratch()));
+        assertEquals(0, mask.x);
+        assertEquals(4, mask.right);
+    }
+
     /// Overlap flags and duplicate components apply to just one glyph in a shared workspace.
     @Test void overlapMetadata() {
         byte[] marked = rectangle();

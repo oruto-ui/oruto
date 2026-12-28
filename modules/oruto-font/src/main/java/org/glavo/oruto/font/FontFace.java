@@ -707,7 +707,7 @@ public final class FontFace {
         return outlines.emit(glyphId, scale, flipY, sink, scratch);
     }
 
-    /// Emits an unhinted raster outline in screen pixels, including the TrueType phantom origin.
+    /// Emits an unhinted raster outline in screen pixels relative to the design pen.
     /// Use emitOutline for geometry without device quantization.
     private boolean emitUnhintedRasterOutline(int glyphId, float ppem, GlyphOutlineSink sink, GlyphOutlineScratch scratch) {
         Objects.checkIndex(glyphId, glyphCount);
@@ -799,7 +799,7 @@ public final class FontFace {
         return emitOutline(glyphId, fontSize, flipY, hinting, sink, new GlyphOutlineScratch());
     }
 
-    /// Emits Y-down mask geometry at physical ppem. Unhinted and rejected programs use the same device grid.
+    /// Emits Y-down mask geometry at physical ppem. Unhinted and rejected programs retain the design pen.
     public boolean emitRasterOutline(int glyphId, float ppem, OutlineHinting hinting,
                                      GlyphOutlineSink sink, GlyphOutlineScratch scratch) {
         return emitOutline(glyphId, ppem, true, hinting, sink, scratch, true);
