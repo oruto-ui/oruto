@@ -87,15 +87,15 @@ public final class CffHintMap {
     }
 
     /// Converts the 26.6 size to a 16.16 scale without collapsing very small outlines.
-    private static double fixedScale(double factor) {
+    public static double fixedScale(double factor) {
         double units = Math.floor(factor * 64 * ONE + .5);
         double rounded = Math.floor((units + 32) / 64) / ONE;
         return rounded > 0 ? rounded : factor;
     }
 
-    /// Selects one horizontal scale for the whole glyph, independent of subsequent mask changes.
-    public double horizontalScale(double factor) {
-        return smooth && !disabled && (count > 0 || usesEmBox()) ? fixedScale(factor) : factor;
+    /// Whether this glyph uses the smooth device grid, independent of the active mask.
+    public boolean usesSmoothGrid() {
+        return smooth && !disabled && (count > 0 || usesEmBox());
     }
 
     /// Accepts only complete, ordered delta arrays. Operands may already include blend deltas.

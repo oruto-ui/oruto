@@ -7,7 +7,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 public enum OutlineHinting {
     /// Scale the design outline without running instructions.
     NONE,
-    /// Preserve fractional CFF stem widths or fit TrueType outlines in ClearType compatibility mode.
+    /// Emit smooth-fitted CFF points on the 26.6 grid or fit TrueType outlines in ClearType compatibility mode.
     SMOOTH,
     /// Fit both TrueType axes or round CFF stem widths to whole pixels.
     STRONG,

@@ -19,6 +19,11 @@ public final class DecodedFont {
         return font.horizontalMetricSource(glyph);
     }
 
+    /// Identifies a closing point before the device grid merges nearby compact coordinates.
+    public static boolean repeatsStart(GlyphOutlineScratch scratch) {
+        return scratch.cff != null && scratch.cff.repeatsStart();
+    }
+
     /// Compares explicit contour points before decomposition introduces implied midpoints.
     public static float pointDelta(GlyphOutlineScratch scratch, org.lwjgl.util.freetype.FT_Outline outline) {
         if (scratch.points != outline.n_points() || scratch.contours != outline.n_contours()) return Float.NaN;

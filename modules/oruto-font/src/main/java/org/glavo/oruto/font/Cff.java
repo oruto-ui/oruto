@@ -12,6 +12,8 @@ import org.jetbrains.annotations.NotNullByDefault;
 final class Cff {
     /// 16.16 scale from design units to 26.6 mask coordinates, or zero for ordinary outlines.
     private int rasterScale;
+    /// Whether fitted points are emitted on the 26.6 grid and whether the caller uses screen Y.
+    private boolean smoothGrid, flipY;
     /// Optional map shared across masks and subroutine calls.
     private @Nullable CffHintMap hints;
     /// Current table, detached on exit.
@@ -32,8 +34,8 @@ final class Cff {
     private double x, y, a, b, c, d, tx, ty;
     /// Contour origin before fitting.
     private double startX, startY;
-    /// Device ordinate of the pending or active move.
-    private float startRow;
+    /// Device coordinates of the pending or active move.
+    private float startColumn, startRow;
     /// A line back to the origin can be fitted differently after a mask change.
     private boolean pendingReturn;
     /// Format and contour state.
@@ -234,6 +236,8 @@ final class Cff {
     boolean emit(MemorySegment table, int glyph, float size, boolean flip, GlyphOutlineSink sink,
                  VariationCoordinates coords, @Nullable CffHintMap map, OutlineHinting hinting, int rasterScale) {
         this.rasterScale = rasterScale;
+        flipY = flip;
+        smoothGrid = false;
         this.coords = coords;
         data = table;
         try {
@@ -314,13 +318,28 @@ final class Cff {
         return coordinate(v);
     }
 
+    /// Quantizes after comparing segments so nearby points keep their original topology.
+    private float outputCoordinate(float value) {
+        return smoothGrid ? (float) (Math.floor(value * 64.0) / 64) : value;
+    }
+
+    /// Floors in font coordinates before applying the requested Y direction.
+    private float outputY(float value) {
+        return flipY ? -outputCoordinate(-value) : outputCoordinate(value);
+    }
+
+    /// Whether the current contour explicitly repeats its first point before device quantization.
+    boolean repeatsStart() {
+        return !pendingReturn && lastX == startColumn && lastY == startRow;
+    }
+
     /// Defers a move until the first segment and keeps intermediate returns to the origin.
     private void prepareSegment(GlyphOutlineSink sink) {
         if (!drawing) {
-            sink.moveTo(lastX, lastY);
+            sink.moveTo(outputCoordinate(lastX), outputY(lastY));
             drawn = drawing = true;
         } else if (pendingReturn) {
-            sink.lineTo(lastX, lastY);
+            sink.lineTo(outputCoordinate(lastX), outputY(lastY));
             pendingReturn = false;
         }
     }
@@ -333,7 +352,8 @@ final class Cff {
         y = y2 + dy;
         lastX = px(x, y);
         lastY = py(x, y);
-        sink.cubicTo(px(x1, y1), py(x1, y1), px(x2, y2), py(x2, y2), lastX, lastY);
+        sink.cubicTo(outputCoordinate(px(x1, y1)), outputY(py(x1, y1)),
+                outputCoordinate(px(x2, y2)), outputY(py(x2, y2)), outputCoordinate(lastX), outputY(lastY));
     }
 
     /// Emits a six-operand cubic.
@@ -353,7 +373,7 @@ final class Cff {
         lastY = v;
         // A closing line uses the original move's hint map. Let closePath join it to that point.
         pendingReturn = x == startX && y == startY && v != startRow;
-        if (!pendingReturn) sink.lineTo(u, v);
+        if (!pendingReturn) sink.lineTo(outputCoordinate(u), outputY(v));
     }
 
     /// A subroutine shares operands and hints with its caller. True propagates endchar.
@@ -420,14 +440,17 @@ final class Cff {
                 int args = op == 21 ? 2 : 1;
                 require(n == args || width && n == args + 1);
                 // The first move follows the stem declarations, including those in subroutines.
-                if (!open && hints != null && c == 0) a = hints.horizontalScale(a);
+                if (!open && hints != null && c == 0 && hints.usesSmoothGrid()) {
+                    smoothGrid = true;
+                    a = CffHintMap.fixedScale(a);
+                }
                 if (drawing) sink.closePath();
                 drawing = pendingReturn = false;
                 if (op != 4) x += s[n - args];
                 if (op != 22) y += s[n - 1];
                 startX = x;
                 startY = y;
-                lastX = px(x, y);
+                startColumn = lastX = px(x, y);
                 startRow = lastY = py(x, y);
                 open = true;
             } else if (modern && op == 15) {

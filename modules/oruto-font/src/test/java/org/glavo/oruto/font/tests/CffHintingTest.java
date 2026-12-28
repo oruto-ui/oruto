@@ -14,6 +14,25 @@ final class CffHintingTest {
     /// Rounded vertical scale for a ten-pixel em with 1000 design units.
     private static final double SCALE_10 = 655.0 / 65536;
 
+    /// Distinct line endpoints can share a grid point. Cubic controls floor before Y inversion.
+    @Test void smoothDeviceGrid() {
+        byte[] code = bytes(139, 189, 1, 136, 136, 21, 140, 140, 5, 140, 140, 141, 141, 140, 140, 8);
+        var face = CffOutlineTest.face(true, cat(bytes(2, 0, 5, 0, 2, 150, 17), ints(0),
+                CffOutlineTest.index(true, code)));
+        var scratch = new GlyphOutlineScratch();
+        var out = new OutlineProbe();
+        for (boolean flip : new boolean[]{true, false}) {
+            out.reset();
+            assertTrue(face.emitOutline(0, 10, flip, OutlineHinting.SMOOTH, out, scratch));
+            assertEquals(10, out.used);
+            int i = 0;
+            for (int unit : new int[]{-2, -2, -1, 0, 1}) {
+                assertEquals(unit, out.coords[i++] * 64);
+                assertEquals(flip ? -(float) unit : unit, out.coords[i++] * 64);
+            }
+        }
+    }
+
     /// Wide outlines expose scale quantization without changing the layout advance.
     @Test void wideGlyphScale() {
         byte[] path = bytes(139, 139, 21, 28, 11, 110, 6);
@@ -28,7 +47,7 @@ final class CffHintingTest {
                 out.reset();
                 face.emitOutline(0, 12, false, mode, out, scratch);
                 boolean fixed = hinted && mode == OutlineHinting.SMOOTH;
-                assertEquals(fixed ? 2926 * (786.0 / 65536) : 35.112, out.coords[2], 1e-5, mode::name);
+                assertEquals(fixed ? 2245.0 / 64 : 35.112, out.coords[2], 1e-5, mode::name);
                 assertEquals(advance, face.scaledHorizontalAdvance(0, 12));
             }
         }
@@ -113,7 +132,7 @@ final class CffHintingTest {
             out.reset();
             face.emitOutline(0, 10, false, mode, out, scratch);
             assertEquals(1, out.coords[3], 1e-5);
-            assertEquals(mode == OutlineHinting.SMOOTH ? 60 * SCALE_10 : 1, out.coords[3] - out.coords[1], 1e-5);
+            assertEquals(mode == OutlineHinting.SMOOTH ? 39f / 64 : 1, out.coords[3] - out.coords[1]);
         }
     }
 
@@ -167,7 +186,7 @@ final class CffHintingTest {
                 CffOutlineTest.index(true, code)));
         var out = new OutlineProbe();
         font.emitOutline(0, 10, false, OutlineHinting.SMOOTH, out);
-        assertEquals(2 - 60 * SCALE_10, out.coords[1], 1e-5);
+        assertEquals(89f / 64, out.coords[1]);
         assertEquals(2, out.coords[3], 1e-5);
     }
 
@@ -178,8 +197,8 @@ final class CffHintingTest {
                 ints(0), bytes(140, 12, 17), CffOutlineTest.index(true, code)));
         var out = new OutlineProbe();
         face.emitOutline(0, 10, true, OutlineHinting.SMOOTH, out);
-        assertEquals(1.5 - 500 * (721.0 / 65536), out.coords[1], 1e-5);
-        assertEquals(10 * SCALE_10, out.coords[2]);
+        assertEquals(-4, out.coords[1]);
+        assertEquals(6f / 64, out.coords[2]);
         out.reset();
         face.emitOutline(0, 10, true, OutlineHinting.NONE, out);
         assertEquals(-3.8f, out.coords[1], 1e-5);
@@ -223,8 +242,8 @@ final class CffHintingTest {
         assertEquals(.6f, out.coords[5]);
         out.reset();
         face.emitOutline(0, 10, false, OutlineHinting.SMOOTH, out);
-        assertEquals(20 * SCALE_10, out.coords[3] - out.coords[1], 1e-5);
-        assertEquals(.6f, out.coords[5]);
+        assertEquals(12f / 64, out.coords[3] - out.coords[1]);
+        assertEquals(38f / 64, out.coords[5]);
         out.reset();
         face.emitOutline(0, 10, true, OutlineHinting.STRONG, out);
         assertEquals(-1, out.coords[3]);
@@ -242,9 +261,9 @@ final class CffHintingTest {
         var out = new OutlineProbe();
         face.emitOutline(0, 10, false, OutlineHinting.SMOOTH, out);
         assertEquals(8, out.used);
-        assertEquals(20 * SCALE_10, out.coords[3], 1e-5);
-        assertEquals(.6f, out.coords[5]);
-        assertEquals(.7f, out.coords[7]);
+        assertEquals(12f / 64, out.coords[3]);
+        assertEquals(38f / 64, out.coords[5]);
+        assertEquals(44f / 64, out.coords[7]);
         out.reset();
         face.emitOutline(0, 10, false, OutlineHinting.NONE, out);
         assertEquals(6, out.used);
@@ -264,8 +283,8 @@ final class CffHintingTest {
             assertEquals(0, out.coords[1]);
             assertEquals(more ? 10 : 6, out.used);
             if (more) {
-                assertEquals(.4f, out.coords[7]);
-                assertEquals(20 * SCALE_10, out.coords[8]);
+                assertEquals(25f / 64, out.coords[7]);
+                assertEquals(12f / 64, out.coords[8]);
             }
         }
     }
@@ -296,8 +315,7 @@ final class CffHintingTest {
         assertEquals(1.09f, out.coords[1], 1e-5);
         out.reset();
         face.emitOutline(0, 10, false, OutlineHinting.SMOOTH, out);
-        // The first eleven design units span a rounded pair of half-widths.
-        assertEquals((11 * 655 + 1) / 65536.0 + 9 * SCALE_10, out.coords[1]);
+        assertEquals(12f / 64, out.coords[1]);
         assertEquals(3, out.curves);
     }
 

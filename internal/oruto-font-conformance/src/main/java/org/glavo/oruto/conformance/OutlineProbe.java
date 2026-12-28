@@ -21,6 +21,8 @@ final class OutlineProbe implements GlyphOutlineSink {
     private final StripRasterizer strips = new StripRasterizer();
     /// Reusable outline state.
     final GlyphOutlineScratch scratch = new GlyphOutlineScratch();
+    /// Whether the current walk can merge distinct compact points on the device grid.
+    private boolean fittedCompact;
     /// Number of move commands.
     int contours;
     /// Leftmost control point.
@@ -64,6 +66,7 @@ final class OutlineProbe implements GlyphOutlineSink {
 
     /// Clears the previous bounds.
     void reset() {
+        fittedCompact = false;
         used = contours = 0;
         left = bottom = Float.POSITIVE_INFINITY;
         right = top = Float.NEGATIVE_INFINITY;
@@ -114,6 +117,7 @@ final class OutlineProbe implements GlyphOutlineSink {
     void measureHinted(FontFace font, int id, float size, OutlineHinting mode) {
         reset();
         painting = false;
+        fittedCompact = font.hasCffOutlines() && mode == OutlineHinting.SMOOTH;
         font.emitOutline(id, size, false, mode, this, scratch);
     }
 
@@ -186,7 +190,8 @@ final class OutlineProbe implements GlyphOutlineSink {
         } else {
             // FT_Outline links the final controls back to the first on-curve point implicitly.
             if (used > contourStart + 2 && coordinates[used - 2] == coordinates[contourStart]
-                    && coordinates[used - 1] == coordinates[contourStart + 1]) used -= 2;
+                    && coordinates[used - 1] == coordinates[contourStart + 1]
+                    && (!fittedCompact || DecodedFont.repeatsStart(scratch))) used -= 2;
             ends[contours - 1] = used / 2 - 1;
         }
     }
