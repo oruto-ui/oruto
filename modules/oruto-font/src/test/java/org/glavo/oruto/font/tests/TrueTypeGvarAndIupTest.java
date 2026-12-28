@@ -45,6 +45,18 @@ class TrueTypeGvarAndIupTest {
         assertArrayEquals(new float[]{330,110,630,110,630,510,330,510},java.util.Arrays.copyOf(sink.coords,8));
     }
 
+    /// The automatic hinter rounds component offsets independently of their varied child vertices.
+    @Test void lightCompositeGrid() {
+        var font = iup().withVariations(VariationSetting.weight(605));
+        var sink = new OutlineProbe();
+        font.emitOutline(2, 1000, false, OutlineHinting.AUTO_LIGHT, sink);
+        assertEquals(315, sink.coords[0]);
+        assertEquals(566, sink.coords[2]);
+        sink.reset();
+        font.emitOutline(2, 1000, false, OutlineHinting.NONE, sink);
+        assertEquals(566.625, sink.coords[2], 0.01);
+    }
+
     /// MD reads 200.495 as 200 design units while the scaled endpoint retains its fraction.
     @Test void independentPointRounding() {
         byte[] code = bytes(0x01, 0xb2, 0, 1, 0, 0x4a, 0x00, 0x48);

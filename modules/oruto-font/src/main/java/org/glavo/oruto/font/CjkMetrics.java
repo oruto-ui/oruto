@@ -38,7 +38,7 @@ record CjkMetrics(int xWidth, int yWidth, @Nullable Zone top, @Nullable Zone bot
     /// Ignores absent or damaged reference glyphs.
     private static boolean load(TrueType outlines, int id, GlyphOutlineScratch s) {
         try {
-            return id != 0 && outlines.loadDesign(id, s);
+            return id != 0 && outlines.loadDesign(id, s, true);
         } catch (FontException ignored) {
             return false;
         }

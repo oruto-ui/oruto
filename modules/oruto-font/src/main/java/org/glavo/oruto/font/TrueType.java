@@ -115,23 +115,23 @@ final class TrueType {
 
     /// Fully validates the requested outline before exposing any callbacks.
     boolean emit(int glyph, float scale, boolean flip, GlyphOutlineSink sink, GlyphOutlineScratch s) {
-        if (!loadDesign(glyph, s)) return false;
+        if (!loadDesign(glyph, s, false)) return false;
         s.replay(scale, flip ? -scale : scale, sink);
         return true;
     }
 
     /// Decodes explicit vertices without running the native glyph program.
-    boolean loadDesign(int glyph, GlyphOutlineScratch s) {
+    boolean loadDesign(int glyph, GlyphOutlineScratch s, boolean light) {
         s.points = s.contours = s.visits = 0;
         s.overlap = false;
-        decode(glyph, 0, s, null);
+        decode(glyph, 0, s, null, light);
         return s.contours != 0;
     }
 
     /// Replays fitted control points before constructing implicit quadratic midpoints.
     boolean emitLight(int glyph, int cp, int em, float size, LightMetrics metrics, boolean flip,
                       GlyphOutlineSink sink, GlyphOutlineScratch s) {
-        if (!loadDesign(glyph, s)) return false;
+        if (!loadDesign(glyph, s, true)) return false;
         if (s.lightHinter == null) s.lightHinter = new LightHinter();
         if (!s.lightHinter.fit(s, metrics, em, size, cp)) {
             float scale = size / em;
@@ -238,6 +238,11 @@ final class TrueType {
 
     /// Bounds both recursion depth and total work on branching composite graphs.
     private void decode(int glyph, int depth, GlyphOutlineScratch s, @Nullable FontFace face) {
+        decode(glyph, depth, s, face, false);
+    }
+
+    /// Propagates the automatic hinter's design grid through nested components.
+    private void decode(int glyph, int depth, GlyphOutlineScratch s, @Nullable FontFace face, boolean light) {
         require(glyph < count && depth < s.stack.length && ++s.visits <= 65536);
         for (int i = 0; i < depth; i++) require(s.stack[i] != glyph);
         s.stack[depth] = glyph;
@@ -251,13 +256,22 @@ final class TrueType {
         int n = s16(glyf, p), first = s.points, contour = s.contours;
         long instructions = p + 10 + 2L * n;
         Gvar.@Nullable Work deltas = null;
-        if (n == -1) instructions = composite(p + 10, end, depth, s, face);
+        if (n == -1) instructions = composite(p + 10, end, depth, s, face, light);
         else {
             require(n >= 0);
             if (n > 0) simple(p + 10, end, n, s);
             else if (instructions < end) skipInstructions(instructions, end);
             int points = s.points - first;
-            if (gvar != null) deltas = gvar.apply(glyph, coords, s, depth, first, contour, points, face != null);
+            if (gvar != null) {
+                deltas = gvar.apply(glyph, coords, s, depth, first, contour, points, face != null || light);
+                if (light) {
+                    // Autofit consumes whole font units after variation interpolation.
+                    for (int j = 0; j < points; j++) {
+                        s.xs[first + j] += Math.round(deltas.x[j]);
+                        s.ys[first + j] += Math.round(deltas.y[j]);
+                    }
+                }
+            }
             if (face != null) face.phantomPoints(java.util.Objects.requireNonNull(s.hintState), depth, glyph,
                     s16(glyf, p + 2), s16(glyf, p + 8), deltas, points);
         }
@@ -362,11 +376,12 @@ final class TrueType {
     }
 
     /// Appends child points, then maps them into the current parent's coordinate system.
-    private long composite(long p, long end, int depth, GlyphOutlineScratch s, @Nullable FontFace face) {
+    private long composite(long p, long end, int depth, GlyphOutlineScratch s, @Nullable FontFace face,
+                           boolean light) {
         int base = s.points, flags, component = 0;
         int parts = gvar == null ? 0 : scanComponents(p, end, false);
         Gvar.@Nullable Work offsets = gvar == null ? null :
-                gvar.apply(s.stack[depth], coords, s, depth, 0, -1, parts, false);
+                gvar.apply(s.stack[depth], coords, s, depth, 0, -1, parts, light);
         @Nullable var hint = face == null ? null : s.hintState;
         if (face != null && hint != null) face.phantomPoints(hint, depth, s.stack[depth],
                 s16(glyf, p - 8), s16(glyf, p - 2), offsets, parts);
@@ -401,19 +416,19 @@ final class TrueType {
                 p += 8;
             }
             int start = s.points;
-            decode(child, depth + 1, s, face);
+            decode(child, depth + 1, s, face, light);
             if (hint != null && (flags & 0x200) != 0) hint.inherit(depth);
             float dx = arg1, dy = arg2;
             if (xy && offsets != null) {
-                dx += offsets.x[component];
-                dy += offsets.y[component];
+                dx += light ? Math.round(offsets.x[component]) : offsets.x[component];
+                dy += light ? Math.round(offsets.y[component]) : offsets.y[component];
             }
             component++;
             if (!xy) {
                 int parentPoint = base + index(arg1, start - base);
                 int childPoint = start + index(arg2, s.points - start);
-                dx = s.xs[parentPoint] - transform(a, s.xs[childPoint], c, s.ys[childPoint], hint != null);
-                dy = s.ys[parentPoint] - transform(b, s.xs[childPoint], d, s.ys[childPoint], hint != null);
+                dx = s.xs[parentPoint] - transform(a, s.xs[childPoint], c, s.ys[childPoint], light || hint != null);
+                dy = s.ys[parentPoint] - transform(b, s.xs[childPoint], d, s.ys[childPoint], light || hint != null);
             } else if ((flags & 0x800) != 0) {
                 float tx = a * dx + c * dy;
                 dy = b * dx + d * dy;
@@ -425,8 +440,8 @@ final class TrueType {
             }
             for (int i = start; i < s.points; i++) {
                 float x = s.xs[i], y = s.ys[i];
-                s.xs[i] = transform(a, x, c, y, hint != null) + dx;
-                s.ys[i] = transform(b, x, d, y, hint != null) + dy;
+                s.xs[i] = transform(a, x, c, y, light || hint != null) + dx;
+                s.ys[i] = transform(b, x, d, y, light || hint != null) + dy;
             }
             instructions |= (flags & 256) != 0;
         } while ((flags & 32) != 0);

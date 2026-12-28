@@ -127,7 +127,7 @@ record LatinMetrics(int width, int widest, int xHeight, int extent, boolean desc
     /// Ignores missing or malformed samples without hiding errors in the requested glyph.
     private static boolean load(TrueType outlines, int id, GlyphOutlineScratch s) {
         try {
-            return id != 0 && outlines.loadDesign(id, s);
+            return id != 0 && outlines.loadDesign(id, s, true);
         } catch (FontException ignored) {
             return false;
         }
