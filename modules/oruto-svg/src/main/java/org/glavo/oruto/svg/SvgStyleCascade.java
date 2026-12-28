@@ -227,6 +227,10 @@ final class SvgStyleCascade {
         }
         @Nullable ColorValue cv = SvgColorParser.parse(s);
         return switch (cv) {
+            case ColorValue.Palette p -> {
+                usesCurrentColor = true;
+                yield new PaintSpec.Palette(p);
+            }
             case ColorValue.None ignored -> null;
             case ColorValue.CurrentColor ignored -> {
                 if (!localColorIsRoot && localColor != null) {

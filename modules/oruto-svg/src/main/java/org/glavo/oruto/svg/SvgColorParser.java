@@ -13,7 +13,19 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 final class SvgColorParser {
     /// Parsed color value distinguishing `none`, `currentColor`, and concrete RGBA colors.
-    sealed interface ColorValue permits ColorValue.None, ColorValue.CurrentColor, ColorValue.Solid {
+    sealed interface ColorValue permits ColorValue.None, ColorValue.CurrentColor, ColorValue.Solid, ColorValue.Palette {
+        /// A dynamic palette entry with an optional fallback expression.
+        @NotNullByDefault
+        record Palette(int index, @Nullable ColorValue fallback) implements ColorValue {
+            /// Resolves against the active font palette and foreground.
+            Color resolve(SvgRenderOptions options) {
+                if (index < options.paletteColors().size()) return options.paletteColors().get(index);
+                if (fallback instanceof Palette p) return p.resolve(options);
+                if (fallback instanceof Solid s) return s.color();
+                return fallback instanceof None ? Color.TRANSPARENT : options.currentColor();
+            }
+        }
+
         /// Represents `none`.
         record None() implements ColorValue {}
         /// Represents dynamic `currentColor`.
@@ -36,12 +48,29 @@ final class SvgColorParser {
 
     /// Parses a color string, returning `null` if empty or unrecognized.
     static @Nullable ColorValue parse(@Nullable String raw) {
-        if (raw == null) {
+        return parse(raw, 0);
+    }
+
+    /// Limits nesting independently of the XML depth.
+    private static @Nullable ColorValue parse(@Nullable String raw, int depth) {
+        if (raw == null || depth >= 16) {
             return null;
         }
         String s = raw.trim().toLowerCase(Locale.ROOT);
         if (s.isEmpty()) {
             return null;
+        }
+        if (s.startsWith("var(") && s.endsWith(")")) {
+            int comma = s.indexOf(',', 4);
+            String name = s.substring(4, comma < 0 ? s.length() - 1 : comma).trim();
+            if (!name.startsWith("--color")) return null;
+            try {
+                int index = Integer.parseInt(name.substring(7).trim());
+                return index < 0 ? null : new ColorValue.Palette(index, comma < 0 ? null
+                        : parse(s.substring(comma + 1, s.length() - 1), depth + 1));
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
         }
         if (s.equals("none")) {
             return ColorValue.NONE;

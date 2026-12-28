@@ -72,7 +72,10 @@ public final class SvgDocument {
 
     /// Resolved paint source for fill or stroke.
     @NotNullByDefault
-    sealed interface PaintSpec permits PaintSpec.Solid, PaintSpec.Current, PaintSpec.Grad {
+    sealed interface PaintSpec permits PaintSpec.Solid, PaintSpec.Current, PaintSpec.Grad, PaintSpec.Palette {
+        /// An indexed color resolved when the document is painted.
+        @NotNullByDefault
+        record Palette(SvgColorParser.ColorValue.Palette value) implements PaintSpec {}
         /// Concrete sRGB color.
         @NotNullByDefault
         record Solid(Color color) implements PaintSpec {}
@@ -89,7 +92,8 @@ public final class SvgDocument {
 
     /// Resolved gradient stop referencing either a concrete color or `currentColor`.
     @NotNullByDefault
-    record StopDef(float offset, @Nullable Color color, boolean usesCurrentColor, float opacity) {}
+    record StopDef(float offset, @Nullable Color color, boolean usesCurrentColor, float opacity,
+                   SvgColorParser.ColorValue.@Nullable Palette palette) {}
 
     /// Normalized gradient definition supporting both `objectBoundingBox` and `userSpaceOnUse`.
     @NotNullByDefault
@@ -156,6 +160,44 @@ public final class SvgDocument {
             throw new SvgException("Root element must be <svg>, found <" + xmlRoot.tag() + ">");
         }
         return new SvgTreeBuilder(xmlRoot, options).compile();
+    }
+
+    /// Reusable document index for a range of OpenType glyphs.
+    @NotNullByDefault
+    public static final class OpenTypeGlyphs {
+        /// Shared XML, CSS and local reference index.
+        private final SvgTreeBuilder builder;
+
+        /// Parses UTF-8 artwork with the standard resource limits.
+        public OpenTypeGlyphs(byte[] xmlUtf8, SvgParseOptions options) {
+            if (xmlUtf8.length > options.maxDocumentBytes()) throw new SvgException("Oversized SVG glyph");
+            var root = SvgXmlParser.parse(new String(xmlUtf8, StandardCharsets.UTF_8), options);
+            if (!root.tag().equals("svg")) throw new SvgException("Expected an SVG root");
+            builder = new SvgTreeBuilder(root, options);
+        }
+
+        /// Compiles only the selected ancestor chain and subtree, preserving shared definitions.
+        public synchronized @Nullable SvgDocument glyph(int id) {
+            if (id < 0) throw new IllegalArgumentException("Negative glyph index");
+            return builder.glyph(id);
+        }
+    }
+
+    /// Parses one OpenType glyph with standard limits.
+    public static @Nullable SvgDocument parseOpenTypeGlyph(byte[] xmlUtf8, int glyphId) {
+        return parseOpenTypeGlyph(xmlUtf8, glyphId, SvgParseOptions.DEFAULT);
+    }
+
+    /// Returns null if an indexed document has no matching glyph.
+    public static @Nullable SvgDocument parseOpenTypeGlyph(byte[] xmlUtf8, int glyphId, SvgParseOptions options) {
+        return new OpenTypeGlyphs(xmlUtf8, options).glyph(glyphId);
+    }
+
+    /// Scales directly about the baseline origin, bypassing viewport fitting and clipping.
+    public DisplayList toGlyphDisplayList(float scale, SvgRenderOptions options) {
+        if (!(scale > 0 && Float.isFinite(scale))) throw new IllegalArgumentException("Invalid glyph scale");
+        return DisplayList.record(canvas -> canvas.withTransform(Affine.scale(scale, scale),
+                inner -> SvgCanvasRenderer.paintGroup(inner, root, options)));
     }
 
     /// Parses raw SVG or GZIP-compressed `.svgz` bytes with {@link SvgParseOptions#DEFAULT}.

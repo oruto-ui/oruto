@@ -182,6 +182,8 @@ final class SvgCanvasRenderer {
             return null;
         }
         return switch (spec) {
+            case PaintSpec.Palette p -> resolveBrush(new PaintSpec.Solid(p.value().resolve(options)),
+                    paintOpacity, objectBounds, options);
             case PaintSpec.Solid solid -> {
                 Color base = solid.color();
                 if (options.tintOverride() != null && base.alpha() > 0f) {
@@ -208,7 +210,7 @@ final class SvgCanvasRenderer {
         for (StopDef s : def.stops()) {
             float off = Math.max(lastOffset, Math.clamp(s.offset(), 0f, 1f));
             lastOffset = off;
-            Color c = s.usesCurrentColor() ? options.currentColor()
+            Color c = s.palette() != null ? s.palette().resolve(options) : s.usesCurrentColor() ? options.currentColor()
                     : (s.color() != null ? s.color() : Color.BLACK);
             if (options.tintOverride() != null && c.alpha() > 0f) {
                 c = applyTint(c, options.tintOverride());

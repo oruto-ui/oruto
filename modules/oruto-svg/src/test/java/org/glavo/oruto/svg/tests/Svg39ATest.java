@@ -67,7 +67,7 @@ final class Svg39ATest {
     }
 
     /// Renders a scene into an RGBA byte buffer and returns the pixel array.
-    private static byte[] renderRgba(Scene scene) {
+    static byte[] renderRgba(Scene scene) {
         int w = (int) Math.ceil(scene.viewportSize().width());
         int h = (int) Math.ceil(scene.viewportSize().height());
         byte[] pixels = new byte[w * h * 4];
@@ -79,7 +79,7 @@ final class Svg39ATest {
     }
 
     /// Reads the unsigned RGBA8 channels at `(x, y)`.
-    private static int[] pixelAt(byte[] rgba, int width, int x, int y) {
+    static int[] pixelAt(byte[] rgba, int width, int x, int y) {
         int idx = (y * width + x) * 4;
         return new int[]{
                 rgba[idx] & 0xFF,

@@ -70,6 +70,36 @@ final class SvgTreeBuilder {
         }
     }
 
+    /// Child to retain at each ancestor of the selected glyph.
+    private final Map<XmlElement, XmlElement> selected = new java.util.IdentityHashMap<>();
+
+    /// Builds an ancestor path without pruning CSS, gradient, clip or use reference targets.
+    private boolean select(XmlElement node, XmlElement target) {
+        if (node == target) return true;
+        for (var child : node.children()) {
+            if (select(child, target)) {
+                selected.put(node, child);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Unindexed documents represent a single root glyph.
+    @Nullable SvgDocument glyph(int id) {
+        selected.clear();
+        nodeCount = 0;
+        styles.usesCurrentColor = false;
+        useStack.clear();
+        @Nullable var target = idIndex.get("glyph" + id);
+        if (target == null) {
+            for (String key : idIndex.keySet())
+                if (key.startsWith("glyph") && key.length() > 5 && key.substring(5).chars().allMatch(Character::isDigit))
+                    return null;
+        } else select(xmlRoot, target);
+        return compile();
+    }
+
     /// Compiles the full document.
     SvgDocument compile() {
         @Nullable Rect viewBox = parseViewBox(xmlRoot.attr("viewBox"));
@@ -125,6 +155,7 @@ final class SvgTreeBuilder {
         var children = new ArrayList<SvgNode>();
         Rect objectBounds = Rect.EMPTY;
         for (XmlElement child : element.children()) {
+            if (useDepth == 0 && selected.containsKey(element) && selected.get(element) != child) continue;
             @Nullable SvgNode node = compileNode(child, state, useDepth);
             if (node != null) {
                 children.add(node);
@@ -465,10 +496,14 @@ final class SvgTreeBuilder {
             float offset = parsePercentOrFloat(stopProps.get("offset"), 0f);
             @Nullable String colorStr = stopProps.get("stop-color");
             Color color = Color.BLACK;
+            ColorValue.@Nullable Palette palette = null;
             boolean usesCurr = false;
             if (colorStr != null) {
                 @Nullable ColorValue cv = SvgColorParser.parse(colorStr);
-                if (cv instanceof ColorValue.Solid solid) {
+                if (cv instanceof ColorValue.Palette p) {
+                    palette = p;
+                    styles.usesCurrentColor = true;
+                } else if (cv instanceof ColorValue.Solid solid) {
                     color = solid.color();
                 } else if (cv instanceof ColorValue.CurrentColor) {
                     usesCurr = true;
@@ -476,7 +511,7 @@ final class SvgTreeBuilder {
                 }
             }
             float opacity = clampOpacity(stopProps.get("stop-opacity"));
-            stops.add(new StopDef(offset, color, usesCurr, opacity));
+            stops.add(new StopDef(offset, color, usesCurr, opacity, palette));
         }
         if (stops.isEmpty() && inherited != null) {
             stops.addAll(inherited.stops());
