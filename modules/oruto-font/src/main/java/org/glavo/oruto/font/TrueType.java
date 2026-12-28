@@ -163,7 +163,7 @@ final class TrueType {
         return true;
     }
 
-    /// Commits fitted geometry only after all components and the parent succeed.
+    /// Replays completed geometry and tracks whether every component was fitted.
     boolean emitHinted(FontFace face, int glyph, float scale, boolean flip, GlyphOutlineSink sink,
                        GlyphOutlineScratch s) {
         var hint = java.util.Objects.requireNonNull(s.hintState);
@@ -180,7 +180,7 @@ final class TrueType {
         }
         if (!fitted) return emit(glyph, scale, flip, sink, s);
         if (s.contours == 0) return false;
-        hint.fitted = true;
+        hint.fitted = !hint.componentFallback;
         if (s.overlap || coincidentContours(s)) sink.overlappingContours();
         s.replay(1 / 64f, flip ? -1 / 64f : 1 / 64f, sink);
         return true;
@@ -251,6 +251,20 @@ final class TrueType {
                      Gvar.@Nullable Work deltas, long instructions, int length) {
         var hint = java.util.Objects.requireNonNull(s.hintState);
         hint.prepare(base, s.points - base, s.endPts, contour, s.contours - contour);
+        loadPoints(s, hint, base, composite, deltas);
+        int origin = hint.fit(glyf, instructions + 2, length, depth, composite);
+        // The decoder still owns the original point positions and flags until this copy.
+        if (hint.discarded) loadPoints(s, hint, base, false, deltas);
+        for (int i = base; i < s.points; i++) {
+            s.xs[i] = hint.x(i - base) - origin;
+            s.ys[i] = hint.y(i - base);
+            s.flags[i] = hint.flag(i - base);
+        }
+    }
+
+    /// Loads the complete local point range, including the original curve flags.
+    private static void loadPoints(GlyphOutlineScratch s, TrueTypeHintState hint, int base,
+                                   boolean composite, Gvar.@Nullable Work deltas) {
         for (int i = base; i < s.points; i++) {
             int j = i - base;
             if (deltas == null) {
@@ -258,12 +272,6 @@ final class TrueType {
             } else {
                 hint.variedPoint(j, (double) s.xs[i] + deltas.x[j], (double) s.ys[i] + deltas.y[j], s.flags[i]);
             }
-        }
-        int origin = hint.fit(glyf, instructions + 2, length, depth, composite);
-        for (int i = base; i < s.points; i++) {
-            s.xs[i] = hint.x(i - base) - origin;
-            s.ys[i] = hint.y(i - base);
-            s.flags[i] = hint.flag(i - base);
         }
     }
 

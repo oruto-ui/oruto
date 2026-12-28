@@ -18,6 +18,10 @@ public final class TrueTypeHintState {
     private final int[] design;
     /// Whether the last explicit request committed device coordinates.
     public boolean fitted;
+    /// Whether any child outline had to be restored from unhinted points.
+    public boolean componentFallback;
+    /// Whether the last local program failed before its effects could be committed.
+    public boolean discarded;
     /// Whether any component has a program.
     public boolean instructed;
 
@@ -30,7 +34,7 @@ public final class TrueTypeHintState {
     /// Starts a fresh glyph with a shared step budget for its components.
     void begin(TrueTypeLimits limits, HintingSizeSnapshot size) {
         snapshot = size;
-        instructed = false;
+        componentFallback = instructed = false;
         var e = engine;
         e.configure(limits, size.cvt.length);
         e.inGlyph = true;
@@ -46,7 +50,7 @@ public final class TrueTypeHintState {
     /// Scales raster points without executing instructions or rounding component offsets to pixels.
     public void beginUnhinted(int scale) {
         snapshot = null;
-        instructed = fitted = false;
+        componentFallback = instructed = fitted = false;
         engine.scale = scale;
     }
 
@@ -101,6 +105,7 @@ public final class TrueTypeHintState {
     /// Applies the local program and returns the horizontal origin for final placement.
     public int fit(MemorySegment data, long pos, int length, int depth, boolean composite) {
         var e = engine;
+        discarded = false;
         @Nullable var size = snapshot;
         if (size == null) return depth == 0 ? metrics[0] : 0;
         var z = e.glyph;
@@ -119,7 +124,15 @@ public final class TrueTypeHintState {
             System.arraycopy(size.cvt, 0, e.cvt, 0, size.cvt.length);
             e.twilight.clear(e.limits.twilight());
             e.g.copyFrom(size.defaults, composite);
-            e.run(data, pos, length);
+            try {
+                e.run(data, pos, length);
+            } catch (HintFailure failure) {
+                if (failure != HintFailure.MISSING_CALL || depth == 0 || composite) throw failure;
+                // The next program restores its own graphics state, storage, CVT and twilight points.
+                e.discardProgram();
+                componentFallback = discarded = true;
+                return 0;
+            }
         }
         if (!size.defaults.compat()) {
             metrics[m] = z.x[n];

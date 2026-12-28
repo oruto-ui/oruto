@@ -248,6 +248,30 @@ final class TrueTypeHintingVmTest {
         assertEquals(10, pair.top);
     }
 
+    /// A missing CALL operand discards the simple child's edits but keeps the parent's placement.
+    @Test void missingComponentCall() {
+        var face = FontFace.parse(font(bytes(0, 0xb9, 0, 2, 2, 0, 0x48, 0x2b)).build());
+        var scratch = new GlyphOutlineScratch();
+        for (int i = 0; i < 2; i++) {
+            var child = new Probe();
+            assertTrue(face.emitOutline(0, 13, false, SMOOTH, child, scratch));
+            assertEquals(5.2f, child.top, 1e-5f);
+            var parent = new Probe();
+            assertTrue(face.emitOutline(1, 13, false, SMOOTH, parent, scratch));
+            assertEquals(0, parent.y);
+            assertEquals(2 + 333f / 64, parent.top);
+        }
+    }
+
+    /// Other operand errors still discard the entire composite.
+    @Test void componentPopUnderflow() {
+        var face = FontFace.parse(font(bytes(0x21)).build());
+        var plain = probe(face, 1, 13, NONE);
+        var result = probe(face, 1, 13, SMOOTH);
+        assertEquals(plain.y, result.y);
+        assertEquals(plain.top, result.top);
+    }
+
     /// Reuses one workspace across formats, faces, policies and sizes.
     @Test void bundled() throws IOException {
         var scratch = new GlyphOutlineScratch();

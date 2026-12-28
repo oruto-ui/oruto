@@ -47,6 +47,7 @@ final class ArithmeticAndFlowOps {
             case 0x1b -> e.branch(false);
             case 0x1c -> e.jump(e.pop());
             case 0x2a, 0x2b -> {
+                if (op == 0x2b && e.top == 0) throw MISSING_CALL;
                 int id = checked(e.pop(), e.functions.length);
                 e.call(e.functions[id], op == 0x2a ? e.pop() : 1);
             }

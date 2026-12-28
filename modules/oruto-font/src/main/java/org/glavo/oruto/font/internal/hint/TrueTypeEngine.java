@@ -148,10 +148,16 @@ final class TrueTypeEngine extends ProgramScanner {
         }
     }
 
+    /// Drops a component's frames without replenishing the shared glyph budget.
+    void discardProgram() {
+        code = MemorySegment.NULL;
+        top = 0;
+        while (depth > 0) callers[--depth] = null;
+    }
+
     /// Releases borrowed font tables even after a failed nested call.
     void release() {
-        code = MemorySegment.NULL;
-        while (depth > 0) callers[--depth] = null;
+        discardProgram();
         functions = instructions = EMPTY;
         coords = VariationCoordinates.DEFAULT;
     }
