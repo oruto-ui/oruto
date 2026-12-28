@@ -37,7 +37,7 @@ final class PdfWriter {
     static void write(List<PdfDocument.Page> pages, PdfMetadata metadata, PdfExportOptions options,
                       PdfResources resources, OutputStream out) throws IOException {
         var writer = new PdfObjectWriter(out, options.compressStreams());
-        var fonts = new PdfFontEmbedder(resources.fonts(), options);
+        var fonts = new PdfFontEmbedder(resources, options);
         var images = new PdfImageEncoder(resources);
 
         // Pass 1: collect all eligible glyph IDs across all pages so each font is subsetted once.

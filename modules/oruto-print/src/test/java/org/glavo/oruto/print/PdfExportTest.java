@@ -155,8 +155,44 @@ class PdfExportTest {
 
     /// Builds a valid minimal TrueType font containing printable ASCII glyphs and an OS/2 table allowing subsetting.
     private static FontFace buildTestTrueTypeFont() {
+        return buildTestTrueTypeFont(null);
+    }
+
+    /// Exercises both the subset and vector branches with a single embedded SVG path.
+    @Test void svgGlyphPath() {
+        var svg = "<svg><path id='glyph65' fill='#ff0000' d='M0 0 L100 -400 L200 0 Z'/></svg>";
+        var face = buildTestTrueTypeFont(svg.getBytes(StandardCharsets.UTF_8));
+        var run = GlyphRun.of(new FontResourceId(15), 20, GlyphOrientation.HORIZONTAL_0,
+                new int[]{65,66}, new float[]{0,20}, new float[2], new Rect(0,-20,40,24));
+        var resources = new PdfResources(id -> face, PdfImageResolver.EMPTY, PdfExternalSurfaceResolver.EMPTY,
+                (id, gid, size, color) -> {
+                    var doc = java.util.Objects.requireNonNull(face.findSvgGlyph(gid));
+                    var glyph = org.glavo.oruto.svg.SvgDocument.parseOpenTypeGlyph(doc.xmlUtf8(), gid);
+                    return java.util.Objects.requireNonNull(glyph).toGlyphDisplayList(size / face.unitsPerEm(),
+                            org.glavo.oruto.svg.SvgRenderOptions.DEFAULT);
+                });
+        var pdf = PdfDocument.create().addPage(PageSize.A4, Color.WHITE,
+                canvas -> canvas.drawGlyphRun(run, 40, 80, Brush.solid(Color.BLACK))).toByteArray(resources);
+        boolean found = false;
+        for (var obj : parseAndVerify(pdf)) {
+            assertFalse(obj.dict.contains("/Subtype /Image"));
+            var content = new String(obj.decodedStream(), StandardCharsets.ISO_8859_1);
+            if (content.contains("100 -400 l")) {
+                verifyContentStreamBalance(content);
+                assertTrue(content.contains("1 0 0 rg"));
+                found = true;
+            }
+        }
+        assertTrue(found);
+    }
+
+    /// Adds optional SVG artwork for the first uppercase letter.
+    private static FontFace buildTestTrueTypeFont(byte @Nullable [] svg) {
         int glyphCount = 128;
         var tables = new TreeMap<String, byte[]>();
+        if (svg != null) tables.put("SVG ", ByteBuffer.allocate(24 + svg.length).putShort((short) 0)
+                .putInt(10).putInt(0).putShort((short) 1).putShort((short) 65).putShort((short) 65)
+                .putInt(14).putInt(svg.length).put(svg).array());
         tables.put("head", ByteBuffer.allocate(54).putInt(0x10000).putInt(0x10000).putInt(0)
                 .putInt(0x5f0f3cf5).putShort((short) 0).putShort((short) 1000)
                 .position(36).putShort((short) 0).putShort((short) 0).putShort((short) 500)

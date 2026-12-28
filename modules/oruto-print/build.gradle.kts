@@ -3,6 +3,7 @@ plugins {
 }
 
 dependencies {
+    testImplementation(project(":oruto-svg"))
     api(project(":oruto-base"))
     api(project(":oruto-scene"))
     api(project(":oruto-font"))

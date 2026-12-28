@@ -60,9 +60,13 @@ final class PdfFontEmbedder {
     /// Completed embedded fonts keyed by resource ID.
     private final Map<FontResourceId, EmbeddedFont> embedded = new LinkedHashMap<>();
 
+    /// Optional vector artwork supplied by the application.
+    final org.glavo.oruto.scene.GlyphColorResolver glyphs;
+
     /// Creates a collector/embedder using the caller's font resolver and options.
-    PdfFontEmbedder(PdfFontResolver resolver, PdfExportOptions options) {
-        this.resolver = resolver;
+    PdfFontEmbedder(PdfResources resources, PdfExportOptions options) {
+        this.resolver = resources.fonts();
+        glyphs = resources.glyphs();
         this.options = options;
     }
 
@@ -79,6 +83,7 @@ final class PdfFontEmbedder {
     /// Checks whether an individual glyph requires color artwork/bitmap fallback instead of monochrome Type 0 text.
     boolean isColorGlyph(FontFace face, int glyphId, float fontSize) {
         if (face.hasColorGlyph(glyphId)) return true;
+        if (glyphs != org.glavo.oruto.scene.GlyphColorResolver.EMPTY && face.hasSvgGlyph(glyphId)) return true;
         return face.hasBitmapStrikes() && face.findBitmapGlyph(glyphId, fontSize) != null;
     }
 

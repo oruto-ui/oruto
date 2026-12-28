@@ -674,6 +674,17 @@ final class PdfPageEmitter implements DisplayListSink {
             restore();
             if (painted) return;
         }
+        if (face.hasSvgGlyph(gid)) {
+            Color fg = brush instanceof SolidBrush solid ? solid.color() : Color.BLACK;
+            @Nullable var artwork = shared.fonts.glyphs.resolve(run.fontId(), gid, run.fontSize(), fg, run.variations());
+            if (artwork != null) {
+                if (run.orientation() == GlyphOrientation.ROTATED_90_CW) pushTransform(0, -1, gx, 1, 0, gy);
+                else pushTransform(1, 0, gx, 0, 1, gy);
+                artwork.replayFlattened(this);
+                popTransform();
+                return;
+            }
+        }
         if (face.hasBitmapStrikes()) {
             @Nullable GlyphBitmap bitmap = face.findBitmapGlyph(gid, run.fontSize());
             if (bitmap != null && bitmap.format() == GlyphBitmapFormat.RAW_BGRA32) {
