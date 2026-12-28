@@ -143,7 +143,7 @@ public final class FontConformanceMain {
         for (var row : reports) {
             if (row.compact() != compact) continue;
             for (var c : row.nativeCoverage()) {
-                out.append(String.format(Locale.ROOT, "| %s | %d | %d | %d | %d | %d | %.5f | %.5f | %.3f | %d | %.3f | %d | %s |%n",
+                out.append(String.format(Locale.ROOT, "| %s | %d | %d | %d | %d | %d | %.5f | %.5f | %.9f | %d | %.9f | %d | %s |%n",
                         escape(row.name()), c.ppem(), c.glyphs(), c.fallbacks(), c.different(), c.topology(), c.maxCoordDelta(),
                         c.maxBoundsDelta(), c.mse(), c.maxDelta(), c.lcdMse(), c.lcdMaxDelta(), escape(c.diagnostic())));
             }
