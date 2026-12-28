@@ -292,6 +292,20 @@ final class AutoHintingTest {
         assertEquals(-192, out.coords[1] * 64);
     }
 
+    /// Greek mu takes priority over its lower-valued micro sign alias for alignment.
+    @Test void scriptPriorityAcrossAliases() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(64, 0, 4,
+                0xb5, 0xb5, 1, 0x398, 0x398, 2, 0x3b1, 0x3b1, 3, 0x3bc, 0x3bc, 1));
+        var builder = new TestFontBuilder().glyphs(false, bytes(), bar(700), bar(700), bar(533))
+                .put(TableTag.CMAP, cmap);
+        builder.tables.remove("GSUB");
+        var face = FontFace.parse(builder.build());
+        var out = new OutlineProbe();
+        face.emitOutline(1, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(576, out.coords[5] * 64);
+        assertEquals(0xb5, face.unicodeMappingsForGlyphs(java.util.List.of(1)).get(1));
+    }
+
     /// Greek descenders remain eligible for alignment without a designated small-letter baseline.
     @Test void greekDescender() {
         var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(52, 0, 3,

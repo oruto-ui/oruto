@@ -493,18 +493,13 @@ public enum AutoHintScript {
         var scripts = SCRIPTS;
         int[] result = new int[face.glyphCount()];
         java.util.Arrays.fill(result, -1);
-        var ids = new java.util.ArrayList<Integer>(result.length);
-        for (int i = 1; i < result.length; i++) ids.add(i);
-        for (var entry : face.unicodeMappingsForGlyphs(ids).entrySet()) {
-            int cp = entry.getValue();
-            search:
-            for (var script : scripts) {
-                int[] ranges = script.ranges;
-                for (int i = 0; i < ranges.length; i += 2) {
-                    if (ranges[i] <= cp && cp <= ranges[i + 1]) {
-                        result[entry.getKey()] = cp << 11 | script.ordinal();
-                        break search;
-                    }
+        // One glyph can represent several scalars. Script priority precedes scalar order.
+        for (var script : scripts) {
+            int[] ranges = script.ranges;
+            for (int i = 0; i < ranges.length; i += 2) {
+                for (int cp = ranges[i]; cp <= ranges[i + 1]; cp++) {
+                    int id = face.glyphId(cp);
+                    if (id != 0 && result[id] == -1) result[id] = cp << 11 | script.ordinal();
                 }
             }
         }
