@@ -221,6 +221,20 @@ final class AutoHintingTest {
         assertEquals(512, out.coords[9] * 64);
     }
 
+    /// A longer return stroke replaces the outgoing run without snapping its first point.
+    @Test void reversingRun() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(28, 0, 1, 0x4e00, 0x4e00, 1));
+        var glyph = cat(words(1, 0, 0, 74, 720, 5, 0), bytes(1, 1, 1, 1, 1, 1),
+                words(0, 0, 70, 0, 4, -74, 0, 700, 0, -400, 420, -720));
+        var out = new OutlineProbe();
+        var face = FontFace.parse(new TestFontBuilder().glyphs(false, bytes(), glyph)
+                .put(TableTag.HMTX, words(500, 0, 600, 0)).put(TableTag.CMAP, cmap).build());
+        face.emitOutline(1, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(53, out.coords[4] * 64);
+        assertEquals(54, out.coords[6] * 64);
+        assertEquals(57, out.coords[8] * 64);
+    }
+
     /// Three closely spaced bars retain their ink and counters after reflection.
     @Test void denseStems() {
         var sink = new OutlineProbe();
