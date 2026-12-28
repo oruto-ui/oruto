@@ -11,6 +11,8 @@ import org.jetbrains.annotations.*;
 public final class AutoHintMetrics {
     /// Flat and rounded heights in pairs.
     private final float @Unmodifiable [] zones;
+    /// Profiles without script-specific zones use only a baseline anchor.
+    private final boolean baselineOnly;
     /// Standard horizontal stem height and strength of non-blue alignment.
     final float stem, strength;
 
@@ -46,12 +48,14 @@ public final class AutoHintMetrics {
                 values[i] = group[n / 2];
             } else if ((i & 1) == 1) values[i] = values[i - 1];
         }
+        baselineOnly = script == AutoHintScript.DEFAULT || script == AutoHintScript.MONGOLIAN;
         zones = values;
         Arrays.sort(stems, 0, widths);
         stem = widths == 0 ? em / 13f : stems[widths / 2];
         strength = switch (script) {
             case CJK, HANGUL, MONGOLIAN, DEFAULT -> .15f;
-            case ARABIC, INDIC, HEBREW -> .35f;
+            case ARABIC -> .15f;
+            case INDIC, HEBREW -> .35f;
             default -> .6f;
         };
     }
@@ -60,6 +64,7 @@ public final class AutoHintMetrics {
     float snap(float y, boolean round, float scale) {
         float best = Math.min(stem / 3, .28f / scale), result = Float.NaN;
         for (int i = 0; i < zones.length; i += 2) {
+            if (baselineOnly && i != 4) continue;
             float flat = zones[i], edge = round && i + 1 < zones.length ? zones[i + 1] : flat;
             float distance = Math.abs(y - edge);
             if (distance <= best) {
