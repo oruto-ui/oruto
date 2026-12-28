@@ -78,8 +78,8 @@ final class TestFontBuilder {
         tables.put("glyf", points.array());
         tables.put("cmap", characterMap());
         tables.put("kern", words(0, 1, 0, 20, 1, 1, 6, 0, 0, 'A', 'V', -150));
-        tables.put("GDEF", words(1, 2, 14, 0, 0, 30, 40,
-                2, 2, 1, 4, 3, 160, 160, 2, 2, 1, 2, 2, 5,
+        tables.put("GDEF", words(1, 2, 14, 0, 0, 36, 46,
+                2, 3, 1, 4, 3, 'X', 'X', 1, 160, 160, 2, 2, 1, 2, 2, 5,
                 1, 1, 0, 8, 1, 1, 2));
         tables.put("GSUB", substitutions(true));
         tables.put("GPOS", positioning());
@@ -135,7 +135,7 @@ final class TestFontBuilder {
 
     /// Adds format 12 ranges and a format 14 Mongolian FVS1 alternate.
     private static byte[] characterMap() {
-        var ranges = ints(0x0300, 0x0301, 1, 0x0323, 0x0323, 4, 0x05b0, 0x05b0, 3, 0x05d0, 0x05ea, 130,
+        var ranges = ints(32, 126, 32, 0x0300, 0x0301, 1, 0x0323, 0x0323, 4, 0x05b0, 0x05b0, 3, 0x05d0, 0x05ea, 130,
                 0x0620, 0x064a, 200, 0x064e, 0x064e, 4, 0x180e, 0x180e, 19, 0x1820, 0x1878, 260,
                 0x202f, 0x202f, 32, 0x3001, 0x3002, 178, 0x30fc, 0x30fc, 170,
                 0x4e2d, 0x4e2d, 180, 0x6587, 0x6587, 181, 0x65e5, 0x65e5, 182,
@@ -290,6 +290,22 @@ final class TestFontBuilder {
         return new org.glavo.oruto.text.TextLayoutEngine().layout(org.glavo.oruto.text.TextParagraph.of(text, style),
                 new org.glavo.oruto.text.TextLayoutConstraints(1000, org.glavo.oruto.text.WritingMode.HORIZONTAL_TB,
                         org.glavo.oruto.text.TextDirection.LTR, org.glavo.oruto.text.TextAlign.START, 0, 64));
+    }
+
+    /// Selects the script system and gives nonspacing marks zero horizontal advance.
+    TestFontBuilder scriptSystem(String tag, String alphabet, Map<String, byte[]> features) {
+        script(alphabet, features);
+        // The fixture has one script record immediately following the layout header and count.
+        ByteBuffer.wrap(tables.get("GSUB")).putInt(12, TableTag.of(tag).value());
+        var advances = ByteBuffer.allocate(COUNT * 4);
+        for (int i = 0; i < COUNT; i++) advances.putInt(600 << 16);
+        int id = 10;
+        for (int cp : alphabet.codePoints().toArray()) {
+            if (Character.getType(cp) == Character.NON_SPACING_MARK) advances.putInt(id * 4, 0);
+            id++;
+        }
+        ByteBuffer.wrap(tables.get("hhea")).putShort(34, (short) COUNT);
+        return table("hmtx", advances.array());
     }
 
     /// Maps each listed scalar to a consecutive test glyph starting at 10.

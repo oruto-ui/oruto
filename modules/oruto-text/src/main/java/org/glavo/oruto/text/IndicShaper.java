@@ -257,6 +257,23 @@ final class IndicShaper {
         }
     }
 
+    /// A surviving base after a half form starts a new shaping cluster unless reordering crossed it.
+    static void splitHalfForms(ShapingBuffer b, String text) {
+        for (int first = 0, end; first < b.size; first = end) {
+            end = first + 1;
+            while (end < b.size && b.clusters[end] == b.clusters[first]) end++;
+            if ((b.featureMasks[first] & (HALF | REPH | LEFT)) != HALF) continue;
+            int base = first + 1;
+            while (base < end && (b.featureMasks[base] & BASE) == 0) base++;
+            if (base == end) continue;
+            int start = b.clusters[first], p = b.clusterEnds[first] - 1;
+            while (p > start && category(text.charAt(p)) != 1) p--;
+            if (p <= start || category(text.charAt(p - 1)) != 2) continue;
+            for (int i = first; i < base; i++) b.clusterEnds[i] = p;
+            for (int i = base; i < end; i++) b.clusters[i] = p;
+        }
+    }
+
     /// At this phase positions have not been computed and all moved glyphs share cluster bounds.
     private static void move(ShapingBuffer b, int from, int to) {
         if (from == to) return;

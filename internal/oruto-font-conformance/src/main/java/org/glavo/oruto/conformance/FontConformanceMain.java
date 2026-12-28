@@ -29,6 +29,7 @@ public final class FontConformanceMain {
         var upstream = HarfBuzzTestsRunner.external(live);
         out.append("## HarfBuzz Shaping Parity\n\n");
         shaping(out, "Bundled shaping", bundled);
+        if (live) shaping(out, "Synthetic shaping", HarfBuzzTestsRunner.synthetic());
         if (!upstream.isEmpty()) shaping(out, "External shaping", upstream);
         var sample = FontConsistencySweep.run();
         out.append("## Valid-input consistency summary\n\n")

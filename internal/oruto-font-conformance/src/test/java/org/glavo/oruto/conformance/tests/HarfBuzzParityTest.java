@@ -23,6 +23,15 @@ final class HarfBuzzParityTest {
         reportExternal(true);
     }
 
+    /// Checks lookup formats, GDEF filtering, variation deltas and syllable reordering.
+    @Test void synthetic() {
+        Assumptions.assumeTrue(LwjglOracleSupport.isAvailable());
+        var rows = HarfBuzzTestsRunner.synthetic();
+        assertTrue(rows.size() >= 50);
+        var failures = rows.stream().filter(row -> !row.status().equals("PASS")).toList();
+        assertTrue(failures.isEmpty(), failures::toString);
+    }
+
     /// Requires every bundled script and direction to match.
     private static void verify(List<HarfBuzzTestsRunner.Result> rows) {
         assertEquals(52, rows.size());

@@ -340,6 +340,13 @@ final class ParagraphLayout {
         var style = Objects.requireNonNull(item.style);
         var buffer = shaper.shape(text, start, end, style,
                 Objects.requireNonNull(item.font), item.script, rtl, constraints.writingMode());
+        // A shaping cluster may begin inside an indivisible conjunct. Preserve grapheme caret stops.
+        for (int i = 0; i < buffer.size; i++) {
+            int p = buffer.clusters[i];
+            if ((flags[p] & STOP) == 0) buffer.clusters[i] = i == 0 ? start : buffer.clusters[i - 1];
+            int limit = buffer.clusterEnds[i];
+            if ((flags[limit] & STOP) == 0) buffer.clusterEnds[i] = next(limit);
+        }
         if (buffer.size > 0 && (flags[end] & LATIN_GAP) != 0)
             buffer.advances[buffer.size - 1] += style.fontSize() * 0.15f;
         return buffer;

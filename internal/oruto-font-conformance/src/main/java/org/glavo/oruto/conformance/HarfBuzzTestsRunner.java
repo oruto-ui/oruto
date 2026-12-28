@@ -31,6 +31,23 @@ public final class HarfBuzzTestsRunner {
         }
     }
 
+    /// Compares the same synthetic SFNT bytes against the native shaper without intermediate files.
+    public static @Unmodifiable List<Result> synthetic() {
+        var results = new ArrayList<Result>();
+        org.glavo.oruto.text.tests.SyntheticShapes.visit((line, bytes) -> {
+            var run = ShapeCase.parse(line);
+            var fonts = FontCollection.parse(MemorySegment.ofArray(bytes));
+            try (var hb = new HarfBuzzShapingOracle(fonts)) {
+                var actual = ConformanceShaper.shape(fonts.face(0), run);
+                var reference = hb.shape(run);
+                var diff = ShapingDiffResult.compare(actual, reference, true, true);
+                results.add(new Result(run.font(), results.size() + 1, run.script(), diff.passed() ? "PASS" : "FAIL",
+                        diff.passed() ? "" : ConformanceDiagnostics.shaping(run, diff, actual, reference)));
+            }
+        });
+        return List.copyOf(results);
+    }
+
     /// Runs an optional checkout with font paths relative to each test file.
     public static @Unmodifiable List<Result> external(boolean live) throws IOException {
         @Nullable var path = System.getProperty("oruto.conformance.harfbuzzDir");
