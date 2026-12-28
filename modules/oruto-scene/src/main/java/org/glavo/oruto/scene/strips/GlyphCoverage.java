@@ -19,6 +19,7 @@ final class GlyphCoverage {
 
     /// Appends unclipped masks in viewport coordinates. Returns false without writing for generic fallback.
     boolean append(StripRasterizer output, LineBuffer edges, boolean lcd) {
+        if (edges.clipped) return false;
         if (edges.size == 0) return true;
         // A winding contribution per edge is at most twice one pixel's area.
         if (edges.size >= 16384) return false;

@@ -15,6 +15,9 @@ public final class LineBuffer implements LineSegmentSink, org.glavo.oruto.scene.
     /// Active edges and clip bounds.
     int size, left, top, right, bottom;
 
+    /// A discarded non-horizontal edge may still close a clipped glyph outside the window.
+    boolean clipped;
+
     /// Vertical range touched by retained edges.
     int minRow, maxRow;
 
@@ -32,7 +35,7 @@ public final class LineBuffer implements LineSegmentSink, org.glavo.oruto.scene.
 
     /// Starts an empty batch in device coordinates.
     public void reset(int left, int top, int right, int bottom) {
-        hint = adaptive = transposed = false;
+        clipped = hint = adaptive = transposed = false;
         this.left = left;
         this.top = top;
         this.right = right;
@@ -46,7 +49,10 @@ public final class LineBuffer implements LineSegmentSink, org.glavo.oruto.scene.
     @Override
     public void accept(float ax, float ay, float bx, float by) {
         if (hint) hinter.edge(ax, ay, bx, by);
-        if (!adaptive && outside(ax, ay, bx, by)) return;
+        if (!adaptive && outside(ax, ay, bx, by)) {
+            if (ay != by) clipped = true;
+            return;
+        }
         if (size == x0.length) {
             int n = size * 2;
             x0 = Arrays.copyOf(x0, n);

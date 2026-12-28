@@ -52,6 +52,10 @@ final class GlyphCoverageTest {
         lines.accept(700, 4, 700, 0);
         assertFalse(strips.appendHintedGlyph(lines, false));
         lines.reset(0, 0, 8, 8);
+        lines.accept(1, 1, 1, 4);
+        lines.accept(10, 4, 10, 1);
+        assertFalse(strips.appendHintedGlyph(lines, false));
+        lines.reset(0, 0, 8, 8);
         lines.accept(1, -2, 1, 4);
         lines.accept(4, 4, 4, -2);
         assertFalse(strips.appendHintedGlyph(lines, true));
