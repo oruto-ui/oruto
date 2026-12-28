@@ -108,6 +108,7 @@ final class GlyphMapper {
                 }
                 if (mongolian && cp == 0x180e) {
                     if (face.glyphId(cp) == 0) continue;
+                    if (vertical && policy == TextOrientation.UPRIGHT) continue;
                     mask |= MVS;
                 } else if (hidden(cp, cls, cursive)) continue;
                 if (cls == GraphemeBreakClass.EXTEND) mask |= MARK;
@@ -126,7 +127,9 @@ final class GlyphMapper {
                 while (p < next && selector(text.codePointAt(p))) {
                     int vs = text.codePointAt(p);
                     int gid = face.glyphId(vs);
-                    if (gid != 0) b.add(gid, cluster, next, 1, mask | FVS, orientation);
+                    // FVS4 may have its own spacing presentation glyph in vertical fonts.
+                    boolean spacing = vs == 0x180f && vertical && policy == TextOrientation.UPRIGHT;
+                    if (gid != 0) b.add(gid, cluster, next, 1, spacing ? mask : mask | FVS, orientation);
                     p += Character.charCount(vs);
                 }
                 // All marks in a grapheme share its original UTF-16 interval.

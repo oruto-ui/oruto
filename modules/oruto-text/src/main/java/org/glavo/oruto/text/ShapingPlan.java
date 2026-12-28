@@ -53,6 +53,9 @@ final class ShapingPlan {
             var feature = features.get(i);
             if (feature.tag().value() == tag) return feature.value();
         }
+        // Rotated text keeps horizontal shaping. Upright TTB runs use vertical defaults.
+        if (vertical && style.textOrientation() == TextOrientation.UPRIGHT
+                && (tag == LIGA || tag == CLIG || tag == CALT || tag == RCLT || tag == KERN || tag == CURS)) return 0;
         return stage(tag) < LAST || scriptMask(tag) != COMMON || tag == 0x6162766d || tag == 0x626c776d || tag == 0x64697374
                 || tag == CCMP || tag == LOCL || tag == LIGA || tag == CLIG || tag == RLIG || tag == CALT || tag == RCLT
                 || tag == CURS || tag == MARK_TAG || tag == MKMK || tag == KERN || vertical && tag == VKRN
