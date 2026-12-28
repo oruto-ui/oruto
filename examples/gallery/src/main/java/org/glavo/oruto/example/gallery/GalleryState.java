@@ -1,5 +1,7 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.scene.GlyphHintingMode;
+
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.reactive.BooleanSignal;
 import org.glavo.oruto.base.reactive.EffectScope;
@@ -260,8 +262,8 @@ final class GalleryState {
     Runnable openSyncedInspector = () -> {};
     /// Enables optional horizontal RGB LCD subpixel text rendering.
     final BooleanSignal lcd = Signal.ofBoolean(false);
-    /// Enables optional vertical glyph grid fitting.
-    final BooleanSignal hinting = Signal.ofBoolean(false);
+    /// Grid fitting policy for the active presenter.
+    final Signal<GlyphHintingMode> hinting = Signal.of(GlyphHintingMode.NONE);
     /// Whether manual language selection locks out automatic display locale syncing.
     private final Signal<Boolean> automatic = Signal.of(true);
 

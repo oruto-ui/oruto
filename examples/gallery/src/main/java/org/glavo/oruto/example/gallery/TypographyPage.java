@@ -19,6 +19,7 @@ import org.glavo.oruto.core.widgets.RichTextWidget;
 import org.glavo.oruto.core.widgets.TextSpan;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.font.TableTag;
+import org.glavo.oruto.scene.GlyphHintingMode;
 import org.glavo.oruto.text.FontFeature;
 import org.glavo.oruto.text.FontSlant;
 import org.glavo.oruto.text.Hyphens;
@@ -66,6 +67,7 @@ final class TypographyPage {
         return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 GalleryComponents.pageHeader(m.tyTitle(), null, null),
                 variableFontCard(state, activeFontPicker, openFontPicker, onLoadFontFile),
+                hintingCard(state),
                 richTextCard(state),
                 globalScriptsCard(state, selectLocale, isAutoLocale, selectUiFont, activeFontPicker, openFontPicker));
     }
@@ -114,10 +116,6 @@ final class TypographyPage {
         var toggles = Flex.create(FlexDirection.INLINE).gap(18f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ToggleSwitch.controlled(m.tyItalic(), state.typeItalic, state.typeItalic::set),
                 ToggleSwitch.controlled(m.tyOpsz(), state.typeOpticalSizing, state.typeOpticalSizing::set),
-                ToggleSwitch.controlled(m.tyHinting(), state.hinting, value -> {
-                    state.hinting.set(value);
-                    state.refreshText.run();
-                }),
                 ToggleSwitch.controlled(m.tyLcd(), state.lcd, value -> {
                     state.lcd.set(value);
                     state.refreshText.run();
@@ -130,6 +128,34 @@ final class TypographyPage {
                         GalleryComponents.fieldLabel(m.tySampleLabel()),
                         state.vertical() ? Box.create().width(38f).child(input) : input,
                         sliders, toggles));
+    }
+
+    /// Shows the active session policy on the selected specimen family at small sizes.
+    private static Widget hintingCard(GalleryState state) {
+        var modes = Flex.create(FlexDirection.INLINE).gap(8f).children(
+                modeChip(state, GlyphHintingMode.NONE, "None"),
+                modeChip(state, GlyphHintingMode.AUTO_VERTICAL, "Auto Vertical"),
+                modeChip(state, GlyphHintingMode.NATIVE, "Native TrueType v40"));
+        var samples = RichTextWidget.bind(() -> {
+            var family = DemoFonts.specimenFamilyStack(state.specimenFontFamily.get());
+            var rows = new java.util.ArrayList<TextSpan>();
+            for (int size = 10; size <= 20; size += 2) {
+                rows.add(TextSpan.builder(size + " px    Hinted type   Aa Ee gyp   0123456789" + (size < 20 ? "\n" : ""))
+                        .fontFamily(family).fontSize(size).build());
+            }
+            return List.copyOf(rows);
+        });
+        return GalleryComponents.surfaceCard(Flex.create(FlexDirection.BLOCK).gap(12f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        GalleryComponents.fieldLabel("Hinting Mode"), modes, GalleryComponents.subtlePanel(samples)));
+    }
+
+    /// Refreshes the presenter whenever the selected chip changes.
+    private static Widget modeChip(GalleryState state, GlyphHintingMode mode, String label) {
+        return new GalleryComponents.FilterChip(Signal.computed(() -> state.hinting.get() == mode), label, () -> {
+            state.hinting.set(mode);
+            state.refreshText.run();
+        });
     }
 
     /// Rich text paragraph demonstrating OpenType feature switches, inline clickable spans, decorations, and emoji.

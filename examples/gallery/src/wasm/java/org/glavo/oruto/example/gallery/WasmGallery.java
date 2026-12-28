@@ -1,5 +1,7 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.scene.SubpixelLayout;
+
 import org.glavo.oruto.app.wasm.WasmFontCatalog;
 import org.glavo.oruto.app.wasm.WasmPresenter;
 import org.glavo.oruto.core.host.RenderThreadingMode;
@@ -40,7 +42,8 @@ public final class WasmGallery {
     static void mount(GalleryState state, WindowHostSession session, WindowSurface window, DemoFonts fonts,
                       WasmFontCatalog catalog, WasmPresenter presenter, ResourceLifecycleTracker tracker,
                       DemoImageStore images) {
-        state.refreshText = () -> presenter.configureText(state.lcd.peek(), state.hinting.peek());
+        state.refreshText = () -> presenter.configureText(
+                state.lcd.peek() ? SubpixelLayout.RGB_HORIZONTAL : SubpixelLayout.NONE, state.hinting.peek());
         var host = session.platformHost();
         var manager = new WindowManager(host, tracker, surface -> {
             throw new UnsupportedOperationException("The gallery owns a single browser canvas.");

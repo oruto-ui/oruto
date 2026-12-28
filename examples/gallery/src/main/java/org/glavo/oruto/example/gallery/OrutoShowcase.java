@@ -256,7 +256,7 @@ public final class OrutoShowcase {
             app.state.refreshText = () -> host.eventLoop().post(() -> {
                 if (!root.isMounted()) return;
                 boolean lcd = app.state.lcd.peek();
-                boolean hinting = app.state.hinting.peek();
+                var hinting = app.state.hinting.peek();
                 session.runOnPresentBarrier(() -> presenter.configureText(lcd, hinting));
             });
             presenter.setBackendChangeListener(option -> host.eventLoop().post(() -> {

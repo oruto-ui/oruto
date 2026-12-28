@@ -387,9 +387,10 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     private volatile SubpixelLayout order = SubpixelLayout.NONE;
     private volatile GlyphHintingMode hinting = GlyphHintingMode.NONE;
 
-    void configureText(boolean lcd, boolean snap) {
+    /// Applies the selected text policy to both backends.
+    void configureText(boolean lcd, GlyphHintingMode mode) {
         order = lcd ? SubpixelLayout.RGB_HORIZONTAL : SubpixelLayout.NONE;
-        hinting = snap ? GlyphHintingMode.AUTO_VERTICAL : GlyphHintingMode.NONE;
+        hinting = mode;
     }
 
     private CpuSurfacePresenter software() {
