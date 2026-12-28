@@ -35,6 +35,8 @@ final class LightHinter {
     private final AccentFitter accents = new AccentFitter();
     /// Orientation of the outermost contours.
     private boolean clockwise;
+    /// Whether the script fits horizontal strokes from the top down.
+    private boolean descending;
 
     /// A maximal near-axis run and its best facing run.
     @NotNullByDefault
@@ -89,6 +91,7 @@ final class LightHinter {
 
     /// Rounds a signed product divided by a positive denominator.
     private static int ratio(int x, int y, int denominator) {
+        if (denominator < 0) return -ratio(x, y, -denominator);
         long v = (long) x * y;
         return (int) ((v + (v < 0 ? -denominator / 2 : denominator / 2)) / denominator);
     }
@@ -369,7 +372,7 @@ final class LightHinter {
                 found = edgeCount++;
                 while (found > 0) {
                     var left = edges[found - 1];
-                    if (left.pos < a.pos || left.pos == a.pos && a.dir == major) break;
+                    if ((descending ? left.pos > a.pos : left.pos < a.pos) || left.pos == a.pos && a.dir == major) break;
                     edges[found--] = left;
                 }
                 for (int k = 0; k < i; k++) if (segments[k].edge >= found) segments[k].edge++;
@@ -516,6 +519,7 @@ final class LightHinter {
         scale = (int) Math.round(size * (64.0 * 65536) / em);
         if (scale <= 0) return false;
         prepare(s, em);
+        descending = profile instanceof LatinMetrics latin && latin.descending();
         if (profile instanceof CjkMetrics metrics) {
             if (!analyze(s, em, true, false)) return false;
             axis(s, metrics, em, true, fittedX);
@@ -653,7 +657,8 @@ final class LightHinter {
             }
             e.done = b.done = true;
             if (anchor < 0) anchor = i;
-            else if (i > 0 && e.fit < edges[i - 1].fit && abs(b.fit - edges[i - 1].fit) > 16) e.fit = edges[i - 1].fit;
+            else if (i > 0 && (descending ? e.fit > edges[i - 1].fit : e.fit < edges[i - 1].fit)
+                    && abs(b.fit - edges[i - 1].fit) > 16) e.fit = edges[i - 1].fit;
         }
         for (int i = 0; i < edgeCount; i++) {
             var e = edges[i];

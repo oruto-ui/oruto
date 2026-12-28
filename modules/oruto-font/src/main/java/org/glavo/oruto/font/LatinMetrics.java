@@ -9,57 +9,24 @@ import java.util.Arrays;
 
 /// Horizontal stem widths and vertical alignment zones used by light alphabetic fitting.
 @NotNullByDefault
-record LatinMetrics(int width, int widest, int xHeight, int extent, Zone @Unmodifiable [] zones) implements LightMetrics {
+record LatinMetrics(int width, int widest, int xHeight, int extent, boolean descending, Zone @Unmodifiable [] zones) implements LightMetrics {
     /// Reference and overshoot heights in design units.
     @NotNullByDefault
     record Zone(int flat, int round, boolean top, boolean neutral) {}
 
-    /// FreeType reference group and the boundary it describes.
-    @NotNullByDefault
-    private record Sample(String text, boolean top, boolean adjust, boolean neutral) {}
-
-    /// Selects the reference glyphs of the writing system.
-    static LatinMetrics measure(TrueType outlines, FontFace face, int script) {
-        return switch (AutoHintScript.values()[script]) {
-            case GREEK -> measure(outlines, face, "grek", "\u03bf\u039f",
-                    new Sample("\u0393\u0392\u0395\u0396\u0398\u039f\u03a9", true, false, false),
-                    new Sample("\u0392\u0394\u0396\u039e\u0398\u039f", false, false, false),
-                    new Sample("\u03b2\u03b8\u03b4\u03b6\u03bb\u03be", true, false, false),
-                    new Sample("\u03b1\u03b5\u03b9\u03bf\u03c0\u03c3\u03c4\u03c9", true, true, false),
-                    new Sample("\u03b1\u03b5\u03b9\u03bf\u03c0\u03c3\u03c4\u03c9", false, false, false),
-                    new Sample("\u03b2\u03b3\u03b7\u03bc\u03c1\u03c6\u03c7\u03c8", false, false, false));
-            case CYRILLIC -> measure(outlines, face, "cyrl", "\u043e\u041e",
-                    new Sample("\u0411\u0412\u0415\u041f\u0417\u041e\u0421\u042d", true, false, false),
-                    new Sample("\u0411\u0412\u0415\u0428\u0417\u041e\u0421\u042d", false, false, false),
-                    new Sample("\u0445\u043f\u043d\u0448\u0435\u0437\u043e\u0441", true, true, false),
-                    new Sample("\u0445\u043f\u043d\u0448\u0435\u0437\u043e\u0441", false, false, false),
-                    new Sample("\u0440\u0443\u0444", false, false, false));
-            case ARABIC -> measure(outlines, face, "arab", "\u0644\u062d\u0640",
-                    new Sample("\u0627\u0625\u0644\u0643\u0637\u0638", true, false, false),
-                    new Sample("\u062a\u062b\u0637\u0638\u0643", false, false, false),
-                    new Sample("\u0640", false, false, true));
-            case HEBREW -> measure(outlines, face, "hebr", "\u05dd",
-                    new Sample("\u05d1\u05d3\u05d4\u05d7\u05da\u05db\u05dd\u05e1", true, false, false),
-                    new Sample("\u05d1\u05d8\u05db\u05dd\u05e1\u05e6", false, false, false),
-                    new Sample("\u05e7\u05da\u05df\u05e3\u05e5", false, false, false));
-            default -> measure(outlines, face, "latn", "oO0",
-                    new Sample("THEZOCQS", true, false, false),
-                    new Sample("HEZLOCUS", false, false, false),
-                    new Sample("fijkdbh", true, false, false),
-                    new Sample("uvxzoesc", true, true, false),
-                    new Sample("nrxzoesc", false, false, false),
-                    new Sample("pqgjy", false, false, false));
-        };
-    }
-
-    /// Samples original vertices and retains independent medians for curved and flat runs.
-    private static LatinMetrics measure(TrueType outlines, FontFace face, String tag, String standard, Sample... samples) {
+    /// Samples control polygons for this face, retaining independent medians for flat and curved runs.
+    static LatinMetrics measure(TrueType outlines, FontFace face, int index) {
+        var script = AutoHintScript.values()[index];
+        var samples = script.samples;
+        String standard = script.standard;
         int em = face.unitsPerEm();
         var s = new GlyphOutlineScratch();
-        int @Unmodifiable [] lookups = referenceLookups(face, tag);
+        int @Unmodifiable [] lookups = referenceLookups(face, script.tag);
         int width = 50 * em / 2048, widest = 0;
-        for (int i = 0; i < standard.length(); i++) {
-            if (!load(outlines, reference(face, standard.charAt(i), lookups), s)) continue;
+        for (int i = 0; i < standard.length();) {
+            int cp = standard.codePointAt(i);
+            i += Character.charCount(cp);
+            if (!load(outlines, reference(face, cp, lookups), s)) continue;
             var h = new LightHinter();
             width = h.standardWidth(s, em, false);
             widest = h.widest;
@@ -68,17 +35,19 @@ record LatinMetrics(int width, int widest, int xHeight, int extent, Zone @Unmodi
         var zones = new Zone[samples.length];
         int used = 0, extent = em, adjust = 0;
         for (var sample : samples) {
-            String text = sample.text;
+            String text = sample.text();
             int[] flats = new int[text.length()], rounds = new int[text.length()];
             int nf = 0, nr = 0;
-            for (int i = 0; i < text.length(); i++) {
-                if (!load(outlines, reference(face, text.charAt(i), lookups), s)) continue;
+            for (int i = 0; i < text.length();) {
+                int cp = text.codePointAt(i);
+                i += Character.charCount(cp);
+                if (cp == 0x200d || !load(outlines, reference(face, cp, lookups), s)) continue;
                 int best = -1, first = 0, last = 0;
                 for (int c = 0, start = 0; c < s.contours; c++) {
                     int end = s.endPts[c];
                     for (int p = start; p <= end && start != end; p++) {
                         extent = Math.max(extent, Math.abs(Math.round(s.ys[p])));
-                        if (best < 0 || (sample.top ? s.ys[p] > s.ys[best] : s.ys[p] < s.ys[best])) {
+                        if (best < 0 || (sample.top() ? s.ys[p] > s.ys[best] : s.ys[p] < s.ys[best])) {
                             best = p;
                             first = start;
                             last = end;
@@ -89,7 +58,7 @@ record LatinMetrics(int width, int widest, int xHeight, int extent, Zone @Unmodi
                 if (best < 0) continue;
                 int value = Math.round(s.ys[best]);
                 if (curved(s, best, first, last, em)) {
-                    if (!sample.neutral) rounds[nr++] = value;
+                    if (!sample.neutral()) rounds[nr++] = value;
                 } else flats[nf++] = value;
             }
             if (nf + nr == 0) continue;
@@ -97,11 +66,11 @@ record LatinMetrics(int width, int widest, int xHeight, int extent, Zone @Unmodi
             Arrays.sort(rounds, 0, nr);
             int flat = nf == 0 ? rounds[nr / 2] : flats[nf / 2];
             int round = nr == 0 ? flat : rounds[nr / 2];
-            if (sample.top ? flat > round : flat < round) flat = round = (flat + round) / 2;
-            if (sample.adjust) adjust = round;
-            zones[used++] = new Zone(flat, round, sample.top, sample.neutral);
+            if (sample.top() ? flat > round : flat < round) flat = round = (flat + round) / 2;
+            if (sample.adjust()) adjust = round;
+            zones[used++] = new Zone(flat, round, sample.top(), sample.neutral());
         }
-        return new LatinMetrics(width, widest, adjust, extent, Arrays.copyOf(zones, used));
+        return new LatinMetrics(width, widest, adjust, extent, script.descending, Arrays.copyOf(zones, used));
     }
 
     /// Collects default single-character substitutions in lookup order.

@@ -29,8 +29,6 @@ import static org.glavo.oruto.font.internal.Bytes.*;
 public final class FontFace {
     /// Script classification shared by all coordinates of this font.
     private volatile int @Nullable @Unmodifiable [] hintScripts;
-    /// Alignment metrics for this instance.
-    private volatile AutoHintMetrics.@Nullable Cache autoMetrics;
     /// TrueType alignment metrics indexed by writing system.
     private volatile @Nullable AtomicReferenceArray<@Nullable LightMetrics> lightMetrics;
     /// Shared lazy bytecode definitions and per-instance size cache.
@@ -746,22 +744,15 @@ public final class FontFace {
         if (profile == null) synchronized (cache) {
             profile = cache.get(script);
             if (profile == null) {
-                profile = script == AutoHintScript.CJK.ordinal() || script == AutoHintScript.HANGUL.ordinal()
-                        ? CjkMetrics.measure(data, this) : LatinMetrics.measure(data, this, script);
+                profile = switch (AutoHintScript.values()[script]) {
+                    case CJK -> CjkMetrics.measure(data, this);
+                    case INDIC -> new CjkMetrics(50 * unitsPerEm() / 2048, 50 * unitsPerEm() / 2048, null, null);
+                    default -> LatinMetrics.measure(data, this, script);
+                };
                 cache.set(script, profile);
             }
         }
         return profile;
-    }
-
-    /// Returns the alignment profile for a script index.
-    private AutoHintMetrics calibration(int script) {
-        @Nullable var cache = autoMetrics;
-        if (cache == null) synchronized (this) {
-            cache = autoMetrics;
-            if (cache == null) autoMetrics = cache = new AutoHintMetrics.Cache();
-        }
-        return cache.get(this, script);
     }
 
     /// Identifies the fitting engine used by the light rendering policy.
@@ -859,14 +850,10 @@ public final class FontFace {
         if (hinting == OutlineHinting.AUTO_LIGHT) {
             Objects.checkIndex(glyphId, glyphCount);
             metrics.factor(fontSize);
+            if (outlines == null) return false;
             int mapping = hintScript(glyphId);
-            int script = mapping & 255;
-            if (outlines != null && AutoHintScript.usesDeviceGrid(script)) {
-                var profile = lightMetrics(outlines, script);
-                if (outlines.emitLight(glyphId, mapping >>> 8, unitsPerEm(), fontSize, profile, flipY, sink, scratch)) return true;
-            }
-            if (scratch.autoHinter == null) scratch.autoHinter = new AutoHinter();
-            return scratch.autoHinter.emit(this, glyphId, fontSize, flipY, sink, scratch, calibration(script));
+            var profile = lightMetrics(outlines, mapping & 255);
+            return outlines.emitLight(glyphId, mapping >>> 8, unitsPerEm(), fontSize, profile, flipY, sink, scratch);
         }
         if (hinting != OutlineHinting.NONE && outlines != null && hasTrueTypeInstructions()) {
             Objects.checkIndex(glyphId, glyphCount);

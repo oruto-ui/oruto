@@ -7,9 +7,9 @@ import org.jetbrains.annotations.*;
 public enum GlyphHintingMode {
     /// Preserve the design geometry.
     NONE,
-    /// Use native light fitting when available, otherwise align vertical features automatically.
+    /// Use native light fitting when available, otherwise apply script-specific automatic fitting.
     AUTO_VERTICAL,
-    /// Fit instructed TrueType outlines, falling back to vertical auto-hinting.
+    /// Fit instructed TrueType outlines, falling back to automatic fitting.
     NATIVE;
 
     /// Whether the device scale and physical size permit this policy.

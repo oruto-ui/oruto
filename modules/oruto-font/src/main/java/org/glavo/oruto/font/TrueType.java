@@ -133,7 +133,11 @@ final class TrueType {
                       GlyphOutlineSink sink, GlyphOutlineScratch s) {
         if (!loadDesign(glyph, s)) return false;
         if (s.lightHinter == null) s.lightHinter = new LightHinter();
-        if (!s.lightHinter.fit(s, metrics, em, size, cp)) return false;
+        if (!s.lightHinter.fit(s, metrics, em, size, cp)) {
+            float scale = size / em;
+            s.replay(scale, flip ? -scale : scale, sink);
+            return true;
+        }
         if (s.overlap || coincidentContours(s)) sink.overlappingContours();
         s.replay(1 / 64f, flip ? -1 / 64f : 1 / 64f, sink);
         return true;

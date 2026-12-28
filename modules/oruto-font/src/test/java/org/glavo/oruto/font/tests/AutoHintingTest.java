@@ -77,8 +77,8 @@ final class AutoHintingTest {
         assertEquals(270, out.coords[5] * 64);
     }
 
-    /// An unencoded outline uses the neutral profile when the script counts tie in either glyph order.
-    @Test void tiedScripts() {
+    /// Unmapped forms remain on the device grid even when default substitutions have no valid references.
+    @Test void missingScriptReferences() {
         byte[] stroke = bar(714);
         for (int latin : new int[]{1, 2}) {
             int symbol = 3 - latin;
@@ -88,14 +88,34 @@ final class AutoHintingTest {
                     .put(TableTag.CMAP, cmap).build());
             var sink = new OutlineProbe();
             face.emitOutline(symbol, 12, false, OutlineHinting.AUTO_LIGHT, sink);
-            float neutral = sink.coords[5];
+            assertEquals(548, sink.coords[5] * 64);
             sink.reset();
             face.emitOutline(latin, 12, false, OutlineHinting.AUTO_LIGHT, sink);
-            assertNotEquals(neutral, sink.coords[5]);
+            assertEquals(548, sink.coords[5] * 64);
             sink.reset();
             face.emitOutline(3, 12, false, OutlineHinting.AUTO_LIGHT, sink);
-            assertEquals(neutral, sink.coords[5]);
+            assertEquals(548, sink.coords[5] * 64);
         }
+    }
+
+    /// A lookup reachable only through a contextual rule assigns its outputs to the same profile.
+    @Test void contextualSubstitutionProfile() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(40, 0, 2,
+                'H', 'H', 1, 'x', 'x', 2));
+        var scripts = cat(words(1), ints(TableTag.of("latn").value()), words(8, 4, 0, 0, 65535, 1, 0));
+        var features = cat(words(1), ints(TableTag.of("calt").value()), words(8, 0, 1, 0));
+        var context = words(5, 0, 1, 8, 3, 1, 1, 12, 0, 1, 1, 1, 1);
+        var single = words(1, 0, 1, 8, 1, 6, 2, 1, 1, 1);
+        var gsub = cat(words(1, 0, 10, 10 + scripts.length, 10 + scripts.length + features.length),
+                scripts, features, words(2, 6, 6 + context.length), context, single);
+        var face = FontFace.parse(new TestFontBuilder().glyphs(false, bytes(), bar(700), bar(500), bar(700), bar(700))
+                .put(TableTag.CMAP, cmap).put(TableTag.GSUB, gsub).build());
+        var out = new OutlineProbe();
+        face.emitOutline(3, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(512, out.coords[5] * 64);
+        out.reset();
+        face.emitOutline(4, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(538, out.coords[5] * 64);
     }
 
     /// Three closely spaced bars retain their ink and counters after reflection.
@@ -144,7 +164,7 @@ final class AutoHintingTest {
         assertEquals(6, out.coords[5]);
     }
 
-    /// Joining strokes share one vertical translation across forms and retain their thickness.
+    /// Missing Mongolian zones leave mapped forms scaled. An unassigned glyph uses the fallback stem fitter.
     @Test void mongolianJoins() {
         var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(40, 0, 2, 65, 69, 6, 0x1820, 0x1823, 1));
         for (int base : new int[]{275, 460}) {
@@ -152,13 +172,14 @@ final class AutoHintingTest {
             var face = FontFace.parse(new TestFontBuilder().glyphs(false, bytes(), letter, letter, letter,
                     composite(35, 5, 0, base, 3, 5, 0, 700), bar(85), bar(600), bar(610), bar(620),
                     bar(630), bar(640), letter).put(TableTag.CMAP, cmap).build());
-            float expected = base * .01f;
-            expected += (Math.round(expected) - expected) * .75f;
+            int bottom = base == 275 ? 176 : 294;
+            int top = base == 275 ? 230 : 349;
             for (int id : new int[]{1, 4, 11}) {
                 var sink = new OutlineProbe();
                 face.emitOutline(id, 10, false, OutlineHinting.AUTO_LIGHT, sink);
-                assertEquals(expected, sink.coords[1], 1e-5);
-                assertEquals(.85f, sink.coords[5] - sink.coords[1], 1e-5);
+                int displacement = id == 11 ? 14 : 0;
+                assertEquals(bottom + displacement, sink.coords[1] * 64);
+                assertEquals(top + displacement, sink.coords[5] * 64);
                 assertEquals(5, sink.coords[4]);
             }
         }
