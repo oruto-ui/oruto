@@ -33,6 +33,8 @@ final class LightHinter {
     int widest;
     /// Per-glyph accent positioning rules.
     private final AccentFitter accents = new AccentFitter();
+    /// Maximum distance for an isolated point to join an existing edge.
+    private int clusterDistance;
     /// Orientation of the outermost contours.
     private boolean clockwise;
     /// Whether the script fits horizontal strokes from the top down.
@@ -261,6 +263,7 @@ final class LightHinter {
         widest = widths[n - 1];
         int sum = widths[0], end = 1;
         while (end < n && widths[end] - widths[0] <= em / 100) sum += widths[end++];
+        if (end == n) widest = sum / end;
         return sum / end;
     }
 
@@ -341,6 +344,7 @@ final class LightHinter {
         int threshold = width / 5;
         if (alphabetic) threshold = ratio(Math.min(16, mul(threshold, scale)), 65536, scale);
         else if (mul(threshold, scale) > 16) threshold = ratio(16, 65536, scale);
+        clusterDistance = threshold;
         edgeCount = 0;
         for (int i = 0; i < count; i++) {
             var a = segments[i];
@@ -710,6 +714,18 @@ final class LightHinter {
             }
         }
         if (edgeCount == 0) return;
+        if (snap) {
+            for (int i = 0; i < s.points; i++) {
+                if (next[i] != i) continue;
+                for (int j = 0; j < edgeCount; j++) {
+                    if (abs(u[i] - edges[j].pos) < clusterDistance) {
+                        output[i] = edges[j].fit;
+                        touched[i] = true;
+                        break;
+                    }
+                }
+            }
+        }
         for (int i = 0; i < s.points; i++) {
             if (touched[i] || weak[i]) continue;
             output[i] = strong(u[i], original[i]);

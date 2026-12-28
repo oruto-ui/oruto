@@ -118,6 +118,20 @@ final class AutoHintingTest {
         assertEquals(538, out.coords[5] * 64);
     }
 
+    /// Isolated vertices follow a nearby edge but do not establish a new stem.
+    @Test void isolatedVertex() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(40, 0, 2,
+                'H', 'H', 1, 'x', 'x', 2));
+        var point = cat(words(2, 0, 0, 500, 700, 3, 4, 0), bytes(1, 1, 1, 1, 1),
+                words(0, 500, 0, -500, 250, 0, 0, 700, 0, -2));
+        var builder = new TestFontBuilder().glyphs(false, bytes(), point, bar(500)).put(TableTag.CMAP, cmap);
+        builder.tables.remove("GSUB");
+        var out = new OutlineProbe();
+        FontFace.parse(builder.build()).emitOutline(1, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(512, out.coords[5] * 64);
+        assertEquals(512, out.coords[9] * 64);
+    }
+
     /// Three closely spaced bars retain their ink and counters after reflection.
     @Test void denseStems() {
         var sink = new OutlineProbe();
