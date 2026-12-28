@@ -66,7 +66,9 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
     private volatile Object outlineKey = new Object();
     /// Thread-confined path extraction state.
     private final ThreadLocal<State> outlines = ThreadLocal.withInitial(State::new);
-    /// Frequently used COLR fragments.
+    /// Optional OpenType SVG renderer shared by the catalog.
+    private volatile @Nullable SvgGlyphRenderer svgRenderer;
+    /// Frequently used vector fragments.
     private final LinkedHashMap<Vector, DisplayList> vectors = new LinkedHashMap<>(64, .75f, true);
     /// Lightweight identities survive pixel eviction and keep cached display lists valid.
     private final Map<Strike, ImageResourceId> ids = new HashMap<>();
@@ -162,9 +164,15 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
         }
     }
 
-    /// COLR paints and bitmap strikes have no backdrop filters or unbounded writes.
+    /// Discards fragments compiled by the previous renderer.
+    synchronized void setSvgGlyphRenderer(@Nullable SvgGlyphRenderer renderer) {
+        svgRenderer = renderer;
+        vectors.clear();
+    }
+
+    /// SVG filters may extend beyond the glyph bounds.
     @Override public boolean mayDrawOutsideRun() {
-        return false;
+        return svgRenderer != null;
     }
 
     /// Prefers COLR when a specific glyph has both kinds of artwork.
@@ -182,6 +190,23 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
             @Nullable var vector = vectors.computeIfAbsent(key,
                     ignored -> ColorGlyphArtwork.vector(face.withVariations(coords), gid, size, face.selectColorPalette(
                             .2126f * foreground.c0() + .7152f * foreground.c1() + .0722f * foreground.c2() > .5f), foreground));
+            if (vectors.size() > 256) vectors.pollFirstEntry();
+            if (vector != null) return vector;
+        }
+        @Nullable var renderer = svgRenderer;
+        if (renderer != null && face.hasSvgGlyph(gid)) {
+            var key = new Vector(id, gid, size, foreground, VariationCoordinates.DEFAULT);
+            @Nullable var vector = vectors.computeIfAbsent(key, ignored -> {
+                @Nullable var palette = face.colorPalette();
+                var colors = new ArrayList<Color>();
+                if (palette != null && palette.paletteCount() > 0) {
+                    int index = face.selectColorPalette(
+                            .2126f * foreground.c0() + .7152f * foreground.c1() + .0722f * foreground.c2() > .5f);
+                    for (int i = 0; i < palette.colorCount(); i++) colors.add(palette.color(index, i));
+                }
+                return renderer.render(id, Objects.requireNonNull(face.findSvgGlyph(gid)), gid,
+                        face.unitsPerEm(), size, foreground, List.copyOf(colors));
+            });
             if (vectors.size() > 256) vectors.pollFirstEntry();
             if (vector != null) return vector;
         }
@@ -217,6 +242,7 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
     /// Drops all borrowed data before the file mapping lifetime ends.
     @Override public synchronized void close() {
         closed = true;
+        svgRenderer = null;
         outlines.remove();
         variationInstances.clear();
         faces.clear();

@@ -95,6 +95,41 @@ class ColorFontTest implements ColrPainter {
         }
     }
 
+    /// Vector layers take priority over SVG, which can decline in favor of a PNG strike.
+    @Test void artworkOrder() {
+        var png = png();
+        var record = cat(bytes(1,1,-1,1,1), ints(png.length), png);
+        var table = cat(ints(0x30000,1,56,24,1,0), new byte[24], words(2,2),
+                bytes(24,24,32,1), words(2,2), ints(8), words(1,17), ints(4,0,record.length));
+        var svg = cat(words(0), ints(10,0), words(1,1,2), ints(14,1), bytes(1));
+        var cpal = cat(words(1,1,2,2), ints(28), words(0,1), ints(36,0,0),
+                bytes(0,0,0,255,255,255,255,255), ints(1,2));
+        var colr = cat(words(0,1), ints(14,20), words(2,1,0,2,2,0,3,65535));
+        var face = FontFace.parse(new TestFontBuilder().put(SVG,svg).put(CPAL,cpal).put(COLR,colr)
+                .put(CBLC,table).put(CBDT,cat(ints(0x30000), record)).build());
+        var provider = new org.glavo.oruto.spi.font.SystemFontCatalog(java.util.List.of(), java.util.Map.of());
+        try (var fonts = new org.glavo.oruto.core.font.FontManager(provider)) {
+            var id = fonts.registerFace(face);
+            var resolver = fonts.colorResolver();
+            var calls = new java.util.ArrayList<Color>();
+            fonts.setSvgGlyphRenderer((font, doc, gid, units, size, fg, colors) -> {
+                assertEquals(2, gid);
+                calls.add(colors.getFirst());
+                return org.glavo.oruto.scene.DisplayList.record(canvas -> {});
+            });
+            assertNotNull(resolver.resolve(id, 1, 24, Color.BLACK));
+            var vector = resolver.resolve(id, 2, 24, Color.BLACK);
+            assertNotNull(vector);
+            assertSame(vector, resolver.resolve(id, 2, 24, Color.BLACK));
+            assertNotNull(resolver.resolve(id, 2, 24, Color.WHITE));
+            assertEquals(java.util.List.of(Color.BLACK, Color.WHITE), calls);
+            fonts.setSvgGlyphRenderer(null);
+            var strike = resolver.resolve(id, 2, 24, Color.BLACK);
+            assertNotNull(strike);
+            assertNotSame(vector, strike);
+        }
+    }
+
     /// Exercises all three location formats and three bitmap metric layouts.
     @Test void bitmap() {
         var png = png();
