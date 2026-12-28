@@ -1,0 +1,52 @@
+package org.glavo.oruto.conformance;
+
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.util.freetype.FT_Outline;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.lwjgl.util.freetype.FreeType.*;
+
+/// Checks the reference rasterizer's handling of coincident contours.
+@NotNullByDefault
+final class FreeTypeOverlapTest {
+    /// Both coordinates and curve tags must agree before adding the overlap flag.
+    @Test void coincidentContours() {
+        Assumptions.assumeTrue(LwjglOracleSupport.isAvailable());
+        try (var stack = MemoryStack.stackPush()) {
+            var pointer = stack.mallocPointer(1);
+            assertEquals(0, FT_Init_FreeType(pointer));
+            long library = pointer.get(0);
+            try {
+                var outline = FT_Outline.calloc(stack);
+                assertEquals(0, FT_Outline_New(library, 9, 3, outline));
+                try {
+                    var points = outline.points();
+                    var tags = outline.tags();
+                    for (int i = 0; i < 3; i++) {
+                        outline.contours().put(i, (short) (3 * i + 2));
+                        int x = i == 1 ? 128 : 0;
+                        points.get(3 * i).x(x).y(0);
+                        points.get(3 * i + 1).x(x).y(64);
+                        points.get(3 * i + 2).x(x + 64).y(0);
+                    }
+                    for (int i = 0; i < 9; i++) tags.put(i, (byte) 1);
+                    int flags = outline.flags();
+                    points.get(8).x(65);
+                    assertFalse(FreeTypeParityOracle.prepareOverlap(outline));
+                    points.get(8).x(64);
+                    tags.put(7, (byte) 0);
+                    assertFalse(FreeTypeParityOracle.prepareOverlap(outline));
+                    tags.put(7, (byte) 1);
+                    assertTrue(FreeTypeParityOracle.prepareOverlap(outline));
+                    assertEquals(flags | FT_OUTLINE_OVERLAP, outline.flags());
+                } finally {
+                    FT_Outline_Done(library, outline);
+                }
+            } finally {
+                FT_Done_FreeType(library);
+            }
+        }
+    }
+}

@@ -8,6 +8,7 @@ import java.util.*;
 import java.nio.ByteOrder;
 import static java.lang.foreign.ValueLayout.*;
 import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.util.freetype.*;
 import static org.lwjgl.util.freetype.FreeType.*;
 
@@ -201,6 +202,36 @@ public final class FreeTypeParityOracle implements AutoCloseable {
         }
     }
 
+    /// Enables FreeType oversampling for coincident contours, including those formed by variation.
+    static boolean prepareOverlap(FT_Outline outline) {
+        if (outline.n_contours() < 2) return false;
+        if ((outline.flags() & FT_OUTLINE_OVERLAP) != 0) return true;
+        var ends = outline.contours();
+        var points = outline.points();
+        var tags = outline.tags();
+        for (int i = 1; i < ends.limit(); i++) {
+            int start = ends.get(i - 1) + 1;
+            int length = ends.get(i) + 1 - start;
+            for (int j = 0; j < i; j++) {
+                int other = j == 0 ? 0 : ends.get(j - 1) + 1;
+                if (ends.get(j) + 1 - other != length) continue;
+                int k = 0;
+                for (; k < length; k++) {
+                    var a = points.get(start + k);
+                    var b = points.get(other + k);
+                    if (a.x() != b.x() || a.y() != b.y()
+                            || (tags.get(start + k) & 3) != (tags.get(other + k) & 3)) break;
+                }
+                if (k == length) {
+                    // LWJGL exposes only a getter. Update the loaded slot, never the font bytes.
+                    MemoryUtil.memPutInt(outline.address() + FT_Outline.FLAGS, outline.flags() | FT_OUTLINE_OVERLAP);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /// Uses a common pixel origin and one-pixel fringe around both ink boxes.
     private FontParityReport.Coverage raster(FT_Face face, FontFace font, int size) {
         boolean hinted = size != 32;
@@ -208,11 +239,13 @@ public final class FreeTypeParityOracle implements AutoCloseable {
         require(FT_Set_Pixel_Sizes(face, 0, size));
         var slot = face.glyph();
         int count = 0, peak = 0, topDelta = 0, baselineDelta = 0, xHeightDelta = -1;
+        int oversampled = 0;
         int xGlyph = font.glyphId('x');
         long squared = 0, pixels = 0;
         double worst = 0;
         for (int id = 0; id < font.glyphCount(); id++) {
             require(FT_Load_Glyph(face, id, flags));
+            if (prepareOverlap(slot.outline())) oversampled++;
             require(FT_Render_Glyph(slot, FT_RENDER_MODE_NORMAL));
             var bitmap = slot.bitmap();
             int w = bitmap.width(), h = bitmap.rows(), pitch = bitmap.pitch();
@@ -261,6 +294,6 @@ public final class FreeTypeParityOracle implements AutoCloseable {
             if (!hinted) check(mse <= 255 * 255 / Math.pow(10, 2.6), "raster", id);
         }
         return new FontParityReport.Coverage(size, count, peak, (double) squared / Math.max(1, pixels),
-                worst, topDelta, baselineDelta, xHeightDelta);
+                worst, topDelta, baselineDelta, xHeightDelta, oversampled);
     }
 }

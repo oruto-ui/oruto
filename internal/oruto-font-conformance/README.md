@@ -28,7 +28,9 @@ FreeType reads the same decoded SFNT or TTC as Oruto. WOFF decoding is shared.
 Each font contributes design metrics, mapped Unicode scalars, advances,
 contour counts, control bounds and unhinted grayscale coverage. The coverage
 gate uses per-glyph PSNR over the union of both ink boxes plus a one-pixel
-fringe. Low-DPI rows are diagnostic. The x-height column measures the upper
+fringe. FreeType oversampling is enabled for exact duplicate contours, which
+can coincide only at certain variation coordinates. The scorecard counts
+glyphs rendered with the overlap flag. Low-DPI rows are diagnostic. The x-height column measures the upper
 edge of a mapped lowercase x.
 
 Frozen numeric shaping cases and deterministic valid-input checks run without

@@ -80,14 +80,15 @@ public final class FontConformanceMain {
         for (String error : errors) out.append("- ").append(escape(error)).append('\n');
         out.append("\n### Grayscale coverage\n\n")
                 .append("8-bit coverage. The 12, 14 and 16 px rows compare vertical hinting with FreeType LIGHT ")
-                .append("for diagnostics only. Ink edges are measured relative to the common baseline.\n\n")
-                .append("| Face | px | Glyphs | Max delta | MSE | Worst MSE | PSNR (dB) | Top delta | Bottom delta | x-height delta |\n")
-                .append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n");
+                .append("for diagnostics only. Ink edges are measured relative to the common baseline. ")
+                .append("Oversampled counts FreeType glyphs with the overlap flag.\n\n")
+                .append("| Face | px | Glyphs | Max delta | MSE | Worst MSE | PSNR (dB) | Top delta | Bottom delta | x-height delta | Oversampled |\n")
+                .append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n");
         for (var row : reports) {
             for (var c : row.coverage()) {
-                out.append(String.format(Locale.ROOT, "| %s | %d | %d | %d | %.3f | %.3f | %.2f | %d | %d | %s |%n",
+                out.append(String.format(Locale.ROOT, "| %s | %d | %d | %d | %.3f | %.3f | %.2f | %d | %d | %s | %d |%n",
                         escape(row.name()), c.ppem(), c.glyphs(), c.maxDelta(), c.mse(), c.worstMse(),
-                        c.psnr(), c.topDelta(), c.baselineDelta(), c.xHeightDelta() < 0 ? "n/a" : c.xHeightDelta()));
+                        c.psnr(), c.topDelta(), c.baselineDelta(), c.xHeightDelta() < 0 ? "n/a" : c.xHeightDelta(), c.oversampled()));
             }
         }
         out.append('\n');
