@@ -4,6 +4,7 @@ import org.glavo.oruto.base.resource.GlyphRun;
 import org.glavo.oruto.base.resource.VariationCoordinates;
 import org.glavo.oruto.render.cpu.GlyphOutlineResolver;
 import org.glavo.oruto.scene.FillRule;
+import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.geometry.LineSegmentSink;
 import org.glavo.oruto.scene.geometry.PathFlattener;
 import org.glavo.oruto.scene.strips.LineBuffer;
@@ -57,8 +58,7 @@ final class GlyphMasks implements LineSegmentSink {
 
         /// Applies the three-tap horizontal filter with the renderer's byte rounding.
         int filter(int p) {
-            int sum = (samples[p - 1] & 255) + 2 * (samples[p] & 255) + (samples[p + 1] & 255);
-            return (sum + 2) >>> 2;
+            return SubpixelLayout.filter(samples, p);
         }
     }
 

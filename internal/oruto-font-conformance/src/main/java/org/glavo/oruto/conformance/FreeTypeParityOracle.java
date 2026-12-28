@@ -1,6 +1,7 @@
 package org.glavo.oruto.conformance;
 
 import org.glavo.oruto.font.*;
+import org.glavo.oruto.scene.SubpixelLayout;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.resource.VariationCoordinates;
 import java.lang.foreign.MemorySegment;
@@ -427,9 +428,8 @@ public final class FreeTypeParityOracle implements AutoCloseable {
                 int expected = i < 0 || i >= w || j < 0 || j >= h ? 0 :
                         Objects.requireNonNull(data).get((pitch < 0 ? h - j - 1 : j) * Math.abs(pitch) + i) & 255;
                 int p = row * stride + col;
-                int value = Math.round(mask[p] * 255);
-                if (lcd && col > 0 && col + 1 < stride)
-                    value = (Math.round(mask[p - 1] * 255) + value * 2 + Math.round(mask[p + 1] * 255) + 2) >> 2;
+                int value = lcd && col > 0 && col + 1 < stride
+                        ? SubpixelLayout.filter(mask, p) : Math.round(mask[p] * 255);
                 int d = Math.abs(value - expected);
                 errors.peak = Math.max(errors.peak, d);
                 errors.sum += (long) d * d;
