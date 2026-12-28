@@ -150,6 +150,7 @@ final class TrueType {
                        GlyphOutlineScratch s) {
         var hint = java.util.Objects.requireNonNull(s.hintState);
         s.points = s.contours = s.visits = 0;
+        s.overlap = false;
         boolean fitted;
         try {
             decode(glyph, 0, s, face);
@@ -162,8 +163,30 @@ final class TrueType {
         if (!fitted) return emit(glyph, scale, flip, sink, s);
         if (s.contours == 0) return false;
         hint.fitted = true;
+        if (s.overlap || coincidentContours(s)) sink.overlappingContours();
         s.replay(1 / 64f, flip ? -1 / 64f : 1 / 64f, sink);
         return true;
+    }
+
+    /// Detects coincident contours introduced by fitting even in fonts without overlap flags.
+    private static boolean coincidentContours(GlyphOutlineScratch s) {
+        // Cap comparisons on complex outlines. Explicit overlap flags always take precedence.
+        int budget = 4096;
+        for (int i = 1; i < s.contours; i++) {
+            int start = s.endPts[i - 1] + 1, length = s.endPts[i] + 1 - start;
+            for (int j = 0, other = 0; j < i; other = s.endPts[j++] + 1) {
+                if (--budget < 0) return false;
+                if (s.endPts[j] + 1 - other != length) continue;
+                int k = 0;
+                while (k < length && s.xs[start + k] == s.xs[other + k] && s.ys[start + k] == s.ys[other + k]
+                        && ((s.flags[start + k] ^ s.flags[other + k]) & 1) == 0) {
+                    if (--budget < 0) return false;
+                    k++;
+                }
+                if (k == length) return true;
+            }
+        }
+        return false;
     }
 
     /// Bounds both recursion depth and total work on branching composite graphs.
@@ -239,6 +262,7 @@ final class TrueType {
             require(p < end);
             // Some installed fonts set the reserved high bit. It carries no point or delta data.
             int flag = u8(glyf, p++) & 0x7f;
+            if (i == s.points && (flag & 0x40) != 0) s.overlap = true;
             int copies = 1;
             if ((flag & 8) != 0) {
                 require(p < end);
@@ -292,6 +316,7 @@ final class TrueType {
         do {
             require(p + 4 <= end);
             flags = u16(glyf, p);
+            if ((flags & 0x400) != 0) s.overlap = true;
             int child = u16(glyf, p + 2);
             p += 4;
             boolean words = (flags & 1) != 0, xy = (flags & 2) != 0;

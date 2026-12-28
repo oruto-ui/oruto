@@ -19,6 +19,15 @@ final class TrueTypeHintingVmTest {
     static final class Probe implements GlyphOutlineSink {
         /// First point and greatest coordinates.
         float x, y, right = -Float.MAX_VALUE, top = -Float.MAX_VALUE;
+        /// Whether the fitted path requested overlap handling.
+        boolean overlap;
+
+        /// Overlap metadata must precede all coordinates.
+        @Override public void overlappingContours() {
+            assertEquals(0, count);
+            overlap = true;
+        }
+
         /// Number of received contours.
         int count;
 
@@ -70,6 +79,21 @@ final class TrueTypeHintingVmTest {
         var p = new Probe();
         assertTrue(face.emitOutline(glyph, size, false, mode, p, new GlyphOutlineScratch()));
         return p;
+    }
+
+    /// Overlap flags and duplicate components apply to just one glyph in a shared workspace.
+    @Test void overlapMetadata() {
+        byte[] marked = rectangle();
+        marked[14] |= 0x40;
+        var face = FontFace.parse(font(bytes(0x00)).glyphs(false, marked, rectangle(),
+                composite(35, 1, 0, 0, 3, 1, 0, 0), composite(0x403, 1, 0, 0))
+                .put(PREP, bytes(0x00)).build());
+        var scratch = new GlyphOutlineScratch();
+        for (int glyph : new int[]{0, 1, 2, 3, 1}) {
+            var sink = new Probe();
+            assertTrue(face.emitOutline(glyph, 12, false, SMOOTH, sink, scratch));
+            assertEquals(glyph != 1, sink.overlap);
+        }
     }
 
     /// Executes a vertical stack expression as the first point's coordinate.
