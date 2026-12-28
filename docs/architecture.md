@@ -113,12 +113,13 @@ Native FFM Backends (15 modules guarded by :oruto-arch-checks):
   terminal-pty     ──► terminal, win32-abi         (optional desktop gallery runtime)
 
 Supporting & Internal Projects:
-  win32-abi        (Windows x86 stdcall calling-convention helper)
+  win32-abi        (Windows x86 stdcall calling-convention helper; guarded by :oruto-arch-checks checksAbiHelpers())
   bom              (Gradle platform BOM aligning all published modules)
   internal/oruto-arch-checks, internal/oruto-benchmarks, internal/oruto-wasm-smoke
 ```
 
 - **Closed Seams**: `scene`, `render-*`, and `print` consume positioned `GlyphRun`s and `FontResourceId`s without depending on `oruto-text` or `oruto-core`. Optional host and surface extensions are exposed via type-safe `queryCapability(Class<C>)` lookups so base SPIs stay minimal.
+- **JPMS Naming Exceptions**: Two modules intentionally deviate from their Gradle artifact leaf names due to Java identifier syntax rules: `oruto-3d` publishes `org.glavo.oruto.scene3d` (identifiers cannot start with a digit) and `oruto-tui-native` publishes `org.glavo.oruto.tui.nativeio` (`native` is a reserved keyword).
 
 ### 2.3 Platform Support Tiers
 
@@ -140,12 +141,12 @@ Supporting & Internal Projects:
 Each `OrutoSession` owns its UI state and resource lifetime. Sessions may share fonts and immutable image preloads through `SharedAppAssets`, which must outlive them. `RenderExecutor.sharedPool` bounds the number of presentation workers while preserving serial order for each lane. A host can close one session while others continue rendering.
 
 - **Threading & Incremental Commit Pipeline**: A single serial UI writer runs on the OS platform thread to avoid cross-thread deadlocks on synchronous IME, accessibility, hit-testing, and `NativeViewHost` updates. Immutable `Scene` snapshots present inline or on an optional render thread (`RenderThreadingMode`), while heavy I/O and decoding use virtual threads. Each commit runs through a guarded 8-phase cycle (`Event/Async Batch` → `Reactive Propagation` → `Reconciliation` → `Style` → `Layout & Pixel Snap` → `Scene / Hit-Test / Semantics` → `Atomic Publish` → `Post-Commit Effects`) incrementally over affected widget subtrees, independently of `VSync`.
-- **Frame Pacing, Deadlines & Lifecycle**: Supports `ON_DEMAND_VSYNC` *(default)*, `CAPPED`, `CONTINUOUS_VSYNC`, and `UNCAPPED`. Cancellable UI deadlines (`DeadlineScheduler`) run independently of animation frames. Visual `FrameTicker`s pause when `OCCLUDED`; `HIBERNATED` releases swapchains, atlases, and GPU devices (**0 B** framework VRAM).
+- **Frame Pacing, Deadlines & Lifecycle**: Supports `ON_DEMAND_VSYNC` *(default)*, `CAPPED`, `CONTINUOUS_VSYNC`, and `UNCAPPED`, with dynamic per-monitor composition pacing via `Surface.compositionIntervalNanos()` derived from `DisplayCapabilities` refresh rates. Cancellable UI deadlines (`DeadlineScheduler`) run independently of animation frames. Visual `FrameTicker`s pause when `OCCLUDED`; `HIBERNATED` releases swapchains, atlases, and GPU devices (**0 B** framework VRAM).
 - **Reactivity, Styling & Animations**: `Component.build(cx)` runs once per mount and binds dynamic state via unboxed push-pull `Signal`s, `EffectScope`, `MountGuard`, `LatestTaskSlot`, and retained `Environment` snapshots. `Widget` stores styles sparsely, resolving `Theme < Variant < Pseudo-States < Inline < Forced-Colors`, including state-dependent styling of individual control parts. The compositor evaluates analytical springs, keyframes and tweens from the monotonic presentation clock. Eligible style opacity and transform transitions run independently of UI commits. Hit testing uses the presented transform and clip samples.
 - **Declarative motion** groups changes under `withAnimation`. FLIP projects the prior visual bounds onto the new layout and animates back to identity. Interruptions retain position and velocity. Exit transitions keep only a frozen scene fragment with its resource leases. One deadline retires the earliest expired overlay. Cross-tree shared elements can pair a source snapshot with a new mount or fly the original `MovableContent` between containers.
 - **Layout, Writing Modes & Scrolling**: Containers measure visible children once per commit with cached `IntrinsicQuery` lookups, baseline-aware `RelayoutBoundary` pruning, shared-edge pixel snapping, and `2×3` affine transforms. Layout decouples `Locale`, `TextDirection` (`LTR`/`RTL`), and `WritingMode` (`HORIZONTAL_TB`, `VERTICAL_LR`, `VERTICAL_RL`), transposing constraints across orthogonal boundaries. `ScrollView` and virtualized collections (`VirtualList`, `VirtualGrid`, `VirtualTable`, `VirtualTree`) share unified `ScrollController`/`ScrollPosition` state with `double` scroll coordinates and keyed `ScrollAnchor`s. `ScrollDriver` applies `ScrollPhysics` and `ScrollSnapPolicy` across these viewports. A `SliverViewport` composes `SliverBox`, `SliverList`, `SliverGrid`, `SliverHeader`, `SliverSection` under one scroll position.
 - **Gesture Arena**: Per-pointer arbitration coordinates Tap, DirectionalDrag, LongPress, SerialTap, Scale and drag-and-drop. Exclusive captures protect direct manipulation. Winning gestures cancel interruptible presses. Mount identity and surface generation guard deferred callbacks.
-- **Lookless Controls & Theme**: `oruto-widgets` separates headless `Behavior`/`SelectionModel` logic from replaceable `Skin`s with focusable/accessible `PartId` sub-parts following WAI-ARIA APG semantics. `oruto-theme-spectrum2` supplies typed OKLCH tokens, Light/Dark/High-Contrast appearances, density modes, and procedural vector icons without proprietary fonts.
+- **Lookless Controls & Theme**: `oruto-widgets` separates headless `Behavior`/`SelectionModel` logic from replaceable `Skin`s with focusable/accessible `PartId` sub-parts following WAI-ARIA APG semantics. `Themes` provides Light, Dark, High-Contrast, `Themes.darkOled()`, and `Themes.ePaper()` presets reactive to `DisplayCapabilities` (`DisplayMedium`: `STANDARD`, `OLED`, `E_PAPER`). `oruto-theme-spectrum2` supplies typed OKLCH tokens, Light/Dark/High-Contrast appearances, density modes, and procedural vector icons without proprietary fonts.
 
 ---
 
@@ -160,7 +161,7 @@ Each `OrutoSession` owns its UI state and resource lifetime. Sessions may share 
 ### 4.2 Shaping, Inline Layout, and Raster Quality (`oruto-text`, `oruto-render-*`)
 
 - **Shaping & Rich Text**: Precompiled Unicode tries (UAX #9, #14, #29, #50) and OpenType `GSUB`/`GPOS`/`GDEF` shaping cover Latin, RTL/Arabic, CJK, Traditional Mongolian (`VERTICAL_LR`, `FVS1–4`, `MVS`, `NNBSP`), Hangul, Indic/USE scripts, and color/bitmap emoji. `RichTextWidget` supports nested spans, OpenType features, mixed baselines, descender-skipping underlines, ruby (`appendRuby`), and upright vertical spans (`combineUpright`). Complex-script line breaking includes compact Thai/Lao/Khmer/Myanmar dictionaries (opt in via `TextLayoutEngine.withDefaultDictionaries()` for direct callers), soft hyphens, and pluggable `Hyphens.AUTO` hyphenation. Piece-table `TextEditor` provides IME-isolated undo and versioned `TextInputSession`s.
-- **Raster Policy**: `configureText` enables vertical grid fitting up to 24 ppem and horizontal RGB/BGR LCD coverage up to 32 ppem below 1.5× scale. Isolated layers, vertical text, WebGPU, and unsupported devices fall back to grayscale; policy changes require a full repaint.
+- **Raster Policy**: `configureText` enables vertical grid fitting up to 24 ppem and horizontal RGB/BGR LCD coverage up to 32 ppem below 1.5× scale, resolved safely via `DisplayCapabilities.resolveSubpixelLayout` from reported `SubpixelLayout` and panel characteristics. Isolated layers, vertical text, WebGPU, OLED/e-paper media where inappropriate, and unsupported devices fall back to grayscale; policy changes require a full repaint.
 
 ### 4.3 Pluggable Image Codecs (`oruto-image`)
 
@@ -267,7 +268,7 @@ Android API 26+ compiles Oruto apps into a GraalVM 25 Native Image shared librar
 
 ### 8.2 Guardrails, Packaging, and Runtime Tuning
 
-- **Static Guardrails (`:oruto-arch-checks`)**: Runs in `< 1s` on OpenJDK 25 during `./gradlew check --configuration-cache` (neither `check` nor `.github/workflows/ci.yml` invokes `native-image`). Enforces module isolation, bans `invokeWithArguments` and uncached downcalls in native backends, validates every `META-INF/native-image/org.glavo.oruto/<module>/reachability-metadata.json` across all 15 native backends and classpath resources, and requires constant `Class` literals for `ServiceLoader` calls with public zero-arg providers.
+- **Static Guardrails (`:oruto-arch-checks`)**: Runs in `< 1s` on OpenJDK 25 during `./gradlew check --configuration-cache` (neither `check` nor `.github/workflows/ci.yml` invokes `native-image`). Covers all published modules (core, the optional `oruto-platform-swing` bridge, 15 native backends, and `oruto-win32-abi` via `checksAbiHelpers()`). Enforces module isolation, bans `invokeWithArguments` and uncached downcalls in native backends, validates every `META-INF/native-image/org.glavo.oruto/<module>/reachability-metadata.json` across all 15 native backends and classpath resources, and requires constant `Class` literals for `ServiceLoader` calls with public zero-arg providers.
 - **Opt-In GraalVM 25 Native Binary**: With `GRAALVM_HOME` set (or via `.github/workflows/native-image.yml` on dispatch / `v*` tags), run:
   ```sh
   ./gradlew :examples:gallery:buildNativeImage -Poruto.native.quick=true -Poruto.native.threads=4
@@ -285,6 +286,6 @@ Android API 26+ compiles Oruto apps into a GraalVM 25 Native Image shared librar
 
 - **Optional Modules**: `:oruto-webview-jcef` (JVM-only JBR/`jcefmaven` OSR bridge, quarantined outside the AOT/desktop-free guardrail set) and `:oruto-remote-codec` (portable `SceneDelta` wire codec).
 - **Typography**: Apple AAT, OT-SVG, OpenType `BASE`, and expanded language dictionaries and shaping conformance tests.
-- **Graphics & Output**: HDR surface promotion, `ColorManagementPolicy.EXACT_BYPASS`, planar `NV12`/`P010` YUV underlays, `DisplayMedium` (`E_PAPER` / high-ambient projection), and macOS `Syphon` / Linux `PipeWire` shared-texture outputs.
+- **Graphics & Output**: HDR surface promotion, `ColorManagementPolicy.EXACT_BYPASS`, planar `NV12`/`P010` YUV underlays, and macOS `Syphon` / Linux `PipeWire` shared-texture outputs.
 - **Desktop & Focus**: Cross-boundary `NativeViewHost` focus handoff, general `FocusPolicy.NEVER_ACTIVATE`, external-caret IME overlays, `MediaSessionHost` (SMTC / NowPlaying / MPRIS2), OS autofill/WebAuthn, and foldable `ViewportSafeGeometry`.
 - **Tier-3 Targets**: SDL3 SPI adapter.

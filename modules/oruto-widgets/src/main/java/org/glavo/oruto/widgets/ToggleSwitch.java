@@ -4,18 +4,23 @@ import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.reactive.*;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
+import org.glavo.oruto.core.component.CompositionBinding;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.*;
+import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.widgets.theme.*;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
 /// Binary setting with a reversible thumb transition.
 @SuppressWarnings("exports")
@@ -37,14 +42,23 @@ public final class ToggleSwitch extends FormControl<ToggleSwitch> implements Fra
     /// Change request sent after user interaction.
     private Consumer<Boolean> change = ignored -> {};
 
-    /// Current thumb position.
+    /// Neutral constant motion channel.
+    private static final ScalarMotion ZERO = new ScalarMotion.Constant(0);
+    /// Unit constant motion channel.
+    private static final ScalarMotion ONE = new ScalarMotion.Constant(1);
+
+    /// Current thumb position for fallback skins.
     private float position;
     /// Presented value when the target last changed.
     private float from;
     /// End of the current transition.
     private float target;
-    /// Timestamp of the first frame.
+    /// Timestamp of the first frame for fallback skins.
     private long start;
+    /// Stable compositor slot for the sliding thumb of this mount.
+    private long thumbSlot;
+    /// Normalized `[0, 1]` thumb trajectory sampled by independent composition skins.
+    private ScalarMotion thumbMotion = ZERO;
 
     /// Creates a locally owned choice.
     public ToggleSwitch(String label, boolean initial) {
@@ -110,15 +124,28 @@ public final class ToggleSwitch extends FormControl<ToggleSwitch> implements Fra
     /// Tracks the model for this mount without relayout.
     @Override protected void onMount() {
         super.onMount();
+        thumbSlot = CompositionSlot.allocate().id();
         position = target = checked() ? 1 : 0;
+        thumbMotion = new ScalarMotion.Constant(target);
         watchPseudoState(PseudoState.CHECKED, () -> {
             float next = source.get() ? 1 : 0;
             if (next != target) {
-                from = position;
+                long now = runtime().deadlines().nowNanos();
+                from = thumbPosition();
                 target = next;
                 start = Long.MIN_VALUE;
-                if (environment().get(Environment.REDUCED_MOTION)
-                        || theme().motion().tween().durationNanos() == 0) position = target;
+                var tween = theme().motion().tween();
+                @Nullable var curve = tween.easing().toCompositionCurve();
+                if (environment().get(Environment.REDUCED_MOTION) || tween.durationNanos() == 0) {
+                    position = target;
+                    thumbMotion = new ScalarMotion.Constant(target);
+                } else if (curve != null) {
+                    thumbMotion = thumbMotion.redirectToTween(target, now, tween.durationNanos(), curve);
+                    position = usesIndependentComposition() ? target : from;
+                } else {
+                    thumbMotion = new ScalarMotion.Constant(target);
+                    position = from;
+                }
             }
             return next != 0;
         });
@@ -126,14 +153,62 @@ public final class ToggleSwitch extends FormControl<ToggleSwitch> implements Fra
     }
     @Override public boolean hasDynamicHitGeometry() { return false; }
 
-    /// Normalized thumb position available to replacement skins.
-    public float thumbPosition() {
-        return position;
+    /// Whether the active skin animates the thumb via {@code compositionSubLayers} without frame ticks.
+    public boolean usesIndependentComposition() {
+        return isMounted()
+                && (skin() instanceof Skin || skin() instanceof IndependentCompositionSkin)
+                && theme().motion().tween().easing().toCompositionCurve() != null;
     }
 
-    /// Stops requesting frames once the target is reached.
+    /// Builds a compositor transform binding translating the thumb by {@code (dx, dy)} between states.
+    public CompositionBinding thumbCompositionBinding(float dx, float dy, long nowNanos) {
+        return thumbCompositionBinding(dx, dy, 1f, 1f, 0f, 0f, nowNanos);
+    }
+
+    /// Builds a compositor transform binding translating and uniformly scaling the thumb between states.
+    public CompositionBinding thumbCompositionBinding(float dx, float dy, float fromScale, float toScale,
+                                                      float pivotX, float pivotY, long nowNanos) {
+        var active = thumbMotion.isActiveAt(nowNanos)
+                ? thumbMotion
+                : new ScalarMotion.Constant(thumbMotion.endpointValue());
+        var tx = scaleMotion(active, 0f, dx);
+        var ty = scaleMotion(active, 0f, dy);
+        var scale = fromScale == toScale
+                ? (fromScale == 1f ? ONE : new ScalarMotion.Constant(fromScale))
+                : scaleMotion(active, fromScale, toScale - fromScale);
+        return new CompositionBinding(new MotionTransformTrack(thumbSlot, tx, ty, scale, scale, ZERO, pivotX, pivotY), null);
+    }
+
+    /// Maps a normalized scalar trajectory onto an affine range {@code offset + factor * value}.
+    private static ScalarMotion scaleMotion(ScalarMotion motion, float offset, float factor) {
+        if (factor == 0f) return new ScalarMotion.Constant(offset);
+        return switch (motion) {
+            case ScalarMotion.Constant(float value) -> new ScalarMotion.Constant(offset + value * factor);
+            case ScalarMotion.Tween(float f, float t, long st, long dur, var curve, var repeat, float tangent) ->
+                    new ScalarMotion.Tween(offset + f * factor, offset + t * factor, st, dur, curve, repeat,
+                            f == t ? tangent * factor : tangent);
+            case ScalarMotion.Spring(float f, float t, float velocity, long st, var physics, long ignored) ->
+                    new ScalarMotion.Spring(offset + f * factor, offset + t * factor, velocity * factor, st, physics);
+            case ScalarMotion.Keyframes keyframes -> {
+                var stops = new ArrayList<ScalarMotion.Keyframe>(keyframes.stops().size());
+                for (var stop : keyframes.stops()) {
+                    stops.add(new ScalarMotion.Keyframe(stop.fraction(), offset + stop.value() * factor,
+                            stop.curveToNext()));
+                }
+                yield new ScalarMotion.Keyframes(stops, keyframes.startTimeNanos(), keyframes.durationNanos(),
+                        keyframes.repeat());
+            }
+        };
+    }
+
+    /// Normalized thumb position available to replacement skins.
+    public float thumbPosition() {
+        return usesIndependentComposition() ? thumbMotion.sample(runtime().deadlines().nowNanos()) : position;
+    }
+
+    /// Stops requesting frames once the target is reached or when offloaded to composition.
     @Override public boolean isActive() {
-        return position != target;
+        return !usesIndependentComposition() && position != target;
     }
 
     /// Retargets from the presented position without jumping.
@@ -155,7 +230,7 @@ public final class ToggleSwitch extends FormControl<ToggleSwitch> implements Fra
 
     /// Inline indicator and label.
     @NotNullByDefault
-    private static final class Skin implements ControlSkin<ToggleSwitch> {
+    private static final class Skin implements ControlSkin<ToggleSwitch>, IndependentCompositionSkin {
         /// Shaped label for the active font chain.
         private @Nullable TextLayoutResult text;
 
@@ -181,12 +256,30 @@ public final class ToggleSwitch extends FormControl<ToggleSwitch> implements Fra
             canvas.fillRoundedRect(track, c.partBrush(TRACK, c.checked() ? active : inactive));
             c.strokePart(TRACK, canvas, track, c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST && disabled,
                     p.border());
-            var center = c.slot(box, 2 + 14 * c.position, 14, 14);
-            c.paintPartCircle(THUMB, canvas, center,
-                    c.checked() ? p.onAccent() : disabled ? p.surfaceActive() : p.surface(), 0, p.border(), null);
+            if (c.skin() != this || !c.usesIndependentComposition()) {
+                var center = c.slot(box, 2 + 14 * c.position, 14, 14);
+                c.paintPartCircle(THUMB, canvas, center,
+                        c.checked() ? p.onAccent() : disabled ? p.surfaceActive() : p.surface(), 0, p.border(), null);
+            }
             var labelInk = c.partInk(LABEL, disabled ? p.textDisabled() : p.textPrimary());
             canvas.withClip(box, clip -> c.text(clip, box, 40, text, labelInk));
             c.ring(canvas, slot, 9, null);
+        }
+
+        /// Lifts the sliding thumb onto an independent compositor transform layer.
+        @Override public @Unmodifiable List<CompositionSubLayer> compositionSubLayers(
+                ToggleSwitch c, Rect bounds, float scale, long nowNanos) {
+            if (bounds.isEmpty() || !c.usesIndependentComposition()) return List.of();
+            var p = c.theme().palette();
+            boolean disabled = c.isEffectivelyDisabled();
+            var local = new Rect(0, 0, bounds.width(), bounds.height());
+            var startRect = c.slot(local, 2, 14, 14);
+            var endRect = c.slot(local, 16, 14, 14);
+            var fill = c.checked() ? p.onAccent() : disabled ? p.surfaceActive() : p.surface();
+            var border = p.border();
+            return List.of(new CompositionSubLayer(1,
+                    canvas -> c.paintPartCircle(THUMB, canvas, startRect, fill, 0, border, null),
+                    c.thumbCompositionBinding(endRect.x() - startRect.x(), endRect.y() - startRect.y(), nowNanos)));
         }
     }
 }

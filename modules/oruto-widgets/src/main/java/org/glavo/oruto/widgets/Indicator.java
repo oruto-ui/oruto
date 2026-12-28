@@ -45,11 +45,11 @@ abstract class Indicator<C extends Indicator<C>> extends SpectrumControl<C> impl
 
     /// Requests UI ticks only for skins that need to paint each phase.
     @Override public boolean isActive() {
-        return motionEnabled() && !usesIndependentRotation();
+        return motionEnabled() && !usesIndependentComposition();
     }
 
-    /// Whether the current skin accepts an outer rotation.
-    boolean usesIndependentRotation() {
+    /// Whether the current skin drives its animation independently via composition layers.
+    boolean usesIndependentComposition() {
         return false;
     }
 
@@ -62,7 +62,7 @@ abstract class Indicator<C extends Indicator<C>> extends SpectrumControl<C> impl
 
     /// Current cycle progress for replacement skins.
     public final float phase() {
-        return usesIndependentRotation() ? 0 : phase;
+        return usesIndependentComposition() ? 0 : phase;
     }
 
     /// Completes one cycle per second.

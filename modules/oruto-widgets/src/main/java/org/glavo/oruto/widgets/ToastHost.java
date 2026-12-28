@@ -107,13 +107,15 @@ public final class ToastHost extends ContainerWidget {
     }
 
     @NotNullByDefault
-    private final class Card extends ContainerWidget implements HoverBoundary, FrameTicker {
+    private final class Card extends ContainerWidget implements HoverBoundary {
         /// Notification and dismissal identity.
         private final ToastEntry entry;
+        /// Active auto-dismiss alarm, or null when paused or sticky.
+        private @Nullable DeadlineHandle dismissAlarm;
         /// Unpaused lifetime in nanoseconds at the last transition.
-        private long remaining;
-        /// Logical frame time when the current active interval began.
-        private long start;
+        private long remainingNanos;
+        /// Monotonic timestamp when the current active interval began.
+        private long armedAtNanos;
         /// Whether the pointer is over this card.
         private boolean hover;
         /// Whether a descendant owns focus.
@@ -170,28 +172,52 @@ public final class ToastHost extends ContainerWidget {
         }
 
         @Override protected void onMount() {
-            remaining = entry.request().durationMillis() * 1_000_000;
-            start = runtime().frameTimeNanos();
-            if (remaining > 0) runtime().addTicker(mountScope(), this);
+            remainingNanos = entry.request().durationMillis() * 1_000_000L;
+            if (remainingNanos > 0) arm();
+        }
+
+        @Override protected void onUnmount() {
+            cancelAlarm();
+            hover = focus = false;
+            super.onUnmount();
         }
 
         @Override public void onHoverWithin(boolean inside) { pause(inside, focus); }
 
-        /// Freezes elapsed time while either interaction remains active.
-        private void pause(boolean hovered, boolean focused) {
-            long now = runtime().frameTimeNanos();
-            if (isActive()) remaining = Math.max(1, remaining - Math.max(0, now - start));
-            start = now;
-            hover = hovered;
-            focus = focused;
-            if (isActive()) runtime().requestCommit(DirtyDomain.PAINT);
+        /// Cancels the active dismissal alarm if scheduled.
+        private void cancelAlarm() {
+            if (dismissAlarm != null) {
+                dismissAlarm.cancel();
+                dismissAlarm = null;
+            }
         }
 
-        @Override public boolean isActive() { return remaining > 0 && !focus && !hover; }
-        @Override public void tick(long now) {
-            if (isActive() && now - start >= remaining) {
-                remaining = 0;
-                runtime().scheduleAfterCommit(() -> controller.dismiss(entry.id()));
+        /// Schedules a single deadline for the remaining unpaused lifetime.
+        private void arm() {
+            cancelAlarm();
+            if (remainingNanos <= 0 || hover || focus || !isMounted()) return;
+            long now = runtime().deadlines().nowNanos();
+            armedAtNanos = now;
+            long due = DeadlineScheduler.deadlineAfter(now, java.time.Duration.ofNanos(remainingNanos));
+            var guard = mountGuard();
+            dismissAlarm = runtime().deadlines().scheduleAt(mountScope(), due, () -> {
+                dismissAlarm = null;
+                remainingNanos = 0;
+                if (guard.isAlive()) controller.dismiss(entry.id());
+            });
+        }
+
+        /// Freezes elapsed time while either interaction remains active.
+        private void pause(boolean hovered, boolean focused) {
+            if (dismissAlarm != null) {
+                long now = runtime().deadlines().nowNanos();
+                remainingNanos = Math.max(1L, remainingNanos - Math.max(0L, now - armedAtNanos));
+                cancelAlarm();
+            }
+            hover = hovered;
+            focus = focused;
+            if (remainingNanos > 0 && !hover && !focus && isMounted()) {
+                arm();
             }
         }
     }

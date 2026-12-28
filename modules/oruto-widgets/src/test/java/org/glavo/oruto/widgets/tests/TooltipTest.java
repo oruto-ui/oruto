@@ -34,7 +34,11 @@ final class TooltipTest {
             var one = requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "One")).bounds();
             var two = requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Two")).bounds();
             app.movePointer(one.centerX(), one.centerY(), PointerKind.MOUSE);
+            assertEquals(0, app.runtime().activeTickers());
+            long version = app.runtime().commitVersion();
             app.advanceTime(Duration.ofMillis(449));
+            assertEquals(0, app.runtime().activeTickers());
+            assertEquals(version, app.runtime().commitVersion());
             assertFalse(a.isOpen());
             app.advanceTime(Duration.ofMillis(1));
             assertTrue(a.isOpen());

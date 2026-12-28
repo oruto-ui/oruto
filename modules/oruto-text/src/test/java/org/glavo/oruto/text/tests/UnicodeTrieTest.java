@@ -101,6 +101,28 @@ class UnicodeTrieTest {
         assertTrue(isCombiningMark(0x0301));
     }
 
+    /// Monospace terminal widths agree on controls, marks, symbols, CJK wide, fullwidth, and emoji presentation.
+    @Test
+    void terminalCellWidths() {
+        assertEquals(0, terminalCellWidth(0));
+        assertEquals(0, terminalCellWidth(0x1B));
+        assertEquals(0, terminalCellWidth(0x7F));
+        assertEquals(0, terminalCellWidth(0x85));
+        assertEquals(0, terminalCellWidth(0x0301));
+        assertEquals(0, terminalCellWidth(0x20DD));
+        assertEquals(0, terminalCellWidth(0x200B));
+        assertEquals(1, terminalCellWidth(' '));
+        assertEquals(1, terminalCellWidth('A'));
+        assertEquals(1, terminalCellWidth('~'));
+        assertEquals(1, terminalCellWidth(0x2500));
+        assertEquals(1, terminalCellWidth(0x2588));
+        assertEquals(1, terminalCellWidth(0x2801));
+        assertEquals(2, terminalCellWidth(0x4E2D));
+        assertEquals(2, terminalCellWidth(0xAC00));
+        assertEquals(2, terminalCellWidth(0xFF21));
+        assertEquals(2, terminalCellWidth(0x1F600));
+    }
+
     /// Keep each lookup observable, including cached enum and tag references.
     private static int query(int cp) {
         int sum = bidiClass(cp).ordinal() + lineBreakClass(cp).ordinal() + graphemeBreakClass(cp).ordinal()

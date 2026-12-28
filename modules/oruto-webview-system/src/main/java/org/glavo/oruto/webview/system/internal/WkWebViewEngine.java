@@ -25,7 +25,7 @@ public final class WkWebViewEngine implements NativeHostWebViewEngine {
     /// Dynamic Objective-C dispatch.
     private static final MemorySegment SEND = LIB.find("objc_msgSend").orElse(NULL);
     /// Delegate to engine routing on the main thread.
-    private static final Map<Long, WkWebViewEngine> LIVE = new HashMap<>();
+    private static final Map<Long, WkWebViewEngine> LIVE = new ConcurrentHashMap<>();
     /// Unique block context numbers.
     private static final AtomicLong IDS = new AtomicLong();
     /// Defers callback registration until the first view attaches, after class and selector caches exist.

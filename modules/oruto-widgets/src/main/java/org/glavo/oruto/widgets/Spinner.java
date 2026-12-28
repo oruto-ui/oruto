@@ -31,13 +31,13 @@ public final class Spinner extends Indicator<Spinner> {
     }
 
     /// Custom skins retain UI-driven phase updates unless they opt in.
-    @Override boolean usesIndependentRotation() {
+    @Override boolean usesIndependentComposition() {
         return motionEnabled() && (skin() instanceof Skin || skin() instanceof WholeControlRotationSkin);
     }
 
     /// Starts a new cycle only when motion becomes enabled.
     @Override protected @Nullable CompositionBinding compositionBinding(Rect bounds, long nowNanos) {
-        if (!usesIndependentRotation()) {
+        if (!usesIndependentComposition()) {
             rotating = false;
             return null;
         }
@@ -96,13 +96,13 @@ public final class Spinner extends Indicator<Spinner> {
             if (r <= 0f) return;
             float width = r * .25f;
             canvas.strokeCircle(box.centerX(), box.centerY(), r, width, Brush.solid(p.surfaceActive()));
-            if (c.skin() != this || !c.usesIndependentRotation()) paintArc(c, canvas, box, r);
+            if (c.skin() != this || !c.usesIndependentComposition()) paintArc(c, canvas, box, r);
         }
 
         /// Lifts only the foreground arc into a rotating layer.
         @Override public @Unmodifiable List<CompositionSubLayer> compositionSubLayers(
                 Spinner c, Rect bounds, float scale, long nowNanos) {
-            if (bounds.isEmpty() || !c.usesIndependentRotation()) return List.of();
+            if (bounds.isEmpty() || !c.usesIndependentComposition()) return List.of();
             var local = new Rect(0, 0, bounds.width(), bounds.height());
             float r = Math.min(local.width(), local.height()) * .37f;
             return List.of(new CompositionSubLayer(1, canvas -> paintArc(c, canvas, local, r),

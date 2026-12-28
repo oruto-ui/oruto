@@ -3,6 +3,7 @@ package org.glavo.oruto.terminal.internal;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.glavo.oruto.terminal.*;
 import org.glavo.oruto.text.unicode.GraphemeBreaker;
+import org.glavo.oruto.text.unicode.UnicodeProperties;
 import org.jetbrains.annotations.Nullable;
 import java.util.*;
 
@@ -328,7 +329,7 @@ public final class TerminalBuffer {
         var line = s.row(s.y);
         int prev = s.pending ? s.x : s.x - 1;
         if (prev >= 0 && line.codepoints[prev] == -1) prev--;
-        int width = TerminalCharWidth.cellWidth(cp);
+        int width = UnicodeProperties.terminalCellWidth(cp);
         if (cp < 127) s.clusters.reset();
         boolean continuation = cp >= 127 && !s.clusters.accept(cp);
         if (width == 0 || continuation) {

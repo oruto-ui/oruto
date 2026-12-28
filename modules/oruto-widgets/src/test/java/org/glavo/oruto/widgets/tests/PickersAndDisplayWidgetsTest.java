@@ -371,7 +371,7 @@ final class PickersAndDisplayWidgetsTest {
     /// Verifies EmptyState composition, Skeleton.text rhythm, and zero idle FrameTicker wakeups.
     @Test void emptyStateAndSkeletonZeroIdleWakeups() {
         var clicks = new AtomicInteger();
-        // Normal motion -> animated skeleton registers an active ticker, unmounting/disabling drops to zero.
+        // Normal motion -> animated skeleton emits composition tracks with zero active tickers.
         try (var app = host()) {
             var animated = Skeleton.rounded(120f, 16f, 6f);
             var stack = Skeleton.text(3);
@@ -380,7 +380,8 @@ final class PickersAndDisplayWidgetsTest {
                     .primaryAction(ActionButton.of("Reset", clicks::incrementAndGet))
                     .compact(true);
             app.mount(Column.create().gap(12).children(animated, stack, empty));
-            assertTrue(app.runtime().activeTickers() >= 1);
+            assertEquals(0, app.runtime().activeTickers());
+            assertTrue(requireNonNull(app.runtime().lastScene()).hasCompositionTracks());
 
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Reset")));
             assertEquals(1, clicks.get());
@@ -391,27 +392,30 @@ final class PickersAndDisplayWidgetsTest {
             var bar2 = bounds(app, flex.children().get(2));
             assertEquals(0.68f, bar2.width() / bar0.width(), 0.03f);
 
-            // Disabling animation removes ticker immediately.
+            // Disabling animation removes composition tracks immediately.
             animated.animated(false);
             for (var child : flex.children()) ((Skeleton) child).animated(false);
             app.commit();
             assertEquals(0, app.runtime().activeTickers());
+            assertFalse(requireNonNull(app.runtime().lastScene()).hasCompositionTracks());
         }
 
-        // Reduced motion environment -> zero active tickers from mount.
+        // Reduced motion environment -> zero active tickers and no composition tracks from mount.
         try (var app = host()) {
             app.mount(Flex.create(FlexDirection.BLOCK).gap(8).children(Skeleton.circle(36f), Skeleton.text(3)),
                     Environment.empty().with(Environment.REDUCED_MOTION, true));
             assertEquals(0, app.runtime().activeTickers());
+            assertFalse(requireNonNull(app.runtime().lastScene()).hasCompositionTracks());
         }
 
-        // ThemeMotion.REDUCED -> zero active tickers from mount.
+        // ThemeMotion.REDUCED -> zero active tickers and no composition tracks from mount.
         try (var app = host()) {
             var base = Themes.light();
             var reducedTheme = new Theme(base.appearance(), base.palette(), base.density(),
                     base.metrics(), ThemeMotion.REDUCED, base.skins());
             app.mount(Skeleton.rect(120f, 24f), Environment.empty().with(Theme.KEY, reducedTheme));
             assertEquals(0, app.runtime().activeTickers());
+            assertFalse(requireNonNull(app.runtime().lastScene()).hasCompositionTracks());
         }
     }
 

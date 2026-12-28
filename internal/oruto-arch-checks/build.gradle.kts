@@ -27,8 +27,14 @@ val desktopBridgeClasses = configurations.create("desktopBridgeClasses") {
     isTransitive = false
 }
 
+val abiClasses = configurations.create("abiClasses") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
 dependencies {
     desktopBridgeClasses(project(path = ":oruto-platform-swing", configuration = "architectureClasses"))
+    abiClasses(project(path = ":oruto-win32-abi", configuration = "architectureClasses"))
     for (module in listOf("platform-macos", "platform-xdg", "platform-kms", "platform-win32", "platform-android",
             "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system", "media-mpv", "media-system", "tui-native", "terminal-pty")) {
         platformClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
@@ -58,6 +64,9 @@ abstract class CoreClassPaths : CommandLineArgumentProvider {
     abstract val backends: ConfigurableFileCollection
 
     @get:Classpath
+    abstract val abiHelpers: ConfigurableFileCollection
+
+    @get:Classpath
     abstract val browser: ConfigurableFileCollection
 
     @get:Internal
@@ -67,6 +76,7 @@ abstract class CoreClassPaths : CommandLineArgumentProvider {
         "-Doruto.classes=${directories.asPath}",
         "-Doruto.desktopBridges=${desktopBridges.asPath}",
         "-Doruto.backends=${backends.asPath}",
+        "-Doruto.abi=${abiHelpers.asPath}",
         "-Doruto.browser=${browser.singleFile}",
         "-Doruto.root=${rootDir.get()}"
     )
@@ -76,6 +86,7 @@ val classPaths = objects.newInstance<CoreClassPaths>()
 classPaths.directories.from(coreClasses)
 classPaths.desktopBridges.from(desktopBridgeClasses)
 classPaths.backends.from(platformClasses)
+classPaths.abiHelpers.from(abiClasses)
 classPaths.browser.from(browserClasses)
 classPaths.rootDir.set(rootProject.projectDir.absolutePath)
 
@@ -86,6 +97,7 @@ tasks.test {
             "modules/oruto-gpu-*/src/main/java/**/*.java",
             "modules/oruto-platform-*/src/main/java/**/*.java",
             "modules/oruto-output-*/src/main/java/**/*.java",
+            "modules/oruto-win32-abi/src/main/java/**/*.java",
             "modules/oruto-webview-system/src/main/java/**/*.java",
             "modules/oruto-media-mpv/src/main/java/**/*.java",
             "modules/oruto-media-system/src/main/java/**/*.java",

@@ -4,10 +4,11 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
+import org.glavo.oruto.core.component.CompositionBinding;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.control.CompositionSubLayer;
 import org.glavo.oruto.core.control.ControlBehavior;
 import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.environment.Environment;
@@ -25,12 +26,19 @@ import org.glavo.oruto.scene.ColorStop;
 import org.glavo.oruto.scene.Gradient;
 import org.glavo.oruto.scene.GradientInterpolation;
 import org.glavo.oruto.scene.GradientSpread;
+import org.glavo.oruto.scene.composition.CompositionCurve;
+import org.glavo.oruto.scene.composition.CompositionRepeat;
+import org.glavo.oruto.scene.composition.CompositionSlot;
+import org.glavo.oruto.scene.composition.MotionClipTrack;
+import org.glavo.oruto.scene.composition.ScalarMotion;
+import org.glavo.oruto.scene.composition.TranslationTrack;
 import org.glavo.oruto.widgets.theme.ThemeMotion;
 import org.glavo.oruto.base.geometry.Point;
 import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
 /// Placeholder loading block with an optional shimmer animation that schedules zero frame wakeups
 /// when disabled, unmounted, or under reduced-motion settings.
@@ -56,10 +64,16 @@ public final class Skeleton extends SpectrumControl<Skeleton> implements FrameTi
     private SkeletonShape shape;
     /// Whether shimmer animation is enabled when motion is permitted.
     private boolean animated = true;
-    /// Normalized animation progress in `[0, 1)`.
+    /// Normalized animation progress in `[0, 1)` for fallback skins.
     private float phase;
-    /// Child effect scope owning the active `FrameTicker` registration, or null when idle.
-    private @Nullable EffectScope tickerScope;
+    /// Stable compositor translation slot for the sweeping shimmer highlight.
+    private long shimmerSlot;
+    /// Stable compositor clip slot matching the skeleton silhouette.
+    private long clipSlot;
+    /// Origin retained across unrelated commits while shimmer runs.
+    private long shimmerStartNanos;
+    /// Whether the last projection enabled independent shimmer composition.
+    private boolean shimmering;
 
     /// Initializes a skeleton placeholder.
     private Skeleton(SkeletonShape shape, float width, float height, float radius, float widthFraction) {
@@ -138,12 +152,11 @@ public final class Skeleton extends SpectrumControl<Skeleton> implements FrameTi
         return this;
     }
 
-    /// Enables or disables shimmer animation. Disabling immediately releases any active frame ticker.
+    /// Enables or disables shimmer animation.
     public Skeleton animated(boolean enabled) {
         checkMutation();
         if (animated != enabled) {
             animated = enabled;
-            if (isMounted()) syncTicker();
             markDirty(DirtyDomain.PAINT);
         }
         return this;
@@ -159,6 +172,11 @@ public final class Skeleton extends SpectrumControl<Skeleton> implements FrameTi
         return widthFraction;
     }
 
+    /// Current normalized shimmer progress for fallback skins.
+    public float phase() {
+        return usesIndependentComposition() ? 0f : phase;
+    }
+
     /// Whether shimmer frames should currently be requested.
     private boolean shouldAnimate() {
         return animated
@@ -168,36 +186,53 @@ public final class Skeleton extends SpectrumControl<Skeleton> implements FrameTi
                 && org.glavo.oruto.widgets.theme.Theme.from(environment()).motion() != ThemeMotion.REDUCED;
     }
 
-    /// Registers or disposes the frame ticker subscription so idle skeletons cause zero wakeups.
-    private void syncTicker() {
-        boolean want = shouldAnimate();
-        if (want && tickerScope == null) {
-            var child = mountScope().childScope();
-            tickerScope = child;
-            runtime().addTicker(child, this);
-        } else if (!want && tickerScope != null) {
-            tickerScope.close();
-            tickerScope = null;
-        }
+    /// Whether the active skin drives the shimmer sweep via {@code compositionSubLayers}.
+    boolean usesIndependentComposition() {
+        return shouldAnimate() && (skin() instanceof Skin || skin() instanceof IndependentCompositionSkin);
     }
 
-    /// Subscribes ticker management reactively to theme and reduced-motion changes.
+    /// Clears the retained cycle start whenever independent shimmer stops.
+    @Override protected @Nullable CompositionBinding compositionBinding(Rect bounds, long nowNanos) {
+        if (!usesIndependentComposition()) shimmering = false;
+        return null;
+    }
+
+    /// Shimmer animation never moves an input target.
+    @Override public boolean hasDynamicHitGeometry() {
+        return false;
+    }
+
+    /// Builds a looping translation clipped to the parent-space rounded skeleton silhouette.
+    private CompositionBinding shimmerBinding(Rect bounds, float cornerRadius, float band, long nowNanos) {
+        if (!shimmering) {
+            shimmerStartNanos = nowNanos;
+            shimmering = true;
+        }
+        var clip = new MotionClipTrack(clipSlot,
+                new ScalarMotion.Constant(bounds.x()),
+                new ScalarMotion.Constant(bounds.y()),
+                new ScalarMotion.Constant(bounds.maxX()),
+                new ScalarMotion.Constant(bounds.maxY()),
+                new ScalarMotion.Constant(cornerRadius));
+        var slide = new TranslationTrack(shimmerSlot, -band, 0f, bounds.width() + band, 0f,
+                shimmerStartNanos, CYCLE_NANOS, new CompositionCurve.Linear(), CompositionRepeat.LOOP);
+        return new CompositionBinding(slide, null, clip);
+    }
+
+    /// Subscribes reactive paint invalidation to theme and reduced-motion changes.
     @Override protected void onMount() {
         super.onMount();
-        mountScope().effect(() -> {
-            environment().get(Environment.REDUCED_MOTION);
-            theme();
-            syncTicker();
+        shimmerSlot = CompositionSlot.allocate().id();
+        clipSlot = CompositionSlot.allocate().id();
+        shimmering = false;
+        boolean[] lastAnimating = {shouldAnimate()};
+        watchPaintChange(() -> {
+            boolean next = shouldAnimate();
+            if (next == lastAnimating[0]) return false;
+            lastAnimating[0] = next;
+            return true;
         });
-    }
-
-    /// Releases any retained frame ticker registration immediately on unmount.
-    @Override protected void onUnmount() {
-        if (tickerScope != null) {
-            tickerScope.close();
-            tickerScope = null;
-        }
-        super.onUnmount();
+        runtime().addTicker(mountScope(), this);
     }
 
     /// Exposes busy progress role for assistive clients.
@@ -205,9 +240,9 @@ public final class Skeleton extends SpectrumControl<Skeleton> implements FrameTi
         return SemanticRole.PROGRESS_BAR;
     }
 
-    /// Stops frame requests whenever disabled, reduced-motion, or detached.
+    /// Stops frame requests whenever disabled, reduced-motion, detached, or offloaded to composition.
     @Override public boolean isActive() {
-        return shouldAnimate();
+        return shouldAnimate() && !usesIndependentComposition();
     }
 
     /// Advances the shimmer sweep and schedules repaint.
@@ -218,7 +253,16 @@ public final class Skeleton extends SpectrumControl<Skeleton> implements FrameTi
 
     /// Renders either a calm static fill or a smooth sweeping shimmer gradient.
     @NotNullByDefault
-    private static final class Skin implements ControlSkin<Skeleton> {
+    private static final class Skin implements ControlSkin<Skeleton>, IndependentCompositionSkin {
+        /// Computes the clamped corner radius for the active placeholder silhouette.
+        private static float cornerRadius(Skeleton c, Rect box) {
+            return switch (c.shape) {
+                case RECT -> 0f;
+                case CIRCLE -> Math.min(box.width(), box.height()) * 0.5f;
+                case ROUNDED, TEXT -> Math.min(c.radius, Math.min(box.width(), box.height()) * 0.5f);
+            };
+        }
+
         /// Measures explicit geometry or proportional text-line width.
         @Override public LayoutMetrics measure(Skeleton c, LayoutContext cx, BoxConstraints limits) {
             if (c.shape == SkeletonShape.TEXT) {
@@ -238,13 +282,8 @@ public final class Skeleton extends SpectrumControl<Skeleton> implements FrameTi
         @Override public void paint(Skeleton c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
             var p = c.theme().palette();
-            float r = switch (c.shape) {
-                case RECT -> 0f;
-                case CIRCLE -> Math.min(box.width(), box.height()) * 0.5f;
-                case ROUNDED, TEXT -> Math.min(c.radius, Math.min(box.width(), box.height()) * 0.5f);
-            };
-            var outline = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), r);
-            if (!c.shouldAnimate()) {
+            var outline = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), cornerRadius(c, box));
+            if (!c.shouldAnimate() || (c.skin() == this && c.usesIndependentComposition())) {
                 canvas.fillRoundedRect(outline, Brush.solid(p.surfaceSubtle()));
                 return;
             }
@@ -259,6 +298,27 @@ public final class Skeleton extends SpectrumControl<Skeleton> implements FrameTi
                     GradientSpread.CLAMP,
                     GradientInterpolation.SRGB);
             canvas.fillRoundedRect(outline, shimmer);
+        }
+
+        /// Lifts the sweeping shimmer highlight onto a silhouette-clipped compositor layer.
+        @Override public @Unmodifiable List<CompositionSubLayer> compositionSubLayers(
+                Skeleton c, Rect bounds, float scale, long nowNanos) {
+            if (bounds.isEmpty() || !c.usesIndependentComposition()) return List.of();
+            var local = new Rect(0, 0, bounds.width(), bounds.height());
+            float r = cornerRadius(c, local);
+            float band = Math.max(24f, local.width() * 0.45f);
+            Color highlight = c.theme().palette().surfaceActive();
+            Color edge = new Color(highlight.space(), highlight.c0(), highlight.c1(), highlight.c2(), 0f);
+            var shimmer = Gradient.linear(
+                    new Point(-band, 0f),
+                    new Point(band, local.height() * 0.25f),
+                    List.of(new ColorStop(0f, edge), new ColorStop(0.5f, highlight), new ColorStop(1f, edge)),
+                    GradientSpread.CLAMP,
+                    GradientInterpolation.SRGB);
+            var bandRect = new Rect(-band, 0f, band * 2f, local.height());
+            return List.of(new CompositionSubLayer(1,
+                    canvas -> canvas.fillRect(bandRect, shimmer),
+                    c.shimmerBinding(bounds, r, band, nowNanos)));
         }
     }
 }

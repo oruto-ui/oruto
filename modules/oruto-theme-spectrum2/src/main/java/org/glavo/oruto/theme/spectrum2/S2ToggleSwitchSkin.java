@@ -1,21 +1,25 @@
 package org.glavo.oruto.theme.spectrum2;
 
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.core.control.CompositionSubLayer;
 import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
+import org.glavo.oruto.widgets.IndependentCompositionSkin;
 import org.glavo.oruto.widgets.ToggleSwitch;
 import org.glavo.oruto.widgets.theme.ControlSize;
+import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
 import static org.glavo.oruto.widgets.ToggleSwitch.*;
 
 /// Binary switch with a bordered off state and an animated round thumb.
 @NotNullByDefault
-final class S2ToggleSwitchSkin implements ControlSkin<ToggleSwitch> {
+final class S2ToggleSwitchSkin implements ControlSkin<ToggleSwitch>, IndependentCompositionSkin {
     /// Label retained until the next measure.
     private @Nullable TextLayoutResult caption;
 
@@ -36,13 +40,36 @@ final class S2ToggleSwitchSkin implements ControlSkin<ToggleSwitch> {
         var shape = c.partShape(TRACK, rounded(track, 9));
         canvas.fillRoundedRect(shape, c.partBrush(TRACK, c.checked() ? accent(c) : p.surfaceSubtle()));
         c.paintPartBorder(TRACK, canvas, shape, c.checked() ? 0 : 2, off);
-        float position = c.thumbPosition();
-        float radius = 6 + position;
-        var thumb = slot(c, track, 9 - radius + position * 16, 2 * radius, 2 * radius);
-        c.paintPartCircle(THUMB, canvas, thumb,
-                c.checked() ? disabled ? p.surface() : p.onAccent() : off, 0, p.border(), null);
+        if (!c.usesIndependentComposition()) {
+            float position = c.thumbPosition();
+            float radius = 6 + position;
+            var thumb = slot(c, track, 9 - radius + position * 16, 2 * radius, 2 * radius);
+            c.paintPartCircle(THUMB, canvas, thumb,
+                    c.checked() ? disabled ? p.surface() : p.onAccent() : off, 0, p.border(), null);
+        }
         var labelInk = c.partInk(LABEL, disabled ? p.textDisabled() : p.textPrimary());
         canvas.withClip(box, clip -> text(c, clip, box, 46, caption, labelInk));
         focus(c, canvas, box, track, 9, null);
+    }
+
+    /// Lifts the sliding, growing thumb onto an independent compositor transform layer.
+    @Override public @Unmodifiable List<CompositionSubLayer> compositionSubLayers(
+            ToggleSwitch c, Rect bounds, float scale, long nowNanos) {
+        if (bounds.isEmpty() || !c.usesIndependentComposition()) return List.of();
+        var p = c.theme().palette();
+        boolean disabled = c.isEffectivelyDisabled();
+        var off = disabled ? p.textDisabled() : c.hasPseudoState(PseudoState.HOVERED) ? p.textPrimary() : p.borderStrong();
+        var local = new Rect(0, 0, bounds.width(), bounds.height());
+        var track = slot(c, local, 4, 34, 18);
+        var startThumb = slot(c, track, 2, 14, 14);
+        var endThumb = slot(c, track, 18, 14, 14);
+        float pivotX = bounds.x() + startThumb.centerX();
+        float pivotY = bounds.y() + startThumb.centerY();
+        var fill = c.checked() ? (disabled ? p.surface() : p.onAccent()) : off;
+        var border = p.border();
+        return List.of(new CompositionSubLayer(1,
+                canvas -> c.paintPartCircle(THUMB, canvas, startThumb, fill, 0, border, null),
+                c.thumbCompositionBinding(endThumb.x() - startThumb.x(), endThumb.y() - startThumb.y(),
+                        6f / 7f, 1f, pivotX, pivotY, nowNanos)));
     }
 }

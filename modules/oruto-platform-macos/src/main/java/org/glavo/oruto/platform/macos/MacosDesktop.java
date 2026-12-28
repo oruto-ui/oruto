@@ -9,6 +9,7 @@ import org.glavo.oruto.platform.macos.internal.*;
 import java.lang.foreign.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.*;
 import java.nio.file.Path;
 import static java.lang.foreign.ValueLayout.*;
@@ -26,9 +27,9 @@ final class MacosDesktop implements DesktopLaunchCapability, ClipboardCapability
     /// Active session observer.
     private @Nullable Consumer<SystemAppearance> listener;
     /// Outstanding native panels, keyed by the captured block identifier.
-    private static final Map<Long,RunnableDialog> PENDING = new HashMap<>();
-    /// Process-unique block capture.
-    private static long nextId;
+    private static final Map<Long,RunnableDialog> PENDING = new ConcurrentHashMap<>();
+    /// Process-unique block capture identifier.
+    private static final AtomicLong NEXT_ID = new AtomicLong();
     /// Keeps the panel alive until completion.
     @NotNullByDefault
     private record RunnableDialog(MacosDesktop owner, MemorySegment panel, boolean save,
@@ -147,8 +148,8 @@ final class MacosDesktop implements DesktopLaunchCapability, ClipboardCapability
             block.set(ADDRESS,0,symbol("_NSConcreteStackBlock"));
             block.set(ADDRESS,16,INVOKE);
             block.set(ADDRESS,24,DESCRIPTOR);
-            block.set(JAVA_LONG,32,++nextId);
-            long id = nextId;
+            long id = NEXT_ID.incrementAndGet();
+            block.set(JAVA_LONG, 32, id);
             PENDING.put(id,new RunnableDialog(this,ptr(panel,"retain"),save,result));
             try {
                 if (owner instanceof MacosWindowSurface window)

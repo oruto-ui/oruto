@@ -79,8 +79,6 @@ public final class TuiThemes {
     private static final Theme LIGHT = build(ThemeAppearance.LIGHT, Themes.light().palette());
     /// Prebuilt high-contrast terminal theme.
     private static final Theme HIGH_CONTRAST = build(ThemeAppearance.HIGH_CONTRAST, Themes.highContrast().palette());
-    /// Reusable per-thread text layout workspace for terminal skins.
-    private static final ThreadLocal<TextLayoutEngine> LAYOUT_ENGINE = ThreadLocal.withInitial(TextLayoutEngine::new);
 
     /// Static factory only.
     private TuiThemes() {}
@@ -118,8 +116,8 @@ public final class TuiThemes {
         var style = TextStyle.builder(chain, TuiMetrics.CELL_HEIGHT_PX).build();
         var constraints = new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
                 control.environment().get(Environment.TEXT_DIRECTION), TextAlign.START, 0, 64);
-        TextLayoutResult layout = LAYOUT_ENGINE.get()
-                .layout(TextParagraph.of(text, style), constraints);
+        TextLayoutEngine engine = control.isMounted() ? control.runtime().textLayoutEngine() : new TextLayoutEngine();
+        TextLayoutResult layout = engine.layout(TextParagraph.of(text, style), constraints);
         canvas.drawGlyphRuns(layout.glyphRuns(), x, y, Brush.solid(color));
     }
 

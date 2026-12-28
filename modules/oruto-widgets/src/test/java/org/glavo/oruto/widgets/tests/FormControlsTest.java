@@ -87,6 +87,7 @@ final class FormControlsTest {
             assertEquals(1, requests.get());
             assertTrue(host.requireByTestTag("toggle").hasFlag(SemanticFlag.CHECKED));
             host.advanceTime(Duration.ofMillis(64));
+            assertEquals(0, host.runtime().activeTickers());
             assertTrue(toggle.thumbPosition() > 0 && toggle.thumbPosition() < 1);
             host.advanceTime(Duration.ofMillis(256));
             assertEquals(1, toggle.thumbPosition());
@@ -150,7 +151,8 @@ final class FormControlsTest {
             long next = host.runtime().commitVersion() + 1;
             assertEquals(next, host.awaitCommit(next).commitVersion());
             assertEquals(.75, host.requireByTestTag("bar").valueNow());
-            assertEquals(1, host.runtime().activeTickers());
+            assertEquals(0, host.runtime().activeTickers());
+            assertTrue(Objects.requireNonNull(host.runtime().lastScene()).hasCompositionTracks());
             assertTrue(host.renderPng(RenderResources.EMPTY).length > 128);
         }
     }

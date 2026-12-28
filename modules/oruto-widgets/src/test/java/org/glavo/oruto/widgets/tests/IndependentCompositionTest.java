@@ -14,7 +14,10 @@ import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.*;
+import org.glavo.oruto.widgets.ProgressBar;
+import org.glavo.oruto.widgets.Skeleton;
 import org.glavo.oruto.widgets.Spinner;
+import org.glavo.oruto.widgets.ToggleSwitch;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 import java.lang.foreign.ValueLayout;
@@ -196,6 +199,107 @@ final class IndependentCompositionTest {
                 host.drainPending();
                 assertTrue(ui.commitVersion() > version);
                 assertEquals(.25f, spinner.phase());
+            }
+        }
+    }
+
+    /// Default ToggleSwitch, indeterminate ProgressBar, and Skeleton animate pixels with zero UI commits.
+    @Test void toggleProgressAndSkeletonOffload() {
+        var clock = new AtomicLong();
+        try (var host = new VirtualOutputHost(clock::get, 1)) {
+            var surface = host.createWindow(new WindowDescriptor("Controls", new Size(360, 120), false, false));
+            var ui = new UiRuntime();
+            try (var session = new WindowHostSession(host, surface, ui, cpu(), new ResourceLifecycleTracker(),
+                    RenderThreadingMode.INLINE)) {
+                var checked = Signal.ofBoolean(false);
+                var toggle = ToggleSwitch.controlled("Sync", checked, checked::set);
+                var progress = ProgressBar.indeterminate();
+                var skeleton = Skeleton.rounded(120f, 16f, 6f);
+                session.mount(Column.create().gap(8).children(toggle, progress, skeleton));
+                checked.set(true);
+                session.commit();
+                assertEquals(0, ui.activeTickers());
+                assertTrue(Objects.requireNonNull(ui.lastScene()).hasCompositionTracks());
+                long version = ui.commitVersion();
+                int p0 = pixels(surface);
+                clock.set(40_000_000L);
+                host.drainPending();
+                int p1 = pixels(surface);
+                clock.set(80_000_000L);
+                host.drainPending();
+                int p2 = pixels(surface);
+                clock.set(250_000_000L);
+                host.drainPending();
+                int p3 = pixels(surface);
+                assertNotEquals(p0, p1);
+                assertTrue(p1 != p2 || p2 != p3);
+                assertEquals(version, ui.commitVersion());
+
+                ui.updateEnvironment(Environment.empty().with(Environment.REDUCED_MOTION, true));
+                session.commit();
+                assertEquals(0, ui.activeTickers());
+                assertFalse(Objects.requireNonNull(ui.lastScene()).hasCompositionTracks());
+                long count = session.presentationCount();
+                clock.addAndGet(200_000_000L);
+                host.drainPending();
+                assertEquals(count, session.presentationCount());
+            }
+        }
+    }
+
+    /// Unmarked custom skins on ToggleSwitch, ProgressBar, and Skeleton fall back to FrameTicker updates.
+    @Test void customSkinsFallbackToFrameTicker() {
+        var clock = new AtomicLong();
+        try (var host = new VirtualOutputHost(clock::get, 1)) {
+            var ui = new UiRuntime();
+            try (var session = new WindowHostSession(host, host.createWindow(new WindowDescriptor("Fallback", new Size(360, 120), false, false)),
+                    ui, cpu(), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+                var checked = Signal.ofBoolean(false);
+                var toggle = ToggleSwitch.controlled("Sync", checked, checked::set);
+                var toggleBase = toggle.skin();
+                toggle.skin(new ControlSkin<>() {
+                    @Override public LayoutMetrics measure(ToggleSwitch c, LayoutContext cx, BoxConstraints limits) {
+                        return toggleBase.measure(c, cx, limits);
+                    }
+                    @Override public void paint(ToggleSwitch c, Canvas canvas, Rect box, float scale) {
+                        toggleBase.paint(c, canvas, box, scale);
+                    }
+                });
+                var progress = ProgressBar.indeterminate();
+                var progressBase = progress.skin();
+                progress.skin(new ControlSkin<>() {
+                    @Override public LayoutMetrics measure(ProgressBar c, LayoutContext cx, BoxConstraints limits) {
+                        return progressBase.measure(c, cx, limits);
+                    }
+                    @Override public void paint(ProgressBar c, Canvas canvas, Rect box, float scale) {
+                        progressBase.paint(c, canvas, box, scale);
+                    }
+                });
+                var skeleton = Skeleton.rounded(80f, 16f, 4f);
+                var skeletonBase = skeleton.skin();
+                skeleton.skin(new ControlSkin<>() {
+                    @Override public LayoutMetrics measure(Skeleton c, LayoutContext cx, BoxConstraints limits) {
+                        return skeletonBase.measure(c, cx, limits);
+                    }
+                    @Override public void paint(Skeleton c, Canvas canvas, Rect box, float scale) {
+                        skeletonBase.paint(c, canvas, box, scale);
+                    }
+                });
+                session.mount(Column.create().gap(8).children(toggle, progress, skeleton));
+                checked.set(true);
+                session.commit();
+                assertFalse(Objects.requireNonNull(ui.lastScene()).hasCompositionTracks());
+                assertEquals(3, ui.activeTickers());
+                long version = ui.commitVersion();
+                // First tick establishes the fallback tween origin; second tick advances it.
+                clock.set(16_000_000L);
+                host.drainPending();
+                clock.set(64_000_000L);
+                host.drainPending();
+                assertTrue(ui.commitVersion() > version);
+                assertTrue(toggle.thumbPosition() > 0f && toggle.thumbPosition() < 1f);
+                assertTrue(progress.phase() > 0f);
+                assertTrue(skeleton.phase() > 0f);
             }
         }
     }

@@ -235,4 +235,22 @@ final class Spectrum2ThemeTest {
             }
         }
     }
+
+    /// Spectrum 2 switch and indeterminate progress skins emit independent composition layers with zero active tickers.
+    @Test void spectrum2CompositionOffload() {
+        var toggle = ToggleSwitch.of("Live");
+        var progress = ProgressBar.indeterminate();
+        try (var app = HeadlessTestPlatform.create(new Size(240, 80), 1, Color.TRANSPARENT)) {
+            app.mount(Column.create().gap(8).children(toggle.testTag("s2-toggle"), progress),
+                    Environment.empty().with(Theme.KEY, Spectrum2Theme.light()));
+            assertEquals(0, app.runtime().activeTickers());
+            assertTrue(requireNonNull(app.runtime().lastScene()).hasCompositionTracks());
+            app.click(app.requireByTestTag("s2-toggle"));
+            app.advanceTime(java.time.Duration.ofMillis(48));
+            assertEquals(0, app.runtime().activeTickers());
+            assertTrue(toggle.thumbPosition() > 0f && toggle.thumbPosition() < 1f);
+            app.advanceTime(java.time.Duration.ofMillis(250));
+            assertEquals(1f, toggle.thumbPosition());
+        }
+    }
 }

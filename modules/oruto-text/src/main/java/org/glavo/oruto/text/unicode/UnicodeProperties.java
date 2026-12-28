@@ -266,4 +266,31 @@ public final class UnicodeProperties {
         }
         return 0;
     }
+
+    /// Returns the monospace terminal cell width of a Unicode scalar:
+    /// {@code 0} for control, format, and combining/enclosing marks;
+    /// {@code 2} for emoji presentation scalars and East Asian Wide/Fullwidth characters;
+    /// and {@code 1} otherwise (including box-drawing, block-element, and Braille symbols).
+    public static int terminalCellWidth(int codePoint) {
+        if (codePoint <= 0 || codePoint < 0x20 || (codePoint >= 0x7F && codePoint < 0xA0)) {
+            return 0;
+        }
+        if (codePoint < 0x7F) {
+            return 1;
+        }
+        if (codePoint >= 0x2500 && codePoint <= 0x28FF) {
+            return 1;
+        }
+        int type = Character.getType(codePoint);
+        if (type == Character.FORMAT || type == Character.ENCLOSING_MARK || isCombiningMark(codePoint)) {
+            return 0;
+        }
+        if (isEmojiPresentation(codePoint)) {
+            return 2;
+        }
+        return switch (eastAsianWidth(codePoint)) {
+            case F, W -> 2;
+            default -> 1;
+        };
+    }
 }

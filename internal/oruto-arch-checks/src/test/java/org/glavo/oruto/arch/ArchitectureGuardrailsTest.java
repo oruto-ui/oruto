@@ -119,6 +119,20 @@ class ArchitectureGuardrailsTest {
                 "org.glavo.oruto.terminal.pty", "org.glavo.oruto.tui.nativeio"), modules);
     }
 
+    /// Calling-convention helpers may reference FFM Linker types but remain desktop-free and reflection-free.
+    @Test
+    void checksAbiHelpers() throws IOException {
+        var modules = new HashSet<String>();
+        for (String path : System.getProperty("oruto.abi").split(File.pathSeparator)) {
+            var root = Path.of(path);
+            try (var input = Files.newInputStream(root.resolve("module-info.class"))) {
+                assertTrue(modules.add(ModuleDescriptor.read(input).name()), path);
+            }
+            checkBackend(root, "FFM: ");
+        }
+        assertEquals(Set.of("org.glavo.oruto.win32.abi"), modules);
+    }
+
     /// Checks all classes with one explicitly permitted dependency category.
     private static void checkBackend(Path root, String permitted) throws IOException {
         var failures = new TreeSet<String>();

@@ -36,12 +36,14 @@ final class ToastHostTest {
             var calls = new AtomicInteger();
             queue.show(ToastRequest.info("Second").action("Undo", calls::incrementAndGet));
             app.commit();
+            assertEquals(0, app.runtime().activeTickers());
             assertNull(app.findByRoleAndName(SemanticRole.STATUS, "Second"));
             var card = requireNonNull(app.findByRoleAndName(SemanticRole.STATUS, "First")).bounds();
             app.movePointer(card.centerX(), card.centerY(), PointerKind.MOUSE);
             app.advanceTime(Duration.ofSeconds(1));
             assertEquals(2, queue.activeToasts().peek().size());
             app.movePointer(1, 1, PointerKind.MOUSE);
+            assertEquals(0, app.runtime().activeTickers());
             app.advanceTime(Duration.ofMillis(520));
             app.commit();
             assertEquals(1, queue.activeToasts().peek().size());

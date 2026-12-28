@@ -19,7 +19,7 @@ import java.util.function.*;
 /// Non-activating hover and focus hint. Delays use the owning runtime clock.
 @NotNullByDefault
 @SuppressWarnings("exports")
-public final class Tooltip extends ContainerWidget implements FrameTicker, HoverBoundary {
+public final class Tooltip extends ContainerWidget implements HoverBoundary {
     /// Last dismissal time per runtime, without extending the window lifetime.
     private static final java.util.Map<UiRuntime, Long> CLOSED =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
@@ -42,10 +42,8 @@ public final class Tooltip extends ContainerWidget implements FrameTicker, Hover
     private long openDelay = 450;
     /// Grace period for pointer or focus exit.
     private long closeDelay = 120;
-    /// Logical frame time at the pending transition.
-    private long deadline;
-    /// Whether the next frame must advance a delay.
-    private boolean pending;
+    /// Active one-shot transition alarm, or null when no delay is pending.
+    private @Nullable DeadlineHandle pendingAlarm;
     /// Whether the pointer is inside the anchor.
     private boolean hovered;
     /// Whether focus-visible is active inside the anchor.
@@ -105,16 +103,24 @@ public final class Tooltip extends ContainerWidget implements FrameTicker, Hover
     @Override public @Nullable SemanticRole semanticRole() { return isOpen() ? SemanticRole.TOOLTIP : null; }
 
     @Override protected void onMount() {
-        runtime().addTicker(mountScope(), this);
         runtime().inputDispatcher().onTransientDismiss(mountScope(), () -> schedule(false, 0));
     }
 
     @Override protected void onUnmount() {
-        pending = hovered = focused = false;
+        cancelAlarm();
+        hovered = focused = false;
         if (isOpen() && !runtime().isClosed()) {
             runtime().scheduleAfterCommit(() -> {
                 if (!isMounted()) open.set(false);
             });
+        }
+    }
+
+    /// Cancels any pending open or close deadline.
+    private void cancelAlarm() {
+        if (pendingAlarm != null) {
+            pendingAlarm.cancel();
+            pendingAlarm = null;
         }
     }
 
@@ -127,32 +133,24 @@ public final class Tooltip extends ContainerWidget implements FrameTicker, Hover
             previous.schedule(false, 0);
         }
         @Nullable Long last = CLOSED.get(runtime());
-        long age = last == null ? Long.MAX_VALUE : runtime().frameTimeNanos() - last;
+        long age = last == null ? Long.MAX_VALUE : runtime().deadlines().nowNanos() - last;
         schedule(inside, inside ? age >= 0 && age <= 300_000_000 ? 0 : openDelay : closeDelay);
     }
 
     /// Replaces the pending transition or settles it immediately.
     private void schedule(boolean show, long millis) {
-        pending = false;
+        cancelAlarm();
         if (show == isOpen()) return;
-        if (millis == 0) {
+        if (millis <= 0) {
             open.set(show);
             if (show) ACTIVE.put(runtime(), new java.lang.ref.WeakReference<>(this));
-            else CLOSED.put(runtime(), runtime().frameTimeNanos());
+            else CLOSED.put(runtime(), runtime().deadlines().nowNanos());
         } else {
-            deadline = runtime().frameTimeNanos() + millis * 1_000_000;
-            pending = true;
-            runtime().requestCommit(DirtyDomain.PAINT);
-        }
-    }
-
-    @Override public boolean isActive() { return pending; }
-    @Override public void tick(long now) {
-        if (pending && now - deadline >= 0) {
-            pending = false;
+            long due = DeadlineScheduler.deadlineAfter(
+                    runtime().deadlines().nowNanos(), java.time.Duration.ofMillis(millis));
             var guard = mountGuard();
-            boolean show = !isOpen();
-            runtime().scheduleAfterCommit(() -> {
+            pendingAlarm = runtime().deadlines().scheduleAt(mountScope(), due, () -> {
+                pendingAlarm = null;
                 if (guard.isAlive() && show == (hovered || focused)) schedule(show, 0);
             });
         }
