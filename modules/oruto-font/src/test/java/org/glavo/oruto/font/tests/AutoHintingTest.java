@@ -199,6 +199,31 @@ final class AutoHintingTest {
         assertEquals(.72f, sink.coords[0], 1e-6f);
     }
 
+    /// A later stroke can overtake the far edge of the first stem during centering.
+    @Test void interleavedStems() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(40, 0, 2,
+                'A', 'A', 1, 'H', 'H', 2));
+        var builder = new TestFontBuilder().glyphs(false, bytes(),
+                composite(35, 3, 0, 160, 3, 3, 600, 212), bar(700), bar(70)).put(TableTag.CMAP, cmap);
+        builder.tables.remove("GSUB");
+        var out = new OutlineProbe();
+        FontFace.parse(builder.build()).emitOutline(1, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(197, out.coords[9] * 64);
+        assertEquals(out.coords[9], out.coords[5]);
+    }
+
+    /// Greek descenders remain eligible for alignment without a designated small-letter baseline.
+    @Test void greekDescender() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(52, 0, 3,
+                0x398, 0x398, 1, 0x3b1, 0x3b2, 2, 0x3e3, 0x3e3, 3));
+        var builder = new TestFontBuilder().glyphs(false, bytes(), bar(700), bar(500),
+                composite(3, 4, 0, -270), bar(90)).put(TableTag.CMAP, cmap);
+        builder.tables.remove("GSUB");
+        var out = new OutlineProbe();
+        FontFace.parse(builder.build()).emitOutline(3, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(-192, out.coords[1] * 64);
+    }
+
     /// A detached dot retains one pixel of clearance above the fitted lowercase stem.
     @Test void dotClearance() {
         var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(52, 0, 3,

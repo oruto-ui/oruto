@@ -1,5 +1,7 @@
 package org.glavo.oruto.font;
 
+import org.glavo.oruto.font.internal.autohint.AutoHintScript;
+
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
@@ -174,11 +176,9 @@ final class AccentFitter {
             if (Math.abs(LightHinter.mul(zone.flat() - zone.round(), scale)) > 48) continue;
             int y = LightHinter.mul(zone.round(), scale);
             if (zone.top() && cap == 0) cap = y;
-            if (zone.round() == metrics.xHeight() && zone.top()) small = y;
-            if (!zone.top() && Math.abs(zone.flat()) < em / 10) {
-                if (baseline == Integer.MIN_VALUE) baseline = y;
-                else smallBase = y;
-            }
+            if (zone.sample().adjust()) small = y;
+            if (zone.sample().boundary() == AutoHintScript.Boundary.CAPITAL_BOTTOM) baseline = y;
+            if (zone.sample().boundary() == AutoHintScript.Boundary.SMALL_BOTTOM) smallBase = y;
         }
         height = LightHinter.mul(em * 4 / 10, scale);
         if (cap != 0 && baseline != Integer.MIN_VALUE) {

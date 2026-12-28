@@ -12,7 +12,17 @@ import java.util.Arrays;
 record LatinMetrics(int width, int widest, int xHeight, int extent, boolean descending, Zone @Unmodifiable [] zones) implements LightMetrics {
     /// Reference and overshoot heights in design units.
     @NotNullByDefault
-    record Zone(int flat, int round, boolean top, boolean neutral) {}
+    record Zone(int flat, int round, AutoHintScript.Sample sample) {
+        /// Matches a maximum instead of a minimum.
+        boolean top() {
+            return sample.top();
+        }
+
+        /// Accepts edges facing either way.
+        boolean neutral() {
+            return sample.neutral();
+        }
+    }
 
     /// Samples control polygons for this face, retaining independent medians for flat and curved runs.
     static LatinMetrics measure(TrueType outlines, FontFace face, int index) {
@@ -75,7 +85,7 @@ record LatinMetrics(int width, int widest, int xHeight, int extent, boolean desc
             int round = nr == 0 ? flat : rounds[nr / 2];
             if (sample.top() ? flat > round : flat < round) flat = round = (flat + round) / 2;
             if (sample.adjust()) adjust = round;
-            zones[used++] = new Zone(flat, round, sample.top(), sample.neutral());
+            zones[used++] = new Zone(flat, round, sample);
         }
         return new LatinMetrics(width, widest, adjust, extent, script.descending, Arrays.copyOf(zones, used));
     }

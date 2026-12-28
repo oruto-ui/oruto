@@ -659,9 +659,14 @@ final class LightHinter {
                 e.fit = anchor < 0 || abs(first - low) < abs(second - low) ? first : second;
                 b.fit = e.fit + width;
             }
-            e.done = b.done = true;
-            if (anchor < 0) anchor = i;
-            else if (i > 0 && (descending ? e.fit > edges[i - 1].fit : e.fit < edges[i - 1].fit)
+            e.done = true;
+            if (anchor < 0) {
+                // Revisit the other side of the first stem in edge order to prevent crossings.
+                anchor = i;
+                continue;
+            }
+            b.done = true;
+            if (i > 0 && (descending ? e.fit > edges[i - 1].fit : e.fit < edges[i - 1].fit)
                     && abs(b.fit - edges[i - 1].fit) > 16) e.fit = edges[i - 1].fit;
         }
         for (int i = 0; i < edgeCount; i++) {
