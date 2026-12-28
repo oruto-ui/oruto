@@ -96,12 +96,21 @@ public final class FontConformanceMain {
                 .append("Oversampled counts FreeType glyphs with the overlap flag.\n\n")
                 .append("| Face | px | Glyphs | Max delta | MSE | Worst MSE | PSNR (dB) | Top delta | Bottom delta | x-height delta | Oversampled |\n")
                 .append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n");
+        long compactGlyphs = 0, compactDifferences = 0;
         for (var row : reports) {
             for (var c : row.coverage()) {
+                if (row.compact() && c.ppem() != 32) {
+                    compactGlyphs += c.glyphs();
+                    compactDifferences += c.compactDifferences();
+                }
                 out.append(String.format(Locale.ROOT, "| %s | %d | %d | %d | %.3f | %.3f | %.2f | %d | %d | %s | %d |%n",
                         escape(row.name()), c.ppem(), c.glyphs(), c.maxDelta(), c.mse(), c.worstMse(),
                         c.psnr(), c.topDelta(), c.baselineDelta(), c.xHeightDelta() < 0 ? "n/a" : c.xHeightDelta(), c.oversampled()));
             }
+        }
+        if (compactGlyphs != 0) {
+            out.append("\nExplicit CFF AUTO_LIGHT outlines with point or topology differences: ")
+                    .append(compactDifferences).append(" of ").append(compactGlyphs).append(".\n");
         }
         out.append("\n### Unhinted raster differences\n\n")
                 .append("Every original 26 dB failure counts above. Overlap counts native outlines with sampled ")

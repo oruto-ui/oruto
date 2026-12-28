@@ -117,7 +117,7 @@ final class OutlineProbe implements GlyphOutlineSink {
     void measureHinted(FontFace font, int id, float size, OutlineHinting mode) {
         reset();
         painting = false;
-        fittedCompact = font.hasCffOutlines() && mode == OutlineHinting.SMOOTH;
+        fittedCompact = font.hasCffOutlines() && (mode == OutlineHinting.SMOOTH || mode == OutlineHinting.AUTO_LIGHT);
         font.emitOutline(id, size, false, mode, this, scratch);
     }
 
@@ -126,7 +126,7 @@ final class OutlineProbe implements GlyphOutlineSink {
                    OutlineHinting mode, boolean lcd) {
         lines.reset(0, 0, width, height);
         path.begin(1, 0, x, 0, 1, y, 0.003f, true, lines);
-        boolean deviceGrid = mode != OutlineHinting.AUTO_LIGHT;
+        boolean deviceGrid = mode != OutlineHinting.AUTO_LIGHT || font.lightHinting() == OutlineHinting.SMOOTH;
         drawing = deviceGrid ? path.hintedGlyph(lcd) : path;
         painting = true;
         font.emitRasterOutline(id, size, mode, this, scratch);

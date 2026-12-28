@@ -250,6 +250,8 @@ public final class FreeTypeParityOracle implements AutoCloseable {
     /// Uses a common pixel origin and one-pixel fringe around both ink boxes.
     private FontParityReport.Coverage raster(FT_Face face, FontFace font, int size) {
         boolean hinted = size != 32;
+        boolean compactLight = hinted && font.hasCffOutlines();
+        int compactDifferences = 0;
         int flags = FT_LOAD_NO_BITMAP | (hinted ? FT_LOAD_TARGET_LIGHT : FT_LOAD_NO_HINTING);
         require(FT_Set_Pixel_Sizes(face, 0, size));
         var slot = face.glyph();
@@ -260,6 +262,12 @@ public final class FreeTypeParityOracle implements AutoCloseable {
         double worst = 0;
         for (int id = 0; id < font.glyphCount(); id++) {
             require(FT_Load_Glyph(face, id, flags));
+            if (compactLight) {
+                actual.measureHinted(font, id, size, OutlineHinting.AUTO_LIGHT);
+                // Compare the original point array before rendering replaces the slot outline.
+                if ((actual.contours != 0 || slot.outline().n_contours() != 0)
+                        && actual.compactDelta(slot.outline()) != 0) compactDifferences++;
+            }
             if (prepareOverlap(slot.outline())) oversampled++;
             require(FT_Render_Glyph(slot, FT_RENDER_MODE_NORMAL));
             var bitmap = slot.bitmap();
@@ -278,7 +286,7 @@ public final class FreeTypeParityOracle implements AutoCloseable {
             int area = Math.multiplyExact(width, height);
             if (mask.length < area) mask = new float[area];
             actual.render(font, id, size, x + shift, y, width, height, mask,
-                    hinted ? font.lightHinting() : OutlineHinting.NONE, false);
+                    hinted ? OutlineHinting.AUTO_LIGHT : OutlineHinting.NONE, false);
             @Nullable var data = bitmap.buffer(Math.abs(pitch) * h);
             long error = 0;
             int first = height, last = -1;
@@ -328,7 +336,7 @@ public final class FreeTypeParityOracle implements AutoCloseable {
             }
         }
         return new FontParityReport.Coverage(size, count, peak, (double) squared / Math.max(1, pixels),
-                worst, topDelta, baselineDelta, xHeightDelta, oversampled, rasterFailures, overlapping, overlapRecoveries);
+                worst, topDelta, baselineDelta, xHeightDelta, oversampled, rasterFailures, overlapping, overlapRecoveries, compactDifferences);
     }
 
     /// Diagnostic second rendering on the same pixel grid. The original failure remains in the score.

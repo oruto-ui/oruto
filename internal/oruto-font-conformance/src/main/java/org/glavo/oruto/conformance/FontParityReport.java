@@ -16,9 +16,11 @@ public record FontParityReport(String name, boolean compact, int checks, int fai
                                  int fittedPeak, int firstDifference, String diagnostic) {}
 
     /// Ink bounds are relative to the shared baseline. Low-DPI results are diagnostic.
+    /// Compact differences count LIGHT glyphs with any point or topology mismatch.
     @NotNullByDefault
     public record Coverage(int ppem, int glyphs, int maxDelta, double mse, double worstMse,
-                           int topDelta, int baselineDelta, int xHeightDelta, int oversampled, int rasterFailures, int overlapping, int overlapRecoveries) {
+                           int topDelta, int baselineDelta, int xHeightDelta, int oversampled, int rasterFailures, int overlapping,
+                           int overlapRecoveries, int compactDifferences) {
         /// Peak signal-to-noise ratio for eight-bit coverage.
         public double psnr() {
             return 10 * Math.log10(255.0 * 255 / mse);

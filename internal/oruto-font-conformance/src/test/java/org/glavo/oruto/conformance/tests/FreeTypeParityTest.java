@@ -13,13 +13,16 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class FreeTypeParityTest {
     /// One cubic ends one design unit from its start. The other returns to it exactly.
-    private static byte[] compactCurves() {
+    private static byte[] compactCurves(boolean stems) {
         var cff = ByteBuffer.allocate(64);
         // Header, name, CharStrings offset, empty strings and global subroutines.
         for (int value : new int[]{1, 0, 4, 1, 0, 1, 1, 1, 2, 'A', 0, 1, 1, 1, 3, 160, 17, 0, 0, 0, 0})
             cff.put((byte) value);
-        // .notdef, a horizontal stem, then two move/curve pairs.
-        for (int value : new int[]{0, 2, 1, 1, 2, 26, 14, 139, 189, 1,
+        // .notdef, an optional horizontal stem, then two move/curve pairs.
+        for (int value : new int[]{0, 2, 1, 1, 2, stems ? 26 : 23, 14})
+            cff.put((byte) value);
+        if (stems) cff.put((byte) 139).put((byte) 189).put((byte) 1);
+        for (int value : new int[]{
                 139, 139, 21, 119, 219, 239, 139, 60, 59, 8,
                 238, 139, 21, 119, 219, 239, 139, 59, 59, 8, 14})
             cff.put((byte) value);
@@ -49,14 +52,10 @@ final class FreeTypeParityTest {
     @Test void compactDeviceGrid() {
         Assumptions.assumeTrue(LwjglOracleSupport.isAvailable());
         try (var oracle = new FreeTypeParityOracle()) {
-            var result = oracle.compare("compact", compactCurves(), List.of()).getFirst();
+            var result = oracle.compare("compact", compactCurves(true), List.of()).getFirst();
             assertTrue(result.compact());
-            for (var row : result.coverage()) {
-                if (row.ppem() == 32) continue;
-                assertEquals(0, row.maxDelta(), row::toString);
-                assertEquals(0, row.topDelta(), row::toString);
-                assertEquals(0, row.baselineDelta(), row::toString);
-            }
+            checkCompactLight(result);
+            checkCompactLight(oracle.compare("stemless", compactCurves(false), List.of()).getFirst());
             assertEquals(6, result.nativeCoverage().size());
             for (var row : result.nativeCoverage()) {
                 assertEquals(1, row.glyphs());
@@ -66,6 +65,19 @@ final class FreeTypeParityTest {
                 assertEquals(0, row.maxDelta(), row::toString);
                 assertEquals(0, row.lcdMaxDelta(), row::toString);
             }
+        }
+    }
+
+    /// Both explicit and raster light requests must agree with the native LIGHT target.
+    private static void checkCompactLight(FontParityReport result) {
+        assertEquals(4, result.coverage().size());
+        for (var row : result.coverage()) {
+            if (row.ppem() == 32) continue;
+            assertEquals(1, row.glyphs());
+            assertEquals(0, row.compactDifferences(), row::toString);
+            assertEquals(0, row.maxDelta(), row::toString);
+            assertEquals(0, row.topDelta(), row::toString);
+            assertEquals(0, row.baselineDelta(), row::toString);
         }
     }
 
