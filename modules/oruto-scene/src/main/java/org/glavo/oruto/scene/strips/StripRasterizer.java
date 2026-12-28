@@ -22,6 +22,9 @@ public final class StripRasterizer {
     /// Live descriptors and sample count.
     private int count, used;
 
+    /// Native font workspace, allocated only for hinted text.
+    private @Nullable GlyphCoverage glyphCoverage;
+
     /// Scratch strips ordered by device column, allocated only for dense horizontal strokes.
     private @Nullable StripRasterizer columns;
 
@@ -97,6 +100,31 @@ public final class StripRasterizer {
         int first = count;
         append(source, 0, source.size());
         translate(first, dx, dy);
+    }
+
+    /// Appends an unclipped native glyph relative to the clip origin, with final LCD channels.
+    /// Returns false when the caller should use the normal strip path and its LCD filter.
+    public boolean appendHintedGlyph(LineBuffer lines, boolean lcd) {
+        if (glyphCoverage == null) glyphCoverage = new GlyphCoverage();
+        return glyphCoverage.append(this, lines, lcd);
+    }
+
+    /// Packs nonempty four-by-four mask blocks in row-major strip order.
+    void appendMask(byte[] samples, int left, int top, int width, int height) {
+        for (int row = 0; row < height; row += 4) {
+            for (int col = 0; col < width; col += 4) {
+                if (used + 16 > alphas.length) alphas = Arrays.copyOf(alphas, alphas.length * 2);
+                int any = 0;
+                for (int i = 0; i < 4; i++) {
+                    for (int j = 0; j < 4; j++) {
+                        byte sample = row + i < height && col + j < width ? samples[(row + i) * width + col + j] : 0;
+                        alphas[used + i * 4 + j] = sample;
+                        any |= sample;
+                    }
+                }
+                if (any != 0) commit(left + col, top + row, left + Math.min(width, col + 4), 4);
+            }
+        }
     }
 
     /// Bins a glyph in local coordinates and positions the resulting strips in the viewport.
