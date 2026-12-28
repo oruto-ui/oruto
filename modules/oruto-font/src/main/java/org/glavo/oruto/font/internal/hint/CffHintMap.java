@@ -29,7 +29,7 @@ public final class CffHintMap {
     private final int[] bits = new int[LIMIT], order = new int[LIMIT];
     /// Single-edge ghost type, zero for regular stems.
     private final int[] ghost = new int[LIMIT];
-    /// Monotonic mapping from design positions to device rows.
+    /// Ordered stem edges in design and device coordinates.
     private final double[] source = new double[2 * LIMIT + 2], fitted = new double[2 * LIMIT + 2];
     /// Device positions defining interpolation slopes before the last counter adjustment.
     private final double[] firstPass = new double[2 * LIMIT + 2];
@@ -336,7 +336,7 @@ public final class CffHintMap {
         if (y == source[lo]) return fitted[lo];
         double slope = (original[lo] - original[lo - 1]) / (source[lo] - source[lo - 1]);
         if (smooth) slope = Math.floor(slope * ONE + .5) / ONE;
-        // Preserve the first-pass slope without letting a raised stem cross its next anchor.
-        return Math.min(fitted[lo], fitted[lo - 1] + (y - source[lo - 1]) * slope);
+        // A second-pass move shifts the interval origin without clipping its interior to the next edge.
+        return fitted[lo - 1] + (y - source[lo - 1]) * slope;
     }
 }
