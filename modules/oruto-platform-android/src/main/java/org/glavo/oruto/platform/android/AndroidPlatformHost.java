@@ -195,14 +195,22 @@ public final class AndroidPlatformHost implements PlatformHost {
         return null;
     }
 
-    /// Notifies the host that an Android `ANativeWindow*` was created for the primary Activity surface.
+    /// Pre-acquires the `ANativeWindow*` synchronously before posting creation onto the UI thread so JNI
+    /// can safely release its temporary local reference immediately after returning.
     public void onSurfaceCreated(long nativeWindowPtr, int physicalWidth, int physicalHeight,
                                  float scaleFactor, Rect safeInsets) {
         Objects.requireNonNull(safeInsets);
+        if (nativeWindowPtr == 0) throw new IllegalArgumentException("Null ANativeWindow pointer");
+        synchronized (lifecycleLock) {
+            if (closed) return;
+        }
+        ops.nativeWindowAcquire(nativeWindowPtr);
         runOrPost(() -> {
             @Nullable var active = window;
             if (active != null) {
-                active.surfaceCreated(nativeWindowPtr, physicalWidth, physicalHeight, scaleFactor, safeInsets);
+                active.surfaceCreatedPreAcquired(nativeWindowPtr, physicalWidth, physicalHeight, scaleFactor, safeInsets);
+            } else {
+                ops.nativeWindowRelease(nativeWindowPtr);
             }
         });
     }

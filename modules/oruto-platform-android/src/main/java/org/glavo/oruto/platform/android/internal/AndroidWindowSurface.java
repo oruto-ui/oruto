@@ -273,10 +273,32 @@ public final class AndroidWindowSurface implements WindowSurface, NativeHandleCa
             surfaceChanged(physicalWidth, physicalHeight, scale, safeInsets);
             return;
         }
+        ops.nativeWindowAcquire(windowPtr);
+        surfaceCreatedPreAcquired(windowPtr, physicalWidth, physicalHeight, scale, safeInsets);
+    }
+
+    /// Adopts an `ANativeWindow*` reference already acquired on the caller thread.
+    /// Releases the pre-acquired reference if the surface is closed or already tracks [windowPtr].
+    public void surfaceCreatedPreAcquired(long windowPtr, int physicalWidth, int physicalHeight,
+                                          float scaleFactor, Rect safeInsets) {
+        if (windowPtr == 0) throw new IllegalArgumentException("Null ANativeWindow pointer");
+        if (physicalWidth <= 0 || physicalHeight <= 0) {
+            ops.nativeWindowRelease(windowPtr);
+            throw new IllegalArgumentException("Invalid surface dimensions");
+        }
+        if (state == SurfaceLifecycleState.CLOSED) {
+            ops.nativeWindowRelease(windowPtr);
+            return;
+        }
+        float scale = sanitizeScale(scaleFactor);
+        if (nativeWindowPtr == windowPtr) {
+            ops.nativeWindowRelease(windowPtr);
+            surfaceChanged(physicalWidth, physicalHeight, scale, safeInsets);
+            return;
+        }
         if (nativeWindowPtr != 0) {
             surfaceDestroyed();
         }
-        ops.nativeWindowAcquire(windowPtr);
         synchronized (frameLock) {
             nativeWindowPtr = windowPtr;
             buffersConfigured = false;

@@ -301,7 +301,7 @@ public final class AndroidNdk {
         }
     }
 
-    /// Returns canonical GraalVM 25 foreign metadata matching all downcalls and upcalls.
+    /// Returns canonical GraalVM 25 foreign metadata matching all NDK and callback bridge signatures.
     public static String metadata() {
         var down = new LinkedHashSet<String>();
         for (var descriptor : List.of(
@@ -314,6 +314,9 @@ public final class AndroidNdk {
                 CHOREOGRAPHER_GET,
                 CHOREOGRAPHER_POST,
                 LOG_WRITE)) {
+            down.add(entry(descriptor));
+        }
+        for (var descriptor : NativeBridgeCallbacks.downcallDescriptors()) {
             down.add(entry(descriptor));
         }
         var up = List.of(CHOREOGRAPHER_CALLBACK_64, CHOREOGRAPHER_CALLBACK_32).stream()

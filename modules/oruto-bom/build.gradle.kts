@@ -11,7 +11,7 @@ dependencies {
             "i18n", "base", "spi", "font", "text", "image", "scene", "svg", "shader", "print",
             "render-cpu", "render-gpu", "core", "widgets", "theme-spectrum2", "charts", "3d", "devtools",
             "media", "media-mpv", "media-system", "webview", "webview-system", "test", "app", "app-wasm",
-            "platform-macos", "platform-xdg", "platform-kms", "platform-win32", "platform-android", "platform-swing", "platform-web", "platform-wasm", "gpu-web",
+            "platform-macos", "platform-xdg", "platform-kms", "platform-win32", "platform-android", "android-entry", "platform-swing", "platform-web", "platform-wasm", "gpu-web",
             "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl",
             "terminal", "terminal-pty", "tui", "tui-native", "win32-abi", "output-spout"
         )) {
