@@ -41,7 +41,7 @@
 ├───────────────────────────────────┬─────────────────────────────────────┤
 │  CPU Rasterizer (oruto-render-cpu)│ GPU Batcher (oruto-render-gpu)      │
 ├───────────────────────────────────┴─────────────────────────────────────┤
-│  Hosts & Backends: platform-{win32,macos,xdg,kms,web,wasm}              │
+│  Hosts & Backends: platform-{win32,macos,xdg,kms,android,web,wasm}      │
 │    gpu-{d3d11,vulkan,metal,gl,web} | tui-native | output-spout          │
 │    webview-system | media-{mpv,system} | terminal-pty | platform-swing  │
 ├─────────────────────────────────────────────────────────────────────────┤
@@ -51,10 +51,10 @@
 
 ### 2.2 Module Graph and Repository Layout
 
-Published modules live under `modules/` and internal verification/benchmark projects under `internal/`, both using flat Gradle paths (for example, `:oruto-core` and `:oruto-arch-checks`). Examples live under `:examples:common`, `:examples:gallery`, and `:examples:chat`. Run `./gradlew :examples:gallery:runGallery`, `./gradlew :examples:chat:run`, or `./gradlew :oruto-tui:runTuiDemo`.
+Published modules live under `modules/` and internal verification/benchmark projects under `internal/`, both using flat Gradle paths (for example, `:oruto-core` and `:oruto-arch-checks`). Examples live under `:examples:common`, `:examples:gallery`, `:examples:chat`, and `:examples:android-demo`. Run `./gradlew :examples:gallery:runGallery`, `./gradlew :examples:chat:run`, `./gradlew :examples:android-demo:run`, or `./gradlew :oruto-tui:runTuiDemo`.
 
 ```text
-Core & Linker-Free (31 modules and the gallery Wasm source set guarded by :oruto-arch-checks):
+Core & Linker-Free (33 modules and the gallery Wasm source set guarded by :oruto-arch-checks):
   base
   i18n             (standalone; build-time MF2/Fluent codegen + CLDR 48 plurals)
   spi              ──► base
@@ -79,12 +79,14 @@ Core & Linker-Free (31 modules and the gallery Wasm source set guarded by :oruto
   test             ──► core, render-cpu, image
   app              ──► base, spi, font, text, image, scene, core, widgets, svg, render-cpu, render-gpu
   app-wasm         ──► app, platform-wasm (compile-only Web Image API)
+  android-entry    ──► platform-android (compile-only GraalVM nativeimage)
   tui              ──► base, spi, font, text, scene, core, widgets
   gpu-web          ──► spi
   platform-web     ──► spi, image, shader, gpu-web
   platform-wasm    ──► spi, gpu-web (compile-only Web Image API)
   examples/common  ──► i18n, app
   examples/chat    ──► examples/common
+  examples/android-demo ──► examples/common, widgets, theme-spectrum2, platform-android
   examples/gallery ──► app, core, i18n, widgets, theme-spectrum2, charts, 3d, print,
                        devtools, media, terminal, webview, render-cpu, render-gpu, platform-web,
                        font, text, image, spi
@@ -93,11 +95,12 @@ Core & Linker-Free (31 modules and the gallery Wasm source set guarded by :oruto
 Optional Desktop Bridge:
   platform-swing   ──► app, java.desktop
 
-Native FFM Backends (14 modules guarded by :oruto-arch-checks):
+Native FFM Backends (15 modules guarded by :oruto-arch-checks):
   platform-win32   ──► spi, win32-abi, font, image
   platform-macos   ──► spi
   platform-xdg     ──► spi, image
   platform-kms     ──► spi
+  platform-android ──► spi
   gpu-d3d11        ──► spi, shader
   gpu-vulkan       ──► spi, shader
   gpu-metal        ──► spi, shader
@@ -126,8 +129,9 @@ Supporting & Internal Projects:
 | **Linux/FreeBSD Console (`platform-kms`) & Terminals (`tui`)** | Java 25 JVM | DRM/KMS (`libdrm`/GBM/EGL) and ANSI/VT cell-diff (`tui-native`) | **Tier 1** |
 | **Standalone Native Binaries, BSD, Windows `ARM64`, macOS `x64`** | GraalVM 25 `native-image` / JVM | Zero-reflection FFM + `reachability-metadata.json` | **Tier 2** |
 | **32-Bit & Older Desktop Windows / macOS Fallbacks** | Java 25 JVM (`stdcall` FFM on Win32 x86) | `oruto-win32-abi` + classic OS API probes + `render-cpu` / OpenGL 3.3 WGL | **Tier 2** |
+| **Android API 26+ (`arm64-v8a`, `x86_64`)** | GraalVM 25 `native-image` (`--shared`) | `platform-android` FFM (`ALooper`/`AChoreographer`/`ANativeWindow`) + `android-entry` JNI shim | **Tier 2** |
 | **Browser-Local (`platform-wasm`, `app-wasm`)** | GraalVM Web Image (WasmGC + JS) | Single canvas; WebGPU, WebGL2, or CPU (Canvas 2D) | **Tier 3** *(Experimental)* |
-| **Mobile (`Android`), Embedded (`SDL3`)** | ART / Embedded JVM | Pluggable SPI adapters | **Tier 3** *(Planned)* |
+| **Embedded (`SDL3`)** | Embedded JVM | Pluggable SPI adapters | **Tier 3** *(Planned)* |
 
 ---
 
@@ -247,6 +251,10 @@ In multi-session mode each authenticated browser connection receives a separate 
 
 The portable Gallery starts with `DemoTerminalShell`, which replies to input on the calling thread and works offline in Web Image. `AnsiLogTransport` accepts log streams and `InMemoryTerminalPipe` connects an in-process guest such as `oruto-tui`. A desktop application may opt into `TerminalPtyProvider` discovery. The `native-pty` service uses Windows ConPTY or a POSIX pseudo-terminal with `posix_spawn` and a controlling session. An owning view closes its session when unmounted. Desktop windows offer shell launch on demand. The JVM Web Gallery and mirrored windows enable the same action by default on authenticated loopback TCP. Other listeners require `--enable-local-terminal`. Mirror observers retain read-only access. Wasm keeps the offline guest.
 
+### 7.7 Android Native Host (`platform-android`, `android-entry`, `android/oruto-android-runtime`)
+
+Android API 26+ compiles Oruto apps into a GraalVM 25 Native Image shared library (`liboruto_app.so`) driven by a thin C11 JNI shim (`android/native/src/oruto_android_jni.c`) and the standalone `android/oruto-android-runtime` Activity library. `AndroidEventLoop` runs UI commits on a dedicated `Oruto-Android-UI` `ALooper` thread with on-demand `AChoreographer` pacing (zero idle wakeups). `AndroidWindowSurface` exposes `ANDROID_NATIVE_WINDOW` for Vulkan and OpenGL ES 3.0 plus an `ANativeWindow_lock` RGBA8 CPU fallback, enforcing a synchronous hibernation barrier before `ANativeWindow_release` on `surfaceDestroyed`. See [Oruto on Android](android.md) for opt-in cross-build and emulator smoke commands.
+
 ---
 
 ## 8. Budgets, Packaging, and Roadmap
@@ -259,7 +267,7 @@ The portable Gallery starts with `DemoTerminalShell`, which replies to input on 
 
 ### 8.2 Guardrails, Packaging, and Runtime Tuning
 
-- **Static Guardrails (`:oruto-arch-checks`)**: Runs in `< 1s` on OpenJDK 25 during `./gradlew check --configuration-cache` (neither `check` nor `.github/workflows/ci.yml` invokes `native-image`). Enforces module isolation, bans `invokeWithArguments` and uncached downcalls in native backends, validates every `META-INF/native-image/org.glavo.oruto/<module>/reachability-metadata.json` across all 14 native backends and classpath resources, and requires constant `Class` literals for `ServiceLoader` calls with public zero-arg providers.
+- **Static Guardrails (`:oruto-arch-checks`)**: Runs in `< 1s` on OpenJDK 25 during `./gradlew check --configuration-cache` (neither `check` nor `.github/workflows/ci.yml` invokes `native-image`). Enforces module isolation, bans `invokeWithArguments` and uncached downcalls in native backends, validates every `META-INF/native-image/org.glavo.oruto/<module>/reachability-metadata.json` across all 15 native backends and classpath resources, and requires constant `Class` literals for `ServiceLoader` calls with public zero-arg providers.
 - **Opt-In GraalVM 25 Native Binary**: With `GRAALVM_HOME` set (or via `.github/workflows/native-image.yml` on dispatch / `v*` tags), run:
   ```sh
   ./gradlew :examples:gallery:buildNativeImage -Poruto.native.quick=true -Poruto.native.threads=4
@@ -279,4 +287,4 @@ The portable Gallery starts with `DemoTerminalShell`, which replies to input on 
 - **Typography**: Apple AAT, OT-SVG, OpenType `BASE`, and expanded language dictionaries and shaping conformance tests.
 - **Graphics & Output**: HDR surface promotion, `ColorManagementPolicy.EXACT_BYPASS`, planar `NV12`/`P010` YUV underlays, `DisplayMedium` (`E_PAPER` / high-ambient projection), and macOS `Syphon` / Linux `PipeWire` shared-texture outputs.
 - **Desktop & Focus**: Cross-boundary `NativeViewHost` focus handoff, general `FocusPolicy.NEVER_ACTIVATE`, external-caret IME overlays, `MediaSessionHost` (SMTC / NowPlaying / MPRIS2), OS autofill/WebAuthn, and foldable `ViewportSafeGeometry`.
-- **Tier-3 Targets**: Android and SDL3 SPI adapters.
+- **Tier-3 Targets**: SDL3 SPI adapter.

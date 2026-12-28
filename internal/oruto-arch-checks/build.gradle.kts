@@ -37,7 +37,7 @@ dependencies {
             "core", "widgets", "theme-spectrum2", "charts", "3d", "devtools", "media", "webview", "i18n", "test", "app", "app-wasm", "android-entry", "tui", "terminal", "platform-web", "platform-wasm", "gpu-web")) {
         coreClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
-    for (example in listOf("common", "gallery", "chat")) {
+    for (example in listOf("common", "gallery", "chat", "android-demo")) {
         coreClasses(project(path = ":examples:$example", configuration = "architectureClasses"))
     }
     browserClasses(project(path = ":examples:gallery", configuration = "wasmArchitectureClasses"))

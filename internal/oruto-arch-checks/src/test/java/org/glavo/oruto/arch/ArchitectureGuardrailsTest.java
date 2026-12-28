@@ -57,7 +57,7 @@ class ArchitectureGuardrailsTest {
                 "org.glavo.oruto.app", "org.glavo.oruto.app.wasm", "org.glavo.oruto.android.entry", "org.glavo.oruto.tui",
                 "org.glavo.oruto.terminal", "org.glavo.oruto.theme.spectrum2",
                 "org.glavo.oruto.platform.web", "org.glavo.oruto.platform.wasm", "org.glavo.oruto.gpu.web", "org.glavo.oruto.example.gallery",
-                "org.glavo.oruto.example.common", "org.glavo.oruto.example.chat"), modules);
+                "org.glavo.oruto.example.common", "org.glavo.oruto.example.chat", "org.glavo.oruto.example.android"), modules);
         assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
     }
 

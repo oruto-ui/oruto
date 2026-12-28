@@ -322,6 +322,9 @@ class AotMetadataGuardrailsTest {
 
     /// Maps a JPMS module name to its repository-relative directory.
     private static String moduleDirForJpms(String jpms) {
+        if (jpms.equals("org.glavo.oruto.example.android")) {
+            return "examples/android-demo";
+        }
         if (jpms.startsWith("org.glavo.oruto.example.")) {
             return "examples/" + jpms.substring("org.glavo.oruto.example.".length());
         }
