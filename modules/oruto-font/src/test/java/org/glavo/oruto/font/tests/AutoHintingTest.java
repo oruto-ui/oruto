@@ -24,7 +24,7 @@ final class AutoHintingTest {
                 .put(TableTag.CMAP, cmap).build());
     }
 
-    /// The cap and x-height are sampled independently.
+    /// Default GSUB alternates select the stacked bars for x-height calibration.
     @Test void calibrated() {
         var face = sample();
         var sink = new OutlineProbe();
@@ -32,7 +32,7 @@ final class AutoHintingTest {
         for (int i = 1; i <= 3; i++) {
             sink.reset();
             face.emitOutline(i, 12, false, OutlineHinting.AUTO_LIGHT, sink, scratch);
-            assertEquals(i == 3 ? 6 : 8, sink.coords[5]);
+            assertEquals(i == 3 ? 358 : 512, sink.coords[5] * 64);
             assertEquals(6, sink.coords[4]);
         }
     }
@@ -41,10 +41,16 @@ final class AutoHintingTest {
     @Test void latinScale() {
         var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(52, 0, 3,
                 'H', 'H', 1, 'o', 'o', 2, 'x', 'x', 3));
-        var face = FontFace.parse(new TestFontBuilder().glyphs(false, bytes(), bar(700), bar(533), bar(533))
-                .put(TableTag.CMAP, cmap).build());
+        var builder = new TestFontBuilder().glyphs(false, bytes(), bar(700), bar(533), bar(533))
+                .put(TableTag.CMAP, cmap);
         var out = new OutlineProbe();
         var scratch = new GlyphOutlineScratch();
+        // All reference substitutions point outside this four-glyph font.
+        var missing = FontFace.parse(builder.build());
+        missing.emitOutline(1, 12, false, OutlineHinting.AUTO_LIGHT, out, scratch);
+        assertEquals(538, out.coords[5] * 64);
+        builder.tables.remove("GSUB");
+        var face = FontFace.parse(builder.build());
         for (int id : new int[]{1, 2, 3}) {
             out.reset();
             face.emitOutline(id, 12, false, OutlineHinting.AUTO_LIGHT, out, scratch);
@@ -56,15 +62,19 @@ final class AutoHintingTest {
         assertEquals(8.4f, out.coords[5], 1e-5);
     }
 
-    /// Matching cap and lowercase rows leave unrelated interior points at their original scale.
+    /// The default alternate for o changes the lowercase scale by two device units.
     @Test void stableLatinRows() {
         var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(64, 0, 4,
                 'A', 'A', 1, 'H', 'H', 2, 'o', 'o', 3, 'x', 'x', 4));
-        var face = FontFace.parse(new TestFontBuilder().glyphs(false, bytes(), bar(310), bar(700),
-                bar(515), bar(510)).put(TableTag.CMAP, cmap).build());
+        var builder = new TestFontBuilder().glyphs(false, bytes(), bar(310), bar(700),
+                bar(515), bar(510)).put(TableTag.CMAP, cmap);
         var out = new OutlineProbe();
-        face.emitOutline(1, 14, false, OutlineHinting.AUTO_LIGHT, out);
-        assertEquals(4.136f, out.coords[5], 1e-5);
+        FontFace.parse(builder.build()).emitOutline(1, 14, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(272, out.coords[5] * 64);
+        builder.tables.remove("GSUB");
+        out.reset();
+        FontFace.parse(builder.build()).emitOutline(1, 14, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(270, out.coords[5] * 64);
     }
 
     /// An unencoded outline uses the neutral profile when the script counts tie in either glyph order.

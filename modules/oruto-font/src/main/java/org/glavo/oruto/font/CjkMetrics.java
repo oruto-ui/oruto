@@ -7,7 +7,7 @@ import java.util.Arrays;
 
 /// Design-space stem widths and alignment zones for TrueType ideographs.
 @NotNullByDefault
-record CjkMetrics(int xWidth, int yWidth, @Nullable Zone top, @Nullable Zone bottom) {
+record CjkMetrics(int xWidth, int yWidth, @Nullable Zone top, @Nullable Zone bottom) implements LightMetrics {
     /// Reference height of dense and flat outlines at the same boundary.
     @NotNullByDefault
     record Zone(int fill, int flat) {}

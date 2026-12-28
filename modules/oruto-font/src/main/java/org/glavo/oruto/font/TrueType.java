@@ -129,7 +129,7 @@ final class TrueType {
     }
 
     /// Replays fitted control points before constructing implicit quadratic midpoints.
-    boolean emitLight(int glyph, int em, float size, CjkMetrics metrics, boolean flip,
+    boolean emitLight(int glyph, int em, float size, LightMetrics metrics, boolean flip,
                       GlyphOutlineSink sink, GlyphOutlineScratch s) {
         if (!loadDesign(glyph, s)) return false;
         if (s.lightHinter == null) s.lightHinter = new LightHinter();

@@ -29,6 +29,8 @@ final class LightHinter {
     private final @Nullable Edge[] edges = new Edge[LIMIT];
     /// Active counts, major direction and fixed-point device scale.
     private int count, edgeCount, major, scale;
+    /// Largest reference width for the alphabetic pairing penalty.
+    int widest;
     /// Orientation of the outermost contours.
     private boolean clockwise;
 
@@ -38,7 +40,7 @@ final class LightHinter {
         /// Inclusive vertex interval and traversal direction.
         int first, last, dir;
         /// Midpoint on the fitted axis and extent on the other axis.
-        int pos, low, high;
+        int pos, low, high, deviation;
         /// Pairing cost, overlap and cluster index.
         int score, length, edge;
         /// Linked stem side and optional serif base, or -1.
@@ -66,7 +68,7 @@ final class LightHinter {
         /// Balance of rounded and straight segments.
         int curves;
         /// Whether an alignment zone or stem has positioned this edge.
-        boolean done, blue;
+        boolean done, blue, neutral;
 
         /// Follows another edge without changing the scaled width.
         void follow(Edge base) {
@@ -222,6 +224,7 @@ final class LightHinter {
                     if (k == i) break;
                 }
                 seg.pos = (min + max) >> 1;
+                seg.deviation = (max - min) >> 1;
                 seg.low = (int) lengths[low];
                 seg.high = (int) lengths[high];
                 seg.round = (s.flags[low] & s.flags[high] & 1) == 0 && maxOn - minOn < em / 14;
@@ -235,7 +238,7 @@ final class LightHinter {
         prepare(s, em);
         int fallback = 50 * em / 2048;
         if (!analyze(s, em, x)) return fallback;
-        pair(em, true);
+        pair(em, true, 0);
         int n = 0;
         int[] widths = new int[count];
         for (int i = 0; i < count; i++) {
@@ -244,13 +247,14 @@ final class LightHinter {
         }
         if (n == 0) return fallback;
         Arrays.sort(widths, 0, n);
+        widest = widths[n - 1];
         int sum = widths[0], end = 1;
         while (end < n && widths[end] - widths[0] <= em / 100) sum += widths[end++];
         return sum / end;
     }
 
     /// Finds opposite runs that overlap along the stem.
-    private void pair(int em, boolean reference) {
+    private void pair(int em, boolean alphabetic, int reference) {
         int min = Math.max(1, 8 * em / 2048);
         for (int i = 0; i < count; i++) {
             var a = segments[i];
@@ -261,8 +265,14 @@ final class LightHinter {
                 int overlap = Math.min(a.high, b.high) - Math.max(a.low, b.low);
                 if (overlap < min) continue;
                 int width = b.pos - a.pos;
-                if (reference) {
-                    int cost = width + (6000 * em / 2048) / overlap;
+                if (alphabetic) {
+                    if (width == 0) continue;
+                    int cost = width;
+                    if (reference > 0) {
+                        int delta = Math.max(0, (width << 10) / reference - 1024);
+                        cost = delta > 10000 ? 32000 : delta * delta / 3000;
+                    }
+                    cost += (6000 * em / 2048) / overlap;
                     if (cost < a.score) {
                         a.score = cost;
                         a.link = j;
@@ -316,18 +326,25 @@ final class LightHinter {
     }
 
     /// Groups near-collinear runs only if the opposite sides are also compatible.
-    private void cluster(int width) {
+    private void cluster(int width, boolean alphabetic) {
         int threshold = width / 5;
-        if (mul(threshold, scale) > 16) threshold = ratio(16, 65536, scale);
+        if (alphabetic) threshold = ratio(Math.min(16, mul(threshold, scale)), 65536, scale);
+        else if (mul(threshold, scale) > 16) threshold = ratio(16, 65536, scale);
         edgeCount = 0;
         for (int i = 0; i < count; i++) {
             var a = segments[i];
+            a.edge = -1;
+            if (alphabetic && a.deviation > ratio(32, 65536, scale)) continue;
             int found = -1, best = threshold;
             search:
             for (int j = 0; j < edgeCount; j++) {
                 var e = edges[j];
                 int d = abs(a.pos - e.pos);
                 if (e.dir != a.dir || d >= best) continue;
+                if (alphabetic) {
+                    found = j;
+                    break;
+                }
                 if (a.link >= 0) {
                     for (int k = 0; k < i; k++) {
                         var b = segments[k];
@@ -354,18 +371,20 @@ final class LightHinter {
                 e.initial = e.fit = mul(a.pos, scale);
                 e.curves = 0;
                 e.link = e.serif = -1;
-                e.blue = e.done = false;
+                e.neutral = e.blue = e.done = false;
             }
             a.edge = found;
             edges[found].curves += a.round ? 1 : -1;
         }
         for (int i = 0; i < count; i++) {
             var a = segments[i];
+            if (a.edge < 0) continue;
             var e = edges[a.edge];
             boolean serif = a.serif >= 0 && segments[a.serif].edge != a.edge;
             int other = serif ? a.serif : a.link;
             if (other < 0) continue;
             var b = segments[other];
+            if (b.edge < 0) continue;
             int old = serif ? e.serif : e.link;
             if (old >= 0 && abs(a.pos - b.pos) >= abs(e.pos - edges[old].pos)) continue;
             if (serif) e.serif = b.edge;
@@ -481,31 +500,167 @@ final class LightHinter {
     }
 
     /// Fits both dimensions while retaining the untouched design for the second pass.
-    boolean fit(GlyphOutlineScratch s, CjkMetrics metrics, int em, float size) {
+    boolean fit(GlyphOutlineScratch s, LightMetrics profile, int em, float size) {
         scale = (int) Math.round(size * (64.0 * 65536) / em);
         if (scale <= 0) return false;
         prepare(s, em);
-        if (!analyze(s, em, true)) return false;
-        axis(s, metrics, em, true, fittedX);
-        if (!analyze(s, em, false)) return false;
-        axis(s, metrics, em, false, s.ys);
+        if (profile instanceof CjkMetrics metrics) {
+            if (!analyze(s, em, true)) return false;
+            axis(s, metrics, em, true, fittedX);
+            if (!analyze(s, em, false)) return false;
+            axis(s, metrics, em, false, s.ys);
+        } else if (!latin(s, (LatinMetrics) profile, em)) return false;
         System.arraycopy(fittedX, 0, s.xs, 0, s.points);
         return true;
     }
 
     /// Applies edge displacements, then interpolates the remaining original vertices.
     private void axis(GlyphOutlineScratch s, CjkMetrics metrics, int em, boolean x, float[] output) {
-        pair(em, false);
+        pair(em, false, 0);
         resolve();
-        cluster(x ? metrics.xWidth() : metrics.yWidth());
+        cluster(x ? metrics.xWidth() : metrics.yWidth(), false);
         position(x, !x && zones(metrics, em));
+        align(s, output, false);
+    }
+
+    /// Positions horizontal strokes while leaving horizontal coordinates at their scaled values.
+    private boolean latin(GlyphOutlineScratch s, LatinMetrics metrics, int em) {
+        for (int i = 0; i < s.points; i++) fittedX[i] = mul(Math.round(s.xs[i]), scale);
+        if (metrics.zones().length == 0) {
+            for (int i = 0; i < s.points; i++) s.ys[i] = mul(Math.round(s.ys[i]), scale);
+            return true;
+        }
+        int scaled = mul(metrics.xHeight(), scale);
+        if (scaled > 0) {
+            int adjusted = ratio(scale, (scaled + 40) & ~63, scaled);
+            if (adjusted > 0 && abs(mul(metrics.extent(), adjusted - scale)) < 128) scale = adjusted;
+        }
+        if (!analyze(s, em, false)) return false;
+        pair(em, true, metrics.widest());
+        for (int i = 0; i < count; i++) {
+            var a = segments[i];
+            if (a.link >= 0 && segments[a.link].link != i) {
+                a.serif = segments[a.link].link;
+                a.link = -1;
+            }
+        }
+        cluster(metrics.width(), true);
+        latinZones(metrics, em);
+        latinStems();
+        align(s, s.ys, true);
+        return true;
+    }
+
+    /// Matches straight edges to reference heights and curved edges to their overshoots.
+    private void latinZones(LatinMetrics metrics, int em) {
+        for (int i = 0; i < edgeCount; i++) {
+            var e = edges[i];
+            int best = Math.min(32, mul(em / 40, scale));
+            for (var zone : metrics.zones()) {
+                if (!zone.neutral() && zone.top() == (e.dir == major)) continue;
+                int overshoot = mul(zone.round() - zone.flat(), scale);
+                if (abs(overshoot) > 48) continue;
+                int target = (mul(zone.flat(), scale) + 32) & ~63;
+                int distance = mul(abs(e.pos - zone.flat()), scale);
+                if (distance < best) {
+                    best = distance;
+                    e.fit = target;
+                    e.blue = true;
+                    e.neutral = zone.neutral();
+                }
+                if (e.curves >= 0 && distance != 0 && !zone.neutral() && zone.top() == (e.pos > zone.flat())) {
+                    distance = mul(abs(e.pos - zone.round()), scale);
+                    if (distance < best) {
+                        best = distance;
+                        e.fit = target + Integer.signum(overshoot) * (abs(overshoot) < 32 ? 0 : abs(overshoot) < 48 ? 32 : 64);
+                        e.blue = true;
+                        e.neutral = false;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Anchors stems to active zones and rounds the nearest side of each wider stroke.
+    private void latinStems() {
+        int anchor = -1;
+        for (int i = 0; i < edgeCount; i++) {
+            var e = edges[i];
+            if (e.done) continue;
+            if (e.link >= 0) {
+                var b = edges[e.link];
+                if (e.blue && b.blue) {
+                    if (b.neutral) b.blue = false;
+                    else if (e.neutral) e.blue = false;
+                }
+                if (e.blue && !b.blue) b.follow(e);
+                if (!e.blue && b.blue) {
+                    b.done = true;
+                    e.follow(b);
+                }
+            }
+            if (e.blue) e.done = true;
+            if (e.done && anchor < 0) anchor = i;
+        }
+        for (int i = 0; i < edgeCount; i++) {
+            var e = edges[i];
+            if (e.done || e.link < 0) continue;
+            var b = edges[e.link];
+            int width = b.initial - e.initial;
+            int low = e.initial + (anchor < 0 ? 0 : edges[anchor].fit - edges[anchor].initial);
+            if (b.done) {
+                e.follow(b);
+            } else if (width < 96) {
+                int center = low + (width >> 1);
+                int first = ((center + 32) & ~63) - (width <= 64 ? 32 : 38);
+                int middle = center - first < 32 ? first : first + 64;
+                e.fit = middle - width / 2;
+                b.fit = anchor < 0 ? e.fit + width : middle + width / 2;
+            } else {
+                int first = (low + 32) & ~63;
+                int second = ((low + width + 32) & ~63) - width;
+                e.fit = anchor < 0 || abs(first - low) < abs(second - low) ? first : second;
+                b.fit = e.fit + width;
+            }
+            e.done = b.done = true;
+            if (anchor < 0) anchor = i;
+            else if (i > 0 && e.fit < edges[i - 1].fit && abs(b.fit - edges[i - 1].fit) > 16) e.fit = edges[i - 1].fit;
+        }
+        for (int i = 0; i < edgeCount; i++) {
+            var e = edges[i];
+            if (e.done) continue;
+            if (e.serif >= 0 && abs(e.initial - edges[e.serif].initial) < 80) {
+                e.follow(edges[e.serif]);
+            } else if (anchor < 0) {
+                anchor = i;
+                e.fit = (e.initial + 32) & ~63;
+            } else {
+                int j = i + 1;
+                while (j < edgeCount && !edges[j].done) j++;
+                if (i > 0 && j < edgeCount) {
+                    var a = edges[i - 1];
+                    var b = edges[j];
+                    e.fit = a.initial == b.initial ? a.fit
+                            : a.fit + ratio(e.initial - a.initial, b.fit - a.fit, b.initial - a.initial);
+                } else {
+                    var base = edges[anchor];
+                    e.fit = base.fit + ((e.initial - base.initial + 16) & ~31);
+                }
+            }
+            e.done = true;
+        }
+    }
+
+    /// Interpolates the original contour between anchored segments.
+    private void align(GlyphOutlineScratch s, float[] output, boolean snap) {
         Arrays.fill(touched, 0, s.points, false);
         for (int i = 0; i < s.points; i++) output[i] = original[i] = mul(u[i], scale);
         for (int i = 0; i < count; i++) {
             var seg = segments[i];
+            if (seg.edge < 0) continue;
             var e = edges[seg.edge];
             for (int j = seg.first; ; j = next[j]) {
-                output[j] += e.fit - e.initial;
+                output[j] = snap ? e.fit : output[j] + e.fit - e.initial;
                 touched[j] = true;
                 if (j == seg.last) break;
             }

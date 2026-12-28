@@ -27,6 +27,13 @@ public enum AutoHintScript {
     /// Profiles without a lowercase height use the same box references for both edge types.
     AutoHintScript(String top, String bottom) { this(top, top, "", "", bottom, bottom, ""); }
 
+    /// Identifies scripts fitted on the explicit TrueType control polygon.
+    public static boolean usesDeviceGrid(int script) {
+        return script == LATIN.ordinal() || script == GREEK.ordinal() || script == CYRILLIC.ordinal()
+                || script == CJK.ordinal() || script == HANGUL.ordinal()
+                || script == HEBREW.ordinal() || script == ARABIC.ordinal();
+    }
+
     /// Groups scripts with comparable horizontal stroke structure.
     private static AutoHintScript script(int cp) {
         return switch (Character.UnicodeScript.of(cp)) {

@@ -8,6 +8,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.font.color.*;
 import org.glavo.oruto.font.table.GdefTable;
 import org.glavo.oruto.font.table.GposTable;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 import org.glavo.oruto.font.table.GsubTable;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
@@ -30,8 +31,8 @@ public final class FontFace {
     private volatile byte @Nullable @Unmodifiable [] hintScripts;
     /// Alignment metrics for this instance.
     private volatile AutoHintMetrics.@Nullable Cache autoMetrics;
-    /// Han alignment zones for this variation instance.
-    private volatile @Nullable CjkMetrics cjkMetrics;
+    /// TrueType alignment metrics indexed by writing system.
+    private volatile @Nullable AtomicReferenceArray<@Nullable LightMetrics> lightMetrics;
     /// Shared lazy bytecode definitions and per-instance size cache.
     private volatile @Nullable TrueTypeFontProgram fontProgram;
     /// Prepared sizes for this variation instance.
@@ -734,6 +735,25 @@ public final class FontFace {
         return scripts[glyph];
     }
 
+    /// Calibrates original vertices once for each variation instance and script.
+    private LightMetrics lightMetrics(TrueType data, int script) {
+        @Nullable var cache = lightMetrics;
+        if (cache == null) synchronized (this) {
+            cache = lightMetrics;
+            if (cache == null) lightMetrics = cache = new AtomicReferenceArray<>(AutoHintScript.values().length);
+        }
+        @Nullable var profile = cache.get(script);
+        if (profile == null) synchronized (cache) {
+            profile = cache.get(script);
+            if (profile == null) {
+                profile = script == AutoHintScript.CJK.ordinal() || script == AutoHintScript.HANGUL.ordinal()
+                        ? CjkMetrics.measure(data, this) : LatinMetrics.measure(data, this, script);
+                cache.set(script, profile);
+            }
+        }
+        return profile;
+    }
+
     /// Returns the alignment profile for a script index.
     private AutoHintMetrics calibration(int script) {
         @Nullable var cache = autoMetrics;
@@ -840,12 +860,8 @@ public final class FontFace {
             Objects.checkIndex(glyphId, glyphCount);
             metrics.factor(fontSize);
             int script = hintScript(glyphId);
-            if (outlines != null && (script == AutoHintScript.CJK.ordinal() || script == AutoHintScript.HANGUL.ordinal())) {
-                @Nullable var profile = cjkMetrics;
-                if (profile == null) synchronized (this) {
-                    profile = cjkMetrics;
-                    if (profile == null) cjkMetrics = profile = CjkMetrics.measure(outlines, this);
-                }
+            if (outlines != null && AutoHintScript.usesDeviceGrid(script)) {
+                var profile = lightMetrics(outlines, script);
                 if (outlines.emitLight(glyphId, unitsPerEm(), fontSize, profile, flipY, sink, scratch)) return true;
             }
             if (scratch.autoHinter == null) scratch.autoHinter = new AutoHinter();
