@@ -200,6 +200,7 @@ public final class AppAssets implements AutoCloseable {
             var cpuFormat = switch (decoded.pixelFormat()) {
                 case BGRA8_UNORM -> CpuPixelFormat.BGRA8_UNORM;
                 case RGBA8_UNORM -> CpuPixelFormat.RGBA8_UNORM;
+            case RGBA16_FLOAT -> CpuPixelFormat.RGBA16_FLOAT;
                 default -> throw new IllegalArgumentException(
                         "Unsupported decoded pixel format: " + decoded.pixelFormat());
             };
@@ -231,7 +232,7 @@ public final class AppAssets implements AutoCloseable {
         Objects.requireNonNull(format, "format");
         Objects.requireNonNull(alphaMode, "alphaMode");
         Objects.requireNonNull(pixels, "pixels");
-        if (width <= 0 || height <= 0 || strideBytes < width * 4) {
+        if (width <= 0 || height <= 0 || strideBytes < (long) width * format.bytesPerPixel()) {
             throw new IllegalArgumentException("Invalid image dimensions or stride");
         }
         long byteSize = (long) strideBytes * height;
@@ -313,8 +314,12 @@ public final class AppAssets implements AutoCloseable {
     /// Encodes a CPU {@link ImageView} into PNG bytes using this store's codec registry.
     public byte[] encodePng(ImageView view) {
         Objects.requireNonNull(view, "view");
-        var format = view.pixelFormat() == CpuPixelFormat.BGRA8_UNORM
-                ? PixelFormat.BGRA8_UNORM : PixelFormat.RGBA8_UNORM;
+        var format = switch (view.pixelFormat()) {
+            case BGRA8_UNORM -> PixelFormat.BGRA8_UNORM;
+            case RGBA8_UNORM -> PixelFormat.RGBA8_UNORM;
+            case RGBA16_FLOAT -> PixelFormat.RGBA16_FLOAT;
+            default -> throw new IllegalArgumentException("Unsupported PNG source format: " + view.pixelFormat());
+        };
         var alpha = switch (view.alphaMode()) {
             case PREMULTIPLIED -> AlphaMode.PREMULTIPLIED;
             case OPAQUE -> AlphaMode.OPAQUE;

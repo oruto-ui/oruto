@@ -108,7 +108,17 @@ public final class GradientCache {
     private void endpoint(int offset, Color color, GradientInterpolation mode) {
         switch (mode) {
             case LINEAR_SRGB -> BrushEvaluator.storeLinear(endpoints, offset, color);
-            case SRGB -> BrushEvaluator.store(endpoints, offset, color.toSrgb());
+            case SRGB -> {
+                if (color.space().isHdr()) {
+                    Color lin = color.toExtendedLinearSrgb();
+                    endpoints[offset] = Color.linearToSrgb(lin.c0()) * color.alpha();
+                    endpoints[offset + 1] = Color.linearToSrgb(lin.c1()) * color.alpha();
+                    endpoints[offset + 2] = Color.linearToSrgb(lin.c2()) * color.alpha();
+                    endpoints[offset + 3] = color.alpha();
+                } else {
+                    BrushEvaluator.store(endpoints, offset, color.toSrgb());
+                }
+            }
             case OKLAB -> {
                 color.writeOklab(endpoints, offset);
                 float alpha = color.alpha();

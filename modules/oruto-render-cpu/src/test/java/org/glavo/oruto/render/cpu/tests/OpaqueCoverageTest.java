@@ -34,13 +34,19 @@ class OpaqueCoverageTest {
             for (var mode : CpuAlphaMode.values()) {
                 for (var order : CpuPixelFormat.values()) {
                     if (!order.hasAlpha() && mode != CpuAlphaMode.OPAQUE) continue;
+                    int rowStride = w * order.bytesPerPixel() + 7;
+                    byte[] aBytes = new byte[rowStride * h];
+                    byte[] bBytes = new byte[rowStride * h];
                     for (var space : new ColorSpace[]{ColorSpace.LINEAR_SRGB, ColorSpace.SRGB}) {
-                        var a = CpuRenderTarget.of(MemorySegment.ofArray(data), w, h, stride, order, mode, space);
-                        var b = CpuRenderTarget.of(MemorySegment.ofArray(reference), w, h, stride, order, mode, space);
+                        if (order == CpuPixelFormat.RGBA16_FLOAT && space == ColorSpace.SRGB) continue;
+                        ColorSpace targetSpace = order == CpuPixelFormat.RGBA16_FLOAT
+                                ? ColorSpace.EXTENDED_LINEAR_SRGB : space;
+                        var a = CpuRenderTarget.of(MemorySegment.ofArray(aBytes), w, h, rowStride, order, mode, targetSpace);
+                        var b = CpuRenderTarget.of(MemorySegment.ofArray(bBytes), w, h, rowStride, order, mode, targetSpace);
                         renderer.renderDisplayList(list, clear, 1, a, RenderResources.EMPTY);
                         renderer.renderDisplayList(clipped, clear, 1, b, RenderResources.EMPTY);
-                        assertArrayEquals(reference, data);
-                        assertEquals(0, data[stride - 1]);
+                        assertArrayEquals(bBytes, aBytes);
+                        assertEquals(0, aBytes[rowStride - 1]);
                     }
                 }
             }

@@ -1,6 +1,8 @@
 package org.glavo.oruto.render.cpu;
 
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.color.ColorManagementPolicy;
+import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.geometry.IntRect;
@@ -26,6 +28,14 @@ public final class CpuRenderer {
     private SubpixelLayout order = SubpixelLayout.NONE;
     /// Requested grid fitting, preserved across scratch resets.
     private GlyphHintingMode hinting = GlyphHintingMode.NONE;
+    /// Active HDR target headroom multiplier, preserved across scratch resets.
+    private float targetHeadroom = 1.0f;
+    /// Active tone-mapping operator, preserved across scratch resets.
+    private ToneMappingMode toneMapping = ToneMappingMode.BT2408;
+    /// Active color-management policy, preserved across scratch resets.
+    private ColorManagementPolicy colorPolicy = ColorManagementPolicy.MANAGED;
+    /// Active SDR reference white luminance in nits.
+    private float sdrWhiteNits = Color.REFERENCE_SDR_WHITE_NITS;
     /// Requested maximum concurrency including the caller.
     private final int parallelism;
     /// Mutable scratch storage retained until trimmed.
@@ -105,6 +115,7 @@ public final class CpuRenderer {
     public void trimScratchMemory() {
         pipeline = new TilePipeline(parallelism);
         pipeline.configureText(order, hinting);
+        pipeline.configureColor(targetHeadroom, sdrWhiteNits, toneMapping, colorPolicy);
     }
 
     /// Selects physical text rasterization for subsequent frames. Repaint the entire target after changes.
@@ -112,5 +123,21 @@ public final class CpuRenderer {
         this.order = layout;
         this.hinting = hinting;
         pipeline.configureText(layout, hinting);
+    }
+
+    /// Configures HDR tone mapping and color-management policy using BT.2408 reference white (203 nits).
+    public void configureColor(float targetHeadroom, ToneMappingMode toneMapping, ColorManagementPolicy policy) {
+        configureColor(targetHeadroom, Color.REFERENCE_SDR_WHITE_NITS, toneMapping, policy);
+    }
+
+    /// Configures HDR headroom, SDR white luminance, tone mapping, and color-management policy.
+    public void configureColor(float targetHeadroom, float sdrWhiteNits,
+                               ToneMappingMode toneMapping, ColorManagementPolicy policy) {
+        this.targetHeadroom = Math.max(1.0f, Float.isFinite(targetHeadroom) ? targetHeadroom : 1.0f);
+        this.sdrWhiteNits = Float.isFinite(sdrWhiteNits) && sdrWhiteNits > 0f
+                ? sdrWhiteNits : Color.REFERENCE_SDR_WHITE_NITS;
+        this.toneMapping = java.util.Objects.requireNonNull(toneMapping);
+        this.colorPolicy = java.util.Objects.requireNonNull(policy);
+        pipeline.configureColor(this.targetHeadroom, this.sdrWhiteNits, this.toneMapping, this.colorPolicy);
     }
 }

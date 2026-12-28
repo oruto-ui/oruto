@@ -54,8 +54,9 @@ public final class CpuRenderTarget {
         if (width <= 0 || height <= 0 || strideBytes < (long) pixelFormat.bytesPerPixel() * width || segment.byteSize() < (long) strideBytes * height) {
             throw new IllegalArgumentException("Invalid pixel storage");
         }
-        if (colorSpace != ColorSpace.SRGB && colorSpace != ColorSpace.LINEAR_SRGB) {
-            throw new IllegalArgumentException("Expected sRGB or linear sRGB");
+        Objects.requireNonNull(colorSpace);
+        if (!pixelFormat.hasAlpha() && colorSpace != ColorSpace.SRGB && colorSpace != ColorSpace.LINEAR_SRGB) {
+            throw new IllegalArgumentException("Expected sRGB or linear sRGB for " + pixelFormat);
         }
     }
 

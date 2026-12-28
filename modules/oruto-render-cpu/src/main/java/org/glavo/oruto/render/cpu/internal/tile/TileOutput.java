@@ -1,6 +1,9 @@
 package org.glavo.oruto.render.cpu.internal.tile;
 
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ColorSpace;
+import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.render.cpu.CpuAlphaMode;
@@ -30,6 +33,20 @@ final class TileOutput {
     int red;
     /// Transfer function of the stored channels.
     boolean srgb;
+    /// Full destination color space.
+    ColorSpace colorSpace = ColorSpace.SRGB;
+    /// Active HDR target headroom multiplier (`>= 1.0`).
+    float targetHeadroom = 1.0f;
+    /// Conservative content peak luminance (`>= 1.0`).
+    float contentPeak = 1.0f;
+    /// Active SDR reference white luminance in nits.
+    float sdrWhiteNits = Color.REFERENCE_SDR_WHITE_NITS;
+    /// Active tone-mapping operator.
+    ToneMappingMode toneMapping = ToneMappingMode.BT2408;
+    /// Active color-management policy.
+    ColorManagementPolicy policy = ColorManagementPolicy.MANAGED;
+    /// True when output encoding must run {@link org.glavo.oruto.base.color.ColorMapping} instead of the SDR fast path.
+    boolean needsColorResolve;
     /// Stored alpha convention.
     CpuAlphaMode alpha = CpuAlphaMode.OPAQUE;
     /// Writable storage for the current frame.
@@ -51,7 +68,8 @@ final class TileOutput {
         format = target.pixelFormat();
         dither = target.dither();
         red = format == CpuPixelFormat.RGBA8_UNORM ? 0 : 2;
-        srgb = target.colorSpace() == ColorSpace.SRGB;
+        colorSpace = target.colorSpace();
+        srgb = colorSpace == ColorSpace.SRGB;
         alpha = target.alphaMode();
         storage = target.segment();
         stride = target.strideBytes();

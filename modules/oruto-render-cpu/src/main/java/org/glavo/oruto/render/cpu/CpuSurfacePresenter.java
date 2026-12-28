@@ -1,6 +1,9 @@
 package org.glavo.oruto.render.cpu;
 
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ColorSpace;
+import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
@@ -113,5 +116,16 @@ public final class CpuSurfacePresenter {
     /// Configures text on the owning presentation thread.
     public void configureText(org.glavo.oruto.scene.SubpixelLayout layout, org.glavo.oruto.scene.GlyphHintingMode hinting) {
         renderer.configureText(layout, hinting);
+    }
+
+    /// Configures HDR tone mapping and color-management policy on the owning presentation thread.
+    public void configureColor(float targetHeadroom, ToneMappingMode toneMapping, ColorManagementPolicy policy) {
+        renderer.configureColor(targetHeadroom, Color.REFERENCE_SDR_WHITE_NITS, toneMapping, policy);
+    }
+
+    /// Configures HDR headroom, SDR white luminance, tone mapping, and color-management policy.
+    public void configureColor(float targetHeadroom, float sdrWhiteNits,
+                               ToneMappingMode toneMapping, ColorManagementPolicy policy) {
+        renderer.configureColor(targetHeadroom, sdrWhiteNits, toneMapping, policy);
     }
 }

@@ -3,6 +3,9 @@ package org.glavo.oruto.render.cpu.internal.tile;
 import org.glavo.oruto.render.cpu.CpuPixelFormat;
 import org.jetbrains.annotations.Unmodifiable;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.color.ColorManagementPolicy;
+import org.glavo.oruto.base.color.ColorMapping;
+import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.render.cpu.internal.sdf.BrushEvaluator;
 import org.glavo.oruto.render.cpu.internal.sdf.Sdf;
 import org.glavo.oruto.scene.BlendMode;
@@ -49,6 +52,8 @@ final class TileCompositor {
 
     /// Horizontally oversampled LCD coverage.
     private float[] subpixels = new float[0];
+    /// Reusable RGB triplet for zero-allocation color-managed output encoding.
+    private final float[] rgbScratch = new float[3];
 
     /// Binds the frame structures populated before any tile is dispatched.
     TileCompositor(Commands commands, TileBins bins, BrushEvaluator background) {
@@ -88,10 +93,17 @@ final class TileCompositor {
                 Blender.over(color, 0, ink, 0, 1);
             }
         }
-        encodeRow(target, color, 0, 4);
-        int bytes = (right - x) * 4;
-        for (int n = 4; n < bytes; n *= 2) System.arraycopy(row, 0, row, n, Math.min(n, bytes - n));
-        long offset = target.offset + (long) y * target.stride + x * 4L;
+        int bpp = target.format.bytesPerPixel();
+        if (bpp == 8) encodeFloat16Row(target, color, 0, 8);
+        else encodeRow(target, color, 0, 4);
+        int bytes = (right - x) * bpp;
+        if (row.length < bytes) {
+            byte[] grown = new byte[bytes];
+            System.arraycopy(row, 0, grown, 0, bpp);
+            row = grown;
+        }
+        for (int n = bpp; n < bytes; n *= 2) System.arraycopy(row, 0, row, n, Math.min(n, bytes - n));
+        long offset = target.offset + (long) y * target.stride + (long) x * bpp;
         for (int j = y; j < bottom; j++, offset += target.stride) {
             MemorySegment.copy(row, 0, target.storage, JAVA_BYTE, offset, bytes);
         }
@@ -1078,12 +1090,105 @@ final class TileCompositor {
         }
     }
 
-    /// Encodes the requested number of bytes in the target layout.
+    /// Encodes the requested number of 4-byte pixels in the target layout.
     private void encodeRow(TileOutput target, float[] data, int p, int bytes) {
+        if (target.needsColorResolve) {
+            managedRow8(target, data, p, bytes);
+            return;
+        }
         switch (target.alpha) {
             case OPAQUE -> opaqueRow(data, p, bytes, target.red, target.srgb);
             case PREMULTIPLIED -> associatedRow(data, p, bytes, target.red, target.srgb);
             case STRAIGHT -> straightRow(data, p, bytes, target.red, target.srgb);
+        }
+    }
+
+    /// Encodes 4-byte rows through {@link ColorMapping} for wide-gamut, HDR, or bypass targets.
+    private void managedRow8(TileOutput target, float[] data, int p, int bytes) {
+        int red = target.red;
+        int blue = 2 - red;
+        boolean opaque = target.alpha == org.glavo.oruto.render.cpu.CpuAlphaMode.OPAQUE;
+        boolean premul = target.alpha == org.glavo.oruto.render.cpu.CpuAlphaMode.PREMULTIPLIED;
+        float headroom = target.targetHeadroom;
+        float peak = target.contentPeak;
+        float whiteNits = target.sdrWhiteNits;
+        var mode = target.toneMapping;
+        var policy = target.policy;
+        var space = target.colorSpace;
+        for (int i = 0; i < bytes; i += 4, p += 4) {
+            float a = opaque ? 1f : Math.clamp(data[p + 3], 0f, 1f);
+            float invA = (opaque || a == 1f) ? 1f : (a > 0f ? 1f / a : 0f);
+            float r = data[p] * invA;
+            float g = data[p + 1] * invA;
+            float b = data[p + 2] * invA;
+            ColorMapping.encodeExtendedLinearToTarget(r, g, b, space, headroom, peak, whiteNits,
+                    mode, policy, rgbScratch, 0);
+            float outR = rgbScratch[0], outG = rgbScratch[1], outB = rgbScratch[2];
+            if (policy == ColorManagementPolicy.EXACT_BYPASS
+                    && (space == ColorSpace.SRGB || space == ColorSpace.DISPLAY_P3)) {
+                // Match GPU hardware *_SRGB render target OETF on bypassed 8-bit outputs.
+                outR = Color.linearToSrgb(Math.clamp(outR, 0f, 1f));
+                outG = Color.linearToSrgb(Math.clamp(outG, 0f, 1f));
+                outB = Color.linearToSrgb(Math.clamp(outB, 0f, 1f));
+            }
+            if (premul && a < 1f) {
+                outR *= a;
+                outG *= a;
+                outB *= a;
+            }
+            if (red == 0) {
+                row[i] = linear(outR);
+                row[i + 1] = linear(outG);
+                row[i + 2] = linear(outB);
+            } else {
+                row[i] = linear(outB);
+                row[i + 1] = linear(outG);
+                row[i + 2] = linear(outR);
+            }
+            row[i + 3] = opaque ? (byte) 255 : (byte) Math.round(a * 255);
+        }
+    }
+
+    /// Encodes IEEE 754 binary16 RGBA rows without clamping extended-range channels to [0, 1].
+    private void encodeFloat16Row(TileOutput target, float[] data, int p, int bytes) {
+        boolean opaque = target.alpha == org.glavo.oruto.render.cpu.CpuAlphaMode.OPAQUE;
+        boolean premul = target.alpha == org.glavo.oruto.render.cpu.CpuAlphaMode.PREMULTIPLIED;
+        float headroom = target.targetHeadroom;
+        float peak = target.contentPeak;
+        float whiteNits = target.sdrWhiteNits;
+        var mode = target.toneMapping;
+        var policy = target.policy;
+        var space = target.colorSpace;
+        for (int i = 0; i < bytes; i += 8, p += 4) {
+            float a = opaque ? 1f : Math.clamp(data[p + 3], 0f, 1f);
+            float invA = (opaque || a == 1f) ? 1f : (a > 0f ? 1f / a : 0f);
+            float r = data[p] * invA;
+            float g = data[p + 1] * invA;
+            float b = data[p + 2] * invA;
+            if (policy == ColorManagementPolicy.MANAGED || space != ColorSpace.EXTENDED_LINEAR_SRGB) {
+                ColorMapping.encodeExtendedLinearToTarget(r, g, b, space, headroom, peak, whiteNits,
+                        mode, policy, rgbScratch, 0);
+                r = rgbScratch[0];
+                g = rgbScratch[1];
+                b = rgbScratch[2];
+            }
+            if (premul && a < 1f) {
+                r *= a;
+                g *= a;
+                b *= a;
+            }
+            short hr = Float.floatToFloat16(r);
+            short hg = Float.floatToFloat16(g);
+            short hb = Float.floatToFloat16(b);
+            short ha = Float.floatToFloat16(a);
+            row[i] = (byte) hr;
+            row[i + 1] = (byte) (hr >>> 8);
+            row[i + 2] = (byte) hg;
+            row[i + 3] = (byte) (hg >>> 8);
+            row[i + 4] = (byte) hb;
+            row[i + 5] = (byte) (hb >>> 8);
+            row[i + 6] = (byte) ha;
+            row[i + 7] = (byte) (ha >>> 8);
         }
     }
 
@@ -1143,7 +1248,8 @@ final class TileCompositor {
         var data = layers[0];
         for (int j = Math.max(y, target.top); j < Math.min(y + h, target.bottom); j++) {
             int p = 4 * ((j - y0) * width + x - x0);
-            if (bpp == 4) encodeRow(target, data, p, bytes);
+            if (bpp == 8) encodeFloat16Row(target, data, p, bytes);
+            else if (bpp == 4) encodeRow(target, data, p, bytes);
             else packedRow(target, data, p, x, j, bytes);
             MemorySegment.copy(row, 0, target.storage, JAVA_BYTE, target.offset + (long) j * target.stride + (long) x * bpp, bytes);
         }

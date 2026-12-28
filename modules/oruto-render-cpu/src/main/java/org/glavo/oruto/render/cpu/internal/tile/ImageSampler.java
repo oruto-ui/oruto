@@ -18,6 +18,11 @@ import org.jetbrains.annotations.Nullable;
 final class ImageSampler {
     /// Source pixels may start at any byte offset, including on padded rows.
     private static final ValueLayout.OfInt PIXEL = ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
+    /// IEEE 754 binary16 channel layout for RGBA16_FLOAT images.
+    private static final ValueLayout.OfShort HALF = ValueLayout.JAVA_SHORT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
+    /// Encoded color-space mode matching {@link ColorSpace} ordinals.
+    private static final byte MODE_SRGB = 0, MODE_LINEAR = 1, MODE_P3 = 2, MODE_REC2020 = 3,
+            MODE_EXT_LINEAR = 4, MODE_PQ = 5, MODE_HLG = 6;
     /// Current image.
     private @Nullable ImageView view;
     /// Fractional source rectangle of the current image or mesh texture.
@@ -37,9 +42,13 @@ final class ImageSampler {
     /// Fractional sample offsets for the selected columns.
     private float[] fractions = new float[32];
     /// Layout and transfer flags.
-    private boolean linear, premultiplied, opaque, nearest, cubic;
+    private boolean linear, premultiplied, opaque, nearest, cubic, fp16, extendedRange;
+    /// Compact color-space conversion mode.
+    private byte colorMode;
     /// Red channel bit offset.
     private int redShift;
+    /// Scratch RGB triplet used for wide-gamut / HDR matrix conversion.
+    private final float[] rgbScratch = new float[3];
     /// Result in premultiplied linear light.
     final float[] result = new float[4];
 
@@ -53,7 +62,19 @@ final class ImageSampler {
         sourceHeight = t.crop[k + 3];
         if (view != source) {
             view = source;
-            linear = source.colorSpace() == ColorSpace.LINEAR_SRGB;
+            ColorSpace space = source.colorSpace();
+            colorMode = switch (space) {
+                case SRGB -> MODE_SRGB;
+                case LINEAR_SRGB -> MODE_LINEAR;
+                case DISPLAY_P3 -> MODE_P3;
+                case REC2020 -> MODE_REC2020;
+                case EXTENDED_LINEAR_SRGB -> MODE_EXT_LINEAR;
+                case REC2100_PQ -> MODE_PQ;
+                case REC2100_HLG -> MODE_HLG;
+            };
+            linear = space == ColorSpace.LINEAR_SRGB || space == ColorSpace.EXTENDED_LINEAR_SRGB;
+            fp16 = source.pixelFormat() == CpuPixelFormat.RGBA16_FLOAT;
+            extendedRange = fp16 || space.isWideGamut() || space.isHdr();
             opaque = source.alphaMode() == CpuAlphaMode.OPAQUE;
             premultiplied = source.alphaMode() == CpuAlphaMode.PREMULTIPLIED;
             redShift = source.pixelFormat() == CpuPixelFormat.RGBA8_UNORM ? 0 : 16;
@@ -130,9 +151,101 @@ final class ImageSampler {
         return true;
     }
 
+    /// Converts decoded straight channels into extended linear sRGB in {@link #rgbScratch}.
+    private void toExtendedLinear(float r, float g, float b) {
+        switch (colorMode) {
+            case MODE_SRGB -> {
+                rgbScratch[0] = Color.srgbToLinear(r);
+                rgbScratch[1] = Color.srgbToLinear(g);
+                rgbScratch[2] = Color.srgbToLinear(b);
+            }
+            case MODE_LINEAR, MODE_EXT_LINEAR -> {
+                rgbScratch[0] = r;
+                rgbScratch[1] = g;
+                rgbScratch[2] = b;
+            }
+            case MODE_P3 -> Color.displayP3ToLinearSrgb(Color.srgbToLinear(r), Color.srgbToLinear(g),
+                    Color.srgbToLinear(b), rgbScratch, 0);
+            case MODE_REC2020 -> Color.rec2020ToLinearSrgb(Color.rec2020ToLinear(r), Color.rec2020ToLinear(g),
+                    Color.rec2020ToLinear(b), rgbScratch, 0);
+            case MODE_PQ -> {
+                float inv = 1.0f / Color.REFERENCE_SDR_WHITE_NITS;
+                Color.rec2020ToLinearSrgb(Color.pqToNits(r) * inv, Color.pqToNits(g) * inv,
+                        Color.pqToNits(b) * inv, rgbScratch, 0);
+            }
+            case MODE_HLG -> {
+                double sr = Color.hlgToLinear(r), sg = Color.hlgToLinear(g), sb = Color.hlgToLinear(b);
+                double ys = 0.2627 * sr + 0.6780 * sg + 0.0593 * sb;
+                double scale = ys > 0.0 ? (1000.0 / Color.REFERENCE_SDR_WHITE_NITS) * Math.pow(ys, 0.2) : 0.0;
+                Color.rec2020ToLinearSrgb((float) (sr * scale), (float) (sg * scale), (float) (sb * scale),
+                        rgbScratch, 0);
+            }
+        }
+    }
+
+    /// Reads one source texel into premultiplied extended linear sRGB, returning its alpha in [0, 1].
+    private float readPremulLinear(int x, int y, float[] dst, int offset) {
+        var source = Objects.requireNonNull(view);
+        if (fp16) {
+            long off = (long) y * source.strideBytes() + 8L * x;
+            float r = Float.float16ToFloat(source.segment().get(HALF, off));
+            float g = Float.float16ToFloat(source.segment().get(HALF, off + 2));
+            float b = Float.float16ToFloat(source.segment().get(HALF, off + 4));
+            float a = opaque ? 1f : Math.clamp(Float.float16ToFloat(source.segment().get(HALF, off + 6)), 0f, 1f);
+            if (!Float.isFinite(r)) r = 0f;
+            if (!Float.isFinite(g)) g = 0f;
+            if (!Float.isFinite(b)) b = 0f;
+            if (colorMode == MODE_LINEAR || colorMode == MODE_EXT_LINEAR) {
+                float mul = premultiplied || opaque ? 1f : a;
+                dst[offset] = r * mul;
+                dst[offset + 1] = g * mul;
+                dst[offset + 2] = b * mul;
+                return a;
+            }
+            if (premultiplied) {
+                if (a <= 0f) {
+                    dst[offset] = dst[offset + 1] = dst[offset + 2] = 0f;
+                    return 0f;
+                }
+                r /= a;
+                g /= a;
+                b /= a;
+            }
+            toExtendedLinear(r, g, b);
+            dst[offset] = rgbScratch[0] * a;
+            dst[offset + 1] = rgbScratch[1] * a;
+            dst[offset + 2] = rgbScratch[2] * a;
+            return a;
+        }
+        int pixel = source.segment().get(PIXEL, (long) y * source.strideBytes() + 4L * x);
+        int a8 = opaque ? 255 : pixel >>> 24;
+        if (a8 == 0) {
+            dst[offset] = dst[offset + 1] = dst[offset + 2] = 0f;
+            return 0f;
+        }
+        float a = a8 / 255f;
+        int r8 = (pixel >>> redShift) & 255;
+        int g8 = (pixel >>> 8) & 255;
+        int b8 = (pixel >>> (16 - redShift)) & 255;
+        if (colorMode == MODE_SRGB || colorMode == MODE_LINEAR) {
+            dst[offset] = channel(r8, a8) * a;
+            dst[offset + 1] = channel(g8, a8) * a;
+            dst[offset + 2] = channel(b8, a8) * a;
+            return a;
+        }
+        float rf = premultiplied && a8 < 255 ? Math.min(r8, a8) / (float) a8 : r8 / 255f;
+        float gf = premultiplied && a8 < 255 ? Math.min(g8, a8) / (float) a8 : g8 / 255f;
+        float bf = premultiplied && a8 < 255 ? Math.min(b8, a8) / (float) a8 : b8 / 255f;
+        toExtendedLinear(rf, gf, bf);
+        dst[offset] = rgbScratch[0] * a;
+        dst[offset + 1] = rgbScratch[1] * a;
+        dst[offset + 2] = rgbScratch[2] * a;
+        return a;
+    }
+
     /// Copies an aligned, fully opaque region directly to a premultiplied linear plane.
     private boolean blit(Commands t, int i, int x, int y, int w, int h, float[] dst, int offset, int stride) {
-        if (!opaque || t.opacity[i] != 1 || t.xx(i) != 1 || t.yy(i) != 1 || t.xy(i) != 0 || t.yx(i) != 0
+        if (extendedRange || !opaque || t.opacity[i] != 1 || t.xx(i) != 1 || t.yy(i) != 1 || t.xy(i) != 0 || t.yx(i) != 0
                 || sourceWidth != t.w[i] || sourceHeight != t.h[i]) return false;
         double dx = t.x[i] - t.tx[i], dy = t.y[i] - t.ty[i];
         if (dx != (int) dx || dy != (int) dy || sourceX != left || sourceY != top
@@ -160,6 +273,14 @@ final class ImageSampler {
     /// Adds one weighted texel.
     private void tap(int x, int y, float weight) {
         if (weight == 0) return;
+        if (extendedRange) {
+            float a = readPremulLinear(x, y, tapScratch, 0);
+            result[0] += tapScratch[0] * weight;
+            result[1] += tapScratch[1] * weight;
+            result[2] += tapScratch[2] * weight;
+            result[3] += a * weight;
+            return;
+        }
         int pixel = view.segment().get(PIXEL, (long) y * view.strideBytes() + 4L * x);
         int a = opaque ? 255 : pixel >>> 24;
         if (a == 0) return;
@@ -169,6 +290,9 @@ final class ImageSampler {
         result[2] += channel((pixel >>> (16 - redShift)) & 255, a)*k;
         result[3] += k;
     }
+
+    /// Scratch premultiplied texel used during weighted wide-gamut / HDR sampling.
+    private final float[] tapScratch = new float[3];
 
     /// A reduced texel averages its full source area, including fractional boundary pixels.
     private void reduce(int x, int y, int offset) {
@@ -181,6 +305,15 @@ final class ImageSampler {
             double height = Math.min(y1, j + 1) - Math.max(y0, j);
             long row = (long) j * source.strideBytes();
             for (int i = (int) x0; i < x1; i++) {
+                if (extendedRange) {
+                    float a = readPremulLinear(i, j, tapScratch, 0);
+                    double area = height * (Math.min(x1, i + 1) - Math.max(x0, i));
+                    r += area * tapScratch[0];
+                    g += area * tapScratch[1];
+                    b += area * tapScratch[2];
+                    alpha += area * a;
+                    continue;
+                }
                 int pixel = source.segment().get(PIXEL, row + 4L * i);
                 int a = opaque ? 255 : pixel >>> 24;
                 if (a == 0) continue;
@@ -191,7 +324,7 @@ final class ImageSampler {
                 alpha += k;
             }
         }
-        double scale = 1 / (255 * (x1 - x0) * (y1 - y0));
+        double scale = extendedRange ? 1 / ((x1 - x0) * (y1 - y0)) : 1 / (255 * (x1 - x0) * (y1 - y0));
         boxes[offset] = (float) (r * scale);
         boxes[offset + 1] = (float) (g * scale);
         boxes[offset + 2] = (float) (b * scale);
@@ -206,21 +339,25 @@ final class ImageSampler {
         boolean original = stepX == 1 && stepY == 1;
         if (boxX[slot] != x || boxY[slot] != y) {
             if (original) {
-                int pixel = view.segment().get(PIXEL, (long) y * view.strideBytes() + 4L * x);
-                int a = opaque ? 255 : pixel >>> 24;
-                if (a != 0) {
-                    boxes[p] = channel(pixel >>> redShift & 255, a);
-                    boxes[p + 1] = channel(pixel >>> 8 & 255, a);
-                    boxes[p + 2] = channel(pixel >>> (16 - redShift) & 255, a);
+                if (extendedRange) {
+                    boxes[p + 3] = readPremulLinear(x, y, boxes, p);
+                } else {
+                    int pixel = view.segment().get(PIXEL, (long) y * view.strideBytes() + 4L * x);
+                    int a = opaque ? 255 : pixel >>> 24;
+                    if (a != 0) {
+                        boxes[p] = channel(pixel >>> redShift & 255, a);
+                        boxes[p + 1] = channel(pixel >>> 8 & 255, a);
+                        boxes[p + 2] = channel(pixel >>> (16 - redShift) & 255, a);
+                    }
+                    boxes[p + 3] = a / 255f;
                 }
-                boxes[p + 3] = a / 255f;
             } else {
                 reduce(x, y, p);
             }
             boxX[slot] = x;
             boxY[slot] = y;
         }
-        if (original) {
+        if (original && !extendedRange) {
             // Keep the multiplication order used by a direct tap.
             float k = weight * boxes[p + 3];
             if (k == 0) return;
@@ -252,7 +389,9 @@ final class ImageSampler {
         cubicRow(x, Math.min(gridBottom, y + 1), 1 + t * t * (1.5f * t - 2.5f), a, b, c, d);
         cubicRow(x, Math.min(gridBottom, y + 2), -0.5f * t * v * v, a, b, c, d);
         float alpha = result[3] = opaque ? 1 : Math.clamp(result[3], 0, 1);
-        for (int i = 0; i < 3; i++) result[i] = Math.clamp(result[i], 0, alpha);
+        if (!extendedRange) {
+            for (int i = 0; i < 3; i++) result[i] = Math.clamp(result[i], 0, alpha);
+        }
     }
 
     /// Maps normalized mesh texture coordinates to the full image.

@@ -65,16 +65,23 @@ final class DirtyTileBitmapRenderTest {
             for (var arena : new Arena[]{shared, confined}) for (var format : CpuPixelFormat.values()) {
                 int stride = W * format.bytesPerPixel() + 11;
                 var pixels = arena.allocate(stride * H);
-                var dst = CpuRenderTarget.of(pixels, W, H, stride, format, CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
+                var space = format == CpuPixelFormat.RGBA16_FLOAT ? ColorSpace.EXTENDED_LINEAR_SRGB : ColorSpace.SRGB;
+                var dst = CpuRenderTarget.of(pixels, W, H, stride, format, CpuAlphaMode.OPAQUE, space);
                 renderer.render(scene(Color.WHITE, false), dst);
                 pixels.fill((byte) 77);
                 renderer.render(scene(Color.BLACK, false), dst, RenderResources.EMPTY, damage);
                 assertTrue(renderer.lastRenderStats().dirtyTiles() >= 64);
                 for (int y = 0; y < H; y++) {
-                    assertEquals(77, pixels.get(ValueLayout.JAVA_BYTE, (long) y * stride + 301 * format.bytesPerPixel()));
+                    assertEquals(77, pixels.get(ValueLayout.JAVA_BYTE, (long) y * stride + 301L * format.bytesPerPixel()));
                     assertEquals(77, pixels.get(ValueLayout.JAVA_BYTE, (long) (y + 1) * stride - 1));
                 }
-                assertEquals(-1, pixels.get(ValueLayout.JAVA_BYTE, 90L * stride + 60 * format.bytesPerPixel()));
+                if (format == CpuPixelFormat.RGBA16_FLOAT) {
+                    assertEquals(Float.floatToFloat16(1f), pixels.get(
+                            ValueLayout.JAVA_SHORT_UNALIGNED.withOrder(java.nio.ByteOrder.LITTLE_ENDIAN),
+                            90L * stride + 60L * format.bytesPerPixel()));
+                } else {
+                    assertEquals(-1, pixels.get(ValueLayout.JAVA_BYTE, 90L * stride + 60L * format.bytesPerPixel()));
+                }
             }
         }
     }

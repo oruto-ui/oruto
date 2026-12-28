@@ -95,7 +95,7 @@ public final class BrushEvaluator {
         return true;
     }
 
-    /// Stores a color in linear premultiplied form without allocating for sRGB or linear inputs.
+    /// Stores a color in extended linear sRGB premultiplied form without allocating.
     static void storeLinear(float[] samples, int i, Color color) {
         float a = color.alpha();
         switch (color.space()) {
@@ -111,7 +111,46 @@ public final class BrushEvaluator {
                 samples[i + 2] = a * color.c2();
                 samples[i + 3] = a;
             }
-            default -> store(samples, i, color.toLinearSrgb());
+            case DISPLAY_P3 -> {
+                double r = Color.srgbToLinear(color.c0());
+                double g = Color.srgbToLinear(color.c1());
+                double b = Color.srgbToLinear(color.c2());
+                samples[i] = a * (float) (1.224940176 * r - 0.224940176 * g);
+                samples[i + 1] = a * (float) (-0.042056955 * r + 1.042056955 * g);
+                samples[i + 2] = a * (float) (-0.019637555 * r - 0.078636046 * g + 1.098273601 * b);
+                samples[i + 3] = a;
+            }
+            case REC2020 -> {
+                double r = Color.rec2020ToLinear(color.c0());
+                double g = Color.rec2020ToLinear(color.c1());
+                double b = Color.rec2020ToLinear(color.c2());
+                samples[i] = a * (float) (1.660491002 * r - 0.587641139 * g - 0.072849863 * b);
+                samples[i + 1] = a * (float) (-0.124550475 * r + 1.132899897 * g - 0.008349422 * b);
+                samples[i + 2] = a * (float) (-0.018150763 * r - 0.100578898 * g + 1.118729661 * b);
+                samples[i + 3] = a;
+            }
+            case REC2100_PQ -> {
+                double invWhite = 1.0 / Color.REFERENCE_SDR_WHITE_NITS;
+                double r = Color.pqToNits(color.c0()) * invWhite;
+                double g = Color.pqToNits(color.c1()) * invWhite;
+                double b = Color.pqToNits(color.c2()) * invWhite;
+                samples[i] = a * (float) (1.660491002 * r - 0.587641139 * g - 0.072849863 * b);
+                samples[i + 1] = a * (float) (-0.124550475 * r + 1.132899897 * g - 0.008349422 * b);
+                samples[i + 2] = a * (float) (-0.018150763 * r - 0.100578898 * g + 1.118729661 * b);
+                samples[i + 3] = a;
+            }
+            case REC2100_HLG -> {
+                double sr = Color.hlgToLinear(color.c0());
+                double sg = Color.hlgToLinear(color.c1());
+                double sb = Color.hlgToLinear(color.c2());
+                double ys = 0.2627 * sr + 0.6780 * sg + 0.0593 * sb;
+                double scale = ys > 0.0 ? (1000.0 / Color.REFERENCE_SDR_WHITE_NITS) * Math.pow(ys, 0.2) : 0.0;
+                double r = sr * scale, g = sg * scale, b = sb * scale;
+                samples[i] = a * (float) (1.660491002 * r - 0.587641139 * g - 0.072849863 * b);
+                samples[i + 1] = a * (float) (-0.124550475 * r + 1.132899897 * g - 0.008349422 * b);
+                samples[i + 2] = a * (float) (-0.018150763 * r - 0.100578898 * g + 1.118729661 * b);
+                samples[i + 3] = a;
+            }
         }
     }
 

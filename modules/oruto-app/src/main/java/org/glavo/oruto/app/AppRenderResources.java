@@ -33,8 +33,13 @@ public final class AppRenderResources {
                 id -> {
                     @Nullable var image = resources.images().resolve(id);
                     if (image == null) return null;
-                    var format = image.pixelFormat() == CpuPixelFormat.RGBA8_UNORM
-                            ? GpuTextureFormat.RGBA8_UNORM : GpuTextureFormat.BGRA8_UNORM;
+                    var format = switch (image.pixelFormat()) {
+                        case RGBA8_UNORM -> GpuTextureFormat.RGBA8_UNORM;
+                        case BGRA8_UNORM -> GpuTextureFormat.BGRA8_UNORM;
+                        case RGBA16_FLOAT -> GpuTextureFormat.RGBA16_FLOAT;
+                        default -> null;
+                    };
+                    if (format == null) return null;
                     return new GpuImageData(image.segment(), image.width(), image.height(),
                             image.strideBytes(), format, image.alphaMode() == CpuAlphaMode.PREMULTIPLIED);
                 },

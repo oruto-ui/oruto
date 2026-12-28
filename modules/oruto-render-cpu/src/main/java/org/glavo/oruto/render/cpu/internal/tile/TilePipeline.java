@@ -1,7 +1,9 @@
 package org.glavo.oruto.render.cpu.internal.tile;
 
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ColorSpace;
+import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.geometry.IntRect;
@@ -50,6 +52,14 @@ public final class TilePipeline {
     private final TileOutput output = new TileOutput();
     /// Requested LCD configuration for opaque destinations.
     private SubpixelLayout order = SubpixelLayout.NONE;
+    /// Active HDR target headroom multiplier.
+    private float targetHeadroom = 1.0f;
+    /// Active SDR reference white luminance in nits.
+    private float sdrWhiteNits = Color.REFERENCE_SDR_WHITE_NITS;
+    /// Active tone-mapping operator.
+    private ToneMappingMode toneMapping = ToneMappingMode.BT2408;
+    /// Active color-management policy.
+    private ColorManagementPolicy colorPolicy = ColorManagementPolicy.MANAGED;
 
     /// Last partial submission, null for an unrestricted redraw.
     private @Nullable IntDamageRegion lastDamageRegion;
@@ -104,6 +114,7 @@ public final class TilePipeline {
         try {
             prepare(scene, list, clear, factor, target.width(), target.height(), target.colorSpace(),
                     resources, pose, damage, true);
+            configureOutputColor(scene, list, target.colorSpace(), target.pixelFormat());
             bins.build(t);
             output.damage = damage == null ? null : bins.packed ? bins.packedDamage : physicalDamage();
             int count = bins.dirtyCount;
@@ -146,6 +157,7 @@ public final class TilePipeline {
         try {
             prepare(scene, list, clear, factor, width, height, ColorSpace.SRGB, resources, pose, damage,
                     !RegionPartitioner.expandsDamage(width, constraints));
+            configureOutputColor(scene, list, ColorSpace.SRGB, format);
             @Nullable var physical = damage == null ? null : physicalDamage();
             // Retain exact damage even if the transport requires padding it to whole bands.
             var regions = RegionPartitioner.partition(bins, width, height, constraints, physical);
@@ -320,9 +332,48 @@ public final class TilePipeline {
         }
     }
 
+    /// Sets output color-resolve flags, keeping plain SDR sRGB scenes on the zero-overhead fast path.
+    private void configureOutputColor(@Nullable Scene scene, @Nullable DisplayList list,
+                                      ColorSpace targetSpace, CpuPixelFormat targetFormat) {
+        int flags = scene != null ? scene.colorFlags() : Objects.requireNonNull(list).colorFlags();
+        float peak = scene != null ? scene.peakLuminance() : Objects.requireNonNull(list).peakLuminance();
+        boolean wideOrHdrImage = false;
+        for (int i = 0; i < t.imageCount; i++) {
+            @Nullable ImageView image = t.image[i];
+            if (image == null) continue;
+            if (image.pixelFormat() == CpuPixelFormat.RGBA16_FLOAT
+                    || image.colorSpace().isWideGamut() || image.colorSpace().isHdr()) {
+                wideOrHdrImage = true;
+                if (image.pixelFormat() == CpuPixelFormat.RGBA16_FLOAT || image.colorSpace().isHdr()) {
+                    peak = Float.POSITIVE_INFINITY;
+                }
+                break;
+            }
+        }
+        output.targetHeadroom = targetHeadroom;
+        output.contentPeak = peak;
+        output.sdrWhiteNits = sdrWhiteNits;
+        output.toneMapping = toneMapping;
+        output.policy = colorPolicy;
+        output.needsColorResolve = targetFormat == CpuPixelFormat.RGBA16_FLOAT
+                || (targetSpace != ColorSpace.SRGB && targetSpace != ColorSpace.LINEAR_SRGB)
+                || colorPolicy != ColorManagementPolicy.MANAGED
+                || flags != 0
+                || wideOrHdrImage;
+    }
+
     /// Selects text layout and hinting for future frames.
     public void configureText(SubpixelLayout layout, GlyphHintingMode hinting) {
         order = layout;
         t.hinting = hinting;
+    }
+
+    /// Configures HDR tone mapping, SDR white luminance, and color-management policy for future frames.
+    public void configureColor(float targetHeadroom, float sdrWhiteNits,
+                               ToneMappingMode toneMapping, ColorManagementPolicy policy) {
+        this.targetHeadroom = targetHeadroom;
+        this.sdrWhiteNits = sdrWhiteNits;
+        this.toneMapping = toneMapping;
+        this.colorPolicy = policy;
     }
 }
