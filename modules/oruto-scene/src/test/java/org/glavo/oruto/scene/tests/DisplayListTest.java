@@ -205,4 +205,25 @@ class DisplayListTest {
         var deep = list;
         assertThrows(IllegalStateException.class, () -> deep.replayFlattened(sink));
     }
+
+    /// Tracks wide-gamut and HDR color flags and peak luminance across brushes, shadows, and nested lists.
+    @Test
+    void colorFlagsAndPeakLuminance() {
+        var sdr = DisplayList.record(c -> c.fillRect(new Rect(0, 0, 10, 10), Brush.solid(Color.srgb(0.2f, 0.5f, 0.8f))));
+        assertEquals(SceneColorFlags.NONE, sdr.colorFlags());
+        assertEquals(1.0f, sdr.peakLuminance());
+
+        var p3 = DisplayList.record(c -> c.fillRect(new Rect(0, 0, 10, 10),
+                Brush.solid(Color.of(org.glavo.oruto.base.color.ColorSpace.DISPLAY_P3, 1f, 0f, 0f, 1f))));
+        assertEquals(SceneColorFlags.WIDE_GAMUT, p3.colorFlags());
+        assertEquals(1.0f, p3.peakLuminance());
+
+        var hdr = DisplayList.record(c -> {
+            c.drawDisplayList(p3);
+            c.fillRect(new Rect(0, 0, 10, 10),
+                    Brush.solid(Color.of(org.glavo.oruto.base.color.ColorSpace.EXTENDED_LINEAR_SRGB, 3.2f, 1.0f, 1.0f, 1f)));
+        });
+        assertEquals(SceneColorFlags.WIDE_GAMUT | SceneColorFlags.HDR, hdr.colorFlags());
+        assertEquals(3.2f, hdr.peakLuminance(), 1e-5f);
+    }
 }

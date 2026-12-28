@@ -32,17 +32,23 @@ public record GroupNode(long nodeId, @Unmodifiable List<SceneNode> children) imp
         final @Unmodifiable Set<FontResourceId> fonts;
         /// Whether a descendant reads its backdrop.
         final boolean glass;
+        /// Aggregated {@link org.glavo.oruto.scene.SceneColorFlags} across descendants.
+        final int colorFlags;
+        /// Maximum conservative peak luminance across descendants (`>= 1.0`).
+        final float peakLuminance;
 
         /// Aggregates only the immediate child summaries.
         Children(@Unmodifiable List<SceneNode> nodes) {
             this.nodes = nodes;
             var imageIds = new HashSet<ImageResourceId>();
             var fontIds = new HashSet<FontResourceId>();
-            boolean found = false;
-            for (var node : nodes) found |= Scene.collect(node, imageIds, fontIds);
+            var acc = new Scene.Summary();
+            for (var node : nodes) Scene.collect(node, imageIds, fontIds, acc);
             images = Set.copyOf(imageIds);
             fonts = Set.copyOf(fontIds);
-            glass = found;
+            glass = acc.glass;
+            colorFlags = acc.colorFlags;
+            peakLuminance = acc.peakLuminance;
         }
 
         /// Returns a child by paint index.

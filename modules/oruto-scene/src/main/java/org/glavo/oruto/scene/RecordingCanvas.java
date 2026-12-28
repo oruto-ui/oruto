@@ -178,6 +178,7 @@ final class RecordingCanvas implements Canvas {
         check();
         Objects.requireNonNull(brush);
         include(rect);
+        tape.includeBrush(brush);
         tape.emit(FILL_RECT, rect.x(), rect.y(), rect.width(), rect.height());
         tape.ref(brush);
     }
@@ -195,6 +196,7 @@ final class RecordingCanvas implements Canvas {
         check();
         Objects.requireNonNull(brush);
         include(rect.bounds());
+        tape.includeBrush(brush);
         rounded(FILL_ROUNDED_RECT, rect);
         tape.ref(brush);
     }
@@ -210,6 +212,7 @@ final class RecordingCanvas implements Canvas {
         var r = rect.bounds();
         var c = rect.normalizedRadii();
         include(r.outset(width / 2, width / 2));
+        tape.includeBrush(brush);
         tape.emit(STROKE_ROUNDED_RECT, r.x(), r.y(), r.width(), r.height(), c.topLeft(), c.topRight(),
                 c.bottomRight(), c.bottomLeft(), width);
         tape.ref(brush);
@@ -229,6 +232,7 @@ final class RecordingCanvas implements Canvas {
         check();
         var footprint = bounds.bounds().outset(spec.halo(), spec.halo());
         include(footprint);
+        tape.includeColor(spec.tint());
         tape.lensArea = tape.lensArea.union(tape.transform.transformBounds(footprint));
         tape.emit(GLASS);
         tape.ref(RoundedRect.of(bounds.bounds(), bounds.normalizedRadii()));
@@ -242,6 +246,7 @@ final class RecordingCanvas implements Canvas {
         var r = box.bounds();
         var c = box.normalizedRadii();
         include(shadow.expandBounds(r));
+        tape.includeColor(shadow.color());
         tape.emit(DRAW_SHADOW | (shadow.inset() ? FLAG : 0), r.x(), r.y(), r.width(), r.height(),
                 c.topLeft(), c.topRight(), c.bottomRight(), c.bottomLeft(),
                 shadow.offsetX(), shadow.offsetY(), shadow.blurRadius(), shadow.spreadRadius());
@@ -255,6 +260,7 @@ final class RecordingCanvas implements Canvas {
         Objects.requireNonNull(rule);
         Objects.requireNonNull(brush);
         include(path.controlBounds());
+        tape.includeBrush(brush);
         tape.emit(FILL_PATH);
         tape.ref(path);
         tape.ref(rule);
@@ -270,6 +276,7 @@ final class RecordingCanvas implements Canvas {
         if (!path.isEmpty()) {
             include(path.controlBounds().outset(pad, pad));
         }
+        tape.includeBrush(brush);
         tape.emit(STROKE_PATH);
         tape.ref(path);
         tape.ref(stroke);
@@ -302,6 +309,7 @@ final class RecordingCanvas implements Canvas {
         Objects.requireNonNull(brush);
         var r = run.bounds();
         include(new Rect(r.x() + x, r.y() + y, r.width(), r.height()));
+        tape.includeBrush(brush);
         tape.emit(DRAW_GLYPH_RUN, x, y);
         tape.ref(run);
         tape.ref(brush);
@@ -322,6 +330,8 @@ final class RecordingCanvas implements Canvas {
             tape.ref(child);
             tape.images.addAll(child.imageDependencies());
             tape.fonts.addAll(child.fontDependencies());
+            tape.colorFlags |= child.colorFlags();
+            if (child.peakLuminance() > tape.peakLuminance) tape.peakLuminance = child.peakLuminance();
         }
     }
 

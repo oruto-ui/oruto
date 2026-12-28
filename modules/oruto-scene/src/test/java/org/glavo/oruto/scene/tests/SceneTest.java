@@ -201,4 +201,25 @@ class SceneTest {
         var damage = SceneDamage.computeDamage(before, after);
         assertTrue(damage.maxX() >= 40f, "Expected damage to cover clipped blur surface, got " + damage);
     }
+
+    /// Aggregates wide-gamut and HDR color flags from both group descendants and scene background.
+    @Test
+    void sceneColorFlagsPropagation() {
+        var sdrScene = scene(leaf(1, 0, 0));
+        assertFalse(sdrScene.hasWideGamutContent());
+        assertFalse(sdrScene.hasHdrContent());
+
+        var bgHdr = Scene.of(2, SIZE, 1f,
+                Color.of(org.glavo.oruto.base.color.ColorSpace.EXTENDED_LINEAR_SRGB, 2.5f, 2.5f, 2.5f, 1f),
+                leaf(1, 0, 0));
+        assertTrue(bgHdr.hasHdrContent());
+        assertEquals(2.5f, bgHdr.peakLuminance(), 1e-5f);
+
+        var p3List = DisplayList.record(c -> c.fillRect(BOX,
+                Brush.solid(Color.of(org.glavo.oruto.base.color.ColorSpace.DISPLAY_P3, 1f, 0f, 0f, 1f))));
+        var group = new GroupNode(10, List.of(new DisplayListNode(11, Point.ZERO, p3List)));
+        var nested = Scene.of(3, SIZE, 1f, Color.WHITE, new GroupNode(12, List.of(group)));
+        assertTrue(nested.hasWideGamutContent());
+        assertFalse(nested.hasHdrContent());
+    }
 }

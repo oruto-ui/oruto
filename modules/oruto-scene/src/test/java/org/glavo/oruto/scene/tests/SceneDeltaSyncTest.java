@@ -66,6 +66,8 @@ final class SceneDeltaSyncTest {
         assertEquals(expected.root(), actual.root());
         assertEquals(expected.imageDependencies(), actual.imageDependencies());
         assertEquals(expected.fontDependencies(), actual.fontDependencies());
+        assertEquals(expected.colorFlags(), actual.colorFlags());
+        assertEquals(expected.peakLuminance(), actual.peakLuminance());
     }
 
     /// Verifies all six node kinds, reordering, root replacement and subpixel scroll precision.

@@ -79,6 +79,32 @@ final class Tape {
     final Set<ImageResourceId> images = new HashSet<>();
     /// Transitive font faces.
     final Set<FontResourceId> fonts = new HashSet<>();
+    /// Bitmask of {@link SceneColorFlags} detected across recorded paints.
+    int colorFlags;
+    /// Maximum conservative luminance multiplier relative to diffuse white (`>= 1.0`).
+    float peakLuminance = 1.0f;
+
+    /// Merges color gamut and HDR headroom indicators without allocating.
+    void includeColor(org.glavo.oruto.base.color.Color color) {
+        int flags = SceneColorFlags.flagsOf(color);
+        if (flags == 0) return;
+        colorFlags |= flags;
+        if ((flags & SceneColorFlags.HDR) != 0) {
+            float peak = SceneColorFlags.peakLuminanceOf(color);
+            if (peak > peakLuminance) peakLuminance = peak;
+        }
+    }
+
+    /// Merges brush gamut and HDR headroom indicators without allocating.
+    void includeBrush(Brush brush) {
+        int flags = SceneColorFlags.flagsOf(brush);
+        if (flags == 0) return;
+        colorFlags |= flags;
+        if ((flags & SceneColorFlags.HDR) != 0) {
+            float peak = SceneColorFlags.peakLuminanceOf(brush);
+            if (peak > peakLuminance) peakLuminance = peak;
+        }
+    }
 
     /// Appends a command and its consecutive numeric operands.
     void emit(int op, float... values) {

@@ -38,6 +38,10 @@ public final class DisplayList {
     private final @Unmodifiable Set<ImageResourceId> images;
     /// Referenced font faces including child fragments.
     private final @Unmodifiable Set<FontResourceId> fonts;
+    /// Bitmask of {@link SceneColorFlags} across recorded paints and child fragments.
+    private final int colorFlags;
+    /// Maximum conservative luminance multiplier relative to diffuse white (`>= 1.0`).
+    private final float peakLuminance;
 
     /// Freezes only the used portions of the three streams.
     private DisplayList(Tape tape) {
@@ -50,6 +54,8 @@ public final class DisplayList {
         unboundedLensRadius = tape.unboundedLensRadius;
         images = Set.copyOf(tape.images);
         fonts = Set.copyOf(tape.fonts);
+        colorFlags = tape.colorFlags;
+        peakLuminance = tape.peakLuminance;
     }
 
     /// Records synchronously and invalidates the canvas even when the callback throws.
@@ -96,6 +102,16 @@ public final class DisplayList {
     /// All referenced font faces.
     public @Unmodifiable Set<FontResourceId> fontDependencies() {
         return fonts;
+    }
+
+    /// Bitmask of {@link SceneColorFlags} present in this display list.
+    public int colorFlags() {
+        return colorFlags;
+    }
+
+    /// Conservative peak luminance multiplier relative to diffuse white (`>= 1.0`).
+    public float peakLuminance() {
+        return peakLuminance;
     }
 
     /// Replays primitive operands and passes each child to the sink by reference.

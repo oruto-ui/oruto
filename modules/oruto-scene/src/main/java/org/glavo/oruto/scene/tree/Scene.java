@@ -1,5 +1,6 @@
 package org.glavo.oruto.scene.tree;
 
+import org.glavo.oruto.scene.SceneColorFlags;
 import org.glavo.oruto.scene.composition.CompositionTrackTable;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
@@ -32,6 +33,21 @@ public final class Scene {
     private final boolean hasGlass;
     /// Reachable font faces.
     private final @Unmodifiable Set<FontResourceId> fontDependencies;
+    /// Aggregated {@link SceneColorFlags} across background and tree.
+    private final int colorFlags;
+    /// Maximum conservative luminance multiplier relative to diffuse white (`>= 1.0`).
+    private final float peakLuminance;
+
+    /// Mutable summary accumulated during tree construction without extra allocations.
+    @NotNullByDefault
+    static final class Summary {
+        /// Whether any visited node reads its backdrop.
+        boolean glass;
+        /// Union of {@link SceneColorFlags}.
+        int colorFlags;
+        /// Maximum conservative luminance multiplier (`>= 1.0`).
+        float peakLuminance = 1.0f;
+    }
 
     /// Collects dependencies once, including clipped and scrolled content.
     private Scene(long commitVersion, Size viewportSize, float scaleFactor, Color backgroundColor, SceneNode root,
@@ -47,33 +63,49 @@ public final class Scene {
         this.root = Objects.requireNonNull(root);
         var images = new HashSet<ImageResourceId>();
         var fonts = new HashSet<FontResourceId>();
-        hasGlass = collect(root, images, fonts);
+        var summary = new Summary();
+        int bgFlags = SceneColorFlags.flagsOf(backgroundColor);
+        if (bgFlags != SceneColorFlags.NONE) {
+            summary.colorFlags |= bgFlags;
+            if ((bgFlags & SceneColorFlags.HDR) != 0) {
+                summary.peakLuminance = Math.max(summary.peakLuminance, SceneColorFlags.peakLuminanceOf(backgroundColor));
+            }
+        }
+        collect(root, images, fonts, summary);
+        hasGlass = summary.glass;
+        colorFlags = summary.colorFlags;
+        peakLuminance = summary.peakLuminance;
         imageDependencies = Set.copyOf(images);
         fontDependencies = Set.copyOf(fonts);
     }
 
     /// Visits references without expanding the command tapes.
-    static boolean collect(SceneNode node, Set<ImageResourceId> images, Set<FontResourceId> fonts) {
-        return switch (node) {
+    static void collect(SceneNode node, Set<ImageResourceId> images, Set<FontResourceId> fonts, Summary summary) {
+        switch (node) {
             case GroupNode group -> {
                 var children = (GroupNode.Children) group.children();
                 if (!children.images.isEmpty()) images.addAll(children.images);
                 if (!children.fonts.isEmpty()) fonts.addAll(children.fonts);
-                yield children.glass;
+                summary.glass |= children.glass;
+                summary.colorFlags |= children.colorFlags;
+                if (children.peakLuminance > summary.peakLuminance) summary.peakLuminance = children.peakLuminance;
             }
-            case TransformNode n -> collect(n.child(), images, fonts);
-            case ClipNode n -> collect(n.child(), images, fonts);
+            case TransformNode n -> collect(n.child(), images, fonts, summary);
+            case ClipNode n -> collect(n.child(), images, fonts, summary);
             case LayerNode n -> {
-                boolean childGlass = collect(n.child(), images, fonts);
-                yield childGlass || n.spec().backdropBlurRadius() > 0;
+                collect(n.child(), images, fonts, summary);
+                if (n.spec().backdropBlurRadius() > 0) summary.glass = true;
             }
-            case ScrollNode n -> collect(n.child(), images, fonts);
+            case ScrollNode n -> collect(n.child(), images, fonts, summary);
             case DisplayListNode leaf -> {
-                if (!leaf.displayList().imageDependencies().isEmpty()) images.addAll(leaf.displayList().imageDependencies());
-                if (!leaf.displayList().fontDependencies().isEmpty()) fonts.addAll(leaf.displayList().fontDependencies());
-                yield !leaf.displayList().lensArea().isEmpty() || leaf.displayList().hasUnboundedLens();
+                var dl = leaf.displayList();
+                if (!dl.imageDependencies().isEmpty()) images.addAll(dl.imageDependencies());
+                if (!dl.fontDependencies().isEmpty()) fonts.addAll(dl.fontDependencies());
+                if (!dl.lensArea().isEmpty() || dl.hasUnboundedLens()) summary.glass = true;
+                summary.colorFlags |= dl.colorFlags();
+                if (dl.peakLuminance() > summary.peakLuminance) summary.peakLuminance = dl.peakLuminance();
             }
-        };
+        }
     }
 
     /// Creates a snapshot with a positive finite scale and a nonnegative version.
@@ -136,5 +168,25 @@ public final class Scene {
     /// Reachable font faces.
     public @Unmodifiable Set<FontResourceId> fontDependencies() {
         return fontDependencies;
+    }
+
+    /// Bitmask of {@link SceneColorFlags} across background and recorded scene commands.
+    public int colorFlags() {
+        return colorFlags;
+    }
+
+    /// Whether the scene contains wide-gamut colors or out-of-gamut primaries.
+    public boolean hasWideGamutContent() {
+        return (colorFlags & SceneColorFlags.WIDE_GAMUT) != 0;
+    }
+
+    /// Whether the scene contains HDR colors or luminance exceeding diffuse white (`1.0`).
+    public boolean hasHdrContent() {
+        return (colorFlags & SceneColorFlags.HDR) != 0;
+    }
+
+    /// Conservative peak luminance multiplier relative to diffuse white (`>= 1.0`).
+    public float peakLuminance() {
+        return peakLuminance;
     }
 }
