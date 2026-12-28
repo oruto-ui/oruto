@@ -50,14 +50,38 @@ public final class FixedMath {
             out[1] = 0;
             return;
         }
-        int shift = Long.numberOfLeadingZeros(max(abs((long) x), abs((long) y))) - 34;
-        long a = shift < 0 ? x >> -shift : (long) x << shift;
-        long b = shift < 0 ? y >> -shift : (long) y << shift;
-        long square = a * a + b * b, root = 1L << 31;
-        for (long next = (root + square / root) >> 1; next < root; next = (root + square / root) >> 1)
-            root = next;
-        out[0] = ratio(a << 16, (int) root) / 4;
-        out[1] = ratio(b << 16, (int) root) / 4;
+        long ax = abs((long) x), ay = abs((long) y);
+        if (ax == 0 || ay == 0) {
+            out[0] = Integer.signum(x) * 16384;
+            out[1] = Integer.signum(y) * 16384;
+            return;
+        }
+
+        // Scale the octagonal length estimate to within a third of unity in 16.16.
+        long estimate = max(ax, ay) + min(ax, ay) / 2;
+        int exponent = Long.numberOfLeadingZeros(estimate) - 47;
+        if (shift(estimate, exponent) >= 87381) exponent--;
+        long scaledX = shift(ax, exponent), scaledY = shift(ay, exponent);
+        long length = exponent > 0 ? max(scaledX, scaledY) + min(scaledX, scaledY) / 2 : shift(estimate, exponent);
+        // Solve for the reciprocal in 16.16 using quantized Newton corrections.
+        // Flooring each component before measuring the residual matters for oblique projections.
+        long reciprocal = 131072 - length;
+        for (int i = 0; i < 16; i++) {
+            long u = scaledX * reciprocal >> 16;
+            long v = scaledY * reciprocal >> 16;
+            long residual = (1L << 32) - u * u - v * v;
+            if (residual <= 0) break;
+            long increment = (residual >> 9) * (reciprocal >> 8) >> 16;
+            if (increment == 0) break;
+            reciprocal += increment;
+        }
+        out[0] = Integer.signum(x) * (int) (scaledX * reciprocal >> 18);
+        out[1] = Integer.signum(y) * (int) (scaledY * reciprocal >> 18);
+    }
+
+    /// Applies a signed binary exponent to an unsigned magnitude.
+    private static long shift(long value, int exponent) {
+        return exponent < 0 ? value >> -exponent : value << exponent;
     }
 
     /// Applies the selected rounding opcode to a signed 26.6 distance.

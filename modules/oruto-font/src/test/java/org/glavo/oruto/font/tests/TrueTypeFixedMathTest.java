@@ -35,6 +35,12 @@ final class TrueTypeFixedMathTest {
             normalizeVector(v, -v, out);
             assertArrayEquals(new int[]{11585, -11585}, out);
         }
+        // One 2.14 unit changes a projected distance on a long diagonal.
+        normalizeVector(16175, 3735, out);
+        assertArrayEquals(new int[]{15963, 3686}, out);
+        assertEquals(6, dot2Dot14(-174, 778, out[0], out[1]));
+        normalizeVector(-16175, -3735, out);
+        assertArrayEquals(new int[]{-15963, -3686}, out);
         normalizeVector(Integer.MIN_VALUE, 0, out);
         assertArrayEquals(new int[]{-16384, 0}, out);
     }
