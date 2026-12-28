@@ -15,6 +15,29 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
     public static final Color BLACK = srgb(0, 0, 0);
     /// Opaque sRGB white.
     public static final Color WHITE = srgb(1, 1, 1);
+    /// ITU-R BT.2408 reference diffuse SDR white luminance in cd/m^2 (nits).
+    public static final float REFERENCE_SDR_WHITE_NITS = 203.0f;
+    /// Peak absolute luminance of the SMPTE ST 2084 (PQ) transfer function in cd/m^2 (nits).
+    public static final float PQ_PEAK_NITS = 10_000.0f;
+
+    /// SMPTE ST 2084 exponent m1.
+    private static final double PQ_M1 = 2610.0 / 16384.0;
+    /// SMPTE ST 2084 exponent m2.
+    private static final double PQ_M2 = (2523.0 / 4096.0) * 128.0;
+    /// SMPTE ST 2084 constant c1.
+    private static final double PQ_C1 = 3424.0 / 4096.0;
+    /// SMPTE ST 2084 constant c2.
+    private static final double PQ_C2 = (2413.0 / 4096.0) * 32.0;
+    /// SMPTE ST 2084 constant c3.
+    private static final double PQ_C3 = (2392.0 / 4096.0) * 32.0;
+    /// ARIB STD-B67 / ITU-R BT.2100 HLG constant a.
+    private static final double HLG_A = 0.17883277;
+    /// ARIB STD-B67 / ITU-R BT.2100 HLG constant b.
+    private static final double HLG_B = 0.28466892;
+    /// ARIB STD-B67 / ITU-R BT.2100 HLG constant c.
+    private static final double HLG_C = 0.55991073;
+    /// Nominal reference peak luminance for BT.2408 HLG-to-SDR diffuse white mapping (203 nits at signal 0.75).
+    private static final double HLG_NOMINAL_PEAK_NITS = 1000.0;
 
     /// Linear intensities indexed by unsigned sRGB code value.
     private static final float @Unmodifiable [] LINEAR = new float[256];
@@ -52,6 +75,90 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
     private static double rec2020(float value) {
         double x = Math.abs(value);
         return Math.copySign(x < 0.081 ? x / 4.5 : Math.pow((x + 0.099) / 1.099, 1 / 0.45), value);
+    }
+
+    /// Decodes a signed ITU-R BT.2020 signal to linear light.
+    public static float rec2020ToLinear(float signal) {
+        return (float) rec2020(signal);
+    }
+
+    /// Encodes a signed linear-light value with the ITU-R BT.2020 OETF.
+    public static float linearToRec2020(float linear) {
+        double x = Math.abs(linear);
+        return (float) Math.copySign(x < 0.018 ? x * 4.5 : 1.099 * Math.pow(x, 0.45) - 0.099, linear);
+    }
+
+    /// Decodes a normalized SMPTE ST 2084 (PQ) signal in [0, 1] to absolute luminance in nits [0, 10000].
+    public static float pqToNits(float signal) {
+        if (!(signal > 0f)) return 0f;
+        if (signal >= 1f) return PQ_PEAK_NITS;
+        double ep = Math.pow(signal, 1.0 / PQ_M2);
+        double num = Math.max(ep - PQ_C1, 0.0);
+        double den = PQ_C2 - PQ_C3 * ep;
+        if (!(den > 0.0)) return PQ_PEAK_NITS;
+        return (float) (PQ_PEAK_NITS * Math.pow(num / den, 1.0 / PQ_M1));
+    }
+
+    /// Encodes an absolute luminance in nits [0, 10000] to a normalized SMPTE ST 2084 (PQ) signal in [0, 1].
+    public static float nitsToPq(float nits) {
+        if (!(nits > 0f)) return 0f;
+        if (nits >= PQ_PEAK_NITS) return 1f;
+        double y = Math.pow(nits / PQ_PEAK_NITS, PQ_M1);
+        return (float) Math.pow((PQ_C1 + PQ_C2 * y) / (1.0 + PQ_C3 * y), PQ_M2);
+    }
+
+    /// Applies the ARIB STD-B67 / ITU-R BT.2100 inverse HLG OETF mapping signal [0, 1] to scene-referred linear [0, 1].
+    public static float hlgToLinear(float signal) {
+        if (!(signal > 0f)) return 0f;
+        if (signal >= 1f) return 1f;
+        double e = signal;
+        return (float) (e <= 0.5 ? (e * e) / 3.0 : (Math.exp((e - HLG_C) / HLG_A) + HLG_B) / 12.0);
+    }
+
+    /// Applies the ARIB STD-B67 / ITU-R BT.2100 forward HLG OETF mapping scene-referred linear [0, 1] to signal [0, 1].
+    public static float linearToHlg(float linear) {
+        if (!(linear > 0f)) return 0f;
+        if (linear >= 1f) return 1f;
+        double e = linear;
+        return (float) (e <= 1.0 / 12.0 ? Math.sqrt(3.0 * e) : HLG_A * Math.log(12.0 * e - HLG_B) + HLG_C);
+    }
+
+    /// Computes the ITU-R BT.2100 HLG system OOTF gamma for a display peak luminance in nits.
+    public static float hlgSystemGamma(float peakLuminanceNits) {
+        double peak = Math.max(100.0, Float.isFinite(peakLuminanceNits) ? peakLuminanceNits : HLG_NOMINAL_PEAK_NITS);
+        return (float) (1.2 + 0.42 * Math.log10(peak / HLG_NOMINAL_PEAK_NITS));
+    }
+
+    /// Transforms linear Display P3 RGB into linear sRGB using the D65 CSS Color 4 matrix.
+    public static void displayP3ToLinearSrgb(float r, float g, float b, float[] out, int offset) {
+        Objects.checkFromIndexSize(offset, 3, out.length);
+        out[offset] = (float) (1.224940176 * r - 0.224940176 * g);
+        out[offset + 1] = (float) (-0.042056955 * r + 1.042056955 * g);
+        out[offset + 2] = (float) (-0.019637555 * r - 0.078636046 * g + 1.098273601 * b);
+    }
+
+    /// Transforms linear sRGB into linear Display P3 RGB using the exact inverse D65 matrix.
+    public static void linearSrgbToDisplayP3(float r, float g, float b, float[] out, int offset) {
+        Objects.checkFromIndexSize(offset, 3, out.length);
+        out[offset] = (float) (0.822461969 * r + 0.177538031 * g);
+        out[offset + 1] = (float) (0.033194199 * r + 0.966805801 * g);
+        out[offset + 2] = (float) (0.017082791 * r + 0.072397441 * g + 0.910519768 * b);
+    }
+
+    /// Transforms linear Rec.2020 RGB into linear sRGB using the D65 CSS Color 4 matrix.
+    public static void rec2020ToLinearSrgb(float r, float g, float b, float[] out, int offset) {
+        Objects.checkFromIndexSize(offset, 3, out.length);
+        out[offset] = (float) (1.660491002 * r - 0.587641139 * g - 0.072849863 * b);
+        out[offset + 1] = (float) (-0.124550475 * r + 1.132899897 * g - 0.008349422 * b);
+        out[offset + 2] = (float) (-0.018150763 * r - 0.100578898 * g + 1.118729661 * b);
+    }
+
+    /// Transforms linear sRGB into linear Rec.2020 RGB using the exact inverse D65 matrix.
+    public static void linearSrgbToRec2020(float r, float g, float b, float[] out, int offset) {
+        Objects.checkFromIndexSize(offset, 3, out.length);
+        out[offset] = (float) (0.627403896 * r + 0.329283038 * g + 0.043313066 * b);
+        out[offset + 1] = (float) (0.069097289 * r + 0.919540395 * g + 0.011362316 * b);
+        out[offset + 2] = (float) (0.016391439 * r + 0.088013308 * g + 0.895595253 * b);
     }
 
     /// Validates component ranges.
@@ -272,6 +379,62 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
         }
         Color rgb = toLinearSrgb();
         return srgb(linearToSrgb(rgb.c0), linearToSrgb(rgb.c1), linearToSrgb(rgb.c2), alpha);
+    }
+
+    /// Converts any color space, including PQ and HLG, into extended linear sRGB where 1.0 equals 203 nits.
+    public Color toExtendedLinearSrgb() {
+        return toExtendedLinearSrgb(REFERENCE_SDR_WHITE_NITS);
+    }
+
+    /// Converts any color space, including PQ and HLG, into extended linear sRGB where 1.0 equals {@code sdrWhiteNits}.
+    public Color toExtendedLinearSrgb(float sdrWhiteNits) {
+        if (!Float.isFinite(sdrWhiteNits) || !(sdrWhiteNits > 0f)) {
+            throw new IllegalArgumentException("SDR white luminance must be finite and positive");
+        }
+        return switch (space) {
+            case EXTENDED_LINEAR_SRGB -> this;
+            case SRGB, LINEAR_SRGB, DISPLAY_P3, REC2020 -> {
+                Color rgb = toLinearSrgb();
+                yield of(ColorSpace.EXTENDED_LINEAR_SRGB, rgb.c0, rgb.c1, rgb.c2, alpha);
+            }
+            case REC2100_PQ -> {
+                double r = pqToNits(c0) / sdrWhiteNits;
+                double g = pqToNits(c1) / sdrWhiteNits;
+                double b = pqToNits(c2) / sdrWhiteNits;
+                yield of(ColorSpace.EXTENDED_LINEAR_SRGB,
+                        (float) (1.660491002 * r - 0.587641139 * g - 0.072849863 * b),
+                        (float) (-0.124550475 * r + 1.132899897 * g - 0.008349422 * b),
+                        (float) (-0.018150763 * r - 0.100578898 * g + 1.118729661 * b), alpha);
+            }
+            case REC2100_HLG -> {
+                double sr = hlgToLinear(c0);
+                double sg = hlgToLinear(c1);
+                double sb = hlgToLinear(c2);
+                double ys = 0.2627 * sr + 0.6780 * sg + 0.0593 * sb;
+                // BT.2408 nominal HLG OOTF (gamma 1.2, peak 1000 nits) maps signal 0.75 to 203 nits.
+                double scale = ys > 0.0 ? (HLG_NOMINAL_PEAK_NITS / sdrWhiteNits) * Math.pow(ys, 0.2) : 0.0;
+                double r = sr * scale;
+                double g = sg * scale;
+                double b = sb * scale;
+                yield of(ColorSpace.EXTENDED_LINEAR_SRGB,
+                        (float) (1.660491002 * r - 0.587641139 * g - 0.072849863 * b),
+                        (float) (-0.124550475 * r + 1.132899897 * g - 0.008349422 * b),
+                        (float) (-0.018150763 * r - 0.100578898 * g + 1.118729661 * b), alpha);
+            }
+        };
+    }
+
+    /// Converts to signed Display P3 with the sRGB transfer curve without clipping.
+    public Color toDisplayP3() {
+        if (space == ColorSpace.DISPLAY_P3) {
+            return this;
+        }
+        Color linear = toExtendedLinearSrgb();
+        double r = linear.c0, g = linear.c1, b = linear.c2;
+        float pr = (float) (0.822461969 * r + 0.177538031 * g);
+        float pg = (float) (0.033194199 * r + 0.966805801 * g);
+        float pb = (float) (0.017082791 * r + 0.072397441 * g + 0.910519768 * b);
+        return of(ColorSpace.DISPLAY_P3, linearToSrgb(pr), linearToSrgb(pg), linearToSrgb(pb), alpha);
     }
 
     /// Returns OKLab coordinates independent of alpha.
