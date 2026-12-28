@@ -302,12 +302,15 @@ final class OpenTypeShapingTest {
                     1, 480, 100, 1, 80, 50));
             var run = new TestFontBuilder().contextual("GPOS", cursive, cursive).shape("ab").glyphRuns().getFirst();
             assertEquals(8, run.xOffset(1), .001);
+            assertEquals(20, new TestFontBuilder().contextual("GPOS", cursive, cursive).shape("ab")
+                    .selectionRects(0, 2).getFirst().width(), .001);
             assertEquals(-1, run.yOffset(1) - run.yOffset(0), .001);
         }
         var ligature = TestFontBuilder.lookup(5, 0, TestFontBuilder.words(1, 12, 18, 1, 24, 36, 1, 1, 2, 1, 1, 160,
                 1, 0, 6, 1, 0, 0, 1, 4, 2, 6, 12, 1, 100, 500, 1, 400, 500));
         var ligFont = new TestFontBuilder().contextual("GPOS", ligature, ligature);
         assertEquals(2, ligFont.shape("f\u0301i").glyphRuns().getFirst().xOffset(1), .001);
+        assertEquals(0, ligFont.shape("fi\u0301").positionedGlyphRuns().getFirst().cluster(1));
         assertEquals(8, ligFont.shape("fi\u0301").glyphRuns().getFirst().xOffset(1), .001);
         var stack = TestFontBuilder.lookup(6, 0, TestFontBuilder.words(1, 12, 18, 1, 24, 36, 1, 1, 2, 1, 1, 2,
                 1, 0, 6, 1, 0, 0, 1, 4, 1, 50, 100));

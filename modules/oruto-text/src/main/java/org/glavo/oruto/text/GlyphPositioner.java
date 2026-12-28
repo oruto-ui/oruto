@@ -31,6 +31,8 @@ final class GlyphPositioner implements GposTable.MarkBaseSink, ContextMatcher.Ac
     private final GlyphPositionAdjustment first = new GlyphPositionAdjustment(), second = new GlyphPositionAdjustment();
     /// Last anchor displacement in design units.
     private int anchorX, anchorY;
+    /// Horizontal entry coordinate retained for cursive pen placement.
+    private int entryX;
     /// Design unit to local unit conversion.
     private float scale;
     /// Inline axis of the paragraph.
@@ -39,6 +41,7 @@ final class GlyphPositioner implements GposTable.MarkBaseSink, ContextMatcher.Ac
     /// Captures an anchor match without allocating a result object.
     @Override
     public void accept(int baseX, int baseY, int markX, int markY) {
+        entryX = markX;
         anchorX = baseX - markX;
         anchorY = baseY - markY;
     }
@@ -158,9 +161,19 @@ final class GlyphPositioner implements GposTable.MarkBaseSink, ContextMatcher.Ac
                 return table.pairPosHasSecondValue(sub) ? next + 1 : i + 1;
             }
             if (type == 3 && next >= 0 && table.cursive(sub, id, b.glyphIds[next], this)) {
-                float dx = anchorX * scale, dy = -anchorY * scale;
-                if (rightToLeft) b.advances[next] = -dx + b.xOffset[next] - b.xOffset[i];
-                else b.advances[i] = dx + b.xOffset[i] - b.xOffset[next];
+                float dy = -anchorY * scale;
+                float exit = (anchorX + entryX) * scale + b.xOffset[i];
+                float entry = entryX * scale + b.xOffset[next];
+                // Keep the join at the pen so the final advance and caret agree with the ink.
+                if (rightToLeft) {
+                    b.advances[i] -= exit;
+                    b.xOffset[i] -= exit;
+                    b.advances[next] = entry;
+                } else {
+                    b.advances[i] = exit;
+                    b.advances[next] -= entry;
+                    b.xOffset[next] -= entry;
+                }
                 if ((plan.flags & 1) == 0) b.yOffset[next] = b.yOffset[i] + dy;
                 else {
                     float shift = b.yOffset[next] - dy - b.yOffset[i];

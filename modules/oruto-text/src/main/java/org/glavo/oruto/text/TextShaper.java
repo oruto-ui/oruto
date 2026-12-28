@@ -114,6 +114,10 @@ final class TextShaper implements ContextMatcher.Action {
                     output.reset(0);
                     int last = ligature(table, sub, depth == 0 ? plan.masks[lookup] : COMMON, i, classes, vert);
                     if (last < 0) continue;
+                    // Marks trailing the final component share the new ligature cluster.
+                    int limit = input.clusterEnds[last];
+                    for (int k = last + 1; k < input.size && input.clusters[k] < limit; k++)
+                        input.clusters[k] = input.clusters[i];
                     input.replace(i, last + 1, output);
                     return i + output.size;
                 }
