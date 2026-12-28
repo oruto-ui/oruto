@@ -162,6 +162,23 @@ final class CffHintingTest {
         assertEquals(.4f, out.coords[1]);
     }
 
+    /// Only the first zero-length line crosses a hint mask boundary.
+    @Test void separatedLine() {
+        byte[] code = bytes(179, 159, 18, 19, 128, 149, 179, 21, 139, 159, 5,
+                19, 0, 139, 139, 139, 139, 149, 149, 5);
+        var face = CffOutlineTest.face(true, cat(bytes(2, 0, 5, 0, 2, 150, 17), ints(0),
+                CffOutlineTest.index(true, code)));
+        var out = new OutlineProbe();
+        face.emitOutline(0, 10, false, OutlineHinting.SMOOTH, out);
+        assertEquals(8, out.used);
+        assertEquals(20 * SCALE_10, out.coords[3], 1e-5);
+        assertEquals(.6f, out.coords[5]);
+        assertEquals(.7f, out.coords[7]);
+        out.reset();
+        face.emitOutline(0, 10, false, OutlineHinting.NONE, out);
+        assertEquals(6, out.used);
+    }
+
     /// A mask change can collapse a line without changing the next relative origin.
     @Test void collapsedLine() {
         byte[] code = bytes(179, 159, 18, 19, 128, 149, 179, 21, 139, 159, 5,

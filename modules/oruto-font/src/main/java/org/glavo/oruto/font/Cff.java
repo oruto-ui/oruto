@@ -325,11 +325,10 @@ final class Cff {
 
     /// Emits a relative line.
     private void line(GlyphOutlineSink sink, double dx, double dy) {
-        if (dx == 0 && dy == 0) return;
         x += dx;
         y += dy;
         float u = px(x, y), v = py(x, y);
-        // Two masks can fit distinct design points to the same device position.
+        // A mask change can separate identical design points or collapse distinct ones.
         if (u == lastX && v == lastY) return;
         beginContour(sink);
         lastX = u;
