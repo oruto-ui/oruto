@@ -77,7 +77,8 @@ public final class HarfBuzzTestsRunner {
                             hb != null || run.positions());
                     String status = diff.passed() && frozen.passed() ? "PASS" : "FAIL";
                     results.add(new Result(file, i + 1, script, status, status.equals("PASS") ? ""
-                            : diff + " actual=" + actual + " reference=" + reference + " expected=" + expected));
+                            : ConformanceDiagnostics.shaping(run, diff.passed() ? frozen : diff, actual, reference)
+                            + " frozen=" + ConformanceDiagnostics.format(expected)));
                 }
             } catch (UnsupportedOperationException ex) {
                 results.add(new Result(file, i + 1, script, "UNSUPPORTED", ex.toString()));

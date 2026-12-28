@@ -13,7 +13,7 @@ public record FontParityReport(String name, boolean compact, int checks, int fai
     @NotNullByDefault
     public record NativeCoverage(int ppem, int glyphs, int fallbacks, int different, int topology, float maxCoordDelta,
                                  float maxBoundsDelta, double mse, int maxDelta, double lcdMse, int lcdMaxDelta,
-                                 int firstDifference) {}
+                                 int firstDifference, String diagnostic) {}
 
     /// Ink bounds are relative to the shared baseline. Low-DPI results are diagnostic.
     @NotNullByDefault

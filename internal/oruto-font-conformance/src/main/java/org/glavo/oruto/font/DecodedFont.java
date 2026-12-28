@@ -31,6 +31,25 @@ public final class DecodedFont {
         return delta / 64;
     }
 
+    /// Reports the first differing endpoint, point flag or coordinate beyond the parity threshold.
+    public static String firstDifference(GlyphOutlineScratch scratch, org.lwjgl.util.freetype.FT_Outline outline) {
+        if (scratch.contours != outline.n_contours() || scratch.points != outline.n_points())
+            return " points=" + scratch.points + "/" + outline.n_points();
+        var ends = outline.contours();
+        for (int i = 0; i < scratch.contours; i++)
+            if (ends.get(i) != scratch.endPts[i]) return " contour=" + i;
+        var points = outline.points();
+        var tags = outline.tags();
+        for (int i = 0; i < scratch.points; i++) {
+            var p = points.get(i);
+            if ((tags.get(i) & 1) != (scratch.flags[i] & 1) || Math.abs(scratch.xs[i] - p.x()) > 2
+                    || Math.abs(scratch.ys[i] - p.y()) > 2)
+                return " point=" + i + " in 26.6 Oruto=(" + scratch.xs[i] + "," + scratch.ys[i]
+                        + ") FreeType=(" + p.x() + "," + p.y() + ")";
+        }
+        return "";
+    }
+
     /// Whether the native request completed without reverting to design geometry.
     public static boolean fitted(GlyphOutlineScratch scratch) {
         return scratch.hintState != null && scratch.hintState.fitted;

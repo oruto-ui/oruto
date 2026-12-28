@@ -205,7 +205,9 @@ public final class FreeTypeParityOracle implements AutoCloseable {
                 actual.left += shift;
                 actual.right += shift;
             }
-            check(actual.matches(reference, font.unitsPerEm() * 0.001f), "outline", id);
+            boolean match = actual.matches(reference, font.unitsPerEm() * 0.001f);
+            check(match, !match && examples.size() < 10
+                    ? ConformanceDiagnostics.outline(font, id, 0, actual, reference, face.glyph().outline()) : "outline", id);
         }
     }
 
@@ -311,6 +313,7 @@ public final class FreeTypeParityOracle implements AutoCloseable {
             require(FT_Set_Pixel_Sizes(face, 0, size));
             var slot = face.glyph();
             int glyphs = 0, fallbacks = 0, different = 0, topology = 0, first = -1;
+            String diagnostic = "";
             float maxPoint = 0, maxBounds = 0;
             var gray = new Errors();
             var lcd = new Errors();
@@ -337,7 +340,10 @@ public final class FreeTypeParityOracle implements AutoCloseable {
                 }
                 if (delta > 1f / 32 || bounds > 1f / 32 || Float.isNaN(delta)) {
                     different++;
-                    if (first < 0) first = id;
+                    if (first < 0) {
+                        first = id;
+                        diagnostic = ConformanceDiagnostics.outline(font, id, size, actual, reference, slot.outline());
+                    }
                 }
                 if (actual.contours == 0) continue;
                 compareMask(slot, font, id, size, false, gray);
@@ -345,7 +351,7 @@ public final class FreeTypeParityOracle implements AutoCloseable {
                 compareMask(slot, font, id, size, true, lcd);
             }
             rows.add(new FontParityReport.NativeCoverage(size, glyphs, fallbacks, different, topology, maxPoint, maxBounds,
-                    gray.mse(), gray.peak, lcd.mse(), lcd.peak, first));
+                    gray.mse(), gray.peak, lcd.mse(), lcd.peak, first, diagnostic));
         }
         return List.copyOf(rows);
     }
