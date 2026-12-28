@@ -2,6 +2,7 @@ package org.glavo.oruto.conformance;
 
 import org.glavo.oruto.font.*;
 import org.jetbrains.annotations.*;
+import org.glavo.oruto.base.resource.VariationCoordinates;
 import java.lang.foreign.MemorySegment;
 import java.util.*;
 import java.nio.ByteOrder;
@@ -122,6 +123,11 @@ public final class FreeTypeParityOracle implements AutoCloseable {
                     coords.put(value);
                 }
                 require(FT_Set_Var_Design_Coordinates(face, coords.flip()));
+                var selected = stack.mallocCLong(design.num_axis());
+                require(FT_Get_Var_Design_Coordinates(face, selected));
+                for (int i = 0; i < design.num_axis(); i++) {
+                    if (selected.get(i) != coords.get(i)) throw new IllegalArgumentException("Axis mismatch at " + i);
+                }
             } finally {
                 require(FT_Done_MM_Var(library, design));
             }
@@ -168,6 +174,8 @@ public final class FreeTypeParityOracle implements AutoCloseable {
     /// FreeType shifts TrueType coordinates by the left phantom point before decomposition.
     private static int originShift(FontFace font, int id) {
         if (!font.hasTrueTypeOutlines()) return 0;
+        // The glyf header stores the default box, so pair it with the default bearing.
+        font = font.withVariations(VariationCoordinates.DEFAULT);
         var head = Objects.requireNonNull(font.tableData(TableTag.HEAD));
         var loca = Objects.requireNonNull(font.tableData(TableTag.LOCA));
         var glyf = Objects.requireNonNull(font.tableData(TableTag.GLYF));
@@ -199,7 +207,8 @@ public final class FreeTypeParityOracle implements AutoCloseable {
         int flags = FT_LOAD_NO_BITMAP | (hinted ? FT_LOAD_TARGET_LIGHT : FT_LOAD_NO_HINTING);
         require(FT_Set_Pixel_Sizes(face, 0, size));
         var slot = face.glyph();
-        int count = 0, peak = 0, topDelta = 0, baselineDelta = 0;
+        int count = 0, peak = 0, topDelta = 0, baselineDelta = 0, xHeightDelta = -1;
+        int xGlyph = font.glyphId('x');
         long squared = 0, pixels = 0;
         double worst = 0;
         for (int id = 0; id < font.glyphCount(); id++) {
@@ -239,6 +248,7 @@ public final class FreeTypeParityOracle implements AutoCloseable {
                 }
             }
             if (last >= 0 && h > 0) {
+                if (id == xGlyph && id != 0) xHeightDelta = Math.abs(first - y - top);
                 topDelta = Math.max(topDelta, Math.abs(first - y - top));
                 baselineDelta = Math.max(baselineDelta, Math.abs(last + 1 - y - top - h));
             }
@@ -251,6 +261,6 @@ public final class FreeTypeParityOracle implements AutoCloseable {
             if (!hinted) check(mse <= 255 * 255 / Math.pow(10, 2.6), "raster", id);
         }
         return new FontParityReport.Coverage(size, count, peak, (double) squared / Math.max(1, pixels),
-                worst, topDelta, baselineDelta);
+                worst, topDelta, baselineDelta, xHeightDelta);
     }
 }
