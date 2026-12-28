@@ -279,6 +279,19 @@ final class AutoHintingTest {
         assertEquals(out.coords[9], out.coords[5]);
     }
 
+    /// The tail of Q aligns to the same descender zone as p in FreeType LIGHT.
+    @Test void capitalTail() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(52, 0, 3,
+                'H', 'H', 1, 'Q', 'Q', 2, 'p', 'p', 3));
+        var builder = new TestFontBuilder().glyphs(false, bytes(), bar(700),
+                composite(35, 4, 0, -250, 3, 1, 0, 0), composite(3, 4, 0, -250), bar(60))
+                .put(TableTag.CMAP, cmap);
+        builder.tables.remove("GSUB");
+        var out = new OutlineProbe();
+        FontFace.parse(builder.build()).emitOutline(2, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(-192, out.coords[1] * 64);
+    }
+
     /// Greek descenders remain eligible for alignment without a designated small-letter baseline.
     @Test void greekDescender() {
         var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(52, 0, 3,
