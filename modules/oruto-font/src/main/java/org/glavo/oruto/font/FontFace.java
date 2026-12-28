@@ -1,6 +1,7 @@
 package org.glavo.oruto.font;
 
 import org.glavo.oruto.font.internal.hint.*;
+import org.glavo.oruto.font.internal.autohint.*;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
@@ -25,6 +26,10 @@ import static org.glavo.oruto.font.internal.Bytes.*;
 /// Share only storage accessible to all reader threads and use one scratch per active outline.
 @NotNullByDefault
 public final class FontFace {
+    /// Script classification shared by all coordinates of this font.
+    private volatile byte @Nullable @Unmodifiable [] hintScripts;
+    /// Alignment metrics for this instance.
+    private volatile AutoHintMetrics.@Nullable Cache autoMetrics;
     /// Shared lazy bytecode definitions and per-instance size cache.
     private volatile @Nullable TrueTypeFontProgram fontProgram;
     /// Prepared sizes for this variation instance.
@@ -631,6 +636,21 @@ public final class FontFace {
         return outlines.emit(glyphId, scale, flipY, sink, scratch);
     }
 
+    /// Associates each glyph with the closest available calibration profile.
+    private AutoHintMetrics calibration(int glyph) {
+        byte @Nullable @Unmodifiable [] scripts = origin.hintScripts;
+        if (scripts == null) synchronized (origin) {
+            scripts = origin.hintScripts;
+            if (scripts == null) origin.hintScripts = scripts = AutoHintScript.classify(origin);
+        }
+        @Nullable var cache = autoMetrics;
+        if (cache == null) synchronized (this) {
+            cache = autoMetrics;
+            if (cache == null) autoMetrics = cache = new AutoHintMetrics.Cache();
+        }
+        return cache.get(this, scripts[glyph]);
+    }
+
     /// Whether the face supports embedded TrueType programs or CFF stem hints.
     public boolean hasNativeHints() { return hasTrueTypeInstructions() || hasCffOutlines(); }
 
@@ -697,6 +717,12 @@ public final class FontFace {
     public boolean emitOutline(int glyphId, float fontSize, boolean flipY, OutlineHinting hinting,
                                GlyphOutlineSink sink, GlyphOutlineScratch scratch) {
         Objects.requireNonNull(hinting);
+        if (hinting == OutlineHinting.AUTO_LIGHT) {
+            Objects.checkIndex(glyphId, glyphCount);
+            metrics.factor(fontSize);
+            if (scratch.autoHinter == null) scratch.autoHinter = new AutoHinter();
+            return scratch.autoHinter.emit(this, glyphId, fontSize, flipY, sink, scratch, calibration(glyphId));
+        }
         if (hinting != OutlineHinting.NONE && outlines == null && cff != null) {
             Objects.checkIndex(glyphId, glyphCount);
             metrics.factor(fontSize);

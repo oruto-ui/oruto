@@ -77,6 +77,26 @@ class FontZeroAllocationTest {
         }
     }
 
+    /// Script and private dictionary state are warmed before measuring allocations.
+    @Test void lightAndCompact() {
+        var bean = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
+        if (!bean.isThreadAllocatedMemoryEnabled()) bean.setThreadAllocatedMemoryEnabled(true);
+        var tt = FontFace.parse(new TestFontBuilder().build());
+        var compact = CffOutlineTest.classic(false);
+        for (int pass = 0; pass < 3; pass++) {
+            long start = bean.getCurrentThreadAllocatedBytes();
+            for (int i = 0; i < 20000; i++) {
+                sink.reset();
+                tt.emitOutline(1, 13, false, OutlineHinting.AUTO_LIGHT, sink, scratch);
+                compact.emitOutline(0, 14, true, OutlineHinting.AUTO_LIGHT, sink, scratch);
+                compact.emitOutline(0, 12, false, OutlineHinting.SMOOTH, sink, scratch);
+            }
+            long bytes = bean.getCurrentThreadAllocatedBytes() - start;
+            if (pass == 2) assertEquals(0, bytes);
+            assertEquals(3, sink.contours);
+        }
+    }
+
     /// Heap and shared native views must both avoid record and segment allocations.
     @Test
     void noAllocations() {

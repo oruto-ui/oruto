@@ -10,6 +10,8 @@ import static org.glavo.oruto.font.internal.Bytes.*;
 /// Growable scratch for one active outline. Use separate instances for concurrent or nested calls.
 @NotNullByDefault
 public final class GlyphOutlineScratch {
+    /// Reusable curve analyzer for automatic fitting.
+    @Nullable org.glavo.oruto.font.internal.autohint.AutoHinter autoHinter;
     /// Allocated only for explicit TrueType grid fitting.
     @Nullable TrueTypeHintState hintState;
     /// Allocated on first use of compact outlines.

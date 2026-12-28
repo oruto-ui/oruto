@@ -10,5 +10,7 @@ public enum OutlineHinting {
     /// Preserve subpixel spacing while fitting vertical stems in ClearType compatibility mode.
     SMOOTH,
     /// Fit both TrueType axes or apply vertical CFF stem alignment.
-    STRONG
+    STRONG,
+    /// Align vertical features from script-specific reference outlines without executing font programs.
+    AUTO_LIGHT
 }
