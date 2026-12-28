@@ -41,7 +41,8 @@ public final class AppRenderResources {
                     };
                     if (format == null) return null;
                     return new GpuImageData(image.segment(), image.width(), image.height(),
-                            image.strideBytes(), format, image.alphaMode() == CpuAlphaMode.PREMULTIPLIED);
+                            image.strideBytes(), format, image.alphaMode() == CpuAlphaMode.PREMULTIPLIED,
+                            image.colorSpace());
                 },
                 new OutlinesAdapter(resources.glyphs()),
                 resources.colors(),

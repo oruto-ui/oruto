@@ -50,19 +50,26 @@ public final class OffscreenLayerPool implements AutoCloseable {
         return (int) Math.min(max, (value + 63L) & ~63L);
     }
 
-    /// Borrows an attachment through release or the end of this frame.
+    /// Borrows an RGBA8 attachment through release or the end of this frame.
     public GpuTexture acquire(int width, int height) {
+        return acquire(width, height, GpuTextureFormat.RGBA8_UNORM);
+    }
+
+    /// Borrows an attachment of the requested format through release or the end of this frame.
+    public GpuTexture acquire(int width, int height, GpuTextureFormat format) {
         int w = bucket(width), h = bucket(height);
         for (int i = 0; i < entries.size(); i++) {
             Entry entry = entries.get(i);
-            if (!entry.busy && entry.texture.width() == w && entry.texture.height() == h) {
+            if (!entry.busy && entry.texture.width() == w && entry.texture.height() == h
+                    && entry.texture.format() == format) {
                 entry.busy = true;
                 entry.lastFrame = frame;
                 return entry.texture;
             }
         }
-        var target = device.createTexture(new GpuTextureDescriptor(w, h, GpuTextureFormat.RGBA8_UNORM,
-                GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask(), "Layer"));
+        var target = device.createTexture(new GpuTextureDescriptor(w, h, format,
+                GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask(),
+                format == GpuTextureFormat.RGBA16_FLOAT ? "Layer FP16" : "Layer"));
         entries.add(new Entry(target, true, frame));
         return target;
     }

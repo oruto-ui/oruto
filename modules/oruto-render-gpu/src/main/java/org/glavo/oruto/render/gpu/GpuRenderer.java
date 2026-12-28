@@ -190,4 +190,14 @@ public final class GpuRenderer implements AutoCloseable {
         batcher.order = device.capabilities().supportsDualSourceBlending() ? layout : SubpixelLayout.NONE;
         batcher.hinting = hinting;
     }
+
+    /// Configures output color management and HDR tone mapping for subsequent frames.
+    public void configureColor(GpuColorConfig config) {
+        batcher.colorConfig = java.util.Objects.requireNonNull(config, "config");
+    }
+
+    /// Returns the active output color-management configuration.
+    public GpuColorConfig colorConfig() {
+        return batcher.colorConfig;
+    }
 }

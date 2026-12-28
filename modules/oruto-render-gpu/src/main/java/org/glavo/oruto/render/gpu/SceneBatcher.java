@@ -3,6 +3,8 @@ package org.glavo.oruto.render.gpu;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.color.ColorManagementPolicy;
+import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.resource.*;
 import org.glavo.oruto.scene.*;
@@ -10,6 +12,7 @@ import org.glavo.oruto.scene.geometry.*;
 import org.glavo.oruto.scene.strips.*;
 import org.glavo.oruto.scene.tree.*;
 import org.glavo.oruto.spi.gpu.*;
+import org.glavo.oruto.spi.host.DisplayColorSpace;
 import java.util.Arrays;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -123,38 +126,112 @@ final class SceneBatcher extends SceneTraversal {
         return render(scene, null, destination, services, damage);
     }
 
+    /// Output color-management configuration controlling the optional RGBA16_FLOAT resolve pass.
+    GpuColorConfig colorConfig = GpuColorConfig.DEFAULT;
+    /// Format used by isolated intermediate layers and optical-glass snapshots in the active frame.
+    private GpuTextureFormat activeLayerFormat = GpuTextureFormat.RGBA8_UNORM;
+    /// Tracks whether the previous frame encountered wide-gamut or HDR images/external surfaces.
+    private boolean hadWideOrHdrMedia;
+    /// Tracks whether the current frame encountered wide-gamut or HDR images/external surfaces.
+    private boolean sawWideOrHdrMedia;
+    /// Tracks whether the current frame sampled an HDR or floating-point texture whose peak is unknown.
+    private boolean sawHdrFloatMedia;
+
     /// Records a sampled scene.
     long render(Scene scene, @Nullable EvaluatedPose pose, GpuTexture destination, GpuRenderResources services,
                 @Nullable Rect damage) {
+        boolean forceResolve = destination.format() == GpuTextureFormat.RGBA16_FLOAT
+                || colorConfig.targetColorSpace() != DisplayColorSpace.SRGB
+                || colorConfig.policy() != ColorManagementPolicy.MANAGED
+                || colorConfig.sdrWhiteScale() != 1.0f
+                || colorConfig.pqOutput()
+                || scene.colorFlags() != 0
+                || hadWideOrHdrMedia;
+        long fence = renderPass(scene, pose, destination, services, damage, forceResolve);
+        if (!forceResolve && sawWideOrHdrMedia) {
+            // Re-record immediately so the very first frame containing wide-gamut/HDR media uses FP16 resolve.
+            hadWideOrHdrMedia = true;
+            fence = renderPass(scene, pose, destination, services, damage, true);
+        } else if (damage == null && !sawWideOrHdrMedia) {
+            hadWideOrHdrMedia = false;
+        }
+        return fence;
+    }
+
+    /// Encodes either the zero-extra-pass SDR fast path or the pooled RGBA16_FLOAT + OUTPUT_RESOLVE path.
+    private long renderPass(Scene scene, @Nullable EvaluatedPose pose, GpuTexture destination,
+                            GpuRenderResources services, @Nullable Rect damage, boolean resolve) {
         setPose(pose);
         resources = services;
         displayScale = scene.scaleFactor();
-        opaqueTarget = scene.backgroundColor().alpha() == 1 ? destination : null;
-        target = destination;
         width = validW = destination.width();
         height = validH = destination.height();
         ox = oy = depth = layerCount = 0;
         rendered = false;
+        sawWideOrHdrMedia = false;
+        sawHdrFloatMedia = false;
         strips.reset();
         paint.reset();
         resetTransform(scene.scaleFactor());
         stream.left = stream.top = 0;
         stream.right = width;
         stream.bottom = height;
+        int dl = 0, dt = 0, dr = width, db = height;
         if (damage != null) {
             if (damage.isEmpty()) return stream.fence;
             intersect(damage.x(), damage.y(), damage.width(), damage.height());
             if (empty()) return stream.fence;
-            stream.begin(target, GpuLoadOp.load(), 0, 0, width, height);
+            dl = stream.left;
+            dt = stream.top;
+            dr = stream.right;
+            db = stream.bottom;
+        }
+        Color clearColor = resolve ? scene.backgroundColor().toExtendedLinearSrgb() : scene.backgroundColor();
+        activeLayerFormat = resolve ? GpuTextureFormat.RGBA16_FLOAT : GpuTextureFormat.RGBA8_UNORM;
+        @Nullable GpuTexture intermediate = resolve ? pool.acquire(width, height, GpuTextureFormat.RGBA16_FLOAT) : null;
+        GpuTexture renderTarget = intermediate != null ? intermediate : destination;
+        opaqueTarget = scene.backgroundColor().alpha() == 1 ? renderTarget : null;
+        target = renderTarget;
+        if (damage != null) {
+            stream.begin(renderTarget, resolve ? GpuLoadOp.dontCare() : GpuLoadOp.load(), 0, 0, width, height);
             int i = stream.add(SDF_BOX, GpuBlendState.SRC, null, NEAREST, null);
             stream.put(i, 0, 0, width, height);
-            color(i + 8, scene.backgroundColor());
+            color(i + 8, clearColor);
         } else {
-            if (background.clearColor() != scene.backgroundColor()) background = GpuLoadOp.clear(scene.backgroundColor());
-            stream.begin(target, background, 0, 0, width, height);
+            if (background.clearColor() != clearColor) background = GpuLoadOp.clear(clearColor);
+            stream.begin(renderTarget, background, 0, 0, width, height);
         }
         rendered = true;
         visit(scene.root());
+        if (!resolve && sawWideOrHdrMedia) {
+            // Abort the direct SDR stream so the caller immediately re-records in RGBA16_FLOAT.
+            for (int i = 0; i < depth; i++) scopes[i].parent = scopes[i].mask = null;
+            depth = layerCount = 0;
+            stream.reset();
+            rendered = false;
+            return stream.fence;
+        }
+        if (intermediate != null) {
+            stream.left = dl;
+            stream.top = dt;
+            stream.right = dr;
+            stream.bottom = db;
+            stream.begin(destination, damage != null ? GpuLoadOp.load() : GpuLoadOp.dontCare(), 0, 0, width, height);
+            int i = stream.add(OUTPUT_RESOLVE, GpuBlendState.SRC, intermediate, NEAREST, null);
+            stream.put(i, 0, 0, width, height);
+            stream.put(i + 4, 0, 0, (float) width / intermediate.width(), (float) height / intermediate.height());
+            int encoding = colorConfig.pqOutput() ? 3
+                    : (destination.format() == GpuTextureFormat.RGBA16_FLOAT
+                            || colorConfig.targetColorSpace() == DisplayColorSpace.EXTENDED_LINEAR_SRGB) ? 2
+                    : colorConfig.targetColorSpace() == DisplayColorSpace.DISPLAY_P3 ? 1
+                    : colorConfig.targetColorSpace() == DisplayColorSpace.REC_2020 ? 4 : 0;
+            int modeFlags = colorConfig.toneMapping().ordinal()
+                    | (colorConfig.policy() == ColorManagementPolicy.EXACT_BYPASS ? 4 : 0)
+                    | (encoding << 3);
+            float contentPeak = sawHdrFloatMedia ? Float.MAX_VALUE : scene.peakLuminance();
+            stream.put(i + 8, colorConfig.targetHeadroom(), contentPeak, colorConfig.sdrWhiteScale(), modeFlags);
+            stream.put(i + 12, colorConfig.sdrWhiteNits(), 0f, 0f, 0f);
+        }
         if (damage == null) external.sweep();
         long fence = stream.submit(strips, external.drainPending3d());
         external.commitSubmitted();
@@ -489,13 +566,13 @@ final class SceneBatcher extends SceneTraversal {
         float blurPx = spec.blurRadius() * scale();
         GpuTexture snapshot;
         if (blurPx <= 0.05f) {
-            snapshot = pool.acquire(validW, validH);
+            snapshot = pool.acquire(validW, validH, activeLayerFormat);
             stream.begin(snapshot, CLEAR, ox, oy, validW, validH);
             composite(parent, null, ox, oy, validW, validH, 1, 0, GpuBlendState.SRC);
         } else {
             float[] weights = OpticalGlassSpec.glassBlurSchedule(blurPx);
-            GpuTexture dst = pool.acquire(validW, validH);
-            @Nullable GpuTexture alt = weights.length > 1 ? pool.acquire(validW, validH) : null;
+            GpuTexture dst = pool.acquire(validW, validH, activeLayerFormat);
+            @Nullable GpuTexture alt = weights.length > 1 ? pool.acquire(validW, validH, activeLayerFormat) : null;
             stream.begin(dst, CLEAR, ox, oy, validW, validH);
             composite(parent, null, ox, oy, validW, validH, 1, blurPx * weights[0], GpuBlendState.SRC);
             GpuTexture src = dst;
@@ -535,6 +612,20 @@ final class SceneBatcher extends SceneTraversal {
             region = atlas.put(id, data);
         }
         GpuTexture page = region.texture();
+        ColorSpace space = region.colorSpace();
+        if (space.isWideGamut() || space.isHdr() || page.format() == GpuTextureFormat.RGBA16_FLOAT) {
+            sawWideOrHdrMedia = true;
+            if (space.isHdr() || page.format() == GpuTextureFormat.RGBA16_FLOAT) sawHdrFloatMedia = true;
+        }
+        int colorMode = switch (space) {
+            case SRGB -> 0;
+            case LINEAR_SRGB -> 1;
+            case DISPLAY_P3 -> 2;
+            case REC2020 -> 3;
+            case EXTENDED_LINEAR_SRGB -> 4;
+            case REC2100_PQ -> 5;
+            case REC2100_HLG -> 6;
+        };
         float srcX0 = source ? sx : 0f;
         float srcY0 = source ? sy : 0f;
         float srcW = source ? sw : region.width();
@@ -549,7 +640,8 @@ final class SceneBatcher extends SceneTraversal {
         stream.put(i, x(x, y), y(x, y), (float) (matrix[m] * w), (float) (matrix[m + 4] * h));
         stream.put(i + 4, u0 / page.width(), v0 / page.height(), u1 / page.width(), v1 / page.height());
         stream.put(i + 8, 1, 1, 1, 1);
-        stream.put(i + 12, opacity, region.premultiplied() ? 0 : GpuInstanceLayout.STRAIGHT_ALPHA,
+        int flags = (region.premultiplied() ? 0 : GpuInstanceLayout.STRAIGHT_ALPHA) | (colorMode << 2);
+        stream.put(i + 12, opacity, flags,
                 (float) (matrix[m + 1] * h), (float) (matrix[m + 3] * w));
     }
 
@@ -656,7 +748,7 @@ final class SceneBatcher extends SceneTraversal {
         oy = stream.top;
         validW = stream.right - ox;
         validH = stream.bottom - oy;
-        target = pool.acquire(validW, validH);
+        target = pool.acquire(validW, validH, activeLayerFormat);
         stream.begin(target, CLEAR, ox, oy, validW, validH);
     }
 
@@ -850,6 +942,10 @@ final class SceneBatcher extends SceneTraversal {
         if (empty() || dst.isEmpty()) return;
         @Nullable var frame = external.resolve(id, resources.externals().resolve(id));
         if (frame == null) return;
+        if (frame.texture().format() == GpuTextureFormat.RGBA16_FLOAT) {
+            sawWideOrHdrMedia = true;
+            sawHdrFloatMedia = true;
+        }
         int i = stream.add(IMAGE_QUAD, SRC_OVER_PREMULTIPLIED, frame.texture(),
                 sampling == ImageSampling.NEAREST ? NEAREST : LINEAR, null);
         box(i, dst.x(), dst.y(), dst.width(), dst.height(), 0, 0, 0, 0);

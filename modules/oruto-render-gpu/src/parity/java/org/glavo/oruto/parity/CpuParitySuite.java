@@ -9,7 +9,10 @@ import org.glavo.oruto.render.gpu.*;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.tree.*;
 import org.glavo.oruto.spi.gpu.*;
+import org.glavo.oruto.spi.host.DisplayColorSpace;
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
+import java.nio.ByteOrder;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -231,6 +234,126 @@ public abstract class CpuParitySuite {
                         }))));
         var layer = new LayerNode(3, new LayerSpec(0.81f, BlendMode.SRC_OVER, new Rect(8, 8, 240, 144), 6), content);
         compare("Layers", new GroupNode(4, List.of(backdrop, layer)), 3, 0.3);
+    }
+
+    /// Compares wide-gamut Display P3 and extended-linear HDR managed resolve on both 8-bit sRGB and FP16 targets.
+    @Test protected void wideGamutAndHdrManaged() {
+        int count = adapterCount();
+        Assumptions.assumeTrue(count > 0, "No compatible graphics adapter");
+        var root = draw(1, c -> {
+            c.fillRect(new Rect(0, 0, 80, H), Brush.solid(Color.of(ColorSpace.DISPLAY_P3, 1f, 0f, 0f, 1f)));
+            c.fillRect(new Rect(80, 0, 88, H), Gradient.linearOklab(80, 0, 168, 0,
+                    Color.of(ColorSpace.DISPLAY_P3, 0f, 1f, 0.3f, 1f),
+                    Color.of(ColorSpace.EXTENDED_LINEAR_SRGB, 2.5f, 2.5f, 2.5f, 1f)));
+            c.fillRect(new Rect(168, 0, 88, H / 2f),
+                    Brush.solid(Color.of(ColorSpace.EXTENDED_LINEAR_SRGB, 2.5f, 1.5f, 0.5f, 1f)));
+            c.fillRect(new Rect(168, H / 2f, 88, H / 2f),
+                    Brush.solid(Color.of(ColorSpace.EXTENDED_LINEAR_SRGB, 0.5f, 0.5f, 0.5f, 1f)));
+        });
+        for (int index = 0; index < count; index++) {
+            try (var device = open(index)) {
+                compareManaged8(device, "WideHdrSrgb", root,
+                        new GpuColorConfig(DisplayColorSpace.SRGB, 1f, 1f,
+                                ToneMappingMode.BT2408, ColorManagementPolicy.MANAGED), 3);
+                compareManaged16(device, "WideHdrFp16", root,
+                        new GpuColorConfig(DisplayColorSpace.EXTENDED_LINEAR_SRGB, 3f, 1f,
+                                ToneMappingMode.BT2408, ColorManagementPolicy.MANAGED), 0.02f);
+            }
+        }
+    }
+
+    /// Verifies CPU and GPU agree under EXACT_BYPASS on both 8-bit sRGB and RGBA16_FLOAT targets.
+    @Test protected void exactBypassPolicy() {
+        int count = adapterCount();
+        Assumptions.assumeTrue(count > 0, "No compatible graphics adapter");
+        var root = draw(1, c -> {
+            c.fillRect(new Rect(0, 0, 128, H),
+                    Brush.solid(Color.of(ColorSpace.EXTENDED_LINEAR_SRGB, 0.25f, 0.5f, 0.75f, 1f)));
+            c.fillRect(new Rect(128, 0, 128, H),
+                    Brush.solid(Color.of(ColorSpace.EXTENDED_LINEAR_SRGB, 2.5f, 1.25f, 0.1f, 1f)));
+        });
+        for (int index = 0; index < count; index++) {
+            try (var device = open(index)) {
+                compareManaged8(device, "BypassSrgb", root,
+                        new GpuColorConfig(DisplayColorSpace.SRGB, 1f, 1f,
+                                ToneMappingMode.BT2408, ColorManagementPolicy.EXACT_BYPASS), 2);
+                compareManaged16(device, "BypassFp16", root,
+                        new GpuColorConfig(DisplayColorSpace.EXTENDED_LINEAR_SRGB, 1f, 1f,
+                                ToneMappingMode.BT2408, ColorManagementPolicy.EXACT_BYPASS), 0.02f);
+            }
+        }
+    }
+
+    /// Compares color-managed 8-bit sRGB output between CPU and GPU.
+    private static void compareManaged8(GpuDevice device, String label, SceneNode root,
+                                        GpuColorConfig config, int limit) {
+        var scene = Scene.of(1, new Size(W, H), 1, BACKGROUND, root);
+        var expected = new byte[W * H * 4];
+        var actual = new byte[expected.length];
+        var cpuTarget = CpuRenderTarget.of(MemorySegment.ofArray(expected), W, H, W * 4,
+                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
+        var cpu = new CpuRenderer();
+        cpu.configureColor(config.targetHeadroom(), config.toneMapping(), config.policy());
+        cpu.render(scene, cpuTarget);
+        int usage = GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_SRC.mask();
+        try (var texture = device.createTexture(new GpuTextureDescriptor(W, H, GpuTextureFormat.RGBA8_UNORM, usage, label));
+             var renderer = new GpuRenderer(device)) {
+            renderer.configureColor(config);
+            renderer.renderToTexture(scene, texture, GpuRenderResources.EMPTY, null);
+            Objects.requireNonNull(device.queryCapability(GpuReadbackCapability.class))
+                    .readback(texture, MemorySegment.ofArray(actual), W * 4);
+        }
+        int max = 0, worst = 0;
+        for (int i = 0; i < actual.length; i++) {
+            int d = Math.abs((expected[i] & 255) - (actual[i] & 255));
+            if (d > max) {
+                max = d;
+                worst = i;
+            }
+        }
+        System.out.printf(Locale.ROOT, "%s %s max=%d worst=(%d,%d) c%d cpu=%d gpu=%d%n",
+                device.capabilities().adapterName(), label, max, worst / 4 % W, worst / (4 * W), worst % 4,
+                expected[worst] & 255, actual[worst] & 255);
+        assertTrue(max <= limit, label + " max=" + max);
+    }
+
+    /// Compares color-managed RGBA16_FLOAT extended-linear output between CPU and GPU.
+    private static void compareManaged16(GpuDevice device, String label, SceneNode root,
+                                         GpuColorConfig config, float limit) {
+        var halfLe = ValueLayout.JAVA_SHORT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
+        var scene = Scene.of(1, new Size(W, H), 1, BACKGROUND, root);
+        var expected = new byte[W * H * 8];
+        var actual = new byte[expected.length];
+        var expSeg = MemorySegment.ofArray(expected);
+        var actSeg = MemorySegment.ofArray(actual);
+        var cpuTarget = CpuRenderTarget.of(expSeg, W, H, W * 8,
+                CpuPixelFormat.RGBA16_FLOAT, CpuAlphaMode.OPAQUE, ColorSpace.EXTENDED_LINEAR_SRGB);
+        var cpu = new CpuRenderer();
+        cpu.configureColor(config.targetHeadroom(), config.toneMapping(), config.policy());
+        cpu.render(scene, cpuTarget);
+        int usage = GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_SRC.mask();
+        try (var texture = device.createTexture(new GpuTextureDescriptor(W, H, GpuTextureFormat.RGBA16_FLOAT, usage, label));
+             var renderer = new GpuRenderer(device)) {
+            renderer.configureColor(config);
+            renderer.renderToTexture(scene, texture, GpuRenderResources.EMPTY, null);
+            Objects.requireNonNull(device.queryCapability(GpuReadbackCapability.class))
+                    .readback(texture, actSeg, W * 8);
+        }
+        float max = 0f;
+        int worst = 0;
+        for (int off = 0; off < actual.length; off += 2) {
+            float e = Float.float16ToFloat(expSeg.get(halfLe, off));
+            float a = Float.float16ToFloat(actSeg.get(halfLe, off));
+            float d = Math.abs(e - a);
+            if (d > max) {
+                max = d;
+                worst = off;
+            }
+        }
+        System.out.printf(Locale.ROOT, "%s %s max=%.5f worst=(%d,%d) c%d cpu=%.4f gpu=%.4f%n",
+                device.capabilities().adapterName(), label, max, (worst / 8) % W, worst / (8 * W), (worst / 2) % 4,
+                Float.float16ToFloat(expSeg.get(halfLe, worst)), Float.float16ToFloat(actSeg.get(halfLe, worst)));
+        assertTrue(max <= limit, label + " max=" + max);
     }
 
     /// A short positioned run from the fixture face.

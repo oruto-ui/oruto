@@ -1,5 +1,6 @@
 package org.glavo.oruto.render.gpu;
 
+import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.resource.*;
@@ -13,12 +14,28 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 public final class PagedAtlasCache implements AutoCloseable {
     /// Pixel coordinates in a borrowed atlas page, valid for the recording frame.
+    ///
+    /// @param texture backing atlas page
+    /// @param x horizontal texel offset inside the page
+    /// @param y vertical texel offset inside the page
+    /// @param width region width in texels
+    /// @param height region height in texels
+    /// @param premultiplied whether texels are alpha-premultiplied
+    /// @param offsetX glyph baseline X bearing offset
+    /// @param offsetY glyph baseline Y bearing offset
+    /// @param colorSpace source color space for shader decoding
     @NotNullByDefault
     public record Region(GpuTexture texture, int x, int y, int width, int height, boolean premultiplied,
-                         int offsetX, int offsetY) {
-        /// Images have no baseline offset.
+                         int offsetX, int offsetY, ColorSpace colorSpace) {
+        /// Images have no baseline offset and default to sRGB.
         public Region(GpuTexture texture, int x, int y, int width, int height, boolean premultiplied) {
-            this(texture, x, y, width, height, premultiplied, 0, 0);
+            this(texture, x, y, width, height, premultiplied, 0, 0, ColorSpace.SRGB);
+        }
+
+        /// Backward-compatible constructor defaulting color space to sRGB.
+        public Region(GpuTexture texture, int x, int y, int width, int height, boolean premultiplied,
+                      int offsetX, int offsetY) {
+            this(texture, x, y, width, height, premultiplied, offsetX, offsetY, ColorSpace.SRGB);
         }
     }
 
@@ -126,14 +143,15 @@ public final class PagedAtlasCache implements AutoCloseable {
         }
         @Nullable Region hit = lookup(key);
         if (hit != null) return hit;
-        Page page = allocate(data, false);
+        Page page = allocate(data, data.format() == GpuTextureFormat.RGBA16_FLOAT);
         if (data.width() > page.texture.width() - page.x) {
             page.x = 0;
             page.y += page.row;
             page.row = 0;
         }
         page.texture.uploadRegion(page.x, page.y, data.width(), data.height(), data.pixels(), data.strideBytes());
-        var region = new Region(page.texture, page.x, page.y, data.width(), data.height(), data.premultiplied(), offsetX, offsetY);
+        var region = new Region(page.texture, page.x, page.y, data.width(), data.height(), data.premultiplied(),
+                offsetX, offsetY, data.colorSpace());
         page.x += data.width();
         page.row = Math.max(page.row, data.height());
         page.stamp = ++stamp;
@@ -145,7 +163,8 @@ public final class PagedAtlasCache implements AutoCloseable {
     synchronized Region mesh(ImageResourceId key, GpuImageData data) {
         Page page = allocate(data, true);
         page.texture.uploadRegion(0, 0, data.width(), data.height(), data.pixels(), data.strideBytes());
-        var region = new Region(page.texture, 0, 0, data.width(), data.height(), data.premultiplied());
+        var region = new Region(page.texture, 0, 0, data.width(), data.height(), data.premultiplied(),
+                0, 0, data.colorSpace());
         page.y = data.height();
         page.stamp = ++stamp;
         entries.put(key, new Entry(page, region));
