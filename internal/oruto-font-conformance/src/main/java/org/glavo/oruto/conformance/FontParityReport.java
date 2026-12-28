@@ -1,0 +1,20 @@
+package org.glavo.oruto.conformance;
+
+import org.glavo.oruto.font.*;
+import org.jetbrains.annotations.*;
+import java.util.List;
+
+/// Independent check counts and per-size grayscale errors in byte units.
+@NotNullByDefault
+public record FontParityReport(String name, int checks, int failures,
+                               @Unmodifiable List<String> examples, @Unmodifiable List<Coverage> coverage) {
+    /// Ink bounds are relative to the shared baseline. Low-DPI results are diagnostic.
+    @NotNullByDefault
+    public record Coverage(int ppem, int glyphs, int maxDelta, double mse, double worstMse,
+                           int topDelta, int baselineDelta) {
+        /// Peak signal-to-noise ratio for eight-bit coverage.
+        public double psnr() {
+            return 10 * Math.log10(255.0 * 255 / mse);
+        }
+    }
+}

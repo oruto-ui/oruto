@@ -1,0 +1,125 @@
+package org.glavo.oruto.conformance;
+
+import org.glavo.oruto.font.*;
+import org.jetbrains.annotations.*;
+import org.glavo.oruto.scene.FillRule;
+import org.glavo.oruto.scene.geometry.PathFlattener;
+import org.glavo.oruto.scene.strips.*;
+import org.lwjgl.util.freetype.FT_Vector;
+
+/// Measures control bounds and replays Oruto curves into the CPU glyph rasterizer.
+@NotNullByDefault
+final class OutlineProbe implements GlyphOutlineSink {
+    /// Flattening workspace for one glyph.
+    private final PathFlattener path = new PathFlattener();
+    /// Device-space edges.
+    private final LineBuffer lines = new LineBuffer();
+    /// Reusable grayscale descriptors.
+    private final StripRasterizer strips = new StripRasterizer();
+    /// Reusable outline state.
+    private final GlyphOutlineScratch scratch = new GlyphOutlineScratch();
+    /// Number of move commands.
+    int contours;
+    /// Leftmost control point.
+    float left;
+    /// Lowest control point.
+    float bottom;
+    /// Rightmost control point.
+    float right;
+    /// Highest control point.
+    float top;
+    /// Whether to forward the current outline to the rasterizer.
+    private boolean painting;
+
+    /// Clears the previous bounds.
+    void reset() {
+        contours = 0;
+        left = bottom = Float.POSITIVE_INFINITY;
+        right = top = Float.NEGATIVE_INFINITY;
+    }
+
+    /// Records native coordinates in design units.
+    int point(long address) {
+        var v = FT_Vector.create(address);
+        include(v.x(), v.y());
+        return 0;
+    }
+
+    /// Accumulates extrema including off-curve points.
+    private void include(float x, float y) {
+        left = Math.min(left, x);
+        bottom = Math.min(bottom, y);
+        right = Math.max(right, x);
+        top = Math.max(top, y);
+    }
+
+    /// Compares contours and control bounds in font units.
+    boolean matches(OutlineProbe other, float tolerance) {
+        return contours == other.contours && (contours == 0 ||
+                Math.abs(left - other.left) <= tolerance && Math.abs(right - other.right) <= tolerance
+                && Math.abs(top - other.top) <= tolerance && Math.abs(bottom - other.bottom) <= tolerance);
+    }
+
+    /// Captures design geometry.
+    void measure(FontFace font, int id) {
+        reset();
+        painting = false;
+        font.emitOutline(id, font.unitsPerEm(), false, this, scratch);
+    }
+
+    /// Produces coverage with the same blue-zone and flattening settings as CPU text.
+    void render(FontFace font, int id, int size, float x, int y, int width, int height, float[] mask) {
+        lines.reset(0, 0, width, height);
+        if (size != 32) {
+            var m = font.metrics().scale(size);
+            lines.beginHinting(y, m.xHeight(), m.capHeight());
+        }
+        path.begin(1, 0, x, 0, 1, y, 0.003f, true, lines);
+        painting = true;
+        font.emitOutline(id, size, true, this, scratch);
+        path.finish();
+        lines.finishGlyph(false);
+        strips.reset();
+        strips.append(lines, FillRule.NON_ZERO);
+        strips.copy(0, strips.size(), 0, 0, width, height, mask);
+    }
+
+    /// Begins a contour.
+    @Override public void moveTo(float x, float y) {
+        if (painting) path.moveTo(x, y);
+        else {
+            contours++;
+            include(x, y);
+        }
+    }
+
+    /// Adds a straight segment.
+    @Override public void lineTo(float x, float y) {
+        if (painting) path.lineTo(x, y);
+        else include(x, y);
+    }
+
+    /// Adds a quadratic segment.
+    @Override public void quadTo(float cx, float cy, float x, float y) {
+        if (painting) path.quadTo(cx, cy, x, y);
+        else {
+            include(cx, cy);
+            include(x, y);
+        }
+    }
+
+    /// Adds a cubic segment.
+    @Override public void cubicTo(float a, float b, float c, float d, float x, float y) {
+        if (painting) path.cubicTo(a, b, c, d, x, y);
+        else {
+            include(a, b);
+            include(c, d);
+            include(x, y);
+        }
+    }
+
+    /// Closes the current contour.
+    @Override public void closePath() {
+        if (painting) path.closePath();
+    }
+}
