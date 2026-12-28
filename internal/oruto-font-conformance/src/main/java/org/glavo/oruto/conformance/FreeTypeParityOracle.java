@@ -275,7 +275,9 @@ public final class FreeTypeParityOracle implements AutoCloseable {
             int height = y + Math.max(top + h, (int) Math.ceil(-actual.bottom * k)) + 1;
             int area = Math.multiplyExact(width, height);
             if (mask.length < area) mask = new float[area];
-            actual.render(font, id, size, x + shift, y, width, height, mask, false, false);
+            // Unhinted device outlines already include the left phantom origin.
+            actual.render(font, id, size, hinted ? x + shift : x, y, width, height, mask,
+                    hinted ? OutlineHinting.AUTO_LIGHT : OutlineHinting.NONE, false);
             @Nullable var data = bitmap.buffer(Math.abs(pitch) * h);
             long error = 0;
             int first = height, last = -1;
@@ -422,7 +424,7 @@ public final class FreeTypeParityOracle implements AutoCloseable {
         int stride = Math.multiplyExact(width, channels), area = Math.multiplyExact(stride, height);
         if (area > 16_777_216) throw new IllegalArgumentException("Excessive glyph bounds");
         if (mask.length < area) mask = new float[area];
-        boolean resolved = actual.render(font, id, size, x, y, width, height, mask, true, lcd);
+        boolean resolved = actual.render(font, id, size, x, y, width, height, mask, OutlineHinting.SMOOTH, lcd);
         @Nullable var data = bitmap.buffer(Math.abs(pitch) * h);
         int peak = 0;
         for (int row = 0; row < height; row++) {

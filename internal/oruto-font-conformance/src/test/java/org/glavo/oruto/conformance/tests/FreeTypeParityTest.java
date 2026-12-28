@@ -32,6 +32,9 @@ final class FreeTypeParityTest {
                 for (var result : oracle.compare(name, FontCorpus.read(name), List.of())) {
                     System.out.println(result);
                     failures += result.failures();
+                    for (var row : result.coverage()) {
+                        if (row.ppem() == 32) assertEquals(0, row.maxDelta(), row::toString);
+                    }
                     for (var row : result.nativeCoverage()) {
                         sizes++;
                         assertTrue(row.glyphs() > row.fallbacks());

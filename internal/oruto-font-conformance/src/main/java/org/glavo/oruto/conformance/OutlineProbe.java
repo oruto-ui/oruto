@@ -119,16 +119,17 @@ final class OutlineProbe implements GlyphOutlineSink {
 
     /// Produces CPU text coverage and reports whether the channels are already resolved.
     boolean render(FontFace font, int id, int size, float x, int y, int width, int height, float[] mask,
-                boolean nativeFit, boolean lcd) {
+                   OutlineHinting mode, boolean lcd) {
         lines.reset(0, 0, width, height);
         path.begin(1, 0, x, 0, 1, y, 0.003f, true, lines);
-        drawing = nativeFit ? path.hintedGlyph(lcd) : path;
+        boolean deviceGrid = mode != OutlineHinting.AUTO_LIGHT;
+        drawing = deviceGrid ? path.hintedGlyph(lcd) : path;
         painting = true;
-        font.emitOutline(id, size, true, nativeFit ? OutlineHinting.SMOOTH
-                : size == 32 ? OutlineHinting.NONE : OutlineHinting.AUTO_LIGHT, this, scratch);
+        if (mode == OutlineHinting.NONE) font.emitUnhintedRasterOutline(id, size, this, scratch);
+        else font.emitOutline(id, size, true, mode, this, scratch);
         path.finish();
         strips.reset();
-        boolean resolved = nativeFit && strips.appendHintedGlyph(lines, lcd, path.oversampledGlyph());
+        boolean resolved = deviceGrid && strips.appendHintedGlyph(lines, lcd, path.oversampledGlyph());
         if (!resolved) {
             lines.finishGlyph(lcd);
             strips.append(lines, FillRule.NON_ZERO);
@@ -137,7 +138,7 @@ final class OutlineProbe implements GlyphOutlineSink {
         return resolved;
     }
 
-    /// Propagates overlap only to the native raster path.
+    /// Propagates overlap only to device-grid raster paths.
     @Override public void overlappingContours() {
         if (painting && drawing instanceof org.glavo.oruto.scene.geometry.HintedGlyphPath glyph)
             glyph.overlappingContours();
