@@ -23,13 +23,12 @@ final class HarfBuzzParityTest {
         reportExternal(true);
     }
 
-    /// Guards the exact documented fallback-origin difference and rejects any other discrepancy.
+    /// Requires every bundled script and direction to match.
     private static void verify(List<HarfBuzzTestsRunner.Result> rows) {
         assertEquals(14, rows.size());
         for (var row : rows) {
-            assertTrue(row.status().equals("PASS") || row.status().equals("VERTICAL_ORIGIN_DIFFERENCE"), row::toString);
+            assertEquals("PASS", row.status(), row::toString);
         }
-        assertEquals(1, rows.stream().filter(r -> !r.status().equals("PASS")).count());
     }
 
     /// Summarizes opt-in upstream runs independently of the frozen regression gate.

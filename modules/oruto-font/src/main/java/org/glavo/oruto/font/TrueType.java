@@ -263,6 +263,32 @@ final class TrueType {
         return location(glyph + 1) - p >= 10 && s16(glyf, p + 4) <= top && s16(glyf, p + 8) >= bottom;
     }
 
+    /// Centers the control box within a synthesized vertical advance.
+    int centeredOrigin(int glyph, int advance, int fallback) {
+        long start = location(glyph);
+        if (location(glyph + 1) - start < 10 || s16(glyf, start) == 0) return fallback;
+        if (gvar == null) {
+            int bottom = s16(glyf, start + 4), top = s16(glyf, start + 8);
+            return (advance + top + bottom) >> 1;
+        }
+
+        // The glyf header describes only the default instance.
+        var scratch = METRIC.get();
+        try {
+            scratch.points = scratch.contours = scratch.visits = 0;
+            decode(glyph, 0, scratch);
+            if (scratch.points == 0) return fallback;
+            float bottom = scratch.ys[0], top = bottom;
+            for (int i = 1; i < scratch.points; i++) {
+                bottom = Math.min(bottom, scratch.ys[i]);
+                top = Math.max(top, scratch.ys[i]);
+            }
+            return (advance + Math.round(top) + Math.round(bottom)) >> 1;
+        } finally {
+            if (scratch.xs.length > 4096) METRIC.remove();
+        }
+    }
+
     /// Returns the stored top edge without decoding an outline.
     int yMax(int glyph, int fallback) {
         long start = location(glyph);

@@ -13,11 +13,15 @@ import static org.glavo.oruto.font.tests.VariableFontAxisAndMetricsTest.variable
 class TrueTypeGvarAndIupTest {
     /// Long offsets with one shared peak. Glyph two translates glyph one.
     static FontFace face(byte[] simple) {
+        return face(variable(), simple);
+    }
+
+    /// Attaches glyph deltas to a fixture with custom metrics.
+    private static FontFace face(TestFontBuilder builder, byte[] simple) {
         var composite=cat(words(1,8,7,0x2000),bytes(1,0,0,0,30,0,10));
         int[] offsets=new int[13];
         offsets[2]=simple.length;
         java.util.Arrays.fill(offsets,3,13,simple.length+composite.length);
-        var builder = variable();
         // The general GSUB fixture substitutes glyph four for our variable glyph one.
         builder.tables.remove("GSUB");
         return FontFace.parse(builder.put(GVAR,cat(words(1,0,1,1),ints(72),words(12,1),ints(74),
@@ -39,6 +43,17 @@ class TrueTypeGvarAndIupTest {
         sink.reset();
         font.emitOutline(2,1000,false,sink);
         assertArrayEquals(new float[]{330,110,630,110,630,510,330,510},java.util.Arrays.copyOf(sink.coords,8));
+    }
+
+    /// A missing vmtx centers the varied glyph including component translation.
+    @Test void variedVerticalOrigin() {
+        var builder = variable();
+        builder.tables.remove("vmtx");
+        builder.tables.remove("vhea");
+        var font = face(builder, cat(words(1,14,7,0xe000,8192,4096,12288),bytes(1,0,1,0,30,0,50)));
+        assertEquals(700, font.verticalOriginY(1));
+        assertEquals(750, font.withVariations(VariationSetting.weight(600)).verticalOriginY(1));
+        assertEquals(810, font.withVariations(VariationSetting.weight(800)).verticalOriginY(2));
     }
 
     /// A single touched point translates its contour only within the intermediate region.

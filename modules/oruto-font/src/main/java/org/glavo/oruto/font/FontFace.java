@@ -659,6 +659,7 @@ public final class FontFace {
     public boolean hasVerticalOrigin() { return vorg != null || hasVerticalMetrics(); }
 
     /// Vertical origin relative to the horizontal baseline, in font units.
+    /// Without vertical metrics, centers TrueType ink in the line height or uses ascent for empty glyphs.
     public int verticalOriginY(int glyphId) {
         Objects.checkIndex(glyphId, glyphCount);
         if (vorg != null) {
@@ -682,7 +683,10 @@ public final class FontFace {
             }
             return base;
         }
-        if (vertical == null) return metrics.ascent();
+        if (vertical == null) {
+            return outlines == null ? metrics.ascent()
+                    : outlines.centeredOrigin(glyphId, metrics.ascent() - metrics.descent(), metrics.ascent());
+        }
         return outlines == null ? metrics.ascent() : outlines.yMax(glyphId, metrics.ascent()) + topSideBearing(glyphId);
     }
 

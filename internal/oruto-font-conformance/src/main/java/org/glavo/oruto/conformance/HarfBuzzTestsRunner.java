@@ -76,13 +76,6 @@ public final class HarfBuzzTestsRunner {
                     var diff = ShapingDiffResult.compare(actual, reference, hb != null || run.clusters(),
                             hb != null || run.positions());
                     String status = diff.passed() && frozen.passed() ? "PASS" : "FAIL";
-                    if (directory == null && script.equals("mong") && run.direction().equals("ttb")
-                            && expected.equals(List.of(new ShapedGlyph(1156, 0, 0, -1750, -388, -1238),
-                                    new ShapedGlyph(1243, 1, 0, -1750, -213, -1319)))
-                            && actual.equals(List.of(new ShapedGlyph(1156, 0, 0, -1750, -388, -1457),
-                                    new ShapedGlyph(1243, 1, 0, -1750, -213, -1457))) && reference.equals(expected)) {
-                        status = "VERTICAL_ORIGIN_DIFFERENCE";
-                    }
                     results.add(new Result(file, i + 1, script, status, status.equals("PASS") ? ""
                             : diff + " actual=" + actual + " reference=" + reference + " expected=" + expected));
                 }

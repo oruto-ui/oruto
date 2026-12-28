@@ -266,6 +266,19 @@ class FontFaceMetadataAndCmapTest {
         assertFalse(gpos.lookupMarkBasePos(gpos.subtableOffset(0, 0), 1, 2, (bx, by, mx, my) -> fail("Unexpected match")));
     }
 
+    /// Without vertical metrics the origin centers each glyph independently.
+    @Test
+    void synthesizedVerticalOrigins() {
+        var builder = new TestFontBuilder();
+        builder.tables.remove("vhea");
+        builder.tables.remove("vmtx");
+        var face = FontFace.parse(builder.build());
+        assertFalse(face.hasVerticalOrigin());
+        assertEquals(1000, face.verticalAdvance(1));
+        assertEquals(700, face.verticalOriginY(1));
+        assertEquals(800, face.verticalOriginY(0));
+    }
+
     /// Explicit, default, outline-derived, and truncated VORG vertical origins.
     @Test
     void verticalOrigins() {

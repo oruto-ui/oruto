@@ -33,8 +33,8 @@ edge of a mapped lowercase x.
 
 Frozen numeric shaping cases and deterministic valid-input checks run without
 native libraries. The live comparison uses HarfBuzz OpenType functions.
-The Mongolian vertical case tracks a known difference in synthesized origins
-when vertical metrics are absent. It stays visible in the failed percentage.
+The Mongolian vertical case checks per-glyph origins synthesized in the
+absence of explicit vertical metrics.
 Unsupported options and Apple AAT cases have separate verdicts.
 
 The portable sweep compares both font-opening APIs and fresh versus reused
