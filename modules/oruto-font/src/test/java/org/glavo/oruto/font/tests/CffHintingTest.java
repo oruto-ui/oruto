@@ -207,6 +207,26 @@ final class CffHintingTest {
         assertEquals(6, out.used);
     }
 
+    /// A final line uses the original move's fitted point, but a mid-contour return uses the active mask.
+    @Test void returnToOrigin() {
+        byte[] path = bytes(179, 159, 18, 19, 128, 149, 179, 21,
+                159, 139, 139, 159, 5, 19, 0, 119, 119, 5);
+        for (boolean more : new boolean[]{false, true}) {
+            byte[] code = more ? cat(path, bytes(149, 139, 5)) : path;
+            var face = CffOutlineTest.face(true, cat(bytes(2, 0, 5, 0, 2, 150, 17), ints(0),
+                    CffOutlineTest.index(true, code)));
+            var out = new OutlineProbe();
+            face.emitOutline(0, 10, false, OutlineHinting.SMOOTH, out);
+            assertEquals(1, out.contours);
+            assertEquals(0, out.coords[1]);
+            assertEquals(more ? 10 : 6, out.used);
+            if (more) {
+                assertEquals(.4f, out.coords[7]);
+                assertEquals(.2f, out.coords[8]);
+            }
+        }
+    }
+
     /// A mask change can collapse a line without changing the next relative origin.
     @Test void collapsedLine() {
         byte[] code = bytes(179, 159, 18, 19, 128, 149, 179, 21, 139, 159, 5,

@@ -28,6 +28,12 @@ final class Cff {
     private int n, stems, vs;
     /// Current point and font-to-screen matrix.
     private double x, y, a, b, c, d, tx, ty;
+    /// Contour origin before fitting.
+    private double startX, startY;
+    /// Device ordinate of the pending or active move.
+    private float startRow;
+    /// A line back to the origin can be fitted differently after a mask change.
+    private boolean pendingReturn;
     /// Format and contour state.
     private boolean modern, open, width;
     /// Last device point, including the pending origin of a new contour.
@@ -239,7 +245,7 @@ final class Cff {
             vs = stems = 0;
             seed = glyph + 1;
             java.util.Arrays.fill(transientValues, 0);
-            open = drawing = drawn = matrix = false;
+            open = drawing = drawn = pendingReturn = matrix = false;
             width = !modern;
             if (modern) {
                 pos = header;
@@ -299,17 +305,20 @@ final class Cff {
         return v;
     }
 
-    /// Skips empty moves without losing their effect on later relative coordinates.
-    private void beginContour(GlyphOutlineSink sink) {
+    /// Defers a move until the first segment and keeps intermediate returns to the origin.
+    private void prepareSegment(GlyphOutlineSink sink) {
         if (!drawing) {
             sink.moveTo(lastX, lastY);
             drawn = drawing = true;
+        } else if (pendingReturn) {
+            sink.lineTo(lastX, lastY);
+            pendingReturn = false;
         }
     }
 
     /// Emits one relative cubic.
     private void curve(GlyphOutlineSink sink, double u, double v, double w, double h, double dx, double dy) {
-        beginContour(sink);
+        prepareSegment(sink);
         double x1 = x + u, y1 = y + v, x2 = x1 + w, y2 = y1 + h;
         x = x2 + dx;
         y = y2 + dy;
@@ -330,10 +339,12 @@ final class Cff {
         float u = px(x, y), v = py(x, y);
         // A mask change can separate identical design points or collapse distinct ones.
         if (u == lastX && v == lastY) return;
-        beginContour(sink);
+        prepareSegment(sink);
         lastX = u;
         lastY = v;
-        sink.lineTo(u, v);
+        // A closing line uses the original move's hint map. Let closePath join it to that point.
+        pendingReturn = x == startX && y == startY && v != startRow;
+        if (!pendingReturn) sink.lineTo(u, v);
     }
 
     /// A subroutine shares operands and hints with its caller. True propagates endchar.
@@ -400,11 +411,13 @@ final class Cff {
                 int args = op == 21 ? 2 : 1;
                 require(n == args || width && n == args + 1);
                 if (drawing) sink.closePath();
-                drawing = false;
+                drawing = pendingReturn = false;
                 if (op != 4) x += s[n - args];
                 if (op != 22) y += s[n - 1];
+                startX = x;
+                startY = y;
                 lastX = px(x, y);
-                lastY = py(x, y);
+                startRow = lastY = py(x, y);
                 open = true;
             } else if (modern && op == 15) {
                 require(n == 1);
