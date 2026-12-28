@@ -196,7 +196,11 @@ final class LightHinter {
                 continue;
             }
             if (abs(direction[first]) == abs(major)) {
-                while (prev[first] != start && abs(direction[prev[first]]) == abs(major)) first = prev[first];
+                // A contour entirely parallel to this axis starts at its original point.
+                while (abs(direction[prev[first]]) == abs(major)) {
+                    first = prev[first];
+                    if (first == start) break;
+                }
             }
             start = end + 1;
             int i = first, initial = count;

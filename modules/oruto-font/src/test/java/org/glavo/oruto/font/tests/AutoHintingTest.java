@@ -235,6 +235,20 @@ final class AutoHintingTest {
         assertEquals(57, out.coords[8] * 64);
     }
 
+    /// A two-point contour pairs with the outer stroke in its original traversal order.
+    @Test void axialContourStart() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(28, 0, 1, 0x4e00, 0x4e00, 1));
+        var glyph = cat(words(2, 60, 0, 667, 700, 3, 5, 0), bytes(1, 1, 1, 1, 1, 1),
+                words(60, 0, 607, 0, -532, 0, 0, 700, 0, -700, 100, 400));
+        var face = FontFace.parse(new TestFontBuilder().glyphs(false, bytes(), glyph)
+                .put(TableTag.CMAP, cmap).put(TableTag.HMTX, words(500, 0, 750, 60)).build());
+        var out = new OutlineProbe();
+        face.emitOutline(1, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(60, out.coords[0] * 64);
+        assertEquals(526, out.coords[4] * 64);
+        assertEquals(118, out.coords[8] * 64);
+    }
+
     /// Three closely spaced bars retain their ink and counters after reflection.
     @Test void denseStems() {
         var sink = new OutlineProbe();
