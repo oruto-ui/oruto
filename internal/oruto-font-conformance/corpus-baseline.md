@@ -12,7 +12,7 @@ The task writes per-face measurements to `build/reports/conformance/scorecard.md
 |---|---:|---:|---:|
 | FreeType unhinted checks | 7,438,013 | 52 | — |
 | TrueType v40 glyphs at each size | 3,265,524 | 0 | 24 |
-| CFF native glyphs at each size | 6,050,376 | 9,524 | 0 |
+| CFF native glyphs at each size | 6,050,376 | 3 | 0 |
 | Bundled HarfBuzz cases | 57 | 0 | — |
 | Synthetic HarfBuzz cases | 52 | 0 | — |
 
@@ -20,16 +20,18 @@ All 52 unhinted failures were 32 px grayscale comparisons below 26 dB. Nirmala a
 
 TrueType fell back for four Noto Sans Mongolian glyphs at each size. Fallbacks are excluded from fitted point comparisons and included in raster measurements.
 
-CFF smooth fitting preserves horizontal coordinates. The comparison covers both axes, contour boundaries and point types. All 102 face and size combinations showed fewer differing outlines and lower grayscale and LCD error. The MSE figures below are unweighted means across those combinations.
+CFF smooth fitting keeps stem edges ordered. After a second-pass adjustment, the original slope can carry an interior point past the next edge. The comparison covers both axes, contour boundaries and point types. Grayscale and LCD MSE are unweighted means across 102 face and size combinations.
 
-| Native CFF measurement | Before | After |
-|---|---:|---:|
-| Differing outlines | 6,040,515 | 9,524 |
-| Of these, topology differences | 309,719 | 1,274 |
-| Grayscale MSE | 2,821.446 | 13.781 |
-| LCD MSE | 2,808.474 | 42.952 |
+| Native CFF measurement | Initial | Before edge and closure fixes | Current |
+|---|---:|---:|---:|
+| Differing outlines | 6,040,515 | 9,524 | 3 |
+| Of these, topology differences | 309,719 | 1,274 | 0 |
+| Grayscale MSE | 2,821.446 | 13.781 | 13.765 |
+| LCD MSE | 2,808.474 | 42.952 | 42.936 |
 
-At 10, 12 and 14 px, 7,376 outlines still differ. These sizes account for 77.4% of the remaining differences. Passing the outline tolerance does not imply identical raster coverage. The [LIGHT comparison](light-hinting.md) measures automatic fitting separately.
+All 102 rows have fewer outline differences. At the reported precision, one grayscale MSE and five LCD MSE values increased by 0.001 each.
+
+The three remaining differences occur at 12 px in Noto Serif CJK SC Bold (glyph 63051), Source Han Sans SC Bold (63157) and Noto Sans SC Bold (30433). Oruto preserves unhinted horizontal coordinates. For a point at 2,926 design units, Oruto returns 35.112 px and FreeType returns 35.078125 px. The [LIGHT comparison](light-hinting.md) measures automatic fitting separately.
 
 Shaping checks require identical glyph IDs and clusters with a one-design-unit position tolerance. This run used no external HarfBuzz test directory.
 
