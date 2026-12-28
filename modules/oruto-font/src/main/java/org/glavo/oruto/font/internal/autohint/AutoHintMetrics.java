@@ -13,6 +13,8 @@ public final class AutoHintMetrics {
     private final float @Unmodifiable [] zones;
     /// Profiles without script-specific zones use only a baseline anchor.
     private final boolean baselineOnly;
+    /// Rounded lowercase top used for vertical scale adjustment.
+    private final float xHeight;
     /// Shared joining stroke in horizontal design space, if present.
     private final @Nullable Spine spine;
     /// Standard horizontal stem height and strength of non-blue alignment.
@@ -26,6 +28,7 @@ public final class AutoHintMetrics {
         var scratch = new GlyphOutlineScratch();
         float[] stems = new float[64], group = new float[16];
         int widths = 0;
+        boolean measuredTop = false;
         float cap = metrics.capHeight() > 0 ? metrics.capHeight() : metrics.ascent();
         float[] values = {cap, cap, metrics.xHeight(), metrics.xHeight(), 0, 0, metrics.descent()};
         for (int i = 0; i < script.references.length; i++) {
@@ -46,10 +49,12 @@ public final class AutoHintMetrics {
                 if (width > 0) stems[widths++] = width;
             }
             if (n > 0) {
+                if (i == 3) measuredTop = true;
                 Arrays.sort(group, 0, n);
                 values[i] = group[n / 2];
             } else if ((i & 1) == 1) values[i] = values[i - 1];
         }
+        xHeight = measuredTop && script == AutoHintScript.LATIN && face.hasTrueTypeOutlines() ? values[3] : 0;
         baselineOnly = script == AutoHintScript.DEFAULT || script == AutoHintScript.MONGOLIAN;
         spine = script == AutoHintScript.MONGOLIAN ? Spine.measure(face, probe, scratch) : null;
         zones = values;
@@ -65,6 +70,8 @@ public final class AutoHintMetrics {
 
     /// Keeps the dominant profile for unencoded forms without a matching joining stroke.
     private AutoHintMetrics(AutoHintMetrics dominant, AutoHintMetrics mongolian) {
+        // Unencoded joining forms must retain their common design scale.
+        xHeight = 0;
         zones = dominant.zones;
         baselineOnly = dominant.baselineOnly;
         stem = dominant.stem;
@@ -120,6 +127,25 @@ public final class AutoHintMetrics {
         // Near a pixel boundary the local edge fit already preserves the join.
         float delta = Math.round(y) - y;
         return Math.abs(delta) < .125f ? Float.NaN : delta * .75f;
+    }
+
+    /// Aligns the lowercase top unless scaling would move an em by two pixels or more.
+    float verticalScale(float scale, int em) {
+        if (!(xHeight > 0 && xHeight < em)) return scale;
+        // The device scale converts design units to 26.6 pixels with 16 fractional bits.
+        long fixed = Math.round(scale * (64.0 * 65536));
+        if (fixed > Integer.MAX_VALUE) return scale;
+        long height = Math.round((double) xHeight * fixed / 65536);
+        // Bias the lowercase top upward from a fraction of 3/8 px.
+        long target = (height + 40) & ~63L;
+        if (target <= 0 || height == target) return scale;
+        long adjusted = Math.round((double) fixed * target / height);
+        if (Math.abs(adjusted - fixed) * em >= 128L * 65536) return scale;
+        float candidate = adjusted / (64f * 65536);
+        // Keep interior strokes at their design scale when both alignment rows already agree.
+        if (Math.round(zones[0] * scale) == Math.round(zones[0] * candidate)
+                && Math.round(zones[2] * scale) == Math.round(zones[2] * candidate)) return scale;
+        return candidate;
     }
 
     /// Suppresses overshoot only while it is smaller than three quarters of a pixel.

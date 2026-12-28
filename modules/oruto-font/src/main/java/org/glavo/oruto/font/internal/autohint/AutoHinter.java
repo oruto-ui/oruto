@@ -21,9 +21,10 @@ public final class AutoHinter implements GlyphOutlineSink {
     /// Emits a light-fitted outline without altering curve types or text advances.
     public boolean emit(FontFace face, int glyph, float size, boolean flip, GlyphOutlineSink sink,
                         GlyphOutlineScratch scratch, AutoHintMetrics metrics) {
-        float scale = size / face.unitsPerEm();
-        reset(Math.min(face.unitsPerEm() / 100f, .12f / scale));
+        float horizontal = size / face.unitsPerEm();
+        reset(Math.min(face.unitsPerEm() / 100f, .12f / horizontal));
         if (!face.emitOutline(glyph, face.unitsPerEm(), false, this, scratch)) return false;
+        float scale = metrics.verticalScale(horizontal, face.unitsPerEm());
         float shift = metrics.joiningShift(this, scale);
         if (Float.isNaN(shift)) edges.fit(metrics, scale);
         int p = 0;
@@ -34,13 +35,13 @@ public final class AutoHinter implements GlyphOutlineSink {
                 sink.closePath();
                 continue;
             }
-            float a = points[p++] * scale, b = map(points[p++], scale, shift) * sign;
+            float a = points[p++] * horizontal, b = map(points[p++], scale, shift) * sign;
             if (op == -1) sink.moveTo(a, b);
             else if (op == 1) sink.lineTo(a, b);
             else {
-                float c = points[p++] * scale, d = map(points[p++], scale, shift) * sign;
+                float c = points[p++] * horizontal, d = map(points[p++], scale, shift) * sign;
                 if (op == 2) sink.quadTo(a, b, c, d);
-                else sink.cubicTo(a, b, c, d, points[p++] * scale, map(points[p++], scale, shift) * sign);
+                else sink.cubicTo(a, b, c, d, points[p++] * horizontal, map(points[p++], scale, shift) * sign);
             }
         }
         return true;
