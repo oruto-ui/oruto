@@ -407,6 +407,21 @@ final class AutoHintingTest {
         assertEquals(11, out.coords[9]);
     }
 
+    /// Only the upper wave is re-centered after separating a stacked accent from its base.
+    @Test void stackedWaveCentering() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(40, 0, 2,
+                'H', 'H', 1, 0x1eaa, 0x1eaa, 2));
+        var builder = new TestFontBuilder().glyphs(false, bytes(), bar(833),
+                composite(35, 1, 0, 0, 35, 3, 0, 850, 3, 4, 0, 990), bar(83), bar(120))
+                .put(TableTag.CMAP, cmap);
+        builder.tables.remove("GSUB");
+        var out = new OutlineProbe();
+        FontFace.parse(builder.build()).emitOutline(2, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(768, out.coords[13] * 64);
+        assertEquals(804, out.coords[17] * 64);
+        assertEquals(896, out.coords[21] * 64);
+    }
+
     /// A detached dot retains one pixel of clearance above the fitted lowercase stem.
     @Test void dotClearance() {
         var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(52, 0, 3,

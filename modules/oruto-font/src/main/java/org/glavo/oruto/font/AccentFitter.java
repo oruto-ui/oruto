@@ -335,10 +335,19 @@ final class AccentFitter {
             if (centered == 0 || centered < -2 || centered > 66 && gap < -2) return true;
         } else if (gap < -2) return true;
         int limit = sign * near[mark] - extent / 8;
+        // Clearing the lower accent can put the upper wave back on a pixel boundary.
+        int recenter = 0;
+        if (top && stacked && (flags & 0x10) != 0 && (max[mark] + 64 - gap) % 64 == 0) {
+            int outer = select(s, true, false);
+            int size = max[outer] - min[outer];
+            if (size < 192) recenter = (((size + 32) & ~63) - size) / 2;
+        }
         for (int c = 0, start = 0; c < s.contours; c++) {
             int end = s.endPts[c];
             if (min[c] < max[c] && sign * near[c] > limit) {
-                for (int i = start; i <= end; i++) s.ys[i] += sign * (64 - gap);
+                int offset = sign * (64 - gap);
+                if (min[c] > limit + extent) offset += recenter;
+                for (int i = start; i <= end; i++) s.ys[i] += offset;
             }
             start = end + 1;
         }
