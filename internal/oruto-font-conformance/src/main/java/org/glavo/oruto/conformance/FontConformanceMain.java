@@ -1,0 +1,130 @@
+package org.glavo.oruto.conformance;
+
+import org.glavo.oruto.font.*;
+import org.jetbrains.annotations.*;
+import java.io.IOException;
+import java.lang.foreign.MemorySegment;
+import java.nio.file.*;
+import java.util.*;
+
+/// Writes a Markdown scorecard for the bundled and opt-in corpora.
+@NotNullByDefault
+public final class FontConformanceMain {
+    /// No instances.
+    private FontConformanceMain() {}
+
+    /// Runs the available references and always includes the portable consistency sweep.
+    public static void main(String[] args) throws IOException {
+        var directory = Path.of(System.getProperty("oruto.conformance.reportDir", "build/reports/conformance"));
+        Files.createDirectories(directory);
+        var file = directory.resolve("scorecard.md");
+        boolean live = LwjglOracleSupport.isAvailable();
+        var out = new StringBuilder("# Font conformance\n\n");
+        if (live) {
+            freeType(out);
+        } else {
+            out.append("Native libraries unavailable. Only frozen shaping and valid-input checks ran.\n\n");
+        }
+        var bundled = HarfBuzzTestsRunner.bundled(live);
+        var upstream = HarfBuzzTestsRunner.external(live);
+        shaping(out, "Bundled shaping", bundled);
+        if (!upstream.isEmpty()) shaping(out, "External shaping", upstream);
+        var sample = FontConsistencySweep.run();
+        out.append("## Valid-input consistency\n\n")
+                .append("Seed ").append(sample.seed()).append(" passed ").append(sample.iterations())
+                .append(" iterations and ").append(sample.glyphs()).append(" glyph comparisons.\n\n")
+                .append("This sweep samples unchanged bundled fonts. Malformed inputs are outside its scope.\n");
+        Files.writeString(file, out);
+        System.out.println("Wrote " + file);
+    }
+
+    /// Reports external failures individually so one unsupported font cannot hide later results.
+    private static void freeType(StringBuilder out) throws IOException {
+        var reports = new ArrayList<FontParityReport>();
+        var errors = new ArrayList<String>();
+        try (var oracle = new FreeTypeParityOracle()) {
+            for (var name : FontCorpus.BUNDLED) {
+                reports.addAll(oracle.compare(name, FontCorpus.read(name), List.of()));
+            }
+            for (var name : FontCorpus.external()) {
+                try {
+                    byte[] data = FontCorpus.read(name);
+                    reports.addAll(oracle.compare(name, data, List.of()));
+                    var face = FontFace.parse(MemorySegment.ofArray(data));
+                    for (var axis : face.variationAxes()) {
+                        float end = axis.defaultValue() == axis.maxValue() ? axis.minValue() : axis.maxValue();
+                        var setting = new VariationSetting(axis.tag(), end);
+                        reports.addAll(oracle.compare(name + " " + axis.tag().toAscii() + "=" + end, data, List.of(setting)));
+                    }
+                } catch (IOException | FontException | IllegalArgumentException ex) {
+                    errors.add(name + " " + ex);
+                }
+            }
+        }
+        out.append("## FreeType\n\n")
+                .append("Exact metrics, Unicode mappings and design advances. Scaled advances allow 1/64 px, ")
+                .append("control bounds allow 0.001 em and each 32 px unhinted glyph requires 26 dB.\n\n")
+                .append("| Face | Checks | Failed | Passed | First differences |\n|---|---:|---:|---:|---|\n");
+        long checks = 0, failed = 0;
+        for (var row : reports) {
+            out.append("| ").append(escape(row.name())).append(" | ").append(row.checks())
+                    .append(" | ").append(row.failures()).append(" | ")
+                    .append(rate(row.checks() - row.failures(), row.checks())).append(" | ")
+                    .append(escape(String.join(", ", row.examples()))).append(" |\n");
+            checks += row.checks();
+            failed += row.failures();
+        }
+        out.append("\nOverall ").append(rate(checks - failed, checks)).append(" of ").append(checks)
+                .append(" completed checks passed. External load errors excluded from this rate: ")
+                .append(errors.size()).append(".\n\n");
+        for (String error : errors) out.append("- ").append(escape(error)).append('\n');
+        out.append("\n### Grayscale coverage\n\n")
+                .append("8-bit coverage. The 12, 14 and 16 px rows compare vertical hinting with FreeType LIGHT ")
+                .append("for diagnostics only. Ink edges are measured relative to the common baseline.\n\n")
+                .append("| Face | px | Glyphs | Max delta | MSE | Worst MSE | PSNR (dB) | Top delta | Bottom delta | x-height delta |\n")
+                .append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n");
+        for (var row : reports) {
+            for (var c : row.coverage()) {
+                out.append(String.format(Locale.ROOT, "| %s | %d | %d | %d | %.3f | %.3f | %.2f | %d | %d | %s |%n",
+                        escape(row.name()), c.ppem(), c.glyphs(), c.maxDelta(), c.mse(), c.worstMse(),
+                        c.psnr(), c.topDelta(), c.baselineDelta(), c.xHeightDelta() < 0 ? "n/a" : c.xHeightDelta()));
+            }
+        }
+        out.append('\n');
+    }
+
+    /// Counts only exact or tolerance-compliant rows as passes.
+    private static void shaping(StringBuilder out, String title, List<HarfBuzzTestsRunner.Result> results) {
+        out.append("## ").append(title).append("\n\n")
+                .append("Glyph IDs and clusters must match. Position tolerance is one design unit. ")
+                .append("All rows contribute to the denominator, including unsupported cases.\n\n");
+        for (boolean file : new boolean[]{false, true}) {
+            out.append(file ? "| File" : "| Script").append(" | Passed | Rate | Verdicts |\n|---|---:|---:|---|\n");
+            HarfBuzzTestsRunner.counts(results, file).forEach((key, counts) -> {
+                long total = counts.values().stream().mapToLong(Long::longValue).sum();
+                long passed = counts.getOrDefault("PASS", 0L);
+                out.append("| ").append(escape(key)).append(" | ").append(passed).append('/').append(total)
+                        .append(" | ").append(rate(passed, total)).append(" | ").append(counts).append(" |\n");
+            });
+            out.append('\n');
+        }
+        for (var row : results) {
+            if (!row.status().equals("PASS")) {
+                out.append("- ").append(escape(row.file())).append(':').append(row.line()).append(" **")
+                        .append(row.status()).append("** ").append(escape(row.detail())).append('\n');
+            }
+        }
+        out.append('\n');
+    }
+
+    /// Formats a locale-independent percentage.
+    private static String rate(long passed, long total) {
+        return total == 0 ? "n/a" : String.format(Locale.ROOT, "%.3f%%", 100.0 * passed / total);
+    }
+
+    /// Keeps file names and diagnostics within one Markdown cell.
+    private static String escape(String value) {
+        return value.replace("|", "\\|").replace("\r", " ").replace("\n", " ")
+                .replace("<", "&lt;").replace(">", "&gt;");
+    }
+}
