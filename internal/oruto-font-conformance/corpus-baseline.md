@@ -1,6 +1,6 @@
 # Windows font corpus baseline
 
-The 2026-12-28 run used 40 installed font files plus bundled fixtures. Collections and variable designs brought the total to 69 face and design combinations. All files loaded. Installed font sets vary across machines.
+The 2026-12-29 run used 40 installed font files plus bundled fixtures. Collections and variable designs brought the total to 69 face and design combinations. All files loaded. Installed font sets vary across machines.
 
 ```powershell
 ./gradlew :oruto-font-conformance:runFontConformanceReport "-Poruto.conformance.systemFonts=true" "-Poruto.conformance.maxFonts=40" "-Poruto.conformance.fuzzIterations=10000" "-Poruto.conformance.workers=10" --configuration-cache
@@ -37,7 +37,7 @@ The reference enables overlap sampling for identical contours that can enclose i
 
 CFF smooth fitting keeps stem edges ordered and preserves the original interpolation slope after a second alignment pass. An interior point can move past the next edge. Cubic controls and endpoints use the same 26.6 grid as the rasterizer. Closure is determined before quantization so distinct points can share a grid position. Layout advances are unchanged.
 
-The [LIGHT comparison](light-hinting.md) measures automatic fitting separately.
+The [LIGHT comparison](light-hinting.md) measures native CFF and automatic TrueType light rendering separately.
 
 ## Shaping and consistency
 
