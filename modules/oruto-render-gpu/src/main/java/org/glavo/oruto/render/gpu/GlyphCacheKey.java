@@ -12,8 +12,25 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// Raster identity within a shared glyph atlas.
 @NotNullByDefault
 public record GlyphCacheKey(FontResourceId fontId, int glyphId, float pixelSize, int subpixelPhase,
-                            VariationCoordinates variations, SubpixelLayout layout, boolean hinted,
+                            VariationCoordinates variations, SubpixelLayout layout, GlyphHintingMode hinting,
                             GlyphOrientation orientation) {
+    /// Preserves the previous boolean constructor, including rotated keys.
+    public GlyphCacheKey(FontResourceId fontId, int glyphId, float pixelSize, int subpixelPhase,
+                         VariationCoordinates variations, SubpixelLayout layout, boolean hinted,
+                         GlyphOrientation orientation) {
+        this(fontId, glyphId, pixelSize, subpixelPhase, variations, layout,
+                hinted ? GlyphHintingMode.AUTO_VERTICAL : GlyphHintingMode.NONE, orientation);
+    }
+
+    /// Horizontal coverage with an explicit grid-fitting policy.
+    public GlyphCacheKey(FontResourceId fontId, int glyphId, float pixelSize, int subpixelPhase,
+                         VariationCoordinates variations, SubpixelLayout layout, GlyphHintingMode hinting) {
+        this(fontId, glyphId, pixelSize, subpixelPhase, variations, layout, hinting, GlyphOrientation.HORIZONTAL_0);
+    }
+
+    /// Whether either grid-fitting policy is enabled.
+    public boolean hinted() { return hinting != GlyphHintingMode.NONE; }
+
     /// Horizontal coverage key for existing atlas clients.
     public GlyphCacheKey(FontResourceId fontId, int glyphId, float pixelSize, int subpixelPhase,
                          VariationCoordinates variations, SubpixelLayout layout, boolean hinted) {
@@ -30,6 +47,7 @@ public record GlyphCacheKey(FontResourceId fontId, int glyphId, float pixelSize,
     }
     /// Requires a positive size and a nonnegative glyph index.
     public GlyphCacheKey {
+        Objects.requireNonNull(hinting);
         Objects.requireNonNull(layout);
         Objects.requireNonNull(orientation);
         Objects.requireNonNull(fontId);

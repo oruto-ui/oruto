@@ -392,14 +392,31 @@ final class SceneBatcher extends SceneTraversal {
             if (paintGlyph(resources.colors(), run, j, brush, px, py)) continue;
             boolean eligible = uniformDirect() && run.syntheticObliqueSkew() == 0;
             pushGlyph(run, px, py);
-            if (brush instanceof SolidBrush solid && eligible && glyphSize(run) <= 128
-                    && cachedGlyph(run, j, solid)) {
+            float size = glyphSize(run);
+            boolean upright = run.orientation() == org.glavo.oruto.base.resource.GlyphOrientation.HORIZONTAL_0;
+            var effective = GlyphHintingMode.NONE;
+            if (upright && direct() && hinting.active(displayScale, size)) {
+                effective = eligible && hinting.prefersNative(displayScale, size)
+                        && resources.glyphs().supportsNativeHinting(run.fontId(), size)
+                        ? GlyphHintingMode.NATIVE : GlyphHintingMode.AUTO_VERTICAL;
+            }
+            if (brush instanceof SolidBrush solid && eligible && size <= 128
+                    && cachedGlyph(run, j, solid, effective)) {
                 popTransform();
                 continue;
             }
             materialize();
-            start();
-            boolean found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
+            boolean found;
+            if (effective == GlyphHintingMode.NATIVE) {
+                lines.reset(0, 0, width, height);
+                flat.begin(1, 0, matrix[m+2], 0, 1, Math.round(matrix[m+5]), 0.003f, true, lines);
+                found = resources.glyphs().emitHintedOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat);
+            } else {
+                start();
+                if (effective == GlyphHintingMode.AUTO_VERTICAL)
+                    resources.glyphs().beginHinting(run.fontId(), size, (float) matrix[m+5], lines);
+                found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
+            }
             popTransform();
             if (found) emit(finish(FillRule.NON_ZERO), brush, SRC_OVER_PREMULTIPLIED, glyphSize(run));
             else flat.finish();
@@ -837,31 +854,33 @@ final class SceneBatcher extends SceneTraversal {
     private byte[] pixels = new byte[0];
 
     /// Emits one device-aligned instance per resident monochrome glyph.
-    private boolean cachedGlyph(GlyphRun run, int j, SolidBrush solid) {
+    private boolean cachedGlyph(GlyphRun run, int j, SolidBrush solid, GlyphHintingMode effective) {
         double x = matrix[m + 2], y = matrix[m + 5];
-        float size = Math.round(glyphSize(run) * 4) * 0.25f;
+        boolean nativeFit = effective == GlyphHintingMode.NATIVE;
+        float size = nativeFit ? glyphSize(run) : Math.round(glyphSize(run) * 4) * 0.25f;
         if (size <= 0) return false;
         double inline = run.orientation() == org.glavo.oruto.base.resource.GlyphOrientation.HORIZONTAL_0 ? x : y;
         int phase = Math.clamp((int) ((inline - Math.floor(inline)) * 4), 0, 3);
         boolean upright = run.orientation() == org.glavo.oruto.base.resource.GlyphOrientation.HORIZONTAL_0;
-        boolean hinted = upright && hinting.active(displayScale, size);
         boolean lcd = upright && !run.verticalLayout() && displayScale < 1.5f && order != SubpixelLayout.NONE && size <= 32
                 && opaqueTarget == target && (depth == 0 || !scopes[depth - 1].pending);
         var layout = lcd ? order : SubpixelLayout.NONE;
         int index = ((run.glyphId(j) * 31 + (int) (size * 4)) * 4 + phase) & 4095;
         var key = keys[index];
         if (key == null || !key.fontId().equals(run.fontId()) || key.glyphId() != run.glyphId(j)
-                || key.orientation() != run.orientation() || key.layout() != layout || key.hinted() != hinted || key.pixelSize() != size || key.subpixelPhase() != phase || !key.variations().equals(run.variations())) {
-            keys[index] = key = new GlyphCacheKey(run.fontId(), run.glyphId(j), size, phase, run.variations(), layout, hinted, run.orientation());
+                || key.orientation() != run.orientation() || key.layout() != layout || key.hinting() != effective || key.pixelSize() != size || key.subpixelPhase() != phase || !key.variations().equals(run.variations())) {
+            keys[index] = key = new GlyphCacheKey(run.fontId(), run.glyphId(j), size, phase, run.variations(), layout, effective, run.orientation());
         }
         var region = atlas.lookup(key);
         if (region == null) {
             lines.reset(0, 0, 512, 512);
-            if (hinted) resources.glyphs().beginHinting(run.fontId(), size, 256, lines);
-            float scale = size / run.fontSize();
+            if (effective == GlyphHintingMode.AUTO_VERTICAL) resources.glyphs().beginHinting(run.fontId(), size, 256, lines);
+            float scale = nativeFit ? 1 : size / run.fontSize();
             if (upright) flat.begin(scale, 0, 256 + phase * 0.25f, 0, scale, 256, 0.003f, true, lines);
             else flat.begin(0, -scale, 256, scale, 0, 256 + phase * 0.25f, 0.003f, true, lines);
-            boolean found = resources.glyphs().emitOutline(run.fontId(), key.glyphId(), run.fontSize(), run.variations(), flat);
+            boolean found = nativeFit
+                    ? resources.glyphs().emitHintedOutline(run.fontId(), key.glyphId(), size, run.variations(), flat)
+                    : resources.glyphs().emitOutline(run.fontId(), key.glyphId(), run.fontSize(), run.variations(), flat);
             flat.finish();
             lines.finishGlyph(lcd);
             glyphs.reset();

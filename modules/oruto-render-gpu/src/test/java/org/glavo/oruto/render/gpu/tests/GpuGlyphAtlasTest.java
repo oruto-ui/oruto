@@ -13,6 +13,56 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Verifies phase separation and repeated monochrome draws.
 @NotNullByDefault
 class GpuGlyphAtlasTest {
+    /// Both cached and direct paths use the physical outline exactly once.
+    @Test void nativeKeysAndPaths() {
+        var id = new FontResourceId(1);
+        var keys = new java.util.HashSet<GlyphCacheKey>();
+        for (var mode : GlyphHintingMode.values()) {
+            var key = new GlyphCacheKey(id, 1, 12, 0, VariationCoordinates.DEFAULT, SubpixelLayout.NONE, mode);
+            assertTrue(keys.add(key));
+            assertEquals(mode != GlyphHintingMode.NONE, key.hinted());
+        }
+        assertTrue(keys.contains(new GlyphCacheKey(id, 1, 12, 0, VariationCoordinates.DEFAULT, SubpixelLayout.NONE, true)));
+        var run = GlyphRun.of(id, 12, new int[]{1}, new float[]{0}, new float[]{0}, new Rect(0, -12, 12, 12));
+        var scene = GpuBatchingTest.scene(DisplayList.record(c -> {
+            c.drawGlyphRun(run, 10.25f, 20.625f, Brush.solid(Color.BLACK));
+            c.drawGlyphRun(run, 30.25f, 20.75f, Brush.solid(Color.BLACK));
+            c.drawGlyphRun(run, 50.25f, 20.75f, Gradient.linearOklab(0, 0, 100, 0, Color.WHITE, Color.BLACK));
+        }));
+        int[] calls = {0};
+        var resolver = new GpuGlyphOutlineResolver() {
+            /// All sizes of this face support native fitting.
+            @Override public boolean supportsNativeHinting(FontResourceId font, float size) { return true; }
+
+            /// The design path must be bypassed.
+            @Override public boolean emitOutline(FontResourceId font, int glyph, float size, PathSink sink) {
+                return fail();
+            }
+
+            /// Native fitting and auto-hinting are mutually exclusive.
+            @Override public void beginHinting(FontResourceId font, float size, float baseline, GlyphBlueZones zones) {
+                fail();
+            }
+
+            /// Emits a triangle in device space.
+            @Override public boolean emitHintedOutline(FontResourceId font, int glyph, float size,
+                                                       VariationCoordinates coords, PathSink sink) {
+                assertEquals(12, size);
+                calls[0]++;
+                sink.moveTo(0, 0);
+                sink.lineTo(6, -10);
+                sink.lineTo(10, 0);
+                sink.closePath();
+                return true;
+            }
+        };
+        try (var d = new RecordingGpuDevice(); var renderer = new GpuRenderer(d)) {
+            renderer.configureText(SubpixelLayout.NONE, GlyphHintingMode.NATIVE);
+            renderer.renderToTexture(scene, d.target(512, 512), new GpuRenderResources(key -> null, resolver), null);
+            assertEquals(2, calls[0]);
+        }
+    }
+
     /// Warm glyphs reuse coverage across frames.
     @Test void phases() {
         int[] count = {0};
