@@ -281,7 +281,9 @@ final class Cff {
             end = pos + privateSize;
             if (map != null && b == 0 && d != 0) {
                 hints = map;
-                map.reset(Math.abs(d), d < 0 ? -ty : ty, hinting == OutlineHinting.SMOOTH);
+                smoothGrid = hinting == OutlineHinting.AUTO_LIGHT && c == 0;
+                map.reset(Math.abs(d), d < 0 ? -ty : ty, hinting != OutlineHinting.STRONG);
+                if (smoothGrid) map.useDeviceScale();
             }
             dict();
             require(chars > 0);
@@ -440,9 +442,9 @@ final class Cff {
                 int args = op == 21 ? 2 : 1;
                 require(n == args || width && n == args + 1);
                 // The first move follows the stem declarations, including those in subroutines.
-                if (!open && hints != null && c == 0 && hints.usesSmoothGrid()) {
-                    smoothGrid = true;
-                    a = CffHintMap.fixedScale(a);
+                if (!open && hints != null && c == 0) {
+                    smoothGrid |= hints.usesSmoothGrid();
+                    if (smoothGrid) a = CffHintMap.fixedScale(a);
                 }
                 if (drawing) sink.closePath();
                 drawing = pendingReturn = false;

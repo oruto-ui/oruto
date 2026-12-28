@@ -11,6 +11,6 @@ public enum OutlineHinting {
     SMOOTH,
     /// Fit both TrueType axes or round CFF stem widths to whole pixels.
     STRONG,
-    /// Align vertical features from script-specific reference outlines without executing font programs.
+    /// Use native smooth device coordinates for CFF and automatic vertical fitting for TrueType.
     AUTO_LIGHT
 }

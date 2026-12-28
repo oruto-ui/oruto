@@ -116,14 +116,21 @@ final class AutoHintingTest {
         }
     }
 
-    /// Cubic commands retain their horizontal positions and curve count.
+    /// Light fitting shares the native CFF grid for endpoints and controls in either orientation.
     @Test void cubic() {
         var face = CffOutlineTest.classic(false);
-        var before = new OutlineProbe();
-        var after = new OutlineProbe();
-        face.emitOutline(0, 14, false, before);
-        face.emitOutline(0, 14, false, OutlineHinting.AUTO_LIGHT, after);
-        assertEquals(before.curves, after.curves);
-        for (int i = 0; i < before.used; i += 2) assertEquals(before.coords[i], after.coords[i], 1e-5);
+        var scratch = new GlyphOutlineScratch();
+        var smooth = new OutlineProbe();
+        var light = new OutlineProbe();
+        for (boolean flip : new boolean[]{false, true}) {
+            smooth.reset();
+            light.reset();
+            assertTrue(face.emitOutline(0, 14, flip, OutlineHinting.SMOOTH, smooth, scratch));
+            assertTrue(face.emitOutline(0, 14, flip, OutlineHinting.AUTO_LIGHT, light, scratch));
+            assertEquals(3, light.curves);
+            assertEquals(smooth.used, light.used);
+            assertEquals(8, light.coords[0] * 64);
+            for (int i = 0; i < light.used; i++) assertEquals(smooth.coords[i], light.coords[i]);
+        }
     }
 }

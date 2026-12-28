@@ -93,6 +93,11 @@ public final class CffHintMap {
         return rounded > 0 ? rounded : factor;
     }
 
+    /// Uses the device scale outside active stems, including masks with no selected edges.
+    public void useDeviceScale() {
+        designScale = scale;
+    }
+
     /// Whether this glyph uses the smooth device grid, independent of the active mask.
     public boolean usesSmoothGrid() {
         return smooth && !disabled && (count > 0 || usesEmBox());

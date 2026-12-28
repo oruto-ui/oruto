@@ -192,8 +192,11 @@ class CffOutlineTest {
         for (var mode : OutlineHinting.values()) {
             sink.reset();
             assertTrue(font.emitOutline(0, 16, true, mode, sink));
-            assertEquals(12.656f, sink.coords[2] - sink.coords[0], 1e-5f, mode::name);
-            if (mode != OutlineHinting.AUTO_LIGHT) {
+            if (mode == OutlineHinting.AUTO_LIGHT) {
+                assertEquals(810, (sink.coords[2] - sink.coords[0]) * 64);
+                assertEquals(-951, (sink.coords[5] - sink.coords[1]) * 64);
+            } else {
+                assertEquals(12.656f, sink.coords[2] - sink.coords[0], 1e-5f, mode::name);
                 assertEquals(-14.848f, sink.coords[5] - sink.coords[1], 1e-5f, mode::name);
             }
         }

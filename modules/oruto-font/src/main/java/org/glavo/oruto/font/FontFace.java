@@ -737,7 +737,7 @@ public final class FontFace {
         return cache.get(this, scripts[glyph]);
     }
 
-    /// Selects native smooth fitting for compact LIGHT masks and automatic fitting for TrueType.
+    /// Identifies the fitting engine used by the light rendering policy.
     public OutlineHinting lightHinting() {
         return outlines == null && cff != null ? OutlineHinting.SMOOTH : OutlineHinting.AUTO_LIGHT;
     }
@@ -820,18 +820,20 @@ public final class FontFace {
     private boolean emitOutline(int glyphId, float fontSize, boolean flipY, OutlineHinting hinting,
                                 GlyphOutlineSink sink, GlyphOutlineScratch scratch, boolean raster) {
         Objects.requireNonNull(hinting);
-        if (hinting == OutlineHinting.AUTO_LIGHT) {
-            Objects.checkIndex(glyphId, glyphCount);
-            metrics.factor(fontSize);
-            if (scratch.autoHinter == null) scratch.autoHinter = new AutoHinter();
-            return scratch.autoHinter.emit(this, glyphId, fontSize, flipY, sink, scratch, calibration(glyphId));
-        }
         if (hinting != OutlineHinting.NONE && outlines == null && cff != null) {
             Objects.checkIndex(glyphId, glyphCount);
             metrics.factor(fontSize);
             if (scratch.cff == null) scratch.cff = new Cff();
             if (scratch.cffHints == null) scratch.cffHints = new CffHintMap();
-            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, scratch.cffHints, hinting, 0);
+            // Native smooth masks and LIGHT share the device grid even without declared stems.
+            var mode = raster && hinting == OutlineHinting.SMOOTH ? OutlineHinting.AUTO_LIGHT : hinting;
+            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, scratch.cffHints, mode, 0);
+        }
+        if (hinting == OutlineHinting.AUTO_LIGHT) {
+            Objects.checkIndex(glyphId, glyphCount);
+            metrics.factor(fontSize);
+            if (scratch.autoHinter == null) scratch.autoHinter = new AutoHinter();
+            return scratch.autoHinter.emit(this, glyphId, fontSize, flipY, sink, scratch, calibration(glyphId));
         }
         if (hinting != OutlineHinting.NONE && outlines != null && hasTrueTypeInstructions()) {
             Objects.checkIndex(glyphId, glyphCount);

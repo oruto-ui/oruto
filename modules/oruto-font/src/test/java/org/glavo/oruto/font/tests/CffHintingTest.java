@@ -46,10 +46,28 @@ final class CffHintingTest {
             for (var mode : OutlineHinting.values()) {
                 out.reset();
                 face.emitOutline(0, 12, false, mode, out, scratch);
-                boolean fixed = hinted && mode == OutlineHinting.SMOOTH;
+                boolean fixed = mode == OutlineHinting.AUTO_LIGHT || hinted && mode == OutlineHinting.SMOOTH;
                 assertEquals(fixed ? 2245.0 / 64 : 35.112, out.coords[2], 1e-5, mode::name);
                 assertEquals(advance, face.scaledHorizontalAdvance(0, 12));
             }
+        }
+    }
+
+    /// A stemless CFF2 glyph still uses light device coordinates on both axes.
+    @Test void lightWithoutStems() {
+        byte[] path = bytes(28, 11, 110, 28, 11, 110, 21, 149, 6);
+        var face = CffOutlineTest.face(true, cat(bytes(2, 0, 5, 0, 2, 150, 17), ints(0),
+                CffOutlineTest.index(true, path)));
+        var scratch = new GlyphOutlineScratch();
+        var out = new OutlineProbe();
+        assertTrue(face.emitOutline(0, 12, false, OutlineHinting.AUTO_LIGHT, out, scratch));
+        assertEquals(2245, out.coords[0] * 64);
+        assertEquals(2245, out.coords[1] * 64);
+        for (var mode : new OutlineHinting[]{OutlineHinting.SMOOTH, OutlineHinting.AUTO_LIGHT}) {
+            out.reset();
+            assertTrue(face.emitRasterOutline(0, 12, mode, out, scratch));
+            assertEquals(2245, out.coords[0] * 64);
+            assertEquals(-2245, out.coords[1] * 64);
         }
     }
 
