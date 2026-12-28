@@ -175,6 +175,17 @@ final class AutoHintingTest {
         assertEquals(538, out.coords[5] * 64);
     }
 
+    /// Khmer currency symbols inherit the dotted circle height even without a GSUB table.
+    @Test void khmerSymbolHeight() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(40, 0, 2,
+                0x17db, 0x17db, 1, 0x25cc, 0x25cc, 2));
+        var builder = new TestFontBuilder().glyphs(false, bytes(), bar(700), bar(700)).put(TableTag.CMAP, cmap);
+        builder.tables.remove("GSUB");
+        var out = new OutlineProbe();
+        FontFace.parse(builder.build()).emitOutline(1, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(576, out.coords[5] * 64);
+    }
+
     /// A Kannada base and its vowel sign contribute a single joined height.
     @Test void joinedReference() {
         var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(88, 0, 6,

@@ -138,11 +138,12 @@ final class LightReferences {
         };
     }
 
-    /// Only an active Indic or Khmer shaper inserts a base for isolated vowel signs.
+    /// Khmer inserts a dotted base even when the font has no matching layout system.
     static int dottedCircle(FontFace face, String tag) {
+        if (tag.equals("khmr")) return face.glyphId(0x25cc);
         @Nullable var table = face.gsub();
         String version = versionedTag(tag);
-        if (table == null || version.equals(tag) && !tag.equals("khmr")) return 0;
+        if (table == null || version.equals(tag)) return 0;
         try {
             var layout = table.layout();
             int script = layout.scriptOffset(TableTag.of(version), TableTag.of(tag));
