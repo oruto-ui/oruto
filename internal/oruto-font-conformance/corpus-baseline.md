@@ -22,7 +22,7 @@ All 1,555,469 mask comparisons at 32 px matched byte for byte. The original 26 d
 
 ## Native coverage
 
-All 9,315,900 samples matched the FreeType grayscale and horizontal LCD masks byte for byte at the tested origins, including all 24 fallback samples. The largest pixel error was zero in each of the 360 face and size rows. Fitted TrueType points and control bounds matched exactly. The largest CFF point and control bound differences were both 0.01561 px before rasterization.
+All 9,315,900 samples matched the FreeType grayscale and horizontal LCD masks byte for byte at the tested origins, including all 24 fallback samples. The largest pixel error was zero in each of the 360 face and size rows. Fitted TrueType and CFF points, contour endpoints and control bounds matched exactly. Across all 102 CFF rows the largest point and control bound differences fell from 0.01561 px to zero relative to `ddf94c43`.
 
 | Native comparison | Rows | Previous gray MSE | Current gray MSE | Previous LCD MSE | Current LCD MSE |
 |---|---:|---:|---:|---:|---:|
@@ -35,7 +35,7 @@ Noto Sans Mongolian glyphs 3477 and 3493 execute a `CALL` with an empty stack. T
 
 The reference enables overlap sampling for identical contours that can enclose ink. Retraced two-point segments no longer trigger this override. With the original FreeType flags, Noto Serif CJK SC Medium glyph 61784 at 10 px matches in both modes.
 
-CFF smooth fitting keeps stem edges ordered and preserves the original interpolation slope after a second alignment pass. An interior point can move past the next edge. Horizontal scale rounding previously brought the last three wide glyphs within the outline tolerance. Rounding blue-zone edges and signed displacements separately resolved the remaining fitted pixel differences. Layout advances are unchanged.
+CFF smooth fitting keeps stem edges ordered and preserves the original interpolation slope after a second alignment pass. An interior point can move past the next edge. Cubic controls and endpoints use the same 26.6 grid as the rasterizer. Closure is determined before quantization so distinct points can share a grid position. Layout advances are unchanged.
 
 The [LIGHT comparison](light-hinting.md) measures automatic fitting separately.
 

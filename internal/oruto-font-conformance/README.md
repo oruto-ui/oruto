@@ -49,6 +49,10 @@ The fitted peak excludes glyphs with either kind of fallback. Bundled tests
 require byte-exact unhinted grayscale and native grayscale and LCD masks,
 including fallback samples.
 
+A synthetic CFF test checks exact native coordinates and contour endpoints
+at all six sizes. It distinguishes a curve that returns to its start from one
+whose endpoint coincides with the start only on the device grid.
+
 Frozen numeric shaping cases and deterministic valid-input checks run without
 native libraries. The live comparison uses HarfBuzz OpenType functions.
 Synthetic OpenType tests pass identical in-memory fonts to both shapers.
