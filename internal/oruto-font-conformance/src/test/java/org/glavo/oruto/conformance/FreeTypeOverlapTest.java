@@ -32,6 +32,20 @@ final class FreeTypeOverlapTest {
                         points.get(3 * i + 2).x(x + 64).y(0);
                     }
                     for (int i = 0; i < 9; i++) tags.put(i, (byte) 1);
+                    var probe = new OutlineProbe();
+                    probe.reset();
+                    for (int i = 0; i < 3; i++) {
+                        float x = i == 1 ? 2 : 0;
+                        probe.moveTo(x, 0);
+                        probe.lineTo(x, 1);
+                        probe.lineTo(x + 1, 0);
+                        if (i != 1) probe.lineTo(x, 0);
+                        probe.closePath();
+                    }
+                    assertEquals(0, probe.compactDelta(outline));
+                    outline.contours().put(0, (short) 1);
+                    assertTrue(Float.isNaN(probe.compactDelta(outline)));
+                    outline.contours().put(0, (short) 2);
                     int flags = outline.flags();
                     points.get(8).x(65);
                     assertFalse(FreeTypeParityOracle.prepareOverlap(outline));

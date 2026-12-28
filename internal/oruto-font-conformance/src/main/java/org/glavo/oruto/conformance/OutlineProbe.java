@@ -33,6 +33,10 @@ final class OutlineProbe implements GlyphOutlineSink {
 
     /// Explicit cubic points in drawing order, without synthetic closing lines.
     private float[] coordinates = new float[256];
+    /// Start of the current contour in scalar coordinates.
+    private int contourStart;
+    /// Endpoints in FreeType point numbering, including both cubic controls.
+    private int[] ends = new int[16];
     /// Number of stored scalar coordinates.
     private int used;
 
@@ -40,6 +44,8 @@ final class OutlineProbe implements GlyphOutlineSink {
     float compactDelta(org.lwjgl.util.freetype.FT_Outline outline) {
         if (contours != outline.n_contours() || used != 2 * outline.n_points()) return Float.NaN;
         float delta = 0;
+        var endpoints = outline.contours();
+        for (int c = 0; c < contours; c++) if (ends[c] != endpoints.get(c)) return Float.NaN;
         var points = outline.points();
         for (int i = 0; i < used; i += 2) {
             var p = points.get(i / 2);
@@ -114,6 +120,8 @@ final class OutlineProbe implements GlyphOutlineSink {
     @Override public void moveTo(float x, float y) {
         if (painting) path.moveTo(x, y);
         else {
+            contourStart = used;
+            if (contours == ends.length) ends = java.util.Arrays.copyOf(ends, contours * 2);
             contours++;
             include(x, y);
         }
@@ -146,6 +154,13 @@ final class OutlineProbe implements GlyphOutlineSink {
 
     /// Closes the current contour.
     @Override public void closePath() {
-        if (painting) path.closePath();
+        if (painting) {
+            path.closePath();
+        } else {
+            // FT_Outline links the final controls back to the first on-curve point implicitly.
+            if (used > contourStart + 2 && coordinates[used - 2] == coordinates[contourStart]
+                    && coordinates[used - 1] == coordinates[contourStart + 1]) used -= 2;
+            ends[contours - 1] = used / 2 - 1;
+        }
     }
 }
