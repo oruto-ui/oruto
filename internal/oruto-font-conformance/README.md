@@ -13,6 +13,9 @@ bundled expectations. Paths passed with `-P` resolve from the repository root.
 |---|---|
 | `oruto.conformance.fontDir` | Include a local font or recursively scan a directory |
 | `oruto.conformance.systemFonts=true` | Add system font directories |
+| `oruto.conformance.fontFilter` | Filter external file names by a case-insensitive regular expression |
+| `oruto.conformance.maxFonts` | Limit external files, preferring representative families and cubic designs |
+| `oruto.conformance.workers` | Report workers for external files, 1–16, default up to 4 |
 | `oruto.conformance.harfbuzzDir` | Load a local tree of UTF-8 `.tests` files, resolving each font relative to its file |
 | `oruto.conformance.reportDir` | Override the output directory |
 | `oruto.conformance.seed` | Set the valid-input sampling seed, default 810025 |
@@ -20,7 +23,9 @@ bundled expectations. Paths passed with `-P` resolve from the repository root.
 
 Use trusted local fonts for native comparisons. External fonts remain outside
 the packaged resources. The report probes each variable axis at a non-default
-endpoint while holding the other axes at their defaults.
+endpoint and also checks a distinct non-default named design when available.
+For example, use `-Poruto.conformance.systemFonts=true -Poruto.conformance.maxFonts=40`
+for a bounded local report. Each selected collection contributes all its faces.
 
 ## Interpreting results
 
@@ -35,8 +40,10 @@ edge of a mapped lowercase x.
 
 Frozen numeric shaping cases and deterministic valid-input checks run without
 native libraries. The live comparison uses HarfBuzz OpenType functions.
-The Mongolian vertical case checks per-glyph origins synthesized in the
-absence of explicit vertical metrics.
+Synthetic OpenType tests pass identical in-memory fonts to both shapers.
+Cases marked `--remove-default-ignorables` request HarfBuzz's control removal
+policy for comparison with visible Oruto runs. The RTL adapter converts
+non-joiner ownership from logical caret intervals to visual clusters.
 Unsupported options and Apple AAT cases have separate verdicts.
 
 The portable sweep compares both font-opening APIs and fresh versus reused

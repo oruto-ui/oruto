@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.lang.foreign.MemorySegment;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.*;
 
 /// Writes a Markdown scorecard for the bundled and opt-in corpora.
 @NotNullByDefault
@@ -48,17 +49,27 @@ public final class FontConformanceMain {
             for (var name : FontCorpus.BUNDLED) {
                 reports.addAll(oracle.compare(name, FontCorpus.read(name), List.of()));
             }
-            for (var name : FontCorpus.external()) {
-                try {
-                    System.out.println("Comparing " + name);
-                    byte[] data = FontCorpus.read(name);
-                    reports.addAll(oracle.compare(name, data, List.of()));
-                    var face = FontFace.parse(MemorySegment.ofArray(data));
-                    for (var probe : FontCorpus.probes(face)) {
-                        reports.addAll(oracle.compare(name + " " + probe, data, probe));
+        }
+        var paths = FontCorpus.external();
+        if (!paths.isEmpty()) {
+            int workers = Integer.parseInt(System.getProperty("oruto.conformance.workers",
+                    Integer.toString(Math.min(4, Runtime.getRuntime().availableProcessors()))));
+            if (workers < 1 || workers > 16) throw new IllegalArgumentException("Expected 1 to 16 workers");
+            try (var pool = Executors.newFixedThreadPool(Math.min(workers, paths.size()))) {
+                var results = paths.stream().map(name -> pool.submit(() -> external(name))).toList();
+                // Consume futures in discovery order to keep the report reproducible.
+                for (int i = 0; i < results.size(); i++) {
+                    try {
+                        reports.addAll(results.get(i).get());
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("Interrupted font comparison", ex);
+                    } catch (ExecutionException ex) {
+                        var cause = ex.getCause();
+                        if (cause instanceof IOException || cause instanceof FontException
+                                || cause instanceof IllegalArgumentException) errors.add(paths.get(i) + " " + cause);
+                        else throw new IOException("Comparing " + paths.get(i), cause);
                     }
-                } catch (IOException | FontException | IllegalArgumentException ex) {
-                    errors.add(name + " " + ex);
                 }
             }
         }
@@ -94,6 +105,20 @@ public final class FontConformanceMain {
         }
         nativeResults(out, reports, false);
         nativeResults(out, reports, true);
+    }
+
+    /// Each worker owns a native library, callback set and independent outline scratch.
+    private static @Unmodifiable List<FontParityReport> external(String name) throws IOException {
+        System.out.println("Comparing " + name);
+        byte[] data = FontCorpus.read(name);
+        try (var oracle = new FreeTypeParityOracle()) {
+            var results = new ArrayList<>(oracle.compare(name, data, List.of()));
+            var face = FontFace.parse(MemorySegment.ofArray(data));
+            for (var probe : FontCorpus.probes(face)) {
+                results.addAll(oracle.compare(name + " " + probe, data, probe));
+            }
+            return List.copyOf(results);
+        }
     }
 
     /// Separates cubic diagnostics from TrueType point parity.

@@ -68,7 +68,7 @@ abstract class ConformanceArguments : CommandLineArgumentProvider {
 val arguments = objects.newInstance<ConformanceArguments>()
 arguments.properties.put("nativeHost", (classifier != null).toString())
 arguments.properties.put("reportDir", layout.buildDirectory.dir("reports/conformance").get().asFile.absolutePath)
-for (key in listOf("fontDir", "harfbuzzDir", "systemFonts", "maxFonts", "fontFilter", "fuzzIterations", "reportDir", "seed")) {
+for (key in listOf("fontDir", "harfbuzzDir", "systemFonts", "maxFonts", "fontFilter", "workers", "fuzzIterations", "reportDir", "seed")) {
     providers.gradleProperty("oruto.conformance.$key").orNull?.let {
         arguments.properties.put(key, if (key.endsWith("Dir")) rootProject.file(it).absolutePath else it)
     }
@@ -82,9 +82,17 @@ tasks.test {
     if (arguments.properties.get().keys.any { it in setOf("fontDir", "systemFonts", "harfbuzzDir") }) outputs.upToDateWhen { false }
 }
 
+// A long-running system sweep must keep the same classpath when another build refreshes module jars.
+val reportClasspath = tasks.register<Sync>("prepareConformanceClasspath") {
+    from(sourceSets.main.get().runtimeClasspath)
+    into(layout.buildDirectory.dir("conformance-runtime"))
+}
+
 tasks.register<JavaExec>("runFontConformanceReport") {
     group = "verification"
-    classpath = sourceSets.main.get().runtimeClasspath
+    dependsOn(reportClasspath)
+    val runtime = layout.buildDirectory.dir("conformance-runtime")
+    classpath = files(runtime, runtime.map { it.asFileTree.matching { include("*.jar") } })
     mainClass = "org.glavo.oruto.conformance.FontConformanceMain"
     jvmArgs(nativeFlags)
     jvmArgumentProviders.add(arguments)

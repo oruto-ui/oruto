@@ -44,7 +44,7 @@ final class FontCorpusDiscovery {
         int limit = Integer.parseInt(System.getProperty("oruto.conformance.maxFonts", "2147483647"));
         if (limit < 1) throw new IllegalArgumentException("Expected a positive font limit");
         for (Path root : roots) {
-            if (!Files.isDirectory(root)) continue;
+            if (!Files.exists(root)) continue;
             try (var files = Files.walk(root)) {
                 files.filter(Files::isRegularFile).filter(p -> filter.matcher(p.getFileName().toString()).find())
                         .map(p -> p.toAbsolutePath().normalize().toString())
