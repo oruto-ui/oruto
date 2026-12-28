@@ -10,6 +10,8 @@ import static org.glavo.oruto.font.internal.Bytes.*;
 /// Growable scratch for one active outline. Use separate instances for concurrent or nested calls.
 @NotNullByDefault
 public final class GlyphOutlineScratch {
+    /// TrueType light fitting workspace, initialized on demand.
+    @Nullable LightHinter lightHinter;
     /// Reusable curve analyzer for automatic fitting.
     @Nullable org.glavo.oruto.font.internal.autohint.AutoHinter autoHinter;
     /// Allocated on first use of TrueType device coordinates.

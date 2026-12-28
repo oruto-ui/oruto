@@ -30,6 +30,8 @@ public final class FontFace {
     private volatile byte @Nullable @Unmodifiable [] hintScripts;
     /// Alignment metrics for this instance.
     private volatile AutoHintMetrics.@Nullable Cache autoMetrics;
+    /// Han alignment zones for this variation instance.
+    private volatile @Nullable CjkMetrics cjkMetrics;
     /// Shared lazy bytecode definitions and per-instance size cache.
     private volatile @Nullable TrueTypeFontProgram fontProgram;
     /// Prepared sizes for this variation instance.
@@ -723,18 +725,23 @@ public final class FontFace {
     }
 
     /// Associates each glyph with the closest available calibration profile.
-    private AutoHintMetrics calibration(int glyph) {
+    private int hintScript(int glyph) {
         byte @Nullable @Unmodifiable [] scripts = origin.hintScripts;
         if (scripts == null) synchronized (origin) {
             scripts = origin.hintScripts;
             if (scripts == null) origin.hintScripts = scripts = AutoHintScript.classify(origin);
         }
+        return scripts[glyph];
+    }
+
+    /// Returns the alignment profile for a script index.
+    private AutoHintMetrics calibration(int script) {
         @Nullable var cache = autoMetrics;
         if (cache == null) synchronized (this) {
             cache = autoMetrics;
             if (cache == null) autoMetrics = cache = new AutoHintMetrics.Cache();
         }
-        return cache.get(this, scripts[glyph]);
+        return cache.get(this, script);
     }
 
     /// Identifies the fitting engine used by the light rendering policy.
@@ -832,8 +839,17 @@ public final class FontFace {
         if (hinting == OutlineHinting.AUTO_LIGHT) {
             Objects.checkIndex(glyphId, glyphCount);
             metrics.factor(fontSize);
+            int script = hintScript(glyphId);
+            if (outlines != null && (script == AutoHintScript.CJK.ordinal() || script == AutoHintScript.HANGUL.ordinal())) {
+                @Nullable var profile = cjkMetrics;
+                if (profile == null) synchronized (this) {
+                    profile = cjkMetrics;
+                    if (profile == null) cjkMetrics = profile = CjkMetrics.measure(outlines, this);
+                }
+                if (outlines.emitLight(glyphId, unitsPerEm(), fontSize, profile, flipY, sink, scratch)) return true;
+            }
             if (scratch.autoHinter == null) scratch.autoHinter = new AutoHinter();
-            return scratch.autoHinter.emit(this, glyphId, fontSize, flipY, sink, scratch, calibration(glyphId));
+            return scratch.autoHinter.emit(this, glyphId, fontSize, flipY, sink, scratch, calibration(script));
         }
         if (hinting != OutlineHinting.NONE && outlines != null && hasTrueTypeInstructions()) {
             Objects.checkIndex(glyphId, glyphCount);

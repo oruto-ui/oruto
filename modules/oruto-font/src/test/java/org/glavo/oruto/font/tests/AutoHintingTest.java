@@ -96,6 +96,26 @@ final class AutoHintingTest {
         for (int i = 5; i < sink.used; i += 4) assertTrue(sink.coords[i] < sink.coords[i - 4]);
     }
 
+    /// A stem split over two pixels shifts by the light displacement limit without changing width.
+    @Test void ideographicStem() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(28, 0, 1, 0x4e28, 0x4e28, 1));
+        var stroke = cat(words(1, 60, 0, 135, 700, 3, 0), bytes(1, 1, 1, 1),
+                words(60, 75, 0, -75, 0, 0, 700, 0));
+        var face = FontFace.parse(new TestFontBuilder().glyphs(false, bytes(), stroke).put(TableTag.CMAP, cmap).build());
+        var scratch = new GlyphOutlineScratch();
+        var sink = new OutlineProbe();
+        for (boolean flip : new boolean[]{false, true}) {
+            sink.reset();
+            assertTrue(face.emitOutline(1, 12, flip, OutlineHinting.AUTO_LIGHT, sink, scratch));
+            assertEquals(60, sink.coords[0] * 64);
+            assertEquals(104 + 14, sink.coords[2] * 64);
+            assertEquals(flip ? -538 : 538, sink.coords[5] * 64);
+        }
+        sink.reset();
+        face.emitOutline(1, 12, false, OutlineHinting.NONE, sink, scratch);
+        assertEquals(.72f, sink.coords[0], 1e-6f);
+    }
+
     /// Joining strokes share one vertical translation across forms and retain their thickness.
     @Test void mongolianJoins() {
         var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(40, 0, 2, 65, 69, 6, 0x1820, 0x1823, 1));

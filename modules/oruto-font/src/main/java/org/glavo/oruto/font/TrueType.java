@@ -115,10 +115,27 @@ final class TrueType {
 
     /// Fully validates the requested outline before exposing any callbacks.
     boolean emit(int glyph, float scale, boolean flip, GlyphOutlineSink sink, GlyphOutlineScratch s) {
-        s.points = s.contours = s.visits = 0;
-        decode(glyph, 0, s, null);
-        if (s.contours == 0) return false;
+        if (!loadDesign(glyph, s)) return false;
         s.replay(scale, flip ? -scale : scale, sink);
+        return true;
+    }
+
+    /// Decodes explicit vertices without running the native glyph program.
+    boolean loadDesign(int glyph, GlyphOutlineScratch s) {
+        s.points = s.contours = s.visits = 0;
+        s.overlap = false;
+        decode(glyph, 0, s, null);
+        return s.contours != 0;
+    }
+
+    /// Replays fitted control points before constructing implicit quadratic midpoints.
+    boolean emitLight(int glyph, int em, float size, CjkMetrics metrics, boolean flip,
+                      GlyphOutlineSink sink, GlyphOutlineScratch s) {
+        if (!loadDesign(glyph, s)) return false;
+        if (s.lightHinter == null) s.lightHinter = new LightHinter();
+        if (!s.lightHinter.fit(s, metrics, em, size)) return false;
+        if (s.overlap || coincidentContours(s)) sink.overlappingContours();
+        s.replay(1 / 64f, flip ? -1 / 64f : 1 / 64f, sink);
         return true;
     }
 
