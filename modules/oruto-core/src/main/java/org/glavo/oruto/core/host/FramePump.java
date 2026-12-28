@@ -65,8 +65,8 @@ final class FramePump implements AutoCloseable {
     private final LongSupplier clock;
     /// Mirror demand, checked independently of primary commits.
     private final BooleanSupplier demand;
-    /// Time between samples, in nanoseconds.
-    private final long compositionIntervalNanos;
+    /// Live time between independent composition samples, in nanoseconds.
+    private final LongSupplier compositionIntervalNanos;
     /// Earliest next render-side sample.
     private long nextTickNanos;
     /// Submission identity on this consumer.
@@ -118,23 +118,29 @@ final class FramePump implements AutoCloseable {
     /// Mirror workers share the native consumer ID allocator.
     FramePump(Surface surface, SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderThreadingMode mode,
               boolean mirror) {
-        this(surface, presenter, tracker, mode, mirror, System::nanoTime, surface.compositionIntervalNanos(), () -> true);
+        this(surface, presenter, tracker, RenderExecutor.fromMode(mode), mirror, System::nanoTime,
+                surface::compositionIntervalNanos, () -> true);
     }
 
-    /// Configures host time, pacing and optional viewer demand.
+    /// Configures host time, fixed pacing and optional viewer demand.
     FramePump(Surface surface, SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderThreadingMode mode,
               boolean mirror, LongSupplier clock, long intervalNanos, BooleanSupplier demand) {
         this(surface, presenter, tracker, RenderExecutor.fromMode(mode), mirror, clock, intervalNanos, demand);
     }
 
-    /// Configures a borrowed scheduler and the host's composition clock.
+    /// Configures a borrowed scheduler with a fixed composition interval.
     FramePump(Surface surface, SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderExecutor executor,
               boolean mirror, LongSupplier clock, long intervalNanos, BooleanSupplier demand) {
+        this(surface, presenter, tracker, executor, mirror, clock, positiveInterval(intervalNanos), demand);
+    }
+
+    /// Configures a borrowed scheduler and a live composition interval supplier.
+    FramePump(Surface surface, SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderExecutor executor,
+              boolean mirror, LongSupplier clock, LongSupplier intervalNanos, BooleanSupplier demand) {
         this.executor = executor;
-        if (intervalNanos <= 0) throw new IllegalArgumentException("Nonpositive composition interval");
         this.clock = clock;
         this.demand = demand;
-        compositionIntervalNanos = intervalNanos;
+        compositionIntervalNanos = Objects.requireNonNull(intervalNanos);
         this.surface = surface;
         this.presenter = presenter;
         this.tracker = tracker;
@@ -436,11 +442,18 @@ final class FramePump implements AutoCloseable {
         return id;
     }
 
+    /// Validates a fixed composition interval and adapts it to a supplier.
+    private static LongSupplier positiveInterval(long intervalNanos) {
+        if (intervalNanos <= 0) throw new IllegalArgumentException("Nonpositive composition interval");
+        return () -> intervalNanos;
+    }
+
     /// Presents a single sample and retires its lease independently of the commit version.
     private boolean render(Scene scene, long now, boolean tick) {
         if (!surfaceActive) return false;
         var pose = scratch.sample(scene.compositionTracks(), now);
-        nextTickNanos = now + compositionIntervalNanos;
+        long interval = Math.max(1L, compositionIntervalNanos.getAsLong());
+        nextTickNanos = now + interval;
         ticking = pose.hasActiveAnimations();
         @Nullable DamageRegion damage = lastPresentedScene == null ? null
                 : SceneDamage.computeDamageRegion(lastPresentedScene, lastPresentedPose, scene, pose);

@@ -57,6 +57,21 @@ class Win32LegacyCompatTest {
         assertTrue(upcalls.contains("\"void*\", \"int\", \"int\", \"int\""));
     }
 
+    /// Checks ClearType rotation across all four `DEVMODEW.dmDisplayOrientation` angles.
+    @Test void clearTypeRotation() {
+        var rgb = org.glavo.oruto.spi.host.DisplaySubpixelOrder.RGB_HORIZONTAL;
+        var bgr = org.glavo.oruto.spi.host.DisplaySubpixelOrder.BGR_HORIZONTAL;
+        var none = org.glavo.oruto.spi.host.DisplaySubpixelOrder.NONE;
+        assertEquals(rgb, org.glavo.oruto.platform.win32.internal.Win32Displays.rotateClearType(rgb, 0));
+        assertEquals(org.glavo.oruto.spi.host.DisplaySubpixelOrder.RGB_VERTICAL,
+                org.glavo.oruto.platform.win32.internal.Win32Displays.rotateClearType(rgb, 1));
+        assertEquals(bgr, org.glavo.oruto.platform.win32.internal.Win32Displays.rotateClearType(rgb, 2));
+        assertEquals(org.glavo.oruto.spi.host.DisplaySubpixelOrder.BGR_VERTICAL,
+                org.glavo.oruto.platform.win32.internal.Win32Displays.rotateClearType(rgb, 3));
+        assertEquals(rgb, org.glavo.oruto.platform.win32.internal.Win32Displays.rotateClearType(bgr, 2));
+        assertEquals(none, org.glavo.oruto.platform.win32.internal.Win32Displays.rotateClearType(none, 1));
+    }
+
     /// Checks every field against the SDK offsets for both target architectures.
     @Test void layouts() {
         assertThrows(IllegalArgumentException.class, () -> Win32Abi.of(2));

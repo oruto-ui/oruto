@@ -214,6 +214,8 @@ enum Call {
     GetMonitorInfoW(JAVA_INT, ADDRESS, ADDRESS),
     /// Enumerates attached monitors.
     EnumDisplayMonitors(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, PTR_INT),
+    /// Reads current display mode frequency and orientation.
+    EnumDisplaySettingsW(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS),
     /// Effective monitor DPI.
     GetDpiForMonitor(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS),
     /// Restored outer frame in workspace coordinates.

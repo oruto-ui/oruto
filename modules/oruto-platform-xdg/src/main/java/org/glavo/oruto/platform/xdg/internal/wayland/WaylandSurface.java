@@ -84,14 +84,20 @@ abstract class WaylandSurface extends XdgSurface {
         if (!configured) host.sync();
     }
 
-    /// Prefers compositor-assigned fractional scale to integer output scales.
+    /// Prefers compositor-assigned fractional scale to integer output scales and refreshes output cadence.
     void rescale() {
+        refreshDisplayInterval();
         float factor = preferred;
         if (factor <= 0) {
             factor = 1;
             for (long output : outputs) factor = Math.max(factor, host.outputs.getOrDefault(output, 1));
         }
         if (factor != metrics().scaleFactor()) apply(metrics().logicalSize(), factor);
+    }
+
+    /// Updates composition pacing to match the fastest output containing this surface.
+    void refreshDisplayInterval() {
+        updateDisplayIntervalNanos(host.frameIntervalNanosForOutputs(outputs));
     }
 
     /// Keeps shell and physical extents synchronized.

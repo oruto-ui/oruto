@@ -9,6 +9,7 @@ import org.glavo.oruto.core.font.FontManager;
 import org.glavo.oruto.core.input.InputModality;
 import org.glavo.oruto.spi.controller.ControllerGlyphStyle;
 import org.glavo.oruto.spi.host.DesktopLaunchCapability;
+import org.glavo.oruto.spi.host.DisplayMedium;
 import org.glavo.oruto.spi.host.SystemPowerState;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.dialog.FileDialogCapability;
@@ -143,12 +144,17 @@ public final class Environment {
         return values.hashCode();
     }
 
-    /// A popup inherits its logical owner's context and its host's scale and safe insets.
+    /// A popup inherits its logical owner's context and its host's scale, safe insets, medium, and subpixel layout.
     public static Environment mergeSurfaceOverrides(Environment logicalOwnerEnv, Environment hostSurfaceEnv) {
         return logicalOwnerEnv.with(RENDER_SCALE, hostSurfaceEnv.get(RENDER_SCALE))
-                .with(SAFE_INSETS, hostSurfaceEnv.get(SAFE_INSETS));
+                .with(SAFE_INSETS, hostSurfaceEnv.get(SAFE_INSETS))
+                .with(DISPLAY_MEDIUM, hostSurfaceEnv.get(DISPLAY_MEDIUM))
+                .with(SUBPIXEL_LAYOUT, hostSurfaceEnv.get(SUBPIXEL_LAYOUT));
     }
 
+    /// Physical display medium class guiding contrast, motion, and effect policies.
+    public static final EnvironmentKey<DisplayMedium> DISPLAY_MEDIUM =
+            EnvironmentKey.of(() -> DisplayMedium.STANDARD);
     /// Preferred physical pixel order for opaque presentation.
     public static final EnvironmentKey<SubpixelLayout> SUBPIXEL_LAYOUT = EnvironmentKey.of(() -> SubpixelLayout.NONE);
     /// Low-resolution text grid fitting.

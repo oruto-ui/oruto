@@ -16,6 +16,7 @@ import org.glavo.oruto.core.style.TransitionSpec;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.spi.gpu.GpuHal;
 import org.glavo.oruto.spi.host.ColorScheme;
+import org.glavo.oruto.spi.host.DisplayMedium;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.spi.host.WindowDescriptor;
@@ -27,6 +28,7 @@ import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.ToastController;
 import org.glavo.oruto.widgets.theme.Theme;
 import org.glavo.oruto.widgets.theme.ThemeAppearance;
+import org.glavo.oruto.widgets.theme.Themes;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -68,6 +70,10 @@ public final class AppContext {
     private final Function<Locale, TextDirection> textDirectionResolver;
     /// Whether the application is running interactively (false for smoke/preview/headless runs).
     private final boolean interactive;
+    /// Whether OLED dark mode and e-paper automatically select specialized theme presets.
+    private final boolean adaptThemeToDisplayMedium;
+    /// Last reported primary display medium.
+    private DisplayMedium displayMedium = DisplayMedium.STANDARD;
     /// Ordered GPU candidates selected for new native windows.
     private @Unmodifiable List<GpuHal> gpuCandidates = List.of();
     /// Presenter selected when a windowless session acquires a primary surface.
@@ -97,6 +103,7 @@ public final class AppContext {
                Function<Locale, WritingMode> writingModeResolver,
                Function<Locale, TextDirection> textDirectionResolver,
                boolean interactive,
+               boolean adaptThemeToDisplayMedium,
                long atlasBudgetBytes) {
         this.platformHost = Objects.requireNonNull(platformHost);
         this.resourceTracker = Objects.requireNonNull(resourceTracker);
@@ -109,6 +116,7 @@ public final class AppContext {
         this.writingModeResolver = Objects.requireNonNull(writingModeResolver);
         this.textDirectionResolver = Objects.requireNonNull(textDirectionResolver);
         this.interactive = interactive;
+        this.adaptThemeToDisplayMedium = adaptThemeToDisplayMedium;
         this.atlasBudgetBytes = atlasBudgetBytes;
         bindReactiveSynchronizers();
     }
@@ -307,8 +315,62 @@ public final class AppContext {
     /// Handles live system appearance changes when {@link #themeMode()} is {@link AppThemeMode#SYSTEM}.
     void onSystemAppearanceChanged(SystemAppearance appearance) {
         if (themeMode.peek() != AppThemeMode.SYSTEM) return;
-        Theme next = theme.peek().withAppearance(resolveAppearance(appearance));
+        Theme next = resolveTheme(theme.peek(), resolveAppearance(appearance));
         if (!next.equals(theme.peek())) theme.set(next);
+    }
+
+    /// Re-evaluates theme presets when the primary display medium changes (e.g. moving to OLED or e-paper).
+    void onDisplayMediumChanged(DisplayMedium nextMedium) {
+        DisplayMedium previous = displayMedium;
+        displayMedium = Objects.requireNonNull(nextMedium, "nextMedium");
+        if (!adaptThemeToDisplayMedium || previous == nextMedium) return;
+        if (syncingTheme) return;
+        syncingTheme = true;
+        try {
+            @Nullable ManagedWindow primary = windows.primaryWindow();
+            ThemeAppearance target = switch (themeMode.peek()) {
+                case LIGHT -> ThemeAppearance.LIGHT;
+                case DARK -> ThemeAppearance.DARK;
+                case HIGH_CONTRAST -> ThemeAppearance.HIGH_CONTRAST;
+                case SYSTEM -> primary == null
+                        ? ThemeAppearance.LIGHT
+                        : resolveAppearance(primary.session().systemAppearance());
+            };
+            Theme current = theme.peek();
+            Theme next = resolveTheme(current, target);
+            if (!next.equals(current)) {
+                theme.set(next);
+            } else {
+                syncThemeToWindows(next);
+            }
+        } finally {
+            syncingTheme = false;
+        }
+    }
+
+    /// Resolves the target theme honoring OLED true-black and e-paper adaptations when enabled.
+    private Theme resolveTheme(Theme current, ThemeAppearance target) {
+        if (adaptThemeToDisplayMedium) {
+            if (displayMedium == DisplayMedium.E_PAPER) {
+                var epaper = Themes.ePaper();
+                return epaper.withDensity(current.density()).withSkins(current.skins());
+            }
+            if (displayMedium == DisplayMedium.OLED && target == ThemeAppearance.DARK) {
+                var oled = Themes.darkOled();
+                return oled.withDensity(current.density()).withSkins(current.skins());
+            }
+        }
+        if (displayMedium != DisplayMedium.E_PAPER
+                && current.palette().equals(Themes.ePaper().palette())
+                && current.motion() == org.glavo.oruto.widgets.theme.ThemeMotion.REDUCED) {
+            Theme preset = switch (target) {
+                case LIGHT -> Themes.light();
+                case DARK -> Themes.dark();
+                case HIGH_CONTRAST -> Themes.highContrast();
+            };
+            return preset.withDensity(current.density()).withSkins(current.skins());
+        }
+        return current.withAppearance(target);
     }
 
     /// Computes and applies the effective theme for the requested mode.
@@ -325,7 +387,7 @@ public final class AppContext {
                         ? ThemeAppearance.LIGHT
                         : resolveAppearance(primary.session().systemAppearance());
             };
-            Theme next = theme.peek().withAppearance(target);
+            Theme next = resolveTheme(theme.peek(), target);
             if (!next.equals(theme.peek())) {
                 theme.set(next);
             } else {

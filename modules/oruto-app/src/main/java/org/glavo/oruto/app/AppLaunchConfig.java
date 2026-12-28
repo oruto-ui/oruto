@@ -5,6 +5,8 @@ import org.glavo.oruto.core.host.ControllerSelectionPolicy;
 import org.glavo.oruto.core.host.RenderExecutor;
 import org.glavo.oruto.core.host.WindowClosePolicy;
 import org.glavo.oruto.image.ImageCodecRegistry;
+import org.glavo.oruto.scene.SubpixelLayout;
+import org.glavo.oruto.spi.host.DisplayMedium;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.host.WindowInitialPlacement;
 import org.glavo.oruto.spi.surface.TitlebarMode;
@@ -81,6 +83,12 @@ public final class AppLaunchConfig {
     private final long atlasBudgetBytes;
     /// Initial application theme mode.
     private final AppThemeMode themeMode;
+    /// Explicit display medium override, or null to follow host display capabilities.
+    private final @Nullable DisplayMedium displayMedium;
+    /// Explicit text subpixel layout override, or null for automatic safe resolution.
+    private final @Nullable SubpixelLayout subpixelLayoutOverride;
+    /// Whether `AppContext` automatically selects OLED true-black and e-paper themes.
+    private final boolean adaptThemeToDisplayMedium;
     /// Explicit initial locale, or null to follow the JVM display locale.
     private final @Nullable Locale initialLocale;
     /// Whether the application tracks system display-locale changes automatically.
@@ -119,6 +127,9 @@ public final class AppLaunchConfig {
         this.webOptions = Map.copyOf(builder.webOptions);
         this.atlasBudgetBytes = Math.max(MIN_ATLAS_BUDGET_BYTES, builder.atlasBudgetBytes);
         this.themeMode = builder.themeMode;
+        this.displayMedium = builder.displayMedium;
+        this.subpixelLayoutOverride = builder.subpixelLayoutOverride;
+        this.adaptThemeToDisplayMedium = builder.adaptThemeToDisplayMedium;
         this.initialLocale = builder.initialLocale;
         this.followSystemLocale = builder.followSystemLocale;
         this.writingModeResolver = builder.writingModeResolver;
@@ -211,6 +222,40 @@ public final class AppLaunchConfig {
     /// Initial application theme mode.
     public AppThemeMode themeMode() { return themeMode; }
 
+    /// Explicit display medium override, or null when using the active display's reported medium.
+    public @Nullable DisplayMedium displayMedium() { return displayMedium; }
+
+    /// Explicit subpixel layout override, or null when resolved automatically from display properties.
+    public @Nullable SubpixelLayout subpixelLayoutOverride() { return subpixelLayoutOverride; }
+
+    /// Whether theme selection automatically adapts to OLED and e-paper displays.
+    public boolean adaptThemeToDisplayMedium() { return adaptThemeToDisplayMedium; }
+
+    /// Parses a `-Doruto.display.medium` value, returning null when unset or blank.
+    public static @Nullable DisplayMedium parseDisplayMedium(@Nullable String value) {
+        if (value == null || value.isBlank()) return null;
+        return switch (value.strip().toLowerCase(Locale.ROOT).replace('-', '_')) {
+            case "standard" -> DisplayMedium.STANDARD;
+            case "oled" -> DisplayMedium.OLED;
+            case "e_paper", "epaper" -> DisplayMedium.E_PAPER;
+            case "projector" -> DisplayMedium.PROJECTOR;
+            default -> throw new IllegalArgumentException(
+                    "Expected display medium standard|oled|e-paper|projector, got: " + value);
+        };
+    }
+
+    /// Parses a `-Doruto.display.subpixel` value, returning null when unset or blank.
+    public static @Nullable SubpixelLayout parseSubpixelLayout(@Nullable String value) {
+        if (value == null || value.isBlank()) return null;
+        return switch (value.strip().toLowerCase(Locale.ROOT).replace('-', '_')) {
+            case "none" -> SubpixelLayout.NONE;
+            case "rgb", "rgb_horizontal" -> SubpixelLayout.RGB_HORIZONTAL;
+            case "bgr", "bgr_horizontal" -> SubpixelLayout.BGR_HORIZONTAL;
+            default -> throw new IllegalArgumentException(
+                    "Expected subpixel layout none|rgb|bgr, got: " + value);
+        };
+    }
+
     /// Explicit initial locale, or null when following the system default locale.
     public @Nullable Locale initialLocale() { return initialLocale; }
 
@@ -276,6 +321,13 @@ public final class AppLaunchConfig {
         private long atlasBudgetBytes = DEFAULT_ATLAS_BUDGET_BYTES;
         /// Initial theme mode.
         private AppThemeMode themeMode = AppThemeMode.SYSTEM;
+        /// Optional display medium override initialized from `-Doruto.display.medium`.
+        private @Nullable DisplayMedium displayMedium = parseDisplayMedium(System.getProperty("oruto.display.medium"));
+        /// Optional subpixel layout override initialized from `-Doruto.display.subpixel`.
+        private @Nullable SubpixelLayout subpixelLayoutOverride =
+                parseSubpixelLayout(System.getProperty("oruto.display.subpixel"));
+        /// Whether to automatically adapt themes for OLED dark mode and e-paper panels.
+        private boolean adaptThemeToDisplayMedium = true;
         /// Optional explicit locale.
         private @Nullable Locale initialLocale;
         /// Whether follow-system-locale was explicitly configured.
@@ -438,6 +490,24 @@ public final class AppLaunchConfig {
         /// Sets the initial application theme mode.
         public Builder themeMode(AppThemeMode themeMode) {
             this.themeMode = Objects.requireNonNull(themeMode, "themeMode");
+            return this;
+        }
+
+        /// Overrides the display medium reported by the platform host (null restores automatic detection).
+        public Builder displayMedium(@Nullable DisplayMedium displayMedium) {
+            this.displayMedium = displayMedium;
+            return this;
+        }
+
+        /// Overrides automatic subpixel layout resolution (null restores safe automatic resolution).
+        public Builder subpixelLayoutOverride(@Nullable SubpixelLayout subpixelLayoutOverride) {
+            this.subpixelLayoutOverride = subpixelLayoutOverride;
+            return this;
+        }
+
+        /// Controls whether OLED dark mode uses `Themes.darkOled()` and e-paper uses `Themes.ePaper()`.
+        public Builder adaptThemeToDisplayMedium(boolean adaptThemeToDisplayMedium) {
+            this.adaptThemeToDisplayMedium = adaptThemeToDisplayMedium;
             return this;
         }
 

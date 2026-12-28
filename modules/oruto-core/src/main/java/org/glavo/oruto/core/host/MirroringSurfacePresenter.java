@@ -120,8 +120,8 @@ public final class MirroringSurfacePresenter implements SurfacePresenter, AutoCl
                 }
 
                 @Override public void hibernate() { mirror.hibernate(); }
-            }, tracker, RenderThreadingMode.DEDICATED_RENDER_THREAD, true, System::nanoTime,
-                    destination.compositionIntervalNanos(), viewers);
+            }, tracker, RenderExecutor.fromMode(RenderThreadingMode.DEDICATED_RENDER_THREAD), true, System::nanoTime,
+                    destination::compositionIntervalNanos, viewers);
         }
         pump.mirror(scene, refresh);
     }

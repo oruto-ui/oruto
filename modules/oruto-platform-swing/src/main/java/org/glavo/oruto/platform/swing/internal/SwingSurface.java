@@ -93,6 +93,7 @@ public abstract class SwingSurface implements Surface, CursorCapability, DropTar
         panel.addComponentListener(component);
         panel.addHierarchyListener(hierarchy);
         panel.addPropertyChangeListener("graphicsConfiguration", graphics);
+        refreshDisplayInterval();
     }
 
     /// Embedded Swing component.
@@ -117,9 +118,21 @@ public abstract class SwingSurface implements Surface, CursorCapability, DropTar
     @Override public final void setEventListener(@Nullable SurfaceEventListener sink) { listener = sink; }
     /// Configures pacing for new wakeups.
     @Override public final void setFramePacing(FramePacingConfig config) { pacing = config; }
+    /// Live frame interval of the active Swing monitor in nanoseconds.
+    private volatile long displayIntervalNanos = 16_666_667L;
+
     /// Default refresh cadence for independent composition.
     @Override public final long compositionIntervalNanos() {
-        return pacing.mode() == FramePacingMode.CAPPED ? Math.max(1, 1_000_000_000L / pacing.maxFps()) : 16_666_667L;
+        return pacing.mode() == FramePacingMode.CAPPED ? Math.max(1, 1_000_000_000L / pacing.maxFps())
+                : displayIntervalNanos;
+    }
+
+    /// Updates [displayIntervalNanos] from the panel's current graphics device display mode.
+    private void refreshDisplayInterval() {
+        @Nullable var config = panel.getGraphicsConfiguration();
+        if (config == null) return;
+        int rate = config.getDevice().getDisplayMode().getRefreshRate();
+        displayIntervalNanos = rate > 0 ? Math.max(1_000_000L, Math.round(1_000_000_000.0 / rate)) : 16_666_667L;
     }
 
     /// Exposes software rendering, text composition, cursor and drop services.
@@ -148,6 +161,7 @@ public abstract class SwingSurface implements Surface, CursorCapability, DropTar
     /// Checks the current device transform before dispatching a paint.
     final void resize() {
         if (state == SurfaceLifecycleState.CLOSED || panel.getWidth() <= 0 || panel.getHeight() <= 0) return;
+        refreshDisplayInterval();
         @Nullable var config = panel.getGraphicsConfiguration();
         float scale = config == null ? 1 : (float) config.getDefaultTransform().getScaleX();
         if (metrics.logicalSize().width() == panel.getWidth() && metrics.logicalSize().height() == panel.getHeight()

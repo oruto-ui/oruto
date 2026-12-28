@@ -55,6 +55,8 @@ class Win32CaptureAndDisplayTest {
             var topology = requireNonNull(host.queryCapability(DisplayTopologyCapability.class));
             assertEquals(1, topology.displays().stream().filter(DisplayInfo::primary).count());
             var monitor = topology.displays().getFirst();
+            assertTrue(monitor.capabilities().refreshRateHz() >= 0f);
+            assertTrue(monitor.capabilities().frameIntervalNanos() >= 1_000_000L);
             assertTrue(topology.virtualDesktopLogicalBounds().contains(0,0));
             var window = host.createWindow(new WindowDescriptor("Placement",new Size(64,64),false,false));
             var placement = requireNonNull(window.queryCapability(WindowPlacementCapability.class));

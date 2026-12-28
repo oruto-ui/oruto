@@ -347,7 +347,10 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
                 power.refresh();
                 return 1;
             }
-            if (message == 0x007e && hwnd.address() == monitorWindow.address()) displays.refresh();
+            if (message == 0x007e && hwnd.address() == monitorWindow.address()) {
+                displays.refresh();
+                for (var surface : windows.values()) surface.refreshMonitorInterval();
+            }
             if (message == WAKEUP && mailbox != null && hwnd.address() == mailbox.address()) {
                 if (!closed) drainTasks();
                 return 0;

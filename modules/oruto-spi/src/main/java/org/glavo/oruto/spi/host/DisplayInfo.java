@@ -8,13 +8,21 @@ import java.util.Objects;
 @NotNullByDefault
 @SuppressWarnings("exports")
 public record DisplayInfo(long displayId, String name, boolean primary, Rect logicalBounds, Rect logicalWorkArea,
-                          IntRect physicalBounds, float scaleFactor) {
-    /// Requires positive dimensions and scale.
+                          IntRect physicalBounds, float scaleFactor, DisplayCapabilities capabilities) {
+    /// Requires positive dimensions, positive scale, and non-null capabilities.
     public DisplayInfo {
         Objects.requireNonNull(name);
+        Objects.requireNonNull(capabilities);
         if (logicalBounds.isEmpty() || logicalWorkArea.isEmpty() || physicalBounds.width() == 0
                 || physicalBounds.height() == 0 || !Float.isFinite(scaleFactor) || scaleFactor <= 0)
             throw new IllegalArgumentException("Invalid display geometry");
+    }
+
+    /// Backward-compatible constructor defaulting to [DisplayCapabilities#DEFAULT].
+    public DisplayInfo(long displayId, String name, boolean primary, Rect logicalBounds, Rect logicalWorkArea,
+                       IntRect physicalBounds, float scaleFactor) {
+        this(displayId, name, primary, logicalBounds, logicalWorkArea, physicalBounds, scaleFactor,
+                DisplayCapabilities.DEFAULT);
     }
 
     /// Converts logical edges relative to this monitor's origin.

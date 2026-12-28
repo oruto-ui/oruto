@@ -25,10 +25,24 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     /// Software blits complete without platform message dispatch.
     @Override public boolean supportsIndependentSoftwarePresentation() { return true; }
 
+    /// Live refresh interval of the monitor currently hosting this surface.
+    private volatile long monitorIntervalNanos = 16_666_667L;
+
     /// Sampling period for independent animation ticks.
     @Override public long compositionIntervalNanos() {
         return pacing.mode() == FramePacingMode.CAPPED ? Math.max(1, 1_000_000_000L / pacing.maxFps())
-                : 16_666_667L;
+                : monitorIntervalNanos;
+    }
+
+    /// Updates [monitorIntervalNanos] from the monitor hosting this HWND.
+    final void refreshMonitorInterval() {
+        if (state == SurfaceLifecycleState.CLOSED) return;
+        try {
+            long id = MonitorFromWindow.pointer(hwnd, 2).address();
+            monitorIntervalNanos = loop.displays.frameIntervalNanosForMonitor(id);
+        } catch (RuntimeException ignored) {
+            // Keep prior interval if display enumeration is unavailable.
+        }
     }
 
     /// Current client cursor and shell drop registration.
@@ -80,6 +94,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
         this.hwnd = hwnd;
         try {
             metrics = readMetrics();
+            refreshMonitorInterval();
             uia = UiaReturnRawElementProvider.available() ? new Win32Uia(this) : null;
             loop.attach(this);
         } catch (Throwable failure) {
@@ -102,6 +117,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
 
     /// Publishes changed metrics synchronously to support modal resize loops.
     private void refreshMetrics() {
+        refreshMonitorInterval();
         var next = readMetrics();
         if (!next.equals(metrics)) {
             metrics = next;
@@ -152,6 +168,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
         if (state == SurfaceLifecycleState.CLOSED) return false;
         switch (message) {
             case 0x0003 -> { // WM_MOVE
+                refreshMonitorInterval();
                 onMoved();
                 return false;
             }

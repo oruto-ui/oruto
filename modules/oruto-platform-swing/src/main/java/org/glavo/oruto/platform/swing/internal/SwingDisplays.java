@@ -2,7 +2,11 @@ package org.glavo.oruto.platform.swing.internal;
 
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.spi.host.DisplayCapabilities;
+import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.host.DisplayInfo;
+import org.glavo.oruto.spi.host.DisplayMedium;
+import org.glavo.oruto.spi.host.DisplaySubpixelOrder;
 import org.glavo.oruto.spi.host.DisplayTopologyCapability;
 import java.awt.GraphicsEnvironment;
 import java.awt.Toolkit;
@@ -38,9 +42,13 @@ public final class SwingDisplays implements DisplayTopologyCapability {
                         Math.max(1, bounds.height - insets.top - insets.bottom));
                 float scale = (float) config.getDefaultTransform().getScaleX();
                 var mode = device.getDisplayMode();
+                int rate = mode.getRefreshRate();
+                float hz = rate > 0 ? (float) rate : 60f;
+                var capabilities = new DisplayCapabilities(hz, DisplaySubpixelOrder.UNKNOWN,
+                        DisplayColorSpace.SRGB, 1f, DisplayMedium.STANDARD);
                 result.add(new DisplayInfo(result.size() + 1, device.getIDstring(),
                         device == environment.getDefaultScreenDevice(), area, work,
-                        new IntRect(bounds.x, bounds.y, mode.getWidth(), mode.getHeight()), scale));
+                        new IntRect(bounds.x, bounds.y, mode.getWidth(), mode.getHeight()), scale, capabilities));
             }
             if (!result.isEmpty()) return List.copyOf(result);
         }

@@ -99,7 +99,7 @@ public final class OrutoSession implements AutoCloseable {
                 .with(Environment.HIGH_CONTRAST, theme.peek().appearance() == ThemeAppearance.HIGH_CONTRAST);
         context = new AppContext(host, tracker, windows, assets, theme, Signal.of(config.themeMode()), Signal.of(locale),
                 config.followSystemLocale(), config.writingModeResolver(), config.textDirectionResolver(),
-                interactive, config.atlasBudgetBytes());
+                interactive, config.adaptThemeToDisplayMedium(), config.atlasBudgetBytes());
         windows.baseEnvironment(base.with(AppContext.CURRENT, context));
     }
 
@@ -163,9 +163,12 @@ public final class OrutoSession implements AutoCloseable {
                     var session = managed.session();
                     var presenter = Objects.requireNonNull(holder[0]);
                     presenter.attach(session);
+                    session.setDisplayOverrides(config.displayMedium(), config.subpixelLayoutOverride());
                     if (managed.isPrimary()) {
                         context.bindPrimary(presenter);
                         session.addCloseListener(() -> context.bindPrimary(null));
+                        context.onDisplayMediumChanged(session.displayMedium());
+                        session.setDisplayMediumListener(context::onDisplayMediumChanged);
                         context.onSystemAppearanceChanged(session.systemAppearance());
                     }
                     session.setAppearanceListener(context::onSystemAppearanceChanged);

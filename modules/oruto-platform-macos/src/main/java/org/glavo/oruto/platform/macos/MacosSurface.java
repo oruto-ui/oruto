@@ -68,6 +68,8 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
     private volatile long next;
     /// Paint coalescing.
     private final java.util.concurrent.atomic.AtomicBoolean scheduled = new java.util.concurrent.atomic.AtomicBoolean();
+    /// Live frame interval of the screen currently hosting this window.
+    private volatile long displayIntervalNanos = 16_666_667L;
     /// Pacing policy.
     private volatile FramePacingConfig pacing = FramePacingConfig.DEFAULT;
 
@@ -153,9 +155,21 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
         var local = msg("RRp",view,"convertRect:toView:",a,box(a,r.x(),r.y(),r.width(),r.height()),NULL);
         return (MemorySegment)msg("RR",window,"convertRectToScreen:",a,local);
     }
+    /// Updates [displayIntervalNanos] from the window's active `NSScreen`.
+    private void refreshDisplayInterval() {
+        var screen = ptr(window, "screen");
+        if (screen.address() != 0 && responds(screen, "maximumFramesPerSecond")) {
+            long fps = number(screen, "maximumFramesPerSecond");
+            displayIntervalNanos = fps > 0 ? Math.max(1_000_000L, Math.round(1_000_000_000.0 / fps)) : 16_666_667L;
+        } else {
+            displayIntervalNanos = 16_666_667L;
+        }
+    }
+
     /// Reads logical dimensions independently of Retina scaling.
     SurfaceMetrics measure() {
         try (var a = Arena.ofConfined()) {
+            refreshDisplayInterval();
             var bounds = rect((MemorySegment)msg("R",view,"bounds",a));
             float scale = responds(window, "backingScaleFactor") ? (float)(double)msg("d",window,"backingScaleFactor") : 1f;
             if (responds(layer, "setContentsScale:")) msg("vd",layer,"setContentsScale:",(double)scale);
@@ -170,6 +184,7 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
             return accessibility.dispatch(receiver,name,args);
         switch (name) {
             case "windowShouldClose:" -> { host.loop.post(listener::onCloseRequested); return (byte)0; }
+            case "windowDidChangeScreen:" -> refreshDisplayInterval();
             case "windowDidResize:", "windowDidChangeBackingProperties:" -> {
                 var updated = measure();
                 if (!metrics.equals(updated)) {
@@ -220,6 +235,12 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
     }
     /// Identifies a layer rather than an NSWindow.
     @Override public NativeSurfaceKind nativeSurfaceKind() { return NativeSurfaceKind.MACOS_METAL_LAYER; }
+    /// Returns the preferred composition interval derived from pacing or the active screen refresh rate.
+    @Override public long compositionIntervalNanos() {
+        return pacing.mode() == FramePacingMode.CAPPED ? Math.max(1L, 1_000_000_000L / pacing.maxFps())
+                : displayIntervalNanos;
+    }
+
     /// Applies the next frame policy.
     @Override public void setFramePacing(FramePacingConfig value) { pacing = value; requestWakeup(); }
     /// Coalesces repeated requests until the next frame.
@@ -231,7 +252,7 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
             next = System.nanoTime()+switch (pacing.mode()) {
                 case UNCAPPED -> 0;
                 case CAPPED -> 1_000_000_000L/pacing.maxFps();
-                default -> 16_666_667L;
+                default -> displayIntervalNanos;
             };
             listener.onPaintRequested();
             if (pacing.mode()==FramePacingMode.CONTINUOUS_VSYNC) requestWakeup();

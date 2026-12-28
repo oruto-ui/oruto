@@ -65,8 +65,38 @@ final class KmsWindowSurface implements WindowSurface, DisplayTopologyCapability
         var logical = new Size(scanout.width / scale, scanout.height / scale);
         metrics = new SurfaceMetrics(logical, new IntSize(scanout.width, scanout.height), scale, Rect.EMPTY);
         var bounds = new Rect(0, 0, logical.width(), logical.height());
+        float hz = Math.max(0f, (float) selection.mode().refresh());
+        var capabilities = new DisplayCapabilities(hz,
+                parseSubpixelOrder(System.getProperty("oruto.display.subpixel")),
+                DisplayColorSpace.SRGB, 1f,
+                parseDisplayMedium(System.getProperty("oruto.display.medium")));
         outputs = List.of(new DisplayInfo(selection.connector().id(), selection.connector().name(), true,
-                bounds, bounds, IntRect.ofSize(metrics.physicalSize()), scale));
+                bounds, bounds, IntRect.ofSize(metrics.physicalSize()), scale, capabilities));
+    }
+
+    /// Parses an optional `-Doruto.display.medium` override for embedded OLED or e-paper panels.
+    private static DisplayMedium parseDisplayMedium(@Nullable String value) {
+        if (value == null || value.isBlank()) return DisplayMedium.STANDARD;
+        return switch (value.strip().toLowerCase(Locale.ROOT).replace('-', '_')) {
+            case "oled" -> DisplayMedium.OLED;
+            case "e_paper", "epaper" -> DisplayMedium.E_PAPER;
+            case "projector" -> DisplayMedium.PROJECTOR;
+            default -> DisplayMedium.STANDARD;
+        };
+    }
+
+    /// Parses an optional `-Doruto.display.subpixel` override for embedded panels.
+    private static DisplaySubpixelOrder parseSubpixelOrder(@Nullable String value) {
+        if (value == null || value.isBlank()) return DisplaySubpixelOrder.UNKNOWN;
+        return switch (value.strip().toLowerCase(Locale.ROOT).replace('-', '_')) {
+            case "none" -> DisplaySubpixelOrder.NONE;
+            case "rgb", "rgb_horizontal" -> DisplaySubpixelOrder.RGB_HORIZONTAL;
+            case "bgr", "bgr_horizontal" -> DisplaySubpixelOrder.BGR_HORIZONTAL;
+            case "rgb_vertical" -> DisplaySubpixelOrder.RGB_VERTICAL;
+            case "bgr_vertical" -> DisplaySubpixelOrder.BGR_VERTICAL;
+            case "non_standard" -> DisplaySubpixelOrder.NON_STANDARD;
+            default -> DisplaySubpixelOrder.UNKNOWN;
+        };
     }
 
     /// Exposes native handles only when a GBM window exists.

@@ -41,6 +41,7 @@ import org.glavo.oruto.scene.ImageSampling;
 import org.glavo.oruto.scene.LayerSpec;
 import org.glavo.oruto.scene.RectClip;
 import org.glavo.oruto.scene.Shadow;
+import org.glavo.oruto.spi.host.DisplayMedium;
 import org.glavo.oruto.scene.SolidBrush;
 import org.glavo.oruto.scene.tree.ClipNode;
 import org.glavo.oruto.scene.tree.DisplayListNode;
@@ -306,7 +307,8 @@ public final class SceneProjector {
 
         int start = tracks.size();
         long id = widget.nodeId();
-        @Nullable Consumer<Canvas> paint = drawing(widget, bounds, scale);
+        boolean ePaper = widget.environment().get(Environment.DISPLAY_MEDIUM) == DisplayMedium.E_PAPER;
+        @Nullable Consumer<Canvas> paint = drawing(widget, bounds, scale, ePaper);
         DisplayList tape = DisplayList.EMPTY;
         @Nullable Consumer<Canvas> foregroundPaint = null;
         DisplayList foregroundTape = DisplayList.EMPTY;
@@ -317,7 +319,7 @@ public final class SceneProjector {
                     ? prior.tape() : recordList(paint);
         }
         if (widget instanceof Box box && !widget.children().isEmpty()) {
-            var shadow = box.presented(SHADOW);
+            var shadow = ePaper ? NO_SHADOW : box.presented(SHADOW);
             float bw = box.borderWidth().toLogical(scale);
             var borderColor = box.presented(BORDER_COLOR);
             boolean insetShadow = shadow.inset() && shadow.color().alpha() > 0;
@@ -509,17 +511,21 @@ public final class SceneProjector {
         return EvaluatedPose.sampleEndpoints(new CompositionTrackTable.Builder().add(track).build());
     }
 
+    /// Transparent zero-radius shadow substituted on e-paper displays.
+    private static final Shadow NO_SHADOW = new Shadow(0f, 0f, 0f, 0f, Color.TRANSPARENT, false);
+
     /// Captures drawing inputs in local coordinates, without retaining a widget in the scene.
-    private static @Nullable Consumer<Canvas> drawing(Widget widget, Rect bounds, float scale) {
+    private static @Nullable Consumer<Canvas> drawing(Widget widget, Rect bounds, float scale, boolean ePaper) {
         var area = new Rect(0, 0, bounds.width(), bounds.height());
         return switch (widget) {
             case Control<?, ?> control -> new SkinDrawing(control, area, scale);
             case Component component when component.paintsDecoration() ->
                     new Decoration(RoundedRect.of(area, component.presented(CORNER_RADII)), null,
-                            component.presented(SHADOW), component.presented(BACKGROUND),
+                            ePaper ? NO_SHADOW : component.presented(SHADOW), component.presented(BACKGROUND),
                             component.presented(BORDER_WIDTH), component.presented(BORDER_COLOR), true);
             case Box box -> new Decoration(RoundedRect.of(area, box.presented(CORNER_RADII)),
-                    box.opticalGlass(), box.presented(SHADOW), box.presented(BACKGROUND),
+                    ePaper ? null : box.opticalGlass(), ePaper ? NO_SHADOW : box.presented(SHADOW),
+                    box.presented(BACKGROUND),
                     box.children().isEmpty() ? box.borderWidth().toLogical(scale) : 0f,
                     box.presented(BORDER_COLOR), box.children().isEmpty());
             case TextWidget text -> new Text(Objects.requireNonNull(text.lastLayoutResult(), "Missing text layout"),

@@ -17,6 +17,8 @@ import org.glavo.oruto.render.gpu.GpuExternalSurface;
 import org.glavo.oruto.render.gpu.GpuRenderResources;
 import org.glavo.oruto.render.gpu.GpuRenderer;
 import org.glavo.oruto.render.gpu.PagedAtlasCache;
+import org.glavo.oruto.scene.GlyphHintingMode;
+import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.gpu.GpuBackendKind;
 import org.glavo.oruto.spi.gpu.GpuCapabilities;
@@ -87,6 +89,10 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     private @Nullable GpuDevice device;
     /// Active GPU scene renderer.
     private @Nullable GpuRenderer renderer;
+    /// Latest subpixel order applied to CPU and GPU text rasterizers.
+    private volatile SubpixelLayout textSubpixel = SubpixelLayout.NONE;
+    /// Latest hinting mode applied to CPU and GPU text rasterizers.
+    private volatile GlyphHintingMode textHinting = GlyphHintingMode.NONE;
     /// Active window swapchain.
     private volatile @Nullable GpuSwapchain chain;
 
@@ -128,6 +134,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
                 id -> AppRenderResources.image(session, id));
         this.cpu = ThreadLocal.withInitial(() -> {
             var presenter = new CpuSurfacePresenter();
+            presenter.configureText(textSubpixel, textHinting);
             cpus.add(presenter);
             return presenter;
         });
@@ -234,9 +241,22 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     /// Counters belong to the current presentation thread, including popup rendering.
     private final ThreadLocal<@Nullable PresentationMetrics> metrics = new ThreadLocal<>();
 
+    /// Updates text subpixel and hinting policy for all active and future CPU/GPU renderers.
+    @Override
+    public void configureText(SubpixelLayout layout, GlyphHintingMode hinting) {
+        Objects.requireNonNull(layout, "layout");
+        Objects.requireNonNull(hinting, "hinting");
+        textSubpixel = layout;
+        textHinting = hinting;
+        for (var presenter : cpus) presenter.configureText(layout, hinting);
+        @Nullable var activeRenderer = renderer;
+        if (activeRenderer != null) activeRenderer.configureText(layout, hinting);
+    }
+
     /// Publishes counters only after a successful CPU submission.
     private boolean presentCpu(Surface surface, Scene scene, @Nullable EvaluatedPose pose, @Nullable DamageRegion damage) {
         var presenter = SharedRenderPool.isWorkerThread() ? POOLED_CPU.get() : cpu.get();
+        presenter.configureText(textSubpixel, textHinting);
         if (!presenter.present(surface, scene, pose, damage, cpuResources)) return false;
         metrics.set(PresentationMetrics.from(presenter.lastRenderStats()));
         return true;
@@ -340,6 +360,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         try {
             cache = new PagedAtlasCache(adapter, new ResourceLifecycleTracker(), atlasBudgetBytes);
             batches = new GpuRenderer(cache);
+            batches.configureText(textSubpixel, textHinting);
             swapchain = adapter.createSwapchain(window, size.width(), size.height(), FramePacingConfig.DEFAULT);
             device = adapter;
             atlas = cache;

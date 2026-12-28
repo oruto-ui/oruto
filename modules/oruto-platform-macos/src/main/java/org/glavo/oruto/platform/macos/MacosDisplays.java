@@ -38,8 +38,18 @@ final class MacosDisplays implements DisplayTopologyCapability {
                 float scale = (float)(double)msg("d",screen,"backingScaleFactor");
                 long id = number(ptr(ptr(screen,"deviceDescription"),"objectForKey:",str("NSScreenNumber")),"unsignedIntegerValue");
                 var name = responds(screen, "localizedName") ? text(ptr(screen, "localizedName")) : "Display " + id;
+                float refreshHz = responds(screen, "maximumFramesPerSecond")
+                        ? Math.max(0f, (float) number(screen, "maximumFramesPerSecond")) : 60f;
+                DisplayColorSpace gamut = responds(screen, "canRepresentDisplayGamut:")
+                        && (byte) msg("bl", screen, "canRepresentDisplayGamut:", 1L) != 0
+                        ? DisplayColorSpace.DISPLAY_P3 : DisplayColorSpace.SRGB;
+                float headroom = responds(screen, "maximumExtendedDynamicRangeColorComponentValue")
+                        ? Math.max(1f, (float) (double) msg("d", screen, "maximumExtendedDynamicRangeColorComponentValue"))
+                        : 1f;
+                var capabilities = new DisplayCapabilities(refreshHz, DisplaySubpixelOrder.NONE,
+                        gamut, headroom, DisplayMedium.STANDARD);
                 next.add(new DisplayInfo(id,name,i == 0,mapper.flip(frame),
-                        mapper.flip(rect(screen,"visibleFrame",a)),mapper.physical(frame,scale),scale));
+                        mapper.flip(rect(screen,"visibleFrame",a)),mapper.physical(frame,scale),scale,capabilities));
             }
             if (screens.equals(next)) return;
             screens = List.copyOf(next);

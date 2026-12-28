@@ -170,6 +170,7 @@ public final class WaylandHost implements XdgDisplay {
                     if (info != null) {
                         descriptions.put(id,info);
                         topology.update(descriptions.values());
+                        for (var surface : List.copyOf(surfaces.values())) surface.refreshDisplayInterval();
                     }
                 }
                 if (op == 3) {
@@ -183,6 +184,17 @@ public final class WaylandHost implements XdgDisplay {
                 listen(proxy, (op, a) -> blurAvailable = (number(a, 0) & 1) != 0);
             if (name.equals("xdg_wm_base")) listen(proxy, (op, a) -> request(proxy, 3, number(a, 0)));
         }
+    }
+
+    /// Returns the shortest frame interval across the supplied `wl_output` proxy handles.
+    long frameIntervalNanosForOutputs(Set<Long> outputProxies) {
+        long best = Long.MAX_VALUE;
+        for (var entry : monitors.entrySet()) {
+            if (!outputProxies.contains(entry.getValue().address())) continue;
+            @Nullable var info = descriptions.get(entry.getKey());
+            if (info != null) best = Math.min(best, info.capabilities().frameIntervalNanos());
+        }
+        return best == Long.MAX_VALUE ? 16_666_667L : best;
     }
 
     /// Optional global or a null pointer.

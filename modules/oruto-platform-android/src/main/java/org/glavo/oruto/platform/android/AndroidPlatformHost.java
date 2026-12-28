@@ -120,7 +120,7 @@ public final class AndroidPlatformHost implements PlatformHost {
         this.systemBack = new AndroidSystemBack();
         float scale = bridge.currentDisplayScale();
         float safeScale = Float.isFinite(scale) && scale > 0f ? scale : 1f;
-        this.displays = new AndroidDisplays(new SurfaceMetrics(
+        this.displays = new AndroidDisplays(bridge, new SurfaceMetrics(
                 new Size(1f, 1f), new IntSize(1, 1), safeScale, Rect.EMPTY));
         this.controllers = new AndroidControllers(bridge);
         this.accessibility = new AndroidAccessibility(bridge);

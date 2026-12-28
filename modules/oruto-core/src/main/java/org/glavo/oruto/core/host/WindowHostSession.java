@@ -18,6 +18,7 @@ import org.glavo.oruto.spi.host.SystemPowerCapability;
 import org.glavo.oruto.spi.host.SystemPowerState;
 import org.glavo.oruto.spi.ime.ImeInputOptions;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.CommitSnapshot;
@@ -25,6 +26,14 @@ import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.environment.SubpixelLayoutResolver;
+import org.glavo.oruto.scene.GlyphHintingMode;
+import org.glavo.oruto.scene.SubpixelLayout;
+import org.glavo.oruto.spi.host.DisplayCapabilities;
+import org.glavo.oruto.spi.host.DisplayInfo;
+import org.glavo.oruto.spi.host.DisplayMedium;
+import org.glavo.oruto.spi.host.DisplayTopologyCapability;
+import org.glavo.oruto.spi.surface.WindowPlacementCapability;
 import org.glavo.oruto.core.input.HitTestSnapshot;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
@@ -102,6 +111,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private static final SharedCapabilitySubscription<ClipboardCapability, Runnable> CLIPBOARD_SUBS =
             new SharedCapabilitySubscription<>(group -> () -> group.forEach(Runnable::run),
                     ClipboardCapability::setChangeListener);
+    /// Shares one display-topology listener across a host's windows and popups.
+    private static final SharedCapabilitySubscription<DisplayTopologyCapability, Runnable> TOPOLOGY_SUBS =
+            new SharedCapabilitySubscription<>(group -> () -> group.forEach(Runnable::run),
+                    DisplayTopologyCapability::setListener);
 
     /// Per-window embedding context, also replaced when mounting a popup.
     public static final EnvironmentKey<@Nullable WindowHostSession> CURRENT = EnvironmentKey.of(() -> null);
@@ -207,10 +220,28 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private final List<PopupSession> popups = new ArrayList<>();
     /// Host preferences and the application's optional observer.
     private final @Nullable SystemAppearanceCapability appearance;
+    /// Optional display topology for live refresh, subpixel, and medium resolution.
+    private final @Nullable DisplayTopologyCapability topology;
+    /// Releases this window's share of the topology listener.
+    private final Runnable unsubscribeTopology;
     /// Releases this window's share of the native listener.
     private final Runnable unsubscribe;
     /// Application callback invoked inside a UI event batch.
     private @Nullable Consumer<SystemAppearance> appearanceListener;
+    /// Explicit medium override bypassing display-reported medium.
+    private @Nullable DisplayMedium displayMediumOverride;
+    /// Explicit subpixel override bypassing automatic resolution.
+    private @Nullable SubpixelLayout subpixelLayoutOverride;
+    /// Effective display medium published to the environment.
+    private DisplayMedium activeDisplayMedium = DisplayMedium.STANDARD;
+    /// Effective subpixel layout published to the environment.
+    private SubpixelLayout activeSubpixelLayout = SubpixelLayout.NONE;
+    /// Last subpixel layout delivered to the presenter, or null if untouched.
+    private @Nullable SubpixelLayout configuredSubpixel;
+    /// Last glyph hinting mode delivered to the presenter, or null if untouched.
+    private @Nullable GlyphHintingMode configuredHinting;
+    /// Optional observer notified when the active display medium changes.
+    private @Nullable Consumer<DisplayMedium> displayMediumListener;
     /// Optional native drop registration owned by this session.
     private @Nullable DropTargetCapability dropTarget;
     /// Optional browser editor and drop target, detached with the last controller.
@@ -282,7 +313,9 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         this.executor = Objects.requireNonNull(executor);
         active = surface.lifecycleState() == SurfaceLifecycleState.ACTIVE;
         ui.bindSurfaceGeneration(surface.surfaceGeneration());
-        configure(surface.metrics());
+        @Nullable var hostTopology = host.queryCapability(DisplayTopologyCapability.class);
+        topology = hostTopology != null ? hostTopology : ownerWindow.queryCapability(DisplayTopologyCapability.class);
+        configure(surface.metrics(), false);
         desktop = host.queryCapability(DesktopLaunchCapability.class);
         @Nullable var power = host.queryCapability(SystemPowerCapability.class);
         powerState = power == null ? SystemPowerState.UNKNOWN : power.currentPowerState();
@@ -291,12 +324,13 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         ime = surface.queryCapability(ImeInputCapability.class);
         @Nullable var bridge = surface.queryCapability(AccessibilityCapability.class);
         pump = new FramePump(surface, presenter, tracker, executor, false, host::nanoTime,
-                surface.compositionIntervalNanos(), () -> true);
+                surface::compositionIntervalNanos, () -> true);
         pump.setActive(active);
         @Nullable HostAccessibility createdAccessibility = null;
         @Nullable Runnable backUnsub = null;
         @Nullable Runnable powerUnsub = null;
         @Nullable Runnable appearanceUnsub = null;
+        @Nullable Runnable topologyUnsub = null;
         boolean listenerInstalled = false;
         try {
             ui.setMonotonicClock(host::nanoTime);
@@ -316,22 +350,26 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 if (value.equals(powerState)) return;
                 powerState = value;
                 environment = environment.with(Environment.SYSTEM_POWER, value);
-                if (ui.root() != null) ui.updateEnvironment(appearance == null ? environment : withAppearance(systemAppearance()));
+                if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
                 if (powerListener != null) powerListener.accept(value);
             }));
             unsubscribePower = powerUnsub;
             appearanceUnsub = appearance == null ? () -> {} : APPEARANCE_SUBS.observe(appearance, value ->
                     input(() -> {
-                        if (ui.root() != null) ui.updateEnvironment(withAppearance(value));
+                        if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment(value));
                         if (appearanceListener != null) appearanceListener.accept(value);
                     }));
             unsubscribe = appearanceUnsub;
+            topologyUnsub = topology == null ? () -> {} : TOPOLOGY_SUBS.observe(topology,
+                    () -> whenIdle(this::onDisplayTopologyChanged));
+            unsubscribeTopology = topologyUnsub;
             @Nullable var back = surface == ownerWindow ? host.queryCapability(SystemBackCapability.class) : null;
             backUnsub = back == null ? () -> {} : BACK_SUBS.observe(back, this::systemBack);
             unsubscribeBack = backUnsub;
             pads = ControllerSubscriptions.attach(host, router, controllerPolicy);
         } catch (RuntimeException | Error ex) {
             if (backUnsub != null) backUnsub.run();
+            if (topologyUnsub != null) topologyUnsub.run();
             if (appearanceUnsub != null) appearanceUnsub.run();
             if (powerUnsub != null) powerUnsub.run();
             if (ime != null) ui.focusManager().setFocusListener(null);
@@ -499,6 +537,119 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         appearanceListener = listener;
     }
 
+    /// Sets explicit display medium and subpixel overrides, refreshing environment and text configuration.
+    public void setDisplayOverrides(@Nullable DisplayMedium mediumOverride, @Nullable SubpixelLayout subpixelOverride) {
+        requireOpen();
+        displayMediumOverride = mediumOverride;
+        subpixelLayoutOverride = subpixelOverride;
+        refreshDisplayEnvironment(true);
+    }
+
+    /// Returns the effective display medium resolved for this window.
+    public DisplayMedium displayMedium() {
+        return activeDisplayMedium;
+    }
+
+    /// Returns the effective subpixel layout resolved for this window.
+    public SubpixelLayout resolvedSubpixelLayout() {
+        return activeSubpixelLayout;
+    }
+
+    /// Installs or clears an observer notified when the active display medium changes.
+    public void setDisplayMediumListener(@Nullable Consumer<DisplayMedium> listener) {
+        requireOpen();
+        displayMediumListener = listener;
+    }
+
+    /// Computes the effective environment including host appearance and e-paper reduced-motion enforcement.
+    private Environment effectiveEnvironment() {
+        return effectiveEnvironment(appearance == null ? null : systemAppearance());
+    }
+
+    /// Applies optional OS appearance defaults and e-paper reduced-motion policy.
+    private Environment effectiveEnvironment(@Nullable SystemAppearance value) {
+        Environment result = value == null ? environment : withAppearance(value);
+        if (activeDisplayMedium == DisplayMedium.E_PAPER) {
+            result = result.with(Environment.REDUCED_MOTION, true);
+        }
+        return result;
+    }
+
+    /// Finds the connected display containing the largest portion of this window, or the primary display.
+    private @Nullable DisplayInfo resolveActiveDisplay() {
+        if (topology == null) return null;
+        var displays = topology.displays();
+        if (displays.isEmpty()) return null;
+        if (surface instanceof WindowSurface) {
+            @Nullable var placement = surface.queryCapability(WindowPlacementCapability.class);
+            if (placement != null) {
+                try {
+                    Rect bounds = placement.screenBounds();
+                    @Nullable DisplayInfo best = null;
+                    double bestArea = 0;
+                    for (var display : displays) {
+                        var overlap = display.logicalBounds().intersect(bounds);
+                        double area = (double) overlap.width() * overlap.height();
+                        if (area > bestArea) {
+                            bestArea = area;
+                            best = display;
+                        }
+                    }
+                    if (best != null) return best;
+                } catch (RuntimeException ignored) {
+                    // Hidden or detached windows may not yet report screen bounds.
+                }
+            }
+        }
+        for (var display : displays) {
+            if (display.primary()) return display;
+        }
+        return displays.getFirst();
+    }
+
+    /// Re-evaluates display medium, subpixel layout, and presenter text configuration for the active monitor.
+    private void refreshDisplayEnvironment(boolean allowBarrier) {
+        @Nullable DisplayInfo display = resolveActiveDisplay();
+        DisplayCapabilities caps = display == null ? DisplayCapabilities.DEFAULT : display.capabilities();
+        DisplayMedium nextMedium = displayMediumOverride != null ? displayMediumOverride : caps.medium();
+        SubpixelLayout nextSubpixel = SubpixelLayoutResolver.resolve(
+                caps.subpixelOrder(), nextMedium, surface.metrics().scaleFactor(), subpixelLayoutOverride);
+        GlyphHintingMode nextHinting = environment.get(Environment.GLYPH_HINTING);
+        boolean mediumChanged = nextMedium != activeDisplayMedium;
+        boolean envChanged = environment.get(Environment.DISPLAY_MEDIUM) != nextMedium
+                || environment.get(Environment.SUBPIXEL_LAYOUT) != nextSubpixel;
+        activeDisplayMedium = nextMedium;
+        activeSubpixelLayout = nextSubpixel;
+        if (envChanged) {
+            environment = environment.with(Environment.DISPLAY_MEDIUM, nextMedium)
+                    .with(Environment.SUBPIXEL_LAYOUT, nextSubpixel);
+        }
+        if (ui.root() != null && (envChanged || mediumChanged)) {
+            ui.updateEnvironment(effectiveEnvironment());
+        }
+        if (configuredSubpixel != nextSubpixel || configuredHinting != nextHinting) {
+            if (configuredSubpixel == null && nextSubpixel == SubpixelLayout.NONE
+                    && nextHinting == GlyphHintingMode.NONE) {
+                configuredSubpixel = nextSubpixel;
+                configuredHinting = nextHinting;
+            } else if (allowBarrier) {
+                pump.runBarrier(() -> presenter.configureText(nextSubpixel, nextHinting));
+                configuredSubpixel = nextSubpixel;
+                configuredHinting = nextHinting;
+                if (ui.root() != null) ui.requestCommit(DirtyDomain.PAINT);
+            }
+        }
+        if (mediumChanged && displayMediumListener != null) {
+            displayMediumListener.accept(nextMedium);
+        }
+    }
+
+    /// Handles monitor connect, disconnect, refresh, rotation, or capability updates.
+    private void onDisplayTopologyChanged() {
+        if (closed) return;
+        refreshDisplayEnvironment(true);
+    }
+
     /// Applies OS defaults only where the application has no explicit accessibility choice.
     private Environment withAppearance(SystemAppearance value) {
         var result = environment.with(Environment.SYSTEM_APPEARANCE, value);
@@ -550,17 +701,18 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     public void setBackgroundColor(Color color) {
         requireOpen();
         background = Objects.requireNonNull(color);
-        configure(surface.metrics());
+        configure(surface.metrics(), false);
     }
 
     /// Updates the platform viewport without remounting the tree.
-    private void configure(SurfaceMetrics metrics) {
+    private void configure(SurfaceMetrics metrics, boolean allowBarrier) {
         if (environment.get(Environment.RENDER_SCALE) != metrics.scaleFactor()
                 || !environment.get(Environment.SAFE_INSETS).equals(metrics.safeInsets())) {
             environment = environment.with(Environment.RENDER_SCALE, metrics.scaleFactor())
                     .with(Environment.SAFE_INSETS, metrics.safeInsets());
-            if (ui.root() != null) ui.updateEnvironment(appearance == null ? environment : withAppearance(systemAppearance()));
+            if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
         }
+        refreshDisplayEnvironment(allowBarrier);
         ui.configureViewport(metrics.logicalSize(), metrics.scaleFactor(), background);
     }
 
@@ -589,7 +741,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             transfer = new HostFileTransfer(host, dialogs, host.queryCapability(FileDownloadCapability.class));
         }
         if (transfer != null) environment = environment.with(Environment.FILE_TRANSFER, transfer);
-        ui.mount(root, appearance == null ? environment : withAppearance(systemAppearance()));
+        refreshDisplayEnvironment(true);
+        ui.mount(root, effectiveEnvironment());
         commit();
     }
 
@@ -651,7 +804,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         child.background = background;
         child.modality = modality;
         child.glyphs = glyphs;
-        child.configure(popup.metrics());
+        child.configure(popup.metrics(), false);
         try {
             if (observer != null) {
                 child.observer = observer;
@@ -989,7 +1142,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         if (!focused) router.reset();
         input(() -> {
             environment = environment.with(Environment.WINDOW_FOCUSED, focused);
-            if (ui.root() != null) ui.updateEnvironment(appearance == null ? environment : withAppearance(systemAppearance()));
+            if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
             if (focused) ui.focusManager().restoreWindowFocus();
             else {
                 hover = null;
@@ -1010,7 +1163,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             if (!popups.isEmpty()) {
                 for (var child : List.copyOf(popups)) child.close();
             }
-            configure(metrics);
+            configure(metrics, true);
             if (observer != null) observer.metricsChanged(surface, metrics);
             if (active && ui.hasPendingWork()) surface.requestWakeup();
         });
@@ -1103,6 +1256,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         @Nullable Throwable failure = null;
         try (surface; Cleanup release = pump::releasePins; ui; Cleanup detach = this::detachObserver; pump; Cleanup children = this::closeChildren;
              accessibility; Cleanup back = unsubscribeBack::run;
+             Cleanup topologySub = unsubscribeTopology::run;
              Cleanup preferences = unsubscribe::run; Cleanup energy = unsubscribePower::run;
              Cleanup changes = this::detachClipboard; Cleanup controllers = this::detachControllers) {
             if (dropTarget != null && surface.lifecycleState() != SurfaceLifecycleState.CLOSED) {
@@ -1209,7 +1363,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         if (style != null) glyphs = style;
         if (next != InputModality.GAMEPAD) router.reset();
         environment = environment.with(Environment.INPUT_MODALITY, next).with(Environment.CONTROLLER_GLYPH_STYLE, glyphs);
-        if (ui.root() != null) ui.updateEnvironment(appearance == null ? environment : withAppearance(systemAppearance()));
+        if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
         if (modalityListener != null) modalityListener.accept(next);
     }
 
@@ -1319,7 +1473,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         environment = environment.with(Environment.LOCALE, locale).with(Environment.TEXT_DIRECTION, direction)
                 .with(Environment.WRITING_MODE, mode)
                 .with(org.glavo.oruto.core.widgets.TextWidget.FONTS, fonts);
-        if (ui.root() != null) ui.updateEnvironment(appearance == null ? environment : withAppearance(systemAppearance()));
+        if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
     }
 
     /// Overlays updated base environment bindings while preserving host-owned surface bindings.
@@ -1330,9 +1484,11 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 .with(CURRENT, this)
                 .with(Environment.WINDOW_FOCUSED, windowFocused)
                 .with(Environment.RENDER_SCALE, surface.metrics().scaleFactor())
+                .with(Environment.DISPLAY_MEDIUM, activeDisplayMedium)
+                .with(Environment.SUBPIXEL_LAYOUT, activeSubpixelLayout)
                 .with(Environment.INPUT_MODALITY, modality)
                 .with(Environment.CONTROLLER_GLYPH_STYLE, glyphs);
-        if (ui.root() != null) ui.updateEnvironment(appearance == null ? environment : withAppearance(systemAppearance()));
+        if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
     }
 
 }

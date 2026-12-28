@@ -17,7 +17,7 @@ public final class XdgDisplays implements DisplayTopologyCapability {
         @Nullable var main = outputs.stream().filter(d -> d.logicalBounds().contains(0,0)).findFirst()
                 .orElseGet(() -> outputs.isEmpty() ? null : outputs.iterator().next());
         @Unmodifiable List<DisplayInfo> next = outputs.stream().map(d -> new DisplayInfo(d.displayId(),d.name(),d == main,
-                d.logicalBounds(),d.logicalWorkArea(),d.physicalBounds(),d.scaleFactor())).toList();
+                d.logicalBounds(),d.logicalWorkArea(),d.physicalBounds(),d.scaleFactor(),d.capabilities())).toList();
         if (snapshot.equals(next)) return;
         snapshot = next;
         if (listener != null) listener.run();

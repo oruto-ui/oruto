@@ -43,6 +43,8 @@ public abstract class XdgSurface implements Surface, SoftwarePresentCapability, 
     private final AtomicBoolean scheduled = new AtomicBoolean();
     /// Maximum cadence.
     private volatile FramePacingConfig pacing = FramePacingConfig.DEFAULT;
+    /// Active output refresh interval in nanoseconds.
+    private volatile long displayIntervalNanos = 16_666_667L;
     /// Earliest next callback.
     private volatile long next;
     /// Requested client pointer.
@@ -119,6 +121,17 @@ public abstract class XdgSurface implements Surface, SoftwarePresentCapability, 
         pacing = Objects.requireNonNull(value);
         requestWakeup();
     }
+    /// Updates the output refresh interval used for default composition pacing.
+    protected final void updateDisplayIntervalNanos(long nanos) {
+        displayIntervalNanos = Math.max(1_000_000L, nanos);
+    }
+
+    /// Returns the preferred composition interval derived from pacing or the active output refresh rate.
+    @Override public long compositionIntervalNanos() {
+        return pacing.mode() == FramePacingMode.CAPPED ? Math.max(1L, 1_000_000_000L / pacing.maxFps())
+                : displayIntervalNanos;
+    }
+
     /// Schedules one coalesced paint opportunity.
     @Override public void requestWakeup() {
         if (state != SurfaceLifecycleState.ACTIVE || !scheduled.compareAndSet(false, true)) return;
@@ -128,7 +141,7 @@ public abstract class XdgSurface implements Surface, SoftwarePresentCapability, 
             next = System.nanoTime() + switch (pacing.mode()) {
                 case UNCAPPED -> 0;
                 case CAPPED -> 1_000_000_000L / pacing.maxFps();
-                default -> 16_666_667L;
+                default -> displayIntervalNanos;
             };
             listener.onPaintRequested();
             if (pacing.mode() == FramePacingMode.CONTINUOUS_VSYNC) requestWakeup();

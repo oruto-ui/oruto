@@ -31,6 +31,23 @@ public final class Themes {
             rgb(0x75EAFF), rgb(0x82FFB4), rgb(0xFFDA55), rgb(0xFF9898), Color.WHITE, Color.BLACK,
             rgb(0x64F7FF), rgb(0x254369)));
 
+    /// True-black self-emissive palette minimizing OLED pixel power, halation, and black smearing.
+    private static final Theme DARK_OLED = preset(ThemeAppearance.DARK, new ThemePalette(
+            Color.BLACK, Color.BLACK, rgb(0x0D0F14), rgb(0x0A0C10), rgb(0x161922), rgb(0x1F2430), color(0xCC000000),
+            gray(.26f), gray(.54f), gray(.72f), rgb(0xE8ECF2), rgb(0xA6B0C2), gray(.56f),
+            rgb(0x82B6FF), rgb(0xA2CBFF), rgb(0x6BA4F8), rgb(0x071C37),
+            rgb(0x8DC2FF), rgb(0x60E2B2), rgb(0xFFD070), rgb(0xFF9099), rgb(0xFFADB5), rgb(0x340914),
+            rgb(0x9BCDFF), rgb(0x1B355B)));
+
+    /// Crisp high-contrast monochrome palette with reduced motion tailored for reflective e-paper panels.
+    private static final Theme E_PAPER = new Theme(ThemeAppearance.HIGH_CONTRAST, new ThemePalette(
+            Color.WHITE, Color.WHITE, Color.WHITE, rgb(0xF2F2F2), rgb(0xE6E6E6), rgb(0xD6D6D6), rgb(0xD6D6D6),
+            rgb(0x666666), Color.BLACK, Color.BLACK, Color.BLACK, rgb(0x262626), rgb(0x595959),
+            Color.BLACK, rgb(0x222222), rgb(0x333333), Color.WHITE,
+            Color.BLACK, Color.BLACK, Color.BLACK, Color.BLACK, rgb(0x262626), Color.WHITE,
+            Color.BLACK, rgb(0xD9D9D9)),
+            Density.COMFORTABLE, ThemeMetrics.DEFAULT, ThemeMotion.REDUCED, SkinRegistry.EMPTY);
+
     /// Static presets only.
     private Themes() {}
 
@@ -56,6 +73,12 @@ public final class Themes {
 
     /// Low-light surfaces.
     public static Theme dark() { return DARK; }
+
+    /// True-black dark surfaces tailored for OLED, AMOLED, QD-OLED, and MicroLED panels.
+    public static Theme darkOled() { return DARK_OLED; }
+
+    /// High-contrast monochrome surfaces with reduced motion tailored for e-paper displays.
+    public static Theme ePaper() { return E_PAPER; }
 
     /// High contrast surfaces.
     public static Theme highContrast() { return CONTRAST; }

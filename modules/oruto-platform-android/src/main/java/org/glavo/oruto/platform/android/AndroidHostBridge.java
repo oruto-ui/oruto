@@ -49,6 +49,11 @@ public interface AndroidHostBridge {
     /// Returns the active display refresh rate in hertz.
     int currentRefreshRateHz();
 
+    /// Returns whether the active display advertises a wide color gamut (such as Display P3).
+    default boolean isWideColorGamut() {
+        return false;
+    }
+
     /// Returns the current dark mode, high contrast and reduced motion preferences.
     SystemAppearance currentAppearance();
 

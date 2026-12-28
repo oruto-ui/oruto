@@ -15,11 +15,13 @@ import static org.glavo.oruto.platform.win32.internal.Call.*;
 
 /// Per-monitor logical extents anchored at the primary display.
 @NotNullByDefault
-final class Win32Displays implements DisplayTopologyCapability {
+public final class Win32Displays implements DisplayTopologyCapability {
     /// Last complete snapshot.
     private @Unmodifiable List<DisplayInfo> current = List.of();
     /// Pending enumeration.
     private final List<DisplayInfo> pending = new ArrayList<>();
+    /// Cached ClearType base orientation sampled once per refresh.
+    private DisplaySubpixelOrder clearTypeBase = DisplaySubpixelOrder.UNKNOWN;
     /// Failure caught at the callback boundary.
     private @Nullable Throwable failure;
     /// Platform-thread subscriber.
@@ -39,6 +41,7 @@ final class Win32Displays implements DisplayTopologyCapability {
     void refresh() {
         pending.clear();
         failure = null;
+        clearTypeBase = queryClearTypeBase();
         try (var arena = Arena.ofConfined()) {
             // Keep the callback signature constant so Native Image can resolve the target at build time.
             var callback = MethodHandles.lookup().findVirtual(Win32Displays.class, "monitor",
@@ -86,7 +89,7 @@ final class Win32Displays implements DisplayTopologyCapability {
                         continue;
                     }
                     pending.set(j, new DisplayInfo(d.displayId(), d.name(), false, new Rect(x, y, b.width(), b.height()),
-                            new Rect(x + a.x() - b.x(), y + a.y() - b.y(), a.width(), a.height()), r, s));
+                            new Rect(x + a.x() - b.x(), y + a.y() - b.y(), a.width(), a.height()), r, s, d.capabilities()));
                     placed[j] = true;
                     queue.add(j);
                 }
@@ -103,7 +106,7 @@ final class Win32Displays implements DisplayTopologyCapability {
                 var b = d.logicalBounds();
                 var a = d.logicalWorkArea();
                 pending.set(i, new DisplayInfo(d.displayId(), d.name(), false, new Rect(x, y, b.width(), b.height()),
-                        new Rect(x + a.x() - b.x(), y + a.y() - b.y(), a.width(), a.height()), r, d.scaleFactor()));
+                        new Rect(x + a.x() - b.x(), y + a.y() - b.y(), a.width(), a.height()), r, d.scaleFactor(), d.capabilities()));
             }
         }
         if (current.equals(pending)) return;
@@ -119,13 +122,89 @@ final class Win32Displays implements DisplayTopologyCapability {
             GetMonitorInfoW.check(handle, info);
             float scale = Win32Dpi.monitor(handle, arena, 0) / 96f;
             var bounds = rect(info, 4);
+            var capabilities = queryCapabilities(info.asSlice(40, 64), clearTypeBase, arena);
             pending.add(new DisplayInfo(handle.address(), info.getString(40, StandardCharsets.UTF_16LE),
-                    (info.get(JAVA_INT, 36)&1) != 0, logical(bounds, scale), logical(rect(info, 20), scale), bounds, scale));
+                    (info.get(JAVA_INT, 36)&1) != 0, logical(bounds, scale), logical(rect(info, 20), scale),
+                    bounds, scale, capabilities));
             return 1;
         } catch (Throwable error) {
             failure = error;
             return 0;
         }
+    }
+
+    /// Queries system-wide ClearType enablement and horizontal subpixel orientation.
+    private static DisplaySubpixelOrder queryClearTypeBase() {
+        try (var arena = Arena.ofConfined()) {
+            var value = arena.allocate(JAVA_INT);
+            if (SystemParametersInfoW.number(0x004A, 0, value, 0) == 0 || value.get(JAVA_INT, 0) == 0) {
+                return DisplaySubpixelOrder.NONE;
+            }
+            if (SystemParametersInfoW.number(0x200A, 0, value, 0) == 0 || value.get(JAVA_INT, 0) != 2) {
+                return DisplaySubpixelOrder.NONE;
+            }
+            if (SystemParametersInfoW.number(0x2012, 0, value, 0) == 0) {
+                return DisplaySubpixelOrder.UNKNOWN;
+            }
+            return switch (value.get(JAVA_INT, 0)) {
+                case 0 -> DisplaySubpixelOrder.BGR_HORIZONTAL;
+                case 1 -> DisplaySubpixelOrder.RGB_HORIZONTAL;
+                default -> DisplaySubpixelOrder.UNKNOWN;
+            };
+        } catch (RuntimeException ignored) {
+            return DisplaySubpixelOrder.UNKNOWN;
+        }
+    }
+
+    /// Queries per-monitor refresh rate and orientation via `EnumDisplaySettingsW(ENUM_CURRENT_SETTINGS)`.
+    private static DisplayCapabilities queryCapabilities(MemorySegment deviceName,
+                                                         DisplaySubpixelOrder clearType,
+                                                         Arena arena) {
+        try {
+            var devMode = arena.allocate(220, 4);
+            devMode.set(ValueLayout.JAVA_SHORT, 68, (short) 220);
+            if (EnumDisplaySettingsW.number(deviceName, -1, devMode) == 0) {
+                return new DisplayCapabilities(0f, clearType, DisplayColorSpace.SRGB, 1f, DisplayMedium.STANDARD);
+            }
+            int fields = devMode.get(JAVA_INT, 72);
+            float hz = 0f;
+            if ((fields & 0x00400000) != 0) {
+                int freq = devMode.get(JAVA_INT, 184);
+                hz = freq > 1 ? (float) freq : 0f;
+            }
+            int orientation = (fields & 0x00000080) != 0 ? devMode.get(JAVA_INT, 84) : 0;
+            return new DisplayCapabilities(hz, rotateClearType(clearType, orientation),
+                    DisplayColorSpace.SRGB, 1f, DisplayMedium.STANDARD);
+        } catch (RuntimeException ignored) {
+            return new DisplayCapabilities(0f, clearType, DisplayColorSpace.SRGB, 1f, DisplayMedium.STANDARD);
+        }
+    }
+
+    /// Rotates a horizontal ClearType orientation according to `DEVMODEW.dmDisplayOrientation`.
+    public static DisplaySubpixelOrder rotateClearType(DisplaySubpixelOrder base, int dmDisplayOrientation) {
+        if (base != DisplaySubpixelOrder.RGB_HORIZONTAL && base != DisplaySubpixelOrder.BGR_HORIZONTAL) {
+            return base;
+        }
+        return switch (dmDisplayOrientation & 3) {
+            case 0 -> base;
+            case 1 -> base == DisplaySubpixelOrder.RGB_HORIZONTAL
+                    ? DisplaySubpixelOrder.RGB_VERTICAL : DisplaySubpixelOrder.BGR_VERTICAL;
+            case 2 -> base == DisplaySubpixelOrder.RGB_HORIZONTAL
+                    ? DisplaySubpixelOrder.BGR_HORIZONTAL : DisplaySubpixelOrder.RGB_HORIZONTAL;
+            case 3 -> base == DisplaySubpixelOrder.RGB_HORIZONTAL
+                    ? DisplaySubpixelOrder.BGR_VERTICAL : DisplaySubpixelOrder.RGB_VERTICAL;
+            default -> base;
+        };
+    }
+
+    /// Returns the preferred frame interval for the given `HMONITOR`, falling back to 60 Hz.
+    long frameIntervalNanosForMonitor(long monitorHandle) {
+        for (var display : displays()) {
+            if (display.displayId() == monitorHandle) {
+                return display.capabilities().frameIntervalNanos();
+            }
+        }
+        return DisplayCapabilities.DEFAULT.frameIntervalNanos();
     }
 
     /// Reads a native RECT.

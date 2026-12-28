@@ -141,8 +141,8 @@ final class MacosClasses {
         call("objc_registerClassPair",view);
         var delegate = subclass("NSObject","OrutoWindowDelegate");
         methods(delegate,"bppp","windowShouldClose:");
-        methods(delegate,"vppp","windowDidResize: windowDidChangeBackingProperties: windowDidBecomeKey: "
-                + "windowDidResignKey: windowDidMiniaturize: windowDidDeminiaturize:");
+        methods(delegate,"vppp","windowDidResize: windowDidChangeBackingProperties: windowDidChangeScreen: "
+                + "windowDidBecomeKey: windowDidResignKey: windowDidMiniaturize: windowDidDeminiaturize:");
         call("objc_registerClassPair",delegate);
         if (accessible) installAccessibility();
         installed = true;
