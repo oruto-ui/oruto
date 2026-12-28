@@ -191,6 +191,14 @@ final class TrueType {
         return false;
     }
 
+    /// Hinted components round each matrix product to a signed 26.6 unit before summing.
+    private static float transform(float a, float x, float b, float y, boolean hinted) {
+        if (!hinted) return a * x + b * y;
+        double u = (double) a * x, v = (double) b * y;
+        return (float) (Math.copySign(Math.floor(Math.abs(u) + .5), u)
+                + Math.copySign(Math.floor(Math.abs(v) + .5), v));
+    }
+
     /// Bounds both recursion depth and total work on branching composite graphs.
     private void decode(int glyph, int depth, GlyphOutlineScratch s, @Nullable FontFace face) {
         require(glyph < count && depth < s.stack.length && ++s.visits <= 65536);
@@ -356,8 +364,8 @@ final class TrueType {
             if (!xy) {
                 int parentPoint = base + index(arg1, start - base);
                 int childPoint = start + index(arg2, s.points - start);
-                dx = s.xs[parentPoint] - (a * s.xs[childPoint] + c * s.ys[childPoint]);
-                dy = s.ys[parentPoint] - (b * s.xs[childPoint] + d * s.ys[childPoint]);
+                dx = s.xs[parentPoint] - transform(a, s.xs[childPoint], c, s.ys[childPoint], hint != null);
+                dy = s.ys[parentPoint] - transform(b, s.xs[childPoint], d, s.ys[childPoint], hint != null);
             } else if ((flags & 0x800) != 0) {
                 float tx = a * dx + c * dy;
                 dy = b * dx + d * dy;
@@ -369,8 +377,8 @@ final class TrueType {
             }
             for (int i = start; i < s.points; i++) {
                 float x = s.xs[i], y = s.ys[i];
-                s.xs[i] = a * x + c * y + dx;
-                s.ys[i] = b * x + d * y + dy;
+                s.xs[i] = transform(a, x, c, y, hint != null) + dx;
+                s.ys[i] = transform(b, x, d, y, hint != null) + dy;
             }
             instructions |= (flags & 256) != 0;
         } while ((flags & 32) != 0);

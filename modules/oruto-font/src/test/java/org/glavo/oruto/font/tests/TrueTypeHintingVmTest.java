@@ -81,6 +81,16 @@ final class TrueTypeHintingVmTest {
         return p;
     }
 
+    /// Two half-unit contributions round independently in a hinted component.
+    @Test void componentMatrix() {
+        var face = FontFace.parse(font(bytes(0x00)).glyphs(false, rectangle(),
+                composite(0x83, 0, 0, 0, 64, 0, 32, 16384)).put(PREP, bytes(0x00)).build());
+        var hinted = probe(face, 1, 10, SMOOTH);
+        var plain = probe(face, 1, 10, NONE);
+        assertEquals(2f / 64, hinted.right - hinted.x);
+        assertEquals(1f / 64, plain.right - plain.x);
+    }
+
     /// Overlap flags and duplicate components apply to just one glyph in a shared workspace.
     @Test void overlapMetadata() {
         byte[] marked = rectangle();
