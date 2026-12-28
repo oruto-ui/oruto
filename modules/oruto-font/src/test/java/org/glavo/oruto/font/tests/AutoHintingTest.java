@@ -309,6 +309,19 @@ final class AutoHintingTest {
         assertEquals(7, out.coords[9]);
     }
 
+    /// Centering a short wave can bring its required separation back inside the movement limit.
+    @Test void centeredWaveClearance() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(40, 0, 2,
+                'H', 'H', 1, 0xc3, 0xc3, 2));
+        var builder = new TestFontBuilder().glyphs(false, bytes(), bar(833),
+                composite(35, 1, 0, 0, 3, 3, 0, 833), bar(100)).put(TableTag.CMAP, cmap);
+        builder.tables.remove("GSUB");
+        var out = new OutlineProbe();
+        FontFace.parse(builder.build()).emitOutline(2, 12, false, OutlineHinting.AUTO_LIGHT, out);
+        assertEquals(10, out.coords[5]);
+        assertEquals(11, out.coords[9]);
+    }
+
     /// A detached dot retains one pixel of clearance above the fitted lowercase stem.
     @Test void dotClearance() {
         var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(52, 0, 3,

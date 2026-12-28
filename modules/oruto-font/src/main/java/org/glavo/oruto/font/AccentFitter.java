@@ -327,12 +327,12 @@ final class AccentFitter {
             start = end + 1;
         }
         if (a > right || b < left) return false;
-        if (gap < -2 || gap == 64) return true;
+        if (gap == 64) return true;
         if (top && (flags & (stacked ? 0x40 : 0x10)) != 0 && extent < 192
                 && (near[mark] + 64 - gap) % 64 == 0) {
             int centered = 64 - gap + ((((extent + 32) & ~63) - extent) / 2);
-            if (centered == 0 || centered < -2) return true;
-        }
+            if (centered == 0 || centered < -2 || centered > 66 && gap < -2) return true;
+        } else if (gap < -2) return true;
         int limit = sign * near[mark] - extent / 8;
         for (int c = 0, start = 0; c < s.contours; c++) {
             int end = s.endPts[c];
