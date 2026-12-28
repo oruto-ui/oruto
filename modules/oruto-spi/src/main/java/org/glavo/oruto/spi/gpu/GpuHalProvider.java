@@ -23,6 +23,9 @@ public interface GpuHalProvider {
 
     /// Checks compatibility before probing the installed driver.
     default boolean isAvailable(NativeSurfaceKind surface) {
+        if (surface == NativeSurfaceKind.ANDROID_NATIVE_WINDOW) {
+            return (kind() == GpuBackendKind.VULKAN || kind() == GpuBackendKind.GLES3) && isAvailable();
+        }
         return (surface != NativeSurfaceKind.GBM_SURFACE || kind() == GpuBackendKind.OPENGL
                 || kind() == GpuBackendKind.GLES3) && isAvailable();
     }

@@ -56,4 +56,17 @@ final class XdgMetadataAndProviderTest {
         assertFalse(XdgPlatformHostProvider.isAvailable("Mac OS X", 8, null, ":1"));
         assertFalse(XdgPlatformHostProvider.isAvailable("Windows 11", 8, "wayland-0", ":1"));
     }
+
+    /// Android discovery does not require a display server.
+    @Test
+    @org.junit.jupiter.api.parallel.ResourceLock(org.junit.jupiter.api.parallel.Resources.SYSTEM_PROPERTIES)
+    void androidDiscovery() {
+        String previous = System.getProperty("os.name", "");
+        try {
+            System.setProperty("os.name", "Android");
+            assertFalse(new XdgPlatformHostProvider().isAvailable());
+        } finally {
+            System.setProperty("os.name", previous);
+        }
+    }
 }

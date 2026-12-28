@@ -29,6 +29,14 @@ final class WsiSurface {
             var info = struct(arena, 40, 0);
             long window = handles.nativeHandle();
             VkCall create = switch (kind) {
+                case ANDROID_NATIVE_WINDOW -> {
+                    if (!d.vk.extensions.contains("VK_KHR_android_surface")) {
+                        throw new UnsupportedOperationException("VK_KHR_android_surface unavailable");
+                    }
+                    i(info, 0, 1000008000);
+                    put(info, 24, window);
+                    yield CREATE_ANDROID_SURFACE;
+                }
                 case WIN32_HWND -> {
                     if (!VkLoader.WINDOWS) throw new IllegalStateException("HWND requires Windows");
                     i(info, 0, 1000009000);

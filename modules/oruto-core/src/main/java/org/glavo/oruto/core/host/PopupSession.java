@@ -40,6 +40,11 @@ public final class PopupSession implements AutoCloseable {
         return session.commit();
     }
 
+    /// Dismisses the innermost open popup first.
+    void dismissTopmost() {
+        if (!session.dismissPopup()) close();
+    }
+
     /// Releases popup resources without affecting the owner window.
     @Override
     public void close() {

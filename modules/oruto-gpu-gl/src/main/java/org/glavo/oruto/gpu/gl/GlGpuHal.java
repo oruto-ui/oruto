@@ -40,7 +40,7 @@ public final class GlGpuHal implements GpuHal {
         @Nullable var handles = target.queryCapability(NativeHandleCapability.class);
         if (handles == null) return createDevice();
         return switch (handles.nativeSurfaceKind()) {
-            case GBM_SURFACE, XCB_WINDOW, WAYLAND_SURFACE -> GlDevice.open(api, handles);
+            case ANDROID_NATIVE_WINDOW, GBM_SURFACE, XCB_WINDOW, WAYLAND_SURFACE -> GlDevice.open(api, handles);
             default -> createDevice();
         };
     }

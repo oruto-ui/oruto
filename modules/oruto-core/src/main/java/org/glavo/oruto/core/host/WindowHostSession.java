@@ -1,5 +1,8 @@
 package org.glavo.oruto.core.host;
 
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+import org.glavo.oruto.spi.host.SystemBackCapability;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.spi.ime.ImeAnchor;
 import org.glavo.oruto.spi.surface.PresentationCapabilities;
@@ -73,6 +76,20 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("exports")
 @NotNullByDefault
 public final class WindowHostSession implements AutoCloseable, SurfaceEventListener {
+    /// Routes Back to the most recently opened eligible window.
+    private static final SharedCapabilitySubscription<SystemBackCapability, Supplier<@Nullable Boolean>> BACK_SUBS =
+            new SharedCapabilitySubscription<>(group -> () -> {
+                for (var action : group.reversed()) {
+                    @Nullable var handled = action.get();
+                    if (handled != null) return handled;
+                }
+                return false;
+            }, (back, listener) -> back.setBackHandler(listener == null ? null : () -> Boolean.TRUE.equals(listener.get())));
+    /// Releases this window's share of the host callback.
+    private final Runnable unsubscribeBack;
+    /// Application navigation after transient surfaces have had first refusal.
+    private @Nullable BooleanSupplier backHandler;
+
     /// Shares one native preference listener across a host's windows and popups.
     private static final SharedCapabilitySubscription<SystemAppearanceCapability, Consumer<SystemAppearance>> APPEARANCE_SUBS =
             new SharedCapabilitySubscription<>(group -> value -> group.forEach(cb -> cb.accept(value)),
@@ -277,6 +294,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 surface.compositionIntervalNanos(), () -> true);
         pump.setActive(active);
         @Nullable HostAccessibility createdAccessibility = null;
+        @Nullable Runnable backUnsub = null;
         @Nullable Runnable powerUnsub = null;
         @Nullable Runnable appearanceUnsub = null;
         boolean listenerInstalled = false;
@@ -308,8 +326,12 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                         if (appearanceListener != null) appearanceListener.accept(value);
                     }));
             unsubscribe = appearanceUnsub;
+            @Nullable var back = surface == ownerWindow ? host.queryCapability(SystemBackCapability.class) : null;
+            backUnsub = back == null ? () -> {} : BACK_SUBS.observe(back, this::systemBack);
+            unsubscribeBack = backUnsub;
             pads = ControllerSubscriptions.attach(host, router, controllerPolicy);
         } catch (RuntimeException | Error ex) {
+            if (backUnsub != null) backUnsub.run();
             if (appearanceUnsub != null) appearanceUnsub.run();
             if (powerUnsub != null) powerUnsub.run();
             if (ime != null) ui.focusManager().setFocusListener(null);
@@ -533,6 +555,12 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
 
     /// Updates the platform viewport without remounting the tree.
     private void configure(SurfaceMetrics metrics) {
+        if (environment.get(Environment.RENDER_SCALE) != metrics.scaleFactor()
+                || !environment.get(Environment.SAFE_INSETS).equals(metrics.safeInsets())) {
+            environment = environment.with(Environment.RENDER_SCALE, metrics.scaleFactor())
+                    .with(Environment.SAFE_INSETS, metrics.safeInsets());
+            if (ui.root() != null) ui.updateEnvironment(appearance == null ? environment : withAppearance(systemAppearance()));
+        }
         ui.configureViewport(metrics.logicalSize(), metrics.scaleFactor(), background);
     }
 
@@ -544,7 +572,9 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Mounts with inherited logical settings and this target's physical scale.
     public void mount(Widget root, Environment env) {
         requireOpen();
-        environment = env.with(CURRENT, this).with(Environment.WINDOW_FOCUSED, windowFocused).with(Environment.RENDER_SCALE, surface.metrics().scaleFactor())
+        environment = env.with(CURRENT, this).with(Environment.WINDOW_FOCUSED, windowFocused)
+                .with(Environment.RENDER_SCALE, surface.metrics().scaleFactor())
+                .with(Environment.SAFE_INSETS, surface.metrics().safeInsets())
                 .with(Environment.INPUT_MODALITY, modality).with(Environment.CONTROLLER_GLYPH_STYLE, glyphs);
         @Nullable var menu = host.queryCapability(org.glavo.oruto.spi.host.AppMenuCapability.class);
         if (menu != null) environment = environment.with(Environment.APP_MENU, menu);
@@ -634,6 +664,32 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
                 throw ex;
             }
         }
+    }
+
+    /// Installs or clears the application Back action. Return false to allow system navigation.
+    public void setBackHandler(@Nullable BooleanSupplier handler) {
+        requireOpen();
+        backHandler = handler;
+    }
+
+    /// Closes only the deepest popup on the frontmost branch.
+    boolean dismissPopup() {
+        if (popups.isEmpty()) return false;
+        popups.getLast().dismissTopmost();
+        return true;
+    }
+
+    /// Returns null for an ineligible window and false to delegate to the OS without trying another window.
+    private @Nullable Boolean systemBack() {
+        if (closed || !active || ui.currentPhase() != CommitPhase.IDLE) return null;
+        if (dismissPopup()) return true;
+        if (!windowFocused) return null;
+        @Nullable var frame = ui.lastHitTestSnapshot();
+        if (frame != null && !frame.overlays().isEmpty()) {
+            var escape = new KeyEvent(KeyAction.DOWN, PhysicalKey.ESCAPE, null, 0, host.nanoTime());
+            if (ui.inputDispatcher().dispatchConsumed(escape)) return true;
+        }
+        return backHandler != null && backHandler.getAsBoolean();
     }
 
     /// Rejects writes from outside the owner thread or after retirement.
@@ -951,10 +1007,6 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         whenIdle(() -> {
             long gen = surface.surfaceGeneration();
             if (gen != ui.surfaceGeneration()) ui.updateSurfaceGeneration(gen);
-            if (ui.root() != null && environment.get(Environment.RENDER_SCALE) != metrics.scaleFactor()) {
-                environment = environment.with(Environment.RENDER_SCALE, metrics.scaleFactor());
-                ui.updateEnvironment(appearance == null ? environment : withAppearance(systemAppearance()));
-            }
             if (!popups.isEmpty()) {
                 for (var child : List.copyOf(popups)) child.close();
             }
@@ -1050,7 +1102,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         if (registration != null) registration.detach();
         @Nullable Throwable failure = null;
         try (surface; Cleanup release = pump::releasePins; ui; Cleanup detach = this::detachObserver; pump; Cleanup children = this::closeChildren;
-             accessibility; Cleanup preferences = unsubscribe::run; Cleanup energy = unsubscribePower::run;
+             accessibility; Cleanup back = unsubscribeBack::run;
+             Cleanup preferences = unsubscribe::run; Cleanup energy = unsubscribePower::run;
              Cleanup changes = this::detachClipboard; Cleanup controllers = this::detachControllers) {
             if (dropTarget != null && surface.lifecycleState() != SurfaceLifecycleState.CLOSED) {
                 dropTarget.setDropHandler(null);
@@ -1066,6 +1119,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         } catch (RuntimeException | Error ex) {
             failure = ex;
         } finally {
+            backHandler = null;
             focusListeners.clear();
             var listeners = List.copyOf(closeListeners);
             closeListeners.clear();
@@ -1272,6 +1326,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     void updateBaseEnvironment(Environment overrides) {
         if (closed) return;
         environment = environment.overlay(overrides)
+                .with(Environment.SAFE_INSETS, surface.metrics().safeInsets())
                 .with(CURRENT, this)
                 .with(Environment.WINDOW_FOCUSED, windowFocused)
                 .with(Environment.RENDER_SCALE, surface.metrics().scaleFactor())

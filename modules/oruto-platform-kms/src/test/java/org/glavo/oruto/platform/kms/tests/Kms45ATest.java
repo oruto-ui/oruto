@@ -129,4 +129,18 @@ class Kms45ATest {
         assertEquals(KmsCall.metadata(), Files.readString(Path.of(
                 "src/main/resources/META-INF/native-image/org.glavo.oruto/oruto-platform-kms/reachability-metadata.json")));
     }
+
+    /// Android discovery does not require a display server.
+    @Test
+    @org.junit.jupiter.api.parallel.ResourceLock(org.junit.jupiter.api.parallel.Resources.SYSTEM_PROPERTIES)
+    void androidDiscovery() {
+        String previous = System.getProperty("os.name", "");
+        try {
+            System.setProperty("os.name", "Android");
+            var kms = new org.glavo.oruto.platform.kms.KmsPlatformHostProvider();
+            assertFalse(kms.isAvailable());
+        } finally {
+            System.setProperty("os.name", previous);
+        }
+    }
 }

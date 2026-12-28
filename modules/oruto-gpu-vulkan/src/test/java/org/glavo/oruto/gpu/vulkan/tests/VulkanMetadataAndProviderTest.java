@@ -74,6 +74,9 @@ class VulkanMetadataAndProviderTest {
             assertNotNull(stream, path);
             String json = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
             assertEquals(VkCall.metadata(), json);
+            // Android shares the existing four-pointer WSI downcall.
+            assertTrue(json.contains(
+                    "\"returnType\": \"int\", \"parameterTypes\": [\"void*\", \"void*\", \"void*\", \"void*\"]"));
             assertFalse(json.contains("reflection"));
         }
     }

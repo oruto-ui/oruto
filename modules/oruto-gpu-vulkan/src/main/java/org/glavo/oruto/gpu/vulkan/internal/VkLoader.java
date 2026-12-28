@@ -36,7 +36,7 @@ final class VkLoader implements AutoCloseable {
                     library().find(INSTANCE_PROC.symbol).orElseThrow(), INSTANCE_PROC.signature)));
             var available = extensions(0);
             for (String name : List.of("VK_KHR_surface", "VK_KHR_win32_surface", "VK_KHR_wayland_surface",
-                    "VK_KHR_xcb_surface", "VK_EXT_metal_surface", "VK_KHR_portability_enumeration")) {
+                    "VK_KHR_android_surface", "VK_KHR_xcb_surface", "VK_EXT_metal_surface", "VK_KHR_portability_enumeration")) {
                 if (available.contains(name)) extensions.add(name);
             }
             var app = struct(arena, 48, 0);

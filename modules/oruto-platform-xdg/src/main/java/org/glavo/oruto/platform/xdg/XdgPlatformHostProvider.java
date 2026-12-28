@@ -32,7 +32,7 @@ public final class XdgPlatformHostProvider implements PlatformHostProvider {
 
     /// Checks this process's graphical session.
     @Override public boolean isAvailable() {
-        return !"Dalvik".equals(System.getProperty("java.vm.name"))
+        return !HostEnvironmentInfo.isAndroidEnvironment() && !"Dalvik".equals(System.getProperty("java.vm.name"))
                 && isAvailable(System.getProperty("os.name"), ValueLayout.ADDRESS.byteSize(),
                 System.getenv("WAYLAND_DISPLAY"), System.getenv("DISPLAY"));
     }

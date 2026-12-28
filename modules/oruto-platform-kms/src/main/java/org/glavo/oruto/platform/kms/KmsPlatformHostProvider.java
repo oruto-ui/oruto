@@ -19,7 +19,7 @@ public final class KmsPlatformHostProvider implements PlatformHostProvider {
     /// Defers to active XDG sessions.
     @Override public int priority() { return 40; }
     /// Probes the platform and card nodes without claiming a display.
-    @Override public boolean isAvailable() { return KmsPlatformHost.available(); }
+    @Override public boolean isAvailable() { return !HostEnvironmentInfo.isAndroidEnvironment() && KmsPlatformHost.available(); }
     /// An explicit connector takes precedence over the environment.
     @Override public PlatformHost create(@Unmodifiable Map<String, String> options) {
         return new KmsPlatformHost(options.getOrDefault("connector", System.getenv("ORUTO_KMS_CONNECTOR")));

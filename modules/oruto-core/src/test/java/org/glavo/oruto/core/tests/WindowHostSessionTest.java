@@ -1,5 +1,8 @@
 package org.glavo.oruto.core.tests;
 
+import java.util.function.BooleanSupplier;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.spi.host.SystemBackCapability;
 import org.glavo.oruto.base.geometry.IntSize;
 import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
@@ -51,6 +54,81 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Exercises platform synchronization without requiring an operating system window.
 @NotNullByDefault
 final class WindowHostSessionTest {
+    /// Supplies system navigation and nonzero initial safe insets.
+    @NotNullByDefault
+    private static final class MobileHost extends Host implements SystemBackCapability {
+        /// Installed navigation handler.
+        private @Nullable BooleanSupplier back;
+
+        /// Exposes system navigation on the host.
+        @Override public <C> @Nullable C queryCapability(Class<C> type) {
+            return type == SystemBackCapability.class ? type.cast(this) : null;
+        }
+
+        /// Tracks registration and teardown.
+        @Override public void setBackHandler(@Nullable BooleanSupplier handler) { back = handler; }
+
+        /// Simulates a display cutout.
+        @Override public SurfaceMetrics metrics() {
+            return new SurfaceMetrics(new Size(100, 100), new IntSize(100, 100), 1, new Rect(1, 2, 3, 4));
+        }
+    }
+
+    /// An elevated input branch with an Escape shortcut.
+    @NotNullByDefault
+    private static final class Overlay extends org.glavo.oruto.core.component.ContainerWidget {
+        /// Keeps the overlay in the hit snapshot.
+        @Override public boolean isOverlay() { return true; }
+    }
+
+    /// A consumed overlay dismissal must not reach application navigation.
+    @Test void overlayBack() {
+        var host = new MobileHost();
+        var ui = new UiRuntime();
+        try (var session = new WindowHostSession(host, host, ui, (surface, scene, damage) -> true,
+                new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+            var overlay = new Overlay();
+            overlay.children(Button.of("Dismiss"));
+            session.mount(Stack.create().children(overlay));
+            session.setBackHandler(() -> fail("Back reached application"));
+            ui.inputDispatcher().setKeyFilter(key -> key.physicalKey() == org.glavo.oruto.core.input.PhysicalKey.ESCAPE);
+            assertTrue(Objects.requireNonNull(host.back).getAsBoolean());
+        }
+    }
+
+    /// Insets can change independently of scale, and Back dismisses popups before navigating.
+    @Test void mobileSession() {
+        var host = new MobileHost();
+        var root = Box.create();
+        try (var session = new WindowHostSession(host, host, new UiRuntime(), (surface, scene, damage) -> true,
+                new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+            session.mount(root);
+            assertEquals(host.metrics().safeInsets(), root.environment().get(Environment.SAFE_INSETS));
+            var keyboard = new Rect(1, 2, 3, 40);
+            host.listener().onMetricsChanged(new SurfaceMetrics(new Size(100, 100), new IntSize(100, 100), 1, keyboard));
+            session.commit();
+            assertEquals(keyboard, root.environment().get(Environment.SAFE_INSETS));
+            var back = Objects.requireNonNull(host.back);
+            assertFalse(back.getAsBoolean());
+            var calls = new AtomicInteger();
+            session.setBackHandler(() -> calls.incrementAndGet() == 1);
+            var anchor = new PopupAnchor(Rect.EMPTY, Point.ZERO, PopupFlipRule.NONE);
+            var first = session.openPopup(anchor, new Size(40, 40), Button.of("First"));
+            var second = session.openPopup(anchor, new Size(40, 40), Button.of("Second"));
+            assertTrue(back.getAsBoolean());
+            assertTrue(((Host) second.surface()).closed);
+            assertFalse(((Host) first.surface()).closed);
+            assertTrue(back.getAsBoolean());
+            assertEquals(0, calls.get());
+            assertTrue(back.getAsBoolean());
+            assertFalse(back.getAsBoolean());
+            session.setBackHandler(null);
+            assertFalse(back.getAsBoolean());
+            assertEquals(2, calls.get());
+        }
+        assertNull(host.back);
+    }
+
     /// Native precision, phase and momentum survive hosting and speculative copies.
     @Test void scrollMetadata() {
         var host = new Host();

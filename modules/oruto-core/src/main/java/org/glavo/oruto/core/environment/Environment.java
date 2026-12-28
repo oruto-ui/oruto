@@ -1,4 +1,5 @@
 package org.glavo.oruto.core.environment;
+import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.spi.host.AppMenuCapability;
 
 import org.glavo.oruto.scene.SubpixelLayout;
@@ -67,6 +68,8 @@ public final class Environment {
     public static final EnvironmentKey<Boolean> REDUCED_MOTION = EnvironmentKey.of(() -> false);
     /// Enables forced color overrides.
     public static final EnvironmentKey<Boolean> HIGH_CONTRAST = EnvironmentKey.of(() -> false);
+    /// Logical distances from the left, top, right and bottom edges in x, y, width and height respectively.
+    public static final EnvironmentKey<Rect> SAFE_INSETS = EnvironmentKey.of(() -> Rect.EMPTY);
     /// Device pixels per logical unit on the actual host.
     public static final EnvironmentKey<Float> RENDER_SCALE = EnvironmentKey.of(() -> 1f);
     /// Empty snapshot shared across roots.
@@ -140,9 +143,10 @@ public final class Environment {
         return values.hashCode();
     }
 
-    /// A popup inherits its logical owner's context and its host's physical scale.
+    /// A popup inherits its logical owner's context and its host's scale and safe insets.
     public static Environment mergeSurfaceOverrides(Environment logicalOwnerEnv, Environment hostSurfaceEnv) {
-        return logicalOwnerEnv.with(RENDER_SCALE, hostSurfaceEnv.get(RENDER_SCALE));
+        return logicalOwnerEnv.with(RENDER_SCALE, hostSurfaceEnv.get(RENDER_SCALE))
+                .with(SAFE_INSETS, hostSurfaceEnv.get(SAFE_INSETS));
     }
 
     /// Preferred physical pixel order for opaque presentation.

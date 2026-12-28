@@ -1,5 +1,6 @@
 package org.glavo.oruto.gpu.gl.internal;
 
+import org.glavo.oruto.spi.host.HostEnvironmentInfo;
 import org.glavo.oruto.gpu.gl.GlApi;
 import org.glavo.oruto.shader.ui.Oruto3dShaders;
 import org.glavo.oruto.shader.ui.OrutoUiShaders;
@@ -157,7 +158,7 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
             }
             return WglPlatform.open();
         }
-        if (os.contains("linux") || os.contains("bsd")) {
+        if (HostEnvironmentInfo.isAndroidEnvironment() || os.contains("linux") || os.contains("bsd")) {
             return EglPlatform.open(api);
         }
         throw new UnsupportedOperationException("OpenGL backend is unavailable on OS: " + os);

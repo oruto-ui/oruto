@@ -1,5 +1,6 @@
 package org.glavo.oruto.app;
 
+import java.util.function.BooleanSupplier;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
@@ -163,6 +164,11 @@ public final class AppContext {
     /// Returns the multi-window manager.
     public WindowManager windows() {
         return windows;
+    }
+
+    /// Installs or clears the primary window's system Back action after popup and overlay dismissal.
+    public void setBackHandler(@Nullable BooleanSupplier handler) {
+        primaryWindow().session().setBackHandler(handler);
     }
 
     /// Returns the currently open primary managed window.

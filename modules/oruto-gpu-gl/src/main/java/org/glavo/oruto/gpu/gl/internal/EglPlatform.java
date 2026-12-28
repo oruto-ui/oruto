@@ -1,5 +1,6 @@
 package org.glavo.oruto.gpu.gl.internal;
 
+import org.glavo.oruto.spi.host.HostEnvironmentInfo;
 import org.glavo.oruto.gpu.gl.GlApi;
 import org.glavo.oruto.spi.surface.FramePacingConfig;
 import org.glavo.oruto.spi.surface.NativeHandleCapability;
@@ -12,7 +13,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static java.lang.foreign.ValueLayout.*;
 
-/// Linux / BSD EGL platform glue supporting OpenGL ES 3.0 and Desktop OpenGL 3.3 Core across
+/// Android, Linux and BSD EGL platform glue supporting OpenGL ES 3.0 and Desktop OpenGL 3.3 Core across
 /// Wayland, X11/XCB, and headless Mesa Surfaceless/PBuffer sessions.
 @NotNullByDefault
 public final class EglPlatform implements GlPlatform {
@@ -25,6 +26,8 @@ public final class EglPlatform implements GlPlatform {
     private static final int EGL_BLUE_SIZE = 0x3022;
     private static final int EGL_ALPHA_SIZE = 0x3021;
     private static final int EGL_RENDERABLE_TYPE = 0x3040;
+    /// Compatibility config bit for Android drivers exposing ES3 through ES2 configurations.
+    private static final int EGL_OPENGL_ES2_BIT = 0x0004;
     private static final int EGL_OPENGL_ES3_BIT = 0x0040;
     private static final int EGL_OPENGL_BIT = 0x0008;
     private static final int EGL_NONE = 0x3038;
@@ -85,15 +88,19 @@ public final class EglPlatform implements GlPlatform {
 
     /// Opens the context on the target's native connection, or a default display for offscreen work.
     EglPlatform(GlApi api, @Nullable NativeHandleCapability target) {
-        if (target != null && target.nativeDisplayHandle() == 0) {
+        if (target != null && target.nativeSurfaceKind() != NativeSurfaceKind.ANDROID_NATIVE_WINDOW
+                && target.nativeDisplayHandle() == 0) {
             throw new IllegalArgumentException("Missing native display handle");
         }
         gbmDevice = target != null && target.nativeSurfaceKind() == NativeSurfaceKind.GBM_SURFACE
                 ? target.nativeDisplayHandle() : 0;
         this.api = api;
         var global = Arena.global();
-        var egl = SymbolLookup.libraryLookup("libEGL.so.1", global);
-        fallbackLib = loadOptional(api == GlApi.GLES_3_0 ? "libGLESv2.so.2" : "libGL.so.1", global);
+        @Nullable var egl = loadFirstOptional(global, "libEGL.so.1", "libEGL.so");
+        if (egl == null) throw new UnsupportedOperationException("No EGL library available");
+        fallbackLib = api == GlApi.GLES_3_0
+                ? loadFirstOptional(global, "libGLESv3.so", "libGLESv2.so.2", "libGLESv2.so")
+                : loadFirstOptional(global, "libGL.so.1", "libGL.so");
 
         eglGetDisplay = bind(egl, "eglGetDisplay", FunctionDescriptor.of(ADDRESS, ADDRESS));
         eglGetPlatformDisplay = bindOptional(egl, "eglGetPlatformDisplay",
@@ -130,6 +137,8 @@ public final class EglPlatform implements GlPlatform {
             if (display.address() == 0) display = callGetDisplay(nativeDisplay);
         } else if (target != null) {
             display = windowDisplay(target);
+        } else if (HostEnvironmentInfo.isAndroidEnvironment()) {
+            display = callGetDisplay(MemorySegment.NULL);
         } else if (x11 || wayland || platformOverride) {
             // Mesa's default platform may be X11 even in a Wayland-only session.
             if (wayland && !x11 && !platformOverride) {
@@ -235,8 +244,15 @@ public final class EglPlatform implements GlPlatform {
         return (int) eglGetConfigAttrib.invokeExact(display, cfg, key, out) != 0 ? out.get(JAVA_INT, 0) : -1;
     }
 
+    /// Preserves the ES3 context request even on drivers advertising only the ES2 config bit.
     private MemorySegment chooseConfig(Arena local, MemorySegment dpy, int surfaceBits) {
-        int renderable = api == GlApi.GLES_3_0 ? EGL_OPENGL_ES3_BIT : EGL_OPENGL_BIT;
+        var selected = chooseConfig(local, dpy, surfaceBits, api == GlApi.GLES_3_0 ? EGL_OPENGL_ES3_BIT : EGL_OPENGL_BIT);
+        return selected.address() == 0 && api == GlApi.GLES_3_0 && HostEnvironmentInfo.isAndroidEnvironment()
+                ? chooseConfig(local, dpy, surfaceBits, EGL_OPENGL_ES2_BIT) : selected;
+    }
+
+    /// Selects RGBA8 for the specified API and surface type.
+    private MemorySegment chooseConfig(Arena local, MemorySegment dpy, int surfaceBits, int renderable) {
         var attribs = surfaceBits != 0
                 ? local.allocateFrom(JAVA_INT,
                         EGL_SURFACE_TYPE, surfaceBits,
@@ -312,6 +328,9 @@ public final class EglPlatform implements GlPlatform {
 
     /// EGL identifies displays by the connection, even for two connections to the same server.
     private MemorySegment windowDisplay(NativeHandleCapability handles) {
+        if (handles.nativeSurfaceKind() == NativeSurfaceKind.ANDROID_NATIVE_WINDOW) {
+            return callGetDisplay(MemorySegment.NULL);
+        }
         int platform = switch (handles.nativeSurfaceKind()) {
             case WAYLAND_SURFACE -> EGL_PLATFORM_WAYLAND_KHR;
             case XCB_WINDOW -> EGL_PLATFORM_XCB_EXT;
@@ -322,7 +341,8 @@ public final class EglPlatform implements GlPlatform {
 
     @Override public NativeSurface createSurface(Surface window, int width, int height, FramePacingConfig pacing) {
         @Nullable var handles = window.queryCapability(NativeHandleCapability.class);
-        if (handles == null || handles.nativeHandle() == 0 || handles.nativeDisplayHandle() == 0) {
+        if (handles == null || handles.nativeHandle() == 0
+                || handles.nativeSurfaceKind() != NativeSurfaceKind.ANDROID_NATIVE_WINDOW && handles.nativeDisplayHandle() == 0) {
             throw new IllegalStateException("Window lacks native display or surface handle");
         }
         if (handles.nativeSurfaceKind() == NativeSurfaceKind.GBM_SURFACE) {
@@ -340,10 +360,11 @@ public final class EglPlatform implements GlPlatform {
                 throw rethrow(t);
             }
         }
-        if (eglGetPlatformDisplay == null || eglCreatePlatformWindowSurface == null) {
+        var kind = handles.nativeSurfaceKind();
+        if (kind != NativeSurfaceKind.ANDROID_NATIVE_WINDOW
+                && (eglGetPlatformDisplay == null || eglCreatePlatformWindowSurface == null)) {
             throw new UnsupportedOperationException("EGL platform window extensions unavailable");
         }
-        var kind = handles.nativeSurfaceKind();
         var winDisplay = windowDisplay(handles);
         if (winDisplay.address() == 0) {
             throw new IllegalStateException("eglGetPlatformDisplay failed for " + kind);
@@ -355,6 +376,16 @@ public final class EglPlatform implements GlPlatform {
         try (var local = Arena.ofConfined()) {
             var winCfg = chooseConfig(local, winDisplay, EGL_WINDOW_BIT);
             if (winCfg.address() == 0) throw new IllegalStateException("No window EGLConfig for " + api);
+            if (kind == NativeSurfaceKind.ANDROID_NATIVE_WINDOW) {
+                try {
+                    var ptr = MemorySegment.ofAddress(handles.nativeHandle());
+                    var eglSurf = (MemorySegment) eglCreateWindowSurface.invokeExact(winDisplay, winCfg, ptr, MemorySegment.NULL);
+                    if (eglSurf.address() == 0) throw new IllegalStateException("Android window creation failed");
+                    return new EglSurface(winDisplay, eglSurf, null, MemorySegment.NULL, null);
+                } catch (Throwable t) {
+                    throw rethrow(t);
+                }
+            }
             if (kind == NativeSurfaceKind.WAYLAND_SURFACE) {
                 var wl = WaylandEgl.load();
                 var wlWindow = wl.create(MemorySegment.ofAddress(handles.nativeHandle()), width, height);
@@ -506,12 +537,16 @@ public final class EglPlatform implements GlPlatform {
         }
     }
 
-    private static @Nullable SymbolLookup loadOptional(String name, Arena arena) {
-        try {
-            return SymbolLookup.libraryLookup(name, arena);
-        } catch (IllegalArgumentException unavailable) {
-            return null;
+    /// Tries versioned and system library names in preference order.
+    private static @Nullable SymbolLookup loadFirstOptional(Arena arena, String... names) {
+        for (var name : names) {
+            try {
+                return SymbolLookup.libraryLookup(name, arena);
+            } catch (IllegalArgumentException unavailable) {
+                // Try the next ABI-compatible name.
+            }
         }
+        return null;
     }
 
     private static MethodHandle bind(SymbolLookup lookup, String name, FunctionDescriptor descriptor) {

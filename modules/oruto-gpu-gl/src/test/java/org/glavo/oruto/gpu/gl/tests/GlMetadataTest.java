@@ -37,4 +37,20 @@ class GlMetadataTest {
             assertTrue(json.contains("{\"returnType\": \"void\", \"parameterTypes\": [\"float\"]}"));
         }
     }
+
+    /// Android discovery does not require a display server.
+    @Test
+    @org.junit.jupiter.api.parallel.ResourceLock(org.junit.jupiter.api.parallel.Resources.SYSTEM_PROPERTIES)
+    void androidDiscovery() {
+        String previous = System.getProperty("os.name", "");
+        try {
+            System.setProperty("os.name", "Android");
+            var gl = new org.glavo.oruto.gpu.gl.GlGpuHalProvider();
+            assertEquals(0, gl.priority());
+            assertFalse(gl.isAvailable());
+            assertEquals(80, new org.glavo.oruto.gpu.gl.GlesGpuHalProvider().priority());
+        } finally {
+            System.setProperty("os.name", previous);
+        }
+    }
 }

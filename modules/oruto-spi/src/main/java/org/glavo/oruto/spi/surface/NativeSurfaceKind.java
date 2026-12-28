@@ -19,5 +19,7 @@ public enum NativeSurfaceKind {
     /// AppKit child view, not a swapchain layer.
     MACOS_NSVIEW,
     /// Borrowed gbm_surface pointer paired with its borrowed gbm_device display handle.
-    GBM_SURFACE
+    GBM_SURFACE,
+    /// Borrowed Android ANativeWindow pointer.
+    ANDROID_NATIVE_WINDOW
 }

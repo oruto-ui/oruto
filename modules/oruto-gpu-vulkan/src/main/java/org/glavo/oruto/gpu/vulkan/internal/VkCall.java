@@ -93,6 +93,8 @@ public enum VkCall {
     GET_MODULE_HANDLE("GetModuleHandleW", "pp"),
     /// vkCreateWin32SurfaceKHR.
     CREATE_WIN32_SURFACE("vkCreateWin32SurfaceKHR", "ipppp"),
+    /// Creates a surface borrowing an Android native window.
+    CREATE_ANDROID_SURFACE("vkCreateAndroidSurfaceKHR", "ipppp"),
     /// vkCreateXcbSurfaceKHR.
     CREATE_XCB_SURFACE("vkCreateXcbSurfaceKHR", "ipppp"),
     /// vkCreateWaylandSurfaceKHR.
@@ -243,7 +245,7 @@ public enum VkCall {
         return switch (this) {
             case INSTANCE_PROC, IMAGE_FORMAT_PROPERTIES, DEVICE_PROC, CREATE_INSTANCE, INSTANCE_EXTENSIONS, LAYERS,
                     DESTROY_INSTANCE, PHYSICAL_DEVICES, PROPERTIES, MEMORY_PROPERTIES, FEATURES,
-                    FAMILIES, WIN_PRESENT, DEVICE_EXTENSIONS, CREATE_DEVICE, CREATE_WIN32_SURFACE,
+                    FAMILIES, WIN_PRESENT, DEVICE_EXTENSIONS, CREATE_DEVICE, CREATE_WIN32_SURFACE, CREATE_ANDROID_SURFACE,
                     CREATE_XCB_SURFACE, CREATE_WAYLAND_SURFACE, CREATE_METAL_SURFACE, DESTROY_SURFACE,
                     GET_SURFACE_SUPPORT, GET_SURFACE_CAPABILITIES, GET_SURFACE_FORMATS, GET_PRESENT_MODES -> true;
             default -> false;
