@@ -33,6 +33,6 @@ The [corpus run](corpus-baseline.md) compares 12, 14 and 16 px grayscale masks w
 | CFF | 51 | 3,025,188 | 1979.292 | 0.000 | 51 | 0 | 0 |
 | TrueType | 156 | 1,641,219 | 723.057 | 615.313 | 52 | 104 | 0 |
 
-CFF light rendering uses the native smooth outline and coverage path. All tested CFF masks match byte for byte. An explicit request for automatic outline fitting still selects the script-based fitter.
+Explicit `AUTO_LIGHT` requests and light rendering share native CFF fitting. All 3,025,188 CFF light outlines matched FreeType point for point, including cubic controls, curve tags and contour endpoints. Their grayscale masks matched byte for byte. Synthetic tests also cover glyphs without stem declarations.
 
 TrueType uses automatic vertical fitting. A measured Latin lowercase top can adjust the vertical scale when the cap or lowercase alignment row changes. The horizontal scale and advances stay unchanged. TrueType LIGHT remains diagnostic, with residual coverage differences even where both engines agree on the alignment rows.

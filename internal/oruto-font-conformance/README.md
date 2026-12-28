@@ -42,7 +42,10 @@ of a mapped lowercase x.
 The 32 px unhinted comparison aligns the design pen with FreeType's scaled
 left phantom point for TrueType. Both unhinted and LIGHT comparisons measure
 visible ink edges on both sides, ignoring transparent bitmap padding.
-LIGHT uses native smooth fitting for CFF and automatic fitting for TrueType.
+LIGHT requests `AUTO_LIGHT` directly for both outlines and grayscale masks.
+For CFF the scorecard also counts glyphs with any point, curve tag or contour
+endpoint mismatch against the original FreeType LIGHT outline. TrueType uses
+automatic vertical fitting.
 
 Native gray and LCD errors include both whole-glyph and component fallbacks.
 The fitted peak excludes glyphs with either kind of fallback. Bundled tests
