@@ -425,7 +425,7 @@ final class SceneBatcher extends SceneTraversal {
             } else if (light || effective == GlyphHintingMode.NATIVE) {
                 lines.reset(0, 0, width, height);
                 flat.begin(1, 0, matrix[m+2], 0, 1, Math.round(matrix[m+5]), 0.003f, true, lines);
-                found = light ? resources.glyphs().emitAutoLightOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat)
+                found = light ? resources.glyphs().emitAutoLightOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat.hintedGlyph(false))
                         : resources.glyphs().emitHintedOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat.hintedGlyph(false));
             } else {
                 start();
@@ -434,7 +434,7 @@ final class SceneBatcher extends SceneTraversal {
                 found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
             }
             popTransform();
-            if (found) emit(finish(FillRule.NON_ZERO, raster || effective == GlyphHintingMode.NATIVE),
+            if (found) emit(finish(FillRule.NON_ZERO, raster || light || effective == GlyphHintingMode.NATIVE),
                     brush, SRC_OVER_PREMULTIPLIED, glyphSize(run));
             else flat.finish();
         }
@@ -901,13 +901,13 @@ final class SceneBatcher extends SceneTraversal {
                     ? resources.glyphs().emitUnhintedRasterOutline(run.fontId(), key.glyphId(), size,
                             run.variations(), flat.hintedGlyph(false))
                     : light
-                    ? resources.glyphs().emitAutoLightOutline(run.fontId(), key.glyphId(), size, run.variations(), flat)
+                    ? resources.glyphs().emitAutoLightOutline(run.fontId(), key.glyphId(), size, run.variations(), flat.hintedGlyph(lcd))
                     : deviceFit
                     ? resources.glyphs().emitHintedOutline(run.fontId(), key.glyphId(), size, run.variations(), flat.hintedGlyph(lcd))
                     : resources.glyphs().emitOutline(run.fontId(), key.glyphId(), run.fontSize(), run.variations(), flat);
             flat.finish();
             glyphs.reset();
-            boolean resolved = found && (mask || effective == GlyphHintingMode.NATIVE)
+            boolean resolved = found && (mask || deviceFit)
                     && glyphs.appendHintedGlyph(lines, lcd, flat.oversampledGlyph());
             if (found && !resolved) {
                 lines.finishGlyph(lcd);

@@ -160,7 +160,7 @@ final class GlyphMasks implements LineSegmentSink {
         } else if (hintingKind == NATIVE || hintingKind == LIGHT) {
             flat.begin(1, 0, ORIGIN + fx, 0, 1, ORIGIN, 0.003f, true, this);
             found = hintingKind == LIGHT
-                    ? resolver.emitAutoLightOutline(run.fontId(), id, ppem, run.variations(), flat)
+                    ? resolver.emitAutoLightOutline(run.fontId(), id, ppem, run.variations(), flat.hintedGlyph(lcd))
                     : resolver.emitHintedOutline(run.fontId(), id, ppem, run.variations(), flat.hintedGlyph(lcd));
         } else {
             flat.begin(sx, 0, ORIGIN + fx, 0, sy, ORIGIN + fy, 0.003f, true, this);
@@ -171,7 +171,7 @@ final class GlyphMasks implements LineSegmentSink {
         if (!found) return MISSING;
         if (overflow) return null;
         strips.reset();
-        boolean resolved = (hintingKind == NATIVE || hintingKind == RASTER)
+        boolean resolved = (hintingKind == NATIVE || hintingKind == LIGHT || hintingKind == RASTER)
                 && strips.appendHintedGlyph(lines, lcd, flat.oversampledGlyph());
         if (!resolved) {
             lines.finishGlyph(lcd);

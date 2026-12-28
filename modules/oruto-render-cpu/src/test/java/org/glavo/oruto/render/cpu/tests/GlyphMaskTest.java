@@ -85,6 +85,7 @@ class GlyphMaskTest {
         /// Tracks the pre-fitted path separately from post-flattening hints.
         @Override public boolean emitAutoLightOutline(FontResourceId id, int glyph, float size,
                                                       VariationCoordinates coords, PathSink sink) {
+            assertInstanceOf(org.glavo.oruto.scene.geometry.HintedGlyphPath.class, sink);
             lightCalls++;
             ppem = size;
             return emitOutline(id, glyph, size, sink);

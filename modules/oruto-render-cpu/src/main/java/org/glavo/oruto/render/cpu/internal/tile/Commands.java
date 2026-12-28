@@ -728,7 +728,7 @@ final class Commands extends CommandTable {
                 if (kind == GlyphMasks.AUTO) resources.glyphs().beginHinting(run.fontId(), size, (float) gy, lines);
             }
             boolean found = kind == GlyphMasks.LIGHT
-                    ? resources.glyphs().emitAutoLightOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat)
+                    ? resources.glyphs().emitAutoLightOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat.hintedGlyph(subpixel))
                     : kind == GlyphMasks.NATIVE
                     ? resources.glyphs().emitHintedOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat.hintedGlyph(subpixel))
                     : kind == GlyphMasks.RASTER
@@ -736,7 +736,7 @@ final class Commands extends CommandTable {
                     : resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
             popTransform();
             if (found) {
-                finish(i, FillRule.NON_ZERO, kind == GlyphMasks.NATIVE || kind == GlyphMasks.RASTER);
+                finish(i, FillRule.NON_ZERO, physical);
                 color(i, brush);
             } else {
                 flat.finish();

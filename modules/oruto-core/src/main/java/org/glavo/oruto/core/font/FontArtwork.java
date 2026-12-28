@@ -137,7 +137,7 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
     /// Emits a fitted outline at the requested physical size.
     @Override public boolean emitAutoLightOutline(FontResourceId id, int gid, float ppem,
                                                   VariationCoordinates coords, PathSink sink) {
-        return emit(id, gid, ppem, coords, sink, OutlineHinting.AUTO_LIGHT, false);
+        return emit(id, gid, ppem, coords, sink, OutlineHinting.AUTO_LIGHT, true);
     }
 
     /// Consults the face's grid-fitting policy at physical ppem.
