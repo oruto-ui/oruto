@@ -33,7 +33,12 @@ final class FreeTypeParityTest {
             assertTrue(sizes >= 6);
             assertEquals(0, failures);
             for (var path : FontCorpus.external()) {
-                for (var result : oracle.compare(path, FontCorpus.read(path), List.of())) {
+                var bytes = FontCorpus.read(path);
+                var results = new java.util.ArrayList<>(oracle.compare(path, bytes, List.of()));
+                for (var probe : FontCorpus.probes(org.glavo.oruto.font.FontFace.parse(java.lang.foreign.MemorySegment.ofArray(bytes)))) {
+                    results.addAll(oracle.compare(path + " " + probe, bytes, probe));
+                }
+                for (var result : results) {
                     System.out.println(result);
                     for (var row : result.nativeCoverage()) {
                         if (!result.compact()) assertEquals(0, row.different(), () -> path + " " + row);

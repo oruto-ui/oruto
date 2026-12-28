@@ -63,7 +63,7 @@ abstract class ConformanceArguments : CommandLineArgumentProvider {
 val arguments = objects.newInstance<ConformanceArguments>()
 arguments.properties.put("nativeHost", (classifier != null).toString())
 arguments.properties.put("reportDir", layout.buildDirectory.dir("reports/conformance").get().asFile.absolutePath)
-for (key in listOf("fontDir", "harfbuzzDir", "systemFonts", "fuzzIterations", "reportDir", "seed")) {
+for (key in listOf("fontDir", "harfbuzzDir", "systemFonts", "maxFonts", "fontFilter", "fuzzIterations", "reportDir", "seed")) {
     providers.gradleProperty("oruto.conformance.$key").orNull?.let {
         arguments.properties.put(key, if (key.endsWith("Dir")) rootProject.file(it).absolutePath else it)
     }

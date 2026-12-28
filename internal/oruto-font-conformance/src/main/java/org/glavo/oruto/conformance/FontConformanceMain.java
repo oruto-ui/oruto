@@ -33,7 +33,7 @@ public final class FontConformanceMain {
         out.append("## Valid-input consistency\n\n")
                 .append("Seed ").append(sample.seed()).append(" passed ").append(sample.iterations())
                 .append(" iterations and ").append(sample.glyphs()).append(" glyph comparisons.\n\n")
-                .append("The sweep samples unchanged bundled fonts in SMOOTH and STRONG modes at 0.5, 8, 12, 14.5, 24 and 1000 px.\n");
+                .append("The sweep samples unchanged bundled fonts in NONE, SMOOTH, STRONG and AUTO_LIGHT modes at 0.5, 8, 12, 14.5, 24 and 1000 px.\n");
         Files.writeString(file, out);
         System.out.println("Wrote " + file);
     }
@@ -48,13 +48,12 @@ public final class FontConformanceMain {
             }
             for (var name : FontCorpus.external()) {
                 try {
+                    System.out.println("Comparing " + name);
                     byte[] data = FontCorpus.read(name);
                     reports.addAll(oracle.compare(name, data, List.of()));
                     var face = FontFace.parse(MemorySegment.ofArray(data));
-                    for (var axis : face.variationAxes()) {
-                        float end = axis.defaultValue() == axis.maxValue() ? axis.minValue() : axis.maxValue();
-                        var setting = new VariationSetting(axis.tag(), end);
-                        reports.addAll(oracle.compare(name + " " + axis.tag().toAscii() + "=" + end, data, List.of(setting)));
+                    for (var probe : FontCorpus.probes(face)) {
+                        reports.addAll(oracle.compare(name + " " + probe, data, probe));
                     }
                 } catch (IOException | FontException | IllegalArgumentException ex) {
                     errors.add(name + " " + ex);

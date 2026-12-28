@@ -1,6 +1,7 @@
 package org.glavo.oruto.conformance;
 
 import java.io.IOException;
+import org.glavo.oruto.font.*;
 import java.nio.file.*;
 import java.util.*;
 import org.jetbrains.annotations.*;
@@ -27,23 +28,26 @@ public final class FontCorpus {
 
     /// Additional paths in stable order, without following directory symlinks.
     public static @Unmodifiable List<String> external() throws IOException {
-        var roots = new ArrayList<Path>();
-        @Nullable var dir = System.getProperty("oruto.conformance.fontDir");
-        if (dir != null) roots.add(Path.of(dir).toRealPath());
-        if (Boolean.getBoolean("oruto.conformance.systemFonts")) {
-            for (String root : List.of(System.getenv().getOrDefault("WINDIR", "C:/Windows") + "/Fonts",
-                    "/Library/Fonts", "/System/Library/Fonts", "/usr/share/fonts", "/usr/local/share/fonts",
-                    System.getProperty("user.home") + "/.local/share/fonts")) {
-                if (Files.isDirectory(Path.of(root))) roots.add(Path.of(root));
-            }
+        return FontCorpusDiscovery.discover();
+    }
+
+    /// Axis endpoints and the first non-default named design, deduplicated in axis order.
+    public static @Unmodifiable List<@Unmodifiable List<VariationSetting>> probes(FontFace face) {
+        var axes = face.variationAxes();
+        var probes = new LinkedHashSet<List<VariationSetting>>();
+        for (var axis : axes) {
+            float end = axis.defaultValue() == axis.maxValue() ? axis.minValue() : axis.maxValue();
+            probes.add(List.of(new VariationSetting(axis.tag(), end)));
         }
-        var names = new TreeSet<String>();
-        for (Path root : roots) {
-            try (var files = Files.walk(root)) {
-                files.filter(Files::isRegularFile).map(Path::toString)
-                        .filter(s -> s.matches("(?i).*\\.(ttf|otf|ttc|otc|woff2?)")).forEach(names::add);
+        for (var instance : face.namedInstances()) {
+            var settings = new ArrayList<VariationSetting>();
+            var coordinates = instance.coordinates();
+            for (int i = 0; i < axes.size(); i++) {
+                var axis = axes.get(i);
+                if (coordinates[i] != axis.defaultValue()) settings.add(new VariationSetting(axis.tag(), coordinates[i]));
             }
+            if (!settings.isEmpty() && probes.add(List.copyOf(settings))) break;
         }
-        return List.copyOf(names);
+        return List.copyOf(probes);
     }
 }
