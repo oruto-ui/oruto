@@ -116,6 +116,8 @@ final class ShapingPlan {
     static int glyphClass(ShapingBuffer b, int i, @Nullable GdefTable gdef) {
         int defined = gdef == null ? 0 : gdef.glyphClass(b.glyphIds[i]);
         if (defined != 0) return defined;
+        // An unclassified .notdef in a font with glyph classes retains its own advance.
+        if (b.glyphIds[i] == 0 && gdef != null && gdef.hasGlyphClasses()) return 0;
         if ((b.featureMasks[i] & MARK) != 0) return 3;
         return b.ligatureComponentCount[i] > 1 ? 2 : 1;
     }

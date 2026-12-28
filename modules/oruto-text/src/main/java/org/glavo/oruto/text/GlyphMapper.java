@@ -102,6 +102,15 @@ final class GlyphMapper {
                 int cp = text.codePointAt(p);
                 p += Character.charCount(cp);
                 if (selector(cp)) continue;
+                // Prefer a supported canonical composition without changing the source interval.
+                if (cp < 0x300 && p < next && text.charAt(p) >= 0x300 && text.charAt(p) < 0x370) {
+                    String pair = java.text.Normalizer.normalize(text.substring(p - 1, p + 1),
+                            java.text.Normalizer.Form.NFC);
+                    if (pair.length() == 1 && face.glyphId(pair.charAt(0)) != 0) {
+                        cp = pair.charAt(0);
+                        p++;
+                    }
+                }
                 int mask = COMMON | verticalForms;
                 if (cursive) mask |= joining(b, cp, mongolian);
                 var cls = UnicodeProperties.graphemeBreakClass(cp);

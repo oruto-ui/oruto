@@ -24,6 +24,9 @@ public final class GdefTable {
         return off == 0 ? 0 : OpenTypeLayout.glyphClass(data, off, glyph);
     }
 
+    /// Whether the font supplies a glyph class definition.
+    public boolean hasGlyphClasses() { return u16(data, 4) != 0; }
+
     /// Returns 0 for unclassified, 1 for base, 2 for ligature, 3 for mark and 4 for component.
     public int glyphClass(int glyphId) {
         return classify(4, glyphId);

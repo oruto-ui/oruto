@@ -164,6 +164,17 @@ final class OpenTypeShapingTest {
         assertEquals(2, run.xOffset(mark) - run.xOffset(mark - 1), .001);
     }
 
+    /// Composition requires a mapped result and retains the decomposed source interval.
+    @Test void composedAccent() {
+        var font = new TestFontBuilder().script("a\u0301\u00e1", java.util.Map.of());
+        var span = font.shape("a\u0301").positionedGlyphRuns().getFirst();
+        assertEquals(1, span.glyphRun().glyphCount());
+        assertEquals(12, span.glyphRun().glyphId(0));
+        assertEquals(2, span.clusterEnd(0));
+        var missing = font.shape("a\u0323").glyphRuns().getFirst();
+        assertEquals(0, missing.glyphId(1));
+    }
+
     /// Mongolian FVS is applied before contextual substitutions. MVS and NNBSP separate suffixes.
     @Test
     void mongolian() {

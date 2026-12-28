@@ -34,7 +34,7 @@ final class HarfBuzzParityTest {
 
     /// Requires every bundled script and direction to match.
     private static void verify(List<HarfBuzzTestsRunner.Result> rows) {
-        assertEquals(54, rows.size());
+        assertEquals(57, rows.size());
         for (var row : rows) {
             assertEquals("PASS", row.status(), row::toString);
         }
