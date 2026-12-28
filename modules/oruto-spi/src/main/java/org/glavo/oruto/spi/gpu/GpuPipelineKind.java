@@ -23,6 +23,8 @@ public enum GpuPipelineKind {
     TRIANGLE_MESH,
     /// Rounded backdrop lens.
     OPTICAL_GLASS,
+    /// Tone-maps and encodes the extended-linear intermediate target for presentation.
+    OUTPUT_RESOLVE,
     /// Per-channel glyph coverage with a secondary blend output.
     GLYPH_LCD
 }

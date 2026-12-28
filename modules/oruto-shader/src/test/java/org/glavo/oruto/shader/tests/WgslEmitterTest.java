@@ -18,7 +18,7 @@ final class WgslEmitterTest {
         var source = OrutoUiShaders.wgslSource();
         assertEquals(source, WgslEmitter.emit(OrutoUiShaders.module()));
         var entries = OrutoUiShaders.compileBundle().entries();
-        assertEquals(20, entries.size());
+        assertEquals(22, entries.size());
         for (var entry : entries.values()) {
             if (entry.name().endsWith("_glyph_lcd")) {
                 assertTrue(!source.contains(entry.name()));

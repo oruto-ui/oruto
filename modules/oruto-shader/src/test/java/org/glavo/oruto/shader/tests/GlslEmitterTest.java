@@ -17,7 +17,7 @@ final class GlslEmitterTest {
     /// Every UI entry emits valid GLSL 330 Core and ESSL 300 with matching interfaces.
     @Test void uiEntries() {
         var bundle = OrutoUiShaders.compileBundle();
-        assertEquals(20, bundle.entries().size());
+        assertEquals(22, bundle.entries().size());
         for (var entry : bundle.entries().values()) {
             String glsl = OrutoUiShaders.glsl330Source(entry.name());
             String essl = OrutoUiShaders.essl300Source(entry.name());

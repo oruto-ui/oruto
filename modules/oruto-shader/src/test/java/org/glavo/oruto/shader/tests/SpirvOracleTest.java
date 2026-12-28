@@ -31,7 +31,7 @@ final class SpirvOracleTest {
             validateOne(tool.orElseThrow(), entry, Oruto3dShaders.spirvBytes(entry));
             count++;
         }
-        assertEquals(24, count);
+        assertEquals(26, count);
     }
 
     /// Invokes `spirv-val` for one compiled SPIR-V module.

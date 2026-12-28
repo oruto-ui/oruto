@@ -150,7 +150,7 @@ final class WebGpuProtocolEndToEndTest {
                                 {"type":"client_caps","webgpu":true,"preferredFormat":"bgra8unorm"}
                                 """);
                         var init = (Map<?, ?>) JsonCodec.parse(tab.await("gpu_init"));
-                        assertEquals(18, ((List<?>) init.get("entryNames")).size());
+                        assertEquals(20, ((List<?>) init.get("entryNames")).size());
                         assertEquals(6, ((List<?>) init.get("bindings")).size());
                         for (var name : (List<?>) init.get("entryNames")) {
                             assertTrue(init.get("wgsl").toString().contains("fn " + name + "("));

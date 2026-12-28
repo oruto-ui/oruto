@@ -69,7 +69,7 @@ class D3D11MetadataAndShaderTest {
     /// All built-in pipelines share a multi-entry IR module.
     @Test void entries() {
         var shader = OrutoUiShaders.hlslSource();
-        assertEquals(20, OrutoUiShaders.compileBundle().entries().size());
+        assertEquals(22, OrutoUiShaders.compileBundle().entries().size());
         for (var kind : GpuPipelineKind.values()) {
             var name = kind.name().toLowerCase(Locale.ROOT);
             assertTrue(shader.contains("vs_" + name + "("));

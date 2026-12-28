@@ -75,7 +75,7 @@ public final class OrutoUiShaders {
         static final ShaderBundle BUNDLE = ShaderBundle.compile("OrutoUI", module());
         /// Shared Metal module for runtime compilation.
         static final String MSL = new String(BUNDLE.payload("vs_sdf_box", ShaderTarget.MSL_2_1), StandardCharsets.UTF_8);
-        /// Shared WebGPU module with all twenty stages.
+        /// Shared WebGPU module with all twenty-two stages.
         static final String WGSL = new String(BUNDLE.payload("vs_sdf_box", ShaderTarget.WGSL),
                 StandardCharsets.UTF_8);
         /// All entries share the same combined HLSL payload.
@@ -156,9 +156,13 @@ public final class OrutoUiShaders {
     /// Orders helper definitions before entry points.
     private static ShaderModule build(boolean includeLcd) {
         var functions = new ArrayList<>(List.of(evaluatePaint(), boxDistance(), edgeInset(), spanAt(), boxCoverage(),
-                cdf(), blurred(), glyphCoverage(), safeUV(), imageTap(), sampleImage(), imageCoverage(), blurTap(), meshColor()));
+                cdf(), blurred(), glyphCoverage(), safeUV(),
+                srgbToLinear3(), rec2020ToLinear3(), p3ToLinearSrgb(), linearSrgbToP3(),
+                rec2020ToLinearSrgb(), linearSrgbToRec2020(), pqToLinear(), nitsToPq(),
+                hlgToLinear(), gamutMapRange(),
+                imageTap(), sampleImage(), imageCoverage(), blurTap(), meshColor()));
         for (String name : List.of("sdf_box", "sdf_shadow", "sparse_strip", "image_quad", "glyph_quad", "glyph_lcd",
-                "layer_composite", "kawase_blur", "triangle_mesh", "optical_glass")) {
+                "layer_composite", "kawase_blur", "triangle_mesh", "optical_glass", "output_resolve")) {
             if (!includeLcd && name.equals("glyph_lcd")) continue;
             functions.add(vertex(name));
             functions.add(fragment(name));
@@ -269,6 +273,7 @@ public final class OrutoUiShaders {
             case "kawase_blur" -> kawase(b, v);
             case "triangle_mesh" -> mesh(b, v);
             case "optical_glass" -> glass(b, v);
+            case "output_resolve" -> outputResolve(b, v);
             default -> throw new IllegalArgumentException(name);
         };
         b.add(new Stmt.StageOutputWrite(COLOR, result));
@@ -477,18 +482,147 @@ public final class OrutoUiShaders {
         return b.helper("safeUV", clamp(uv, sub(mid, extent), add(mid, extent)));
     }
 
-    /// Decodes the source texel before bilinear interpolation.
+    /// Signed IEC 61966-2-1 sRGB EOTF for a triplet.
+    private static ShaderFunction srgbToLinear3() {
+        var b = new Body();
+        Expr c = b.param("c", VEC3);
+        var a = b.let("a", abs(c));
+        Expr mag = mix(div(a, f(12.92f)), pow(abs(div(add(a, f(0.055f)), f(1.055f))), f(2.4f)),
+                step(f(0.04045f), a));
+        return b.helper("srgbToLinear3", choose(lt(c, v3(ZERO)), neg(mag), mag));
+    }
+
+    /// Signed ITU-R BT.2020 EOTF for a triplet.
+    private static ShaderFunction rec2020ToLinear3() {
+        var b = new Body();
+        Expr c = b.param("c", VEC3);
+        var a = b.let("a", abs(c));
+        Expr mag = mix(div(a, f(4.5f)), pow(abs(div(add(a, f(0.0992968268f)), f(1.0992968268f))), f(1f / 0.45f)),
+                step(f(0.08145f), a));
+        return b.helper("rec2020ToLinear3", choose(lt(c, v3(ZERO)), neg(mag), mag));
+    }
+
+    /// Transforms linear Display P3 RGB to linear sRGB (D65).
+    private static ShaderFunction p3ToLinearSrgb() {
+        var b = new Body();
+        Expr c = b.param("c", VEC3);
+        return b.helper("p3ToLinearSrgb", v3(
+                dot(c, v3(f(1.224940176f), f(-0.224940176f), ZERO)),
+                dot(c, v3(f(-0.042056955f), f(1.042056955f), ZERO)),
+                dot(c, v3(f(-0.019637555f), f(-0.078636046f), f(1.098273601f)))));
+    }
+
+    /// Transforms linear sRGB to linear Display P3 RGB (D65).
+    private static ShaderFunction linearSrgbToP3() {
+        var b = new Body();
+        Expr c = b.param("c", VEC3);
+        return b.helper("linearSrgbToP3", v3(
+                dot(c, v3(f(0.822461969f), f(0.177538031f), ZERO)),
+                dot(c, v3(f(0.033194199f), f(0.966805801f), ZERO)),
+                dot(c, v3(f(0.017082791f), f(0.072397441f), f(0.910519768f)))));
+    }
+
+    /// Transforms linear Rec.2020 RGB to linear sRGB (D65).
+    private static ShaderFunction rec2020ToLinearSrgb() {
+        var b = new Body();
+        Expr c = b.param("c", VEC3);
+        return b.helper("rec2020ToLinearSrgb", v3(
+                dot(c, v3(f(1.660491002f), f(-0.587641139f), f(-0.072849863f))),
+                dot(c, v3(f(-0.124550475f), f(1.132899897f), f(-0.008349422f))),
+                dot(c, v3(f(-0.018150763f), f(-0.100578898f), f(1.118729661f)))));
+    }
+
+    /// Transforms linear sRGB to linear Rec.2020 RGB (D65).
+    private static ShaderFunction linearSrgbToRec2020() {
+        var b = new Body();
+        Expr c = b.param("c", VEC3);
+        return b.helper("linearSrgbToRec2020", v3(
+                dot(c, v3(f(0.627403896f), f(0.329283038f), f(0.043313066f))),
+                dot(c, v3(f(0.069097289f), f(0.919540395f), f(0.011362316f))),
+                dot(c, v3(f(0.016391439f), f(0.088013308f), f(0.895595253f)))));
+    }
+
+    /// SMPTE ST.2084 PQ EOTF normalized by reference SDR white (203 nits).
+    private static ShaderFunction pqToLinear() {
+        var b = new Body();
+        Expr c = b.param("c", VEC3);
+        var v = b.let("v", saturate(c));
+        var p = b.let("p", pow(abs(v), f(1f / 78.84375f)));
+        var num = b.let("num", max(sub(p, f(0.8359375f)), v3(ZERO)));
+        var den = b.let("den", max(sub(f(18.8515625f), mul(f(18.6875f), p)), v3(f(1e-6f))));
+        var nits = b.let("nits", mul(f(10000f), pow(abs(div(num, den)), f(1f / 0.1593017578125f))));
+        return b.helper("pqToLinear", div(nits, f(203f)));
+    }
+
+    /// Inverse SMPTE ST.2084 PQ EOTF from absolute luminance in nits.
+    private static ShaderFunction nitsToPq() {
+        var b = new Body();
+        Expr nits = b.param("nits", VEC3);
+        var y = b.let("y", saturate(div(max(nits, v3(ZERO)), f(10000f))));
+        var ym1 = b.let("ym1", pow(abs(y), f(0.1593017578125f)));
+        var num = b.let("num", add(f(0.8359375f), mul(f(18.8515625f), ym1)));
+        var den = b.let("den", add(ONE, mul(f(18.6875f), ym1)));
+        return b.helper("nitsToPq", saturate(pow(abs(div(num, den)), f(78.84375f))));
+    }
+
+    /// BT.2100 HLG inverse OETF with nominal 1000-nit BT.2408 OOTF normalized by 203 nits.
+    private static ShaderFunction hlgToLinear() {
+        var b = new Body();
+        Expr c = b.param("c", VEC3);
+        var v = b.let("v", saturate(c));
+        var lo = b.let("lo", div(mul(v, v), f(3f)));
+        var hi = b.let("hi", div(add(pow(f(2.718281828f), div(sub(v, f(0.55991073f)), f(0.17883277f))),
+                f(0.28466892f)), f(12f)));
+        var sr = b.let("sr", mix(lo, hi, step(f(0.5000001f), v)));
+        var ys = b.let("ys", dot(sr, v3(f(0.2627f), f(0.6780f), f(0.0593f))));
+        var scale = b.let("scale", choose(lt(ZERO, ys),
+                mul(f(1000f / 203f), pow(abs(max(ys, f(1e-8f))), f(0.2f))), ZERO));
+        return b.helper("hlgToLinear", mul(sr, scale));
+    }
+
+    /// Smoothly desaturates out-of-gamut RGB values toward luminance inside [0, limit].
+    private static ShaderFunction gamutMapRange() {
+        var b = new Body();
+        Expr c = b.param("c", VEC3), limit = b.param("limit", FLOAT), lw = b.param("lw", VEC3);
+        var luma = b.let("luma", clamp(dot(c, lw), ZERO, limit));
+        var t = b.let("t", ONE);
+        for (String lane : List.of("x", "y", "z")) {
+            Expr ch = sw(c, lane);
+            b.add(when(and(lt(ch, ZERO), lt(ch, luma)),
+                    set(t, min(t, div(luma, max(sub(luma, ch), f(1e-8f)))))));
+            b.add(when(and(lt(limit, ch), lt(luma, ch)),
+                    set(t, min(t, div(sub(limit, luma), max(sub(ch, luma), f(1e-8f)))))));
+        }
+        return b.helper("gamutMapRange", clamp(add(v3(luma), mul(t, sub(c, v3(luma)))), v3(ZERO), v3(limit)));
+    }
+
+    /// Decodes the source texel into extended linear sRGB before bilinear interpolation.
     private static ShaderFunction imageTap() {
         var b = new Body();
         Expr texel = b.param("texel", IVEC2), flags = b.param("flags", UINT);
-        Expr straight = has(flags, 1);
+        var straight = b.let("straight", has(flags, 1));
+        var colorMode = b.let("colorMode", bits(shr(flags, u(2)), u(7)));
         var c = b.let("c", new Expr.TexLoad(SOURCE, texel));
-        b.guard(has(cast(UINT, w(PARAMS)), 2), choose(straight, v4(mul(rgb(c), a(c)), a(c)), c));
-        var color = b.let("rgb", choose(straight, rgb(c), saturate(div(rgb(c), max(a(c), f(1e-8f))))));
+        var assoc = b.let("assoc", choose(straight, v4(mul(rgb(c), a(c)), a(c)), c));
+        b.guard(or(or(eq(colorMode, u(1)), eq(colorMode, u(4))),
+                and(eq(colorMode, u(0)), has(cast(UINT, w(PARAMS)), 2))), assoc);
+        var out = b.let("outTap", v4(ZERO));
+        var extended = new Body();
+        var unpremul = extended.let("extRgb", choose(straight, rgb(c), div(rgb(c), max(a(c), f(1e-8f)))));
+        var mapped = extended.let("mapped", unpremul);
+        extended.add(when(eq(colorMode, u(2)), set(mapped, call("p3ToLinearSrgb", VEC3, call("srgbToLinear3", VEC3, unpremul)))));
+        extended.add(when(eq(colorMode, u(3)), set(mapped, call("rec2020ToLinearSrgb", VEC3, call("rec2020ToLinear3", VEC3, unpremul)))));
+        extended.add(when(eq(colorMode, u(5)), set(mapped, call("rec2020ToLinearSrgb", VEC3, call("pqToLinear", VEC3, unpremul)))));
+        extended.add(when(eq(colorMode, u(6)), set(mapped, call("rec2020ToLinearSrgb", VEC3, call("hlgToLinear", VEC3, unpremul)))));
+        extended.add(set(out, v4(mul(mapped, a(c)), a(c))));
+        var srgb = new Body();
+        var color = srgb.let("rgb", choose(straight, rgb(c), saturate(div(rgb(c), max(a(c), f(1e-8f))))));
         Expr gamma = pow(abs(div(add(color, f(0.055f)), f(1.055f))), f(2.4f));
-        var decoded = b.let("decoded", mix(div(color, f(12.92f)), gamma, step(f(0.04045f), color)));
+        var decoded = srgb.let("decoded", mix(div(color, f(12.92f)), gamma, step(f(0.04045f), color)));
         // Shared sRGB render targets encode RGB after linear premultiplication.
-        return b.helper("imageTap", v4(choose(has(flags, 2), decoded, mul(decoded, a(c))), a(c)));
+        srgb.add(set(out, v4(choose(has(flags, 2), decoded, mul(decoded, a(c))), a(c))));
+        b.add(new Stmt.If(eq(colorMode, u(0)), srgb.body, extended.body));
+        return b.helper("imageTap", out);
     }
 
     /// Physical source dimensions for texel addressing.
@@ -714,5 +848,57 @@ public final class OrutoUiShaders {
         var litRgb = b.let("litRgb", clamp(add(tintedRgb, mul(v3(spec), sub(v3(ONE), mul(tintedRgb, f(0.48f))))), v3(ZERO), v3(ONE)));
         var outA = b.let("outA", saturate(add(tintedA, mul(mul(spec, f(0.35f)), sub(ONE, tintedA)))));
         return mul(alpha, v4(litRgb, outA));
+    }
+
+    /// Tone-maps, gamut-maps, and encodes the extended-linear intermediate target for presentation.
+    private static Expr outputResolve(Body b, Fragment v) {
+        var src = b.let("src", new Expr.TexLoad(SOURCE, cast(IVEC2, xy(v.position))));
+        var alpha = b.let("alpha", saturate(a(src)));
+        var invA = b.let("invA", choose(lt(f(1e-6f), alpha), div(ONE, alpha), ZERO));
+        var color = b.let("resolvedRgb", mul(rgb(src), invA));
+        var modeFlags = b.let("modeFlags", cast(UINT, w(v.paint)));
+        var toneMode = b.let("toneMode", bits(modeFlags, u(3)));
+        var bypass = b.let("bypass", has(modeFlags, 4));
+        var targetEncoding = b.let("targetEncoding", bits(shr(modeFlags, u(3)), u(7)));
+        var managed = new Body();
+        var headroom = managed.let("headroom", max(ONE, x(v.paint)));
+        var contentPeak = managed.let("contentPeak", y(v.paint));
+        var luma709 = managed.let("luma709", v3(f(0.2126f), f(0.7152f), f(0.0722f)));
+        var lumaP3 = managed.let("lumaP3", v3(f(0.22897f), f(0.69174f), f(0.07929f)));
+        var luma2020 = managed.let("luma2020", v3(f(0.2627f), f(0.6780f), f(0.0593f)));
+        var bt = new Body();
+        var luma = bt.let("luma", dot(color, luma709));
+        var d = bt.let("d", sub(luma, ONE));
+        var range = bt.let("range", sub(headroom, ONE));
+        var mapped = bt.let("mapped", choose(le(headroom, ONE), ONE,
+                add(ONE, mul(range, div(d, max(add(d, range), f(1e-8f)))))));
+        bt.add(when(and(lt(headroom, contentPeak), lt(ONE, luma)),
+                set(color, mul(color, div(mapped, max(luma, f(1e-8f)))))));
+        var aces = new Body();
+        var uVal = aces.let("uVal", div(max(color, v3(ZERO)), headroom));
+        var acesCurve = aces.let("acesCurve", mul(saturate(div(
+                mul(uVal, add(mul(f(2.51f), uVal), f(0.03f))),
+                add(mul(uVal, add(mul(f(2.51f), uVal), f(0.59f))), f(0.14f)))), headroom));
+        aces.add(set(color, choose(lt(color, v3(ZERO)), color, acesCurve)));
+        managed.add(new Stmt.If(eq(toneMode, u(0)), bt.body, List.of(
+                new Stmt.If(eq(toneMode, u(1)), aces.body, List.of(
+                        when(eq(toneMode, u(2)), set(color, min(color, v3(headroom)))))))));
+        var pqEncode = new Body();
+        var rec = pqEncode.let("rec", call("linearSrgbToRec2020", VEC3, color));
+        var whiteNits = pqEncode.let("whiteNits", max(x(v.extra), f(1f)));
+        var maxLin = pqEncode.let("maxLin", min(headroom, div(f(10000f), whiteNits)));
+        var mappedRec = pqEncode.let("mappedRec", call("gamutMapRange", VEC3, rec, maxLin, luma2020));
+        pqEncode.add(set(color, call("nitsToPq", VEC3, mul(mappedRec, whiteNits))));
+        managed.add(when(eq(targetEncoding, u(0)),
+                set(color, call("gamutMapRange", VEC3, color, ONE, luma709))));
+        managed.add(when(eq(targetEncoding, u(1)),
+                set(color, call("gamutMapRange", VEC3, call("linearSrgbToP3", VEC3, color), ONE, lumaP3))));
+        managed.add(when(eq(targetEncoding, u(2)),
+                set(color, mul(color, z(v.paint)))));
+        managed.add(new Stmt.If(eq(targetEncoding, u(3)), pqEncode.body, List.of(
+                when(eq(targetEncoding, u(4)),
+                        set(color, call("gamutMapRange", VEC3, call("linearSrgbToRec2020", VEC3, color), ONE, luma2020))))));
+        b.add(new Stmt.If(bypass, List.of(), managed.body));
+        return v4(mul(color, alpha), alpha);
     }
 }

@@ -120,10 +120,10 @@ final class WebGl2NegotiationTest {
                         assertEquals("webgl2", init.get("api"));
                         assertNull(init.get("wgsl"));
                         var entries = (List<?>) init.get("entryNames");
-                        assertEquals(18, entries.size());
+                        assertEquals(20, entries.size());
                         var essl = (Map<?, ?>) init.get("essl");
                         assertNotNull(essl);
-                        assertEquals(18, essl.size());
+                        assertEquals(20, essl.size());
                         for (var entry : entries) {
                             String name = entry.toString();
                             assertFalse(name.contains("glyph_lcd"));

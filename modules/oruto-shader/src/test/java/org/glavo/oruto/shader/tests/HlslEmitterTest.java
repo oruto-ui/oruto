@@ -28,7 +28,7 @@ final class HlslEmitterTest {
             assertTrue(source.contains(" " + function.name() + "("), function.name());
             entries++;
         }
-        assertEquals(20, entries);
+        assertEquals(22, entries);
     }
 
     /// Individual targets retain their transitive helpers only.

@@ -20,7 +20,7 @@ final class MslEmitterTest {
         assertEquals(source, MslEmitter.emit(module));
         assertTrue(source.startsWith("#include <metal_stdlib>\nusing namespace metal;\n"));
         var entries = OrutoUiShaders.compileBundle().entries();
-        assertEquals(20, entries.size());
+        assertEquals(22, entries.size());
         for (var entry : entries.values()) {
             String prefix = entry.stage() == ShaderStage.VERTEX ? "vertex VertexOut " : "fragment float4 ";
             if (entry.name().equals("ps_glyph_lcd")) prefix = "fragment FragmentOut ";
