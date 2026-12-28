@@ -92,23 +92,23 @@ final class Variations {
                                    @Nullable VariationSetting single) {
         @Nullable var last = recent;
         var candidate = last == null ? base : last.variations();
-        short @Nullable [] tuple = null;
+        float @Nullable [] tuple = null;
         for (int i = 0; i < axes.size(); i++) {
             var axis = axes.get(i);
-            short value = base.coordF2Dot14(i);
+            float value = base.coordFloat(i);
             for (int j = single == null ? settings.size()-1 : 0; j >= 0; j--) {
                 var setting = single == null ? settings.get(j) : single;
                 if (axis.tag().equals(setting.tag())) {
-                    value = (short) Math.round(map(i, axis.normalize(setting.value()) * 16384));
+                    value = map(i, axis.normalize(setting.value()) * 16384) / 16384f;
                     break;
                 }
             }
-            if (tuple == null && value != candidate.coordF2Dot14(i)) {
-                tuple = new short[axes.size()];
-                for (int j = 0; j < i; j++) tuple[j] = candidate.coordF2Dot14(j);
+            if (tuple == null && value != candidate.coordFloat(i)) {
+                tuple = new float[axes.size()];
+                for (int j = 0; j < i; j++) tuple[j] = candidate.coordFloat(j);
             }
             if (tuple != null) tuple[i] = value;
         }
-        return tuple == null ? candidate : VariationCoordinates.ofF2Dot14(tuple);
+        return tuple == null ? candidate : VariationCoordinates.ofNormalized(tuple);
     }
 }

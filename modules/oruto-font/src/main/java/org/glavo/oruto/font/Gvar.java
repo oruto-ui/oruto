@@ -125,7 +125,13 @@ final class Gvar {
                 int p=s16(data,peak+2L*i);
                 int lo=intermediate ? s16(data,region+2L*i) : Math.min(0,p);
                 int hi=intermediate ? s16(data,region+2L*(axes+i)) : Math.max(0,p);
-                weight*=VariationStore.support(coords.coordF2Dot14(i),lo,p,hi);
+                if (hinted) {
+                    int value = Math.round(coords.coordFloat(i) * 65536);
+                    float contribution = VariationStore.support(value, lo * 4, p * 4, hi * 4);
+                    weight = Math.round(weight * contribution * 65536) / 65536f;
+                } else {
+                    weight *= VariationStore.support(coords.coordF2Dot14(i), lo, p, hi);
+                }
             }
             w.pos=pos;
             pos+=length;
@@ -137,7 +143,6 @@ final class Gvar {
             w.deltas(data,w.dy,ids,used,n,pos);
             if (hinted && used != 0 && weight != 1) {
                 // Interpolate the scaled endpoints on the 16.16 grid.
-                weight = Math.round(weight * 65536) / 65536f;
                 for (int i = 0; i < used; i++) {
                     w.dx[ids[i]] *= weight;
                     w.dy[ids[i]] *= weight;

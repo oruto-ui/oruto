@@ -2,6 +2,7 @@ package org.glavo.oruto.font.tests;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.font.*;
+import org.glavo.oruto.base.resource.VariationCoordinates;
 import static org.glavo.oruto.font.TableTag.*;
 import static org.glavo.oruto.font.tests.TestFontBuilder.*;
 import org.junit.jupiter.api.Test;
@@ -10,6 +11,19 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Shared region store, axis remapping and instance metrics.
 @NotNullByDefault
 class VariableFontAxisAndMetricsTest {
+    /// Native glyph caches distinguish positions sharing a table coordinate.
+    @Test void normalizedPrecision() {
+        var face = FontFace.parse(variable().build());
+        var low = face.withVariations(VariationSetting.weight(600));
+        var high = face.withVariations(VariationSetting.weight(600.01f));
+        assertArrayEquals(low.normalizedVariationCoordsF2Dot14(), high.normalizedVariationCoordsF2Dot14());
+        assertNotEquals(low.variations(), high.variations());
+        assertEquals(32770, Math.round(high.variations().coordFloat(0) * 65536));
+        assertEquals(VariationCoordinates.ofF2Dot14((short) 8192), low.variations());
+        assertSame(VariationCoordinates.DEFAULT, VariationCoordinates.ofNormalized(0, -0f));
+        assertThrows(IllegalArgumentException.class, () -> VariationCoordinates.ofNormalized(Float.NaN));
+    }
+
     /// One asymmetric weight axis and one named coordinate.
     static TestFontBuilder variable() {
         return new TestFontBuilder().put(FVAR,cat(words(1,0,16,2,1,20,1,10),
