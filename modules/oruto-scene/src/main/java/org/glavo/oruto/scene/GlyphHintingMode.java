@@ -7,7 +7,7 @@ import org.jetbrains.annotations.*;
 public enum GlyphHintingMode {
     /// Preserve the design geometry.
     NONE,
-    /// Align vertical features using blue zones.
+    /// Use native light fitting when available, otherwise align vertical features automatically.
     AUTO_VERTICAL,
     /// Fit instructed TrueType outlines, falling back to vertical auto-hinting.
     NATIVE;

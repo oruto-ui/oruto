@@ -67,6 +67,9 @@ final class ParityResources implements GlyphOutlineResolver, GpuGlyphOutlineReso
         return face.emitRasterOutline(glyph, ppem, OutlineHinting.NONE, new Outline(sink), scratch);
     }
 
+    /// The synthetic TrueType font uses automatic light fitting.
+    @Override public boolean supportsNativeLightHinting(FontResourceId id) { return false; }
+
     /// Reports support for pre-flattening light hinting.
     @Override public boolean supportsAutoLightHinting(FontResourceId id) {
         return true;

@@ -55,6 +55,9 @@ public interface GlyphOutlineResolver {
         return emitOutline(fontId, glyphId, ppem, variations, sink);
     }
 
+    /// Whether light rendering uses the same device outline as native fitting.
+    default boolean supportsNativeLightHinting(FontResourceId fontId) { return false; }
+
     /// Whether the provider can fit design outlines before flattening.
     default boolean supportsAutoLightHinting(FontResourceId fontId) { return false; }
 

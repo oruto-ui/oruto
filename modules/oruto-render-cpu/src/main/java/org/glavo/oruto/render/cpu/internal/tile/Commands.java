@@ -635,8 +635,9 @@ final class Commands extends CommandTable {
         byte kind = GlyphMasks.NONE;
         if (upright && hinting.active(displayScale, size)) {
             boolean uniform = Math.abs(matrix[m] - matrix[m+4]) <= 1e-4 && run.syntheticObliqueSkew() == 0;
-            if (uniform && hinting.prefersNative(displayScale, size)
-                    && resources.glyphs().supportsNativeHinting(run.fontId(), size)) kind = GlyphMasks.NATIVE;
+            if (uniform && (hinting.prefersNative(displayScale, size)
+                    ? resources.glyphs().supportsNativeHinting(run.fontId(), size)
+                    : resources.glyphs().supportsNativeLightHinting(run.fontId()))) kind = GlyphMasks.NATIVE;
             else if (uniform && resources.glyphs().supportsAutoLightHinting(run.fontId())) kind = GlyphMasks.LIGHT;
             else kind = GlyphMasks.AUTO;
         }

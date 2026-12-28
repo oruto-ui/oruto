@@ -737,6 +737,11 @@ public final class FontFace {
         return cache.get(this, scripts[glyph]);
     }
 
+    /// Selects native smooth fitting for compact LIGHT masks and automatic fitting for TrueType.
+    public OutlineHinting lightHinting() {
+        return outlines == null && cff != null ? OutlineHinting.SMOOTH : OutlineHinting.AUTO_LIGHT;
+    }
+
     /// Whether the face supports embedded TrueType programs or CFF stem hints.
     public boolean hasNativeHints() { return hasTrueTypeInstructions() || hasCffOutlines(); }
 

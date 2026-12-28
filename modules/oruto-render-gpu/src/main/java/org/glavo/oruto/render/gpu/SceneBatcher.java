@@ -401,9 +401,10 @@ final class SceneBatcher extends SceneTraversal {
             boolean upright = run.orientation() == org.glavo.oruto.base.resource.GlyphOrientation.HORIZONTAL_0;
             var effective = GlyphHintingMode.NONE;
             if (upright && direct() && hinting.active(displayScale, size)) {
-                effective = eligible && hinting.prefersNative(displayScale, size)
-                        && resources.glyphs().supportsNativeHinting(run.fontId(), size)
-                        ? GlyphHintingMode.NATIVE : GlyphHintingMode.AUTO_VERTICAL;
+                boolean nativeFit = eligible && (hinting.prefersNative(displayScale, size)
+                        ? resources.glyphs().supportsNativeHinting(run.fontId(), size)
+                        : resources.glyphs().supportsNativeLightHinting(run.fontId()));
+                effective = nativeFit ? GlyphHintingMode.NATIVE : GlyphHintingMode.AUTO_VERTICAL;
             }
             boolean light = eligible && effective == GlyphHintingMode.AUTO_VERTICAL
                     && resources.glyphs().supportsAutoLightHinting(run.fontId());

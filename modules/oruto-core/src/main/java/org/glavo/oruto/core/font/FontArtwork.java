@@ -122,6 +122,12 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
         return emit(id, gid, ppem, coords, sink, OutlineHinting.NONE, true);
     }
 
+    /// Compact fonts provide their own light fitting.
+    @Override public boolean supportsNativeLightHinting(FontResourceId id) {
+        @Nullable var face = faces.get(id);
+        return !closed && face != null && face.lightHinting() == OutlineHinting.SMOOTH;
+    }
+
     /// Reports support for pre-flattening light hinting.
     @Override public boolean supportsAutoLightHinting(FontResourceId id) {
         @Nullable var face = faces.get(id);

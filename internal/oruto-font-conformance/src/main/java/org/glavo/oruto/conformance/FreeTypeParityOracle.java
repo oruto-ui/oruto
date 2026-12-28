@@ -278,7 +278,7 @@ public final class FreeTypeParityOracle implements AutoCloseable {
             int area = Math.multiplyExact(width, height);
             if (mask.length < area) mask = new float[area];
             actual.render(font, id, size, x + shift, y, width, height, mask,
-                    hinted ? OutlineHinting.AUTO_LIGHT : OutlineHinting.NONE, false);
+                    hinted ? font.lightHinting() : OutlineHinting.NONE, false);
             @Nullable var data = bitmap.buffer(Math.abs(pitch) * h);
             long error = 0;
             int first = height, last = -1;

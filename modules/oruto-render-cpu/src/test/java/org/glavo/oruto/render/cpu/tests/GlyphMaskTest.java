@@ -32,6 +32,8 @@ class GlyphMaskTest {
         boolean nativeAvailable;
         /// Whether this resolver can fit curves before flattening.
         boolean lightAvailable;
+        /// Whether the light policy uses native masks.
+        boolean nativeLight;
         /// Number of physical light requests.
         int lightCalls;
         /// Last requested device size.
@@ -73,6 +75,9 @@ class GlyphMaskTest {
             ppem = size;
             return emitOutline(id, glyph, size, sink);
         }
+
+        /// Selects the native device path for compact outlines.
+        @Override public boolean supportsNativeLightHinting(FontResourceId id) { return nativeLight; }
 
         /// Enables font-aware light hinting for selected tests.
         @Override public boolean supportsAutoLightHinting(FontResourceId id) { return lightAvailable; }
@@ -168,6 +173,21 @@ class GlyphMaskTest {
         var shifted = DisplayList.record(c -> c.drawGlyphRun(glyphs, 13.25f, 21, WHITE));
         assertFalse(java.util.Arrays.equals(cached, draw(renderer, shifted, provider)));
         assertEquals(0, provider.autoCalls + provider.nativeCalls);
+    }
+
+    /// Native light fitting shares the same cache and direct mask as smooth fitting.
+    @Test void nativeLightMasks() {
+        var renderer = new CpuRenderer();
+        var list = DisplayList.record(c -> c.drawGlyphRun(run(VariationCoordinates.DEFAULT), 13.25f, 21, WHITE));
+        var provider = new Outlines();
+        provider.nativeLight = provider.lightAvailable = true;
+        renderer.configureText(SubpixelLayout.NONE, GlyphHintingMode.AUTO_VERTICAL);
+        var cached = draw(renderer, list, provider);
+        assertEquals(2, provider.nativeCalls);
+        provider.key = null;
+        assertArrayEquals(cached, draw(renderer, list, provider));
+        assertEquals(6, provider.nativeCalls);
+        assertEquals(0, provider.lightCalls + provider.autoCalls);
     }
 
     /// Native LCD coverage is resolved once for both cached and directly emitted glyphs.

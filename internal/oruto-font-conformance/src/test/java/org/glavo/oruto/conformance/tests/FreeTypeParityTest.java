@@ -51,6 +51,9 @@ final class FreeTypeParityTest {
         try (var oracle = new FreeTypeParityOracle()) {
             var result = oracle.compare("compact", compactCurves(), List.of()).getFirst();
             assertTrue(result.compact());
+            for (var row : result.coverage()) {
+                if (row.ppem() != 32) assertEquals(0, row.maxDelta(), row::toString);
+            }
             assertEquals(6, result.nativeCoverage().size());
             for (var row : result.nativeCoverage()) {
                 assertEquals(1, row.glyphs());

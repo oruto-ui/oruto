@@ -31,6 +31,9 @@ class GpuGlyphAtlasTest {
         }));
         int[] calls = {0};
         var resolver = new GpuGlyphOutlineResolver() {
+            /// The light policy can use the same native outlines.
+            @Override public boolean supportsNativeLightHinting(FontResourceId font) { return true; }
+
             /// All sizes of this face support native fitting.
             @Override public boolean supportsNativeHinting(FontResourceId font, float size) { return true; }
 
@@ -56,10 +59,13 @@ class GpuGlyphAtlasTest {
                 return true;
             }
         };
-        try (var d = new RecordingGpuDevice(); var renderer = new GpuRenderer(d)) {
-            renderer.configureText(SubpixelLayout.NONE, GlyphHintingMode.NATIVE);
-            renderer.renderToTexture(scene, d.target(512, 512), new GpuRenderResources(key -> null, resolver), null);
-            assertEquals(2, calls[0]);
+        for (var mode : new GlyphHintingMode[]{GlyphHintingMode.NATIVE, GlyphHintingMode.AUTO_VERTICAL}) {
+            calls[0] = 0;
+            try (var d = new RecordingGpuDevice(); var renderer = new GpuRenderer(d)) {
+                renderer.configureText(SubpixelLayout.NONE, mode);
+                renderer.renderToTexture(scene, d.target(512, 512), new GpuRenderResources(key -> null, resolver), null);
+                assertEquals(2, calls[0]);
+            }
         }
     }
 
