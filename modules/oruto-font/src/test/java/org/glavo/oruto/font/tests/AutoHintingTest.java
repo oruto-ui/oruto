@@ -45,6 +45,26 @@ final class AutoHintingTest {
         for (int i = 5; i < sink.used; i += 4) assertTrue(sink.coords[i] < sink.coords[i - 4]);
     }
 
+    /// Joining strokes share one vertical translation across forms and retain their thickness.
+    @Test void mongolianJoins() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(40, 0, 2, 65, 69, 6, 0x1820, 0x1823, 1));
+        for (int base : new int[]{275, 460}) {
+            var letter = composite(3, 5, 0, base);
+            var face = FontFace.parse(new TestFontBuilder().glyphs(false, bytes(), letter, letter, letter,
+                    composite(35, 5, 0, base, 3, 5, 0, 700), bar(85), bar(600), bar(610), bar(620),
+                    bar(630), bar(640), letter).put(TableTag.CMAP, cmap).build());
+            float expected = base * .01f;
+            expected += (Math.round(expected) - expected) * .75f;
+            for (int id : new int[]{1, 4, 11}) {
+                var sink = new OutlineProbe();
+                face.emitOutline(id, 10, false, OutlineHinting.AUTO_LIGHT, sink);
+                assertEquals(expected, sink.coords[1], 1e-5);
+                assertEquals(.85f, sink.coords[5] - sink.coords[1], 1e-5);
+                assertEquals(5, sink.coords[4]);
+            }
+        }
+    }
+
     /// Cubic commands retain their horizontal positions and curve count.
     @Test void cubic() {
         var face = CffOutlineTest.classic(false);

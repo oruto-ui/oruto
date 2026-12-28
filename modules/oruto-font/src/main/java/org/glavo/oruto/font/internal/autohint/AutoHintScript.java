@@ -56,7 +56,10 @@ public enum AutoHintScript {
             result[entry.getKey()] = (byte) (id + 1);
             if (++counts[id] > counts[dominant]) dominant = id;
         }
-        for (int i = 0; i < result.length; i++) result[i] = result[i] == 0 ? (byte) dominant : (byte) (result[i] - 1);
+        // Contextual Mongolian forms often have no cmap entry in Latin-dominant faces.
+        int fallback = dominant;
+        if (counts[MONGOLIAN.ordinal()] != 0 && dominant != MONGOLIAN.ordinal()) fallback += counts.length;
+        for (int i = 0; i < result.length; i++) result[i] = result[i] == 0 ? (byte) fallback : (byte) (result[i] - 1);
         return result;
     }
 }

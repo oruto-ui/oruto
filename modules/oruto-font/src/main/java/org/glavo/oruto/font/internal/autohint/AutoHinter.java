@@ -24,7 +24,8 @@ public final class AutoHinter implements GlyphOutlineSink {
         float scale = size / face.unitsPerEm();
         reset(Math.min(face.unitsPerEm() / 100f, .12f / scale));
         if (!face.emitOutline(glyph, face.unitsPerEm(), false, this, scratch)) return false;
-        edges.fit(metrics, scale);
+        float shift = metrics.joiningShift(this, scale);
+        if (Float.isNaN(shift)) edges.fit(metrics, scale);
         int p = 0;
         float sign = flip ? -1 : 1;
         for (int i = 0; i < commands; i++) {
@@ -33,16 +34,44 @@ public final class AutoHinter implements GlyphOutlineSink {
                 sink.closePath();
                 continue;
             }
-            float a = points[p++] * scale, b = edges.map(points[p++], scale) * sign;
+            float a = points[p++] * scale, b = map(points[p++], scale, shift) * sign;
             if (op == -1) sink.moveTo(a, b);
             else if (op == 1) sink.lineTo(a, b);
             else {
-                float c = points[p++] * scale, d = edges.map(points[p++], scale) * sign;
+                float c = points[p++] * scale, d = map(points[p++], scale, shift) * sign;
                 if (op == 2) sink.quadTo(a, b, c, d);
-                else sink.cubicTo(a, b, c, d, points[p++] * scale, edges.map(points[p++], scale) * sign);
+                else sink.cubicTo(a, b, c, d, points[p++] * scale, map(points[p++], scale, shift) * sign);
             }
         }
         return true;
+    }
+
+    /// Applies either a common join translation or the local edge map.
+    private float map(float y, float scale, float shift) {
+        return Float.isNaN(shift) ? edges.map(y, scale) : y * scale + shift;
+    }
+
+    /// Marks the endpoint heights present in this reference letter.
+    void vote(int[] votes, int bit) {
+        int p = 0;
+        for (int i = 0; i < commands; i++) {
+            if (ops[i] == 0) continue;
+            p += 2 * Math.abs(ops[i]);
+            int row = Math.round(points[p - 1]);
+            if (row >= 0 && row < votes.length) votes[row] |= bit;
+        }
+    }
+
+    /// Recognizes both joining edges on a contextual form.
+    boolean contains(int bottom, int top) {
+        boolean lower = false, upper = false;
+        for (int i = 1; i < used; i += 2) {
+            int row = Math.round(points[i]);
+            lower |= row == bottom;
+            upper |= row == top;
+            if (lower && upper) return true;
+        }
+        return false;
     }
 
     /// Starts a new reference or target outline.

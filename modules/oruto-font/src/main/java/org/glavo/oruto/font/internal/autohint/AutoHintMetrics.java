@@ -13,6 +13,8 @@ public final class AutoHintMetrics {
     private final float @Unmodifiable [] zones;
     /// Profiles without script-specific zones use only a baseline anchor.
     private final boolean baselineOnly;
+    /// Shared joining stroke in horizontal design space, if present.
+    private final @Nullable Spine spine;
     /// Standard horizontal stem height and strength of non-blue alignment.
     final float stem, strength;
 
@@ -49,6 +51,7 @@ public final class AutoHintMetrics {
             } else if ((i & 1) == 1) values[i] = values[i - 1];
         }
         baselineOnly = script == AutoHintScript.DEFAULT || script == AutoHintScript.MONGOLIAN;
+        spine = script == AutoHintScript.MONGOLIAN ? Spine.measure(face, probe, scratch) : null;
         zones = values;
         Arrays.sort(stems, 0, widths);
         stem = widths == 0 ? em / 13f : stems[widths / 2];
@@ -58,6 +61,65 @@ public final class AutoHintMetrics {
             case INDIC, HEBREW -> .35f;
             default -> .6f;
         };
+    }
+
+    /// Keeps the dominant profile for unencoded forms without a matching joining stroke.
+    private AutoHintMetrics(AutoHintMetrics dominant, AutoHintMetrics mongolian) {
+        zones = dominant.zones;
+        baselineOnly = dominant.baselineOnly;
+        stem = dominant.stem;
+        strength = dominant.strength;
+        spine = mongolian.spine;
+    }
+
+    /// Two recurring edges of a Mongolian joining stroke.
+    @NotNullByDefault
+    private record Spine(int bottom, int top) {
+        /// Counts each ordinate once per distinct reference glyph, including curved joins.
+        private static @Nullable Spine measure(FontFace face, AutoHinter probe, GlyphOutlineScratch scratch) {
+            int em = face.unitsPerEm();
+            int[] votes = new int[em + 1], ids = new int[32];
+            int samples = 0;
+            letters:
+            for (int cp = 0x1820; cp < 0x1820 + ids.length; cp++) {
+                int id = face.glyphId(cp);
+                if (id == 0) continue;
+                for (int i = 0; i < samples; i++) if (ids[i] == id) continue letters;
+                probe.reset(em / 500f);
+                try {
+                    if (!face.emitOutline(id, em, false, probe, scratch)) continue;
+                } catch (FontException ignored) {
+                    continue;
+                }
+                ids[samples] = id;
+                probe.vote(votes, 1 << samples++);
+            }
+            if (samples < 4) return null;
+            int first = 0;
+            for (int i = 1; i <= em; i++) {
+                if (Integer.bitCount(votes[i]) > Integer.bitCount(votes[first])) first = i;
+            }
+            int second = 0, best = 0;
+            for (int i = 0; i <= em; i++) {
+                int width = Math.abs(i - first);
+                if (width < em / 32 || width > em / 6) continue;
+                int shared = Integer.bitCount(votes[i] & votes[first]);
+                if (shared > best) {
+                    second = i;
+                    best = shared;
+                }
+            }
+            return best * 3 >= samples * 2 ? new Spine(Math.min(first, second), Math.max(first, second)) : null;
+        }
+    }
+
+    /// Translates connected forms together without changing the thickness of their shared stroke.
+    float joiningShift(AutoHinter probe, float scale) {
+        if (spine == null || !probe.contains(spine.bottom, spine.top)) return Float.NaN;
+        float y = spine.bottom * scale;
+        // Near a pixel boundary the local edge fit already preserves the join.
+        float delta = Math.round(y) - y;
+        return Math.abs(delta) < .125f ? Float.NaN : delta * .75f;
     }
 
     /// Suppresses overshoot only while it is smaller than three quarters of a pixel.
@@ -82,14 +144,18 @@ public final class AutoHintMetrics {
         /// Stable ordinal lookup without cloning the enum on hits.
         private static final AutoHintScript @Unmodifiable [] SCRIPTS = AutoHintScript.values();
         /// Safely published calibrations.
-        private final AtomicReferenceArray<@Nullable AutoHintMetrics> entries = new AtomicReferenceArray<>(SCRIPTS.length);
+        private final AtomicReferenceArray<@Nullable AutoHintMetrics> entries = new AtomicReferenceArray<>(2 * SCRIPTS.length);
 
         /// Returns the immutable calibration, sampling only on the first miss.
         public AutoHintMetrics get(FontFace face, int index) {
             @Nullable var entry = entries.get(index);
             if (entry == null) synchronized (this) {
                 entry = entries.get(index);
-                if (entry == null) entries.set(index, entry = new AutoHintMetrics(face, SCRIPTS[index]));
+                if (entry == null) {
+                    entry = index < SCRIPTS.length ? new AutoHintMetrics(face, SCRIPTS[index])
+                            : new AutoHintMetrics(get(face, index - SCRIPTS.length), get(face, AutoHintScript.MONGOLIAN.ordinal()));
+                    entries.set(index, entry);
+                }
             }
             return entry;
         }
