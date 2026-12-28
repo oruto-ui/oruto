@@ -115,6 +115,23 @@ public final class CffHintMap {
         for (int j = 0; j < used; j++) fit(order[j]);
     }
 
+    /// Matches family zones by flat edge even when the face omits a zone.
+    private double familyEdge(double flat, boolean upper) {
+        double result = flat, nearest = 1;
+        for (int set = 2; set <= 3; set++) {
+            for (int i = 0; i < lengths[set]; i += 2) {
+                if (upper != (set == 2 && i > 0)) continue;
+                double candidate = blues[set][upper ? i : i + 1];
+                double distance = Math.abs(candidate - flat) * scale;
+                if (distance < nearest) {
+                    nearest = distance;
+                    result = candidate;
+                }
+            }
+        }
+        return result;
+    }
+
     /// Finds a matching flat edge, preferring a family alignment within one pixel.
     private double blue(double v, boolean upper) {
         for (int set = 0; set < 2; set++) {
@@ -123,9 +140,7 @@ public final class CffHintMap {
                 if (v < blues[set][i] - fuzz || v > blues[set][i + 1] + fuzz) continue;
                 int index = upper ? i : i + 1;
                 double flat = blues[set][index];
-                if (index < lengths[set + 2] && Math.abs(blues[set + 2][index] - flat) * scale < 1)
-                    flat = blues[set + 2][index];
-                double row = Math.floor(flat * scale + offset + .5);
+                double row = Math.floor(familyEdge(flat, upper) * scale + offset + .5);
                 double over = (upper ? v - flat : flat - v);
                 if (scale >= blueScale && over >= shift && over > 0)
                     row += Math.copySign(Math.max(1, Math.floor(over * scale + .5)), upper ? 1 : -1);

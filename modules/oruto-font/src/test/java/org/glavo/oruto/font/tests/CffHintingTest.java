@@ -85,6 +85,27 @@ final class CffHintingTest {
         assertTrue(map.mapY(110) < map.mapY(140));
     }
 
+    /// Missing intermediate family zones cannot shift the pairing of later flat edges.
+    @Test void familyAlignment() {
+        var map = new CffHintMap();
+        map.reset(.02, 0);
+        map.parameter(6, new double[]{-10, 10, 480, 10, 240, 10}, 6);
+        map.parameter(8, new double[]{-10, 10, 720, 10}, 4);
+        map.declare(0, new double[]{480, -20, 270, -20}, 4, true);
+        assertEquals(10, map.mapY(480));
+        assertEquals(14, map.mapY(730));
+    }
+
+    /// A family baseline can align a lower zone but must not create a false overshoot.
+    @Test void familyOvershoot() {
+        var map = new CffHintMap();
+        map.reset(.05, 0);
+        map.parameter(7, new double[]{-25, 10}, 2);
+        map.parameter(8, new double[]{-10, 10}, 2);
+        map.declare(0, new double[]{6, -21}, 2, true);
+        assertEquals(0, map.mapY(-15));
+    }
+
     /// Blue overshoot suppression applies to both ghost directions. Excess hints disable fitting.
     @Test void ghosts() {
         var map = new CffHintMap();
