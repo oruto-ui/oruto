@@ -180,6 +180,17 @@ public final class CffHintMap {
                 && blues[0][1] < EM_BOTTOM && blues[0][2] > EM_TOP);
     }
 
+    /// Fixed products round half units away from zero before adding the anchor.
+    private static double fixedProduct(double distance, double scale) {
+        double product = distance * scale;
+        return Math.copySign(Math.floor(Math.abs(product) * ONE + .5) / ONE, product);
+    }
+
+    /// Blue-zone stems use the difference of the two independently scaled edges.
+    private double anchoredHeight(double lo, double hi) {
+        return fixedProduct(hi, scale) - fixedProduct(lo, scale);
+    }
+
     /// Computes the initial alignment from all declarations before applying any hint mask.
     private void initializeSmooth() {
         emBox = usesEmBox();
@@ -202,7 +213,7 @@ public final class CffHintMap {
         boost = scale < threshold ? Math.min(.5 - 1 / ONE, .6 * (1 - scale / threshold)) : -1;
         grid.clear();
         for (int i = 0; i < count; i++) {
-            double height = (top[i] - bottom[i]) * scale;
+            double height = anchoredHeight(bottom[i], top[i]);
             double y = ghost[i] <= 0 ? blue(bottom[i], false) : Double.NaN;
             if (Double.isNaN(y) && ghost[i] >= 0) y = blue(top[i], true) - height;
             anchors[i] = y;
@@ -231,7 +242,10 @@ public final class CffHintMap {
                 double lo = bottom[i], hi = top[i], height = (hi - lo) * scale;
                 double y = grid.position(i);
                 if (!Double.isNaN(y)) height = grid.topPosition(i) - y;
-                else if (!emBox) y = anchors[i];
+                else if (!emBox) {
+                    y = anchors[i];
+                    if (Double.isFinite(y)) height = anchoredHeight(lo, hi);
+                }
                 boolean anchored = Double.isFinite(y);
                 if (anchored != (pass == 0)) continue;
                 if (!anchored) {
@@ -347,7 +361,8 @@ public final class CffHintMap {
         }
         if (lo == 0 || lo == edges) {
             int anchor = lo == 0 ? 0 : lo - 1;
-            return fitted[anchor] + (y - source[anchor]) * scale;
+            double distance = y - source[anchor];
+            return fitted[anchor] + (smooth ? fixedProduct(distance, scale) : distance * scale);
         }
         if (y == source[lo]) return fitted[lo];
         double slope = (original[lo] - original[lo - 1]) / (source[lo] - source[lo - 1]);

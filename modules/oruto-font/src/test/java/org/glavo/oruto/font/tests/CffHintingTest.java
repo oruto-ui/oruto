@@ -54,6 +54,28 @@ final class CffHintingTest {
         assertEquals(8 - 65 * SCALE_10, map.mapY(680));
     }
 
+    /// A half-unit edge must round before the adjacent interval's slope is computed.
+    @Test void fractionalBlueStem() {
+        var map = new CffHintMap();
+        map.reset(.016, 0, true);
+        map.parameter(6, new double[]{-10, 10, 716, 15}, 4);
+        map.declare(0, new double[]{0, 35.5, 680.5, -20}, 4, true);
+        assertEquals(37240.0 / 65536, map.mapY(35.5));
+        assertEquals(696.0 / 64, map.mapY(649));
+        assertEquals(12, map.mapY(716));
+    }
+
+    /// A negative half step below a top stem rounds downward even with a positive anchor.
+    @Test void belowFractionalStem() {
+        var map = new CffHintMap();
+        map.reset(.016, 0, true);
+        map.parameter(6, new double[]{-10, 10, 748, 15}, 4);
+        map.declare(0, new double[]{711.5, 36.5}, 2, true);
+        assertEquals(748144.0 / 65536, map.mapY(711.5));
+        assertEquals(743423.0 / 65536, map.mapY(707));
+        assertEquals(752865.0 / 65536, map.mapY(716));
+    }
+
     /// The initial map includes an inactive top ghost and preserves the baseline.
     @Test void maskedBlueAnchor() {
         var map = new CffHintMap();
