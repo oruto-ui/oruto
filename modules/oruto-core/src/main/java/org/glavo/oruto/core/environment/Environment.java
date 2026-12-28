@@ -1,6 +1,9 @@
 package org.glavo.oruto.core.environment;
+import org.glavo.oruto.base.color.ColorManagementPolicy;
+import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.spi.host.AppMenuCapability;
+import org.glavo.oruto.spi.host.DisplayColorSpace;
 
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.GlyphHintingMode;
@@ -143,17 +146,30 @@ public final class Environment {
         return values.hashCode();
     }
 
-    /// A popup inherits its logical owner's context and its host's scale, safe insets, medium, and subpixel layout.
+    /// A popup inherits its logical owner's context and its host's scale, safe insets, medium, subpixel layout, and display color.
     public static Environment mergeSurfaceOverrides(Environment logicalOwnerEnv, Environment hostSurfaceEnv) {
         return logicalOwnerEnv.with(RENDER_SCALE, hostSurfaceEnv.get(RENDER_SCALE))
                 .with(SAFE_INSETS, hostSurfaceEnv.get(SAFE_INSETS))
                 .with(DISPLAY_MEDIUM, hostSurfaceEnv.get(DISPLAY_MEDIUM))
-                .with(SUBPIXEL_LAYOUT, hostSurfaceEnv.get(SUBPIXEL_LAYOUT));
+                .with(SUBPIXEL_LAYOUT, hostSurfaceEnv.get(SUBPIXEL_LAYOUT))
+                .with(DISPLAY_COLOR_SPACE, hostSurfaceEnv.get(DISPLAY_COLOR_SPACE))
+                .with(HDR_HEADROOM, hostSurfaceEnv.get(HDR_HEADROOM));
     }
 
     /// Physical display medium class guiding contrast, motion, and effect policies.
     public static final EnvironmentKey<DisplayMedium> DISPLAY_MEDIUM =
             EnvironmentKey.of(() -> DisplayMedium.STANDARD);
+    /// Primary color gamut reported by the active display.
+    public static final EnvironmentKey<DisplayColorSpace> DISPLAY_COLOR_SPACE =
+            EnvironmentKey.of(() -> DisplayColorSpace.SRGB);
+    /// Peak HDR luminance headroom multiplier (`>= 1.0f`; `1.0f` for SDR) reported by the active display.
+    public static final EnvironmentKey<Float> HDR_HEADROOM = EnvironmentKey.of(() -> 1.0f);
+    /// Policy controlling automatic tone/gamut mapping versus raw pass-through.
+    public static final EnvironmentKey<ColorManagementPolicy> COLOR_MANAGEMENT_POLICY =
+            EnvironmentKey.of(() -> ColorManagementPolicy.MANAGED);
+    /// Tone-mapping operator applied when resolving extended-linear highlights to display headroom.
+    public static final EnvironmentKey<ToneMappingMode> TONE_MAPPING_MODE =
+            EnvironmentKey.of(() -> ToneMappingMode.BT2408);
     /// Preferred physical pixel order for opaque presentation.
     public static final EnvironmentKey<SubpixelLayout> SUBPIXEL_LAYOUT = EnvironmentKey.of(() -> SubpixelLayout.NONE);
     /// Low-resolution text grid fitting.

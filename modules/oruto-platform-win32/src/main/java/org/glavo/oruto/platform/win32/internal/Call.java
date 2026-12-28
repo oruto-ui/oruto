@@ -216,6 +216,12 @@ enum Call {
     EnumDisplayMonitors(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, PTR_INT),
     /// Reads current display mode frequency and orientation.
     EnumDisplaySettingsW(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS),
+    /// Queries array sizes for active CCD display paths and modes.
+    GetDisplayConfigBufferSizes(JAVA_INT, JAVA_INT, ADDRESS, ADDRESS),
+    /// Queries active CCD display configuration paths and modes.
+    QueryDisplayConfig(JAVA_INT, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
+    /// Queries CCD device properties including advanced color and SDR white level.
+    DisplayConfigGetDeviceInfo(JAVA_INT, ADDRESS),
     /// Effective monitor DPI.
     GetDpiForMonitor(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS),
     /// Restored outer frame in workspace coordinates.
@@ -403,6 +409,7 @@ enum Call {
                     AddClipboardFormatListener, RemoveClipboardFormatListener,
                     DwmGetWindowAttribute, DwmSetWindowAttribute, DwmExtendFrameIntoClientArea,
                     SHCreateItemFromParsingName, ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems,
+                    GetDisplayConfigBufferSizes, QueryDisplayConfig, DisplayConfigGetDeviceInfo,
                     UiaReturnRawElementProvider, UiaHostProviderFromHwnd, UiaRaiseAutomationEvent, UiaDisconnectProvider,
                     HidP_GetCaps, HidP_GetButtonCaps, HidP_GetValueCaps, HidP_GetUsages, HidP_GetUsageValue,
                     GetOpenFileNameW, GetSaveFileNameW, CommDlgExtendedError, SHBrowseForFolderW,

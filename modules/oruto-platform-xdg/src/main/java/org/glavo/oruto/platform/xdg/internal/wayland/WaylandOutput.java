@@ -1,6 +1,7 @@
 package org.glavo.oruto.platform.xdg.internal.wayland;
 
 import org.jetbrains.annotations.*;
+import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.spi.host.DisplayCapabilities;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
@@ -21,6 +22,12 @@ public final class WaylandOutput {
     private int x, y, w, h, subpixel, refreshMilliHz, transform;
     /// Logical pixel ratio.
     private int scale = 1;
+    /// Probed display color gamut from `wp-color-management-v1`.
+    private DisplayColorSpace colorSpace = DisplayColorSpace.SRGB;
+    /// Probed HDR headroom multiplier (`>= 1.0f`).
+    private float hdrHeadroom = 1f;
+    /// Probed reference diffuse SDR white luminance in nits.
+    private float sdrWhiteNits = Color.REFERENCE_SDR_WHITE_NITS;
 
     /// Starts before the first geometry event.
     WaylandOutput(int id) { this.id = id; name = "Output " + id; }
@@ -81,6 +88,28 @@ public final class WaylandOutput {
         return rdy > 0 ? DisplaySubpixelOrder.RGB_VERTICAL : DisplaySubpixelOrder.BGR_VERTICAL;
     }
 
+    /// Applies resolved `wp-color-management-v1` image description parameters to this output.
+    public void updateColorDescription(int primariesNamed, int tfNamed, int maxLumNits, int refLumNits) {
+        this.colorSpace = mapColorSpace(primariesNamed, tfNamed);
+        float ref = refLumNits > 0 ? refLumNits : Color.REFERENCE_SDR_WHITE_NITS;
+        this.sdrWhiteNits = ref;
+        this.hdrHeadroom = maxLumNits > 0 ? Math.max(1f, maxLumNits / ref) : 1f;
+    }
+
+    /// Maps `wp_color_manager_v1.primaries` and `transfer_function` enums to [DisplayColorSpace].
+    public static DisplayColorSpace mapColorSpace(int primariesNamed, int tfNamed) {
+        // wp_color_manager_v1 transfer_function: 5 = ext_linear, 10 = ext_srgb, 11 = st2084_pq, 13 = hlg.
+        if (tfNamed == 5 || tfNamed == 10 || tfNamed == 11 || tfNamed == 13) {
+            return DisplayColorSpace.EXTENDED_LINEAR_SRGB;
+        }
+        // wp_color_manager_v1 primaries: 6 = bt2020, 8 = dci_p3, 9 = display_p3.
+        return switch (primariesNamed) {
+            case 6 -> DisplayColorSpace.REC_2020;
+            case 8, 9 -> DisplayColorSpace.DISPLAY_P3;
+            default -> DisplayColorSpace.SRGB;
+        };
+    }
+
     /// Rotated modes exchange the two dimensions.
     @Nullable DisplayInfo info() {
         if (w <= 0 || h <= 0) return null;
@@ -88,7 +117,7 @@ public final class WaylandOutput {
         int height = (transform&1) == 0 ? h : w;
         var r = new Rect(x,y,(float)width/scale,(float)height/scale);
         var capabilities = new DisplayCapabilities(refreshHzFromMillihertz(refreshMilliHz),
-                mapSubpixel(subpixel, transform), DisplayColorSpace.SRGB, 1f, DisplayMedium.STANDARD);
+                mapSubpixel(subpixel, transform), colorSpace, hdrHeadroom, DisplayMedium.STANDARD, sdrWhiteNits);
         return new DisplayInfo(Integer.toUnsignedLong(id),name,false,r,r,
                 new IntRect(x*scale,y*scale,width,height),scale,capabilities);
     }

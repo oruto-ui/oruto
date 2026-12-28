@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.win32.internal;
 
+import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.win32.abi.WindowsAbi;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.geometry.*;
@@ -22,10 +23,20 @@ public final class Win32Displays implements DisplayTopologyCapability {
     private final List<DisplayInfo> pending = new ArrayList<>();
     /// Cached ClearType base orientation sampled once per refresh.
     private DisplaySubpixelOrder clearTypeBase = DisplaySubpixelOrder.UNKNOWN;
+    /// Cached per-device advanced color and SDR white-level probe results for the active refresh.
+    private Map<String, ColorProbe> colorProbes = Map.of();
     /// Failure caught at the callback boundary.
     private @Nullable Throwable failure;
     /// Platform-thread subscriber.
     private @Nullable Runnable listener;
+
+    /// Parsed per-target Windows DisplayConfig color capabilities.
+    @NotNullByDefault
+    public record ColorProbe(DisplayColorSpace colorSpace, float hdrHeadroom, float sdrWhiteNits) {
+        /// Standard SDR fallback when DisplayConfig is unavailable or reports SDR.
+        public static final ColorProbe SDR = new ColorProbe(
+                DisplayColorSpace.SRGB, 1f, Color.REFERENCE_SDR_WHITE_NITS);
+    }
 
     /// Initializes lazily, including on private window stations.
     @Override public @Unmodifiable List<DisplayInfo> displays() {
@@ -42,6 +53,7 @@ public final class Win32Displays implements DisplayTopologyCapability {
         pending.clear();
         failure = null;
         clearTypeBase = queryClearTypeBase();
+        colorProbes = queryColorProbes();
         try (var arena = Arena.ofConfined()) {
             // Keep the callback signature constant so Native Image can resolve the target at build time.
             var callback = MethodHandles.lookup().findVirtual(Win32Displays.class, "monitor",
@@ -122,7 +134,8 @@ public final class Win32Displays implements DisplayTopologyCapability {
             GetMonitorInfoW.check(handle, info);
             float scale = Win32Dpi.monitor(handle, arena, 0) / 96f;
             var bounds = rect(info, 4);
-            var capabilities = queryCapabilities(info.asSlice(40, 64), clearTypeBase, arena);
+            var capabilities = queryCapabilities(info.asSlice(40, 64),
+                    info.getString(40, StandardCharsets.UTF_16LE), clearTypeBase, colorProbes, arena);
             pending.add(new DisplayInfo(handle.address(), info.getString(40, StandardCharsets.UTF_16LE),
                     (info.get(JAVA_INT, 36)&1) != 0, logical(bounds, scale), logical(rect(info, 20), scale),
                     bounds, scale, capabilities));
@@ -156,15 +169,111 @@ public final class Win32Displays implements DisplayTopologyCapability {
         }
     }
 
-    /// Queries per-monitor refresh rate and orientation via `EnumDisplaySettingsW(ENUM_CURRENT_SETTINGS)`.
+    /// Parses CCD advanced color info bitfield and SDR white-level value into normalized capabilities.
+    public static ColorProbe interpretAdvancedColor(int advancedColorBits, int sdrWhiteLevelRaw) {
+        boolean advancedColorEnabled = (advancedColorBits & 0x2) != 0;
+        boolean wideColorEnforced = (advancedColorBits & 0x4) != 0;
+        float sdrWhiteNits = sdrWhiteLevelRaw > 0
+                ? Math.clamp(sdrWhiteLevelRaw * 80.0f / 1000.0f, 80.0f, 480.0f)
+                : Color.REFERENCE_SDR_WHITE_NITS;
+        if (advancedColorEnabled) {
+            return new ColorProbe(DisplayColorSpace.EXTENDED_LINEAR_SRGB,
+                    Math.max(1.5f, 400.0f / sdrWhiteNits), sdrWhiteNits);
+        }
+        if (wideColorEnforced) {
+            return new ColorProbe(DisplayColorSpace.DISPLAY_P3, 1.0f, sdrWhiteNits);
+        }
+        return new ColorProbe(DisplayColorSpace.SRGB, 1.0f, sdrWhiteNits);
+    }
+
+    /// Queries Windows 10+ CCD active paths for per-monitor advanced color and SDR white level.
+    private static Map<String, ColorProbe> queryColorProbes() {
+        if (!GetDisplayConfigBufferSizes.available()
+                || !QueryDisplayConfig.available()
+                || !DisplayConfigGetDeviceInfo.available()) {
+            return Map.of();
+        }
+        try (var arena = Arena.ofConfined()) {
+            int qdcOnlyActivePaths = 2;
+            var pathCount = arena.allocate(JAVA_INT);
+            var modeCount = arena.allocate(JAVA_INT);
+            if (GetDisplayConfigBufferSizes.number(qdcOnlyActivePaths, pathCount, modeCount) != 0) {
+                return Map.of();
+            }
+            int numPaths = pathCount.get(JAVA_INT, 0);
+            int numModes = modeCount.get(JAVA_INT, 0);
+            if (numPaths <= 0 || numPaths > 256 || numModes < 0 || numModes > 4096) {
+                return Map.of();
+            }
+            // DISPLAYCONFIG_PATH_INFO is 72 bytes; DISPLAYCONFIG_MODE_INFO is 64 bytes.
+            var paths = arena.allocate(72L * numPaths, 4);
+            var modes = arena.allocate(64L * Math.max(1, numModes), 8);
+            if (QueryDisplayConfig.number(qdcOnlyActivePaths, pathCount, paths, modeCount, modes, NULL) != 0) {
+                return Map.of();
+            }
+            int actualPaths = Math.min(numPaths, pathCount.get(JAVA_INT, 0));
+            var result = new HashMap<String, ColorProbe>(actualPaths);
+            var sourceName = arena.allocate(84, 4);
+            var advColor = arena.allocate(32, 4);
+            var whiteLevel = arena.allocate(24, 4);
+            for (int i = 0; i < actualPaths; i++) {
+                long pathOff = i * 72L;
+                long srcAdapterId = paths.get(ValueLayout.JAVA_LONG_UNALIGNED, pathOff);
+                int srcId = paths.get(JAVA_INT, pathOff + 8);
+                long tgtAdapterId = paths.get(ValueLayout.JAVA_LONG_UNALIGNED, pathOff + 20);
+                int tgtId = paths.get(JAVA_INT, pathOff + 28);
+
+                sourceName.fill((byte) 0);
+                sourceName.set(JAVA_INT, 0, 1); // DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME
+                sourceName.set(JAVA_INT, 4, 84);
+                sourceName.set(ValueLayout.JAVA_LONG_UNALIGNED, 8, srcAdapterId);
+                sourceName.set(JAVA_INT, 16, srcId);
+                if (DisplayConfigGetDeviceInfo.number(sourceName) != 0) {
+                    continue;
+                }
+                String device = sourceName.getString(20, StandardCharsets.UTF_16LE);
+                if (device.isEmpty()) continue;
+
+                advColor.fill((byte) 0);
+                advColor.set(JAVA_INT, 0, 9); // DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO
+                advColor.set(JAVA_INT, 4, 32);
+                advColor.set(ValueLayout.JAVA_LONG_UNALIGNED, 8, tgtAdapterId);
+                advColor.set(JAVA_INT, 16, tgtId);
+                if (DisplayConfigGetDeviceInfo.number(advColor) != 0) {
+                    continue;
+                }
+                int advBits = advColor.get(JAVA_INT, 20);
+
+                int sdrRaw = 0;
+                whiteLevel.fill((byte) 0);
+                whiteLevel.set(JAVA_INT, 0, 11); // DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL
+                whiteLevel.set(JAVA_INT, 4, 24);
+                whiteLevel.set(ValueLayout.JAVA_LONG_UNALIGNED, 8, tgtAdapterId);
+                whiteLevel.set(JAVA_INT, 16, tgtId);
+                if (DisplayConfigGetDeviceInfo.number(whiteLevel) == 0) {
+                    sdrRaw = whiteLevel.get(JAVA_INT, 20);
+                }
+                result.put(device, interpretAdvancedColor(advBits, sdrRaw));
+            }
+            return result;
+        } catch (RuntimeException ignored) {
+            return Map.of();
+        }
+    }
+
+    /// Queries per-monitor refresh rate, orientation, and probed color/HDR capabilities.
     private static DisplayCapabilities queryCapabilities(MemorySegment deviceName,
+                                                         String deviceKey,
                                                          DisplaySubpixelOrder clearType,
+                                                         Map<String, ColorProbe> probes,
                                                          Arena arena) {
+        ColorProbe color = probes.getOrDefault(deviceKey, ColorProbe.SDR);
         try {
             var devMode = arena.allocate(220, 4);
             devMode.set(ValueLayout.JAVA_SHORT, 68, (short) 220);
             if (EnumDisplaySettingsW.number(deviceName, -1, devMode) == 0) {
-                return new DisplayCapabilities(0f, clearType, DisplayColorSpace.SRGB, 1f, DisplayMedium.STANDARD);
+                return new DisplayCapabilities(0f, clearType, color.colorSpace(), color.hdrHeadroom(),
+                        DisplayMedium.STANDARD, color.sdrWhiteNits());
             }
             int fields = devMode.get(JAVA_INT, 72);
             float hz = 0f;
@@ -174,9 +283,10 @@ public final class Win32Displays implements DisplayTopologyCapability {
             }
             int orientation = (fields & 0x00000080) != 0 ? devMode.get(JAVA_INT, 84) : 0;
             return new DisplayCapabilities(hz, rotateClearType(clearType, orientation),
-                    DisplayColorSpace.SRGB, 1f, DisplayMedium.STANDARD);
+                    color.colorSpace(), color.hdrHeadroom(), DisplayMedium.STANDARD, color.sdrWhiteNits());
         } catch (RuntimeException ignored) {
-            return new DisplayCapabilities(0f, clearType, DisplayColorSpace.SRGB, 1f, DisplayMedium.STANDARD);
+            return new DisplayCapabilities(0f, clearType, color.colorSpace(), color.hdrHeadroom(),
+                    DisplayMedium.STANDARD, color.sdrWhiteNits());
         }
     }
 

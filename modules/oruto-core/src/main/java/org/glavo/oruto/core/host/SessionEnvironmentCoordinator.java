@@ -29,6 +29,7 @@ import org.glavo.oruto.spi.dialog.FileTransferCapability;
 import org.glavo.oruto.spi.host.AppMenuCapability;
 import org.glavo.oruto.spi.host.DesktopLaunchCapability;
 import org.glavo.oruto.spi.host.DisplayCapabilities;
+import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.host.DisplayInfo;
 import org.glavo.oruto.spi.host.DisplayMedium;
 import org.glavo.oruto.spi.host.DisplayTopologyCapability;
@@ -145,6 +146,10 @@ final class SessionEnvironmentCoordinator {
     private @Nullable SubpixelLayout subpixelLayoutOverride;
     /// Effective display medium published to the environment.
     private DisplayMedium activeDisplayMedium = DisplayMedium.STANDARD;
+    /// Effective display color space published to the environment.
+    private DisplayColorSpace activeDisplayColorSpace = DisplayColorSpace.SRGB;
+    /// Effective HDR headroom published to the environment.
+    private float activeHdrHeadroom = 1.0f;
     /// Effective subpixel layout published to the environment.
     private SubpixelLayout activeSubpixelLayout = SubpixelLayout.NONE;
     /// Last subpixel layout delivered to the presenter, or null if untouched.
@@ -402,6 +407,8 @@ final class SessionEnvironmentCoordinator {
                 .with(Environment.WINDOW_FOCUSED, isWindowFocused.getAsBoolean())
                 .with(Environment.RENDER_SCALE, surface.metrics().scaleFactor())
                 .with(Environment.DISPLAY_MEDIUM, activeDisplayMedium)
+                .with(Environment.DISPLAY_COLOR_SPACE, activeDisplayColorSpace)
+                .with(Environment.HDR_HEADROOM, activeHdrHeadroom)
                 .with(Environment.SUBPIXEL_LAYOUT, activeSubpixelLayout)
                 .with(Environment.INPUT_MODALITY, modality.get())
                 .with(Environment.CONTROLLER_GLYPH_STYLE, glyphs.get());
@@ -471,16 +478,24 @@ final class SessionEnvironmentCoordinator {
         @Nullable DisplayInfo display = resolveActiveDisplay();
         DisplayCapabilities caps = display == null ? DisplayCapabilities.DEFAULT : display.capabilities();
         DisplayMedium nextMedium = displayMediumOverride != null ? displayMediumOverride : caps.medium();
+        DisplayColorSpace nextColorSpace = caps.colorSpace();
+        float nextHeadroom = caps.hdrHeadroom();
         SubpixelLayout nextSubpixel = SubpixelLayoutResolver.resolve(
                 caps.subpixelOrder(), nextMedium, surface.metrics().scaleFactor(), subpixelLayoutOverride);
         GlyphHintingMode nextHinting = environment.get(Environment.GLYPH_HINTING);
         boolean mediumChanged = nextMedium != activeDisplayMedium;
         boolean envChanged = environment.get(Environment.DISPLAY_MEDIUM) != nextMedium
-                || environment.get(Environment.SUBPIXEL_LAYOUT) != nextSubpixel;
+                || environment.get(Environment.SUBPIXEL_LAYOUT) != nextSubpixel
+                || environment.get(Environment.DISPLAY_COLOR_SPACE) != nextColorSpace
+                || Float.compare(environment.get(Environment.HDR_HEADROOM), nextHeadroom) != 0;
         activeDisplayMedium = nextMedium;
+        activeDisplayColorSpace = nextColorSpace;
+        activeHdrHeadroom = nextHeadroom;
         activeSubpixelLayout = nextSubpixel;
         if (envChanged) {
             environment = environment.with(Environment.DISPLAY_MEDIUM, nextMedium)
+                    .with(Environment.DISPLAY_COLOR_SPACE, nextColorSpace)
+                    .with(Environment.HDR_HEADROOM, nextHeadroom)
                     .with(Environment.SUBPIXEL_LAYOUT, nextSubpixel);
         }
         if (ui.root() != null && (envChanged || mediumChanged)) {

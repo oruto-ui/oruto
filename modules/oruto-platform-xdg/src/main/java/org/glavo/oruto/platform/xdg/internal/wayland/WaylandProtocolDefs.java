@@ -133,6 +133,28 @@ public final class WaylandProtocolDefs {
         define("zxdg_toplevel_decoration_v1", 2,
                 "destroy: set_mode:u unset_mode:",
                 "configure:u");
+        define("wp_color_manager_v1", 1,
+                "destroy: get_output:no:wp_color_management_output_v1:wl_output "
+                        + "get_surface:no:wp_color_management_surface_v1:wl_surface "
+                        + "get_surface_feedback:no:wp_color_management_surface_feedback_v1:wl_surface "
+                        + "create_icc_creator:n:wp_image_description_creator_icc_v1 "
+                        + "create_parametric_creator:n:wp_image_description_creator_params_v1 "
+                        + "create_windows_scrgb:n:wp_image_description_v1",
+                "supported_intent:u supported_feature:u supported_tf_named:u supported_primaries_named:u done:");
+        define("wp_color_management_output_v1", 1,
+                "destroy: get_image_description:n:wp_image_description_v1",
+                "image_description_changed:");
+        define("wp_image_description_v1", 1,
+                "destroy: get_information:n:wp_image_description_info_v1",
+                "failed:us ready:u");
+        define("wp_image_description_info_v1", 1,
+                "",
+                "done: icc_file:hu primaries:iiiiiiii primaries_named:u tf_power:u tf_named:u "
+                        + "luminances:uuu target_primaries:iiiiiiii target_luminance:uu target_max_cll:u target_max_fall:u");
+        define("wp_color_management_surface_v1", 1, "destroy:", "");
+        define("wp_color_management_surface_feedback_v1", 1, "destroy:", "");
+        define("wp_image_description_creator_icc_v1", 1, "", "");
+        define("wp_image_description_creator_params_v1", 1, "", "");
         // Only the identity of the optional tablet tool argument is needed.
         define("zwp_tablet_tool_v2", 1, "", "");
         messages.forEach((name, tables) -> {

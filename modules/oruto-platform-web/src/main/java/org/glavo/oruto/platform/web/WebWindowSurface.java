@@ -2,6 +2,7 @@ package org.glavo.oruto.platform.web;
 
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.platform.web.internal.net.Connection;
+import org.glavo.oruto.spi.host.DisplayTopologyCapability;
 import org.glavo.oruto.spi.surface.*;
 import java.util.*;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -12,9 +13,12 @@ import org.jetbrains.annotations.Nullable;
 final class WebWindowSurface extends WebSurface implements WindowSurface {
     /// DOM children share this window's tab set.
     private final WebNativeViewHost nativeViews = new WebNativeViewHost(this);
+    /// Live browser display gamut and dynamic-range capability.
+    private final WebDisplayTopology displayTopology;
 
-    /// Exposes optional browser child slots.
+    /// Exposes optional browser child slots and display color capabilities.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == DisplayTopologyCapability.class) return type.cast(displayTopology);
         return type == org.glavo.oruto.spi.nativeview.NativeViewHostCapability.class ? type.cast(nativeViews)
                 : super.queryCapability(type);
     }
@@ -32,6 +36,7 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
     WebWindowSurface(WebSurfaceOwner host, String title, Size size) {
         super(host, size, 1);
         this.title = title;
+        this.displayTopology = new WebDisplayTopology(id, size, 1f);
     }
 
     /// Updates the title of every mirrored tab.
@@ -108,9 +113,16 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
         switch (m.type()) {
             case "native_view_message", "native_view_video_event" -> nativeViews.receive(peer, m);
             case "metrics" -> {
-                resize(new Size(m.coordinate("width", 0), m.coordinate("height", 0)), m.coordinate("scaleFactor", 1));
+                Size nextSize = new Size(m.coordinate("width", 0), m.coordinate("height", 0));
+                float nextScale = m.coordinate("scaleFactor", 1);
+                resize(nextSize, nextScale);
+                displayTopology.updateMetrics(nextSize, nextScale);
                 for (var popup : popups.values()) popup.reflow();
             }
+            case "display_caps" -> displayTopology.updateColorCaps(
+                    m.text("colorGamut", "srgb"),
+                    m.text("dynamicRange", "standard"),
+                    m.number("hdrHeadroom", 1f).floatValue());
             case "visibility" -> {
                 if (m.flag("visible")) hidden.remove(peer);
                 else hidden.add(peer);

@@ -4,6 +4,7 @@ import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.platform.wasm.internal.WasmAppearanceBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmDesktopLaunchBinding;
+import org.glavo.oruto.platform.wasm.internal.WasmDisplayBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmFileTransferBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmFileTransferBrowserDriver;
 import org.glavo.oruto.platform.wasm.internal.WasmPwaBinding;
@@ -59,6 +60,8 @@ public final class WasmCanvas implements AutoCloseable {
     private final WasmPwaBinding pwa;
     /// System appearance and accessibility preferences from CSS media queries.
     private final WasmAppearanceBinding appearance;
+    /// Display gamut and dynamic-range probes from CSS media queries.
+    private final WasmDisplayBinding displays;
     /// Browser external URI launcher.
     private final WasmDesktopLaunchBinding desktopLaunch;
     /// Browser file picker and download bridge.
@@ -91,6 +94,8 @@ public final class WasmCanvas implements AutoCloseable {
         host.bindPwa(pwa);
         appearance = WasmAppearanceBinding.browser(host::checkThread);
         host.bindAppearance(appearance);
+        displays = WasmDisplayBinding.browser(host::checkThread);
+        host.bindDisplays(displays);
         desktopLaunch = WasmDesktopLaunchBinding.browser(host::checkThread);
         host.bindDesktopLaunch(desktopLaunch);
         fileTransfer = WasmFileTransferBinding.browser(host::checkThread);
@@ -212,7 +217,10 @@ public final class WasmCanvas implements AutoCloseable {
     /// Updates the logical viewport and the device pixel ratio together.
     private void resize() {
         var before = window.metrics();
-        window.resize(size(), scale());
+        Size currentSize = size();
+        float currentScale = scale();
+        window.resize(currentSize, currentScale);
+        displays.updateMetrics(currentSize, currentScale);
         window.setVisible(visible());
         if (before != window.metrics() || window.lifecycleState() != SurfaceLifecycleState.ACTIVE) packed = null;
     }
@@ -323,9 +331,13 @@ public final class WasmCanvas implements AutoCloseable {
                     appearance.close();
                 } finally {
                     try {
-                        fileTransfer.close();
+                        displays.close();
                     } finally {
-                        host.close();
+                        try {
+                            fileTransfer.close();
+                        } finally {
+                            host.close();
+                        }
                     }
                 }
             }

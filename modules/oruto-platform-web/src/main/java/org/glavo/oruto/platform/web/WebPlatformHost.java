@@ -209,7 +209,7 @@ public final class WebPlatformHost extends WebSurfaceOwner implements RemoteEndp
             Wire wire = new Wire(map);
             if (mirror != null) {
                 boolean allowed = switch (wire.type()) {
-                    case "client_caps", "frame_ack", "gpu_ack" -> true;
+                    case "client_caps", "display_caps", "frame_ack", "gpu_ack" -> true;
                     case "controller_connected", "controller_disconnected", "controller_state",
                             "pointer", "key", "ime", "drop", "close_request" -> peer.role() == WebMirrorRole.INTERACTIVE;
                     case "metrics" -> mirror.allowRemoteResize() && peer.role() == WebMirrorRole.INTERACTIVE;

@@ -45,6 +45,14 @@ final class DisplayCapabilitiesTest {
         var rgb = oled.withSubpixelOrder(DisplaySubpixelOrder.RGB_HORIZONTAL);
         assertEquals(DisplaySubpixelOrder.RGB_HORIZONTAL, rgb.subpixelOrder());
         assertSame(rgb, rgb.withSubpixelOrder(DisplaySubpixelOrder.RGB_HORIZONTAL));
+
+        var hdr = rgb.withColorCapabilities(DisplayColorSpace.EXTENDED_LINEAR_SRGB, 3.0f, 160f);
+        assertEquals(DisplayColorSpace.EXTENDED_LINEAR_SRGB, hdr.colorSpace());
+        assertEquals(3.0f, hdr.hdrHeadroom());
+        assertEquals(160f, hdr.sdrWhiteNits());
+        assertSame(hdr, hdr.withColorCapabilities(DisplayColorSpace.EXTENDED_LINEAR_SRGB, 3.0f, 160f));
+        assertThrows(IllegalArgumentException.class,
+                () -> hdr.withColorCapabilities(DisplayColorSpace.SRGB, 1f, 0f));
     }
 
     /// Ensures the 7-argument [DisplayInfo] constructor defaults to [DisplayCapabilities#DEFAULT].

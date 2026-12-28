@@ -228,6 +228,22 @@ function appearance() {
 }
 for (const pref of preferences) pref.addEventListener("change", appearance);
 
+const displayQueries = ["(color-gamut: rec2020)", "(color-gamut: p3)", "(dynamic-range: high)"]
+    .map(query => matchMedia(query));
+
+function displayCaps() {
+    if (primary == null) return;
+    const [rec2020, p3, hdr] = displayQueries;
+    const colorGamut = rec2020.matches ? "rec2020" : p3.matches ? "p3" : "srgb";
+    const dynamicRange = hdr.matches ? "high" : "standard";
+    const screenHeadroom = typeof window.screen?.highDynamicRangeHeadroom === "number"
+        && Number.isFinite(window.screen.highDynamicRangeHeadroom) && window.screen.highDynamicRangeHeadroom >= 1
+        ? window.screen.highDynamicRangeHeadroom : 0;
+    const hdrHeadroom = hdr.matches ? Math.max(1.5, screenHeadroom || 2.0) : 1.0;
+    send("display_caps", {colorGamut, dynamicRange, hdrHeadroom});
+}
+for (const query of displayQueries) query.addEventListener("change", displayCaps);
+
 let maxUploadBytes = 0;
 async function encodeFiles(files) {
     if (files.length > 128 || files.reduce((total, file) => total + file.size, 0) > maxUploadBytes) {
@@ -812,6 +828,7 @@ function message(m) {
                 sendCaps(id);
             } else negotiate(socket, id, serverAllowGpu, serverAllowGl2);
             appearance();
+            displayCaps();
             document.title = m.title || "Oruto";
             metrics();
             send("visibility", {visible: !document.hidden});

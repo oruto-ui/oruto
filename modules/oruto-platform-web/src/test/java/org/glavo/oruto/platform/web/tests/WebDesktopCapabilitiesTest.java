@@ -75,6 +75,13 @@ final class WebDesktopCapabilitiesTest {
                             {"type":"appearance","colorScheme":"DARK","highContrast":true,"reducedMotion":true}
                             """);
                     until(host, () -> changes.get() == 1);
+                    var displayCaps = Objects.requireNonNull(window.queryCapability(DisplayTopologyCapability.class));
+                    tab.send("""
+                            {"type":"display_caps","colorGamut":"p3","dynamicRange":"high","hdrHeadroom":2.5}
+                            """);
+                    until(host, () -> displayCaps.displays().getFirst().capabilities().hdrHeadroom() == 2.5f);
+                    assertEquals(DisplayColorSpace.EXTENDED_LINEAR_SRGB,
+                            displayCaps.displays().getFirst().capabilities().colorSpace());
                 }
                 until(host, () -> window.lifecycleState() == SurfaceLifecycleState.HIBERNATED);
                 assertNull(frames.acquireFrame(20, 20));

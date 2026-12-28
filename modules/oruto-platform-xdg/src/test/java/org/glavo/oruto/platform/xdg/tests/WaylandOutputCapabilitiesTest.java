@@ -74,4 +74,16 @@ final class WaylandOutputCapabilitiesTest {
         assertTrue(published.primary());
         assertEquals(caps, published.capabilities());
     }
+
+    /// Maps `wp-color-management-v1` primaries and transfer functions to [DisplayColorSpace].
+    @Test
+    void mapsColorManagementDescription() {
+        assertEquals(DisplayColorSpace.SRGB, WaylandOutput.mapColorSpace(1, 9));
+        assertEquals(DisplayColorSpace.DISPLAY_P3, WaylandOutput.mapColorSpace(9, 9));
+        assertEquals(DisplayColorSpace.DISPLAY_P3, WaylandOutput.mapColorSpace(8, 2));
+        assertEquals(DisplayColorSpace.REC_2020, WaylandOutput.mapColorSpace(6, 2));
+        assertEquals(DisplayColorSpace.EXTENDED_LINEAR_SRGB, WaylandOutput.mapColorSpace(6, 11));
+        assertEquals(DisplayColorSpace.EXTENDED_LINEAR_SRGB, WaylandOutput.mapColorSpace(6, 13));
+        assertEquals(DisplayColorSpace.EXTENDED_LINEAR_SRGB, WaylandOutput.mapColorSpace(1, 5));
+    }
 }

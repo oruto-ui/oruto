@@ -88,6 +88,10 @@ public final class WaylandHost implements XdgDisplay {
     final Map<Long, WaylandSurface> surfaces = new LinkedHashMap<>();
     /// Live output proxies keyed by global name.
     private final Map<Integer,MemorySegment> monitors = new HashMap<>();
+    /// Live `WaylandOutput` accumulators keyed by global name.
+    private final Map<Integer,WaylandOutput> outputStates = new HashMap<>();
+    /// Optional `wp_color_management_output_v1` proxies keyed by output global name.
+    private final Map<Integer,MemorySegment> colorOutputs = new HashMap<>();
     /// Complete geometry through the last wl_output.done.
     private final Map<Integer,org.glavo.oruto.spi.host.DisplayInfo> descriptions = new LinkedHashMap<>();
 
@@ -121,6 +125,9 @@ public final class WaylandHost implements XdgDisplay {
                     int id = number(args,0);
                     @Nullable var output = monitors.remove(id);
                     if (output != null) {
+                        @Nullable var cmOutput = colorOutputs.remove(id);
+                        if (cmOutput != null) destroy(cmOutput, 0);
+                        outputStates.remove(id);
                         outputs.remove(output.address());
                         if (version(output) >= 3) destroy(output,0);
                         descriptions.remove(id);
@@ -153,7 +160,8 @@ public final class WaylandHost implements XdgDisplay {
             case "xdg_wm_base", "wl_data_device_manager" -> 3;
             case "wl_output" -> 4;
             case "ext_background_effect_manager_v1", "wl_shm", "wp_fractional_scale_manager_v1", "wp_viewporter",
-                    "zwp_text_input_manager_v3", "wp_cursor_shape_manager_v1", "zxdg_decoration_manager_v1" -> 1;
+                    "zwp_text_input_manager_v3", "wp_cursor_shape_manager_v1", "zxdg_decoration_manager_v1",
+                    "wp_color_manager_v1" -> 1;
             default -> 0;
         };
         if (max == 0 || globals.containsKey(name)) return;
@@ -163,27 +171,87 @@ public final class WaylandHost implements XdgDisplay {
             monitors.put(id,proxy);
             outputs.put(proxy.address(), 1);
             var output = new WaylandOutput(id);
+            outputStates.put(id, output);
             listen(proxy, (op, a) -> {
                 output.event(op,a);
                 if (op == 2 || version == 1 && op == 1) {
-                    @Nullable var info = output.info();
-                    if (info != null) {
-                        descriptions.put(id,info);
-                        topology.update(descriptions.values());
-                        for (var surface : List.copyOf(surfaces.values())) surface.refreshDisplayInterval();
-                    }
+                    publishOutput(id, output);
                 }
                 if (op == 3) {
                     outputs.put(proxy.address(), number(a, 0));
                     for (var surface : List.copyOf(surfaces.values())) surface.rescale();
                 }
             });
+            attachColorOutput(id, proxy);
         } else {
             globals.put(name, proxy);
             if (name.equals("ext_background_effect_manager_v1"))
                 listen(proxy, (op, a) -> blurAvailable = (number(a, 0) & 1) != 0);
             if (name.equals("xdg_wm_base")) listen(proxy, (op, a) -> request(proxy, 3, number(a, 0)));
+            if (name.equals("wp_color_manager_v1")) {
+                listen(proxy, (_, _) -> {});
+                for (var entry : monitors.entrySet()) {
+                    attachColorOutput(entry.getKey(), entry.getValue());
+                }
+            }
         }
+    }
+
+    /// Publishes an updated [WaylandOutput] snapshot to topology listeners and open surfaces.
+    private void publishOutput(int id, WaylandOutput output) {
+        @Nullable var info = output.info();
+        if (info != null) {
+            descriptions.put(id, info);
+            topology.update(descriptions.values());
+            for (var surface : List.copyOf(surfaces.values())) surface.refreshDisplayInterval();
+        }
+    }
+
+    /// Attaches `wp_color_management_output_v1` to an output when the compositor advertises `wp_color_manager_v1`.
+    private void attachColorOutput(int id, MemorySegment wlOutput) {
+        MemorySegment manager = global("wp_color_manager_v1");
+        if (manager.address() == 0 || colorOutputs.containsKey(id)) return;
+        var cmOutput = create(manager, 1, "wp_color_management_output_v1", wlOutput);
+        colorOutputs.put(id, cmOutput);
+        listen(cmOutput, (op, _) -> {
+            if (op == 0) queryOutputColor(id, cmOutput); // image_description_changed
+        });
+        queryOutputColor(id, cmOutput);
+    }
+
+    /// Requests the current image description for an output and updates gamut/headroom once ready.
+    private void queryOutputColor(int id, MemorySegment cmOutput) {
+        if (!colorOutputs.containsKey(id)) return;
+        var desc = create(cmOutput, 1, "wp_image_description_v1");
+        listen(desc, (op, _) -> {
+            if (op == 0) {
+                destroy(desc, 0); // failed
+            } else if (op == 1) {
+                var info = create(desc, 1, "wp_image_description_info_v1");
+                int[] state = new int[4]; // primariesNamed, tfNamed, maxLum, refLum
+                listen(info, (infoOp, a) -> {
+                    switch (infoOp) {
+                        case 3 -> state[0] = number(a, 0); // primaries_named
+                        case 5 -> state[1] = number(a, 0); // tf_named
+                        case 6 -> { // luminances(min_lum, max_lum, reference_lum)
+                            state[2] = number(a, 1);
+                            state[3] = number(a, 2);
+                        }
+                        case 0 -> { // done (destructor event: destroy proxy directly without request)
+                            listeners.remove(info.address());
+                            versions.remove(info.address());
+                            client.v("wl_proxy_destroy", info);
+                            destroy(desc, 0);
+                            @Nullable var out = outputStates.get(id);
+                            if (out != null) {
+                                out.updateColorDescription(state[0], state[1], state[2], state[3]);
+                                publishOutput(id, out);
+                            }
+                        }
+                    }
+                });
+            }
+        });
     }
 
     /// Returns the shortest frame interval across the supplied `wl_output` proxy handles.

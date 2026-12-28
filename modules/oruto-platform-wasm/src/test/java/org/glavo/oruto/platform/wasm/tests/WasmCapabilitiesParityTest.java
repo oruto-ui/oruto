@@ -11,6 +11,7 @@ import org.glavo.oruto.platform.wasm.WasmPlatformHost;
 import org.glavo.oruto.platform.wasm.WasmPwaCapability;
 import org.glavo.oruto.platform.wasm.internal.WasmAppearanceBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmDesktopLaunchBinding;
+import org.glavo.oruto.platform.wasm.internal.WasmDisplayBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmFileTransferBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmPwaBinding;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
@@ -21,6 +22,8 @@ import org.glavo.oruto.spi.dialog.FileTransferCapability;
 import org.glavo.oruto.spi.dialog.FileTransferPayload;
 import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.spi.host.DesktopLaunchCapability;
+import org.glavo.oruto.spi.host.DisplayColorSpace;
+import org.glavo.oruto.spi.host.DisplayTopologyCapability;
 import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.spi.host.SystemAppearanceCapability;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -185,21 +188,42 @@ final class WasmCapabilitiesParityTest {
         assertNull(host.queryCapability(SystemAppearanceCapability.class));
         assertNull(host.queryCapability(DesktopLaunchCapability.class));
         assertNull(host.queryCapability(FileTransferCapability.class));
+        assertNull(host.queryCapability(DisplayTopologyCapability.class));
+
+        var displayUpdates = new ArrayList<Consumer<WasmDisplayBinding.ColorSnapshot>>();
+        var displays = new WasmDisplayBinding(new WasmDisplayBinding.Driver() {
+            @Override public @Nullable WasmDisplayBinding.ColorSnapshot readColor() { return null; }
+            @Override public Runnable subscribe(Consumer<WasmDisplayBinding.ColorSnapshot> onChange) {
+                displayUpdates.add(onChange);
+                return () -> unsubscribed[0]++;
+            }
+        });
 
         host.bindPwa(pwa);
         host.bindAppearance(appearance);
+        host.bindDisplays(displays);
         host.bindDesktopLaunch(launch);
         host.bindFileTransfer(transfer);
 
         assertSame(pwa, host.queryCapability(WasmPwaCapability.class));
         assertSame(appearance, host.queryCapability(SystemAppearanceCapability.class));
+        assertSame(displays, host.queryCapability(DisplayTopologyCapability.class));
         assertSame(launch, host.queryCapability(DesktopLaunchCapability.class));
         assertSame(transfer, host.queryCapability(FileTransferCapability.class));
 
+        int[] notified = {0};
+        displays.setListener(() -> notified[0]++);
+        displayUpdates.getFirst().accept(WasmDisplayBinding.interpret("rec2020", "high", 3.5f));
+        assertEquals(1, notified[0]);
+        var caps = displays.displays().getFirst().capabilities();
+        assertEquals(DisplayColorSpace.EXTENDED_LINEAR_SRGB, caps.colorSpace());
+        assertEquals(3.5f, caps.hdrHeadroom());
+
         host.close();
-        assertEquals(2, unsubscribed[0]);
+        assertEquals(3, unsubscribed[0]);
         assertNull(host.queryCapability(WasmPwaCapability.class));
         assertNull(host.queryCapability(SystemAppearanceCapability.class));
+        assertNull(host.queryCapability(DisplayTopologyCapability.class));
         assertNull(host.queryCapability(DesktopLaunchCapability.class));
         assertNull(host.queryCapability(FileTransferCapability.class));
     }

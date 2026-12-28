@@ -43,7 +43,8 @@ class Win32LegacyCompatTest {
                 "UiaDisconnectProvider", "HidP_GetCaps", "HidP_GetButtonCaps", "HidP_GetValueCaps",
                 "HidP_GetUsages", "HidP_GetUsageValue", "GetOpenFileNameW", "GetSaveFileNameW",
                 "CommDlgExtendedError", "SHBrowseForFolderW", "SHGetPathFromIDListW",
-                "SHCreateItemFromParsingName", "ILCreateFromPathW", "ILFree", "SHOpenFolderAndSelectItems"),
+                "SHCreateItemFromParsingName", "ILCreateFromPathW", "ILFree", "SHOpenFolderAndSelectItems",
+                "GetDisplayConfigBufferSizes", "QueryDisplayConfig", "DisplayConfigGetDeviceInfo"),
                 Win32EventLoop.optionalSymbols());
     }
 

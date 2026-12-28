@@ -30,6 +30,24 @@ class Win32CaptureAndDisplayTest {
         assertFalse(precise.momentumScroll());
     }
 
+    /// Parses DisplayConfig advanced color flags and SDR white-level scaling cleanly.
+    @Test void advancedColorInterpretation() {
+        var sdr = org.glavo.oruto.platform.win32.internal.Win32Displays.interpretAdvancedColor(0, 0);
+        assertEquals(DisplayColorSpace.SRGB, sdr.colorSpace());
+        assertEquals(1f, sdr.hdrHeadroom());
+        assertEquals(org.glavo.oruto.base.color.Color.REFERENCE_SDR_WHITE_NITS, sdr.sdrWhiteNits());
+
+        var wcg = org.glavo.oruto.platform.win32.internal.Win32Displays.interpretAdvancedColor(0x4, 1000);
+        assertEquals(DisplayColorSpace.DISPLAY_P3, wcg.colorSpace());
+        assertEquals(1f, wcg.hdrHeadroom());
+        assertEquals(80f, wcg.sdrWhiteNits());
+
+        var hdr = org.glavo.oruto.platform.win32.internal.Win32Displays.interpretAdvancedColor(0x3, 2500);
+        assertEquals(DisplayColorSpace.EXTENDED_LINEAR_SRGB, hdr.colorSpace());
+        assertEquals(200f, hdr.sdrWhiteNits());
+        assertEquals(2.0f, hdr.hdrHeadroom(), 1e-4f);
+    }
+
     /// Explicit physical placement must not be scaled again during a monitor transition.
     @Test void moveBetweenDisplays() {
         Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));
