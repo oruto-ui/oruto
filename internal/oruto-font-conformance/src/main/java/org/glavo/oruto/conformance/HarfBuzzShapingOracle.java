@@ -53,6 +53,7 @@ public final class HarfBuzzShapingOracle implements AutoCloseable {
                 if (!hb_feature_from_string(spec, features.get())) throw new IllegalArgumentException(spec);
             }
             var cps = run.text().codePoints().toArray();
+            if (run.removeIgnorables()) hb_buffer_set_flags(buffer, HB_BUFFER_FLAG_REMOVE_DEFAULT_IGNORABLES);
             hb_buffer_add_codepoints(buffer, stack.ints(cps), 0, cps.length);
             hb_buffer_set_direction(buffer, hb_direction_from_string(run.direction()));
             hb_buffer_set_script(buffer, hb_script_from_string(run.script()));

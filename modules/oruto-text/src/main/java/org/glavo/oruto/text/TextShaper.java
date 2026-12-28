@@ -105,6 +105,8 @@ final class TextShaper implements ContextMatcher.Action {
                     if (n <= 0) continue;
                     output.reset(n);
                     for (int k = 0; k < n; k++) output.substitute(input, i, table.multipleGlyph(sub, id, k), vert);
+                    // A preceding non-joiner separates the expansion from its neighbor, not its own marks.
+                    for (int k = 1; k < n; k++) output.featureMasks[k] &= ~BARRIER;
                     input.replace(i, i + 1, output);
                     return i + n;
                 }

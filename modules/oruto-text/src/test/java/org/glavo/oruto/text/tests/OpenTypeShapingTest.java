@@ -154,6 +154,16 @@ final class OpenTypeShapingTest {
         glyphs(shape("\u0628\u200c\u0628"), 308, 308);
     }
 
+    /// Substituted marks stay on their own base after a non-joiner.
+    @Test void nonJoinerExpansion() {
+        var expand = TestFontBuilder.lookup(2, 0, TestFontBuilder.words(1, 14, 1, 8, 2, 'A', 2, 1, 1, 'X'));
+        var font = new TestFontBuilder().contextual("GSUB", expand, expand).build();
+        var run = layout("A\u200cX", style(font), WritingMode.HORIZONTAL_TB).glyphRuns().getLast();
+        int mark = run.glyphCount() - 1;
+        assertEquals(2, run.glyphId(mark));
+        assertEquals(2, run.xOffset(mark) - run.xOffset(mark - 1), .001);
+    }
+
     /// Mongolian FVS is applied before contextual substitutions. MVS and NNBSP separate suffixes.
     @Test
     void mongolian() {

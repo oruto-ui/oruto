@@ -43,7 +43,13 @@ public final class ConformanceShaper {
                 x -= font.horizontalAdvance(base) / 2;
                 y -= font.verticalOriginY(base);
             }
-            out.add(new ShapedGlyph(id, text.codePointCount(0, result.clusters[i]),
+            int start = result.clusters[i];
+            // A removed non-joiner belongs to the preceding visual cluster in hb-shape.
+            // Oruto's caret intervals always retain it on the preceding logical grapheme.
+            if (rtl && run.removeIgnorables()) {
+                while (start > 0 && text.charAt(start - 1) == 0x200c) start--;
+            }
+            out.add(new ShapedGlyph(id, text.codePointCount(0, start),
                     vertical ? cross : advance, vertical ? -advance : -cross, x, y));
         }
         return List.copyOf(out);

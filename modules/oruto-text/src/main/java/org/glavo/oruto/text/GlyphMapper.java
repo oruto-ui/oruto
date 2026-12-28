@@ -131,6 +131,8 @@ final class GlyphMapper {
                 }
                 // All marks in a grapheme share its original UTF-16 interval.
                 int ccc = cp < 0x300 ? 0 : UnicodeProperties.combiningClass(cp);
+                // Shadda precedes Arabic vowel signs in the shaping order.
+                if (cp == 0x0651) ccc = 22;
                 int i = main;
                 if (ccc == 0) sequence = b.size;
                 else {

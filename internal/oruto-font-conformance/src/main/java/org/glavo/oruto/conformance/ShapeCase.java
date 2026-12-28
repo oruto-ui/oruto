@@ -10,7 +10,7 @@ import org.glavo.oruto.text.unicode.UnicodeProperties;
 @NotNullByDefault
 public record ShapeCase(String font, String text, String script, String direction, String language,
                         @Unmodifiable List<FontFeature> features, @Unmodifiable List<VariationSetting> variations,
-                        boolean clusters, boolean positions, boolean numeric, String expected) {
+                        boolean clusters, boolean positions, boolean numeric, boolean removeIgnorables, String expected) {
     /// Reads one hb-shape test line with Unicode scalar input.
     public static ShapeCase parse(String line) {
         var fields = line.strip().split(";", 4);
@@ -23,7 +23,7 @@ public record ShapeCase(String font, String text, String script, String directio
         String script = inferScript(text);
         String direction = "";
         String language = "und";
-        boolean clusters = true, positions = true, numeric = false;
+        boolean clusters = true, positions = true, numeric = false, removeIgnorables = false;
         var features = new ArrayList<FontFeature>();
         var variations = new ArrayList<VariationSetting>();
         for (String option : fields[1].strip().split("\\s+")) {
@@ -34,6 +34,7 @@ public record ShapeCase(String font, String text, String script, String directio
                 case "--script" -> script = value.toLowerCase(Locale.ROOT);
                 case "--direction" -> direction = value.toLowerCase(Locale.ROOT);
                 case "--language" -> language = value;
+                case "--remove-default-ignorables" -> removeIgnorables = true;
                 case "--no-glyph-names" -> numeric = true;
                 case "--no-clusters" -> clusters = false;
                 case "--no-positions" -> positions = false;
@@ -61,7 +62,7 @@ public record ShapeCase(String font, String text, String script, String directio
         };
         if (!Set.of("ltr", "rtl", "ttb").contains(direction)) throw new UnsupportedOperationException(direction);
         return new ShapeCase(fields[0].strip(), text, script, direction, language,
-                List.copyOf(features), List.copyOf(variations), clusters, positions, numeric, fields[3].strip());
+                List.copyOf(features), List.copyOf(variations), clusters, positions, numeric, removeIgnorables, fields[3].strip());
     }
 
     /// Selects the first strong script for untagged runs.
