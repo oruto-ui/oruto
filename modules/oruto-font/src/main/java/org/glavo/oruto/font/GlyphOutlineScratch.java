@@ -12,7 +12,7 @@ import static org.glavo.oruto.font.internal.Bytes.*;
 public final class GlyphOutlineScratch {
     /// Reusable curve analyzer for automatic fitting.
     @Nullable org.glavo.oruto.font.internal.autohint.AutoHinter autoHinter;
-    /// Allocated only for explicit TrueType grid fitting.
+    /// Allocated on first use of TrueType device coordinates.
     @Nullable TrueTypeHintState hintState;
     /// Allocated on first use of compact outlines.
     @Nullable Cff cff;

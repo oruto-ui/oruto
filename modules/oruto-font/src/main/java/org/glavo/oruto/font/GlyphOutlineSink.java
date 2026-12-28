@@ -5,7 +5,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// Receives closed contours at the requested scale and orientation.
 @NotNullByDefault
 public interface GlyphOutlineSink {
-    /// Signals possible contour overlap before the first move of a fitted TrueType outline.
+    /// Signals possible contour overlap before the first move of a TrueType raster outline.
     default void overlappingContours() {}
 
     /// Starts a contour.

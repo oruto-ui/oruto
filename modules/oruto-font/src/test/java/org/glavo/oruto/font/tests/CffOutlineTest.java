@@ -13,6 +13,21 @@ import static org.glavo.oruto.font.tests.VariableFontAxisAndMetricsTest.*;
 /// Compact outline operators, addressing, default variations and reuse.
 @NotNullByDefault
 class CffOutlineTest {
+    /// Unhinted mask coordinates round symmetrically and never leak into design outlines.
+    @Test void unhintedRaster() {
+        byte[] code = bytes(141, 141, 21, 159, 6);
+        var font = face(true, cat(bytes(2, 0, 5, 0, 2, 150, 17), ints(0), index(true, code)));
+        var scratch = new GlyphOutlineScratch();
+        var out = new OutlineProbe();
+        assertTrue(font.emitUnhintedRasterOutline(0, 12, out, scratch));
+        assertEquals(2, out.coords[0] * 64);
+        assertEquals(-2, out.coords[1] * 64);
+        out.reset();
+        assertTrue(font.emitOutline(0, 12, true, out, scratch));
+        assertEquals(.024f, out.coords[0], 1e-6f);
+        assertEquals(-.024f, out.coords[1], 1e-6f);
+    }
+
     /// Creates a one-element CFF or CFF2 INDEX.
     static byte[] index(boolean modern, byte[] code) {
         return cat(modern ? ints(1) : words(1), bytes(1, 1, 1+code.length), code);

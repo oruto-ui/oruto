@@ -10,6 +10,8 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// Reusable Type 2 interpreter for CFF and default-instance CFF2.
 @NotNullByDefault
 final class Cff {
+    /// Whether to round mask coordinates to the unhinted 26.6 grid.
+    private boolean raster;
     /// Optional map shared across masks and subroutine calls.
     private @Nullable CffHintMap hints;
     /// Current table, detached on exit.
@@ -230,7 +232,8 @@ final class Cff {
 
     /// Opens an outline, resolving subroutine indices without creating table slices.
     boolean emit(MemorySegment table, int glyph, float size, boolean flip, GlyphOutlineSink sink,
-                 VariationCoordinates coords, @Nullable CffHintMap map, OutlineHinting hinting) {
+                 VariationCoordinates coords, @Nullable CffHintMap map, OutlineHinting hinting, boolean raster) {
+        this.raster = raster;
         this.coords = coords;
         data = table;
         try {
@@ -290,19 +293,23 @@ final class Cff {
         }
     }
 
+    /// Keeps design and hinted geometry independent of mask quantization.
+    private float coordinate(float value) {
+        require(Float.isFinite(value));
+        return raster ? (float) Math.copySign(Math.floor(Math.abs(value) * 64.0 + .5) / 64, value) : value;
+    }
+
     /// Transformed horizontal position.
     private float px(double x, double y) {
         float v = (float) (a * x + c * y + tx);
-        require(Float.isFinite(v));
-        return v;
+        return coordinate(v);
     }
 
     /// Transformed vertical position.
     private float py(double x, double y) {
         float v = hints == null ? (float) (b * x + d * y + ty)
                 : (float) (d < 0 ? -hints.mapY(y) : hints.mapY(y));
-        require(Float.isFinite(v));
-        return v;
+        return coordinate(v);
     }
 
     /// Defers a move until the first segment and keeps intermediate returns to the origin.

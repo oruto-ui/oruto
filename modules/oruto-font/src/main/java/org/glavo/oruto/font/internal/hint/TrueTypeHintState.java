@@ -2,7 +2,6 @@ package org.glavo.oruto.font.internal.hint;
 
 import org.jetbrains.annotations.NotNullByDefault;
 import java.lang.foreign.MemorySegment;
-import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.font.internal.hint.FixedMath.*;
 
@@ -44,6 +43,13 @@ public final class TrueTypeHintState {
         e.remaining = TrueTypeLimits.MAX_GLYPH_STEPS;
     }
 
+    /// Scales raster points without executing instructions or rounding component offsets to pixels.
+    public void beginUnhinted(int scale) {
+        snapshot = null;
+        instructed = fitted = false;
+        engine.scale = scale;
+    }
+
     /// Converts integral font units to 26.6 pixels.
     public int scale(int value) { return scaleFUnit(value, engine.scale); }
 
@@ -69,7 +75,7 @@ public final class TrueTypeHintState {
     /// Rounds a component translation on the axes eligible for grid fitting.
     public int offset(int value, boolean round, boolean horizontal) {
         int scaled = scale(value);
-        return round && (!horizontal || !Objects.requireNonNull(snapshot).defaults.compat())
+        return round && snapshot != null && (!horizontal || !snapshot.defaults.compat())
                 ? (scaled + 32) & ~63 : scaled;
     }
 
@@ -95,7 +101,8 @@ public final class TrueTypeHintState {
     /// Applies the local program and returns the horizontal origin for final placement.
     public int fit(MemorySegment data, long pos, int length, int depth, boolean composite) {
         var e = engine;
-        var size = Objects.requireNonNull(snapshot);
+        @Nullable var size = snapshot;
+        if (size == null) return depth == 0 ? metrics[0] : 0;
         var z = e.glyph;
         int m = depth * 4, n = z.count - 4;
         for (int i = 0; i < 4; i++) {

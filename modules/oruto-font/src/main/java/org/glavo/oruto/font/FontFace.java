@@ -702,9 +702,24 @@ public final class FontFace {
         if (outlines == null) {
             if (cff == null) throw new UnsupportedFontException("No supported outlines");
             if (scratch.cff == null) scratch.cff = new Cff();
-            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, null, OutlineHinting.NONE);
+            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, null, OutlineHinting.NONE, false);
         }
         return outlines.emit(glyphId, scale, flipY, sink, scratch);
+    }
+
+    /// Emits an unhinted raster outline in screen pixels, including the TrueType phantom origin.
+    /// Use emitOutline for geometry without device quantization.
+    public boolean emitUnhintedRasterOutline(int glyphId, float ppem, GlyphOutlineSink sink, GlyphOutlineScratch scratch) {
+        Objects.checkIndex(glyphId, glyphCount);
+        metrics.factor(ppem);
+        if (outlines == null) {
+            if (cff == null) throw new UnsupportedFontException("No supported outlines");
+            if (scratch.cff == null) scratch.cff = new Cff();
+            return scratch.cff.emit(cff, glyphId, ppem, true, sink, coords, null, OutlineHinting.NONE, true);
+        }
+        long scale = Math.round((double) ppem * 64 * 65536 / unitsPerEm());
+        if (scale <= 0 || scale > Integer.MAX_VALUE) return emitOutline(glyphId, ppem, true, sink, scratch);
+        return outlines.emitUnhintedRasterOutline(this, glyphId, (int) scale, sink, scratch);
     }
 
     /// Associates each glyph with the closest available calibration profile.
@@ -799,7 +814,7 @@ public final class FontFace {
             metrics.factor(fontSize);
             if (scratch.cff == null) scratch.cff = new Cff();
             if (scratch.cffHints == null) scratch.cffHints = new CffHintMap();
-            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, scratch.cffHints, hinting);
+            return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, scratch.cffHints, hinting, false);
         }
         if (hinting == OutlineHinting.NONE || outlines == null || !hasTrueTypeInstructions())
             return emitOutline(glyphId, fontSize, flipY, sink, scratch);

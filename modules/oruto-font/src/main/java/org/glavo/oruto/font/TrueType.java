@@ -145,6 +145,24 @@ final class TrueType {
         return false;
     }
 
+    /// Scales explicit points and component offsets before constructing implicit curve midpoints.
+    boolean emitUnhintedRasterOutline(FontFace face, int glyph, int scale, GlyphOutlineSink sink, GlyphOutlineScratch s) {
+        if (s.hintState == null) s.hintState = new TrueTypeHintState(GlyphOutlineScratch.MAX_DEPTH);
+        var hint = java.util.Objects.requireNonNull(s.hintState);
+        hint.beginUnhinted(scale);
+        s.points = s.contours = s.visits = 0;
+        s.overlap = false;
+        try {
+            decode(glyph, 0, s, face);
+        } finally {
+            hint.release();
+        }
+        if (s.contours == 0) return false;
+        if (s.overlap || coincidentContours(s)) sink.overlappingContours();
+        s.replay(1 / 64f, -1 / 64f, sink);
+        return true;
+    }
+
     /// Commits fitted geometry only after all components and the parent succeed.
     boolean emitHinted(FontFace face, int glyph, float scale, boolean flip, GlyphOutlineSink sink,
                        GlyphOutlineScratch s) {

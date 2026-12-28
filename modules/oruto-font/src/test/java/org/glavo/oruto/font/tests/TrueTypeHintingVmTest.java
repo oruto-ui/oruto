@@ -91,6 +91,24 @@ final class TrueTypeHintingVmTest {
         assertEquals(1f / 64, plain.right - plain.x);
     }
 
+    /// Raster-only scaling bypasses instructions and preserves subsequent design and fitted walks.
+    @Test void unhintedRaster() {
+        var face = FontFace.parse(font(bytes(0, 0xb1, 0, 64, 0x48)).build());
+        var scratch = new GlyphOutlineScratch();
+        for (int i = 0; i < 2; i++) {
+            var mask = new Probe();
+            assertTrue(face.emitUnhintedRasterOutline(0, 12, mask, scratch));
+            assertEquals(0, mask.y, 0);
+            assertEquals(154, (mask.right - mask.x) * 64);
+            var design = new Probe();
+            assertTrue(face.emitOutline(0, 12, false, NONE, design, scratch));
+            assertEquals(2.4f, design.right - design.x, 1e-6f);
+            var fitted = new Probe();
+            assertTrue(face.emitOutline(0, 12, false, SMOOTH, fitted, scratch));
+            assertEquals(1, fitted.y);
+        }
+    }
+
     /// Overlap flags and duplicate components apply to just one glyph in a shared workspace.
     @Test void overlapMetadata() {
         byte[] marked = rectangle();
