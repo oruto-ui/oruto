@@ -318,7 +318,9 @@ public final class CffHintMap {
     public double mapY(double y) {
         if (dirty) mask(MemorySegment.NULL, -1);
         if (disabled || edges == 0) return y * designScale + offset;
-        return map(y, source, fitted, smooth ? firstPass : fitted, edges);
+        double result = map(y, source, fitted, smooth ? firstPass : fitted, edges);
+        // Interpolation from a fractional em boundary must not leave a sub-unit gap at contour closure.
+        return smooth ? Math.floor(result * ONE + .5) / ONE : result;
     }
 
     /// Evaluates a nonempty map with linear extrapolation beyond its anchors.

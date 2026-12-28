@@ -142,6 +142,14 @@ final class CffHintingTest {
         assertEquals(-3.8f, out.coords[1], 1e-5);
     }
 
+    /// The fractional em boundary does not shift an interpolated point off the 16.16 grid.
+    @Test void ideographicInterpolationPrecision() {
+        var map = new CffHintMap();
+        map.reset(.014, 0, true);
+        map.parameter(1217, new double[]{1}, 1);
+        assertEquals(-2.5 + 370 * (983.0 / 65536), map.mapY(250));
+    }
+
     /// Real blue zones take precedence over synthetic ideographic boundaries.
     @Test void ideographicZones() {
         var map = new CffHintMap();
