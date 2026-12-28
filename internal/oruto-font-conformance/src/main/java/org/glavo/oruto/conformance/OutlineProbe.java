@@ -33,6 +33,8 @@ final class OutlineProbe implements GlyphOutlineSink {
 
     /// Explicit cubic points in drawing order, without synthetic closing lines.
     private float[] coordinates = new float[256];
+    /// FreeType curve types in point order, excluding scan-mode bits.
+    private byte[] types = new byte[128];
     /// Start of the current contour in scalar coordinates.
     private int contourStart;
     /// Endpoints in FreeType point numbering, including both cubic controls.
@@ -47,7 +49,9 @@ final class OutlineProbe implements GlyphOutlineSink {
         var endpoints = outline.contours();
         for (int c = 0; c < contours; c++) if (ends[c] != endpoints.get(c)) return Float.NaN;
         var points = outline.points();
+        var tags = outline.tags();
         for (int i = 0; i < used; i += 2) {
+            if ((tags.get(i / 2) & 3) != types[i / 2]) return Float.NaN;
             var p = points.get(i / 2);
             delta = Math.max(delta, Math.max(Math.abs(coordinates[i] - p.x() / 64f),
                     Math.abs(coordinates[i + 1] - p.y() / 64f)));
@@ -71,7 +75,16 @@ final class OutlineProbe implements GlyphOutlineSink {
 
     /// Accumulates extrema including off-curve points.
     private void include(float x, float y) {
-        if (used == coordinates.length) coordinates = java.util.Arrays.copyOf(coordinates, used * 2);
+        include(x, y, 1);
+    }
+
+    /// Records either an on-curve point or a tagged control point.
+    private void include(float x, float y, int type) {
+        if (used == coordinates.length) {
+            coordinates = java.util.Arrays.copyOf(coordinates, used * 2);
+            types = java.util.Arrays.copyOf(types, used);
+        }
+        types[used / 2] = (byte) type;
         coordinates[used++] = x;
         coordinates[used++] = y;
         left = Math.min(left, x);
@@ -137,7 +150,7 @@ final class OutlineProbe implements GlyphOutlineSink {
     @Override public void quadTo(float cx, float cy, float x, float y) {
         if (painting) path.quadTo(cx, cy, x, y);
         else {
-            include(cx, cy);
+            include(cx, cy, 0);
             include(x, y);
         }
     }
@@ -146,8 +159,8 @@ final class OutlineProbe implements GlyphOutlineSink {
     @Override public void cubicTo(float a, float b, float c, float d, float x, float y) {
         if (painting) path.cubicTo(a, b, c, d, x, y);
         else {
-            include(a, b);
-            include(c, d);
+            include(a, b, 2);
+            include(c, d, 2);
             include(x, y);
         }
     }

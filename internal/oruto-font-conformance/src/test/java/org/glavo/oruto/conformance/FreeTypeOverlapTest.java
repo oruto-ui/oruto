@@ -67,6 +67,10 @@ final class FreeTypeOverlapTest {
                     points.get(8).x(65);
                     assertFalse(FreeTypeParityOracle.prepareOverlap(outline));
                     points.get(8).x(64);
+                    tags.put(7, (byte) 2);
+                    assertTrue(Float.isNaN(probe.compactDelta(outline)));
+                    tags.put(7, (byte) 5);
+                    assertEquals(0, probe.compactDelta(outline));
                     tags.put(7, (byte) 0);
                     assertFalse(FreeTypeParityOracle.prepareOverlap(outline));
                     tags.put(7, (byte) 1);
