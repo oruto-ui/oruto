@@ -197,7 +197,7 @@ final class Cff {
         require(n == 0);
     }
 
-    /// Whether the top dictionary provided an explicit matrix.
+    /// Whether the top or selected font dictionary supplied an explicit matrix.
     private boolean matrix;
 
     /// Locates the CID font dictionary by glyph range.
@@ -255,14 +255,14 @@ final class Cff {
             boundary(global, count(global));
             dict();
             require(fdArray >= 0 && select >= 0 && (select == 0 || fdArray != 0));
-            if (!matrix) {
-                a /= 1000;
-                d /= 1000;
-                matrix = true;
-            }
             if (fdArray != 0) {
                 select(fdArray, fd(glyph));
                 dict();
+            }
+            // A subfont can supply the entire transform when the top dictionary omits it.
+            if (!matrix) {
+                a /= 1000;
+                d /= 1000;
             }
             pos = privateStart;
             end = pos + privateSize;
