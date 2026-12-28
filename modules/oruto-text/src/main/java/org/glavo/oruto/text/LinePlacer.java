@@ -201,6 +201,7 @@ final class LinePlacer {
         var font = Objects.requireNonNull(item.font());
         var metrics = font.face().metrics();
         float scale = style.fontSize() / metrics.unitsPerEm();
+        float anchor = baseline + layout.baselineShift(item);
         int count = end - start;
         int[] ids = new int[count], clusters = new int[count], ends = new int[count], components = new int[count];
         float[] x = new float[count], y = new float[count];
@@ -214,8 +215,8 @@ final class LinePlacer {
             clusters[j] = b.clusters[i];
             ends[j] = b.clusterEnds[i];
             components[j] = b.ligatureComponentCount[i];
-            float px = vertical ? baseline : pen;
-            float py = vertical ? pen : baseline;
+            float px = vertical ? anchor : pen;
+            float py = vertical ? pen : anchor;
             if (rotated) {
                 px -= (metrics.ascent() + metrics.descent()) * scale / 2;
             } else if (vertical) {
@@ -262,13 +263,13 @@ final class LinePlacer {
                 }
                 float thickness = (stroke > 0 ? stroke * scale : Math.max(1, style.fontSize() / 16))
                         * decoration.thicknessScale();
-                float cross = baseline - offset * scale;
+                float cross = anchor - offset * scale;
                 if (rotated) {
-                    cross = baseline + (offset - (metrics.ascent() + metrics.descent()) * .5f) * scale;
+                    cross = anchor + (offset - (metrics.ascent() + metrics.descent()) * .5f) * scale;
                 } else if (vertical) {
                     float side = mode == WritingMode.VERTICAL_RL ? -1 : 1;
                     float edge = style.fontSize() * .5f + thickness;
-                    cross = baseline + switch (line) {
+                    cross = anchor + switch (line) {
                         case UNDERLINE -> side * edge;
                         case STRIKETHROUGH -> 0;
                         case OVERLINE -> -side * edge;
@@ -283,7 +284,7 @@ final class LinePlacer {
                 } else decorations.add(mark);
             }
         }
-        runs.add(new PositionedGlyphRun(run, vertical ? baseline : origin, vertical ? origin : baseline,
+        runs.add(new PositionedGlyphRun(run, vertical ? anchor : origin, vertical ? origin : anchor,
                 style, clusters, ends, components));
     }
 
