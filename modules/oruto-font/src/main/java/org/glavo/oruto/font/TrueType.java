@@ -129,11 +129,11 @@ final class TrueType {
     }
 
     /// Replays fitted control points before constructing implicit quadratic midpoints.
-    boolean emitLight(int glyph, int em, float size, LightMetrics metrics, boolean flip,
+    boolean emitLight(int glyph, int cp, int em, float size, LightMetrics metrics, boolean flip,
                       GlyphOutlineSink sink, GlyphOutlineScratch s) {
         if (!loadDesign(glyph, s)) return false;
         if (s.lightHinter == null) s.lightHinter = new LightHinter();
-        if (!s.lightHinter.fit(s, metrics, em, size)) return false;
+        if (!s.lightHinter.fit(s, metrics, em, size, cp)) return false;
         if (s.overlap || coincidentContours(s)) sink.overlappingContours();
         s.replay(1 / 64f, flip ? -1 / 64f : 1 / 64f, sink);
         return true;

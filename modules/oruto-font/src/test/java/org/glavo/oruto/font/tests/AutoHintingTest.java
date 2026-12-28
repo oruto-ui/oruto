@@ -126,6 +126,24 @@ final class AutoHintingTest {
         assertEquals(.72f, sink.coords[0], 1e-6f);
     }
 
+    /// A detached dot retains one pixel of clearance above the fitted lowercase stem.
+    @Test void dotClearance() {
+        var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(52, 0, 3,
+                'H', 'H', 1, 'i', 'i', 2, 'x', 'x', 3));
+        var builder = new TestFontBuilder().glyphs(false, bytes(), bar(700),
+                composite(35, 3, 0, 0, 3, 4, 0, 550), bar(500), bar(100)).put(TableTag.CMAP, cmap);
+        builder.tables.remove("GSUB");
+        var face = FontFace.parse(builder.build());
+        var out = new OutlineProbe();
+        var scratch = new GlyphOutlineScratch();
+        face.emitOutline(2, 12, false, OutlineHinting.AUTO_LIGHT, out, scratch);
+        assertEquals(6, out.coords[5]);
+        assertEquals(7, out.coords[9]);
+        out.reset();
+        face.emitOutline(3, 12, false, OutlineHinting.AUTO_LIGHT, out, scratch);
+        assertEquals(6, out.coords[5]);
+    }
+
     /// Joining strokes share one vertical translation across forms and retain their thickness.
     @Test void mongolianJoins() {
         var cmap = cat(words(0, 1, 3, 10), ints(12), words(12, 0), ints(40, 0, 2, 65, 69, 6, 0x1820, 0x1823, 1));

@@ -28,7 +28,7 @@ import static org.glavo.oruto.font.internal.Bytes.*;
 @NotNullByDefault
 public final class FontFace {
     /// Script classification shared by all coordinates of this font.
-    private volatile byte @Nullable @Unmodifiable [] hintScripts;
+    private volatile int @Nullable @Unmodifiable [] hintScripts;
     /// Alignment metrics for this instance.
     private volatile AutoHintMetrics.@Nullable Cache autoMetrics;
     /// TrueType alignment metrics indexed by writing system.
@@ -727,7 +727,7 @@ public final class FontFace {
 
     /// Associates each glyph with the closest available calibration profile.
     private int hintScript(int glyph) {
-        byte @Nullable @Unmodifiable [] scripts = origin.hintScripts;
+        int @Nullable @Unmodifiable [] scripts = origin.hintScripts;
         if (scripts == null) synchronized (origin) {
             scripts = origin.hintScripts;
             if (scripts == null) origin.hintScripts = scripts = AutoHintScript.classify(origin);
@@ -859,10 +859,11 @@ public final class FontFace {
         if (hinting == OutlineHinting.AUTO_LIGHT) {
             Objects.checkIndex(glyphId, glyphCount);
             metrics.factor(fontSize);
-            int script = hintScript(glyphId);
+            int mapping = hintScript(glyphId);
+            int script = mapping & 255;
             if (outlines != null && AutoHintScript.usesDeviceGrid(script)) {
                 var profile = lightMetrics(outlines, script);
-                if (outlines.emitLight(glyphId, unitsPerEm(), fontSize, profile, flipY, sink, scratch)) return true;
+                if (outlines.emitLight(glyphId, mapping >>> 8, unitsPerEm(), fontSize, profile, flipY, sink, scratch)) return true;
             }
             if (scratch.autoHinter == null) scratch.autoHinter = new AutoHinter();
             return scratch.autoHinter.emit(this, glyphId, fontSize, flipY, sink, scratch, calibration(script));

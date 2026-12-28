@@ -31,6 +31,8 @@ final class LightHinter {
     private int count, edgeCount, major, scale;
     /// Largest reference width for the alphabetic pairing penalty.
     int widest;
+    /// Per-glyph accent positioning rules.
+    private final AccentFitter accents = new AccentFitter();
     /// Orientation of the outermost contours.
     private boolean clockwise;
 
@@ -65,6 +67,8 @@ final class LightHinter {
         int pos, dir, initial, fit;
         /// Indices of the paired edge and serif base, or -1.
         int link, serif;
+        /// Orthogonal span of the first and last runs for serif collision checks.
+        int firstLow, firstHigh, lastLow, lastHigh;
         /// Balance of rounded and straight segments.
         int curves;
         /// Whether an alignment zone or stem has positioned this edge.
@@ -78,7 +82,7 @@ final class LightHinter {
     }
 
     /// Multiplies by a 16.16 factor, rounding half away from zero.
-    private static int mul(int a, int factor) {
+    static int mul(int a, int factor) {
         long v = (long) a * factor;
         return (int) ((v + (v < 0 ? 32767 : 32768)) >> 16);
     }
@@ -174,7 +178,7 @@ final class LightHinter {
     }
 
     /// Extracts runs cyclically, including runs that straddle the contour start.
-    private boolean analyze(GlyphOutlineScratch s, int em, boolean x) {
+    private boolean analyze(GlyphOutlineScratch s, int em, boolean x, boolean alphabetic) {
         major = (clockwise ? 1 : -1) * (x ? 1 : -2);
         float[] values = x ? s.xs : s.ys;
         float[] lengths = x ? s.ys : s.xs;
@@ -182,6 +186,10 @@ final class LightHinter {
         count = 0;
         for (int c = 0, start = 0; c < s.contours; c++) {
             int end = s.endPts[c], first = start;
+            if (alphabetic && accents.ordinate(first) != Integer.MIN_VALUE) {
+                start = end + 1;
+                continue;
+            }
             if (abs(direction[first]) == abs(major)) {
                 while (prev[first] != start && abs(direction[prev[first]]) == abs(major)) first = prev[first];
             }
@@ -237,7 +245,7 @@ final class LightHinter {
     int standardWidth(GlyphOutlineScratch s, int em, boolean x) {
         prepare(s, em);
         int fallback = 50 * em / 2048;
-        if (!analyze(s, em, x)) return fallback;
+        if (!analyze(s, em, x, false)) return fallback;
         pair(em, true, 0);
         int n = 0;
         int[] widths = new int[count];
@@ -369,11 +377,15 @@ final class LightHinter {
                 e.pos = a.pos;
                 e.dir = a.dir;
                 e.initial = e.fit = mul(a.pos, scale);
+                e.firstLow = a.low;
+                e.firstHigh = a.high;
                 e.curves = 0;
                 e.link = e.serif = -1;
                 e.neutral = e.blue = e.done = false;
             }
             a.edge = found;
+            edges[found].lastLow = a.low;
+            edges[found].lastHigh = a.high;
             edges[found].curves += a.round ? 1 : -1;
         }
         for (int i = 0; i < count; i++) {
@@ -500,16 +512,16 @@ final class LightHinter {
     }
 
     /// Fits both dimensions while retaining the untouched design for the second pass.
-    boolean fit(GlyphOutlineScratch s, LightMetrics profile, int em, float size) {
+    boolean fit(GlyphOutlineScratch s, LightMetrics profile, int em, float size, int cp) {
         scale = (int) Math.round(size * (64.0 * 65536) / em);
         if (scale <= 0) return false;
         prepare(s, em);
         if (profile instanceof CjkMetrics metrics) {
-            if (!analyze(s, em, true)) return false;
+            if (!analyze(s, em, true, false)) return false;
             axis(s, metrics, em, true, fittedX);
-            if (!analyze(s, em, false)) return false;
+            if (!analyze(s, em, false, false)) return false;
             axis(s, metrics, em, false, s.ys);
-        } else if (!latin(s, (LatinMetrics) profile, em)) return false;
+        } else if (!latin(s, (LatinMetrics) profile, em, cp)) return false;
         System.arraycopy(fittedX, 0, s.xs, 0, s.points);
         return true;
     }
@@ -524,7 +536,7 @@ final class LightHinter {
     }
 
     /// Positions horizontal strokes while leaving horizontal coordinates at their scaled values.
-    private boolean latin(GlyphOutlineScratch s, LatinMetrics metrics, int em) {
+    private boolean latin(GlyphOutlineScratch s, LatinMetrics metrics, int em, int cp) {
         for (int i = 0; i < s.points; i++) fittedX[i] = mul(Math.round(s.xs[i]), scale);
         if (metrics.zones().length == 0) {
             for (int i = 0; i < s.points; i++) s.ys[i] = mul(Math.round(s.ys[i]), scale);
@@ -535,7 +547,9 @@ final class LightHinter {
             int adjusted = ratio(scale, (scaled + 40) & ~63, scaled);
             if (adjusted > 0 && abs(mul(metrics.extent(), adjusted - scale)) < 128) scale = adjusted;
         }
-        if (!analyze(s, em, false)) return false;
+        accents.prepare(cp, metrics, scale, em);
+        accents.wave(s, scale, prev, next);
+        if (!analyze(s, em, false, true)) return false;
         pair(em, true, metrics.widest());
         for (int i = 0; i < count; i++) {
             var a = segments[i];
@@ -545,9 +559,10 @@ final class LightHinter {
             }
         }
         cluster(metrics.width(), true);
-        latinZones(metrics, em);
+        if (!AccentFitter.mark(cp)) latinZones(metrics, em);
         latinStems();
         align(s, s.ys, true);
+        accents.separate(s, fittedX);
         return true;
     }
 
@@ -555,6 +570,7 @@ final class LightHinter {
     private void latinZones(LatinMetrics metrics, int em) {
         for (int i = 0; i < edgeCount; i++) {
             var e = edges[i];
+            if (accents.excludes(e.initial)) continue;
             int best = Math.min(32, mul(em / 40, scale));
             for (var zone : metrics.zones()) {
                 if (!zone.neutral() && zone.top() == (e.dir == major)) continue;
@@ -579,6 +595,19 @@ final class LightHinter {
                 }
             }
         }
+    }
+
+    /// Keeps a serif in place when an intervening stroke blocks its path to the stem.
+    private boolean obstructed(int first, int last) {
+        var a = edges[first];
+        var b = edges[last];
+        int low = Math.min(Math.min(a.firstLow, a.lastLow), Math.min(b.firstLow, b.lastLow));
+        int high = Math.max(Math.max(a.firstHigh, a.lastHigh), Math.max(b.firstHigh, b.lastHigh));
+        for (int i = first + 1; i < last; i++) {
+            var e = edges[i];
+            if (e.firstLow <= high && e.firstHigh >= low) return true;
+        }
+        return false;
     }
 
     /// Anchors stems to active zones and rounds the nearest side of each wider stroke.
@@ -629,7 +658,9 @@ final class LightHinter {
         for (int i = 0; i < edgeCount; i++) {
             var e = edges[i];
             if (e.done) continue;
-            if (e.serif >= 0 && abs(e.initial - edges[e.serif].initial) < 80) {
+            int distance = e.serif < 0 || e.link >= 0 ? Integer.MAX_VALUE : abs(e.initial - edges[e.serif].initial);
+            if (distance < 96 && obstructed(Math.min(i, e.serif), Math.max(i, e.serif))) continue;
+            if (distance < 80) {
                 e.follow(edges[e.serif]);
             } else if (anchor < 0) {
                 anchor = i;
@@ -637,8 +668,10 @@ final class LightHinter {
             } else {
                 int j = i + 1;
                 while (j < edgeCount && !edges[j].done) j++;
-                if (i > 0 && j < edgeCount) {
-                    var a = edges[i - 1];
+                int k = i - 1;
+                while (k >= 0 && !edges[k].done) k--;
+                if (k >= 0 && j < edgeCount) {
+                    var a = edges[k];
                     var b = edges[j];
                     e.fit = a.initial == b.initial ? a.fit
                             : a.fit + ratio(e.initial - a.initial, b.fit - a.fit, b.initial - a.initial);
@@ -654,7 +687,13 @@ final class LightHinter {
     /// Interpolates the original contour between anchored segments.
     private void align(GlyphOutlineScratch s, float[] output, boolean snap) {
         Arrays.fill(touched, 0, s.points, false);
-        for (int i = 0; i < s.points; i++) output[i] = original[i] = mul(u[i], scale);
+        for (int i = 0; i < s.points; i++) {
+            output[i] = original[i] = mul(u[i], scale);
+            if (snap && accents.ordinate(i) != Integer.MIN_VALUE) {
+                output[i] = accents.ordinate(i);
+                touched[i] = (s.flags[i] & 1) != 0;
+            }
+        }
         for (int i = 0; i < count; i++) {
             var seg = segments[i];
             if (seg.edge < 0) continue;
