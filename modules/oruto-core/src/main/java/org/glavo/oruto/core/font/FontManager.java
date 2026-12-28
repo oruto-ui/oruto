@@ -190,7 +190,7 @@ public final class FontManager implements AutoCloseable {
         var face = loaded.face;
         var style = face.style();
         index(new Candidate(family, style.weightClass(), style.italic() || style.oblique(), face.isVariable(),
-                face.hasColorOutlines() || face.hasBitmapStrikes(), face.unicodeRangeLo(), face.unicodeRangeHi(),
+                face.hasColorArtwork(), face.unicodeRangeLo(), face.unicodeRangeHi(),
                 null, loaded), face.localizedFamilies());
         return loaded.id;
     }
@@ -367,7 +367,7 @@ public final class FontManager implements AutoCloseable {
 
     /// A font may contain both vector and bitmap color glyphs.
     private static boolean color(FontEntry entry) {
-        return entry.face().hasColorOutlines() || entry.face().hasBitmapStrikes();
+        return entry.face().hasColorArtwork();
     }
 
     /// Ranks width, slant and weight and continues past unreadable candidates.
@@ -512,7 +512,7 @@ public final class FontManager implements AutoCloseable {
         artwork.setSvgGlyphRenderer(renderer);
     }
 
-    /// Supplies baseline-relative COLR and bitmap display lists.
+    /// Supplies baseline-relative COLR, SVG and bitmap display lists.
     public GlyphColorResolver colorResolver() { return artwork; }
 
     /// Resolves embedded bitmap glyphs.

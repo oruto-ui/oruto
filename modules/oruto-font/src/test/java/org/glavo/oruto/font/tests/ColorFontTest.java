@@ -5,10 +5,13 @@ import static org.glavo.oruto.font.tests.TestFontBuilder.*;
 import static org.junit.jupiter.api.Assertions.*;
 import org.glavo.oruto.base.color.*;
 import org.glavo.oruto.base.geometry.*;
+import org.glavo.oruto.base.resource.FontResourceId;
 import org.glavo.oruto.font.*;
 import org.glavo.oruto.font.color.*;
 import org.glavo.oruto.font.table.GlyphPositionAdjustment;
 import org.glavo.oruto.image.*;
+import org.glavo.oruto.text.FontEntry;
+import org.glavo.oruto.text.FontFallbackChain;
 import java.lang.foreign.MemorySegment;
 import java.util.Arrays;
 import java.util.Objects;
@@ -93,6 +96,19 @@ class ColorFontTest implements ColrPainter {
         try (var decoded = ImageCodecRegistry.withBuiltins().decode(bitmap.data())) {
             assertEquals(-1, decoded.segment().mismatch(MemorySegment.ofArray(bytes(255,0,0,255))));
         }
+    }
+
+    /// Only glyphs covered by the SVG directory get color preference in a mixed face.
+    @Test void svgPresentationFallback() {
+        var svg = cat(words(0), ints(10,0), words(1,3,3), ints(14,1), bytes(1));
+        var plain = new FontEntry(new FontResourceId(1), FontFace.parse(new TestFontBuilder().build()));
+        var mixed = new FontEntry(new FontResourceId(2), FontFace.parse(new TestFontBuilder().put(SVG,svg).build()));
+        assertTrue(mixed.face().hasColorArtwork());
+        assertFalse(plain.face().hasColorArtwork());
+        var chain = FontFallbackChain.of(plain, mixed);
+        assertSame(mixed, chain.resolve(0x1f600));
+        assertSame(plain, chain.resolve(0x1f600, false));
+        assertSame(plain, chain.resolve('A', true));
     }
 
     /// Vector layers take priority over SVG, which can decline in favor of a PNG strike.

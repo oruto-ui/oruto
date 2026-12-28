@@ -171,7 +171,7 @@ public final class DemoFonts implements AutoCloseable {
         var grouped = new LinkedHashMap<String, FamilyAccumulator>();
         for (var face : faces) {
             collect(grouped, Objects.requireNonNull(face.familyName()), face.isVariable(),
-                    face.hasColorOutlines() || face.hasBitmapStrikes());
+                    face.hasColorArtwork());
         }
         addBundled(grouped);
     }
@@ -298,7 +298,7 @@ public final class DemoFonts implements AutoCloseable {
 
     /// Adds capability flags that are unavailable until the file has been read.
     synchronized void updateLocalMetadata(String family, FontFace face) {
-        boolean color = face.hasColorOutlines() || face.hasBitmapStrikes();
+        boolean color = face.hasColorArtwork();
         if (systemFamilies != null && (face.isVariable() || color)) {
             systemFamilies = systemFamilies.stream().map(entry -> entry.name().equalsIgnoreCase(family)
                     ? new FontFamilyEntry(entry.id(), entry.name(), face.isVariable(), color, false, entry.faceCount())
@@ -339,7 +339,7 @@ public final class DemoFonts implements AutoCloseable {
             @Nullable String rawName = face.familyName();
             String family = rawName == null || rawName.isBlank() ? fallbackName : rawName.strip();
             var acc = discovered.computeIfAbsent(family, FamilyAccumulator::new);
-            acc.merge(face.isVariable(), face.hasColorOutlines() || face.hasBitmapStrikes());
+            acc.merge(face.isVariable(), face.hasColorArtwork());
         }
         manager.registerFontBytes(bytes);
         synchronized (this) {

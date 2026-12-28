@@ -424,6 +424,11 @@ public final class FontFace {
         return svg == null ? null : svgDirectory().find(glyphId);
     }
 
+    /// Reports whether the face advertises COLR, SVG or bitmap artwork for any glyph.
+    public boolean hasColorArtwork() {
+        return hasColorOutlines() || hasSvgOutlines() || hasBitmapStrikes();
+    }
+
     /// Both color layers and palettes are present.
     public boolean hasColorOutlines() {
         return colr != null && cpal != null;
