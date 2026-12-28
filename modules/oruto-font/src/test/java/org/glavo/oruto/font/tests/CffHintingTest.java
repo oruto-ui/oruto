@@ -32,6 +32,24 @@ final class CffHintingTest {
         assertEquals(.4f, out.coords[1]);
     }
 
+    /// A mask change can collapse a line without changing the next relative origin.
+    @Test void collapsedLine() {
+        byte[] code = bytes(179, 159, 18, 19, 128, 149, 179, 21, 139, 159, 5,
+                19, 0, 139, 179, 5, 149, 149, 5);
+        var face = CffOutlineTest.face(true, cat(bytes(2, 0, 5, 0, 2, 150, 17), ints(0),
+                CffOutlineTest.index(true, code)));
+        var out = new OutlineProbe();
+        face.emitOutline(0, 10, false, OutlineHinting.SMOOTH, out);
+        assertEquals(6, out.used);
+        assertEquals(1, out.coords[3]);
+        assertEquals(1.1f, out.coords[5]);
+        out.reset();
+        face.emitOutline(0, 10, false, OutlineHinting.NONE, out);
+        assertEquals(8, out.used);
+        assertEquals(.6f, out.coords[3]);
+        assertEquals(1, out.coords[5]);
+    }
+
     /// Compact Type 2 subroutines inherit the active hint map and initial width.
     @Test void classic() {
         var face = CffOutlineTest.classic(false);

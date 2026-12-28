@@ -30,8 +30,8 @@ final class Cff {
     private double x, y, a, b, c, d, tx, ty;
     /// Format and contour state.
     private boolean modern, open, width;
-    /// Pending origins are emitted only when a segment creates actual contour geometry.
-    private float startX, startY;
+    /// Last device point, including the pending origin of a new contour.
+    private float lastX, lastY;
     /// Whether this contour has started and whether the glyph has any contours.
     private boolean drawing, drawn;
 
@@ -302,7 +302,7 @@ final class Cff {
     /// Skips empty moves without losing their effect on later relative coordinates.
     private void beginContour(GlyphOutlineSink sink) {
         if (!drawing) {
-            sink.moveTo(startX, startY);
+            sink.moveTo(lastX, lastY);
             drawn = drawing = true;
         }
     }
@@ -313,7 +313,9 @@ final class Cff {
         double x1 = x + u, y1 = y + v, x2 = x1 + w, y2 = y1 + h;
         x = x2 + dx;
         y = y2 + dy;
-        sink.cubicTo(px(x1, y1), py(x1, y1), px(x2, y2), py(x2, y2), px(x, y), py(x, y));
+        lastX = px(x, y);
+        lastY = py(x, y);
+        sink.cubicTo(px(x1, y1), py(x1, y1), px(x2, y2), py(x2, y2), lastX, lastY);
     }
 
     /// Emits a six-operand cubic.
@@ -324,10 +326,15 @@ final class Cff {
     /// Emits a relative line.
     private void line(GlyphOutlineSink sink, double dx, double dy) {
         if (dx == 0 && dy == 0) return;
-        beginContour(sink);
         x += dx;
         y += dy;
-        sink.lineTo(px(x, y), py(x, y));
+        float u = px(x, y), v = py(x, y);
+        // Two masks can fit distinct design points to the same device position.
+        if (u == lastX && v == lastY) return;
+        beginContour(sink);
+        lastX = u;
+        lastY = v;
+        sink.lineTo(u, v);
     }
 
     /// A subroutine shares operands and hints with its caller. True propagates endchar.
@@ -394,8 +401,8 @@ final class Cff {
                 drawing = false;
                 if (op != 4) x += s[n - args];
                 if (op != 22) y += s[n - 1];
-                startX = px(x, y);
-                startY = py(x, y);
+                lastX = px(x, y);
+                lastY = py(x, y);
                 open = true;
             } else if (modern && op == 15) {
                 require(n == 1);
