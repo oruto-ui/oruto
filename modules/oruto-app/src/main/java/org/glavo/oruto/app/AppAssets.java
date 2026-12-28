@@ -109,6 +109,7 @@ public final class AppAssets implements AutoCloseable {
         this.codecs = Objects.requireNonNull(codecs, "codecs");
         var provider = systemFonts == null ? DirectorySystemFontProvider.systemDefault() : systemFonts;
         this.fontManager = new FontManager(provider, tracker);
+        fontManager.setSvgGlyphRenderer(new org.glavo.oruto.app.OpenTypeSvgGlyphRenderer());
         try {
             ensurePrimaryFace();
             this.defaultChain = fontManager.resolveChain(UI_STACK, 400,

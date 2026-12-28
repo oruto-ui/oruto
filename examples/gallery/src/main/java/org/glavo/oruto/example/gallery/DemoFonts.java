@@ -152,6 +152,7 @@ public final class DemoFonts implements AutoCloseable {
     DemoFonts(ResourceLifecycleTracker tracker, @Nullable SystemFontProvider provider) {
         this.provider = provider == null ? DirectorySystemFontProvider.systemDefault() : provider;
         manager = new FontManager(this.provider, tracker);
+        manager.setSvgGlyphRenderer(new org.glavo.oruto.app.OpenTypeSvgGlyphRenderer());
         try {
             ensurePrimaryFace();
             manager.registerWebFont(new WebFontFaceSource("Noto Sans Mongolian",
@@ -185,6 +186,7 @@ public final class DemoFonts implements AutoCloseable {
                       ResourceLifecycleTracker tracker) {
         provider = new MemoryFonts(names);
         manager = new FontManager(provider, tracker);
+        manager.setSvgGlyphRenderer(new org.glavo.oruto.app.OpenTypeSvgGlyphRenderer());
         try {
             for (int i = 0; i < faces.size(); i++) manager.registerFace(names.get(i), faces.get(i));
             chain = manager.resolveChain(List.of("system-ui"), 400, FontSlant.NORMAL, FontSynthesis.ALL, Locale.ROOT);

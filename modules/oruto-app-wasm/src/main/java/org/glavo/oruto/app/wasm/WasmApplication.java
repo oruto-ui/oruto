@@ -1,5 +1,8 @@
 package org.glavo.oruto.app.wasm;
 
+import org.glavo.oruto.app.OpenTypeSvgGlyphRenderer;
+import org.glavo.oruto.core.font.FontManager;
+import org.glavo.oruto.spi.font.SystemFontProvider;
 import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
@@ -39,6 +42,15 @@ public final class WasmApplication implements AutoCloseable {
 
     /// Ledger for faces, images and external producers owned by this application.
     public ResourceLifecycleTracker tracker() { return tracker; }
+
+    /// Creates an application-owned font catalog with OpenType SVG support.
+    public FontManager createFontManager(SystemFontProvider provider) {
+        if (closed) throw new IllegalStateException("Application closed");
+        var fonts = new FontManager(provider, tracker);
+        fonts.setSvgGlyphRenderer(new OpenTypeSvgGlyphRenderer());
+        onClose(fonts::close);
+        return fonts;
+    }
 
     /// Adds a release action, including during setup before the window exists.
     public void onClose(Runnable release) {

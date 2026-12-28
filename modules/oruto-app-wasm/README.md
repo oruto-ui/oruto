@@ -18,8 +18,7 @@ var catalog = new WasmFontCatalog(WasmFontPolicy.BUNDLED_ONLY, List.of(
 catalog.loadPrimary(Locale.ENGLISH, "Hello", (family, face) -> {
     var app = new WasmApplication();
     try {
-        var fonts = new FontManager(new SystemFontCatalog(List.of(), Map.of()), app.tracker());
-        app.onClose(fonts::close);
+        var fonts = app.createFontManager(new SystemFontCatalog(List.of(), Map.of()));
         fonts.registerFace(family, face);
         var resources = new RenderResources(fonts.composeImageResolver(ImageResourceResolver.EMPTY),
                 fonts.outlineResolver(), fonts.colorResolver());
