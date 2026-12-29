@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.host;
 
+import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.WindowSizeClass;
 import org.glavo.oruto.core.environment.WindowHeightSizeClass;
 import java.util.ArrayList;
@@ -595,7 +596,7 @@ final class SessionEnvironmentCoordinator {
         if (dismissPopup.getAsBoolean()) return true;
         if (!isWindowFocused.getAsBoolean()) return null;
         @Nullable var frame = ui.lastHitTestSnapshot();
-        if (frame != null && !frame.overlays().isEmpty()) {
+        if (frame != null && !frame.overlays().isEmpty() && shouldSendEscape()) {
             var escape = new KeyEvent(KeyAction.DOWN, PhysicalKey.ESCAPE, null, 0, host.nanoTime());
             if (ui.inputDispatcher().dispatchConsumed(escape)) return true;
         }
@@ -619,5 +620,14 @@ final class SessionEnvironmentCoordinator {
         BooleanSupplier entry = Objects.requireNonNull(handler)::getAsBoolean;
         backStack.add(entry);
         return () -> backStack.remove(entry);
+    }
+
+    /// Only the overlay receiving the key can defer dismissal to the Back stack.
+    private boolean shouldSendEscape() {
+        @Nullable var focus = ui.focusManager().currentFocus();
+        for (@Nullable Widget node = focus == null ? null : focus.widget(); node != null; node = node.parent()) {
+            if (node.isOverlay()) return node.isEscapeOnBackEnabled();
+        }
+        return true;
     }
 }

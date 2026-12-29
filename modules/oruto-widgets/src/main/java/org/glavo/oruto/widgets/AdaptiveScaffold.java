@@ -1,5 +1,6 @@
 package org.glavo.oruto.widgets;
 
+import org.glavo.oruto.core.host.WindowHostSession;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.*;
@@ -214,8 +215,22 @@ public final class AdaptiveScaffold extends ContainerWidget {
         if (drawer != null && drawer.isMounted()) drawer.close();
     }
 
-    /// Releases references to retired modal content.
-    @Override protected void onUnmount() { drawer = null; }
+    /// Back registration for the outermost navigation level.
+    private @Nullable Runnable unsubscribe;
+
+    /// Nested detail and inspector handlers register after the shell.
+    @Override protected void onMount() {
+        @Nullable var session = environment().get(WindowHostSession.CURRENT);
+        if (session != null) unsubscribe = session.pushBackHandler(() ->
+                drawer != null && drawer.isMounted() && drawer.close());
+    }
+
+    /// Releases references to retired modal content and Back handlers.
+    @Override protected void onUnmount() {
+        if (unsubscribe != null) unsubscribe.run();
+        unsubscribe = null;
+        drawer = null;
+    }
 
     /// Mounts a new branch only when the navigation presentation changes.
     private Widget build(Layout layout) {
@@ -236,7 +251,7 @@ public final class AdaptiveScaffold extends ContainerWidget {
         var open = Signal.ofBoolean(false);
         drawer = Drawer.controlled(title, Signal.computedBoolean(() ->
                 layout.equals(modes.activeKey().get()) && open.get()), open::set,
-                () -> navigationContent(layout.mode())).side(DrawerSide.START).extent(layout.extent());
+                () -> navigationContent(layout.mode())).side(DrawerSide.START).extent(layout.extent()).useBackStack();
         var column = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(headerBar(), FlexItem.grow(1).applyTo(content));
         return new ContainerWidget().children(column, drawer);

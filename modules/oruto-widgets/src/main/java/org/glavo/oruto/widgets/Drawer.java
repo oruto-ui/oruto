@@ -118,4 +118,10 @@ public final class Drawer extends Component {
         });
         return card;
     }
+
+    /// Delegates system Back to the owning navigation container.
+    Drawer useBackStack() {
+        surface.useBackStack();
+        return this;
+    }
 }

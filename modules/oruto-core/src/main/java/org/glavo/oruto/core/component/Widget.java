@@ -1000,6 +1000,12 @@ public abstract class Widget implements LayoutParticipant {
         return false;
     }
 
+    /// Whether system Back should first dispatch Escape for this overlay.
+    /// Overlays participating directly in a nested Back stack can opt out.
+    public boolean isEscapeOnBackEnabled() {
+        return true;
+    }
+
     /// Relative stacking priority among non-modal overlays within the same stacking scope.
     /// Higher values paint and hit-test above lower values; modal barriers always rank highest.
     public int overlayPriority() {

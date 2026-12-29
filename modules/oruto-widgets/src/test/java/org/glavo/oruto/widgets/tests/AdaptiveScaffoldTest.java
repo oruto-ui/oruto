@@ -99,4 +99,29 @@ class AdaptiveScaffoldTest {
             assertFalse(drawer.isOpen());
         }
     }
+
+    /// A compact detail handles Back before the enclosing navigation drawer.
+    @Test void drawerBackOrder() {
+        var detail = Signal.ofBoolean(true);
+        var shell = AdaptiveScaffold.controlled(ITEMS, Signal.of("home"), _ -> {},
+                () -> ListDetailPane.controlled(detail, () -> detail.set(false), Box::create, Box::create));
+        try (var host = new VirtualOutputHost();
+             var window = host.createWindow(new WindowDescriptor("Test", new Size(500, 800), true, true));
+             var session = new WindowHostSession(host, window, new UiRuntime(), (surface, scene, damage) -> true,
+                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+            session.mount(shell);
+            window.setFocused(true);
+            shell.openDrawer();
+            session.commit();
+            var drawer = Objects.requireNonNull(find(shell, Drawer.class));
+            assertTrue(host.dispatchBack());
+            session.commit();
+            assertFalse(detail.peek());
+            assertTrue(drawer.isOpen());
+            assertTrue(host.dispatchBack());
+            session.commit();
+            assertFalse(drawer.isOpen());
+            assertFalse(host.dispatchBack());
+        }
+    }
 }

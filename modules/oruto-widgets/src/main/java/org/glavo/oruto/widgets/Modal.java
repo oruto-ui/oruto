@@ -275,4 +275,13 @@ public final class Modal extends Component {
             return LayoutMetrics.of(w, h);
         }
     }
+
+    /// Nested navigation can handle Back independently from physical Escape.
+    private boolean useBackStack;
+
+    /// Leaves system Back to the owning navigation container.
+    void useBackStack() { useBackStack = true; }
+
+    /// Keyboard Escape remains available even when Back follows the navigation stack.
+    @Override public boolean isEscapeOnBackEnabled() { return !useBackStack; }
 }
