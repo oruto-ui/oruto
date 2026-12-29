@@ -78,9 +78,6 @@ final class M3IconButtonSkin extends M3InteractiveSkin<IconButton> {
                     : variant == ControlVariant.NEGATIVE ? colors.error() : colors.onSurfaceVariant();
         }
 
-        float depth = feedback.spring("lift").animateTo(c, hovered && style == ControlStyle.FILL ? 1f : 0f,
-                tokens.motion().fastEffects());
-        Material3Elevation.drawElevation(canvas, shape, colors, 1, depth);
         if (container.alpha() > 0f) {
             canvas.fillRoundedRect(shape, Brush.solid(container));
         }

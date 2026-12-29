@@ -76,7 +76,7 @@ final class M3CoreButtonSkin extends M3InteractiveSkin<Button> {
         boolean hasExplicitBg = !(bg instanceof SolidBrush sb && sb.color().alpha() == 0f);
         Brush fill = hasExplicitBg ? bg
                 : Brush.solid(disabled ? withAlpha(colors.onSurface(), 0.12f) : colors.secondaryContainer());
-        float depth = feedback.spring("lift").animateTo(c, hovered ? 1f : 0f, tokens.motion().fastEffects());
+        float depth = feedback.spring("lift").animateTo(c, hovered && !pressed ? 1f : 0f, tokens.motion().fastEffects());
         Material3Elevation.drawElevation(canvas, shape, colors, 1, depth);
         canvas.fillRoundedRect(shape, fill);
 

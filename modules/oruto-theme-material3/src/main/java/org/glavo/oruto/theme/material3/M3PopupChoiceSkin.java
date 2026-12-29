@@ -45,9 +45,9 @@ final class M3PopupChoiceSkin<C extends PopupChoice<C>> extends PopupChoice.Skin
         var shape = rounded(box, radius);
         if (!quiet) {
             canvas.fillRoundedRect(shape, Brush.solid(colors.surface()));
-            float strokeW = active ? 2f : 1f;
+            float strokeW = active || focused ? 2f : 1f;
             var edge = disabled ? withAlpha(colors.onSurface(), 0.12f)
-                    : active ? colors.primary()
+                    : active || focused ? colors.primary()
                     : hover ? colors.onSurface() : colors.outline();
             border(canvas, box, radius, strokeW, edge);
         }

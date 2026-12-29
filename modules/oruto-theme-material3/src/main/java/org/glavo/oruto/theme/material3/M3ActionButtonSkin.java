@@ -70,7 +70,6 @@ final class M3ActionButtonSkin extends M3InteractiveSkin<ActionButton> {
                 case ACCENT -> {
                     container = colors.primary();
                     ink = colors.onPrimary();
-                    elevation = hovered ? Material3Elevation.LEVEL_1 : Material3Elevation.LEVEL_0;
                 }
                 case PRIMARY -> {
                     container = colors.secondaryContainer();
@@ -79,13 +78,14 @@ final class M3ActionButtonSkin extends M3InteractiveSkin<ActionButton> {
                 case SECONDARY -> {
                     container = colors.surfaceContainerLow();
                     ink = colors.primary();
-                    elevation = hovered ? Material3Elevation.LEVEL_2 : Material3Elevation.LEVEL_1;
+                    elevation = Material3Elevation.LEVEL_1;
                 }
                 case NEGATIVE -> {
                     container = colors.error();
                     ink = colors.onError();
                 }
             }
+            if (hovered && !pressed) elevation++;
         } else if (variant == ControlVariant.NEGATIVE) {
             ink = colors.error();
         }

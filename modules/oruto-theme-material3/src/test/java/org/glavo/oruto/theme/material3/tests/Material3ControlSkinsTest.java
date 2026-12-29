@@ -245,6 +245,28 @@ final class Material3ControlSkinsTest {
         assertEquals(0, platform.runtime().activeTickers());
     }
 
+    /// Filled and tonal buttons lift only while hovering and drop back during a held press.
+    @Test void filledButtonsRestDuringPress() {
+        for (var variant : List.of(ControlVariant.ACCENT, ControlVariant.PRIMARY, ControlVariant.NEGATIVE)) {
+            var button = ActionButton.of("Save", () -> {}).controlStyle(ControlStyle.FILL).variant(variant);
+            try (var platform = HeadlessTestPlatform.create(new Size(180, 80), 1f, Color.TRANSPARENT)) {
+                platform.mount(Column.create().children(button), Material3Theme.light().environment());
+                var bounds = Objects.requireNonNull(button.layoutGeometry()).logicalBounds();
+                int x = (int) bounds.centerX();
+                int y = (int) bounds.maxY() + 1;
+                assertEquals(0, alpha(platform, x, y));
+                platform.movePointer(x, bounds.centerY(), PointerKind.MOUSE);
+                settle(platform);
+                assertTrue(alpha(platform, x, y) > 0, variant.name());
+                var ui = platform.runtime();
+                ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, PointerAction.DOWN,
+                        x, bounds.centerY(), platform.nowNanos(), ui.surfaceGeneration(), ui.commitVersion()));
+                settle(platform);
+                assertEquals(0, alpha(platform, x, y));
+            }
+        }
+    }
+
     /// The four logical pixels following a half-full bar reveal the original backdrop.
     @Test void determinateGapIsTransparent() {
         try (var platform = HeadlessTestPlatform.create(new Size(200, 20), 1f, Color.TRANSPARENT)) {

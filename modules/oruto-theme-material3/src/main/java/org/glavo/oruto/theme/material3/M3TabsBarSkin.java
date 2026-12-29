@@ -55,6 +55,7 @@ final class M3TabsBarSkin<K> extends Tabs.Skin<K> {
             boolean disabled = item.disabled() || c.isEffectivelyDisabled();
             boolean selected = c.selectedKey().equals(item.key());
             boolean hovered = !disabled && c.isHovered(i);
+            boolean focused = !disabled && c.hasPartPseudoState(part, PseudoState.FOCUS_VISIBLE);
             boolean pressed = !disabled && c.hasPartPseudoState(part, PseudoState.PRESSED);
             var ink = disabled ? withAlpha(colors.onSurface(), 0.38f)
                     : selected ? colors.primary() : colors.onSurfaceVariant();
@@ -64,7 +65,7 @@ final class M3TabsBarSkin<K> extends Tabs.Skin<K> {
                     clip.fillRect(tab, Brush.solid(M3StateLayer.overlayColor(colors.primary(), M3StateLayer.DRAG_ALPHA)));
                 } else if (!disabled) {
                     feedback.paint(c, clip, box, RoundedRect.of(tab, CornerRadii.ZERO),
-                            selected ? colors.primary() : colors.onSurface(), hovered, false, pressed, part);
+                            selected ? colors.primary() : colors.onSurface(), hovered, focused, pressed, part);
                 }
                 float span = Math.max(0f, length(c, tab) - (c.isClosable(index) ? 24f : 0f));
                 var body = slot(c, tab, 0f, span, thickness(c, tab));
