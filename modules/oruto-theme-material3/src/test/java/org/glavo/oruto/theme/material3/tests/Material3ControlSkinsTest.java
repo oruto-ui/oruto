@@ -196,6 +196,23 @@ final class Material3ControlSkinsTest {
         }
     }
 
+    /// Adding and removing the checkmark updates a mounted chip's preferred width.
+    @Test void selectedChipRemeasures() {
+        var chip = Tag.of("Language").selectable(false, ignored -> {});
+        try (var platform = HeadlessTestPlatform.create(new Size(320, 48), 1f, Color.WHITE)) {
+            platform.mount(Row.create().children(chip), Material3Theme.light().environment());
+            var bounds = Objects.requireNonNull(chip.layoutGeometry()).logicalBounds();
+            platform.click(bounds.centerX(), bounds.centerY());
+            platform.commit();
+            assertTrue(chip.isSelected());
+            assertEquals(bounds.width() + 24f, Objects.requireNonNull(chip.layoutGeometry()).logicalBounds().width(), 0.01f);
+            platform.click(bounds.centerX(), bounds.centerY());
+            platform.commit();
+            assertFalse(chip.isSelected());
+            assertEquals(bounds, Objects.requireNonNull(chip.layoutGeometry()).logicalBounds());
+        }
+    }
+
     /// Switch feedback follows the handle and extends four pixels beyond the track on both sides.
     @Test void switchHaloFollowsThumb() {
         var toggle = ToggleSwitch.of("", false);

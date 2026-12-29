@@ -86,7 +86,8 @@ public final class Tag extends FormControl<Tag> {
 
     @Override protected void onMount() {
         super.onMount();
-        if (selected != null) watchPaint(selected::get);
+        // Selection can add a leading checkmark to the skin's preferred size.
+        if (selected != null) watchLayout(selected::get);
     }
     @Override public boolean hasDynamicHitGeometry() { return false; }
     @Override public SemanticRole semanticRole() {
