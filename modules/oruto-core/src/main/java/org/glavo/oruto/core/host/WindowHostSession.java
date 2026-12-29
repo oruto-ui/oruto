@@ -764,4 +764,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             syncCursor(pump.presentedVisualPose());
         }
     }
+
+    /// Registers a nested Back action before the application fallback. Run the result to unsubscribe.
+    public Runnable pushBackHandler(BooleanSupplier handler) {
+        requireOpen();
+        return envCoordinator.pushBackHandler(handler);
+    }
 }

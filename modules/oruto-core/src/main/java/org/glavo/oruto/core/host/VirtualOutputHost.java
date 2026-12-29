@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.host;
 
+import java.util.function.BooleanSupplier;
 import org.glavo.oruto.spi.internal.PlatformAlarms;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.spi.host.*;
@@ -10,13 +11,14 @@ import java.util.function.LongSupplier;
 
 /// Owner-thread event loop for offscreen scenes. No native window or timer is created.
 @NotNullByDefault
-public final class VirtualOutputHost implements PlatformHost, HostEventLoop {
+public final class VirtualOutputHost implements PlatformHost, HostEventLoop, SystemBackCapability {
     /// One-shot callbacks sharing the platform wait.
     private final PlatformAlarms alarms = new PlatformAlarms();
     /// Hardware-free input for the owner thread.
     private final VirtualControllerCapability controllers = new VirtualControllerCapability(this::nanoTime);
     /// Exposes deterministic controller injection.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == SystemBackCapability.class) return type.cast(this);
         if (type == WakeLockCapability.class) return type.cast(wakeLocks);
         return type == org.glavo.oruto.spi.controller.ControllerCapability.class || type == VirtualControllerCapability.class
                 ? type.cast(controllers) : null;
@@ -131,6 +133,7 @@ public final class VirtualOutputHost implements PlatformHost, HostEventLoop {
         check();
         if (closed) return;
         closed = true;
+        back = null;
         wakeLocks.releaseAll();
         controllers.setListener(null);
         requestExit();
@@ -145,4 +148,16 @@ public final class VirtualOutputHost implements PlatformHost, HostEventLoop {
     public boolean isDisplayAwakeInhibited() { return wakeLocks.isDisplayAwakeInhibited(); }
     /// Whether idle suspend is inhibited.
     public boolean isSystemSleepInhibited() { return wakeLocks.isSystemSleepInhibited(); }
+
+    /// Registered platform navigation callback.
+    private @Nullable BooleanSupplier back;
+
+    /// Replaces the callback for simulated Back actions.
+    @Override public void setBackHandler(@Nullable BooleanSupplier handler) { back = handler; }
+
+    /// Delivers a simulated system Back action on the host thread.
+    public boolean dispatchBack() {
+        if (!isPlatformThread()) throw new IllegalStateException("Not the virtual output thread");
+        return back != null && back.getAsBoolean();
+    }
 }

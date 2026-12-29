@@ -1,5 +1,7 @@
 package org.glavo.oruto.core.host;
 
+import org.glavo.oruto.core.environment.WindowSizeClass;
+import org.glavo.oruto.core.environment.WindowHeightSizeClass;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -136,6 +138,8 @@ final class SessionEnvironmentCoordinator {
 
     /// Application navigation handler invoked after transient surfaces decline Back.
     private @Nullable BooleanSupplier backHandler;
+    /// Nested navigation handlers in registration order.
+    private final List<BooleanSupplier> backStack = new ArrayList<>();
     /// Last delivered system power state snapshot.
     private SystemPowerState powerState;
     /// Optional application power-state observer.
@@ -271,6 +275,7 @@ final class SessionEnvironmentCoordinator {
     /// Clears the session-local Back handler after teardown finishes.
     void clearBackHandler() {
         backHandler = null;
+        backStack.clear();
     }
 
     /// Current root environment bindings inherited by newly opened popups.
@@ -355,9 +360,10 @@ final class SessionEnvironmentCoordinator {
 
     /// Updates the platform viewport and display-derived environment without remounting.
     void configure(SurfaceMetrics metrics, boolean allowBarrier) {
-        if (environment.get(Environment.RENDER_SCALE) != metrics.scaleFactor()
+        var next = withSizeClasses(environment, metrics);
+        if (next != environment || environment.get(Environment.RENDER_SCALE) != metrics.scaleFactor()
                 || !environment.get(Environment.SAFE_INSETS).equals(metrics.safeInsets())) {
-            environment = environment.with(Environment.RENDER_SCALE, metrics.scaleFactor())
+            environment = next.with(Environment.RENDER_SCALE, metrics.scaleFactor())
                     .with(Environment.SAFE_INSETS, metrics.safeInsets());
             if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
         }
@@ -367,7 +373,7 @@ final class SessionEnvironmentCoordinator {
 
     /// Populates host-owned capabilities and returns the effective environment to mount.
     Environment prepareMountEnvironment(Environment env) {
-        environment = env.with(WindowHostSession.CURRENT, session)
+        environment = withSizeClasses(env, surface.metrics()).with(WindowHostSession.CURRENT, session)
                 .with(Environment.WINDOW_FOCUSED, isWindowFocused.getAsBoolean())
                 .with(Environment.RENDER_SCALE, surface.metrics().scaleFactor())
                 .with(Environment.SAFE_INSETS, surface.metrics().safeInsets())
@@ -415,7 +421,7 @@ final class SessionEnvironmentCoordinator {
     /// Overlays updated base environment bindings while preserving host-owned surface bindings.
     void updateBaseEnvironment(Environment overrides) {
         if (isClosed.getAsBoolean()) return;
-        environment = environment.overlay(overrides)
+        environment = withSizeClasses(environment.overlay(overrides), surface.metrics())
                 .with(Environment.SAFE_INSETS, surface.metrics().safeInsets())
                 .with(WindowHostSession.CURRENT, session)
                 .with(Environment.WINDOW_FOCUSED, isWindowFocused.getAsBoolean())
@@ -593,6 +599,25 @@ final class SessionEnvironmentCoordinator {
             var escape = new KeyEvent(KeyAction.DOWN, PhysicalKey.ESCAPE, null, 0, host.nanoTime());
             if (ui.inputDispatcher().dispatchConsumed(escape)) return true;
         }
+        // A handler may unmount a subtree or register another handler during dispatch.
+        for (var entry : List.copyOf(backStack).reversed()) {
+            if (backStack.contains(entry) && entry.getAsBoolean()) return true;
+        }
         return backHandler != null && backHandler.getAsBoolean();
+    }
+
+    /// Popup dimensions do not change the logical owner's breakpoints.
+    private Environment withSizeClasses(Environment base, SurfaceMetrics metrics) {
+        if (surface != ownerWindow) return base;
+        var size = metrics.logicalSize();
+        return base.with(Environment.WINDOW_SIZE_CLASS, WindowSizeClass.forWidth(size.width()))
+                .with(Environment.WINDOW_HEIGHT_SIZE_CLASS, WindowHeightSizeClass.forHeight(size.height()));
+    }
+
+    /// Each registration owns a distinct removable entry, even for repeated handlers.
+    Runnable pushBackHandler(BooleanSupplier handler) {
+        BooleanSupplier entry = Objects.requireNonNull(handler)::getAsBoolean;
+        backStack.add(entry);
+        return () -> backStack.remove(entry);
     }
 }

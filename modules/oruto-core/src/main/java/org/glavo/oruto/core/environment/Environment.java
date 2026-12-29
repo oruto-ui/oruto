@@ -181,4 +181,11 @@ public final class Environment {
     /// Optional system-wide application menu on the platform thread.
     public static final EnvironmentKey<@Nullable AppMenuCapability> APP_MENU =
             EnvironmentKey.of(() -> null);
+
+    /// Owner window width class. Defaults to an 800-pixel viewport without a session.
+    public static final EnvironmentKey<WindowSizeClass> WINDOW_SIZE_CLASS =
+            EnvironmentKey.of(() -> WindowSizeClass.MEDIUM);
+    /// Owner window height class. Defaults to a 600-pixel viewport without a session.
+    public static final EnvironmentKey<WindowHeightSizeClass> WINDOW_HEIGHT_SIZE_CLASS =
+            EnvironmentKey.of(() -> WindowHeightSizeClass.MEDIUM);
 }
