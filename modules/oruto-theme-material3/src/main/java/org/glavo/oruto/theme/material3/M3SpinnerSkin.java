@@ -22,7 +22,7 @@ import org.glavo.oruto.scene.composition.MotionTransformTrack;
 import org.glavo.oruto.scene.composition.ScalarMotion;
 import org.glavo.oruto.widgets.Spinner;
 import org.glavo.oruto.widgets.WholeControlRotationSkin;
-import org.glavo.oruto.widgets.theme.ControlSize;
+import org.glavo.oruto.widgets.theme.ThemeMotion;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
@@ -33,8 +33,12 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 final class M3SpinnerSkin implements ControlSkin<Spinner>, WholeControlRotationSkin {
     /// Overlapping round-ended sections cover an 18 to 270 degree sweep.
     private static final Path SECTION = buildArc(0, Math.PI / 10, 6);
-    /// Stationary reduced-motion arc.
+    /// Stationary reduced-motion active arc (`270deg`).
     private static final Path REST = buildArc(0, Math.PI * 1.5, 48);
+    /// Stationary reduced-motion track arc spanning the remainder with `4dp` gaps at radius `18dp`.
+    private static final Path REST_TRACK = buildArc(Math.PI * 1.5 + 8.0 / 18.0, Math.TAU - 8.0 / 18.0, 16);
+    /// Full circular track path used behind the animated indeterminate sweep.
+    private static final Path FULL_TRACK = buildArc(0, Math.TAU, 48);
     /// Stable per-section transform slots.
     private final @Unmodifiable List<CompositionSlot> slots = java.util.stream.IntStream.range(0, 15)
             .mapToObj(i -> CompositionSlot.allocate()).toList();
@@ -52,36 +56,48 @@ final class M3SpinnerSkin implements ControlSkin<Spinner>, WholeControlRotationS
         return path.build();
     }
 
-    /// Uses a square target sized to MD3 comfortable progress metrics.
+    /// Uses the canonical `40x40dp` MD3 circular progress indicator size.
     @Override
     public LayoutMetrics measure(Spinner c, LayoutContext cx, BoxConstraints limits) {
-        float side = height(c.theme(), ControlSize.M);
-        return measureBox(c, limits, side, side);
+        return measureBox(c, limits, 40f, 40f);
     }
 
-    /// Paints a `4dp` round-capped active arc and subtle gapped secondary-container track.
+    /// Paints a `4dp` round-capped active arc and subtle `secondaryContainer` track.
     @Override
     public void paint(Spinner c, Canvas canvas, Rect box, float scale) {
-        if (!moving(c)) drawArc(c, canvas, box, REST);
+        if (box.isEmpty()) return;
+        float radius = Math.min(box.width(), box.height()) / 2f - 2f;
+        if (radius <= 0f) return;
+        var colors = tokens(c).colors();
+        var trackColor = c.isEffectivelyDisabled()
+                ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTAINER_ALPHA)
+                : colors.secondaryContainer();
+        if (!moving(c)) {
+            drawArc(c, canvas, box, REST_TRACK, Brush.solid(trackColor), radius);
+            drawArc(c, canvas, box, REST, Brush.solid(c.isEffectivelyDisabled()
+                    ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA) : colors.primary()), radius);
+        } else {
+            drawArc(c, canvas, box, FULL_TRACK, Brush.solid(trackColor), radius);
+        }
     }
 
-    /// Matches the widget's rotation policy.
+    /// Matches the widget's rotation policy including `ThemeMotion.REDUCED`.
     private boolean moving(Spinner c) {
-        return !c.isEffectivelyDisabled() && !c.environment().get(Environment.REDUCED_MOTION)
+        return !c.isEffectivelyDisabled()
+                && !c.environment().get(Environment.REDUCED_MOTION)
+                && c.theme().motion() != ThemeMotion.REDUCED
                 && tokens(c).motion() != Material3MotionScheme.REDUCED;
     }
 
-    /// Paints one round-ended section in control-local coordinates.
-    private void drawArc(Spinner c, Canvas canvas, Rect box, Path arc) {
-        float radius = Math.min(box.width(), box.height()) / 2f - 3f;
+    /// Paints one round-ended section in control-local coordinates with exact `40dp` outer diameter.
+    private void drawArc(Spinner c, Canvas canvas, Rect box, Path arc, Brush ink, float radius) {
         if (radius <= 0f) return;
-        var colors = tokens(c).colors();
         var transform = Affine.translate(box.centerX(), box.centerY()).multiply(Affine.scale(radius, radius));
-        var ink = Brush.solid(c.isEffectivelyDisabled() ? withAlpha(colors.onSurface(), 0.38f) : colors.primary());
         canvas.withTransform(transform, layer -> layer.strokePath(arc, Stroke.width(4f / radius).capRound(), ink));
     }
 
     /// Fans sections out from a common tail and gathers them at the head while the parent rotates.
+    /// Combined with `Spinner`'s base rotation, the `2667ms` sweep cycle keeps motion smooth and balanced.
     @Override public @Unmodifiable List<CompositionSubLayer> compositionSubLayers(
             Spinner c, Rect bounds, float scale, long nowNanos) {
         if (!moving(c) || bounds.isEmpty()) {
@@ -90,6 +106,9 @@ final class M3SpinnerSkin implements ControlSkin<Spinner>, WholeControlRotationS
         }
         if (epoch == Long.MIN_VALUE) epoch = nowNanos;
         var local = new Rect(0, 0, bounds.width(), bounds.height());
+        float radius = Math.min(local.width(), local.height()) / 2f - 2f;
+        var colors = tokens(c).colors();
+        var ink = Brush.solid(colors.primary());
         var easing = new CompositionCurve.CubicBezier(.4f, 0f, .2f, 1f);
         var layers = new ArrayList<CompositionSubLayer>();
         for (int i = 0; i < slots.size(); i++) {
@@ -98,9 +117,9 @@ final class M3SpinnerSkin implements ControlSkin<Spinner>, WholeControlRotationS
                     new ScalarMotion.Keyframe(0f, 0f, easing),
                     new ScalarMotion.Keyframe(.5f, angle, easing),
                     new ScalarMotion.Keyframe(1f, (float) Math.TAU, easing)),
-                    epoch, 1_333_333_333L, CompositionRepeat.LOOP);
+                    epoch, 2_666_666_666L, CompositionRepeat.LOOP);
             var rotation = MotionTransformTrack.rotation(slots.get(i).id(), motion, bounds.centerX(), bounds.centerY());
-            layers.add(new CompositionSubLayer(i + 1, layer -> drawArc(c, layer, local, SECTION),
+            layers.add(new CompositionSubLayer(i + 1, layer -> drawArc(c, layer, local, SECTION, ink, radius),
                     new CompositionBinding(rotation, null)));
         }
         return List.copyOf(layers);

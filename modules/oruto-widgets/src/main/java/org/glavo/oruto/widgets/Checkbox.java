@@ -2,6 +2,7 @@ package org.glavo.oruto.widgets;
 
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.reactive.*;
+import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.semantics.*;
@@ -33,6 +34,8 @@ public final class Checkbox extends FormControl<Checkbox> {
     private final @Nullable Signal<CheckState> local;
     /// Change request sent after user interaction.
     private Consumer<CheckState> change = ignored -> {};
+    /// Optional validation error state controlling MD3 error palette rendering.
+    private @Nullable ReadableSignal<Boolean> invalid;
 
     /// Creates a locally owned choice.
     public Checkbox(String label, CheckState initial) {
@@ -75,6 +78,24 @@ public final class Checkbox extends FormControl<Checkbox> {
         return this;
     }
 
+    /// Configures a constant validation error state.
+    public Checkbox invalid(boolean value) {
+        return invalid(Signal.of(value));
+    }
+
+    /// Binds a reactive validation error state.
+    public Checkbox invalid(ReadableSignal<Boolean> value) {
+        checkMutation();
+        invalid = Objects.requireNonNull(value);
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Whether this checkbox is currently marked invalid.
+    public boolean isInvalid() {
+        return invalid != null && invalid.peek();
+    }
+
     /// Current authoritative selection.
     public CheckState state() {
         return source.peek();
@@ -103,6 +124,7 @@ public final class Checkbox extends FormControl<Checkbox> {
     @Override protected void onMount() {
         super.onMount();
         watchPseudoState(PseudoState.CHECKED, () -> source.get() == CheckState.CHECKED);
+        if (invalid != null) watchPaint(invalid::get);
     }
     @Override public boolean hasDynamicHitGeometry() { return false; }
 

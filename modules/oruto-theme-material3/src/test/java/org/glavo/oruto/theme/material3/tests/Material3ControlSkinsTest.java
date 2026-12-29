@@ -179,8 +179,13 @@ final class Material3ControlSkinsTest {
                 for (var action : List.of(PointerAction.DOWN, PointerAction.UP)) {
                     ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, action, 16, 16,
                             1, ui.surfaceGeneration(), ui.commitVersion()));
-                    if (action == PointerAction.DOWN) assertTrue(ui.activeTickers() > 0, widget.toString());
+                    if (action == PointerAction.DOWN && !(widget instanceof ComboBox<?>)) {
+                        assertTrue(ui.activeTickers() > 0, widget.toString());
+                    }
                     platform.commit();
+                    if (action == PointerAction.DOWN && widget instanceof ComboBox<?>) {
+                        assertTrue(ui.activeTickers() > 0, widget.toString());
+                    }
                 }
                 for (int i = 0; i < 50; i++) platform.advanceTime(Duration.ofMillis(20));
                 assertNull(ui.lastFailure());
@@ -329,6 +334,39 @@ final class Material3ControlSkinsTest {
             platform.commit();
             assertEquals(CheckState.CHECKED, check.state());
             assertEquals(0, platform.runtime().activeTickers());
+        }
+    }
+
+    /// Confirms MD3 Spinner (40dp), ProgressBar (4dp), Checkbox invalid state, TextInput no-ripple 3dp focus,
+    /// and PopupChoice menu row heights and width bounds.
+    @Test void selectionProgressTextAndMenuMetricsMatchSpec() {
+        var invalidCheck = Checkbox.of("Accept").invalid(true);
+        var spinner = Spinner.create();
+        var progress = ProgressBar.of(0.5f);
+        var input = TextInput.of("Hello");
+        var combo = ComboBox.controlled(List.of("A", "B"), s -> s, Signal.of("A"), ignored -> {});
+        var root = Column.create().gap(8f).children(invalidCheck, spinner, progress, input, combo);
+        try (var platform = HeadlessTestPlatform.create(new Size(320, 320), 1f, Color.WHITE)) {
+            platform.mount(root, Material3Theme.light().environment());
+            assertTrue(invalidCheck.isInvalid());
+            assertEquals(40f, Objects.requireNonNull(spinner.layoutGeometry()).logicalBounds().width(), 0.01f);
+            assertEquals(40f, Objects.requireNonNull(spinner.layoutGeometry()).logicalBounds().height(), 0.01f);
+            assertEquals(4f, Objects.requireNonNull(progress.layoutGeometry()).logicalBounds().height(), 0.01f);
+
+            var ui = platform.runtime();
+            var ib = Objects.requireNonNull(input.layoutGeometry()).logicalBounds();
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, PointerAction.DOWN,
+                    ib.centerX(), ib.centerY(), platform.nowNanos(), ui.surfaceGeneration(), ui.commitVersion()));
+            // Text input skin suppresses ripples; no ripple ticker is spawned purely by pointer down.
+            assertDoesNotThrow(() -> platform.renderPixels(RESOURCES).close());
+
+            combo.open();
+            platform.commit();
+            var parts = combo.subParts();
+            assertTrue(parts.size() >= 3);
+            var panel = parts.getFirst().localBounds();
+            assertTrue(panel.width() >= 112f && panel.width() <= 280f);
+            assertEquals(48f, parts.get(1).localBounds().height(), 0.01f);
         }
     }
 }

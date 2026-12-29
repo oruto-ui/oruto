@@ -530,10 +530,33 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
         return new Rect[]{new Rect((float) x, (float) y, b.width(), b.height()), clip};
     }
 
+    /// Returns this control typed as `C` for skin hook dispatch.
+    @SuppressWarnings("unchecked")
+    private C self() {
+        return (C) this;
+    }
+
+    /// Returns the active popup skin when derived from `PopupChoice.Skin`.
+    private @Nullable Skin<C> popupSkin() {
+        return skin() instanceof Skin<C> s ? s : null;
+    }
+
+    /// Default row height excluding separators.
+    float defaultRowExtent() {
+        return combo ? theme().height(ControlSize.M) : Math.max(24f, theme().height(ControlSize.S));
+    }
+
+    /// Effective panel padding along the stacking axis.
+    private float activePanelPadding() {
+        @Nullable var s = popupSkin();
+        return s == null ? PANEL_PADDING : s.panelPadding(self());
+    }
+
     /// Logical extent of one row in the popup list.
     private float rowExtent(int index) {
-        if (separator(index)) return SEPARATOR_EXTENT;
-        return combo ? theme().height(ControlSize.M) : Math.max(24f, theme().height(ControlSize.S));
+        @Nullable var s = popupSkin();
+        if (s != null) return s.rowExtent(self(), index);
+        return separator(index) ? SEPARATOR_EXTENT : defaultRowExtent();
     }
 
     /// Checked siblings share a gutter so their labels stay aligned.
@@ -554,22 +577,26 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
 
     /// Each flyout reserves only the columns used by its own items.
     private float preferredWidth(int parent, Rect b, boolean vertical) {
-        float width = combo ? Math.max(140f, b.width()) : 156f;
+        @Nullable var s = popupSkin();
+        float width = s != null ? s.minPanelWidth(self(), parent, b, vertical)
+                : combo ? Math.max(140f, b.width()) : 156f;
+        float maxW = s != null ? s.maxPanelWidth(self()) : Float.POSITIVE_INFINITY;
         if (!combo && parent == -1 && anchor == null) width = Math.max(width, vertical ? b.height() : b.width());
-        float leading = hasLeadingIndicator(parent) ? 28f : 12f;
+        float leading = s != null ? s.leadingGutter(self(), parent) : hasLeadingIndicator(parent) ? 28f : 12f;
         boolean branches = hasBranchItem(parent);
         for (int i = 0; i < labels.size(); i++) {
             if (parentIndex(i) != parent || separator(i)) continue;
             String text = labels.get(i);
-            float trailing = branches ? 26f : 12f;
+            float trailing = s != null ? s.trailingGutter(self(), branches, i) : branches ? 26f : 12f;
             String shortcut = hint(i);
             if (!shortcut.isEmpty()) {
-                trailing = Math.max(trailing, (branch(i) ? 26f : 12f) + 24f
-                        + inlineSize(shortcut, hintLabel(shortcut), vertical));
+                trailing = Math.max(trailing, (s != null ? s.trailingGutter(self(), branches, i) : branches ? 26f : 12f)
+                        + 24f + inlineSize(shortcut, hintLabel(shortcut), vertical));
             }
-            width = Math.max(width, leading + inlineSize(text, menuItemLabel(text), vertical) + trailing);
+            @Nullable var shaped = s != null ? s.measureItemLabel(self(), text) : menuItemLabel(text);
+            width = Math.max(width, leading + inlineSize(text, shaped, vertical) + trailing);
         }
-        return width;
+        return Math.min(maxW, width);
     }
 
     /// Fits a window of rows within the enclosing clip, flipping to the other side as needed.
@@ -585,7 +612,8 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
         float start = edge + (anchor == null ? (v ? b.width() : b.height()) + gap : 0);
         float after = (v ? clip.maxX() : clip.maxY()) - start;
         float before = edge - (v ? clip.x() : clip.y()) - gap;
-        float total = PANEL_PADDING * 2;
+        float pad = activePanelPadding();
+        float total = pad * 2;
         for (int i = 0; i < rootCount(); i++) total += rowExtent(i);
         float available = Math.max(theme().height(ControlSize.M), Math.max(after, before));
         float extent = Math.min(total, available);
@@ -610,8 +638,9 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
     List<RowSlot> visibleRows(Rect panel) {
         var mode = environment().get(Environment.WRITING_MODE);
         boolean v = mode.isVertical();
+        float pad = activePanelPadding();
         float panelExtent = v ? panel.width() : panel.height();
-        float contentExtent = Math.max(1, panelExtent - PANEL_PADDING * 2);
+        float contentExtent = Math.max(1, panelExtent - pad * 2);
         float tail = 0;
         int maxFirst = Math.max(0, rootCount() - 1);
         for (int i = rootCount() - 1; i >= 0; i--) {
@@ -650,7 +679,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
         for (int i = scrollIndex; i < rootCount(); i++) {
             float size = rowExtent(i);
             if (!out.isEmpty() && offset + size > contentExtent + 0.5f) break;
-            float d = reverse ? panelExtent - PANEL_PADDING - offset - size : PANEL_PADDING + offset;
+            float d = reverse ? panelExtent - pad - offset - size : pad + offset;
             var area = v ? new Rect(panel.x() + d, panel.y(), size, panel.height())
                     : new Rect(panel.x(), panel.y() + d, panel.width(), size);
             out.add(new RowSlot(i, area));
@@ -664,8 +693,8 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
     final PartId group() { return list; }
 
     /// Draws text aligned toward the start edge of an area (right-aligned in horizontal RTL).
-    private static void drawStart(Canvas canvas, Rect area, @Nullable TextLayoutResult text,
-                                  org.glavo.oruto.base.color.Color ink, boolean vertical, boolean rtl) {
+    protected static void drawStart(Canvas canvas, Rect area, @Nullable TextLayoutResult text,
+                                    org.glavo.oruto.base.color.Color ink, boolean vertical, boolean rtl) {
         if (text == null || area.isEmpty()) return;
         float tx = vertical ? area.centerX() - text.extent().width() / 2
                 : rtl ? area.maxX() - text.extent().width() : area.x();
@@ -782,6 +811,127 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
             canvas.fillRoundedRect(shape, Brush.solid(c.theme().palette().surfaceElevated()));
         }
 
+        /// Padding along the row stacking axis for popup panels.
+        protected float panelPadding(C c) { return PANEL_PADDING; }
+
+        /// Height (or width in vertical mode) of a separator slot inside popup panels.
+        protected float separatorExtent(C c) { return SEPARATOR_EXTENT; }
+
+        /// Logical extent of row `index` inside popup panels.
+        protected float rowExtent(C c, int index) {
+            return c.separator(index) ? separatorExtent(c) : c.defaultRowExtent();
+        }
+
+        /// Minimum inline width for a popup panel.
+        protected float minPanelWidth(C c, int parent, Rect b, boolean vertical) {
+            return c.combo ? Math.max(140f, b.width()) : 156f;
+        }
+
+        /// Maximum inline width for a popup panel.
+        protected float maxPanelWidth(C c) { return Float.POSITIVE_INFINITY; }
+
+        /// Leading gutter reserved before row labels.
+        protected float leadingGutter(C c, int parent) {
+            return c.hasLeadingIndicator(parent) ? 28f : 12f;
+        }
+
+        /// Trailing gutter reserved after row labels (or before shortcut hints).
+        protected float trailingGutter(C c, boolean branches, int index) {
+            return branches ? 26f : 12f;
+        }
+
+        /// Shapes one menu item label for width measurement.
+        protected @Nullable TextLayoutResult measureItemLabel(C c, String text) {
+            return c.menuItemLabel(text);
+        }
+
+        /// Whether `c` is a `ComboBox` selection popup rather than a command `Menu`.
+        protected final boolean isComboPopup(C c) { return c.combo; }
+
+        /// Whether row `index` has a submenu flyout.
+        protected final boolean isBranchItem(C c, int index) { return c.branch(index); }
+
+        /// Whether row `index` is checked.
+        protected final boolean isCheckedItem(C c, int index) { return c.checked(index); }
+
+        /// Whether row `index` is a non-interactive separator.
+        protected final boolean isSeparatorItem(C c, int index) { return c.separator(index); }
+
+        /// Whether row `index` is disabled.
+        protected final boolean isDisabledItem(C c, int index) { return c.disabledAt(index); }
+
+        /// Whether row `index` is the currently accepted selection.
+        protected final boolean isSelectedItem(C c, int index) {
+            return c.checked(index) || (c.combo && index == c.selectedIndex());
+        }
+
+        /// Whether row `index` is currently highlighted (or an open submenu ancestor).
+        protected final boolean isActiveItem(C c, int index) { return c.inPath(index); }
+
+        /// Display label of row `index`.
+        protected final String itemLabel(C c, int index) { return c.labels.get(index); }
+
+        /// Optional shortcut hint of row `index`.
+        protected final String itemHint(C c, int index) { return c.hint(index); }
+
+        /// Shapes a shortcut hint label.
+        protected final @Nullable TextLayoutResult itemHintLayout(C c, String shortcut) {
+            return c.hintLabel(shortcut);
+        }
+
+        /// Measures inline advance of a shaped label with an 8dp/char fallback.
+        protected static float textInlineSize(String text, @Nullable TextLayoutResult layout, boolean vertical) {
+            return inlineSize(text, layout, vertical);
+        }
+
+        /// Draws text aligned toward the start edge of an area (right-aligned in horizontal RTL).
+        protected static void drawStartText(Canvas canvas, Rect area, @Nullable TextLayoutResult text,
+                                            org.glavo.oruto.base.color.Color ink, boolean vertical, boolean rtl) {
+            drawStart(canvas, area, text, ink, vertical, rtl);
+        }
+
+        /// Paints one popup separator row.
+        protected void paintSeparator(C c, Canvas canvas, Rect r, boolean vertical) {
+            var line = vertical ? new Rect(r.centerX() - 0.5f, r.y() + 10, 1, Math.max(0, r.height() - 20))
+                    : new Rect(r.x() + 10, r.centerY() - 0.5f, Math.max(0, r.width() - 20), 1);
+            canvas.fillRect(line, Brush.solid(c.theme().palette().borderSubtle()));
+        }
+
+        /// Paints row indicators, label, and shortcut hint after `paintRowBackground`.
+        protected void paintRowContent(C c, Canvas canvas, Rect r, int i, boolean vertical, boolean rtl,
+                                       float lead, boolean active, boolean selected, boolean disabled) {
+            var p = c.theme().palette();
+            var ink = disabled ? p.textDisabled() : p.textPrimary();
+            if (c.branch(i)) {
+                var arrow = vertical ? StandardIcon.CHEVRON_DOWN
+                        : rtl ? StandardIcon.CHEVRON_LEFT : StandardIcon.CHEVRON_RIGHT;
+                var icon = vertical ? new Rect(r.centerX() - 7, r.maxY() - 20, 14, 14)
+                        : new Rect(rtl ? r.x() + 6 : r.maxX() - 20, r.centerY() - 7, 14, 14);
+                VectorIcons.paint(canvas, arrow, icon, disabled || active ? ink : p.textSecondary(), 1.5f);
+            }
+            if (selected) {
+                var checkRect = vertical
+                        ? new Rect(r.centerX() - 7, r.y() + 6, 14, 14)
+                        : new Rect(rtl ? r.maxX() - 22 : r.x() + 8, r.centerY() - 7, 14, 14);
+                VectorIcons.paint(canvas, StandardIcon.CHECK, checkRect, p.accent(), 1.7f);
+            }
+            String shortcut = c.hint(i);
+            float trailing = c.branch(i) ? 24f : 12f;
+            if (!shortcut.isEmpty()) {
+                var hint = c.hintLabel(shortcut);
+                float size = inlineSize(shortcut, hint, vertical);
+                var area = vertical ? new Rect(r.x(), r.maxY() - trailing - size, r.width(), size)
+                        : new Rect(rtl ? r.x() + trailing : r.maxX() - trailing - size, r.y(), size, r.height());
+                drawStart(canvas, area, hint, disabled ? p.textDisabled() : p.textSecondary(), vertical, rtl);
+                trailing += size + 24;
+            }
+            var labelArea = vertical
+                    ? new Rect(r.x(), r.y() + lead, r.width(), Math.max(0, r.height() - lead - trailing))
+                    : new Rect(r.x() + (rtl ? trailing : lead), r.y(),
+                            Math.max(0, r.width() - lead - trailing), r.height());
+            drawStart(canvas, labelArea, c.menuItemLabel(c.labels.get(i)), ink, vertical, rtl);
+        }
+
         /// Paints the panel outline after the clipped rows.
         protected void paintPanelBorder(C c, Canvas canvas, RoundedRect shape, float scale) {
             canvas.strokeRoundedRect(shape, 1 / scale, Brush.solid(c.theme().palette().borderSubtle()));
@@ -808,11 +958,12 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
             boolean v = mode.isVertical();
             boolean rtl = !v && c.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
             boolean reverse = mode == WritingMode.VERTICAL_RL;
+            float pad = panelPadding(c);
             for (var level : c.panels(b, c.popup(b))) {
                 var box = level.box();
                 var rows = level.rows();
                 int parent = rows.isEmpty() ? -1 : c.parentIndex(rows.getFirst().index());
-                float lead = c.hasLeadingIndicator(parent) ? 28f : 12f;
+                float lead = leadingGutter(c, parent);
                 var shape = panelShape(c, box);
                 paintPanelBackground(c, canvas, box);
                 canvas.withClip(shape, clip -> {
@@ -820,49 +971,21 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
                         int i = slot.index();
                         var r = slot.rect();
                         if (c.separator(i)) {
-                            var line = v ? new Rect(r.centerX() - 0.5f, r.y() + 10, 1, Math.max(0, r.height() - 20))
-                                    : new Rect(r.x() + 10, r.centerY() - 0.5f, Math.max(0, r.width() - 20), 1);
-                            clip.fillRect(line, Brush.solid(p.borderSubtle()));
+                            paintSeparator(c, clip, r, v);
                             continue;
                         }
-                        paintRowBackground(c, clip, r, i, c.inPath(i),
-                                c.checked(i) || c.combo && i == c.selectedIndex(), c.disabledAt(i));
-                        var ink = c.disabledAt(i) ? p.textDisabled() : p.textPrimary();
-                        if (c.branch(i)) {
-                            var arrow = v ? StandardIcon.CHEVRON_DOWN
-                                    : rtl ? StandardIcon.CHEVRON_LEFT : StandardIcon.CHEVRON_RIGHT;
-                            var icon = v ? new Rect(r.centerX() - 7, r.maxY() - 20, 14, 14)
-                                    : new Rect(rtl ? r.x() + 6 : r.maxX() - 20, r.centerY() - 7, 14, 14);
-                            VectorIcons.paint(clip, arrow, icon, c.disabledAt(i) || c.inPath(i) ? ink : p.textSecondary(), 1.5f);
-                        }
-                        if (c.checked(i) || c.combo && i == c.selectedIndex()) {
-                            var checkRect = v
-                                    ? new Rect(r.centerX() - 7, r.y() + 6, 14, 14)
-                                    : new Rect(rtl ? r.maxX() - 22 : r.x() + 8, r.centerY() - 7, 14, 14);
-                            VectorIcons.paint(clip, StandardIcon.CHECK, checkRect, p.accent(), 1.7f);
-                        }
-                        String shortcut = c.hint(i);
-                        float trailing = c.branch(i) ? 24f : 12f;
-                        if (!shortcut.isEmpty()) {
-                            var hint = c.hintLabel(shortcut);
-                            float size = inlineSize(shortcut, hint, v);
-                            var area = v ? new Rect(r.x(), r.maxY() - trailing - size, r.width(), size)
-                                    : new Rect(rtl ? r.x() + trailing : r.maxX() - trailing - size, r.y(), size, r.height());
-                            drawStart(clip, area, hint, c.disabledAt(i) ? p.textDisabled() : p.textSecondary(), v, rtl);
-                            trailing += size + 24;
-                        }
-                        var labelArea = v
-                                ? new Rect(r.x(), r.y() + lead, r.width(), Math.max(0, r.height() - lead - trailing))
-                                : new Rect(r.x() + (rtl ? trailing : lead), r.y(),
-                                        Math.max(0, r.width() - lead - trailing), r.height());
-                        drawStart(clip, labelArea, c.menuItemLabel(c.labels.get(i)), ink, v, rtl);
+                        boolean active = c.inPath(i);
+                        boolean selected = isSelectedItem(c, i);
+                        boolean disabled = c.disabledAt(i);
+                        paintRowBackground(c, clip, r, i, active, selected, disabled);
+                        paintRowContent(c, clip, r, i, v, rtl, lead, active, selected, disabled);
                     }
                     if (!rows.isEmpty() && c.parentIndex(rows.getFirst().index()) < 0 && c.rootCount() > rows.size()) {
                         float total = c.rootCount();
-                        float track = Math.max(0, (v ? box.width() : box.height()) - 2 * PANEL_PADDING);
+                        float track = Math.max(0, (v ? box.width() : box.height()) - 2 * pad);
                         float thumb = Math.min(track, Math.max(18f, track * rows.size() / total));
                         float frac = (float) Math.max(0, c.scrollIndex) / Math.max(1, c.lastMaxFirst);
-                        float pos = PANEL_PADDING + (reverse ? 1f - frac : frac) * Math.max(0, track - thumb);
+                        float pos = pad + (reverse ? 1f - frac : frac) * Math.max(0, track - thumb);
                         var bar = v ? RoundedRect.of(box.x() + pos, box.maxY() - 4, thumb, 3, 1.5f)
                                 : RoundedRect.of(rtl ? box.x() + 1 : box.maxX() - 4, box.y() + pos, 3, thumb, 1.5f);
                         clip.fillRoundedRect(bar, Brush.solid(p.borderStrong()));
@@ -942,12 +1065,13 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
                 }
                 var row = anchor.rect();
                 float inline = preferredWidth(parent, b, vertical);
-                float total = extent + 2 * PANEL_PADDING;
+                float pad = activePanelPadding();
+                float total = extent + 2 * pad;
                 float w = Math.min(vertical ? total : inline, clip.width());
                 float h = Math.min(vertical ? inline : total, clip.height());
                 float x, y;
                 if (vertical) {
-                    x = world.x() + (reverse ? row.maxX() + PANEL_PADDING - w : row.x() - PANEL_PADDING);
+                    x = world.x() + (reverse ? row.maxX() + pad - w : row.x() - pad);
                     y = world.y() + row.maxY() + SUBMENU_GAP;
                     if (y + h > clip.maxY()) y = world.y() + row.y() - h - SUBMENU_GAP;
                 } else {
@@ -956,13 +1080,13 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
                     boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
                     boolean openLeft = rtl ? left >= clip.x() : right + w > clip.maxX();
                     x = openLeft ? left : right;
-                    y = world.y() + row.y() - PANEL_PADDING;
+                    y = world.y() + row.y() - pad;
                 }
                 x = Math.max(clip.x(), Math.min(x, clip.maxX() - w)) - world.x();
                 y = Math.max(clip.y(), Math.min(y, clip.maxY() - h)) - world.y();
                 var panel = new Rect(x, y, w, h);
                 var children = new ArrayList<RowSlot>();
-                float offset = PANEL_PADDING;
+                float offset = pad;
                 for (int i = 0; i < ids.size(); i++) if (parentIndex(i) == parent) {
                     float step = rowExtent(i);
                     var region = vertical ? new Rect(reverse ? panel.maxX() - offset - step : x + offset, y, step, h)

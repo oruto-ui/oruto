@@ -17,7 +17,6 @@ import org.glavo.oruto.scene.composition.MotionClipTrack;
 import org.glavo.oruto.scene.composition.ScalarMotion;
 import org.glavo.oruto.widgets.IndependentCompositionSkin;
 import org.glavo.oruto.widgets.ProgressBar;
-import org.glavo.oruto.widgets.theme.ControlSize;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
@@ -27,10 +26,10 @@ import static org.glavo.oruto.widgets.ProgressBar.*;
 /// Material Design 3 linear progress indicator (`4dp` track, `4dp` gap, stop dot, compositor indeterminate sweep).
 @NotNullByDefault
 final class M3ProgressBarSkin implements ControlSkin<ProgressBar>, IndependentCompositionSkin {
-    /// Leaves comfortable block clearance around the `4dp` indicator bar.
+    /// Reserves the canonical `4dp` linear progress indicator track thickness.
     @Override
     public LayoutMetrics measure(ProgressBar c, LayoutContext cx, BoxConstraints limits) {
-        return measureBox(c, limits, 160f, Math.max(12f, c.theme().height(ControlSize.M) / 2f));
+        return measureBox(c, limits, 160f, 4f);
     }
 
     /// Paints the active bar, `4dp` gap, inactive track, and end stop indicator dot.
@@ -44,11 +43,15 @@ final class M3ProgressBarSkin implements ControlSkin<ProgressBar>, IndependentCo
         float height = Math.min(4f, thickness(c, box));
         var track = slot(c, box, 0f, width, height);
         var trackShape = c.partShape(TRACK, rounded(track, height / 2f));
-        var activeColor = disabled ? withAlpha(colors.onSurface(), 0.38f) : colors.primary();
-        var inactiveColor = disabled ? withAlpha(colors.onSurface(), 0.12f) : colors.secondaryContainer();
+        var activeColor = disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
+                : colors.primary();
+        var inactiveColor = disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTAINER_ALPHA)
+                : colors.secondaryContainer();
 
         if (!c.usesIndependentIndicator()) {
-            float end = width * (c.isIndeterminate() ? 0.4f : Math.clamp(c.value(), 0f, 1f));
+            float rawEnd = width * (c.isIndeterminate() ? 0.4f : Math.clamp(c.value(), 0f, 1f));
+            // Any positive progress renders at least a 4dp dot so low values remain visible.
+            float end = rawEnd > 0f ? Math.max(height, Math.min(width, rawEnd)) : 0f;
             float start = end == 0f ? 0f : end + 4f;
             if (start < width) {
                 var rest = slot(c, track, start, width - start, height);
@@ -75,14 +78,27 @@ final class M3ProgressBarSkin implements ControlSkin<ProgressBar>, IndependentCo
     /// One timed edge in the 1800 ms Material chase.
     @NotNullByDefault
     private record Edge(int start, int end, CompositionCurve curve) {
-        /// Holds at the endpoints outside this edge's active interval.
+        /// Holds at the endpoints outside this edge's active interval, optionally offsetting only while moving.
         ScalarMotion motion(long epoch, float from, float to) {
+            return motion(epoch, from, to, 0f, false, false);
+        }
+
+        /// Offsets track boundaries by `offset` only while the adjacent active bar is non-empty.
+        ScalarMotion motion(long epoch, float from, float to, float offset, boolean flushStart, boolean flushEnd) {
             var stops = new java.util.ArrayList<ScalarMotion.Keyframe>();
             var linear = new CompositionCurve.Linear();
-            if (start > 0) stops.add(new ScalarMotion.Keyframe(0f, from, linear));
-            stops.add(new ScalarMotion.Keyframe(start / 1800f, from, curve));
-            stops.add(new ScalarMotion.Keyframe(end / 1800f, to, linear));
-            if (end < 1800) stops.add(new ScalarMotion.Keyframe(1f, to, linear));
+            float startVal = flushStart ? from : from + offset;
+            float endVal = flushEnd ? to : to + offset;
+            if (start > 0) {
+                stops.add(new ScalarMotion.Keyframe(0f, startVal, linear));
+                if (flushStart) stops.add(new ScalarMotion.Keyframe((start - 0.5f) / 1800f, from, linear));
+            }
+            stops.add(new ScalarMotion.Keyframe(start / 1800f, from + offset, curve));
+            stops.add(new ScalarMotion.Keyframe(end / 1800f, to + offset, linear));
+            if (end < 1800) {
+                if (flushEnd) stops.add(new ScalarMotion.Keyframe((end + 0.5f) / 1800f, to, linear));
+                stops.add(new ScalarMotion.Keyframe(1f, endVal, linear));
+            }
             return new ScalarMotion.Keyframes(stops, epoch, 1_800_000_000L, CompositionRepeat.LOOP);
         }
     }
@@ -116,12 +132,13 @@ final class M3ProgressBarSkin implements ControlSkin<ProgressBar>, IndependentCo
         float gap = Math.copySign(4f, to - from);
         return List.of(
                 strip(c, 0, track, local, rail, new ScalarMotion.Constant(from),
-                        SECOND_TAIL.motion(epoch, from - gap, to - gap)),
+                        SECOND_TAIL.motion(epoch, from, to, -gap, true, true)),
                 strip(c, 1, track, local, bar, SECOND_TAIL.motion(epoch, from, to), SECOND_HEAD.motion(epoch, from, to)),
-                strip(c, 2, track, local, rail, SECOND_HEAD.motion(epoch, from + gap, to + gap),
-                        TAIL.motion(epoch, from - gap, to - gap)),
+                strip(c, 2, track, local, rail, SECOND_HEAD.motion(epoch, from, to, gap, true, true),
+                        TAIL.motion(epoch, from, to, -gap, true, true)),
                 strip(c, 3, track, local, bar, TAIL.motion(epoch, from, to), HEAD.motion(epoch, from, to)),
-                strip(c, 4, track, local, rail, HEAD.motion(epoch, from + gap, to + gap), new ScalarMotion.Constant(to)));
+                strip(c, 4, track, local, rail, HEAD.motion(epoch, from, to, gap, true, true),
+                        new ScalarMotion.Constant(to)));
     }
 
     /// Clips a full-width drawing between independently timed rounded ends.

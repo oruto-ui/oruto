@@ -1038,10 +1038,18 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
 
     /// Paints editor lines or columns, gutter, selection, preedit, caret, and scrollbar inside `box`.
     public void paintEditorContent(Canvas canvas, Rect box, float scale) {
+        paintEditorContent(canvas, box, scale, null, null);
+    }
+
+    /// Paints editor content with optional theme overrides for the live caret and placeholder text.
+    public void paintEditorContent(Canvas canvas, Rect box, float scale,
+                                   @Nullable org.glavo.oruto.base.color.Color caretColor,
+                                   @Nullable org.glavo.oruto.base.color.Color placeholderColor) {
         if (box.isEmpty()) return;
         var palette = Theme.from(environment()).palette();
         boolean focused = (pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0;
-        canvas.withClip(box, clip -> Skin.paintBody(this, clip, box, scale, palette, focused));
+        canvas.withClip(box, clip -> Skin.paintBody(this, clip, box, scale, palette, focused,
+                caretColor, placeholderColor));
     }
 
     /// Built-in viewport skin.
@@ -1061,13 +1069,13 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
             var palette = theme.palette();
             boolean focused = (c.pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0;
             if (c.chromeless) {
-                canvas.withClip(box, clip -> paintBody(c, clip, box, scale, palette, focused));
+                canvas.withClip(box, clip -> paintBody(c, clip, box, scale, palette, focused, null, null));
                 return;
             }
             float radius = theme.metrics().fieldRadius();
             var outer = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), radius);
             canvas.fillRoundedRect(outer, Brush.solid(palette.surface()));
-            canvas.withClip(outer, clip -> paintBody(c, clip, box, scale, palette, focused));
+            canvas.withClip(outer, clip -> paintBody(c, clip, box, scale, palette, focused, null, null));
             boolean disabled = c.effectivelyDisabled();
             float stroke = focused && !disabled ? 2f : 1f;
             var border = focused && !disabled ? palette.accent() : palette.border();
@@ -1078,17 +1086,20 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
 
         /// Paints columns or horizontal lines, line-number gutter, and scrollbar thumb inside `clip`.
         private static void paintBody(TextEditor c, Canvas clip, Rect box, float scale,
-                                      org.glavo.oruto.widgets.theme.ThemePalette palette, boolean focused) {
+                                      org.glavo.oruto.widgets.theme.ThemePalette palette, boolean focused,
+                                      @Nullable org.glavo.oruto.base.color.Color caretColor,
+                                      @Nullable org.glavo.oruto.base.color.Color placeholderColor) {
             if (c.prompt != null) {
                 var fg = palette.textPrimary();
-                var ink = Brush.solid(org.glavo.oruto.base.color.Color.of(fg.space(), fg.c0(), fg.c1(), fg.c2(), fg.alpha() * .45f));
+                var ink = placeholderColor != null ? Brush.solid(placeholderColor)
+                        : Brush.solid(org.glavo.oruto.base.color.Color.of(fg.space(), fg.c0(), fg.c1(), fg.c2(), fg.alpha() * .45f));
                 float x = c.columns == null ? c.gutter + TEXT_INSET
                         : c.columns.writingMode() == WritingMode.VERTICAL_RL ? box.width() - TEXT_INSET - c.prompt.extent().width() : TEXT_INSET;
                 float y = c.columns == null ? (c.lineHeight - c.prompt.extent().height()) / 2 : TEXT_INSET;
                 clip.drawGlyphRuns(c.prompt.glyphRuns(), x, y, ink);
             }
             if (c.columns != null) {
-                c.paintColumns(clip, c.columns, focused);
+                c.paintColumns(clip, c.columns, focused, caretColor);
                 return;
             }
             if (c.numbers) {
@@ -1105,7 +1116,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
             }
             if (box.width() > c.gutter) {
                 clip.withClip(new Rect(c.gutter, 0, box.width() - c.gutter, box.height()),
-                        body -> c.rows.forEach((line, row) -> c.paintLine(body, line, row.text(), scale)));
+                        body -> c.rows.forEach((line, row) -> c.paintLine(body, line, row.text(), scale, caretColor)));
             }
             double contentH = c.document.snapshot().lineCount() * (double) c.lineHeight;
             if (contentH > box.height() && box.height() > 0 && box.width() > 6) {
@@ -1119,7 +1130,8 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     }
 
     /// Paints decorations in a single non-overlapping pass against the hit-test layout.
-    private void paintLine(Canvas canvas, int line, @Nullable TextLayoutResult layout, float scale) {
+    private void paintLine(Canvas canvas, int line, @Nullable TextLayoutResult layout, float scale,
+                           @Nullable org.glavo.oruto.base.color.Color caretColor) {
         var s = document.snapshot();
         var palette = Theme.from(environment()).palette();
         int start = s.lineStartOffset(line), end = s.lineEndOffset(line);
@@ -1194,7 +1206,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         }
         if ((pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0) {
             canvas.fillRect(new Rect(x + caretX(pos), y + 1, Math.max(1.5f, 1 / scale), Math.max(0, lineHeight - 2)),
-                    Brush.solid(palette.textPrimary()));
+                    Brush.solid(caretColor != null ? caretColor : palette.textPrimary()));
         }
     }
 
@@ -1252,7 +1264,8 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     }
 
     /// Projects selection, composition and caret using the layout's physical geometry.
-    private void paintColumns(Canvas canvas, TextLayoutResult layout, boolean focused) {
+    private void paintColumns(Canvas canvas, TextLayoutResult layout, boolean focused,
+                              @Nullable org.glavo.oruto.base.color.Color caretColor) {
         var palette = Theme.from(environment()).palette();
         float x = columnOrigin();
         if (!hasPreedit() && anchor != caret) {
@@ -1270,7 +1283,8 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
                 canvas.fillRect(new Rect(x + edge, TEXT_INSET + r.y(), 1.5f, r.height()), Brush.solid(palette.accent()));
             }
         }
-        if (focused) canvas.fillRect(insertion(layout, 0, 0), ink);
+        if (focused) canvas.fillRect(insertion(layout, 0, 0),
+                caretColor != null ? Brush.solid(caretColor) : ink);
     }
 
 

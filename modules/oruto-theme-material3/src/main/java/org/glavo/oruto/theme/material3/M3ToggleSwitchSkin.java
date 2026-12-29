@@ -14,7 +14,7 @@ import org.glavo.oruto.scene.composition.MotionTransformTrack;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.widgets.IndependentCompositionSkin;
 import org.glavo.oruto.widgets.ToggleSwitch;
-import org.glavo.oruto.widgets.theme.ControlSize;
+import org.glavo.oruto.widgets.theme.Density;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -31,12 +31,13 @@ final class M3ToggleSwitchSkin extends M3InteractiveSkin<ToggleSwitch> implement
     /// Cached label layout for the latest measure pass.
     private @Nullable TextLayoutResult caption;
 
-    /// Reserves the `52x32dp` track, touch halo padding, and optional label.
+    /// Reserves the `52x32dp` track, touch halo padding, and optional `bodyLarge` label.
     @Override
     public LayoutMetrics measure(ToggleSwitch c, LayoutContext cx, BoxConstraints limits) {
-        caption = label(c, c.label(), ControlSize.M, 400);
+        caption = label(c, c.label(), tokens(c).typography().bodyLarge());
         float inline = c.label().isEmpty() ? 60f : 68f + advance(c, caption, c.label());
-        return measureBox(c, limits, inline, Math.max(40f, height(c.theme(), ControlSize.M)));
+        float block = c.theme().density() == Density.COMPACT ? 40f : 48f;
+        return measureBox(c, limits, inline, block);
     }
 
     /// Paints the MD3 pill track, optional fallback thumb, caption, and focus ring.
@@ -60,15 +61,17 @@ final class M3ToggleSwitchSkin extends M3InteractiveSkin<ToggleSwitch> implement
 
         if (!c.usesIndependentComposition()) {
             float position = c.thumbPosition();
-            float diameter = pressed ? 28f : 16f + 8f * position;
+            float targetDiameter = pressed ? 28f : (checked ? 24f : 16f);
+            float diameter = feedback.spring("diameter").animateTo(c, targetDiameter, tokens.motion().fastSpatial());
             var thumb = slot(c, track, 16f + 20f * position - diameter / 2f, diameter, diameter);
             paintHalo(c, canvas, thumb);
             paintThumb(c, canvas, thumb);
         }
 
-        var labelInk = c.partInk(LABEL, disabled ? withAlpha(colors.onSurface(), 0.38f) : colors.onSurface());
+        var labelInk = c.partInk(LABEL, disabled
+                ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA) : colors.onSurface());
         canvas.withClip(box, clip -> text(c, clip, box, 68f, caption, labelInk));
-        focusRing(c, canvas, box, track, 16f, null, tokens);
+        outerFocusRing(c, canvas, box, track, 16f, null, tokens);
     }
 
     /// Centers the circular state layer on the handle, extending beyond the track.
@@ -92,10 +95,10 @@ final class M3ToggleSwitchSkin extends M3InteractiveSkin<ToggleSwitch> implement
                 : (disabled ? withAlpha(colors.onSurface(), 0.38f) : engaged ? colors.onSurfaceVariant() : colors.outline());
         c.paintPartCircle(THUMB, canvas, thumb, fill, 0f, colors.outline(), null);
         if (c.checked()) {
-            var icon = disabled ? withAlpha(colors.onSurface(), 0.38f)
-                    : engaged ? colors.primary() : colors.onPrimaryContainer();
-            float inset = thumb.width() * 0.22f;
-            drawCheckmark(canvas, thumb.inset(inset, inset), icon, 1.8f);
+            var icon = disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
+                    : colors.primary();
+            var iconBox = new Rect(thumb.centerX() - 8f, thumb.centerY() - 8f, 16f, 16f);
+            drawCheckmark(canvas, iconBox, icon, 1.8f);
         }
     }
 

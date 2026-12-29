@@ -5,6 +5,8 @@ import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.control.TextInput;
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
@@ -14,6 +16,7 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.SolidBrush;
+import org.glavo.oruto.theme.material3.internal.M3SpringValue;
 import org.jetbrains.annotations.NotNullByDefault;
 
 import static org.glavo.oruto.theme.material3.M3Drawing.*;
@@ -21,6 +24,19 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 /// Material Design 3 Outlined and Filled text field skin wrapping `TextInput`'s exact layout and IME anchors.
 @NotNullByDefault
 final class M3TextFieldSkin extends M3InteractiveSkin<TextInput> {
+    /// Dedicated hover state-layer fade used only by the Filled variant (MD3 text fields never ripple).
+    private final M3SpringValue hoverAlpha = new M3SpringValue();
+
+    /// Suppresses press ripples on text fields per MD3 specification.
+    @Override
+    public void onPointer(TextInput c, RoutedEventContext<PointerEvent> cx) {}
+
+    /// Releases the hover spring alongside inherited feedback state on skin replacement.
+    @Override
+    public void uninstall(TextInput c) {
+        hoverAlpha.detach();
+        super.uninstall(c);
+    }
     /// Delegates natural dimensions to `TextInput`'s core layout engine.
     @Override
     public float intrinsic(TextInput c, IntrinsicKind kind, float crossExtent) {
@@ -57,25 +73,29 @@ final class M3TextFieldSkin extends M3InteractiveSkin<TextInput> {
             Color borderColor = c.presented(StyleKey.BORDER_COLOR);
             boolean explicitError = borderColor.alpha() > 0f && borderColor.equals(colors.error());
 
-            float width = feedback.spring("stroke").animateTo(c, focused && !disabled ? 2f : 1f,
-                    tokens.motion().fastEffects());
-            if (explicitError) caretColor = colors.error();
+            float targetStroke = focused && !disabled ? (filled ? 2f : 3f) : 1f;
+            float width = feedback.spring("stroke").animateTo(c, targetStroke, tokens.motion().fastEffects());
+            Color errorAccent = hovered && !disabled ? colors.onErrorContainer() : colors.error();
+            if (explicitError) caretColor = errorAccent;
             if (filled) {
                 var shape = RoundedRect.of(box, new CornerRadii(r, r, 0f, 0f));
                 canvas.fillRoundedRect(shape, Brush.solid(disabled
                         ? withAlpha(colors.onSurface(), 0.04f) : colors.surfaceContainerHighest()));
-                if (!disabled) feedback.paint(c, canvas, box, shape, colors.onSurface(), hovered, false, false, null);
-                Color indicatorColor = disabled ? withAlpha(colors.onSurface(), 0.38f)
-                        : explicitError ? colors.error()
+                float alpha = hoverAlpha.animateTo(c, !disabled && hovered ? M3StateLayer.HOVER_ALPHA : 0f,
+                        tokens.motion().fastEffects());
+                if (alpha > 0f) {
+                    canvas.fillRoundedRect(shape, Brush.solid(withAlpha(colors.onSurface(), alpha)));
+                }
+                Color indicatorColor = disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
+                        : explicitError ? errorAccent
                         : focused ? colors.primary()
                         : hovered ? colors.onSurface() : colors.onSurfaceVariant();
                 canvas.fillRect(new Rect(box.x(), box.maxY() - width, box.width(), width),
                         Brush.solid(indicatorColor));
             } else {
-                var shape = rounded(box, r);
-                if (!disabled) feedback.paint(c, canvas, box, shape, colors.onSurface(), hovered, false, false, null);
-                Color outline = disabled ? withAlpha(colors.onSurface(), 0.12f)
-                        : explicitError ? colors.error()
+                // Outlined text fields never render a hover state layer overlay.
+                Color outline = disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTAINER_ALPHA)
+                        : explicitError ? errorAccent
                         : focused ? colors.primary()
                         : hovered ? colors.onSurface() : colors.outline();
                 border(canvas, box, r, width, outline);

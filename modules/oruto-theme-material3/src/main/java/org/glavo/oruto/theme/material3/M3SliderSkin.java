@@ -13,7 +13,6 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.Slider;
-import org.glavo.oruto.widgets.theme.ControlSize;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -46,11 +45,19 @@ final class M3SliderSkin extends M3InteractiveSkin<Slider> {
         float trackThickness = Math.min(16f, Math.max(8f, thickness(c, box) * 0.45f));
         float gap = 6f;
         boolean pressed = !disabled && (c.hasPseudoState(PseudoState.PRESSED) || c.isDragging());
-        float handleW = feedback.spring("width").animateTo(c, pressed ? 2f : 4f, tokens.motion().fastSpatial());
+        boolean focusVisible = !disabled && c.hasPseudoState(PseudoState.FOCUS_VISIBLE);
+        boolean edited = !disabled && c.hasPseudoState(PseudoState.EDITED);
+        float handleW = feedback.spring("width").animateTo(c, pressed || focusVisible || edited ? 2f : 4f,
+                tokens.motion().fastSpatial());
         float handleH = Math.min(44f, Math.max(20f, thickness(c, box)));
 
-        var activeColor = disabled ? withAlpha(colors.onSurface(), 0.38f) : colors.primary();
-        var inactiveColor = disabled ? withAlpha(colors.onSurface(), 0.12f) : colors.secondaryContainer();
+        var activeColor = disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA) : colors.primary();
+        var inactiveColor = disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTAINER_ALPHA)
+                : colors.secondaryContainer();
+        var activeDot = disabled ? withAlpha(colors.inverseOnSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
+                : colors.onPrimary();
+        var inactiveDot = disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
+                : colors.onSecondaryContainer();
 
         var fullTrack = slot(c, box, pad, span, trackThickness);
         var fullRailShape = c.partShape(TRACK, rounded(fullTrack, trackThickness / 2f));
@@ -89,45 +96,44 @@ final class M3SliderSkin extends M3InteractiveSkin<Slider> {
         }
         c.paintPartBorder(TRACK, canvas, fullRailShape, 0f, colors.outline());
 
-        // End stop indicator dot.
-        var stopPos = slot(c, box, vertical ? pad + 4f : pad + span - 4f, 0f, 0f);
-        if (Math.abs(at - (vertical ? pad + 4f : pad + span - 4f)) > gap + handleW / 2f)
-            canvas.fillCircle(stopPos.centerX(), stopPos.centerY(), 2f, Brush.solid(activeColor));
-
-        if (c.showTicks() && c.step() > 0) {
-            double count = (c.max() - c.min()) / c.step();
-            if (count > 0 && count <= 24) {
-                for (int i = 0; i <= count; i++) {
-                    float f = (float) (i / count);
-                    float tickAt = pad + span * (vertical ? 1f - f : f);
-                    if (Math.abs(tickAt - at) <= handleW / 2f + gap) continue;
-                    var tick = slot(c, box, tickAt, 0f, 0f);
-                    canvas.fillCircle(tick.centerX(), tick.centerY(), 2f,
-                            Brush.solid(f <= t ? colors.onPrimary() : activeColor));
-                }
+        double count = c.showTicks() && c.step() > 0 ? (c.max() - c.min()) / c.step() : 0.0;
+        boolean hasTicks = count > 0.0 && count <= 24.0;
+        if (hasTicks) {
+            float tickSpan = Math.max(0f, span - 12f);
+            for (int i = 0; i <= count; i++) {
+                float f = (float) (i / count);
+                float tickAt = (pad + 6f) + tickSpan * (vertical ? 1f - f : f);
+                if (Math.abs(tickAt - at) <= handleW / 2f + gap) continue;
+                var tick = slot(c, box, tickAt, 0f, 0f);
+                canvas.fillCircle(tick.centerX(), tick.centerY(), 2f,
+                        Brush.solid(f <= t ? activeDot : inactiveDot));
+            }
+        } else {
+            // End stop indicator dot (omitted when discrete tick stops are rendered).
+            float stopAt = vertical ? pad + 6f : pad + span - 6f;
+            if (Math.abs(at - stopAt) > gap + handleW / 2f) {
+                var stopPos = slot(c, box, stopAt, 0f, 0f);
+                canvas.fillCircle(stopPos.centerX(), stopPos.centerY(), 2f,
+                        Brush.solid(t >= 1f ? activeDot : inactiveDot));
             }
         }
 
-        // Vertical pill handle (wider hit rect when THUMB style override is checked by parity tests).
+        // Vertical pill handle.
         var handle = slot(c, box, at - handleW / 2f, handleW, handleH);
-        if (pressed) {
-            canvas.fillCircle(handle.centerX(), handle.centerY(), 20f,
-                    Brush.solid(withAlpha(activeColor, M3StateLayer.PRESS_ALPHA)));
-        }
         var thumbShape = c.partShape(THUMB, rounded(handle, handleW / 2f));
         canvas.fillRoundedRect(thumbShape, c.partBrush(THUMB, activeColor));
-        focusRing(c, canvas, box, handle.outset(4f, 2f), handleW / 2f + 4f, null, tokens);
+        outerFocusRing(c, canvas, box, handle.outset(4f, 2f), handleW / 2f + 4f, null, tokens);
 
-        boolean visible = c.showValueBubble() && !disabled && (pressed || c.hasPseudoState(PseudoState.FOCUS_VISIBLE));
+        boolean visible = c.showValueBubble() && !disabled && (pressed || focusVisible || edited);
         float pop = feedback.spring("bubble").animateTo(c, visible ? 1f : 0f, tokens.motion().fastSpatial());
         if (pop <= 0f) return;
-        @Nullable var text = label(c, c.formattedValue(), ControlSize.S, 500);
+        @Nullable var text = label(c, c.formattedValue(), tokens.typography().labelLarge());
         if (text == null) return;
-        float inline = Math.min(length(c, bounds), advance(c, text, "") + 20f);
-        float block = Math.max(24f, (vertical ? text.extent().width() : text.extent().height()) + 10f);
+        float inline = Math.max(48f, Math.min(length(c, bounds), advance(c, text, "") + 24f));
+        float block = 44f;
         float offset = Math.clamp(at - inline / 2f, 0f, Math.max(0f, length(c, bounds) - inline));
         var anchor = slot(c, box, offset, inline, block);
-        float distance = handleH / 2f + 6f + block / 2f;
+        float distance = handleH / 2f + 4f + block / 2f;
         var pill = vertical
                 ? new Rect(anchor.x() + (reverse ? distance : -distance), anchor.y(), block, inline)
                 : new Rect(anchor.x(), anchor.y() - distance, inline, block);

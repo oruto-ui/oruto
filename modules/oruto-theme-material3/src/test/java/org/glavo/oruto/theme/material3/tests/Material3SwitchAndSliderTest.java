@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.foreign.ValueLayout;
 import java.nio.ByteOrder;
+import java.time.Duration;
 import java.util.Arrays;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -84,6 +85,7 @@ final class Material3SwitchAndSliderTest {
             byte[] rest = capture(platform);
             slider.setPseudoState(PseudoState.PRESSED, true);
             platform.commit();
+            for (int i = 0; i < 20; i++) platform.advanceTime(Duration.ofMillis(16));
             byte[] pressed = capture(platform);
             assertFalse(Arrays.equals(rest, pressed));
         }
