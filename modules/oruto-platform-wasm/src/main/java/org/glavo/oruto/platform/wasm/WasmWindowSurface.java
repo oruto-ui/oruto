@@ -97,6 +97,8 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
 
     /// Exposes software presentation and optional DOM capabilities.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == PointerLockCapability.class) return type.cast(lock);
+        if (type == WindowStateCapability.class) return type.cast(policy);
         if (type == AccessibilityCapability.class && accessibility != null) return type.cast(accessibility);
         if (type == ImeInputCapability.class && ime != null) return type.cast(ime);
         if (type == NativeViewHostCapability.class && nativeViews != null) return type.cast(nativeViews);
@@ -146,6 +148,7 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
     @Override public void setVisible(boolean visible) {
         host.checkThread();
         if (state == SurfaceLifecycleState.CLOSED) return;
+        if (!visible && lock != null) lock.setPointerLocked(false);
         this.visible = visible;
         updateAvailability();
     }
@@ -183,6 +186,7 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
 
     /// Forwards a browser focus transition.
     public void setFocused(boolean focused) {
+        if (!focused && lock != null) lock.setPointerLocked(false);
         host.checkThread();
         if (state == SurfaceLifecycleState.ACTIVE && listener != null) listener.onFocusChanged(focused);
     }
@@ -238,7 +242,10 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
     @Override public void close() {
         host.checkThread();
         if (state == SurfaceLifecycleState.CLOSED) return;
+        if (lock != null) lock.setPointerLocked(false);
+        if (policy != null) policy.setWindowState(WindowState.NORMAL);
         state = SurfaceLifecycleState.CLOSED;
+        resetControls();
         if (accessibility != null) {
             accessibility.setHandler(null);
             accessibility = null;
@@ -260,5 +267,35 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
         @Nullable var receiver = listener;
         listener = null;
         if (receiver != null) receiver.onLifecycleChanged(state);
+    }
+
+    /// DOM-confirmed fullscreen state.
+    private @Nullable WindowStateTracker policy;
+    /// DOM-confirmed pointer constraint.
+    private @Nullable PointerLockTracker lock;
+
+    /// Attaches browser operations without requiring DOM access from a standalone frame sink.
+    void bindControls(java.util.function.Consumer<Boolean> fullscreen, java.util.function.Predicate<Boolean> pointer) {
+        policy = new WindowStateTracker(value -> {
+            if (state != SurfaceLifecycleState.CLOSED && (value == WindowState.NORMAL || value == WindowState.FULLSCREEN))
+                fullscreen.accept(value == WindowState.FULLSCREEN);
+        }, _ -> {}, _ -> {});
+        lock = new PointerLockTracker(enabled -> state != SurfaceLifecycleState.CLOSED && pointer.test(enabled));
+    }
+
+    /// Relays browser fullscreen changes, including Escape.
+    void fullscreenChanged(boolean enabled) {
+        if (policy != null) policy.update(enabled ? WindowState.FULLSCREEN : WindowState.NORMAL);
+    }
+
+    /// Relays browser pointer lock and cancellation.
+    void pointerLockChanged(boolean enabled) {
+        if (lock != null) lock.update(enabled);
+    }
+
+    /// Replacing or removing a canvas revokes both DOM permissions.
+    void resetControls() {
+        pointerLockChanged(false);
+        fullscreenChanged(false);
     }
 }

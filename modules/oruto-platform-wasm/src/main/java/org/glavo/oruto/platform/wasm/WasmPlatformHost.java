@@ -1,5 +1,7 @@
 package org.glavo.oruto.platform.wasm;
 
+import org.glavo.oruto.spi.host.WakeLockCapability;
+import org.glavo.oruto.spi.host.WakeLockTracker;
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.platform.wasm.internal.WasmAppearanceBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmDisplayBinding;
@@ -198,6 +200,7 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
 
     /// Raw frame hosts do not expose browser permissions unless explicitly bound.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == WakeLockCapability.class) return type.cast(wake);
         if (type == ClipboardCapability.class) return type.cast(clipboard);
         if (type == WasmPwaCapability.class) return type.cast(pwa);
         if (type == SystemAppearanceCapability.class) return type.cast(appearance);
@@ -289,6 +292,7 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
     @Override public void close() {
         checkThread();
         if (closed) return;
+        if (wake != null) wake.releaseAll();
         closed = true;
         work.clear();
         for (var timer : timers.keySet().toArray(Timeout[]::new)) timer.cancel();
@@ -325,4 +329,15 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
             }
         }
     }
+
+    /// Present only when a DOM binding supplies screen inhibition.
+    private @Nullable WakeLockTracker wake;
+
+    /// Associates screen leases with the current canvas.
+    void bindWake(java.util.function.Consumer<Boolean> apply) {
+        wake = new WakeLockTracker(this, (_, system) -> apply.accept(system));
+    }
+
+    /// A replacement drawing canvas inherits active leases.
+    boolean keepAwake() { return wake != null && wake.isSystemSleepInhibited(); }
 }

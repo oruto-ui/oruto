@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.wasm;
 
+import org.glavo.oruto.spi.surface.HostStylusTool;
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.platform.wasm.internal.WasmAppearanceBinding;
@@ -106,6 +107,8 @@ public final class WasmCanvas implements AutoCloseable {
         nativeViews = new WasmNativeViewHost(element);
         accessibility = new WasmAccessibility(element);
         window.bindDom(ime, nativeViews, accessibility);
+        window.bindControls(enabled -> fullscreen(element, enabled), enabled -> pointerLock(element, enabled));
+        host.bindWake(enabled -> wake(element, enabled));
         detach = listen(element, ime.binding, this::dispatch);
     }
 
@@ -230,6 +233,8 @@ public final class WasmCanvas implements AutoCloseable {
         if (closed) return;
         switch (event.get("type", String.class)) {
             case "resize" -> resize();
+            case "pointer_lock_change" -> window.pointerLockChanged(event.get("locked", Boolean.class));
+            case "fullscreen_change" -> window.fullscreenChanged(event.get("fullscreen", Boolean.class));
             case "focus" -> window.setFocused(event.get("focused", Boolean.class));
             case "close" -> close();
             case "clipboard" -> clipboard.copied(event.get("text", String.class));
@@ -239,8 +244,10 @@ public final class WasmCanvas implements AutoCloseable {
                 var action = HostPointerAction.valueOf(event.get("action", String.class));
                 boolean scroll = action == HostPointerAction.SCROLL
                         || action == HostPointerAction.MAGNIFY || action == HostPointerAction.ROTATE;
-                window.pointer(new HostPointerEvent(event.get("id", Integer.class),
-                        HostPointerKind.valueOf(event.get("kind", String.class)), action,
+                var kind = HostPointerKind.valueOf(event.get("kind", String.class));
+                var tool = kind != HostPointerKind.PEN ? HostStylusTool.NONE
+                        : event.get("eraser", Boolean.class) ? HostStylusTool.ERASER : HostStylusTool.TIP;
+                window.pointer(new HostPointerEvent(event.get("id", Integer.class), kind, action,
                         event.get("x", Float.class), event.get("y", Float.class),
                         event.get("dx", Float.class), event.get("dy", Float.class),
                         event.get("button", Integer.class), event.get("buttons", Integer.class),
@@ -253,7 +260,12 @@ public final class WasmCanvas implements AutoCloseable {
                         scroll && JSObject.hasOwn(event, "momentumScroll") && event.get("momentumScroll", Boolean.class),
                         scroll && JSObject.hasOwn(event, "gestureScale") ? event.get("gestureScale", Float.class) : 1f,
                         scroll && JSObject.hasOwn(event, "gestureRotationRadians")
-                                ? event.get("gestureRotationRadians", Float.class) : 0f));
+                                ? event.get("gestureRotationRadians", Float.class) : 0f,
+                        tool, event.get("pressure", Float.class),
+                        (float) Math.toRadians(event.get("tiltX", Float.class)),
+                        (float) Math.toRadians(event.get("tiltY", Float.class)),
+                        (float) Math.toRadians(event.get("twist", Float.class)),
+                        event.get("movementX", Float.class), event.get("movementY", Float.class)));
             }
             case "key" -> {
                 String text = event.get("text", String.class);
@@ -397,6 +409,8 @@ public final class WasmCanvas implements AutoCloseable {
         accessibility.replaceCanvas(next);
         element = next;
         detach = listen(element, ime.binding, this::dispatch);
+        window.resetControls();
+        if (host.keepAwake()) wake(element, true);
         if (!closed && fileDropListener != null) {
             attachFileDropListener(element, fileDropMaxBytes, fileDropListener);
         }
@@ -476,6 +490,83 @@ public final class WasmCanvas implements AutoCloseable {
             const resize = () => { keyboard.place(); dispatch({type: "resize"}); };
             const observer = new ResizeObserver(resize);
             observer.observe(canvas);
+            function browserControls(canvas, report) {
+                const listeners = new AbortController();
+                const options = {signal: listeners.signal};
+                let wantLock = false, wantFull = false, awake = false, sentinel = null, pendingWake = false;
+                const locked = () => document.pointerLockElement === canvas;
+                const full = () => document.fullscreenElement === canvas;
+                function pointerState() {
+                    if (locked() && !wantLock) document.exitPointerLock();
+                    else report("pointer_lock_change", {locked: locked()});
+                }
+                function fullState() {
+                    if (full() && !wantFull) document.exitFullscreen().catch(() => {});
+                    else report("fullscreen_change", {fullscreen: full()});
+                }
+                function pointerLock(enabled) {
+                    wantLock = enabled;
+                    try {
+                        if (!enabled || locked()) pointerState();
+                        else if (!canvas.requestPointerLock) {
+                            pointerState();
+                            return false;
+                        } else canvas.requestPointerLock()?.catch(pointerState);
+                        return true;
+                    } catch {
+                        pointerState();
+                        return false;
+                    }
+                }
+                function fullscreen(enabled) {
+                    wantFull = enabled;
+                    if (!enabled || full() || !canvas.requestFullscreen) fullState();
+                    else canvas.requestFullscreen().catch(fullState);
+                }
+                async function refreshWake() {
+                    if (!awake || document.hidden) {
+                        const old = sentinel;
+                        sentinel = null;
+                        if (old) await old.release().catch(() => {});
+                    } else if (!sentinel && !pendingWake && navigator.wakeLock) {
+                        pendingWake = true;
+                        try {
+                            const next = await navigator.wakeLock.request("screen");
+                            if (!awake || document.hidden) await next.release();
+                            else {
+                                sentinel = next;
+                                next.addEventListener("release", () => {
+                                    if (sentinel === next) sentinel = null;
+                                }, {once: true});
+                            }
+                        } catch {
+                            // Permissions and power policy may prohibit inhibition.
+                        } finally {
+                            pendingWake = false;
+                        }
+                    }
+                }
+                function wake(enabled) {
+                    awake = enabled;
+                    refreshWake();
+                }
+                document.addEventListener("visibilitychange", refreshWake, options);
+                document.addEventListener("fullscreenchange", fullState, options);
+                document.addEventListener("pointerlockchange", pointerState, options);
+                document.addEventListener("pointerlockerror", pointerState, options);
+                window.addEventListener("blur", () => {
+                    if (wantLock || locked()) pointerLock(false);
+                }, options);
+                return {pointerLock, fullscreen, wake, close() {
+                    listeners.abort();
+                    wake(false);
+                    wantLock = wantFull = false;
+                    if (locked()) document.exitPointerLock();
+                    if (full()) document.exitFullscreen().catch(() => {});
+                }};
+            }
+            const controls = browserControls(canvas, (type, data) => dispatch({type, ...data}));
+            canvas.orutoControls = controls;
             const watchScale = () => {
                 const query = matchMedia("(resolution: " + devicePixelRatio + "dppx)");
                 query.addEventListener("change", () => { watchScale(); resize(); }, {...options, once: true});
@@ -505,6 +596,11 @@ public final class WasmCanvas implements AutoCloseable {
                     y: (e.clientY - rect.top) * canvas.clientHeight / rect.height,
                     dx: (e.deltaX || 0) * factor, dy: (e.deltaY || 0) * factor,
                     button: e.type === "pointerdown" || e.type === "pointerup" ? ([1, 4, 2, 8, 16][e.button] ?? 0) : 0,
+                    pressure: e.pressure ?? (e.buttons ? 1 : 0),
+                    tiltX: e.tiltX || 0, tiltY: e.tiltY || 0, twist: e.twist || 0,
+                    eraser: (e.buttons & 32) !== 0 || e.button === 5,
+                    movementX: (e.movementX || 0) * canvas.clientWidth / (rect.width || 1),
+                    movementY: (e.movementY || 0) * canvas.clientHeight / (rect.height || 1),
                     buttons: e.buttons, modifiers: modifiers(e)};
                 if (e.type === "wheel" && e.ctrlKey) {
                     event.action = "MAGNIFY";
@@ -530,6 +626,8 @@ public final class WasmCanvas implements AutoCloseable {
             };
             for (const type of Object.keys(actions)) canvas.addEventListener(type, pointer, options);
             return () => {
+                controls.close();
+                delete canvas.orutoControls;
                 observer.disconnect();
                 controller.abort();
                 // A replacement canvas cannot inherit captures. End drags after the present callback.
@@ -540,4 +638,19 @@ public final class WasmCanvas implements AutoCloseable {
             };
             """)
     private static native JSObject listen(JSObject canvas, JSObject keyboard, Consumer<JSObject> dispatch);
+
+    /// Returns whether the browser accepted a pointer lock request.
+    @JS.Coerce
+    @JS(args = {"canvas", "enabled"}, value = "return !!canvas.orutoControls?.pointerLock(!!enabled);")
+    private static native boolean pointerLock(JSObject canvas, boolean enabled);
+
+    /// Requests a browser fullscreen transition.
+    @JS.Coerce
+    @JS(args = {"canvas", "enabled"}, value = "canvas.orutoControls?.fullscreen(!!enabled);")
+    private static native void fullscreen(JSObject canvas, boolean enabled);
+
+    /// Updates the screen wake lock on the current canvas.
+    @JS.Coerce
+    @JS(args = {"canvas", "enabled"}, value = "canvas.orutoControls?.wake(!!enabled);")
+    private static native void wake(JSObject canvas, boolean enabled);
 }
