@@ -161,4 +161,54 @@ final class WebDesktopCapabilitiesTest {
         }
         assertFalse(Files.exists(staged.get().getParent()));
     }
+
+    /// Round trips DOM pointer samples and confirmed browser controls.
+    @Test void browserControls() {
+        try (var host = new WebPlatformHost(); var window = window(host)) {
+            var lock = Objects.requireNonNull(window.queryCapability(PointerLockCapability.class));
+            var state = Objects.requireNonNull(window.queryCapability(WindowStateCapability.class));
+            var power = Objects.requireNonNull(host.queryCapability(WakeLockCapability.class));
+            var sample = new AtomicReference<HostPointerEvent>();
+            window.setEventListener(new SurfaceEventListener() {
+                /// Records the latest decoded sample.
+                @Override public void onPointerEvent(HostPointerEvent event) { sample.set(event); }
+            });
+            run(host, () -> {
+                try (var tab = new WebProbe(host)) {
+                    tab.await("cursor");
+                    tab.send("""
+                            {"type":"pointer","kind":"PEN","action":"MOVE","buttonsMask":32,"pressure":0.625,
+                             "tiltX":45,"tiltY":-30,"twist":180,"movementX":3.5,"movementY":-2}
+                            """);
+                    until(host, () -> sample.get() != null);
+                    var event = sample.get();
+                    assertEquals(HostStylusTool.ERASER, event.stylusTool());
+                    assertEquals(0.625f, event.pressure());
+                    assertEquals((float) (Math.PI / 4), event.tiltXRadians());
+                    assertEquals((float) (-Math.PI / 6), event.tiltYRadians());
+                    assertEquals((float) Math.PI, event.twistRadians());
+                    assertEquals(3.5f, event.relativeDeltaX());
+                    assertEquals(-2, event.relativeDeltaY());
+                    host.eventLoop().post(() -> {
+                        assertTrue(lock.setPointerLocked(true));
+                        assertFalse(lock.isPointerLocked());
+                        state.setWindowState(WindowState.FULLSCREEN);
+                        try (var lease = power.acquire(WakeLockKind.DISPLAY, "Playback")) {
+                            assertTrue(lease.isActive());
+                        }
+                    });
+                    assertEquals(true, message(tab, "pointer_lock").get("enabled"));
+                    assertEquals(true, message(tab, "fullscreen").get("enabled"));
+                    assertEquals(true, message(tab, "wake_lock").get("enabled"));
+                    assertEquals(false, message(tab, "wake_lock").get("enabled"));
+                    tab.send("{\"type\":\"pointer_lock_change\",\"locked\":true}");
+                    tab.send("{\"type\":\"fullscreen_change\",\"fullscreen\":true}");
+                    until(host, () -> lock.isPointerLocked() && state.windowState() == WindowState.FULLSCREEN);
+                    tab.send("{\"type\":\"pointer_lock_change\",\"locked\":false}");
+                    tab.send("{\"type\":\"fullscreen_change\",\"fullscreen\":false}");
+                    until(host, () -> !lock.isPointerLocked() && state.windowState() == WindowState.NORMAL);
+                }
+            });
+        }
+    }
 }

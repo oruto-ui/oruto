@@ -211,6 +211,7 @@ public final class WebPlatformHost extends WebSurfaceOwner implements RemoteEndp
                 boolean allowed = switch (wire.type()) {
                     case "client_caps", "display_caps", "frame_ack", "gpu_ack" -> true;
                     case "controller_connected", "controller_disconnected", "controller_state",
+                            "pointer_lock_change", "fullscreen_change",
                             "pointer", "key", "ime", "drop", "close_request" -> peer.role() == WebMirrorRole.INTERACTIVE;
                     case "metrics" -> mirror.allowRemoteResize() && peer.role() == WebMirrorRole.INTERACTIVE;
                     default -> false;
@@ -257,6 +258,7 @@ public final class WebPlatformHost extends WebSurfaceOwner implements RemoteEndp
 
     /// Exposes endpoint discovery and the current session clipboard.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == WakeLockCapability.class) return type.cast(services.wake);
         if (type == MultiSessionHostCapability.class && config.isolatedSessions()) return type.cast(this);
         if (type == FileDialogCapability.class || type == FileDownloadCapability.class) return type.cast(services.files);
         if (type == DesktopLaunchCapability.class) return type.cast(this);
@@ -368,6 +370,7 @@ public final class WebPlatformHost extends WebSurfaceOwner implements RemoteEndp
     @Override public synchronized void close() {
         if (!config.isolatedSessions()) check();
         if (closed) return;
+        services.wake.releaseAll();
         closed = true;
         if (mirror == null) loop.requestExit();
         @Nullable var registry = sessions;

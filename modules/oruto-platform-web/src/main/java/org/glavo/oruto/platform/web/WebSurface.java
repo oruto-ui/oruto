@@ -221,15 +221,24 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
                 var action = HostPointerAction.valueOf(m.text("action", "MOVE"));
                 boolean scroll = action == HostPointerAction.SCROLL
                         || action == HostPointerAction.MAGNIFY || action == HostPointerAction.ROTATE;
-                var event = new HostPointerEvent(host.pointer(peer, m), HostPointerKind.valueOf(m.text("kind", "MOUSE")),
+                var kind = HostPointerKind.valueOf(m.text("kind", "MOUSE"));
+                int buttons = m.integer("buttonsMask");
+                var tool = kind != HostPointerKind.PEN ? HostStylusTool.NONE
+                        : (buttons & 32) != 0 || m.flag("eraser") ? HostStylusTool.ERASER : HostStylusTool.TIP;
+                var event = new HostPointerEvent(host.pointer(peer, m), kind,
                         action, m.coordinate("x", 0), m.coordinate("y", 0), m.coordinate("scrollDeltaX", 0),
-                        m.coordinate("scrollDeltaY", 0), m.integer("button"), m.integer("buttonsMask"),
+                        m.coordinate("scrollDeltaY", 0), m.integer("button"), buttons,
                         m.integer("modifiersMask"), host.nanoTime(),
                         scroll ? HostScrollSource.valueOf(m.text("scrollSource", "UNKNOWN")) : HostScrollSource.UNKNOWN,
                         scroll ? HostScrollPhase.valueOf(m.text("scrollPhase", "NONE")) : HostScrollPhase.NONE,
                         scroll && m.flag("preciseScroll"), scroll && m.flag("momentumScroll"),
                         scroll ? m.coordinate("gestureScale", 1) : 1,
-                        scroll ? m.coordinate("gestureRotationRadians", 0) : 0);
+                        scroll ? m.coordinate("gestureRotationRadians", 0) : 0,
+                        tool, m.coordinate("pressure", buttons == 0 ? 0 : 1),
+                        (float) Math.toRadians(m.coordinate("tiltX", 0)),
+                        (float) Math.toRadians(m.coordinate("tiltY", 0)),
+                        (float) Math.toRadians(m.coordinate("twist", 0)),
+                        m.coordinate("movementX", 0), m.coordinate("movementY", 0));
                 host.track(peer, this, events, event);
                 events.onPointerEvent(event);
             }

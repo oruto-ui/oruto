@@ -57,6 +57,7 @@ public final class WebSessionHost extends WebSurfaceOwner {
             tab.scope = Objects.requireNonNull(handler.apply(this, window));
             loop.runLoop();
         } finally {
+            services.wake.releaseAll();
             services.appearanceListener = null;
             tab.pads.setListener(null);
             tab.pads.leave(peer);
@@ -114,6 +115,7 @@ public final class WebSessionHost extends WebSurfaceOwner {
 
     /// Exposes stable capabilities even outside input callbacks.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == WakeLockCapability.class) return type.cast(services.wake);
         if (type == ControllerCapability.class) return type.cast(tab.pads);
         if (type == ClipboardCapability.class) return type.cast(tab.clipboard);
         if (type == DesktopLaunchCapability.class || type == SystemAppearanceCapability.class) return type.cast(this);

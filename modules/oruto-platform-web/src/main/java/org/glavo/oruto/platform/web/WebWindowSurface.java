@@ -18,6 +18,8 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
 
     /// Exposes optional browser child slots and display color capabilities.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == PointerLockCapability.class) return type.cast(lock);
+        if (type == WindowStateCapability.class) return type.cast(policy);
         if (type == DisplayTopologyCapability.class) return type.cast(displayTopology);
         return type == org.glavo.oruto.spi.nativeview.NativeViewHostCapability.class ? type.cast(nativeViews)
                 : super.queryCapability(type);
@@ -47,6 +49,7 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
 
     /// Allows rendering only while the application requests visibility.
     @Override public void setVisible(boolean visible) {
+        if (!visible) lock.setPointerLocked(false);
         shown = visible;
         refreshVisibility();
     }
@@ -88,6 +91,7 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
                 "interactive", peer.role() == WebMirrorRole.INTERACTIVE,
                 "allowRemoteResize", host.mirror() != null && host.mirror().allowRemoteResize()));
         super.join(peer);
+        host.services().join(peer);
         nativeViews.join(peer);
         popups.values().forEach(popup -> popup.join(peer));
         refreshVisibility();
@@ -95,6 +99,9 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
 
     /// Unsubscribes the tab from both the window and its popups.
     @Override void leave(Connection peer) {
+        host.services().interactive.remove(peer);
+        if (peer == pointerOwner) clearLock();
+        if (peer == fullscreenOwner) clearFullscreen();
         hidden.remove(peer);
         super.leave(peer);
         for (var popup : popups.values()) popup.leave(peer);
@@ -110,7 +117,20 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
             if (popup != null) popup.receive(peer, m);
             return;
         }
+        if (m.type().equals("focus") && !m.flag("focused") && pointerOwner == peer) lock.setPointerLocked(false);
         switch (m.type()) {
+            case "pointer_lock_change" -> {
+                if (peer == pointerOwner) {
+                    if (m.flag("locked")) lock.update(true);
+                    else clearLock();
+                }
+            }
+            case "fullscreen_change" -> {
+                if (peer == fullscreenOwner) {
+                    if (m.flag("fullscreen")) policy.update(WindowState.FULLSCREEN);
+                    else clearFullscreen();
+                }
+            }
             case "native_view_message", "native_view_video_event" -> nativeViews.receive(peer, m);
             case "metrics" -> {
                 Size nextSize = new Size(m.coordinate("width", 0), m.coordinate("height", 0));
@@ -135,8 +155,62 @@ final class WebWindowSurface extends WebSurface implements WindowSurface {
     /// Closes all child canvases before retiring the window.
     @Override public void close() {
         for (var popup : List.copyOf(popups.values())) popup.close();
+        lock.setPointerLocked(false);
+        requestState(WindowState.NORMAL);
+        clearFullscreen();
+        for (var peer : viewers) {
+            if (host.services().interactive.remove(peer) && host.services().wake.isSystemSleepInhibited())
+                peer.text(Wire.message("wake_lock", id, "enabled", false));
+        }
         nativeViews.close();
         hidden.clear();
         super.close();
+    }
+
+    /// Browser that owns this request, including pending permission.
+    private @Nullable Connection pointerOwner;
+    /// Browser currently handling fullscreen requests.
+    private @Nullable Connection fullscreenOwner;
+    /// Browser-confirmed lock state.
+    private final PointerLockTracker lock = new PointerLockTracker(this::requestLock);
+    /// Browser-confirmed fullscreen state.
+    private final WindowStateTracker policy = new WindowStateTracker(this::requestState, _ -> {}, _ -> {});
+
+    /// Targets a single interactive viewer.
+    private boolean requestLock(boolean enabled) {
+        if (pointerOwner == null && enabled && !closed()) {
+            var peer = host.viewer(this);
+            if (peer == null || peer.role() != WebMirrorRole.INTERACTIVE) return false;
+            pointerOwner = peer;
+        }
+        if (pointerOwner == null) return !enabled;
+        pointerOwner.text(Wire.message("pointer_lock", id, "enabled", enabled));
+        if (!enabled) clearLock();
+        return true;
+    }
+
+    /// Clears ownership on denial, Escape or disconnect.
+    private void clearLock() {
+        pointerOwner = null;
+        lock.update(false);
+    }
+
+    /// Only normal and fullscreen are controllable by web applications.
+    private void requestState(WindowState value) {
+        if (value != WindowState.NORMAL && value != WindowState.FULLSCREEN) return;
+        boolean enabled = value == WindowState.FULLSCREEN;
+        if (fullscreenOwner == null && enabled && !closed()) {
+            var peer = host.viewer(this);
+            if (peer == null || peer.role() != WebMirrorRole.INTERACTIVE) return;
+            fullscreenOwner = peer;
+        }
+        if (fullscreenOwner == null) return;
+        fullscreenOwner.text(Wire.message("fullscreen", id, "enabled", enabled));
+    }
+
+    /// Drops the browser session's fullscreen state.
+    private void clearFullscreen() {
+        fullscreenOwner = null;
+        policy.update(WindowState.NORMAL);
     }
 }

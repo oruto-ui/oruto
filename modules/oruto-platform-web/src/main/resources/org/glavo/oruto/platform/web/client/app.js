@@ -137,6 +137,11 @@ function pointer(sample, id) {
             flushInput();
         }
     }
+    if (sample.action === "MOVE" && pending.has(key)) {
+        const last = pending.get(key).sample;
+        sample.movementX += last.movementX;
+        sample.movementY += last.movementY;
+    }
     pending.delete(key);
     pending.set(key, {id, sample});
     if (!scheduled) {
@@ -381,6 +386,89 @@ function fallback(error) {
 }
 
 // A canvas cannot switch context types. Replacement also retires queued PNG decodes.
+function browserControls(canvas, report) {
+    const listeners = new AbortController();
+    const options = {signal: listeners.signal};
+    let wantLock = false, wantFull = false, awake = false, sentinel = null, pendingWake = false;
+    const locked = () => document.pointerLockElement === canvas;
+    const full = () => document.fullscreenElement === canvas;
+    function pointerState() {
+        if (locked() && !wantLock) document.exitPointerLock();
+        else report("pointer_lock_change", {locked: locked()});
+    }
+    function fullState() {
+        if (full() && !wantFull) document.exitFullscreen().catch(() => {});
+        else report("fullscreen_change", {fullscreen: full()});
+    }
+    function pointerLock(enabled) {
+        wantLock = enabled;
+        try {
+            if (!enabled || locked()) pointerState();
+            else if (!canvas.requestPointerLock) {
+                pointerState();
+                return false;
+            } else canvas.requestPointerLock()?.catch(pointerState);
+            return true;
+        } catch {
+            pointerState();
+            return false;
+        }
+    }
+    function fullscreen(enabled) {
+        wantFull = enabled;
+        if (!enabled || full() || !canvas.requestFullscreen) fullState();
+        else canvas.requestFullscreen().catch(fullState);
+    }
+    async function refreshWake() {
+        if (!awake || document.hidden) {
+            const old = sentinel;
+            sentinel = null;
+            if (old) await old.release().catch(() => {});
+        } else if (!sentinel && !pendingWake && navigator.wakeLock) {
+            pendingWake = true;
+            try {
+                const next = await navigator.wakeLock.request("screen");
+                if (!awake || document.hidden) await next.release();
+                else {
+                    sentinel = next;
+                    next.addEventListener("release", () => {
+                        if (sentinel === next) sentinel = null;
+                    }, {once: true});
+                }
+            } catch {
+                // Permissions and power policy may prohibit inhibition.
+            } finally {
+                pendingWake = false;
+            }
+        }
+    }
+    function wake(enabled) {
+        awake = enabled;
+        refreshWake();
+    }
+    document.addEventListener("visibilitychange", refreshWake, options);
+    document.addEventListener("fullscreenchange", fullState, options);
+    document.addEventListener("pointerlockchange", pointerState, options);
+    document.addEventListener("pointerlockerror", pointerState, options);
+    window.addEventListener("blur", () => {
+        if (wantLock || locked()) pointerLock(false);
+    }, options);
+    return {pointerLock, fullscreen, wake, close() {
+        listeners.abort();
+        wake(false);
+        wantLock = wantFull = false;
+        if (locked()) document.exitPointerLock();
+        if (full()) document.exitFullscreen().catch(() => {});
+    }};
+}
+
+let controls = null, keepAwake = false;
+function bindControls() {
+    controls?.close();
+    controls = browserControls(main, send);
+    controls.wake(keepAwake);
+}
+
 function replaceCanvas(id) {
     const previous = surfaces.get(id).canvas;
     const canvas = previous.cloneNode(false);
@@ -389,6 +477,11 @@ function replaceCanvas(id) {
     if (previous === main) {
         sizes.unobserve(previous);
         main = canvas;
+        if (controls) {
+            bindControls();
+            send("pointer_lock_change", {locked: false});
+            send("fullscreen_change", {fullscreen: false});
+        }
         sizes.observe(main);
     }
     register(id, canvas);
@@ -493,6 +586,9 @@ function register(id, canvas) {
             const sample = {
                 pointerId: e.pointerId ?? 1, kind: (e.pointerType || "mouse").toUpperCase(),
                 action, ...logicalPoint(e, box, scale),
+                pressure: e.pressure, tiltX: e.tiltX, tiltY: e.tiltY, twist: e.twist,
+                eraser: (e.buttons & 32) !== 0 || e.button === 5,
+                movementX: (e.movementX || 0) / scale, movementY: (e.movementY || 0) / scale,
                 scrollDeltaX: (e.deltaX || 0) * factor, scrollDeltaY: (e.deltaY || 0) * factor,
                 button: action === "DOWN" || action === "UP" ? ([1, 4, 2, 8, 16][e.button] ?? 0) : 0,
                 buttonsMask: e.buttons, modifiersMask: modifiers(e)
@@ -785,6 +881,16 @@ async function clipboard(m) {
 function message(m) {
     const id = m.surfaceId;
     switch (m.type) {
+        case "pointer_lock":
+            controls?.pointerLock(m.enabled);
+            break;
+        case "fullscreen":
+            controls?.fullscreen(m.enabled);
+            break;
+        case "wake_lock":
+            keepAwake = m.enabled;
+            controls?.wake(keepAwake);
+            break;
         case "mirror_metrics":
             if (mirror) {
                 Object.assign(mirror, m);
@@ -815,6 +921,7 @@ function message(m) {
             for (const view of nativeViews.values()) removeNativeView(view);
             nativeViews.clear();
             register(id, main);
+            bindControls();
             serverAllowGpu = m.webgpu !== false;
             serverAllowGl2 = m.webgl2 === true;
             webgl2Failed = false;
@@ -962,6 +1069,9 @@ function connect() {
         retry = 300;
     };
     ws.onclose = () => {
+        controls?.close();
+        controls = null;
+        keepAwake = false;
         for (const view of nativeViews.values()) removeNativeView(view);
         nativeViews.clear();
         watchGamepads(false);

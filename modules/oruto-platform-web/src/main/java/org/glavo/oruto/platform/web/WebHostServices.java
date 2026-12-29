@@ -23,6 +23,9 @@ final class WebHostServices {
     WebHostServices(WebSurfaceOwner host, WebServer server) {
         this.server = server;
         files = new WebFiles(host);
+        wake = new WakeLockTracker(host.eventLoop(), (_, enabled) -> {
+            for (var peer : interactive) peer.text(Wire.message("wake_lock", 0, "enabled", enabled));
+        });
     }
 
     /// Dispatches parsed input and replies on the owning loop.
@@ -46,5 +49,17 @@ final class WebHostServices {
         if (next.equals(appearance)) return;
         appearance = next;
         if (appearanceListener != null) appearanceListener.accept(next);
+    }
+
+    /// Leases shared by the host's interactive viewers.
+    final WakeLockTracker wake;
+    /// Connected interactive clients.
+    final java.util.Set<Connection> interactive = new java.util.HashSet<>();
+
+    /// Replays effective inhibition on reconnect.
+    void join(Connection peer) {
+        if (peer.role() != WebMirrorRole.INTERACTIVE) return;
+        interactive.add(peer);
+        if (wake.isSystemSleepInhibited()) peer.text(Wire.message("wake_lock", 0, "enabled", true));
     }
 }

@@ -21,7 +21,7 @@ class Element extends EventTarget {
     }
 }
 
-test("canvas taps do not open the soft keyboard without an editor transition", async t => {
+test("canvas input, browser controls and soft keyboard transitions", async t => {
     const elements = new Map();
     globalThis.document = Object.assign(new EventTarget(), {
         querySelector(id) {
@@ -50,6 +50,66 @@ test("canvas taps do not open the soft keyboard without an editor transition", a
         socket.onmessage({data: JSON.stringify({type, surfaceId, ...fields})});
     const main = elements.get("#oruto-main"), ime = elements.get("#oruto-ime");
     receive("hello", 1, {webgpu: false});
+    await t.test("pointer lock follows browser changes and denial", () => {
+        main.requestPointerLock = () => {
+            document.pointerLockElement = main;
+            document.dispatchEvent(new Event("pointerlockchange"));
+        };
+        document.exitPointerLock = () => {
+            document.pointerLockElement = null;
+            document.dispatchEvent(new Event("pointerlockchange"));
+        };
+        receive("pointer_lock", 1, {enabled: true});
+        assert.equal(sent.at(-1).locked, true);
+        window.dispatchEvent(new Event("blur"));
+        assert.equal(document.pointerLockElement, null);
+        assert.equal(sent.findLast(m => m.type === "pointer_lock_change").locked, false);
+        main.requestPointerLock = () => { document.dispatchEvent(new Event("pointerlockerror")); };
+        receive("pointer_lock", 1, {enabled: true});
+        assert.equal(sent.at(-1).locked, false);
+    });
+    await t.test("fullscreen follows document state", () => {
+        main.requestFullscreen = async () => {
+            document.fullscreenElement = main;
+            document.dispatchEvent(new Event("fullscreenchange"));
+        };
+        document.exitFullscreen = async () => {
+            document.fullscreenElement = null;
+            document.dispatchEvent(new Event("fullscreenchange"));
+        };
+        receive("fullscreen", 1, {enabled: true});
+        assert.equal(sent.at(-1).fullscreen, true);
+        receive("fullscreen", 1, {enabled: false});
+        assert.equal(sent.at(-1).fullscreen, false);
+    });
+    await t.test("late wake grants are released after cancellation", async () => {
+        let grant, released = 0;
+        const wakeLock = {request: () => new Promise(resolve => { grant = resolve; })};
+        Object.defineProperty(globalThis, "navigator", {value: {wakeLock}, configurable: true});
+        receive("wake_lock", 1, {enabled: true});
+        receive("wake_lock", 1, {enabled: false});
+        grant({release: async () => released++});
+        await Promise.resolve();
+        assert.equal(released, 1);
+    });
+    await t.test("coalesced pen motion retains the last axes and all relative movement", () => {
+        let frame;
+        globalThis.requestAnimationFrame = callback => { frame = callback; };
+        for (const dx of [2, 3]) {
+            main.dispatchEvent(Object.assign(new Event("pointermove"), {
+                pointerId: 7, pointerType: "pen", buttons: 32, clientX: 10, clientY: 8,
+                pressure: dx / 4, tiltX: 25, tiltY: -10, twist: 180, movementX: dx, movementY: -1
+            }));
+        }
+        frame();
+        const sample = sent.at(-1);
+        assert.equal(sample.eraser, true);
+        assert.equal(sample.pressure, 0.75);
+        assert.equal(sample.tiltY, -10);
+        assert.equal(sample.twist, 180);
+        assert.equal(sample.movementX, 5);
+        assert.equal(sample.movementY, -2);
+    });
     await t.test("function keys retain identity without legacy keyCode", () => {
         for (let i = 1; i <= 12; i++) {
             const key = "F" + i;
