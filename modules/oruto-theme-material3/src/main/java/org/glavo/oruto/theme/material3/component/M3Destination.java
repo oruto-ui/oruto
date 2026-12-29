@@ -6,7 +6,9 @@ import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.base.reactive.BooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
@@ -16,6 +18,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.EventPhase;
+import org.glavo.oruto.core.input.HoverBoundary;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.layout.BoxConstraints;
@@ -35,7 +38,6 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.theme.material3.M3Ripple;
-import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.Material3TypeScale;
 import org.glavo.oruto.theme.material3.internal.M3SpringValue;
@@ -44,7 +46,7 @@ import org.jetbrains.annotations.Nullable;
 
 /// Shared keyboard and pointer destination for Material navigation bars and rails.
 @NotNullByDefault
-final class M3Destination extends Component {
+final class M3Destination extends Component implements HoverBoundary {
     /// Rail destinations use a narrower pill and vertical traversal.
     private final boolean rail;
     /// Label policy.
@@ -61,10 +63,10 @@ final class M3Destination extends Component {
     private final Consumer<Integer> moveFocus;
     /// Bounded ripple on the pill indicator.
     private final M3Ripple ripple = new M3Ripple();
-    /// Whether hovered.
-    private boolean hovered;
-    /// Whether pressed.
-    private boolean pressed;
+    /// Reactive hover flag updated via [HoverBoundary].
+    private final BooleanSignal hovered = Signal.ofBoolean(false);
+    /// Reactive press flag driving icon/label tints and pill state layer.
+    private final BooleanSignal pressed = Signal.ofBoolean(false);
 
     /// Constructs one bottom navigation tab.
     M3Destination(M3NavigationItem item, boolean rail, M3NavigationRail.LabelBehavior behavior, ReadableSignal<Boolean> selected,
@@ -80,26 +82,37 @@ final class M3Destination extends Component {
         onPointer(EventPhase.AT_TARGET, cx -> {
             var e = cx.event();
             switch (e.action()) {
-                case ENTER -> { hovered = true; pill.markDirty(DirtyDomain.PAINT); }
-                case LEAVE -> { hovered = false; pressed = false; ripple.cancel(); pill.markDirty(DirtyDomain.PAINT); }
+                case ENTER -> { hovered.set(true); pill.markDirty(DirtyDomain.PAINT); }
+                case LEAVE -> {
+                    hovered.set(false);
+                    pressed.set(false);
+                    ripple.cancel();
+                    pill.markDirty(DirtyDomain.PAINT);
+                }
                 case DOWN -> {
                     if (e.button() <= 1) {
-                        pressed = true;
+                        pressed.set(true);
                         var tab = Objects.requireNonNull(layoutGeometry()).snappedLogicalBounds();
                         var slot = Objects.requireNonNull(pill.layoutGeometry()).snappedLogicalBounds();
                         ripple.trigger(pill, cx.localX() + tab.x() - slot.x(), cx.localY() + tab.y() - slot.y());
+                        pill.markDirty(DirtyDomain.PAINT);
                         cx.stopPropagation();
                     }
                 }
                 case UP -> {
-                    if (pressed && e.button() <= 1) {
-                        pressed = false;
+                    if (pressed.peek() && e.button() <= 1) {
+                        pressed.set(false);
                         ripple.release();
+                        pill.markDirty(DirtyDomain.PAINT);
                         activate.run();
                         cx.stopPropagation();
                     }
                 }
-                case CANCEL -> { pressed = false; ripple.cancel(); }
+                case CANCEL -> {
+                    pressed.set(false);
+                    ripple.cancel();
+                    pill.markDirty(DirtyDomain.PAINT);
+                }
                 default -> {}
             }
         });
@@ -119,6 +132,15 @@ final class M3Destination extends Component {
         });
     }
 
+    /// Tracks pointer hover across the destination and its icon/label children.
+    @Override
+    public void onHoverWithin(boolean inside) {
+        if (hovered.peek() != inside) {
+            hovered.set(inside);
+            pill.markDirty(DirtyDomain.PAINT);
+        }
+    }
+
     /// Exposes `TAB` semantic role.
     @Override
     public SemanticRole semanticRole() { return SemanticRole.TAB; }
@@ -134,7 +156,8 @@ final class M3Destination extends Component {
         icon.style(s -> s.bind(StyleKey.FOREGROUND, () -> {
             var colors = Material3Tokens.from(environment()).colors();
             if (selected.get()) return colors.onSecondaryContainer();
-            boolean engaged = hovered || pressed || (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
+            boolean engaged = hovered.get() || pressed.get()
+                    || (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
             return engaged ? colors.onSurface() : colors.onSurfaceVariant();
         }));
     }
@@ -187,7 +210,7 @@ final class M3Destination extends Component {
                         if (selected.get()) {
                             return !rail && tokens.motion().expressive() ? colors.secondary() : colors.onSurface();
                         }
-                        boolean engaged = hovered || pressed
+                        boolean engaged = hovered.get() || pressed.get()
                                 || (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
                         return engaged ? colors.onSurface() : colors.onSurfaceVariant();
                     }));
@@ -282,11 +305,9 @@ final class M3Destination extends Component {
             }
             int mask = M3Destination.this.pseudoStateMask();
             boolean focused = (mask & PseudoState.FOCUS_VISIBLE.mask()) != 0;
-            float alpha = layer.animateTo(this, M3StateLayer.alpha(hovered, focused, pressed && !ripple.isVisible(), false),
-                    tokens.motion().fastEffects());
             var ink = tokens.motion().expressive() ? colors.onSecondaryContainer() : colors.onSurface();
-            if (alpha > 0f) canvas.fillRoundedRect(shape, Brush.solid(M3StateLayer.overlayColor(ink, alpha)));
-            ripple.paint(canvas, bounds, shape, ink);
+            M3Fab.paintStateAndRipple(this, canvas, bounds, shape, ink,
+                    hovered.peek(), focused, pressed.peek(), layer, ripple, tokens);
             M3Typography.innerFocusRing(M3Destination.this, canvas, bounds, CornerRadii.all(r));
         }
     }

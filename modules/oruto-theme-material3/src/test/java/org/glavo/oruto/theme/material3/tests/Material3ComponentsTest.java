@@ -557,6 +557,49 @@ final class Material3ComponentsTest {
         }
     }
 
+    /// Verifies HoverBoundary triggers hover state layers and settles cleanly on inactive navigation bar and drawer items.
+    @Test void navigationHoverTracksHoverBoundary() {
+        var selected = Signal.of("one");
+        var navIcon = Box.create().size(20, 20);
+        var navItems = List.of(
+                M3NavigationItem.of("one", "One", Box.create().size(20, 20)),
+                M3NavigationItem.of("two", "Two", navIcon));
+        var navBar = M3NavigationBar.controlled(navItems, selected, selected::set);
+        try (var platform = HeadlessTestPlatform.create(new Size(416, 80), 1f, Color.WHITE)) {
+            platform.mount(navBar, env());
+            var pillBounds = Objects.requireNonNull(Objects.requireNonNull(navIcon.parent()).layoutGeometry())
+                    .logicalBounds();
+            int sampleX = (int) pillBounds.x() + 4;
+            int sampleY = (int) pillBounds.centerY();
+            int before = pixel(platform, sampleX, sampleY);
+            platform.movePointer(pillBounds.centerX(), pillBounds.centerY(),
+                    org.glavo.oruto.core.input.PointerKind.MOUSE);
+            settle(platform);
+            assertNotEquals(before, pixel(platform, sampleX, sampleY));
+        }
+
+        var drawerSelected = Signal.of("one");
+        var drawerIcon = Box.create().size(20, 20);
+        var drawerItems = List.of(
+                M3NavigationItem.of("one", "One", Box.create().size(20, 20)),
+                M3NavigationItem.of("two", "Two", drawerIcon));
+        var drawer = org.glavo.oruto.theme.material3.component.M3NavigationDrawer.standard(
+                drawerItems, drawerSelected, drawerSelected::set);
+        try (var platform = HeadlessTestPlatform.create(new Size(360, 200), 1f, Color.WHITE)) {
+            platform.mount(drawer, env());
+            var rowBounds = Objects.requireNonNull(
+                    Objects.requireNonNull(Objects.requireNonNull(Objects.requireNonNull(
+                            drawerIcon.parent()).parent()).parent()).parent().layoutGeometry()).logicalBounds();
+            int sampleX = (int) rowBounds.maxX() - 8;
+            int sampleY = (int) rowBounds.centerY();
+            int before = pixel(platform, sampleX, sampleY);
+            platform.movePointer(rowBounds.maxX() - 8f, rowBounds.centerY(),
+                    org.glavo.oruto.core.input.PointerKind.MOUSE);
+            settle(platform);
+            assertNotEquals(before, pixel(platform, sampleX, sampleY));
+        }
+    }
+
     /// Reads an unconverted CPU pixel.
     private static int pixel(HeadlessTestPlatform platform, int x, int y) {
         try (var pixels = platform.renderPixels(RESOURCES)) {

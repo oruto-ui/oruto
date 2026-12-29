@@ -12,6 +12,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
+import org.glavo.oruto.base.reactive.BooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
@@ -29,6 +30,7 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.DirectionalDragGestureRecognizer;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.HitTestPolicy;
+import org.glavo.oruto.core.input.HoverBoundary;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
@@ -333,7 +335,7 @@ public final class M3NavigationDrawer extends Component {
 
     /// Single `56dp`-tall full-pill drawer destination row.
     @NotNullByDefault
-    private static final class DrawerRow extends Component implements OverlayPainter {
+    private static final class DrawerRow extends Component implements OverlayPainter, UnderlayPainter, HoverBoundary {
         /// Destination descriptor.
         private final M3NavigationItem item;
         /// Selection flag.
@@ -346,10 +348,10 @@ public final class M3NavigationDrawer extends Component {
         private final M3Ripple ripple = new M3Ripple();
         /// Fade of the hover and focus state layer.
         private final M3SpringValue stateAlpha = new M3SpringValue();
-        /// Hover flag.
-        private boolean hovered;
-        /// Press flag.
-        private boolean pressed;
+        /// Reactive hover flag updated via [HoverBoundary].
+        private final BooleanSignal hovered = Signal.ofBoolean(false);
+        /// Reactive press flag.
+        private final BooleanSignal pressed = Signal.ofBoolean(false);
 
         /// Constructs one drawer row.
         DrawerRow(M3NavigationItem item, ReadableSignal<Boolean> selected,
@@ -368,24 +370,35 @@ public final class M3NavigationDrawer extends Component {
             onPointer(EventPhase.AT_TARGET, cx -> {
                 var e = cx.event();
                 switch (e.action()) {
-                    case ENTER -> { hovered = true; markDirty(DirtyDomain.PAINT); }
-                    case LEAVE -> { hovered = false; pressed = false; ripple.cancel(); markDirty(DirtyDomain.PAINT); }
+                    case ENTER -> { hovered.set(true); markDirty(DirtyDomain.PAINT); }
+                    case LEAVE -> {
+                        hovered.set(false);
+                        pressed.set(false);
+                        ripple.cancel();
+                        markDirty(DirtyDomain.PAINT);
+                    }
                     case DOWN -> {
                         if (e.button() <= 1) {
-                            pressed = true;
+                            pressed.set(true);
                             ripple.trigger(this, cx.localX(), cx.localY());
+                            markDirty(DirtyDomain.PAINT);
                             cx.stopPropagation();
                         }
                     }
                     case UP -> {
-                        if (pressed && e.button() <= 1) {
-                            pressed = false;
+                        if (pressed.peek() && e.button() <= 1) {
+                            pressed.set(false);
                             ripple.release();
+                            markDirty(DirtyDomain.PAINT);
                             activate.run();
                             cx.stopPropagation();
                         }
                     }
-                    case CANCEL -> { pressed = false; ripple.cancel(); }
+                    case CANCEL -> {
+                        pressed.set(false);
+                        ripple.cancel();
+                        markDirty(DirtyDomain.PAINT);
+                    }
                     default -> {}
                 }
             });
@@ -401,6 +414,15 @@ public final class M3NavigationDrawer extends Component {
             });
         }
 
+        /// Tracks pointer hover across the drawer row and its icon/label children.
+        @Override
+        public void onHoverWithin(boolean inside) {
+            if (hovered.peek() != inside) {
+                hovered.set(inside);
+                markDirty(DirtyDomain.PAINT);
+            }
+        }
+
         /// Exposes `TAB` role.
         @Override
         public SemanticRole semanticRole() { return SemanticRole.TAB; }
@@ -410,10 +432,6 @@ public final class M3NavigationDrawer extends Component {
         public int semanticFlags(@Nullable PartId part) {
             return selected.peek() ? SemanticFlag.SELECTED.mask() : 0;
         }
-
-        /// Opts into full-pill indicator painting.
-        @Override
-        public boolean paintsDecoration() { return true; }
 
         /// Builds leading `24x24` icon, `labelLarge` label, and optional `labelLarge` badge text.
         @Override
@@ -425,7 +443,7 @@ public final class M3NavigationDrawer extends Component {
                     .bind(StyleKey.FOREGROUND, () -> {
                         var colors = Material3Tokens.from(environment()).colors();
                         if (selected.get()) return colors.onSecondaryContainer();
-                        boolean engaged = hovered || pressed
+                        boolean engaged = hovered.get() || pressed.get()
                                 || (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
                         return engaged ? colors.onSurface() : colors.onSurfaceVariant();
                     }));
@@ -438,7 +456,7 @@ public final class M3NavigationDrawer extends Component {
                 baseIcon.style(s -> s.bind(StyleKey.FOREGROUND, () -> {
                     var colors = Material3Tokens.from(environment()).colors();
                     if (selected.get()) return colors.onSecondaryContainer();
-                    boolean engaged = hovered || pressed
+                    boolean engaged = hovered.get() || pressed.get()
                             || (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
                     return engaged ? colors.onSurface() : colors.onSurfaceVariant();
                 }));
@@ -466,25 +484,38 @@ public final class M3NavigationDrawer extends Component {
             return new AsymmetricRowPadding(row, 16f, 24f);
         }
 
-        /// Paints hover/press state layer, ripple, and inner focus ring above the full-pill row.
+        /// Paints background fill, single-layer cross-faded state overlay, and ripple behind row content.
         @Override
-        public void paintOverlay(Canvas canvas, Rect bounds) {
+        public void paintUnderlay(Canvas canvas, Rect bounds) {
             if (bounds.isEmpty()) return;
-            var colors = Material3Tokens.from(environment()).colors();
+            var tokens = Material3Tokens.from(environment());
+            var colors = tokens.colors();
             boolean active = selected.peek();
             var shape = RoundedRect.of(bounds, CornerRadii.all(bounds.height() / 2f));
+            canvas.fillRoundedRect(shape, presented(StyleKey.BACKGROUND));
             boolean focused = (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
-            float alpha = stateAlpha.animateTo(this,
-                    M3StateLayer.alpha(hovered, focused, pressed && !ripple.isVisible(), false),
-                    Material3Tokens.from(environment()).motion().fastEffects());
             var stateTint = active ? colors.onSecondaryContainer() : colors.onSurface();
             var pressTint = colors.onSecondaryContainer();
+            boolean splashVisible = ripple.isVisible();
+            boolean splashActive = splashVisible && ripple.isPressed();
+            float target = splashActive ? 0f
+                    : M3StateLayer.alpha(hovered.peek(), focused, pressed.peek() && !splashVisible, false);
+            float alpha = stateAlpha.animateTo(this, target, tokens.motion().fastEffects());
+            if (splashVisible) {
+                alpha *= 1f - ripple.fadeAlpha();
+            }
             if (alpha > 0f) {
                 canvas.fillRoundedRect(shape, Brush.solid(M3StateLayer.overlayColor(stateTint, alpha)));
             }
-            if (ripple.isVisible()) {
+            if (splashVisible) {
                 ripple.paint(canvas, bounds, shape, pressTint);
             }
+        }
+
+        /// Paints only the MD3 inner focus ring above row content.
+        @Override
+        public void paintOverlay(Canvas canvas, Rect bounds) {
+            if (bounds.isEmpty()) return;
             M3Typography.innerFocusRing(this, canvas, bounds, CornerRadii.all(bounds.height() / 2f));
         }
     }
