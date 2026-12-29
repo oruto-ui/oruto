@@ -14,6 +14,8 @@ import static org.glavo.oruto.platform.macos.internal.MacosStructs.*;
 /// Routes NSEvent, drag destination and NSTextInputClient messages.
 @NotNullByDefault
 final class MacosInput {
+    /// Tool reported by the last tablet proximity event.
+    private boolean eraser;
     /// Owner of the input context.
     private final MacosSurface surface;
     /// Editor connection.
@@ -81,6 +83,7 @@ final class MacosInput {
             case "draggingEntered:", "draggingUpdated:", "draggingExited:", "performDragOperation:" -> {
                 return drag(name,event);
             }
+            case "tabletProximity:" -> eraser = number(event, "pointingDeviceType") == 3;
             default -> pointer(event,name);
         }
         return NULL;
@@ -88,6 +91,7 @@ final class MacosInput {
     /// Sends committed text once, retaining physical control keys for shortcuts.
     private void key(MemorySegment event,String name) {
         int scan = Short.toUnsignedInt((short)msg("s",event,"keyCode"));
+        if (scan == 53 && surface instanceof MacosWindowSurface top) top.lock(false);
         int code = MacosKeymap.key(scan);
         long rawFlags = number(event,"modifierFlags");
         int mods = MacosKeymap.modifiers(rawFlags);
@@ -181,8 +185,23 @@ final class MacosInput {
                         precise ? HostScrollSource.TRACKPAD : HostScrollSource.WHEEL,
                         MacosKeymap.scrollPhase(phase), precise, momentum != 0));
             } else {
-                surface.listener.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, action, x, y,
-                        0, 0, button, buttons, modifiers, System.nanoTime()));
+                boolean tablet = name.equals("tabletPoint:") || (action != HostPointerAction.ENTER
+                        && action != HostPointerAction.LEAVE && (short) msg("s", event, "subtype") == 1);
+                if (tablet) {
+                    var tilt = (MemorySegment) msg("P", event, "tilt", a);
+                    var sample = new HostPointerEvent(2, HostPointerKind.PEN, action, x, y, 0, 0,
+                            button, buttons, modifiers, System.nanoTime());
+                    surface.listener.onPointerEvent(MacosWindowPolicy.tablet(sample, eraser, floatVal(event, "pressure"),
+                            at(tilt, 0), at(tilt, 1), floatVal(event, "rotation")));
+                } else {
+                    var sample = new HostPointerEvent(1, HostPointerKind.MOUSE, action, x, y,
+                            0, 0, button, buttons, modifiers, System.nanoTime());
+                    if (surface instanceof MacosWindowSurface top && top.locked() && action == HostPointerAction.MOVE) {
+                        sample = sample.withRelativeDelta((float) (double) msg("d", event, "deltaX"),
+                                (float) (double) msg("d", event, "deltaY"));
+                    }
+                    surface.listener.onPointerEvent(sample);
+                }
             }
         }
     }

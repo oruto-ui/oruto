@@ -123,7 +123,7 @@ final class MacosClasses {
         methods(view,"ppp","makeBackingLayer validAttributesForMarkedText");
         methods(view,"vpp","unmarkText viewDidChangeEffectiveAppearance");
         methods(view,"vppp","mouseDown: mouseUp: mouseMoved: mouseDragged: rightMouseDown: rightMouseUp: "
-                + "rightMouseDragged: otherMouseDown: otherMouseUp: otherMouseDragged: mouseEntered: mouseExited: "
+                + "rightMouseDragged: otherMouseDown: otherMouseUp: otherMouseDragged: mouseEntered: mouseExited: tabletPoint: tabletProximity: "
                 + "scrollWheel: magnifyWithEvent: rotateWithEvent: keyDown: keyUp: flagsChanged: doCommandBySelector: draggingExited: "
                 + "copy: cut: paste: selectAll: appearanceChanged:");
         methods(view,"vpppNN","setMarkedText:selectedRange:replacementRange:");
@@ -144,7 +144,7 @@ final class MacosClasses {
         var delegate = subclass("NSObject","OrutoWindowDelegate");
         methods(delegate,"bppp","windowShouldClose:");
         methods(delegate,"vppp","windowDidResize: windowDidChangeBackingProperties: windowDidChangeScreen: "
-                + "windowDidBecomeKey: windowDidResignKey: windowDidMiniaturize: windowDidDeminiaturize:");
+                + "windowDidBecomeKey: windowDidResignKey: windowDidMiniaturize: windowDidDeminiaturize: windowDidEnterFullScreen: windowDidExitFullScreen:");
         call("objc_registerClassPair",delegate);
         if (accessible) installAccessibility();
         installed = true;

@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.macos;
 
+import org.glavo.oruto.platform.macos.internal.MacosWindowPolicy;
 import org.glavo.oruto.spi.nativeview.*;
 import org.glavo.oruto.platform.macos.internal.MacosBackdropMapper;
 import org.glavo.oruto.platform.macos.internal.MacosVersion;
@@ -94,6 +95,7 @@ final class MacosWindowSurface extends MacosSurface implements WindowSurface, Wi
     MacosWindowSurface(MacosPlatformHost host, WindowDescriptor d) {
         super(host, d.initialLogicalSize(), d.decorated()
                 ? TITLED | CLOSABLE | MINIATURIZABLE | (d.resizable() ? RESIZABLE : 0L) : 0L, false);
+        msg("vl", window, "setCollectionBehavior:", number(window, "collectionBehavior") | (1L << 7));
         setTitle(d.title());
         applyInitialPlacement(d.initialPlacement());
     }
@@ -198,6 +200,9 @@ final class MacosWindowSurface extends MacosSurface implements WindowSurface, Wi
     }
     /// Detaches children before closing their owner.
     @Override public void close() {
+        if (lifecycleState() == SurfaceLifecycleState.CLOSED) return;
+        lock(false);
+        attention(null);
         for (var slot : java.util.List.copyOf(slots)) slot.close();
         for (var child : List.copyOf(host.surfaces))
             if (child instanceof MacosPopupSurface panel && panel.owner==this) panel.close();
@@ -264,5 +269,86 @@ final class MacosWindowSurface extends MacosSurface implements WindowSurface, Wi
             send(child, "release");
             send(clip, "release");
         }
+    }
+
+    /// Native state observations.
+    private final WindowStateTracker states = new WindowStateTracker(this::request, this::limits, this::attention);
+    /// Relative mouse ownership.
+    private final PointerLockTracker pointer = new PointerLockTracker(this::lock);
+    /// Mode to apply after AppKit's asynchronous fullscreen exit.
+    private @Nullable WindowState pending;
+    /// Active Dock notification.
+    private long notification = -1;
+
+    /// Adds top-level controls to the base surface.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == WindowStateCapability.class) return type.cast(states);
+        if (type == PointerLockCapability.class) return type.cast(pointer);
+        return super.queryCapability(type);
+    }
+
+    /// Reports a confirmed relative mode, including during initial creation.
+    boolean locked() { return pointer != null && pointer.isPointerLocked(); }
+
+    /// Balances application cursor visibility with CoreGraphics association.
+    boolean lock(boolean enabled) {
+        if (locked() == enabled) return true;
+        if (enabled && (!flag(window, "isKeyWindow") || !available("CGAssociateMouseAndMouseCursorPosition"))) return false;
+        if ((int) call("CGAssociateMouseAndMouseCursorPosition", enabled ? 0 : 1) != 0 && enabled) return false;
+        pointer.update(enabled);
+        applyCursor(enabled);
+        return true;
+    }
+
+    /// Reads the actual mode after AppKit transitions.
+    void transitionEvent(String name) {
+        if (states == null) return;
+        if (name.equals("windowDidResignKey:")) lock(false);
+        if (name.equals("windowDidBecomeKey:")) attention(null);
+        if (name.equals("windowDidExitFullScreen:") && pending != null) {
+            var next = pending;
+            pending = null;
+            request(next);
+        }
+        refreshState();
+    }
+
+    /// Samples native state without requesting another transition.
+    private void refreshState() {
+        states.update(flag(window, "isMiniaturized") ? WindowState.MINIMIZED
+                : (number(window, "styleMask") & (1L << 14)) != 0 ? WindowState.FULLSCREEN
+                : flag(window, "isZoomed") ? WindowState.MAXIMIZED : WindowState.NORMAL);
+    }
+
+    /// Avoids toggling an already active state.
+    private void request(WindowState next) {
+        boolean full = (number(window, "styleMask") & (1L << 14)) != 0;
+        if (next != WindowState.MINIMIZED && flag(window, "isMiniaturized")) send(window, "deminiaturize:", NULL);
+        if (full != (next == WindowState.FULLSCREEN)) {
+            pending = full ? next : null;
+            send(window, "toggleFullScreen:", NULL);
+            return;
+        }
+        if (next == WindowState.MINIMIZED) send(window, "miniaturize:", NULL);
+        else if (!full && flag(window, "isZoomed") != (next == WindowState.MAXIMIZED)) send(window, "zoom:", NULL);
+        refreshState();
+    }
+
+    /// Content sizes use logical points.
+    private void limits(WindowSizeConstraints bounds) {
+        var min = bounds.minimum();
+        var max = bounds.maximum();
+        try (var a = Arena.ofConfined()) {
+            msg("vP", window, "setContentMinSize:", a.allocateFrom(ValueLayout.JAVA_DOUBLE, (double) min.width(), (double) min.height()));
+            msg("vP", window, "setContentMaxSize:", a.allocateFrom(ValueLayout.JAVA_DOUBLE,
+                    MacosWindowPolicy.maximum(max.width()), MacosWindowPolicy.maximum(max.height())));
+        }
+    }
+
+    /// Replaces an existing Dock request.
+    private void attention(@Nullable AttentionUrgency urgency) {
+        var app = ptr(cls("NSApplication"), "sharedApplication");
+        if (notification >= 0) msg("vl", app, "cancelUserAttentionRequest:", notification);
+        notification = urgency == null ? -1 : (long) msg("ll", app, "requestUserAttention:", MacosWindowPolicy.attention(urgency));
     }
 }

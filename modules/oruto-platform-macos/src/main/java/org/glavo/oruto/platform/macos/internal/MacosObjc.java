@@ -33,13 +33,15 @@ public final class MacosObjc {
             Map.entry("CGBitmapContextCreate","ppllllpi"), Map.entry("CGContextDrawImage","vpRp"),
             Map.entry("CGContextRelease","vp"),
             Map.entry("CGImageCreate","plllllpippbi"), Map.entry("CGImageRelease","vp"),
+            Map.entry("CGAssociateMouseAndMouseCursorPosition","ii"),
+            Map.entry("IOPMAssertionCreateWithName","ipipp"), Map.entry("IOPMAssertionRelease","ii"),
             Map.entry("IOPSCopyPowerSourcesInfo","p"), Map.entry("IOPSCopyPowerSourcesList","pp"),
             Map.entry("IOPSGetPowerSourceDescription","ppp"), Map.entry("NSAccessibilityPostNotification","vpp"));
     /// Objective-C signatures omit self and _cmd.
     private static final @Unmodifiable List<String> MESSAGES = List.of(
             "f","p","pp","ppp","pppp","ppl","pl","pd","pR","pRllb","plppb","pdpppb","plPldlpsll",
             "l","ll","s","d","b","bp","bpp","v","vp","vpp","vppp","vpppp","vl","vd","vb","vpb",
-            "vpl","vR","vRb","P","PP","PPp","R","RR","RRp","V","bl","pRlpp","ppP");
+            "vP","vpl","vR","vRb","P","PP","PPp","R","RR","RRp","V","bl","pRlpp","ppP");
     /// Callback signatures include implicit parameters.
     private static final @Unmodifiable List<String> CALLBACKS = List.of(
             "bpp","bppp","vpp","vppp","ppp","pppP","pppl","lppp","lppP",
@@ -131,7 +133,8 @@ public final class MacosObjc {
             }
             SYMBOLS = symbols;
             FUNCTIONS.forEach((name, code) -> {
-                if (name.equals("CGDisplayCreateImage") || name.equals("CGWindowListCreateImage")
+                if (name.startsWith("IOPMAssertion") || name.equals("CGAssociateMouseAndMouseCursorPosition")
+                        || name.equals("CGDisplayCreateImage") || name.equals("CGWindowListCreateImage")
                         || name.equals("CGPreflightScreenCaptureAccess")) {
                     SYMBOLS.find(name).ifPresent(address -> HANDLES.put(name, linker.downcallHandle(address, descriptor(code))));
                 } else HANDLES.put(name, linker.downcallHandle(symbol(name), descriptor(code)));

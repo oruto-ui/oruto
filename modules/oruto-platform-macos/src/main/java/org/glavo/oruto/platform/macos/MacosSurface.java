@@ -182,7 +182,9 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
         if (accessibility != null && (receiver!=view.address() && receiver!=delegate.address()
                 || name.startsWith("accessibility") || name.equals("isAccessibilityElement")))
             return accessibility.dispatch(receiver,name,args);
+        if (this instanceof MacosWindowSurface top && name.startsWith("windowDid")) top.transitionEvent(name);
         switch (name) {
+            case "windowDidEnterFullScreen:", "windowDidExitFullScreen:" -> {}
             case "windowShouldClose:" -> { host.loop.post(listener::onCloseRequested); return (byte)0; }
             case "windowDidChangeScreen:" -> refreshDisplayInterval();
             case "windowDidResize:", "windowDidChangeBackingProperties:" -> {
@@ -309,7 +311,8 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
     /// Balances hide and unhide on exits and teardown.
     void applyCursor(boolean inside) {
         pointerInside = inside;
-        boolean hide = inside && cursor.equals("HIDE");
+        boolean hide = (this instanceof MacosWindowSurface top && top.locked())
+                || (inside && cursor.equals("HIDE"));
         if (hide!=hidden) send(cls("NSCursor"),hide?"hide":"unhide");
         hidden = hide;
         if (inside && !hide) send(ptr(cls("NSCursor"),cursor),"set");

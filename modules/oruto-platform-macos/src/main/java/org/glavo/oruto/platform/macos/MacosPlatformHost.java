@@ -44,6 +44,7 @@ public final class MacosPlatformHost implements PlatformHost {
         try (var scope = pool()) {
             var app = ptr(cls("NSApplication"),"sharedApplication");
             loop = new MacosEventLoop(app, this::report);
+            wakeLocks = new WakeLockTracker(loop, this::inhibit);
             msg("bl",app,"setActivationPolicy:",0L);
             MacosClasses.install();
             var bar = ptr(cls("NSMenu"),"new");
@@ -99,6 +100,7 @@ public final class MacosPlatformHost implements PlatformHost {
     }
     /// Host services.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == WakeLockCapability.class) return type.cast(wakeLocks);
         if (closed) return null;
         if (type == org.glavo.oruto.spi.tray.TrayCapability.class) {
             if (tray == null) {
@@ -128,6 +130,7 @@ public final class MacosPlatformHost implements PlatformHost {
         if (!loop.isPlatformThread()) throw new IllegalStateException("Expected AppKit thread");
         closed = true;
         try (var scope = pool()) {
+            wakeLocks.releaseAll();
             for (var surface : List.copyOf(surfaces).reversed()) surface.close();
             if (appMenu != null) appMenu.clearApplicationMenu();
             controllers.close();
@@ -141,6 +144,28 @@ public final class MacosPlatformHost implements PlatformHost {
             loop.requestExit();
             // There may be no further AppKit turn to commit pending layer changes before JVM shutdown.
             send(cls("CATransaction"),"flush");
+        }
+    }
+
+    /// Idle assertions shared across all windows.
+    private final WakeLockTracker wakeLocks;
+    /// Active IOKit assertion, zero when none.
+    private int assertion;
+
+    /// Replaces an idle assertion on effective policy transitions.
+    private void inhibit(boolean display, boolean system) {
+        if (!available("IOPMAssertionCreateWithName") || !available("IOPMAssertionRelease")) return;
+        try (var scope = pool(); var a = Arena.ofConfined()) {
+            if (assertion != 0) {
+                call("IOPMAssertionRelease", assertion);
+                assertion = 0;
+            }
+            if (!system) return;
+            var id = a.allocate(ValueLayout.JAVA_INT);
+            String key = display ? "PreventUserIdleDisplaySleep" : "PreventUserIdleSystemSleep";
+            if ((int) call("IOPMAssertionCreateWithName", str(key), 255, str("Oruto activity"), id) == 0) {
+                assertion = id.get(ValueLayout.JAVA_INT, 0);
+            }
         }
     }
 }
