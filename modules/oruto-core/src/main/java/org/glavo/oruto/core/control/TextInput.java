@@ -339,6 +339,11 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         return document;
     }
 
+    /// Reactive signal tracking committed text values in both uncontrolled and controlled modes.
+    public ReadableSignal<String> textSignal() {
+        return source;
+    }
+
     /// Current document revision.
     public long editRevision() {
         return revision;

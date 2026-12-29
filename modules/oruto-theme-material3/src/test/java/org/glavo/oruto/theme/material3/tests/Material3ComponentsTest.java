@@ -191,9 +191,19 @@ final class Material3ComponentsTest {
                 platform.advanceTime(Duration.ofMillis(20));
             }
             assertEquals(M3BottomSheet.Detent.EXPANDED, detent.peek());
-            assertEquals(0.92f, sheet.currentFraction(), 0.02f);
+            assertEquals(0.91f, sheet.currentFraction(), 0.02f);
             assertEquals(0, platform.runtime().activeTickers());
             assertTrue(sheet.isOverlay());
+
+            // Clicking the 48x48 centered drag handle toggles EXPANDED <-> PARTIAL.
+            float expandedTop = 800f * (1f - sheet.currentFraction());
+            platform.click(200f, expandedTop + 24f);
+            settle(platform);
+            assertEquals(M3BottomSheet.Detent.PARTIAL, detent.peek());
+            float partialTop = 800f * (1f - sheet.currentFraction());
+            platform.click(200f, partialTop + 24f);
+            settle(platform);
+            assertEquals(M3BottomSheet.Detent.EXPANDED, detent.peek());
 
             assertTrue(sheet.handleBack());
             for (int i = 0; i < 60; i++) {
@@ -210,6 +220,15 @@ final class Material3ComponentsTest {
             platform.drag(200f, start, 200f, start - 280f, 12, org.glavo.oruto.core.input.PointerKind.TOUCH);
             settle(platform);
             assertEquals(M3BottomSheet.Detent.EXPANDED, detent.peek());
+        }
+
+        var content = Box.create().size(200, 120);
+        var noHandleSheet = M3BottomSheet.standard(content, Signal.of(M3BottomSheet.Detent.PARTIAL), ignored -> {})
+                .showDragHandle(false);
+        try (var platform = HeadlessTestPlatform.create(new Size(400, 800), 1f, Color.WHITE)) {
+            platform.mount(noHandleSheet, env());
+            float sheetTop = 800f * 0.5f;
+            assertEquals(sheetTop + 16f, Objects.requireNonNull(content.layoutGeometry()).logicalBounds().y(), 1f);
         }
     }
 
@@ -339,32 +358,124 @@ final class Material3ComponentsTest {
         }
     }
 
-    /// Samples transparent outline gaps and the second row of the focused filled indicator.
+    /// Samples transparent outline gaps (`y = 8`/`63`) and focused filled indicator (`y = 54`/`55`).
     @Test void fieldNotchFocusAndError() {
         for (var variant : M3TextField.Variant.values()) {
             var error = Signal.of(false);
             var field = M3TextField.of(variant, "Title").maxLength(24).supportingText("Optional")
                     .errorText(Signal.computed(() -> error.get() ? "Required" : null));
-            try (var platform = HeadlessTestPlatform.create(new Size(280, 78), 1f, Color.TRANSPARENT)) {
+            try (var platform = HeadlessTestPlatform.create(new Size(280, 86), 1f, Color.TRANSPARENT)) {
                 platform.mount(field, env());
                 boolean outline = variant == M3TextField.Variant.OUTLINED;
-                int before = pixel(platform, 13, outline ? 0 : 54);
+                int before = pixel(platform, 13, outline ? 8 : 54);
                 assertTrue(platform.runtime().focusManager().requestFocus(new FocusTarget(field.input(), null), true));
                 platform.commit();
                 assertTrue(platform.runtime().activeTickers() > 0);
                 settle(platform);
-                int active = pixel(platform, 13, outline ? 0 : 54);
+                int active = pixel(platform, 13, outline ? 8 : 54);
                 assertNotEquals(before, active);
                 if (outline) assertEquals(0, active);
-                int validStroke = pixel(platform, 200, 55);
+                int validStroke = pixel(platform, 200, outline ? 63 : 55);
                 field.input().requestText("Demo");
                 error.set(true);
                 platform.commit();
                 settle(platform);
-                assertNotEquals(validStroke, pixel(platform, 200, 55));
-                if (outline) assertEquals(0, pixel(platform, 13, 0));
+                assertNotEquals(validStroke, pixel(platform, 200, outline ? 63 : 55));
+                if (outline) assertEquals(0, pixel(platform, 13, 8));
             }
         }
+    }
+
+    /// Verifies dialog icon layout and quiet confirm, snackbar persistence/height/RTL, and text field clear/disabled/empty-label rules.
+    @Test void dialogSnackbarAndTextFieldSpecDetails() {
+        var open = Signal.ofBoolean(true);
+        var dialogIcon = Box.create().size(24, 24);
+        var dialogBody = TextWidget.of("Body stays start aligned.");
+        var dialog = M3Dialog.controlled("Alert Title", dialogBody, open, () -> open.set(false))
+                .icon(dialogIcon).actions("Confirm", "Cancel");
+        try (var platform = HeadlessTestPlatform.create(new Size(480, 360), 1f, Color.WHITE)) {
+            platform.mount(Stack.create().children(dialog), env());
+            var bodyBounds = Objects.requireNonNull(dialogBody.layoutGeometry()).logicalBounds();
+            var iconBounds = Objects.requireNonNull(dialogIcon.layoutGeometry()).logicalBounds();
+            assertEquals(240f, iconBounds.centerX(), 2f);
+            assertTrue(bodyBounds.x() < iconBounds.x());
+            var buttons = new java.util.ArrayList<org.glavo.oruto.widgets.ActionButton>();
+            collectActionButtons(dialog, buttons);
+            assertEquals(2, buttons.size());
+            for (var btn : buttons) {
+                assertEquals(org.glavo.oruto.widgets.theme.ControlStyle.QUIET, btn.controlStyle());
+            }
+        }
+
+        var actionDismissed = Signal.ofBoolean(false);
+        var actionSnackbar = M3Snackbar.of("Archived")
+                .action("Undo", () -> {})
+                .onDismiss(() -> actionDismissed.set(true));
+        var twoLineSnackbar = M3Snackbar.of("First line\nSecond line").dismissible(true);
+        try (var platform = HeadlessTestPlatform.create(new Size(360, 200), 1f, Color.WHITE)) {
+            platform.mount(Column.create().gap(8f).children(actionSnackbar, twoLineSnackbar),
+                    env().with(Environment.REDUCED_MOTION, true));
+            platform.advanceTime(Duration.ofSeconds(5));
+            assertFalse(actionDismissed.peek());
+            assertTrue(Objects.requireNonNull(twoLineSnackbar.layoutGeometry()).logicalBounds().height() >= 68f);
+        }
+
+        var rtlText = M3Snackbar.of("Hello").dismissible(true);
+        try (var platform = HeadlessTestPlatform.create(new Size(360, 80), 1f, Color.WHITE)) {
+            platform.mount(rtlText, env().with(Environment.TEXT_DIRECTION, org.glavo.oruto.text.TextDirection.RTL));
+            var sbBounds = Objects.requireNonNull(rtlText.layoutGeometry()).logicalBounds();
+            var closeBtns = new java.util.ArrayList<org.glavo.oruto.widgets.IconButton>();
+            collectIconButtons(rtlText, closeBtns);
+            assertEquals(1, closeBtns.size());
+            assertEquals(sbBounds.x() + 4f,
+                    Objects.requireNonNull(closeBtns.getFirst().layoutGeometry()).logicalBounds().x(), 1f);
+        }
+
+        var rtlField = M3TextField.of(M3TextField.Variant.OUTLINED, "Name").clearable();
+        try (var platform = HeadlessTestPlatform.create(new Size(280, 86), 1f, Color.TRANSPARENT)) {
+            platform.mount(rtlField, env().with(Environment.TEXT_DIRECTION, org.glavo.oruto.text.TextDirection.RTL));
+            var clears = new java.util.ArrayList<org.glavo.oruto.widgets.IconButton>();
+            collectIconButtons(rtlField, clears);
+            assertEquals(1, clears.size());
+            assertEquals(0f, Objects.requireNonNull(clears.getFirst().layoutGeometry()).logicalBounds().width());
+            rtlField.input().requestText("Ada");
+            platform.commit();
+            var clearBounds = Objects.requireNonNull(clears.getFirst().layoutGeometry()).logicalBounds();
+            assertEquals(40f, clearBounds.width());
+            assertEquals(4f, clearBounds.x(), 1f);
+            int enabledBorder = pixel(platform, 200, 63);
+            rtlField.disabled(true);
+            platform.commit();
+            int disabledBorder = pixel(platform, 200, 63);
+            platform.commit();
+            assertNotEquals(enabledBorder, disabledBorder);
+            assertEquals(0f, Objects.requireNonNull(clears.getFirst().layoutGeometry()).logicalBounds().width());
+        }
+
+        var noLabel = M3TextField.of(M3TextField.Variant.OUTLINED, "");
+        try (var platform = HeadlessTestPlatform.create(new Size(280, 86), 1f, Color.TRANSPARENT)) {
+            platform.mount(noLabel, env());
+            int topBorderRest = pixel(platform, 13, 8);
+            assertTrue(platform.runtime().focusManager().requestFocus(new FocusTarget(noLabel.input(), null), true));
+            platform.commit();
+            settle(platform);
+            assertNotEquals(0, pixel(platform, 13, 8));
+            assertNotEquals(topBorderRest, pixel(platform, 13, 8));
+        }
+    }
+
+    /// Recursively collects mounted `ActionButton` instances under [root].
+    private static void collectActionButtons(org.glavo.oruto.core.component.Widget root,
+                                             java.util.List<org.glavo.oruto.widgets.ActionButton> out) {
+        if (root instanceof org.glavo.oruto.widgets.ActionButton btn) out.add(btn);
+        for (var child : root.children()) collectActionButtons(child, out);
+    }
+
+    /// Recursively collects mounted `IconButton` instances under [root].
+    private static void collectIconButtons(org.glavo.oruto.core.component.Widget root,
+                                           java.util.List<org.glavo.oruto.widgets.IconButton> out) {
+        if (root instanceof org.glavo.oruto.widgets.IconButton btn) out.add(btn);
+        for (var child : root.children()) collectIconButtons(child, out);
     }
 
     /// Verifies FAB sizes, tones, flat mode, text-only and RTL extended FAB, card hover/disabled, and list item states.

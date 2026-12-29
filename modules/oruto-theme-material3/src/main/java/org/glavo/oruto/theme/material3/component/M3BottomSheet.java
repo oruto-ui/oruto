@@ -33,6 +33,7 @@ import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.material3.M3StateLayer;
@@ -86,14 +87,20 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
     private final Widget hostSlot;
     /// Mounted modal layout boundary.
     private final ModalStage stage = new ModalStage();
-    /// Rounded sheet surface panel containing the handle and user content.
+    /// Rounded sheet surface panel containing the interactive handle and user content.
     private final SheetPanel panel;
+    /// Interactive `48x48dp` drag handle button toggling between partial and expanded detents.
+    private final DragHandle dragHandle;
+    /// Whether the drag handle is displayed and focusable.
+    private boolean showDragHandle = true;
     /// Analytical spring animating vertical open fraction (`0..1`).
     private @Nullable SpringState spring;
     /// Current animated sheet visibility fraction (`0` hidden, `1` fully expanded).
     private float currentFraction;
+    /// Last viewport width seen during layout.
+    private float viewportWidth = 640f;
     /// Last viewport height seen during layout.
-    private float viewportHeight = 600f;
+    private float viewportHeight = 800f;
     /// Whether the user is actively dragging the sheet.
     private boolean dragging;
     /// Whether the spring ticker needs another frame.
@@ -107,7 +114,7 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
         this.mode = Objects.requireNonNull(mode);
         this.detent = Objects.requireNonNull(detent);
         this.onDetentChange = Objects.requireNonNull(onDetentChange);
-        this.currentFraction = detent.peek().fraction;
+        this.currentFraction = fractionFor(detent.peek());
 
         scrim = new ScrimLayer();
         scrim.hitTestPolicy(HitTestPolicy.OPAQUE);
@@ -118,7 +125,8 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
             }
         });
 
-        panel = new SheetPanel(Objects.requireNonNull(content));
+        dragHandle = new DragHandle();
+        panel = new SheetPanel(dragHandle, Objects.requireNonNull(content));
         panel.hitTestPolicy(HitTestPolicy.OPAQUE);
         if (mode == Mode.MODAL) {
             panel.focusScope(FocusScopeConfig.trap());
@@ -138,10 +146,11 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
                 })
                 .onUpdate(update -> {
                     float deltaFraction = -update.deltaY() / Math.max(120f, viewportHeight);
+                    float maxFraction = expandedFraction();
                     float raw = currentFraction + deltaFraction;
                     // Rubber-band resistance when dragged upward above EXPANDED.
-                    if (raw > Detent.EXPANDED.fraction) {
-                        raw = Detent.EXPANDED.fraction + (raw - Detent.EXPANDED.fraction) * 0.25f;
+                    if (raw > maxFraction) {
+                        raw = maxFraction + (raw - maxFraction) * 0.25f;
                     }
                     currentFraction = Math.max(0f, raw);
                     invalidatePosition();
@@ -178,10 +187,39 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
         return new M3BottomSheet(Mode.STANDARD, content, detent, onDetentChange);
     }
 
+    /// Shows or hides the interactive `48x48dp` drag handle header (enabled by default).
+    public M3BottomSheet showDragHandle(boolean show) {
+        showDragHandle = show;
+        dragHandle.focusable(show);
+        panel.frame.markDirty(DirtyDomain.LAYOUT);
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Computes the viewport-aware `EXPANDED` fraction leaving `56dp` (`> 640dp` wide) or `72dp` at the top.
+    private float expandedFraction() {
+        float topMargin = viewportWidth > 640f ? 56f : 72f;
+        return Math.clamp((viewportHeight - topMargin) / Math.max(120f, viewportHeight), Detent.PARTIAL.fraction, 1f);
+    }
+
+    /// Maps [target] to its current fractional viewport height.
+    private float fractionFor(Detent target) {
+        return switch (target) {
+            case HIDDEN -> 0f;
+            case PARTIAL -> Detent.PARTIAL.fraction;
+            case EXPANDED -> expandedFraction();
+        };
+    }
+
+    /// Toggles between `PARTIAL` and `EXPANDED` detents when the drag handle is activated.
+    private void toggleHandleDetent() {
+        requestDetent(detent.peek() == Detent.EXPANDED ? Detent.PARTIAL : Detent.EXPANDED);
+    }
+
     /// Programmatically snaps the sheet toward [target] and notifies the owner callback.
     public void requestDetent(Detent target) {
         onDetentChange.accept(target);
-        startSpring(target.fraction);
+        startSpring(fractionFor(target));
     }
 
     /// Dismisses the sheet on system Back navigation when open in `MODAL` mode.
@@ -244,15 +282,15 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
     @Override
     protected void onMount() {
         super.onMount();
-        currentFraction = detent.peek().fraction;
+        currentFraction = fractionFor(detent.peek());
         animating = dragging = false;
         spring = null;
         runtime().addTicker(mountScope(), this);
         mountScope().effect(() -> {
-            var next = detent.get();
-            if (!dragging && (spring != null ? spring.target() != next.fraction
-                    : Math.abs(currentFraction - next.fraction) > 0.001f)) {
-                startSpring(next.fraction);
+            float target = fractionFor(detent.get());
+            if (!dragging && (spring != null ? Math.abs(spring.target() - target) > 0.001f
+                    : Math.abs(currentFraction - target) > 0.001f)) {
+                startSpring(target);
             }
         });
     }
@@ -330,16 +368,20 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
         }
     }
 
-    /// Positions sheet content within the current viewport.
+    /// Positions sheet content within the current viewport using MD3 width and top-margin rules.
     private void layoutSheet(LayoutContext cx, float w, float h) {
+        viewportWidth = Math.max(1f, w);
         viewportHeight = Math.max(120f, h);
+        if (detent.peek() == Detent.EXPANDED && !dragging && !animating) {
+            currentFraction = expandedFraction();
+        }
         float bottomInset = Math.max(0f, environment().get(Environment.SAFE_INSETS).height());
-        float sheetW = Math.min(640f, w);
+        float sheetW = w > 640f ? Math.min(640f, Math.max(0f, w - 112f)) : w;
         float sheetH = Math.max(0f, Math.min(h, viewportHeight * currentFraction));
 
         if (mode == Mode.MODAL) {
             boolean visible = currentFraction > 0.005f;
-            scrim.alpha = Math.min(0.32f, currentFraction * 0.36f);
+            scrim.alpha = 0.32f * Math.clamp(currentFraction / Detent.PARTIAL.fraction, 0f, 1f);
             cx.layout(scrim, visible ? new BoxConstraints(w, w, h, h) : new BoxConstraints(0f, 0f, 0f, 0f), false);
             cx.place(scrim, 0f, 0f);
         }
@@ -377,20 +419,94 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
         }
     }
 
-    /// Rounded `28dp` top-cornered MD3 sheet surface with centered `32x4dp` drag handle.
+    /// Interactive `48x48dp` drag handle button rendering a centered `32x4dp` pill and toggling detents on tap.
     @NotNullByDefault
-    private static final class SheetPanel extends Component implements OverlayPainter, UnderlayPainter {
+    private final class DragHandle extends Component implements OverlayPainter {
+        /// Whether a pointer press began on the handle.
+        private boolean pointerDown;
+        /// Local pointer-down X coordinate for distinguishing taps from drags.
+        private float downX;
+        /// Local pointer-down Y coordinate for distinguishing taps from drags.
+        private float downY;
+
+        /// Configures focusability, semantics, and tap/keyboard toggling without blocking vertical drags.
+        DragHandle() {
+            semanticName("Drag handle");
+            focusable(true);
+            onPointer(EventPhase.AT_TARGET, cx -> {
+                if (!showDragHandle) return;
+                var event = cx.event();
+                switch (event.action()) {
+                    case DOWN -> {
+                        if (event.button() <= 1) {
+                            pointerDown = true;
+                            downX = cx.localX();
+                            downY = cx.localY();
+                        }
+                    }
+                    case UP -> {
+                        if (pointerDown) {
+                            pointerDown = false;
+                            if (!dragging && Math.hypot(cx.localX() - downX, cx.localY() - downY) < 8f) {
+                                toggleHandleDetent();
+                                cx.stopPropagation();
+                            }
+                        }
+                    }
+                    case CANCEL -> pointerDown = false;
+                    default -> {}
+                }
+            });
+            onKey(EventPhase.AT_TARGET, cx -> {
+                if (!showDragHandle) return;
+                var event = cx.event();
+                if (event.action() == KeyAction.DOWN
+                        && (event.physicalKey() == PhysicalKey.ENTER || event.physicalKey() == PhysicalKey.SPACE)) {
+                    cx.preventDefault();
+                    toggleHandleDetent();
+                }
+            });
+        }
+
+        /// Exposes `BUTTON` semantic role for assistive technologies.
+        @Override
+        public SemanticRole semanticRole() { return SemanticRole.BUTTON; }
+
+        /// Supplies the fixed `48x48dp` touch target box.
+        @Override
+        protected Widget build(BuildContext cx) {
+            return Box.create().size(48f, 48f);
+        }
+
+        /// Paints the centered `32x4dp` pill (`22dp` vertical padding) and outer focus ring.
+        @Override
+        public void paintOverlay(Canvas canvas, Rect bounds) {
+            if (bounds.isEmpty() || !showDragHandle) return;
+            var colors = Material3Tokens.from(environment()).colors();
+            var handleRect = new Rect(bounds.centerX() - 16f, bounds.y() + 22f, 32f, 4f);
+            canvas.fillRoundedRect(RoundedRect.of(handleRect, CornerRadii.all(2f)),
+                    Brush.solid(M3StateLayer.overlayColor(colors.onSurfaceVariant(), 0.40f)));
+            M3Typography.outerFocusRing(this, canvas, bounds.outset(5f, 5f), bounds, CornerRadii.all(24f));
+        }
+    }
+
+    /// Rounded `28dp` top-cornered MD3 sheet surface with Level 1 elevation and optional drag handle.
+    @NotNullByDefault
+    private final class SheetPanel extends Component implements UnderlayPainter {
         /// Retained content frame shared by successive openings.
-        private final SheetContentFrame frame = new SheetContentFrame();
+        final SheetContentFrame frame = new SheetContentFrame();
+        /// Interactive drag handle button.
+        private final DragHandle handle;
         /// Sheet body content.
         private final Widget content;
         /// Bottom safe-area inset applied beneath content.
         float bottomInset;
 
-        /// Wraps [content] below the centered drag handle.
-        SheetPanel(Widget content) {
+        /// Wraps [content] below [handle].
+        SheetPanel(DragHandle handle, Widget content) {
+            this.handle = handle;
             this.content = content;
-            frame.children(content);
+            frame.children(handle, content);
             style(s -> s
                     .bind(StyleKey.CORNER_RADII, () -> {
                         float r = Material3Tokens.from(environment()).shapes().extraLarge();
@@ -400,45 +516,43 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
                             Material3Tokens.from(environment()).colors().surfaceContainerLow())));
         }
 
-        /// Paints the shadow outside the panel, below its surface and children.
-        @Override public void paintUnderlay(Canvas canvas, Rect bounds) {
+        /// Paints the MD3 Level 1 shadow outside the panel, below its surface and children.
+        @Override
+        public void paintUnderlay(Canvas canvas, Rect bounds) {
             Material3Elevation.drawElevation(canvas, RoundedRect.of(bounds, presented(StyleKey.CORNER_RADII)),
-                    Material3Tokens.from(environment()).colors(), 3, 1f);
+                    Material3Tokens.from(environment()).colors(), Material3Elevation.LEVEL_1, 1f);
         }
 
         /// Opts into sheet surface decoration painted by `SceneProjector`.
         @Override
         public boolean paintsDecoration() { return true; }
 
-        /// Builds the padded layout placing content beneath the `36dp` drag handle header.
+        /// Builds the padded layout placing content beneath the optional drag handle header.
         @Override
         protected Widget build(BuildContext cx) {
             return frame;
         }
 
-        /// Paints the centered `32x4dp` drag handle pill above sheet content.
-        @Override
-        public void paintOverlay(Canvas canvas, Rect bounds) {
-            if (bounds.isEmpty()) return;
-            var colors = Material3Tokens.from(environment()).colors();
-            var handle = new Rect(bounds.centerX() - 16f, bounds.y() + 16f, 32f, 4f);
-            canvas.fillRoundedRect(RoundedRect.of(handle, CornerRadii.all(2f)),
-                    Brush.solid(M3StateLayer.overlayColor(colors.onSurfaceVariant(), 0.40f)));
-        }
-
-        /// Places content beneath the drag handle header and above bottom safe inset.
+        /// Places the optional drag handle and sheet body within the safe-area frame.
         @NotNullByDefault
         private final class SheetContentFrame extends ContainerWidget {
-            /// Lays out the sheet body within the inner safe-area frame.
+            /// Lays out the drag handle (`48dp` or collapsed) and sheet body.
             @Override
             public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-                float handleSpace = 36f;
+                float handleSpace = showDragHandle ? 48f : 16f;
                 var bodyLimits = limits.deflate(32f, handleSpace + bottomInset);
                 var m = cx.layout(content, bodyLimits, false);
-                cx.place(content, 16f, handleSpace);
                 var size = limits.constrain(new Size(
                         Math.max(m.width() + 32f, limits.minWidth()),
                         Math.max(m.height() + handleSpace + bottomInset, limits.minHeight())));
+                if (showDragHandle) {
+                    cx.layout(handle, new BoxConstraints(48f, 48f, 48f, 48f), false);
+                    cx.place(handle, (size.width() - 48f) / 2f, 0f);
+                } else {
+                    cx.layout(handle, new BoxConstraints(0f, 0f, 0f, 0f), false);
+                    cx.place(handle, 0f, 0f);
+                }
+                cx.place(content, 16f, handleSpace);
                 return LayoutMetrics.of(size.width(), size.height());
             }
         }

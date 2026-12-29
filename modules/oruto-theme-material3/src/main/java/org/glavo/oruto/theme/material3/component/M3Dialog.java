@@ -29,9 +29,11 @@ import org.glavo.oruto.core.widgets.Row;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.text.TextAlign;
 import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.theme.material3.Material3TypeScale;
 import org.glavo.oruto.theme.material3.internal.M3SpringValue;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.theme.ControlStyle;
@@ -108,7 +110,16 @@ public final class M3Dialog extends Component {
 
     /// Constructs the modal scrim and focus-trapped MD3 dialog card.
     private Widget buildOverlay() {
-        var panel = new DialogPanel(title, icon == null ? null : new M3Slot(icon), new M3Slot(body), confirmLabel, cancelLabel,
+        @Nullable Widget iconSlot = null;
+        if (icon != null) {
+            icon.style(s -> s.bind(StyleKey.FOREGROUND,
+                    () -> Material3Tokens.from(environment()).colors().secondary()));
+            iconSlot = new M3Slot(icon);
+        }
+        if (body instanceof TextWidget textBody) {
+            M3Typography.apply(textBody, Material3TypeScale::bodyMedium);
+        }
+        var panel = new DialogPanel(title, iconSlot, new M3Slot(body), confirmLabel, cancelLabel,
                 () -> {
                     if (onConfirm != null) onConfirm.run();
                     onDismiss.run();
@@ -216,31 +227,48 @@ public final class M3Dialog extends Component {
         @Override
         public boolean paintsDecoration() { return true; }
 
-        /// Builds headline, supporting body, and right-aligned action buttons.
+        /// Builds optional centered icon, headline, start-aligned body, and right-aligned text actions.
         @Override
         protected Widget build(BuildContext cx) {
-            var tokens = Material3Tokens.from(environment());
-            var col = Column.create().gap(16f).crossAxisAlignment(
-                    icon != null ? CrossAxisAlignment.CENTER : CrossAxisAlignment.STRETCH);
+            var col = Column.create().gap(0f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
             var head = TextWidget.of(title);
-            head.style(s -> s.fontSize(tokens.typography().headlineSmall().fontSize())
-                    .fontWeight(tokens.typography().headlineSmall().fontWeight())
-                    .bind(StyleKey.FOREGROUND, () -> Material3Tokens.from(environment()).colors().onSurface()));
-            var role = tokens.typography().bodyMedium();
-            body.style(s -> s.fontSize(role.fontSize()).fontWeight(role.fontWeight()).bind(StyleKey.FOREGROUND,
-                    () -> Material3Tokens.from(environment()).colors().onSurfaceVariant()));
-
+            M3Typography.apply(head, Material3TypeScale::headlineSmall);
+            head.style(s -> s.bind(StyleKey.FOREGROUND,
+                    () -> Material3Tokens.from(environment()).colors().onSurface()));
+            if (icon != null) {
+                head.textAlign(TextAlign.CENTER);
+            }
+            body.style(s -> s
+                    .bind(StyleKey.FONT_SIZE, () -> Material3Tokens.from(environment())
+                            .typography().bodyMedium().fontSize())
+                    .bind(StyleKey.FONT_WEIGHT, () -> (float) Material3Tokens.from(environment())
+                            .typography().bodyMedium().fontWeight())
+                    .bind(StyleKey.FOREGROUND, () -> Material3Tokens.from(environment())
+                            .colors().onSurfaceVariant()));
 
             var actions = Row.create().gap(8f).mainAxisAlignment(MainAxisAlignment.END);
             var accept = ActionButton.of(confirmLabel, confirm)
-                    .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
+                    .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.QUIET);
             if (cancelLabel != null && !cancelLabel.isEmpty()) {
-                actions.children(ActionButton.of(cancelLabel, cancel).controlStyle(ControlStyle.QUIET), accept);
+                actions.children(
+                        ActionButton.of(cancelLabel, cancel)
+                                .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.QUIET),
+                        accept);
             } else {
                 actions.children(accept);
             }
-            if (icon == null) col.children(head, body, actions);
-            else col.children(icon, head, body, actions);
+            if (icon != null) {
+                var iconRow = Row.create().mainAxisAlignment(MainAxisAlignment.CENTER)
+                        .children(Box.create().size(24f, 24f).child(icon));
+                col.children(iconRow, Box.create().height(16f),
+                        head, Box.create().height(16f),
+                        body, Box.create().height(24f),
+                        actions);
+            } else {
+                col.children(head, Box.create().height(16f),
+                        body, Box.create().height(24f),
+                        actions);
+            }
 
             var padded = Box.create().style(s -> s.paddingInline(24f).paddingBlock(24f));
             padded.children(col);
