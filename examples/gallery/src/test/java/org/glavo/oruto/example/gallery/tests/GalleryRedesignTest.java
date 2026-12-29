@@ -3,6 +3,9 @@ package org.glavo.oruto.example.gallery.tests;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.host.VirtualOutputHost;
+import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.example.gallery.OrutoShowcase;
 import org.glavo.oruto.test.HeadlessTestPlatform;
@@ -102,6 +105,40 @@ final class GalleryRedesignTest {
             });
         } finally {
             Locale.setDefault(Locale.Category.DISPLAY, previous);
+        }
+    }
+
+    /// Material ink starts on contact even on the current page and stops after release or cancellation.
+    @Test void materialSidebarRipple() throws IOException {
+        try (var host = new VirtualOutputHost(new AtomicLong()::get, 1)) {
+            OrutoShowcase.runHeadless(host, 0, (runtime, resources) -> {
+                try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
+                    host.drainPending();
+                    platform.commit();
+                    var group = platform.requireByTestTag("gallery.overview.themePack");
+                    var options = platform.findAll(n -> n.role() == SemanticRole.RADIO
+                            && n.widgetNodeId() == group.widgetNodeId());
+                    assertEquals(3, options.size());
+                    platform.click(options.getLast());
+                    for (int i = 0; i < 50; i++) platform.advanceTime(Duration.ofMillis(20));
+
+                    for (int page = 0; page <= 1; page++) {
+                        var pill = platform.requireByTestTag("gallery.page." + page).bounds();
+                        int idle = runtime.activeTickers();
+                        for (var action : new PointerAction[]{PointerAction.DOWN,
+                                page == 0 ? PointerAction.UP : PointerAction.CANCEL}) {
+                            runtime.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, action,
+                                    pill.centerX(), pill.centerY(), platform.nowNanos(),
+                                    runtime.surfaceGeneration(), runtime.commitVersion()));
+                            if (action == PointerAction.DOWN) assertTrue(runtime.activeTickers() > idle);
+                            platform.advanceTime(Duration.ofMillis(40));
+                        }
+                        for (int i = 0; i < 20; i++) platform.advanceTime(Duration.ofMillis(20));
+                        assertEquals(idle, runtime.activeTickers());
+                        assertNull(runtime.lastFailure());
+                    }
+                }
+            });
         }
     }
 

@@ -1,5 +1,9 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.RoutedEventContext;
+import org.glavo.oruto.theme.material3.M3Ripple;
+import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.Material3Elevation;
@@ -382,6 +386,25 @@ final class GalleryComponents {
                 this.owner = owner;
             }
 
+            /// Splash clipped to the navigation pill, including on the selected page.
+            private final M3Ripple ripple = new M3Ripple();
+
+            /// Only Material navigation items use pointer-origin ink.
+            @Override
+            public void onPointer(Button button, RoutedEventContext<PointerEvent> cx) {
+                if (m3Tokens(button.environment()) != null && !button.isDisabled()) {
+                    ripple.handlePointer(button, cx);
+                } else {
+                    ripple.detach();
+                }
+            }
+
+            /// Releases any held contact when the rail or drawer closes.
+            @Override
+            public void uninstall(Button button) {
+                ripple.detach();
+            }
+
             /// Shapes the label using the environment font chain and requested weight.
             private TextLayoutResult shape(Button c, float weight) {
                 var env = c.environment();
@@ -445,10 +468,22 @@ final class GalleryComponents {
                 @Nullable var tokens = m3Tokens(env);
                 float radius = tokens == null ? 8f : Math.min(box.width(), box.height()) / 2f;
                 var pill = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), radius);
-                if (active && tokens != null) {
-                    canvas.fillRoundedRect(pill, Brush.solid(tokens.colors().secondaryContainer()));
-                    if (theme.appearance() == ThemeAppearance.HIGH_CONTRAST) {
-                        canvas.strokeRoundedRect(pill, 1f, Brush.solid(tokens.colors().outline()));
+                if (tokens != null) {
+                    var colors = tokens.colors();
+                    if (active) {
+                        canvas.fillRoundedRect(pill, Brush.solid(colors.secondaryContainer()));
+                        if (theme.appearance() == ThemeAppearance.HIGH_CONTRAST) {
+                            canvas.strokeRoundedRect(pill, 1f, Brush.solid(colors.outline()));
+                        }
+                    }
+                    if (!disabled) {
+                        var ink = active ? colors.onSecondaryContainer() : colors.onSurface();
+                        boolean focused = (mask & PseudoState.FOCUSED.mask()) != 0;
+                        float alpha = M3StateLayer.alpha(hover, focused, pressed && !ripple.isVisible(), false);
+                        if (alpha > 0f) {
+                            canvas.fillRoundedRect(pill, Brush.solid(M3StateLayer.overlayColor(ink, alpha)));
+                        }
+                        ripple.paint(canvas, box, pill, ink);
                     }
                 } else if (active) {
                     canvas.fillRoundedRect(pill, Brush.solid(p.selectionFill()));
