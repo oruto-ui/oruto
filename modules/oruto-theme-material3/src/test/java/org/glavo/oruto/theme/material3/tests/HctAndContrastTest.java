@@ -2,10 +2,13 @@ package org.glavo.oruto.theme.material3.tests;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.theme.material3.Material3ColorScheme;
+import org.glavo.oruto.theme.material3.color.Cam16;
 import org.glavo.oruto.theme.material3.color.Contrast;
 import org.glavo.oruto.theme.material3.color.DynamicSchemeResolver;
 import org.glavo.oruto.theme.material3.color.Hct;
 import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
+import org.glavo.oruto.theme.material3.color.TonalPalette;
+import org.glavo.oruto.theme.material3.color.ViewingConditions;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -28,15 +31,15 @@ final class HctAndContrastTest {
         for (int rgb : new int[]{0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFF6750A4, 0xFF006A6A}) {
             Hct source = Hct.fromArgb(rgb);
             Hct rebuilt = Hct.from(source.hue(), source.chroma(), source.tone());
-            assertEquals(source.tone(), rebuilt.tone(), 1.2, () -> "Tone mismatch for #" + Integer.toHexString(rgb));
+            assertEquals(source.tone(), rebuilt.tone(), 0.5, () -> "Tone mismatch for #" + Integer.toHexString(rgb));
         }
 
         for (int hue = 0; hue < 360; hue += 15) {
-            for (int tone = 10; tone <= 90; tone += 10) {
+            for (int tone : new int[]{5, 10, 20, 30, 40, 50, 60, 70, 80, 90}) {
                 int h = hue;
                 int t = tone;
                 Hct solved = Hct.from(h, 40.0, t);
-                assertEquals(t, solved.tone(), 1.2,
+                assertEquals(t, solved.tone(), 0.5,
                         () -> "Tone mismatch for H=" + h + ", T=" + t + " -> " + solved);
             }
         }
@@ -45,7 +48,44 @@ final class HctAndContrastTest {
         assertTrue(Hct.isDisliked(olive));
         Hct fixed = Hct.fixIfDisliked(olive);
         assertFalse(Hct.isDisliked(fixed));
-        assertEquals(70.0, fixed.tone(), 1.5);
+        assertEquals(70.0, fixed.tone(), 0.5);
+    }
+
+    /// Checks HCT cyan hue classification, viewing-condition translation, Cam16 zero lightness,
+    /// contrast clamping/bounds, and binary-searched tonal palette key colors.
+    @Test
+    void colorFoundationHelpersMatchMcu() {
+        assertTrue(Hct.isCyan(170.0));
+        assertTrue(Hct.isCyan(200.0));
+        assertFalse(Hct.isCyan(169.9));
+        assertFalse(Hct.isCyan(207.0));
+
+        Hct source = Hct.fromArgb(0xFF6750A4);
+        Hct defaultVc = source.inViewingConditions(ViewingConditions.DEFAULT);
+        assertEquals(source.tone(), defaultVc.tone(), 0.5);
+        Hct darkBgVc = source.inViewingConditions(ViewingConditions.defaultWithBackgroundLstar(10.0));
+        assertTrue(Double.isFinite(darkBgVc.tone()));
+
+        Cam16 zero = Cam16.fromJch(0.0, 0.0, 0.0);
+        assertFalse(Double.isNaN(zero.s()));
+        assertEquals(0.0, zero.s(), 0.0001);
+
+        assertEquals(Contrast.ratioOfTones(0.0, 100.0), Contrast.ratioOfTones(-25.0, 130.0), 0.0001);
+        assertEquals(-1.0, Contrast.lighter(-1.0, 4.5));
+        assertEquals(-1.0, Contrast.lighter(101.0, 4.5));
+        assertEquals(-1.0, Contrast.darker(-1.0, 4.5));
+        assertEquals(-1.0, Contrast.darker(101.0, 4.5));
+
+        TonalPalette yellow105 = TonalPalette.fromHueAndChroma(105.0, 120.0);
+        double maxYellow105Chroma = 0.0;
+        for (int t = 0; t <= 100; t++) {
+            maxYellow105Chroma = Math.max(maxYellow105Chroma, Hct.from(105.0, 200.0, t).chroma());
+        }
+        assertEquals(maxYellow105Chroma, yellow105.keyColor().chroma(), 0.5);
+
+        Hct pureYellow = Hct.fromArgb(0xFFFFFF00);
+        TonalPalette yellowPeak = TonalPalette.fromHueAndChroma(pureYellow.hue(), 120.0);
+        assertEquals(pureYellow.tone(), yellowPeak.keyColor().tone(), 1.5);
     }
 
     /// Ensures all 9 scheme variants satisfy WCAG AA (>= 4.5) at standard contrast and AAA (>= 7.0) at high contrast.

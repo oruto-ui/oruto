@@ -97,4 +97,31 @@ final class ImageSeedExtractorTest {
             assertEquals(List.of(fallback), ImageSeedExtractor.extractSeeds(img, 3, fallback));
         }
     }
+
+    /// Quantizes a large bright 128x128 image without 32-bit variance overflow in Wu box splitting.
+    @Test
+    void extractsSeedsFromLargeBrightImageWithoutOverflow() {
+        Color fallback = Color.argb8(0xFF6750A4);
+        try (PixelBuffer img = PixelBuffer.allocateHeap(128, 128, PixelFormat.RGBA8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB)) {
+            MemorySegment seg = img.segment();
+            for (int y = 0; y < 128; y++) {
+                long row = img.rowOffset(y);
+                for (int x = 0; x < 128; x++) {
+                    int r = 230 + (x % 26);
+                    int g = 210 + (y % 46);
+                    int b = x < 64 ? 40 : 120;
+                    long off = row + x * 4L;
+                    seg.set(ValueLayout.JAVA_BYTE, off, (byte) r);
+                    seg.set(ValueLayout.JAVA_BYTE, off + 1, (byte) g);
+                    seg.set(ValueLayout.JAVA_BYTE, off + 2, (byte) b);
+                    seg.set(ValueLayout.JAVA_BYTE, off + 3, (byte) 255);
+                }
+            }
+            List<Color> seeds = ImageSeedExtractor.extractSeeds(img, 3, fallback);
+            assertFalse(seeds.isEmpty());
+            assertNotEquals(fallback, seeds.getFirst());
+            Hct primary = Hct.fromColor(seeds.getFirst());
+            assertTrue(primary.chroma() >= 5.0, () -> "Expected chromatic seed, got " + primary);
+        }
+    }
 }

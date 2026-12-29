@@ -121,7 +121,7 @@ public final class Cam16 {
     public static Cam16 fromJchInViewingConditions(double j, double c, double h, ViewingConditions vc) {
         double q = 4.0 / vc.c() * Math.sqrt(j / 100.0) * (vc.aw() + 4.0) * vc.flRoot();
         double m = c * vc.flRoot();
-        double alpha = c / Math.sqrt(j / 100.0);
+        double alpha = c == 0.0 || j == 0.0 ? 0.0 : c / Math.sqrt(j / 100.0);
         double s = 50.0 * Math.sqrt((alpha * vc.c()) / (vc.aw() + 4.0));
         double hueRad = Math.toRadians(h);
         double jstar = (1.0 + 100.0 * 0.007) * j / (1.0 + 0.007 * j);

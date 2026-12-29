@@ -85,7 +85,16 @@ public final class Hct {
     /// Whether a hue angle lies in the perceptual cyan range.
     public static boolean isCyan(double hue) {
         double h = ColorMath.sanitizeDegreesDouble(hue);
-        return h >= 195.0 && h < 215.0;
+        return h >= 170.0 && h < 207.0;
+    }
+
+    /// Translates this color into `vc` while preserving its CAM16 appearance.
+    public Hct inViewingConditions(ViewingConditions vc) {
+        Cam16 cam16 = Cam16.fromArgb(toArgb());
+        double[] viewedInVc = cam16.xyzInViewingConditions(vc);
+        Cam16 recastInVc = Cam16.fromXyzInViewingConditions(
+                viewedInVc[0], viewedInVc[1], viewedInVc[2], ViewingConditions.DEFAULT);
+        return from(recastInVc.hue(), recastInVc.chroma(), ColorMath.lstarFromY(viewedInVc[1]));
     }
 
     /// Detects dark yellow-green olive colors considered visually unpleasant in Material 3.

@@ -25,9 +25,9 @@ public final class Contrast {
         return (lighter + 5.0) / (darker + 5.0);
     }
 
-    /// Computes the WCAG contrast ratio (`1..21`) between two CIE L* tones in `0..100`.
+    /// Computes the WCAG contrast ratio (`1..21`) between two CIE L* tones clamped to `0..100`.
     public static double ratioOfTones(double t1, double t2) {
-        return ratioOfYs(yFromLstar(t1), yFromLstar(t2));
+        return ratioOfYs(yFromLstar(Math.clamp(t1, 0.0, 100.0)), yFromLstar(Math.clamp(t2, 0.0, 100.0)));
     }
 
     /// Returns a lighter tone meeting `ratio` against `tone`, or `-1.0` if impossible.
@@ -35,7 +35,7 @@ public final class Contrast {
         if (tone < 0.0 || tone > 100.0) return -1.0;
         double darkY = yFromLstar(tone);
         double lightY = ratio * (darkY + 5.0) - 5.0;
-        if (lightY > 100.0) return -1.0;
+        if (lightY < 0.0 || lightY > 100.0) return -1.0;
         double realContrast = ratioOfYs(lightY, darkY);
         if (realContrast < ratio && Math.abs(realContrast - ratio) > 0.04) return -1.0;
         double result = lstarFromY(lightY) + 0.4;
@@ -53,7 +53,7 @@ public final class Contrast {
         if (tone < 0.0 || tone > 100.0) return -1.0;
         double lightY = yFromLstar(tone);
         double darkY = ((lightY + 5.0) / ratio) - 5.0;
-        if (darkY < 0.0) return -1.0;
+        if (darkY < 0.0 || darkY > 100.0) return -1.0;
         double realContrast = ratioOfYs(lightY, darkY);
         if (realContrast < ratio && Math.abs(realContrast - ratio) > 0.04) return -1.0;
         double result = lstarFromY(darkY) - 0.4;

@@ -1,5 +1,7 @@
 package org.glavo.oruto.theme.material3.color;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.glavo.oruto.base.color.Color;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -45,22 +47,43 @@ public final class TonalPalette {
         return new TonalPalette(sanitizedHue, clampedChroma, computeKeyColor(sanitizedHue, clampedChroma));
     }
 
-    /// Resolves the highest-chroma representative key color near tone 50.
+    /// Resolves the representative key color closest to tone 50 that achieves `requestedChroma`,
+    /// or the highest achievable chroma via binary search over integer tones `[0, 100]`.
     private static Hct computeKeyColor(double hue, double requestedChroma) {
-        Hct best = Hct.from(hue, requestedChroma, 50.0);
-        if (Math.abs(best.chroma() - requestedChroma) <= 2.0) {
-            return best;
-        }
-        for (int delta = 5; delta <= 50; delta += 5) {
-            Hct upper = Hct.from(hue, requestedChroma, 50.0 + delta);
-            if (upper.chroma() > best.chroma()) best = upper;
-            Hct lower = Hct.from(hue, requestedChroma, 50.0 - delta);
-            if (lower.chroma() > best.chroma()) best = lower;
-            if (Math.abs(best.chroma() - requestedChroma) <= 2.0) {
-                break;
+        Map<Integer, Double> chromaCache = new HashMap<>();
+        int pivotTone = 50;
+        int toneStepSize = 1;
+        double epsilon = 0.01;
+        int lowerTone = 0;
+        int upperTone = 100;
+        while (lowerTone < upperTone) {
+            int midTone = (lowerTone + upperTone) / 2;
+            double midChroma = maxChroma(hue, midTone, chromaCache);
+            boolean isAscending = midChroma < maxChroma(hue, midTone + toneStepSize, chromaCache);
+            boolean sufficientChroma = midChroma >= requestedChroma - epsilon;
+            if (sufficientChroma) {
+                if (Math.abs(lowerTone - pivotTone) < Math.abs(upperTone - pivotTone)) {
+                    upperTone = midTone;
+                } else {
+                    if (lowerTone == midTone) {
+                        return Hct.from(hue, requestedChroma, lowerTone);
+                    }
+                    lowerTone = midTone;
+                }
+            } else {
+                if (isAscending) {
+                    lowerTone = midTone + toneStepSize;
+                } else {
+                    upperTone = midTone;
+                }
             }
         }
-        return best;
+        return Hct.from(hue, requestedChroma, lowerTone);
+    }
+
+    /// Computes and caches the maximum in-gamut CAM16 chroma at an integer tone.
+    private static double maxChroma(double hue, int tone, Map<Integer, Double> cache) {
+        return cache.computeIfAbsent(tone, t -> Hct.from(hue, 200.0, t).chroma());
     }
 
     /// Returns the packed opaque ARGB color at the requested integer tone (`0..100`).

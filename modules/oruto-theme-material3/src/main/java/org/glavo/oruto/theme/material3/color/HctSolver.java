@@ -153,9 +153,50 @@ final class HctSolver {
         return 0;
     }
 
-    /// Computes linear RGB on the sRGB cube boundary matching the requested hue and luminance.
+    /// Computes linear RGB on the sRGB cube boundary matching the requested hue and luminance
+    /// using the discrete critical-plane bisection from Material Color Utilities.
     private static double[] bisectToLimit(double y, double targetHue) {
         double target = sanitizeRadians(targetHue);
+        double[][] segment = bisectToSegment(y, target);
+        double[] left = segment[0];
+        double[] right = segment[1];
+        double leftHue = sanitizeRadians(hueOf(left));
+        for (int axis = 0; axis < 3; axis++) {
+            if (left[axis] == right[axis]) {
+                continue;
+            }
+            int lPlane;
+            int rPlane;
+            if (left[axis] < right[axis]) {
+                lPlane = criticalPlaneBelow(left[axis]);
+                rPlane = criticalPlaneAbove(right[axis]);
+            } else {
+                lPlane = criticalPlaneAbove(left[axis]);
+                rPlane = criticalPlaneBelow(right[axis]);
+            }
+            for (int i = 0; i < 8; i++) {
+                if (Math.abs(rPlane - lPlane) <= 1) {
+                    break;
+                }
+                int mPlane = Math.floorDiv(lPlane + rPlane, 2);
+                double midPlaneCoordinate = CRITICAL_PLANES[mPlane];
+                double[] mid = setCoordinate(left, midPlaneCoordinate, right, axis);
+                double midHue = sanitizeRadians(hueOf(mid));
+                if (areInCyclicOrder(leftHue, midHue, target)) {
+                    left = mid;
+                    leftHue = midHue;
+                    lPlane = mPlane;
+                } else {
+                    right = mid;
+                    rPlane = mPlane;
+                }
+            }
+        }
+        return midpoint(left, right);
+    }
+
+    /// Finds the constant-luminance polygon edge whose endpoints bracket `targetHue`.
+    private static double[][] bisectToSegment(double y, double targetHue) {
         double[][] vertices = new double[12][];
         double[] hues = new double[12];
         int count = 0;
@@ -167,7 +208,8 @@ final class HctSolver {
             count++;
         }
         if (count == 0) {
-            return new double[]{y, y, y};
+            double[] gray = {y, y, y};
+            return new double[][]{gray, gray};
         }
         // Sort the cross-section polygon vertices by ascending CAM16 hue angle.
         for (int i = 1; i < count; i++) {
@@ -186,34 +228,62 @@ final class HctSolver {
         int leftIdx = count - 1;
         int rightIdx = 0;
         for (int i = 0; i < count - 1; i++) {
-            if (hues[i] <= target && target <= hues[i + 1]) {
+            if (hues[i] <= targetHue && targetHue <= hues[i + 1]) {
                 leftIdx = i;
                 rightIdx = i + 1;
                 break;
             }
         }
-        double[] lo = vertices[leftIdx];
-        double[] hi = vertices[rightIdx];
-        double loHue = hues[leftIdx];
-        for (int i = 0; i < 40; i++) {
-            double[] mid = {
-                    0.5 * (lo[0] + hi[0]),
-                    0.5 * (lo[1] + hi[1]),
-                    0.5 * (lo[2] + hi[2])
-            };
-            double midHue = sanitizeRadians(hueOf(mid));
-            if (areInCyclicOrder(loHue, midHue, target)) {
-                lo = mid;
-                loHue = midHue;
+        return new double[][]{vertices[leftIdx], vertices[rightIdx]};
+    }
+
+    /// Returns the component-wise midpoint between two linear RGB points.
+    private static double[] midpoint(double[] a, double[] b) {
+        return new double[]{
+                0.5 * (a[0] + b[0]),
+                0.5 * (a[1] + b[1]),
+                0.5 * (a[2] + b[2])
+        };
+    }
+
+    /// Linearly interpolates between `source` and `target` so the given `axis` equals `coordinate`.
+    private static double[] setCoordinate(double[] source, double coordinate, double[] target, int axis) {
+        double t = (coordinate - source[axis]) / (target[axis] - source[axis]);
+        return new double[]{
+                ColorMath.lerp(source[0], target[0], t),
+                ColorMath.lerp(source[1], target[1], t),
+                ColorMath.lerp(source[2], target[2], t)
+        };
+    }
+
+    /// Returns the largest index whose critical plane lies strictly below `x`, or `-1` if none.
+    private static int criticalPlaneBelow(double x) {
+        int lo = 0;
+        int hi = CRITICAL_PLANES.length;
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (CRITICAL_PLANES[mid] < x) {
+                lo = mid + 1;
             } else {
                 hi = mid;
             }
         }
-        return new double[]{
-                0.5 * (lo[0] + hi[0]),
-                0.5 * (lo[1] + hi[1]),
-                0.5 * (lo[2] + hi[2])
-        };
+        return lo - 1;
+    }
+
+    /// Returns the smallest index whose critical plane lies strictly above `x`, or `CRITICAL_PLANES.length` if none.
+    private static int criticalPlaneAbove(double x) {
+        int lo = 0;
+        int hi = CRITICAL_PLANES.length;
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (CRITICAL_PLANES[mid] <= x) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        return lo;
     }
 
     /// Returns the n-th edge crossing of the constant-Y plane with the `[0, 100]^3` linear RGB cube.
@@ -269,11 +339,6 @@ final class HctSolver {
         return 0.0 <= x && x <= 100.0;
     }
 
-    /// Dot product of two 3-element vectors.
-    private static double dot(double[] a, double[] b) {
-        return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    }
-
     /// Forward chromatic adaptation used in the fast hue evaluator.
     private static double chromaticAdaptation(double component) {
         double af = Math.pow(Math.abs(component), 0.42);
@@ -283,6 +348,9 @@ final class HctSolver {
     /// Inverse chromatic adaptation matching `ViewingConditions.DEFAULT`.
     private static double inverseChromaticAdaptation(double adapted) {
         double adaptedAbs = Math.abs(adapted);
+        if (adaptedAbs >= 400.0) {
+            return ColorMath.signum(adapted) * 1.0e12;
+        }
         double base = Math.max(0.0, 27.13 * adaptedAbs / (400.0 - adaptedAbs));
         return ColorMath.signum(adapted) * Math.pow(base, 1.0 / 0.42);
     }

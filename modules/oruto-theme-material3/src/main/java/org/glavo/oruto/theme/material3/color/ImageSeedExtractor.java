@@ -401,9 +401,9 @@ public final class ImageSeedExtractor {
                     + moments[getIndex(cube.r0, cube.g1, cube.b0)]
                     + moments[getIndex(cube.r0, cube.g0, cube.b1)]
                     - moments[getIndex(cube.r0, cube.g0, cube.b0)];
-            int hyp = dr * dr + dg * dg + db * db;
+            double hyp = (double) dr * dr + (double) dg * dg + (double) db * db;
             int w = volume(cube, weights);
-            return w == 0 ? 0.0 : xx - (double) hyp / w;
+            return w == 0 ? 0.0 : xx - hyp / w;
         }
 
         /// Evaluates a 3D cumulative moment inside `cube`.
