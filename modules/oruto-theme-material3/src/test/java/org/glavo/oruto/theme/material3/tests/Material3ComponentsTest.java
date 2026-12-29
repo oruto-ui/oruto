@@ -1,5 +1,10 @@
 package org.glavo.oruto.theme.material3.tests;
 
+import org.glavo.oruto.spi.resource.ResourceKey;
+import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.host.*;
+import org.glavo.oruto.spi.host.WindowDescriptor;
+import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.ByteBuffer;
@@ -604,6 +609,28 @@ final class Material3ComponentsTest {
     private static int pixel(HeadlessTestPlatform platform, int x, int y) {
         try (var pixels = platform.renderPixels(RESOURCES)) {
             return pixels.segment().get(ValueLayout.JAVA_INT_UNALIGNED, pixels.rowOffset(y) + x * 4L);
+        }
+    }
+
+    /// An owner-sized desktop scaffold creates the correct navigation branch on its first mount.
+    @Test void initialDesktopNavigation() {
+        for (var size : M3AdaptiveNavigationScaffold.WindowSizeClass.values())
+            assertEquals(size, M3AdaptiveNavigationScaffold.WindowSizeClass.fromCore(size.toCore()));
+        var built = new java.util.concurrent.atomic.AtomicInteger();
+        var selected = Signal.of("home");
+        var scaffold = new M3AdaptiveNavigationScaffold(
+                () -> List.of(M3NavigationItem.of("home", "Home", Box.create().size(20, 20)),
+                        M3NavigationItem.of("settings", "Settings", Box.create().size(20, 20))),
+                selected, selected::set, () -> { built.incrementAndGet(); return Box.create(); });
+        var resources = new ResourceLifecycleTracker();
+        resources.registerBorrowed(ResourceKey.of(new FontResourceId(1)), () -> {});
+        try (var host = new VirtualOutputHost();
+             var window = host.createWindow(new WindowDescriptor("Test", new Size(1280, 800), true, true));
+             var session = new WindowHostSession(host, window, new UiRuntime(), (surface, scene, damage) -> true,
+                     resources, RenderThreadingMode.INLINE)) {
+            session.mount(scaffold, env());
+            assertEquals(M3AdaptiveNavigationScaffold.WindowSizeClass.LARGE, scaffold.activeSizeClass());
+            assertEquals(1, built.get());
         }
     }
 }

@@ -1,14 +1,13 @@
 package org.glavo.oruto.theme.material3.component;
 
+import org.glavo.oruto.core.widgets.SafeArea;
+import org.glavo.oruto.core.widgets.BreakpointSwitch;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableSignal;
-import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.ContainerWidget;
-import org.glavo.oruto.core.component.Switch;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.BoxConstraints;
@@ -43,16 +42,27 @@ public final class M3AdaptiveNavigationScaffold extends ContainerWidget {
 
         /// Resolves the window size class for the given physical logical width.
         public static WindowSizeClass forWidth(float widthDp) {
-            if (widthDp < 600f) return COMPACT;
-            if (widthDp < 840f) return MEDIUM;
-            if (widthDp < 1200f) return EXPANDED;
-            if (widthDp < 1600f) return LARGE;
-            return EXTRA_LARGE;
+            return fromCore(org.glavo.oruto.core.environment.WindowSizeClass.forWidth(widthDp));
+        }
+
+        /// Equivalent core width class.
+        public org.glavo.oruto.core.environment.WindowSizeClass toCore() {
+            return org.glavo.oruto.core.environment.WindowSizeClass.valueOf(name());
+        }
+
+        /// Converts the host class without reclassifying the viewport.
+        public static WindowSizeClass fromCore(org.glavo.oruto.core.environment.WindowSizeClass value) {
+            return valueOf(value.name());
         }
     }
 
-    /// Active breakpoint signal switched cleanly after commit to prevent layout re-entrancy.
-    private final Signal<WindowSizeClass> sizeClass = Signal.of(WindowSizeClass.COMPACT);
+    /// Retains the public Material size-class signal while delegating mount and layout to core.
+    private final ReadableSignal<WindowSizeClass> sizeClass = new ReadableSignal<>() {
+        /// Observes local breakpoint changes.
+        @Override public WindowSizeClass get() { return WindowSizeClass.fromCore(host.activeKey().get()); }
+        /// Reads the current branch without subscribing.
+        @Override public WindowSizeClass peek() { return WindowSizeClass.fromCore(host.activeKey().peek()); }
+    };
     /// Active destination ID signal.
     private final ReadableSignal<String> selectedId;
     /// Selection callback.
@@ -66,11 +76,7 @@ public final class M3AdaptiveNavigationScaffold extends ContainerWidget {
     /// Optional factory supplying a floating action button.
     private @Nullable Supplier<Widget> fabFactory;
     /// Internal switching container.
-    private final Widget host;
-    /// Whether a post-commit size-class transition is already pending.
-    private boolean pendingUpdate;
-    /// Target size class queued for the next post-commit switch.
-    private WindowSizeClass pendingClass = WindowSizeClass.COMPACT;
+    private final BreakpointSwitch<org.glavo.oruto.core.environment.WindowSizeClass> host;
 
     /// Constructs an adaptive scaffold backed by branch factories so breakpoint switches never collide on mount ownership.
     public M3AdaptiveNavigationScaffold(Supplier<List<M3NavigationItem>> itemsFactory,
@@ -81,7 +87,7 @@ public final class M3AdaptiveNavigationScaffold extends ContainerWidget {
         this.selectedId = Objects.requireNonNull(selectedId);
         this.onSelect = Objects.requireNonNull(onSelect);
         this.bodyFactory = Objects.requireNonNull(bodyFactory);
-        this.host = Switch.of(sizeClass, this::buildForSizeClass);
+        this.host = BreakpointSwitch.ofSizeClass(value -> buildForSizeClass(WindowSizeClass.fromCore(value)));
         children(host);
     }
 
@@ -103,29 +109,6 @@ public final class M3AdaptiveNavigationScaffold extends ContainerWidget {
     /// Reactive signal reporting window size class transitions.
     public ReadableSignal<WindowSizeClass> sizeClassSignal() { return sizeClass; }
 
-    /// Measures the active branch once and schedules a post-commit breakpoint switch when physical width crosses a threshold.
-    @Override
-    public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-        if (Float.isFinite(limits.maxWidth())) {
-            var next = WindowSizeClass.forWidth(limits.maxWidth());
-            if (next != sizeClass.peek() && (!pendingUpdate || pendingClass != next)) {
-                pendingClass = next;
-                pendingUpdate = true;
-                var guard = mountGuard();
-                runtime().scheduleAfterCommit(() -> {
-                    pendingUpdate = false;
-                    if (guard.isAlive() && pendingClass != sizeClass.peek()) {
-                        sizeClass.set(pendingClass);
-                    }
-                });
-            }
-        }
-        var m = cx.layout(host, limits, false);
-        cx.place(host, 0f, 0f);
-        var size = limits.constrain(new Size(m.width(), m.height()));
-        return LayoutMetrics.of(size.width(), size.height());
-    }
-
     /// Constructs the fresh navigation chrome appropriate for [cls], applying `Environment.SAFE_INSETS`.
     private Widget buildForSizeClass(WindowSizeClass cls) {
         var items = itemsFactory.get();
@@ -144,9 +127,9 @@ public final class M3AdaptiveNavigationScaffold extends ContainerWidget {
                 var stacked = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(mainArea, navBar);
                 if (fabFactory == null) {
-                    yield new SafeInsetFrame(stacked, true, false);
+                    yield SafeArea.of(stacked).bottom(false);
                 }
-                yield new SafeInsetFrame(new FloatingFabLayer(stacked, navBar, fabFactory.get()), true, false);
+                yield SafeArea.of(new FloatingFabLayer(stacked, navBar, fabFactory.get())).bottom(false);
             }
             case MEDIUM -> {
                 var rail = M3NavigationRail.controlled(items, selectedId, onSelect);
@@ -161,7 +144,7 @@ public final class M3AdaptiveNavigationScaffold extends ContainerWidget {
                 }
                 var row = Row.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(rail, mainArea);
-                yield new SafeInsetFrame(row, true, true);
+                yield SafeArea.of(row);
             }
             case EXPANDED, LARGE, EXTRA_LARGE -> {
                 var drawer = M3NavigationDrawer.standard(items, selectedId, onSelect);
@@ -170,40 +153,9 @@ public final class M3AdaptiveNavigationScaffold extends ContainerWidget {
                 }
                 var row = Row.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(drawer, mainArea);
-                yield new SafeInsetFrame(row, true, true);
+                yield SafeArea.of(row);
             }
         };
-    }
-
-    /// Applies `Environment.SAFE_INSETS` padding selectively so `M3NavigationBar` can extend into bottom inset.
-    @NotNullByDefault
-    private static final class SafeInsetFrame extends ContainerWidget {
-        /// Whether to apply top/left/right safe insets.
-        private final boolean applyOuter;
-        /// Whether to apply bottom safe inset (disabled when `M3NavigationBar` manages it).
-        private final boolean applyBottom;
-
-        /// Wraps [content] in safe-area padding.
-        SafeInsetFrame(Widget content, boolean applyOuter, boolean applyBottom) {
-            this.applyOuter = applyOuter;
-            this.applyBottom = applyBottom;
-            children(content);
-        }
-
-        /// Measures and places the single child inside safe-area bounds.
-        @Override
-        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            var insets = environment().get(Environment.SAFE_INSETS);
-            float left = applyOuter ? Math.max(0f, insets.x()) : 0f;
-            float top = applyOuter ? Math.max(0f, insets.y()) : 0f;
-            float right = applyOuter ? Math.max(0f, insets.width()) : 0f;
-            float bottom = applyBottom ? Math.max(0f, insets.height()) : 0f;
-            var child = children().getFirst();
-            var m = cx.layout(child, limits.deflate(left + right, top + bottom), false);
-            cx.place(child, left, top);
-            var size = limits.constrain(new Size(m.width() + left + right, m.height() + top + bottom));
-            return LayoutMetrics.of(size.width(), size.height());
-        }
     }
 
     /// Overlays a FAB anchored `16dp` above the bottom navigation bar in `COMPACT` mode.
