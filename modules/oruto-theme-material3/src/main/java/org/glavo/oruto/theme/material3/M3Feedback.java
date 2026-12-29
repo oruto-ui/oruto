@@ -56,10 +56,25 @@ final class M3Feedback {
     /// Paints a fading state layer and the splash clipped to its pressed part.
     void paint(Control<?, ?> c, Canvas canvas, Rect bounds, RoundedRect shape, Color ink,
                boolean hover, boolean focus, boolean pressed, @Nullable PartId part) {
+        paintLayer(c, canvas, bounds, shape, ink, hover, focus, pressed, part);
+    }
+
+    /// Keeps the state layer and splash centered on a selection control's indicator.
+    void halo(Control<?, ?> c, Canvas canvas, Rect area, Color ink,
+              boolean hover, boolean focus, boolean pressed, @Nullable PartId part) {
+        paintLayer(c, canvas, null, M3Drawing.rounded(area, area.width() / 2f), ink, hover, focus, pressed, part);
+    }
+
+    /// A null pointer area anchors the splash at the shape center.
+    private void paintLayer(Control<?, ?> c, Canvas canvas, @Nullable Rect bounds, RoundedRect shape, Color ink,
+                            boolean hover, boolean focus, boolean pressed, @Nullable PartId part) {
         boolean splash = (part == null || part == origin) && ripple.isVisible();
         float alpha = spring(part == null ? "state" : part).animateTo(c,
                 M3StateLayer.alpha(hover, focus, pressed && !splash, false), M3Drawing.tokens(c).motion().fastEffects());
         if (alpha > 0f) canvas.fillRoundedRect(shape, Brush.solid(M3StateLayer.overlayColor(ink, alpha)));
-        if (splash) ripple.paint(canvas, bounds, shape, ink);
+        if (splash) {
+            if (bounds == null) ripple.paintCentered(canvas, shape, ink);
+            else ripple.paint(canvas, bounds, shape, ink);
+        }
     }
 }

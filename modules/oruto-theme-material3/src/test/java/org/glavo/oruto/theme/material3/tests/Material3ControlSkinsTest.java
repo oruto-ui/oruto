@@ -196,6 +196,55 @@ final class Material3ControlSkinsTest {
         }
     }
 
+    /// Switch feedback follows the handle and extends four pixels beyond the track on both sides.
+    @Test void switchHaloFollowsThumb() {
+        var toggle = ToggleSwitch.of("", false);
+        try (var platform = HeadlessTestPlatform.create(new Size(60, 40), 1f, Color.TRANSPARENT)) {
+            platform.mount(toggle, Material3Theme.light().environment());
+            assertTrue(toggle.usesIndependentComposition());
+            assertEquals(0, alpha(platform, 20, 2));
+            platform.movePointer(20, 20, PointerKind.MOUSE);
+            settle(platform);
+            assertTrue(alpha(platform, 20, 2) > 0);
+            assertEquals(0, alpha(platform, 40, 2));
+            platform.click(20, 20);
+            settle(platform);
+            assertTrue(toggle.checked());
+            assertEquals(0, alpha(platform, 20, 2));
+            assertTrue(alpha(platform, 40, 2) > 0);
+            platform.movePointer(80, 50, PointerKind.MOUSE);
+            settle(platform);
+            assertEquals(0, alpha(platform, 40, 2));
+        }
+    }
+
+    /// Pressing the label produces ink at the indicator before the expansion reaches the label.
+    @Test void selectionInkStartsAtTheIndicator() {
+        for (Widget widget : List.of(Checkbox.of("Remember"),
+                RadioGroup.of(List.of(new RadioOption<>(0, "Remember")), 0))) {
+            try (var platform = HeadlessTestPlatform.create(new Size(200, 40), 1f, Color.TRANSPARENT)) {
+                platform.mount(widget, Material3Theme.light().environment());
+                var ui = platform.runtime();
+                assertEquals(0, alpha(platform, 20, 6));
+                ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.TOUCH, PointerAction.DOWN, 180, 20,
+                        platform.nowNanos(), ui.surfaceGeneration(), ui.commitVersion()));
+                for (int i = 0; i < 4; i++) platform.advanceTime(Duration.ofMillis(16));
+                assertTrue(alpha(platform, 20, 6) > 0);
+                ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.TOUCH, PointerAction.CANCEL, 180, 20,
+                        platform.nowNanos(), ui.surfaceGeneration(), ui.commitVersion()));
+                settle(platform);
+                assertEquals(0, alpha(platform, 20, 6));
+            }
+        }
+    }
+
+    /// Waits for state-layer springs and release ink to finish.
+    private static void settle(HeadlessTestPlatform platform) {
+        for (int i = 0; i < 50; i++) platform.advanceTime(Duration.ofMillis(20));
+        assertNull(platform.runtime().lastFailure());
+        assertEquals(0, platform.runtime().activeTickers());
+    }
+
     /// The four logical pixels following a half-full bar reveal the original backdrop.
     @Test void determinateGapIsTransparent() {
         try (var platform = HeadlessTestPlatform.create(new Size(200, 20), 1f, Color.TRANSPARENT)) {

@@ -197,6 +197,17 @@ public final class M3Ripple implements FrameTicker {
 
     /// Paints the bounded radial splash (or calm flat state layer under reduced motion) clipped to `clipShape`.
     public void paint(Canvas canvas, Rect box, RoundedRect clipShape, Color contentColor) {
+        paint(canvas, box, clipShape, contentColor, box.x() + originX, box.y() + originY);
+    }
+
+    /// Centers selection-control feedback on the moving glyph, even when its label was pressed.
+    void paintCentered(Canvas canvas, RoundedRect shape, Color ink) {
+        var box = shape.bounds();
+        paint(canvas, box, shape, ink, box.centerX(), box.centerY());
+    }
+
+    /// Draws the current splash at the resolved physical origin.
+    private void paint(Canvas canvas, Rect box, RoundedRect clipShape, Color contentColor, float cx, float cy) {
         if (box.isEmpty()) return;
         if (reduced) {
             if (pressed) {
@@ -206,8 +217,6 @@ public final class M3Ripple implements FrameTicker {
             return;
         }
         if (fadeAlpha <= 0f) return;
-        float cx = box.x() + originX;
-        float cy = box.y() + originY;
         float dx = Math.max(Math.abs(cx - box.x()), Math.abs(box.maxX() - cx));
         float dy = Math.max(Math.abs(cy - box.y()), Math.abs(box.maxY() - cy));
         float maxRadius = (float) Math.hypot(dx, dy);

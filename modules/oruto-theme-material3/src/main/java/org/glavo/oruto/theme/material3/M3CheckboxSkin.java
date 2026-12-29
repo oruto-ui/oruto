@@ -38,7 +38,7 @@ final class M3CheckboxSkin extends M3InteractiveSkin<Checkbox> {
         var colors = tokens.colors();
         boolean disabled = c.isEffectivelyDisabled();
         boolean hover = !disabled && c.hasPseudoState(PseudoState.HOVERED);
-        boolean focused = !disabled && c.hasPseudoState(PseudoState.FOCUSED);
+        boolean focused = !disabled && c.hasPseudoState(PseudoState.FOCUS_VISIBLE);
         boolean pressed = !disabled && c.hasPseudoState(PseudoState.PRESSED);
         boolean unchecked = c.state() == CheckState.UNCHECKED;
 
@@ -47,13 +47,14 @@ final class M3CheckboxSkin extends M3InteractiveSkin<Checkbox> {
         var mark = slot(c, halo, (haloSize - 18f) / 2f, 18f, 18f);
         var shape = c.partShape(BOX, rounded(mark, 2f));
 
-        if (!disabled) feedback.paint(c, canvas, box, rounded(halo, haloSize / 2f),
+        if (!disabled) feedback.halo(c, canvas, halo,
                 unchecked ? colors.onSurface() : colors.primary(), hover, focused, pressed, null);
         float pop = Math.max(0f, feedback.spring("check").animateTo(c, unchecked ? 0f : 1f, tokens.motion().fastSpatial()));
         var fillDefault = pop == 0f ? org.glavo.oruto.base.color.Color.TRANSPARENT
                 : disabled ? withAlpha(colors.onSurface(), 0.38f) : withAlpha(colors.primary(), pop);
         canvas.fillRoundedRect(shape, c.partBrush(BOX, fillDefault));
-        var strokeDefault = disabled ? withAlpha(colors.onSurface(), 0.38f) : colors.onSurfaceVariant();
+        var strokeDefault = disabled ? withAlpha(colors.onSurface(), 0.38f)
+                : hover || focused || pressed ? colors.onSurface() : colors.onSurfaceVariant();
         c.paintPartBorder(BOX, canvas, shape, unchecked ? 2f : 0f, strokeDefault);
 
         if (pop > 0f) {

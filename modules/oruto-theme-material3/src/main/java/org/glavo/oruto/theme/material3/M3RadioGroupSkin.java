@@ -80,18 +80,19 @@ final class M3RadioGroupSkin<T> extends M3InteractiveSkin<RadioGroup<T>> {
             boolean selected = item.value().equals(c.selected());
             boolean disabled = item.disabled() || c.isEffectivelyDisabled();
             boolean hovered = !disabled && c.hasPartPseudoState(part, PseudoState.HOVERED);
-            boolean focused = !disabled && c.hasPartPseudoState(part, PseudoState.FOCUSED);
+            boolean focused = !disabled && c.hasPartPseudoState(part, PseudoState.FOCUS_VISIBLE);
             boolean pressed = !disabled && c.hasPartPseudoState(part, PseudoState.PRESSED);
 
             float haloSize = Math.min(40f, thickness(c, area));
             var halo = slot(c, area, 0f, haloSize, haloSize);
             var ink = disabled ? withAlpha(colors.onSurface(), 0.38f)
-                    : selected ? colors.primary() : colors.onSurfaceVariant();
+                    : selected ? colors.primary()
+                    : hovered || focused || pressed ? colors.onSurface() : colors.onSurfaceVariant();
 
             @Nullable var caption = captions.get(i);
             float pop = feedback.spring(i).animateTo(c, selected ? 1f : 0f, tokens.motion().fastSpatial());
             canvas.withClip(area, clip -> {
-                if (!disabled) feedback.paint(c, clip, box, rounded(halo, haloSize / 2f),
+                if (!disabled) feedback.halo(c, clip, halo,
                         selected ? colors.primary() : colors.onSurface(), hovered, focused, pressed, part);
                 clip.strokeCircle(halo.centerX(), halo.centerY(), 9f, 2f, Brush.solid(ink));
                 if (pop > 0f) {
