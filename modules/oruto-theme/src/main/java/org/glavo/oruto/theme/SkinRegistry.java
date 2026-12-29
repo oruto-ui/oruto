@@ -31,16 +31,28 @@ public final class SkinRegistry implements ControlSkinProvider {
         return new SkinRegistry(copy);
     }
 
+    /// Installs a shared fallback skin factory keyed by a base class or behavioral contract interface
+    /// returned from {@link Control#skinRegistrationType()}.
+    public SkinRegistry withBase(Class<?> type, Supplier<? extends ControlSkin<Control<?, ?>>> factory) {
+        var copy = new HashMap<>(factories);
+        copy.put(type, Objects.requireNonNull(factory));
+        return new SkinRegistry(copy);
+    }
+
     /// Creates the registered presentation or keeps the supplied fallback.
     @Override
     public <C extends Control<?, ?>> ControlSkin<C> resolve(C control, ControlSkin<C> fallback) {
         return create(control, fallback);
     }
 
-    /// Resolves an exact type without reflective construction.
+    /// Resolves an exact type, or its declared {@link Control#skinRegistrationType()}, without reflection.
     @SuppressWarnings("unchecked")
     public <C extends Control<?, ?>> ControlSkin<C> create(C control, ControlSkin<C> fallback) {
         @Nullable var factory = factories.get(control.getClass());
+        if (factory == null) {
+            Class<?> base = control.skinRegistrationType();
+            if (base != control.getClass()) factory = factories.get(base);
+        }
         return factory == null ? fallback : (ControlSkin<C>) Objects.requireNonNull(factory.get());
     }
 }

@@ -3,6 +3,7 @@ module org.glavo.oruto.example.chat {
     requires static org.jetbrains.annotations;
     requires transitive org.glavo.oruto.example.common;
     requires org.glavo.oruto.widgets;
+    requires org.glavo.oruto.widgets.editor;
 
     exports org.glavo.oruto.example.chat;
 }

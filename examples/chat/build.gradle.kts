@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
     implementation(project(":oruto-widgets"))
+    implementation(project(":oruto-widgets-editor"))
     testImplementation(project(":oruto-test"))
 }
 

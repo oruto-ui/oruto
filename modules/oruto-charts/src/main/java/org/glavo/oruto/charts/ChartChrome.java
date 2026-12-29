@@ -21,9 +21,9 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Shared internal helpers for chart widgets and vector painters.
+/// Shared helpers for chart widgets and vector painters, including 3D chart extensions.
 @NotNullByDefault
-final class ChartChrome {
+public final class ChartChrome {
     /// Per-thread reusable text shaper shared by all chart renderers.
     private static final ThreadLocal<TextLayoutEngine> TEXT_ENGINE = ThreadLocal.withInitial(TextLayoutEngine::new);
 
@@ -31,18 +31,18 @@ final class ChartChrome {
     private ChartChrome() {}
 
     /// Returns the shared thread-local {@link TextLayoutEngine}.
-    static TextLayoutEngine textEngine() {
+    public static TextLayoutEngine textEngine() {
         return TEXT_ENGINE.get();
     }
 
     /// Returns {@code color} converted to sRGB with alpha replaced by {@code alpha} clamped to {@code [0, 1]}.
-    static Color withAlpha(Color color, float alpha) {
+    public static Color withAlpha(Color color, float alpha) {
         Color s = color.toSrgb();
         return Color.srgb(s.c0(), s.c1(), s.c2(), Math.clamp(alpha, 0f, 1f));
     }
 
     /// Looks up {@code widget}'s committed world bounds in O(1) via {@link HitTestSnapshot#entry}.
-    static @Nullable Rect worldBounds(Widget widget, @Nullable HitTestSnapshot snapshot) {
+    public static @Nullable Rect worldBounds(Widget widget, @Nullable HitTestSnapshot snapshot) {
         var entry = snapshot == null ? null : snapshot.entry(widget, null);
         return entry == null ? null : entry.worldBounds();
     }
@@ -77,7 +77,7 @@ final class ChartChrome {
     }
 
     /// Draws the elevated shadow, surface fill, and border shared by chart hover tooltip cards.
-    static void paintTooltipBox(Canvas canvas, RoundedRect box, ThemePalette palette) {
+    public static void paintTooltipBox(Canvas canvas, RoundedRect box, ThemePalette palette) {
         canvas.drawShadow(box, Shadow.outer(0f, 3f, 8f, Color.srgb(0f, 0f, 0f, 0.16f)));
         canvas.fillRoundedRect(box, Brush.solid(withAlpha(palette.surfaceElevated(), 0.96f)));
         canvas.strokeRoundedRect(box, 1f, Brush.solid(palette.border()));
@@ -85,20 +85,23 @@ final class ChartChrome {
 
     /// Tracks single-click visibility toggling and double-click isolation across legend items.
     @NotNullByDefault
-    static final class LegendClickState {
+    public static final class LegendClickState {
+        /// Creates an empty legend click tracker.
+        public LegendClickState() {}
+
         /// Consecutive clicks on the same legend item.
         private final ClickSequenceTracker clicks = new ClickSequenceTracker(Duration.ofMillis(350), 6f, 16f);
         /// Hidden-ID set recorded immediately before the previous single click.
         private @Unmodifiable Set<String> hiddenBeforeClick = Set.of();
 
         /// Discards a partial double click when the chart leaves the tree.
-        void reset() {
+        public void reset() {
             clicks.reset();
             hiddenBeforeClick = Set.of();
         }
 
         /// Applies a legend click on {@code itemId} and returns the next hidden set.
-        @Unmodifiable Set<String> onClick(String itemId, PointerEvent event,
+        public @Unmodifiable Set<String> onClick(String itemId, PointerEvent event,
                                           @Unmodifiable Set<String> currentHidden,
                                           Iterable<String> allIds) {
             if (clicks.record(itemId, event) == 2) {

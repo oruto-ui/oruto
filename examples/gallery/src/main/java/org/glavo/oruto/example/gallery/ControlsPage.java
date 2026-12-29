@@ -64,7 +64,7 @@ import org.glavo.oruto.widgets.TabItem;
 import org.glavo.oruto.widgets.Tabs;
 import org.glavo.oruto.widgets.Tag;
 import org.glavo.oruto.widgets.TagGroup;
-import org.glavo.oruto.widgets.TextArea;
+import org.glavo.oruto.widgets.editor.TextArea;
 import org.glavo.oruto.widgets.TextField;
 import org.glavo.oruto.core.toast.ToastRequest;
 import org.glavo.oruto.widgets.ToggleSwitch;

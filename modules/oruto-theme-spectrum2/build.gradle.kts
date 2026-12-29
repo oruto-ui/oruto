@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
     api(project(":oruto-widgets"))
+    testImplementation(project(":oruto-widgets-editor"))
     testImplementation(project(":oruto-render-cpu"))
     testImplementation(project(":oruto-test"))
 }

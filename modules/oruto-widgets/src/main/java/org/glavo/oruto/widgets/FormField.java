@@ -25,7 +25,7 @@ public final class FormField extends Component {
     private FormField(String label, Widget control) {
         this.label = label;
         this.control = control;
-        Widget target = control instanceof TextField field ? field.input() : control instanceof TextArea area ? area.editor() : control;
+        Widget target = control instanceof FormInputContainer container ? container.formInputTarget() : control;
         if (target.semanticName() == null) target.semanticName(label);
     }
 
@@ -38,7 +38,7 @@ public final class FormField extends Component {
     public FormField error(ReadableSignal<@Nullable String> message) { error = message; return this; }
 
     /// Keeps form labels accessible on hosts without installed fonts.
-    static Widget caption(Environment env, Supplier<String> text) {
+    public static Widget caption(Environment env, Supplier<String> text) {
         if (env.containsLocal(TextWidget.FONTS) || env.get(Environment.FONT_MANAGER) != null)
             return TextWidget.bind(text);
         return new AccessibleCaption(text);

@@ -7,12 +7,12 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Temporarily parents caller-owned content for one mount of a composite skin.
 @NotNullByDefault
-final class ContentSlot extends Component {
+public final class ContentSlot extends Component {
     /// Externally supplied subtree.
     private final Widget child;
 
     /// Borrows a detached widget.
-    ContentSlot(Widget child) {
+    public ContentSlot(Widget child) {
         this.child = child;
     }
 

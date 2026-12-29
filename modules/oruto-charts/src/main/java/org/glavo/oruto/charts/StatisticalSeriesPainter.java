@@ -35,7 +35,7 @@ import org.jetbrains.annotations.Nullable;
 /// Stateless painters and hover-label helpers for Slice 36B financial and statistical traces:
 /// {@link CandlestickTrace}, {@link HeatmapTrace} (+ {@code ColorBar}), {@link HistogramTrace}, and {@link BoxPlotTrace}.
 @NotNullByDefault
-final class StatisticalSeriesPainter {
+public final class StatisticalSeriesPainter {
     /// Reserved horizontal width for a heatmap ColorBar including ticks and caption.
     static final float COLOR_BAR_RESERVE = 62f;
     /// Vertical gradient strip width inside a ColorBar.
@@ -206,8 +206,8 @@ final class StatisticalSeriesPainter {
         return vertices;
     }
 
-    /// Paints the vertical gradient ColorBar accompanying a heatmap or contour trace.
-    static void paintColorBar(Canvas canvas, Rect barRect, double zMin, double zMax, ColorScale scale,
+    /// Paints the vertical gradient ColorBar accompanying a heatmap, contour, or 3D surface trace.
+    public static void paintColorBar(Canvas canvas, Rect barRect, double zMin, double zMax, ColorScale scale,
                               String titleText, @Nullable java.util.function.DoubleFunction<String> formatter,
                               TextLayoutEngine engine, FontFallbackChain fonts,
                               Locale locale, ThemePalette palette) {

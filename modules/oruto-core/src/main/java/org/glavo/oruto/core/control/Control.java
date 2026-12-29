@@ -84,6 +84,12 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         return behavior;
     }
 
+    /// Class key used by {@code SkinRegistry} when no skin is registered for {@link #getClass()}.
+    /// Override in concrete controls to share skins registered against a base interface or class.
+    public Class<?> skinRegistrationType() {
+        return getClass();
+    }
+
     /// Current presentation.
     public final ControlSkin<C> skin() {
         var current = explicitSkin ? skin : resolveSkin(skin);

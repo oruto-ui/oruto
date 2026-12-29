@@ -348,7 +348,7 @@ public final class ChartRenderer {
     }
 
     /// Shapes a single line of text with the shared thread-local layout engine.
-    static TextLayoutResult shapeText(TextLayoutEngine engine, FontFallbackChain fonts,
+    public static TextLayoutResult shapeText(TextLayoutEngine engine, FontFallbackChain fonts,
                                       String text, float fontSize, Color color) {
         return shape(engine, fonts, text, fontSize, color);
     }

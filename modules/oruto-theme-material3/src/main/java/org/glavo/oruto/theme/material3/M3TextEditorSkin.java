@@ -3,6 +3,7 @@ package org.glavo.oruto.theme.material3;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
@@ -11,42 +12,45 @@ import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.material3.internal.M3SpringValue;
-import org.glavo.oruto.widgets.editor.TextEditor;
+import org.glavo.oruto.widgets.MultilineEditorControl;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 import static org.glavo.oruto.theme.material3.M3Drawing.*;
 
-/// Material Design 3 Outlined skin for multiline `TextEditor`.
+/// Material Design 3 Outlined skin for multiline editors implementing {@link MultilineEditorControl}.
 @NotNullByDefault
-final class M3TextEditorSkin implements ControlSkin<TextEditor> {
+final class M3TextEditorSkin implements ControlSkin<Control<?, ?>> {
     /// Animated outline stroke thickness (`1dp` resting, `3dp` focused).
     private final M3SpringValue stroke = new M3SpringValue();
 
     /// Releases the stroke spring on skin replacement.
     @Override
-    public void uninstall(TextEditor c) {
+    public void uninstall(Control<?, ?> c) {
         stroke.detach();
     }
 
-    /// Delegates editor layout and IME anchoring to `TextEditor`.
+    /// Delegates editor layout and IME anchoring to the editor control.
     @Override
-    public LayoutMetrics measure(TextEditor c, LayoutContext cx, BoxConstraints limits) {
-        return c.measureEditorContent(cx, limits);
+    public LayoutMetrics measure(Control<?, ?> c, LayoutContext cx, BoxConstraints limits) {
+        if (c instanceof MultilineEditorControl editor) {
+            return editor.measureEditorContent(cx, limits);
+        }
+        return LayoutMetrics.of(0f, 0f);
     }
 
     /// Checks whether the editor or any ancestor widget is disabled.
-    private static boolean isDisabled(TextEditor c) {
+    private static boolean isDisabled(Control<?, ?> c) {
         for (@Nullable Widget node = c; node != null; node = node.parent()) {
             if (node.isDisabled()) return true;
         }
         return (c.pseudoStateMask() & PseudoState.DISABLED.mask()) != 0;
     }
 
-    /// Paints the transparent MD3 `4dp` Outlined container around `TextEditor`'s virtualized body.
+    /// Paints the transparent MD3 `4dp` Outlined container around the editor's virtualized body.
     @Override
-    public void paint(TextEditor c, Canvas canvas, Rect box, float scale) {
-        if (box.isEmpty()) return;
+    public void paint(Control<?, ?> c, Canvas canvas, Rect box, float scale) {
+        if (box.isEmpty() || !(c instanceof MultilineEditorControl editor)) return;
         var tokens = tokens(c);
         var colors = tokens.colors();
         boolean disabled = isDisabled(c);
@@ -61,13 +65,13 @@ final class M3TextEditorSkin implements ControlSkin<TextEditor> {
                 ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
                 : colors.onSurfaceVariant();
 
-        if (c.isChromeless()) {
-            c.paintEditorContent(canvas, box, scale, caretColor, placeholderColor);
+        if (editor.isChromeless()) {
+            editor.paintEditorContent(canvas, box, scale, caretColor, placeholderColor);
             return;
         }
         float radius = tokens.shapes().extraSmall();
         var outer = rounded(box, radius);
-        canvas.withClip(outer, clip -> c.paintEditorContent(clip, box, scale, caretColor, placeholderColor));
+        canvas.withClip(outer, clip -> editor.paintEditorContent(clip, box, scale, caretColor, placeholderColor));
 
         float strokeW = stroke.animateTo(c, focused ? 3f : 1f, tokens.motion().fastEffects());
         Color edge = disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTAINER_ALPHA)

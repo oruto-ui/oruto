@@ -66,7 +66,8 @@ class ArchitectureGuardrailsTest {
         }
         assertEquals(Set.of("org.glavo.oruto.base", "org.glavo.oruto.spi", "org.glavo.oruto.font", "org.glavo.oruto.text",
                 "org.glavo.oruto.image", "org.glavo.oruto.scene", "org.glavo.oruto.svg", "org.glavo.oruto.shader", "org.glavo.oruto.print", "org.glavo.oruto.render.cpu", "org.glavo.oruto.core",
-                "org.glavo.oruto.theme", "org.glavo.oruto.render.gpu", "org.glavo.oruto.widgets", "org.glavo.oruto.charts", "org.glavo.oruto.scene3d", "org.glavo.oruto.devtools", "org.glavo.oruto.media", "org.glavo.oruto.webview", "org.glavo.oruto.i18n", "org.glavo.oruto.test",
+                "org.glavo.oruto.theme", "org.glavo.oruto.render.gpu", "org.glavo.oruto.widgets", "org.glavo.oruto.widgets.svg", "org.glavo.oruto.widgets.collection", "org.glavo.oruto.widgets.editor",
+                "org.glavo.oruto.charts", "org.glavo.oruto.charts.scene3d", "org.glavo.oruto.scene3d", "org.glavo.oruto.devtools", "org.glavo.oruto.media", "org.glavo.oruto.webview", "org.glavo.oruto.i18n", "org.glavo.oruto.test",
                 "org.glavo.oruto.app", "org.glavo.oruto.app.wasm", "org.glavo.oruto.android.entry", "org.glavo.oruto.tui", "org.glavo.oruto.tui.widgets",
                 "org.glavo.oruto.terminal", "org.glavo.oruto.theme.spectrum2", "org.glavo.oruto.theme.material3",
                 "org.glavo.oruto.platform.web", "org.glavo.oruto.platform.wasm", "org.glavo.oruto.gpu.web", "org.glavo.oruto.example.gallery",
@@ -102,6 +103,19 @@ class ArchitectureGuardrailsTest {
         assertNotNull(tui);
         assertFalse(tui.requires().stream().anyMatch(r -> r.name().equals("org.glavo.oruto.render.cpu")),
                 "org.glavo.oruto.tui must not require org.glavo.oruto.render.cpu");
+        var widgets = descriptors.get("org.glavo.oruto.widgets");
+        assertNotNull(widgets);
+        assertFalse(widgets.requires().stream().anyMatch(r -> r.name().equals("org.glavo.oruto.svg")),
+                "org.glavo.oruto.widgets must not require org.glavo.oruto.svg");
+        var m3 = descriptors.get("org.glavo.oruto.theme.material3");
+        assertNotNull(m3);
+        assertFalse(m3.requires().stream().anyMatch(r -> r.name().equals("org.glavo.oruto.widgets.editor")
+                        || r.name().equals("org.glavo.oruto.widgets.collection")),
+                "org.glavo.oruto.theme.material3 must not require editor or collection extensions");
+        var charts = descriptors.get("org.glavo.oruto.charts");
+        assertNotNull(charts);
+        assertFalse(charts.requires().stream().anyMatch(r -> r.name().equals("org.glavo.oruto.scene3d")),
+                "org.glavo.oruto.charts must not require org.glavo.oruto.scene3d");
     }
 
     /// Core must remain free of a hard compile-time dependency on the CPU rasterizer.

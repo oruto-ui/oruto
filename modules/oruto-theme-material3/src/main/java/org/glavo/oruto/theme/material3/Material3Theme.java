@@ -31,7 +31,7 @@ import org.glavo.oruto.widgets.Spinner;
 import org.glavo.oruto.widgets.Tabs;
 import org.glavo.oruto.widgets.Tag;
 import org.glavo.oruto.widgets.ToggleSwitch;
-import org.glavo.oruto.widgets.editor.TextEditor;
+import org.glavo.oruto.widgets.MultilineEditorControl;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.Density;
 import org.glavo.oruto.theme.SkinRegistry;
@@ -71,7 +71,7 @@ public final class Material3Theme {
             .with(ProgressBar.class, M3ProgressBarSkin::new)
             .with(Spinner.class, M3SpinnerSkin::new)
             .with(TextInput.class, M3TextFieldSkin::new)
-            .with(TextEditor.class, M3TextEditorSkin::new)
+            .withBase(MultilineEditorControl.class, M3TextEditorSkin::new)
             .with(Material3Theme.<Tabs.Bar<Object>>typed(Tabs.Bar.class), M3TabsBarSkin::new)
             .with(Badge.class, M3BadgeSkin::new)
             .with(Tag.class, M3ChipSkin::new)

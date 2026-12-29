@@ -1,4 +1,5 @@
 package org.glavo.oruto.theme.spectrum2.tests;
+import org.glavo.oruto.widgets.editor.TextArea;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;

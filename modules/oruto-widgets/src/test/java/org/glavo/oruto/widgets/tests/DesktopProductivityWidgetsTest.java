@@ -1,4 +1,5 @@
 package org.glavo.oruto.widgets.tests;
+import org.glavo.oruto.widgets.editor.TextArea;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.color.Color;

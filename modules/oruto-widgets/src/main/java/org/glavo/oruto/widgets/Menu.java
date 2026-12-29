@@ -3,7 +3,6 @@ import org.glavo.oruto.core.input.HoverBoundary;
 import java.util.ArrayList;
 
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.widgets.collection.VirtualTable;
 import org.jetbrains.annotations.Nullable;
 import java.util.List;
 import java.util.Objects;
@@ -41,14 +40,14 @@ public final class Menu extends PopupChoice<Menu> implements HoverBoundary {
     /// Trigger label.
     private final String title;
     /// A contextual row remains in place until the menu closes.
-    private @Nullable VirtualTable<?>.OrderLock lock;
+    private @Nullable VisualOrderFreezeable.VisualOrderLock lock;
 
     /// Locks the innermost table under the context press.
     void retainRow(Widget target) {
         if (!isExpanded() || lock != null) return;
         for (@Nullable Widget w = target; w != null; w = w.parent()) {
-            if (w instanceof VirtualTable<?> table) {
-                lock = table.freezeVisualOrder();
+            if (w instanceof VisualOrderFreezeable freezeable) {
+                lock = freezeable.freezeVisualOrder();
                 break;
             }
         }

@@ -22,7 +22,7 @@ import java.util.function.*;
 
 /// Single-line editor with shared field chrome and inline accessories.
 @NotNullByDefault
-public sealed class TextField extends Component permits SearchField, PasswordField {
+public sealed class TextField extends Component implements FormInputContainer permits SearchField, PasswordField {
     private final TextInput input;
     private final ReadableSignal<String> source;
     private Consumer<String> listener = ignored -> {};
@@ -76,6 +76,8 @@ public sealed class TextField extends Component permits SearchField, PasswordFie
     }
 
     public TextInput input() { return input; }
+    /// Exposes the inner text input for semantic labeling inside {@link FormField}.
+    @Override public Widget formInputTarget() { return input; }
     public String text() { return source.peek(); }
     public TextField placeholder(String text) { input.placeholder(text); return this; }
     public TextField size(ControlSize value) { size = value; markDirty(DirtyDomain.LAYOUT); return this; }
