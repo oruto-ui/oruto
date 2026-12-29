@@ -42,29 +42,42 @@ public final class DirectorySystemFontProvider implements SystemFontProvider {
     public static DirectorySystemFontProvider systemDefault() {
         var cache = FontIndexCache.systemDefault();
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-        if (os.startsWith("windows")) {
-            return new DirectorySystemFontProvider(cache, SystemFontCatalog.windowsDirectories().toArray(Path[]::new));
-        }
         @Nullable String home = System.getProperty("user.home");
-        var roots = new ArrayList<Path>();
+        var roots = defaultFontRoots(os, home).toArray(Path[]::new);
+        if (os.startsWith("windows") || os.startsWith("mac") || os.contains("haiku")) {
+            return new DirectorySystemFontProvider(cache, roots);
+        }
         var config = new ArrayList<Path>();
-        if (os.startsWith("mac")) {
+        config.add(Path.of("/etc/fonts/fonts.conf"));
+        config.add(Path.of("/etc/fonts/conf.d"));
+        if (home != null) config.add(Path.of(home, ".config/fontconfig/fonts.conf"));
+        return new DirectorySystemFontProvider(cache, FontconfigParser.parse(config.toArray(Path[]::new)), roots);
+    }
+
+    /// Returns the default system and user font directories without scanning their contents.
+    public static @Unmodifiable List<Path> defaultFontRoots(String osName, @Nullable String home) {
+        String os = osName.toLowerCase(Locale.ROOT);
+        if (os.startsWith("windows")) return List.copyOf(SystemFontCatalog.windowsDirectories());
+        var roots = new LinkedHashSet<Path>();
+        if (os.contains("haiku")) {
+            roots.add(Path.of("/boot/system/data/fonts/ttfonts"));
+            roots.add(Path.of("/boot/system/data/fonts/otfonts"));
+            roots.add(Path.of("/boot/system/non-packaged/data/fonts"));
+            roots.add(Path.of("/boot/home/config/non-packaged/data/fonts"));
+            if (home != null) roots.add(Path.of(home, "config/non-packaged/data/fonts"));
+        } else if (os.startsWith("mac")) {
             roots.add(Path.of("/System/Library/Fonts"));
             roots.add(Path.of("/Library/Fonts"));
             if (home != null) roots.add(Path.of(home, "Library", "Fonts"));
         } else {
             roots.add(Path.of("/usr/share/fonts"));
             roots.add(Path.of("/usr/local/share/fonts"));
-            config.add(Path.of("/etc/fonts/fonts.conf"));
-            config.add(Path.of("/etc/fonts/conf.d"));
             if (home != null) {
                 roots.add(Path.of(home, ".local/share/fonts"));
                 roots.add(Path.of(home, ".fonts"));
-                config.add(Path.of(home, ".config/fontconfig/fonts.conf"));
             }
         }
-        return new DirectorySystemFontProvider(cache, FontconfigParser.parse(config.toArray(Path[]::new)),
-                roots.toArray(Path[]::new));
+        return List.copyOf(roots);
     }
 
     /// All discovered faces.

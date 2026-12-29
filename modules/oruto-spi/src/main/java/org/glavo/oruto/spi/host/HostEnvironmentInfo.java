@@ -28,12 +28,14 @@ public record HostEnvironmentInfo(String osName, String osVersion, String arch, 
         String os = name.toLowerCase(Locale.ROOT);
         String arch = System.getProperty("os.arch", "");
         boolean android = isAndroidEnvironment(name, System.getenv("ANDROID_ROOT"), System.getenv("ANDROID_DATA"));
-        boolean unix = os.contains("linux") || os.contains("bsd");
+        boolean haiku = os.contains("haiku");
+        boolean unix = !haiku && (os.contains("linux") || os.contains("bsd"));
         boolean wayland = present(System.getenv("WAYLAND_DISPLAY"));
         boolean x11 = present(System.getenv("DISPLAY"));
         @Nullable String hint = System.getenv("XDG_SESSION_TYPE");
         @Nullable String session;
-        if (android) session = "android";
+        if (haiku) session = "haiku";
+        else if (android) session = "android";
         else if (os.startsWith("windows")) session = "win32";
         else if (os.contains("mac") || os.contains("darwin")) session = "macos";
         else if (os.contains("browser") || arch.startsWith("wasm")) session = "browser";
