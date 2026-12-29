@@ -24,5 +24,8 @@ class GpuContractsTest {
                 SharedTextureExportCapability.renderDescriptor(16, 16, GpuTextureFormat.DEPTH32_FLOAT, "depth"));
         assertThrows(UnsupportedOperationException.class, () ->
                 SharedTextureExportCapability.renderDescriptor(16, 16, GpuTextureFormat.R8_UNORM, "mask"));
+        assertEquals(4, GpuTextureFormat.RGB10A2_UNORM.bytesPerPixel());
+        assertEquals(5, GpuTextureFormat.RGB10A2_UNORM.ordinal());
+        assertEquals(4, SwapchainColorMode.values().length);
     }
 }

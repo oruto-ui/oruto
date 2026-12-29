@@ -168,6 +168,7 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
         var aux = texture1 == null ? d.dummy : d.texture(texture1);
         var backdrop = d.dummy;
         if (source.format() == GpuTextureFormat.RGBA16_FLOAT
+                || source.format() == GpuTextureFormat.RGB10A2_UNORM
                 || (source.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) != 0) sampling += 2;
         if (pipeline == GpuPipelineKind.GLYPH_QUAD && source.format() == GpuTextureFormat.R8_UNORM) sampling += 4;
         if (advanced > 0 || needsBarrier(source) || needsBarrier(aux)) {

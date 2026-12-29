@@ -86,6 +86,7 @@ public final class GlBindings {
 
     static final int GL_UNSIGNED_BYTE = 0x1401;
     static final int GL_UNSIGNED_INT = 0x1405;
+    static final int GL_UNSIGNED_INT_2_10_10_10_REV = 0x8368;
     static final int GL_FLOAT = 0x1406;
     static final int GL_HALF_FLOAT = 0x140B;
     static final int GL_DEPTH_COMPONENT = 0x1902;
@@ -94,6 +95,7 @@ public final class GlBindings {
     static final int GL_BGRA = 0x80E1;
     static final int GL_R8 = 0x8229;
     static final int GL_RGBA8 = 0x8058;
+    static final int GL_RGB10_A2 = 0x8059;
     static final int GL_SRGB8_ALPHA8 = 0x8C43;
     static final int GL_RGBA16F = 0x881A;
     static final int GL_DEPTH_COMPONENT32F = 0x8CAC;

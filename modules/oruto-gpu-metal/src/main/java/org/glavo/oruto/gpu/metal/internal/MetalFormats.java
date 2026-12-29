@@ -18,6 +18,7 @@ public final class MetalFormats {
             case BGRA8_UNORM -> target ? 81 : 80;
             case R8_UNORM -> 10;
             case RGBA16_FLOAT -> 115;
+            case RGB10A2_UNORM -> 90; // MTLPixelFormatRGB10A2Unorm
             case DEPTH32_FLOAT -> 252; // MTLPixelFormatDepth32Float
         };
     }

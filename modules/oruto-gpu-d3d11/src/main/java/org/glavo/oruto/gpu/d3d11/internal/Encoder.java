@@ -180,6 +180,7 @@ final class Encoder implements GpuCommandEncoder, Gpu3dCapability {
         int sampling = filter0 == GpuFilterMode.LINEAR ? 1 : 0;
         if (pipeline == GpuPipelineKind.TRIANGLE_MESH && texture0 != null) sampling |= 4 | ((int)u3 & 8);
         if (source != null && (source.format() == GpuTextureFormat.RGBA16_FLOAT
+                || source.format() == GpuTextureFormat.RGB10A2_UNORM
                 || (source.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) != 0)) sampling += 2;
         if (pipeline == GpuPipelineKind.GLYPH_QUAD && source != null && source.format() == GpuTextureFormat.R8_UNORM) {
             sampling += 4;

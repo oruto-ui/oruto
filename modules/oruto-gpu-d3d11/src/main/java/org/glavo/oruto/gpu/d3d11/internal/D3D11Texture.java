@@ -37,6 +37,7 @@ final class D3D11Texture implements GpuTexture {
             case BGRA8_UNORM -> target ? 91 : 87;
             case R8_UNORM -> 61;
             case RGBA16_FLOAT -> 10;
+            case RGB10A2_UNORM -> 24;
             case DEPTH32_FLOAT -> 40;
         };
         if (depth) {

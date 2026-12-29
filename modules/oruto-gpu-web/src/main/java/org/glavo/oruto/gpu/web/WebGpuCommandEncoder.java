@@ -87,6 +87,7 @@ final class WebGpuCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
         if (pipeline == GpuPipelineKind.TRIANGLE_MESH && texture0 != null) sampling |= 4 | ((int)u3 & 8);
         if (texture0 != null) {
             if (texture0.format() == GpuTextureFormat.RGBA16_FLOAT
+                    || texture0.format() == GpuTextureFormat.RGB10A2_UNORM
                     || (texture0.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) != 0) sampling += 2;
             if (pipeline == GpuPipelineKind.GLYPH_QUAD && texture0.format() == GpuTextureFormat.R8_UNORM) sampling += 4;
         }

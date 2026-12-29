@@ -42,10 +42,11 @@ final class GlTexture implements GpuTexture {
         this.pixelFormat = switch (descriptor.format()) {
             case R8_UNORM -> GL_RED;
             case DEPTH32_FLOAT -> GL_DEPTH_COMPONENT;
-            case RGBA8_UNORM, BGRA8_UNORM, RGBA16_FLOAT -> GL_RGBA;
+            case RGBA8_UNORM, BGRA8_UNORM, RGBA16_FLOAT, RGB10A2_UNORM -> GL_RGBA;
         };
         this.pixelType = switch (descriptor.format()) {
             case RGBA16_FLOAT -> GL_HALF_FLOAT;
+            case RGB10A2_UNORM -> GL_UNSIGNED_INT_2_10_10_10_REV;
             case DEPTH32_FLOAT -> GL_FLOAT;
             case R8_UNORM, RGBA8_UNORM, BGRA8_UNORM -> GL_UNSIGNED_BYTE;
         };
@@ -79,6 +80,7 @@ final class GlTexture implements GpuTexture {
             case RGBA8_UNORM, BGRA8_UNORM -> target ? GL_SRGB8_ALPHA8 : GL_RGBA8;
             case R8_UNORM -> GL_R8;
             case RGBA16_FLOAT -> GL_RGBA16F;
+            case RGB10A2_UNORM -> GL_RGB10_A2;
             case DEPTH32_FLOAT -> GL_DEPTH_COMPONENT32F;
         };
     }

@@ -205,6 +205,7 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
         @Nullable GlTexture source = texture0 == null ? null : device.texture(texture0);
         @Nullable GlTexture aux = texture1 == null ? null : device.texture(texture1);
         if (source != null && (source.format() == GpuTextureFormat.RGBA16_FLOAT
+                || source.format() == GpuTextureFormat.RGB10A2_UNORM
                 || (source.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) != 0)) {
             sampling += 2;
         }

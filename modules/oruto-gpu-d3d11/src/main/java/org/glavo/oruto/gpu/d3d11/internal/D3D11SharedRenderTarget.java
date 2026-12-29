@@ -29,6 +29,7 @@ final class D3D11SharedRenderTarget implements SharedRenderTarget {
             case BGRA8_UNORM -> 87;
             case RGBA8_UNORM -> 28;
             case RGBA16_FLOAT -> 10;
+            case RGB10A2_UNORM -> 24;
             default -> throw new UnsupportedOperationException(format.name());
         };
     }

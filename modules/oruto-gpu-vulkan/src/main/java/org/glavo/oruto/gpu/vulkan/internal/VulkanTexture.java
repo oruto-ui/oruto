@@ -40,6 +40,7 @@ final class VulkanTexture implements GpuTexture {
             case BGRA8_UNORM -> target ? 50 : 44;
             case R8_UNORM -> 9;
             case RGBA16_FLOAT -> 97;
+            case RGB10A2_UNORM -> 64; // VK_FORMAT_A2B10G10R10_UNORM_PACK32
             case DEPTH32_FLOAT -> 126; // VK_FORMAT_D32_SFLOAT
         };
     }
@@ -54,7 +55,12 @@ final class VulkanTexture implements GpuTexture {
         this(d, new GpuTextureDescriptor(width, height, format,
                 GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.COPY_SRC.mask()
                         | (sampled ? GpuTextureUsage.SAMPLED.mask() : 0), "Backbuffer"),
-                image, format == GpuTextureFormat.BGRA8_UNORM ? 50 : 43);
+                image, switch (format) {
+                    case BGRA8_UNORM -> 50;
+                    case RGBA16_FLOAT -> 97;
+                    case RGB10A2_UNORM -> 64;
+                    default -> 43;
+                });
     }
 
     /// Creates views only for sampleable or renderable images.

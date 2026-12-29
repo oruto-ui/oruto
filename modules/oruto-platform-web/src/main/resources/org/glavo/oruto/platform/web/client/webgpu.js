@@ -1,6 +1,6 @@
 // GPU_BATCH uses network byte order for command fields and native little-endian instance payloads.
-const formats = ["rgba8unorm", "bgra8unorm", "r8unorm", "rgba16float", "depth32float"];
-const texelBytes = [4, 4, 1, 8, 4];
+const formats = ["rgba8unorm", "bgra8unorm", "r8unorm", "rgba16float", "depth32float", "rgb10a2unorm"];
+const texelBytes = [4, 4, 1, 8, 4, 4];
 const compareOps = ["always", "less", "less-equal", "greater", "greater-equal"];
 const cullModes = ["none", "back", "front"];
 const blendFactors = [

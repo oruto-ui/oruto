@@ -1,5 +1,5 @@
 // Shared WebGL2 decoder for streamed and browser-local GPU_BATCH commands.
-const texelBytes = [4, 4, 1, 8, 4];
+const texelBytes = [4, 4, 1, 8, 4, 4];
 
 // Mirrors WebGPU/Oruto GpuBlendState ordinals 0..15.
 function resolveBlend(gl, blend) {
@@ -196,6 +196,8 @@ export class WebGl2Renderer {
             internalFormat = gl.RGBA16F; format = gl.RGBA; glType = gl.HALF_FLOAT;
         } else if (type === 4) {
             internalFormat = gl.DEPTH_COMPONENT32F; format = gl.DEPTH_COMPONENT; glType = gl.FLOAT;
+        } else if (type === 5) {
+            internalFormat = gl.RGB10_A2; format = gl.RGBA; glType = gl.UNSIGNED_INT_2_10_10_10_REV;
         } else {
             internalFormat = render ? gl.SRGB8_ALPHA8 : gl.RGBA8;
             format = gl.RGBA; glType = gl.UNSIGNED_BYTE;
