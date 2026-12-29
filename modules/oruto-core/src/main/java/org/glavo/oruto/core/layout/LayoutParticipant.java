@@ -16,4 +16,7 @@ public interface LayoutParticipant {
 
     /// Whether this box isolates scrolling content from its parent.
     boolean isViewportClipBoundary();
+
+    /// Whether a finite intrinsic query needs both child axes to compute line breaks.
+    default boolean needsIntrinsicLineBreaks(IntrinsicKind kind) { return false; }
 }

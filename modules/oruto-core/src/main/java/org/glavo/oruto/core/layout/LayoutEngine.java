@@ -59,6 +59,8 @@ public final class LayoutEngine {
         long probed;
         /// Natural contribution and cross-axis key.
         float natural, cross;
+        /// Optional orthogonal contribution for line breaking in the same postorder visit.
+        float perpendicular = Float.NaN;
         /// The parent consumes a natural size independently of the final extent.
         boolean intrinsicConsumer;
     }
@@ -429,9 +431,12 @@ public final class LayoutEngine {
         final IntrinsicKind kind;
         /// Next direct child, or -1 before checking the memo.
         int index = -1;
+        /// Also aggregate the other physical dimension.
+        final boolean both;
 
         /// Starts at the root of a contribution.
-        Probe(Widget node, IntrinsicKind kind) {
+        Probe(Widget node, IntrinsicKind kind, boolean both) {
+            this.both = both;
             this.node = node;
             this.kind = kind;
         }
@@ -451,16 +456,31 @@ public final class LayoutEngine {
 
     /// A depleted probe falls back to zero preferred extent and leaves final sizing to the parent.
     float probe(Widget child, IntrinsicKind kind, float cross) {
+        return probe(child, kind, cross, false);
+    }
+
+    /// Returns the preferred physical dimensions for run stretching, subject to the same budget.
+    Size preferred(Widget child) {
+        int before = fallbacks;
+        float inline = probe(child, IntrinsicKind.MAX_INLINE, Float.POSITIVE_INFINITY, true);
+        if (fallbacks != before) return Size.ZERO;
+        float block = entry(child).perpendicular;
+        return child.environment().get(Environment.WRITING_MODE).isVertical()
+                ? new Size(block, inline) : new Size(inline, block);
+    }
+
+    /// Computes optional companion dimensions in the same iterative traversal.
+    private float probe(Widget child, IntrinsicKind kind, float cross, boolean both) {
         if (!(cross >= 0)) throw new IllegalArgumentException("Invalid intrinsic cross constraint");
         entry(child).intrinsicConsumer = true;
         var work = new ArrayDeque<Probe>();
-        work.push(new Probe(child, Objects.requireNonNull(kind)));
+        work.push(new Probe(child, Objects.requireNonNull(kind), both));
         while (!work.isEmpty()) {
             var step = work.peek();
             var e = entry(step.node);
             var children = step.node.children();
             if (step.index < 0) {
-                if (e.kind == step.kind && e.cross == cross) {
+                if (e.kind == step.kind && e.cross == cross && (!step.both || !Float.isNaN(e.perpendicular))) {
                     work.pop();
                     continue;
                 }
@@ -474,7 +494,8 @@ public final class LayoutEngine {
             @Nullable Size fixed = step.node.fixedSize();
             if (fixed == null && !step.node.isViewportClipBoundary() && step.index < children.size()) {
                 var next = children.get(step.index++);
-                work.push(new Probe(next, local(step.node, next, step.kind)));
+                work.push(new Probe(next, local(step.node, next, step.kind),
+                        step.both || Float.isFinite(cross) && step.node.needsIntrinsicLineBreaks(step.kind)));
                 continue;
             }
             e.probed = pass;
@@ -484,6 +505,21 @@ public final class LayoutEngine {
                 float value = fixed == null ? step.node.computeIntrinsic(probeContext, step.kind, cross)
                         : inline != probeContext.writingMode().isVertical() ? fixed.width() : fixed.height();
                 if (!(value >= 0) || !Float.isFinite(value)) throw new IllegalStateException("Invalid intrinsic size");
+                e.perpendicular = Float.NaN;
+                if (step.both) {
+                    if (remaining == 0) {
+                        fallbacks++;
+                        return 0;
+                    }
+                    remaining--;
+                    var other = inline ? IntrinsicKind.MAX_BLOCK : IntrinsicKind.MAX_INLINE;
+                    probeContext = new IntrinsicContext(this, step.node, other, Float.POSITIVE_INFINITY);
+                    float paired = fixed == null
+                            ? step.node.computeIntrinsic(probeContext, other, Float.POSITIVE_INFINITY)
+                            : inline != probeContext.writingMode().isVertical() ? fixed.height() : fixed.width();
+                    if (!(paired >= 0) || !Float.isFinite(paired)) throw new IllegalStateException("Invalid intrinsic size");
+                    e.perpendicular = paired;
+                }
                 e.natural = value;
                 e.kind = step.kind;
                 e.cross = cross;
@@ -500,6 +536,15 @@ public final class LayoutEngine {
         if (context != probeContext || child.parent() != owner) {
             throw new IllegalStateException("Invalid intrinsic child");
         }
-        return entry(child).natural;
+        var e = entry(child);
+        var requested = local(owner, child, context.kind());
+        return e.kind == requested ? e.natural : e.perpendicular;
+    }
+
+    /// Reads a precomputed orthogonal contribution for line breaking.
+    float lineExtent(IntrinsicContext context, Widget owner, Widget child) {
+        if (context != probeContext || child.parent() != owner || Float.isNaN(entry(child).perpendicular))
+            throw new IllegalStateException("Missing line extent");
+        return entry(child).perpendicular;
     }
 }

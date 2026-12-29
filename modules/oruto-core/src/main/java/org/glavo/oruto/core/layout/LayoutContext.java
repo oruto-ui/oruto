@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.layout;
 
+import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.text.WritingMode;
@@ -83,5 +84,14 @@ public final class LayoutContext {
     /// Requests a separate frame to continue a budgeted viewport realization.
     public void requestNextLayout() {
         engine.defer(this, owner);
+    }
+
+    /// Probes both preferred dimensions without final layout. Returns zero on budget exhaustion.
+    public Size preferredSize(Widget child) {
+        engine.check(this, owner, child);
+        int before = engine.intrinsicFallbackCount();
+        var size = engine.preferred(child);
+        fallback = before != engine.intrinsicFallbackCount();
+        return size;
     }
 }

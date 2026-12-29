@@ -886,4 +886,6 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
     /// Current logical frame clock, including any virtual clock adjustment.
     public long frameTimeNanos() { return frameTime; }
 
+    /// Latest configured viewport, or null before configuration. This snapshot is not reactive.
+    public @Nullable Size viewportSize() { return viewport; }
 }

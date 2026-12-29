@@ -1,5 +1,6 @@
 package org.glavo.oruto.core.component;
 
+import java.util.function.UnaryOperator;
 import org.glavo.oruto.core.environment.Environment;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -9,6 +10,8 @@ import org.jetbrains.annotations.NotNullByDefault;
 public final class EnvironmentProvider extends ContainerWidget {
     /// Explicit bindings layered on the inherited snapshot.
     private Environment overrides;
+    /// Optional derived values evaluated against each inherited snapshot.
+    private UnaryOperator<Environment> derive = UnaryOperator.identity();
 
     /// Creates a provider containing the supplied children.
     public EnvironmentProvider(Environment overrides, Widget... children) {
@@ -27,6 +30,13 @@ public final class EnvironmentProvider extends ContainerWidget {
     /// Retains the inherited context for unspecified keys.
     @Override
     Environment childEnvironment() {
-        return environment.overlay(overrides);
+        return derive.apply(environment.overlay(overrides));
+    }
+
+    /// Transforms the inherited snapshot after applying explicit overrides, preserving mounted children.
+    public void derive(UnaryOperator<Environment> transform) {
+        checkMutation();
+        derive = Objects.requireNonNull(transform);
+        if (isMounted()) host().refreshEnvironment(this);
     }
 }

@@ -54,4 +54,7 @@ public final class IntrinsicContext {
     public LayoutMetrics layout(Widget child, BoxConstraints constraints, boolean parentUsesBaseline) {
         throw new IllegalStateException("Cannot run layout inside an intrinsic query");
     }
+
+    /// Preferred extent on the opposite axis for a requested finite line-breaking query.
+    public float lineExtent(Widget child) { return engine.lineExtent(this, owner, child); }
 }
