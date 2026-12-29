@@ -8,6 +8,8 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.color.ColorManagementPolicy;
+import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
@@ -150,12 +152,24 @@ final class SessionEnvironmentCoordinator {
     private DisplayColorSpace activeDisplayColorSpace = DisplayColorSpace.SRGB;
     /// Effective HDR headroom published to the environment.
     private float activeHdrHeadroom = 1.0f;
+    /// Effective SDR reference white luminance reported by the active display.
+    private float activeSdrWhiteNits = Color.REFERENCE_SDR_WHITE_NITS;
     /// Effective subpixel layout published to the environment.
     private SubpixelLayout activeSubpixelLayout = SubpixelLayout.NONE;
     /// Last subpixel layout delivered to the presenter, or null if untouched.
     private @Nullable SubpixelLayout configuredSubpixel;
     /// Last glyph hinting mode delivered to the presenter, or null if untouched.
     private @Nullable GlyphHintingMode configuredHinting;
+    /// Last display color space delivered to the presenter, or null if untouched.
+    private @Nullable DisplayColorSpace configuredColorSpace;
+    /// Last HDR headroom delivered to the presenter.
+    private float configuredHdrHeadroom = 1.0f;
+    /// Last SDR white luminance delivered to the presenter.
+    private float configuredSdrWhiteNits = Color.REFERENCE_SDR_WHITE_NITS;
+    /// Last color-management policy delivered to the presenter.
+    private ColorManagementPolicy configuredColorPolicy = ColorManagementPolicy.MANAGED;
+    /// Last tone-mapping mode delivered to the presenter.
+    private ToneMappingMode configuredToneMapping = ToneMappingMode.BT2408;
     /// Optional observer notified when the active display medium changes.
     private @Nullable Consumer<DisplayMedium> displayMediumListener;
     /// Root bindings inherited by popups.
@@ -413,6 +427,7 @@ final class SessionEnvironmentCoordinator {
                 .with(Environment.INPUT_MODALITY, modality.get())
                 .with(Environment.CONTROLLER_GLYPH_STYLE, glyphs.get());
         if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
+        syncPresenterColor(true);
     }
 
     /// Computes the effective environment including host appearance and e-paper reduced-motion enforcement.
@@ -491,6 +506,7 @@ final class SessionEnvironmentCoordinator {
         activeDisplayMedium = nextMedium;
         activeDisplayColorSpace = nextColorSpace;
         activeHdrHeadroom = nextHeadroom;
+        activeSdrWhiteNits = caps.sdrWhiteNits();
         activeSubpixelLayout = nextSubpixel;
         if (envChanged) {
             environment = environment.with(Environment.DISPLAY_MEDIUM, nextMedium)
@@ -513,8 +529,48 @@ final class SessionEnvironmentCoordinator {
                 if (ui.root() != null) ui.requestCommit(DirtyDomain.PAINT);
             }
         }
+        syncPresenterColor(allowBarrier);
         if (mediumChanged && displayMediumListener != null) {
             displayMediumListener.accept(nextMedium);
+        }
+    }
+
+    /// Forwards changed display color capabilities and color-management preferences to the presenter.
+    private void syncPresenterColor(boolean allowBarrier) {
+        DisplayColorSpace nextColorSpace = activeDisplayColorSpace;
+        float nextHeadroom = activeHdrHeadroom;
+        float nextWhite = activeSdrWhiteNits;
+        ColorManagementPolicy nextPolicy = environment.get(Environment.COLOR_MANAGEMENT_POLICY);
+        ToneMappingMode nextTone = environment.get(Environment.TONE_MAPPING_MODE);
+        if (configuredColorSpace == nextColorSpace
+                && Float.compare(configuredHdrHeadroom, nextHeadroom) == 0
+                && Float.compare(configuredSdrWhiteNits, nextWhite) == 0
+                && configuredColorPolicy == nextPolicy
+                && configuredToneMapping == nextTone) {
+            return;
+        }
+        if (configuredColorSpace == null
+                && nextColorSpace == DisplayColorSpace.SRGB
+                && Float.compare(nextHeadroom, 1.0f) == 0
+                && Float.compare(nextWhite, Color.REFERENCE_SDR_WHITE_NITS) == 0
+                && nextPolicy == ColorManagementPolicy.MANAGED
+                && nextTone == ToneMappingMode.BT2408) {
+            configuredColorSpace = nextColorSpace;
+            configuredHdrHeadroom = nextHeadroom;
+            configuredSdrWhiteNits = nextWhite;
+            configuredColorPolicy = nextPolicy;
+            configuredToneMapping = nextTone;
+            return;
+        }
+        if (allowBarrier) {
+            pump.runBarrier(() -> presenter.configureColor(
+                    nextColorSpace, nextHeadroom, nextWhite, nextPolicy, nextTone));
+            configuredColorSpace = nextColorSpace;
+            configuredHdrHeadroom = nextHeadroom;
+            configuredSdrWhiteNits = nextWhite;
+            configuredColorPolicy = nextPolicy;
+            configuredToneMapping = nextTone;
+            if (ui.root() != null) ui.requestCommit(DirtyDomain.PAINT);
         }
     }
 

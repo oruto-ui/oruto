@@ -1,10 +1,15 @@
 package org.glavo.oruto.core.host;
 
+import org.glavo.oruto.base.color.ColorManagementPolicy;
+import org.glavo.oruto.base.color.ToneMappingMode;
+import org.glavo.oruto.scene.GlyphHintingMode;
+import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.gpu.GpuDeviceLostException;
+import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.surface.Surface;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -34,6 +39,21 @@ public final class FallbackSurfacePresenter implements SurfacePresenter {
     /// Whether the primary backend has failed.
     public boolean isDegraded() {
         return degraded;
+    }
+
+    /// Forwards text rasterization policy to both primary and fallback presenters.
+    @Override
+    public void configureText(SubpixelLayout layout, GlyphHintingMode hinting) {
+        primary.configureText(layout, hinting);
+        if (primary != fallback) fallback.configureText(layout, hinting);
+    }
+
+    /// Forwards display color configuration to both primary and fallback presenters.
+    @Override
+    public void configureColor(DisplayColorSpace colorSpace, float hdrHeadroom, float sdrWhiteNits,
+                               ColorManagementPolicy policy, ToneMappingMode toneMapping) {
+        primary.configureColor(colorSpace, hdrHeadroom, sdrWhiteNits, policy, toneMapping);
+        if (primary != fallback) fallback.configureColor(colorSpace, hdrHeadroom, sdrWhiteNits, policy, toneMapping);
     }
 
     /// Trims both presenters without changing the fallback policy.

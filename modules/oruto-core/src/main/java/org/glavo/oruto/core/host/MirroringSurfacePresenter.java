@@ -1,10 +1,15 @@
 package org.glavo.oruto.core.host;
 
+import org.glavo.oruto.base.color.ColorManagementPolicy;
+import org.glavo.oruto.base.color.ToneMappingMode;
+import org.glavo.oruto.scene.GlyphHintingMode;
+import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.tree.Scene;
+import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.Surface;
 import java.util.function.BooleanSupplier;
@@ -43,6 +48,19 @@ public final class MirroringSurfacePresenter implements SurfacePresenter, AutoCl
         this.mirror = mirror;
         this.tracker = tracker;
         viewers = hasViewers;
+    }
+
+    /// Forwards text rasterization policy to both primary and mirror presenters.
+    @Override public void configureText(SubpixelLayout layout, GlyphHintingMode hinting) {
+        primary.configureText(layout, hinting);
+        mirror.configureText(layout, hinting);
+    }
+
+    /// Forwards display color configuration to both primary and mirror presenters.
+    @Override public void configureColor(DisplayColorSpace colorSpace, float hdrHeadroom, float sdrWhiteNits,
+                                         ColorManagementPolicy policy, ToneMappingMode toneMapping) {
+        primary.configureColor(colorSpace, hdrHeadroom, sdrWhiteNits, policy, toneMapping);
+        mirror.configureColor(colorSpace, hdrHeadroom, sdrWhiteNits, policy, toneMapping);
     }
 
     /// Returns native presentation success independently of the mirror.

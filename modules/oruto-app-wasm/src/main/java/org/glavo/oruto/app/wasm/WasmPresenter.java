@@ -2,9 +2,14 @@ package org.glavo.oruto.app.wasm;
 
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.app.AppRenderResources;
+import org.glavo.oruto.app.SwapchainColorController;
+import org.glavo.oruto.base.color.ColorManagementPolicy;
+import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.DeadlineHandle;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.core.host.WindowHostSession;
@@ -19,6 +24,8 @@ import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.gpu.GpuDevice;
 import org.glavo.oruto.spi.gpu.GpuDeviceLostException;
 import org.glavo.oruto.spi.gpu.GpuSwapchain;
+import org.glavo.oruto.spi.gpu.SwapchainColorMode;
+import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.FramePacingConfig;
 import org.glavo.oruto.spi.surface.Surface;
@@ -51,6 +58,12 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     private final ResourceLifecycleTracker tracker;
     /// Observable selection across device generations.
     private final Signal<Backend> backend = Signal.of(Backend.CPU);
+    /// Observable active swapchain color mode.
+    private final Signal<SwapchainColorMode> swapchainColorMode = Signal.of(SwapchainColorMode.SDR_SRGB);
+    /// On-demand swapchain color-space promotion and demotion hysteresis controller.
+    private final SwapchainColorController colorController;
+    /// Pending one-shot deadline for swapchain demotion.
+    private @Nullable DeadlineHandle demotionHandle;
     /// Until the initial request resolves, a resize must not claim the canvas for software.
     private boolean readyToPresent;
     /// Automatic selection can try WebGL2 after a WebGPU failure.
@@ -83,6 +96,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         this.canvas = canvas;
         this.assetBase = assetBase;
         this.tracker = tracker;
+        this.colorController = new SwapchainColorController(this::scheduleDemotion, swapchainColorMode::set);
         software = new RenderResources(fonts.images(), fonts.glyphs(), fonts.colors(),
                 id -> AppRenderResources.image(session, id));
         resources = AppRenderResources.gpu(fonts, id -> AppRenderResources.texture(session, id, true));
@@ -90,6 +104,9 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
 
     /// Current backend or pending negotiation.
     public Backend backend() { return backend.get(); }
+
+    /// Reactive active swapchain presentation color mode.
+    public ReadableSignal<SwapchainColorMode> activeSwapchainColorMode() { return swapchainColorMode; }
 
     /// Returns the browser canvas owned by this presenter.
     public WasmCanvas canvas() { return canvas; }
@@ -108,6 +125,37 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         if (renderer != null) renderer.configureText(order, hinting);
         repaint = true;
         redraw();
+    }
+
+    /// Updates display color capabilities and color-management policy across CPU and GPU presentation.
+    @Override public void configureColor(DisplayColorSpace colorSpace, float hdrHeadroom, float sdrWhiteNits,
+                                         ColorManagementPolicy policy, ToneMappingMode toneMapping) {
+        colorController.configure(colorSpace, hdrHeadroom, sdrWhiteNits, policy, toneMapping);
+        if (cpu != null) {
+            cpu.configureColor(colorController.displayHeadroom(), colorController.sdrWhiteNits(),
+                    colorController.toneMapping(), colorController.policy());
+        }
+        repaint = true;
+        redraw();
+    }
+
+    /// Schedules a single browser wakeup when a swapchain demotion deadline expires.
+    private void scheduleDemotion(long deadlineNanos) {
+        cancelDemotion();
+        @Nullable var attached = session;
+        if (attached == null || attached.runtime().isClosed()) return;
+        demotionHandle = attached.runtime().deadlines().scheduleAt(deadlineNanos, () -> {
+            demotionHandle = null;
+            if (!attached.runtime().isClosed()) redraw();
+        });
+    }
+
+    /// Cancels any armed swapchain demotion deadline.
+    private void cancelDemotion() {
+        if (demotionHandle != null) {
+            demotionHandle.cancel();
+            demotionHandle = null;
+        }
     }
 
     /// Mounts once after negotiation. Explicit GPU choices fall back directly to software.
@@ -227,7 +275,9 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
                 chain = device.createSwapchain(surface, size.width(), size.height(), FramePacingConfig.DEFAULT);
             } else if (chain.width() != size.width() || chain.height() != size.height()) {
                 chain.resize(size.width(), size.height());
-            } else if (damage != null && damage.isEmpty()) {
+            }
+            boolean modeSwitched = colorController.prepareFrame(device, chain, renderer, scene);
+            if (!modeSwitched && damage != null && damage.isEmpty()) {
                 return true;
             }
             return renderer.renderToSwapchain(scene, pose, chain, resources, null, presentationId) != null;
@@ -246,6 +296,8 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
             cpu = new CpuSurfacePresenter(software, 1);
             cpu.configureText(order, hinting);
         }
+        cpu.configureColor(colorController.displayHeadroom(), colorController.sdrWhiteNits(),
+                colorController.toneMapping(), colorController.policy());
         boolean presented = cpu.present(surface, scene, pose, repaint ? null : damage);
         if (presented) repaint = false;
         return presented;
@@ -259,6 +311,8 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         chain = null;
         renderer = null;
         device = null;
+        cancelDemotion();
+        colorController.reset();
         try (batches; swapchain; adapter) {
             if (session != null && adapter != null) session.releaseExternal3dResources(adapter.deviceGeneration());
         }
@@ -280,6 +334,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
 
     /// Releases all presentation resources with the window.
     @Override public void close() {
+        cancelDemotion();
         closeGpu();
         session = null;
         releaseSoftware();

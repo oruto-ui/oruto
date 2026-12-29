@@ -1,11 +1,16 @@
 package org.glavo.oruto.devtools;
 
+import org.glavo.oruto.base.color.ColorManagementPolicy;
+import org.glavo.oruto.base.color.ToneMappingMode;
+import org.glavo.oruto.scene.GlyphHintingMode;
+import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.core.host.PresentationMetrics;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.scene.tree.Scene;
+import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.surface.Surface;
 import org.jetbrains.annotations.*;
 
@@ -81,6 +86,17 @@ public final class DevToolsPresenter implements SurfacePresenter {
     /// Passes through measured work for other instrumentation.
     @Override public @Nullable PresentationMetrics lastPresentationMetrics() {
         return delegate.lastPresentationMetrics();
+    }
+
+    /// Forwards text rasterization policy to the wrapped presenter.
+    @Override public void configureText(SubpixelLayout layout, GlyphHintingMode hinting) {
+        delegate.configureText(layout, hinting);
+    }
+
+    /// Forwards display color configuration to the wrapped presenter.
+    @Override public void configureColor(DisplayColorSpace colorSpace, float hdrHeadroom, float sdrWhiteNits,
+                                         ColorManagementPolicy policy, ToneMappingMode toneMapping) {
+        delegate.configureColor(colorSpace, hdrHeadroom, sdrWhiteNits, policy, toneMapping);
     }
 
     /// Preserves the presenter's thread affinity.

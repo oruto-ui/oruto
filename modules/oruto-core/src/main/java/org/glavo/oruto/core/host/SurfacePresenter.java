@@ -1,5 +1,7 @@
 package org.glavo.oruto.core.host;
 
+import org.glavo.oruto.base.color.ColorManagementPolicy;
+import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.scene.GlyphHintingMode;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
@@ -7,6 +9,7 @@ import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.tree.Scene;
+import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.surface.Surface;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -20,6 +23,10 @@ public interface SurfacePresenter {
 
     /// Updates text subpixel and hinting policy for subsequent frames.
     default void configureText(SubpixelLayout layout, GlyphHintingMode hinting) {}
+
+    /// Updates display color capabilities and color-management policy for subsequent frames.
+    default void configureColor(DisplayColorSpace colorSpace, float hdrHeadroom, float sdrWhiteNits,
+                                ColorManagementPolicy policy, ToneMappingMode toneMapping) {}
 
     /// Returns true on successful presentation. Null damage requests a full redraw.
     boolean present(Surface surface, Scene scene, @Nullable Rect logicalDamage);
@@ -101,6 +108,12 @@ public interface SurfacePresenter {
             /// Forwards text rasterization policy to the software presenter.
             @Override public void configureText(SubpixelLayout layout, GlyphHintingMode hinting) {
                 cpu.configureText(layout, hinting);
+            }
+
+            /// Forwards display color and tone-mapping configuration to the software presenter.
+            @Override public void configureColor(DisplayColorSpace colorSpace, float hdrHeadroom, float sdrWhiteNits,
+                                                 ColorManagementPolicy policy, ToneMappingMode toneMapping) {
+                cpu.configureColor(hdrHeadroom, sdrWhiteNits, toneMapping, policy);
             }
 
             /// Releases software workspaces.

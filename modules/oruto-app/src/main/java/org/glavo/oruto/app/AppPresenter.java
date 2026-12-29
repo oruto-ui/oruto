@@ -1,5 +1,9 @@
 package org.glavo.oruto.app;
 
+import org.glavo.oruto.base.color.ColorManagementPolicy;
+import org.glavo.oruto.base.color.ToneMappingMode;
+import org.glavo.oruto.core.DeadlineHandle;
+import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.core.host.PresentationMetrics;
 import org.glavo.oruto.base.geometry.DamageRegion;
@@ -26,6 +30,8 @@ import org.glavo.oruto.spi.gpu.GpuDevice;
 import org.glavo.oruto.spi.gpu.GpuDeviceLostException;
 import org.glavo.oruto.spi.gpu.GpuHal;
 import org.glavo.oruto.spi.gpu.GpuSwapchain;
+import org.glavo.oruto.spi.gpu.SwapchainColorMode;
+import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.FramePacingConfig;
 import org.glavo.oruto.spi.surface.PresentationSurfaceResetCapability;
@@ -74,6 +80,12 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     private final Signal<String> backendIdSignal;
     /// Reactive human-readable label of the currently active renderer backend.
     private final Signal<String> backendLabelSignal;
+    /// Reactive active swapchain color mode updated on UI thread.
+    private final Signal<SwapchainColorMode> swapchainColorModeSignal = Signal.of(SwapchainColorMode.SDR_SRGB);
+    /// On-demand swapchain color-space promotion and demotion hysteresis controller.
+    private final SwapchainColorController colorController;
+    /// Pending UI-thread one-shot deadline for swapchain demotion, or null when unarmed.
+    private @Nullable DeadlineHandle demotionHandle;
     /// Latest effective backend identifier readable from any thread.
     private volatile String activeId;
     /// Latest effective backend label readable from any thread.
@@ -127,6 +139,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         this.activeLabel = displayLabel(initialId);
         this.backendIdSignal = Signal.of(initialId);
         this.backendLabelSignal = Signal.of(this.activeLabel);
+        this.colorController = new SwapchainColorController(this::scheduleDemotion, this::publishSwapchainColorMode);
         // Reserve non-GPU presentation before the first flip-model Present so CPU fallback stays valid.
         if (hal != null && remote == null) resetSurface();
         cpuResources = new RenderResources(resources.images(), resources.glyphs(), resources.colors(),
@@ -134,6 +147,8 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         this.cpu = ThreadLocal.withInitial(() -> {
             var presenter = new CpuSurfacePresenter();
             presenter.configureText(textSubpixel, textHinting);
+            presenter.configureColor(colorController.displayHeadroom(), colorController.sdrWhiteNits(),
+                    colorController.toneMapping(), colorController.policy());
             cpus.add(presenter);
             return presenter;
         });
@@ -155,6 +170,11 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     /// Reactive human-readable label for UI diagnostics (`D3D11`, `Vulkan`, `Metal`, `OpenGL`, `GLES`, `WebGPU`, `WebGL2`, `Browser Raster`, `CPU`).
     public ReadableSignal<String> activeBackendLabel() {
         return backendLabelSignal;
+    }
+
+    /// Reactive active swapchain presentation color mode.
+    public ReadableSignal<SwapchainColorMode> activeSwapchainColorMode() {
+        return swapchainColorModeSignal;
     }
 
     /// Returns the latest backend identifier without requiring reactive subscription.
@@ -217,6 +237,56 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         }
     }
 
+    /// Updates {@link #swapchainColorModeSignal} safely on the owning UI thread.
+    private void publishSwapchainColorMode(SwapchainColorMode mode) {
+        if (Thread.currentThread() == ownerThread) {
+            swapchainColorModeSignal.set(mode);
+        } else {
+            @Nullable var attached = session;
+            if (attached != null) {
+                attached.runtime().scheduleAfterCommit(() -> {
+                    if (Thread.currentThread() == ownerThread) {
+                        swapchainColorModeSignal.set(colorController.activeMode());
+                    }
+                });
+            }
+        }
+    }
+
+    /// Schedules a single UI-thread wakeup when a swapchain demotion deadline expires.
+    private void scheduleDemotion(long deadlineNanos) {
+        @Nullable var attached = session;
+        if (attached == null) return;
+        attached.platformHost().eventLoop().post(() -> {
+            if (demotionHandle != null) {
+                demotionHandle.cancel();
+                demotionHandle = null;
+            }
+            if (attached.runtime().isClosed()) return;
+            demotionHandle = attached.runtime().deadlines().scheduleAt(deadlineNanos, () -> {
+                demotionHandle = null;
+                if (!attached.runtime().isClosed()) {
+                    attached.runtime().requestCommit(DirtyDomain.PAINT);
+                    window.requestWakeup();
+                }
+            });
+        });
+    }
+
+    /// Cancels any armed swapchain demotion deadline on the owning UI thread.
+    private void cancelDemotion() {
+        @Nullable var attached = session;
+        if (attached == null) return;
+        Runnable task = () -> {
+            if (demotionHandle != null) {
+                demotionHandle.cancel();
+                demotionHandle = null;
+            }
+        };
+        if (attached.platformHost().eventLoop().isPlatformThread()) task.run();
+        else attached.platformHost().eventLoop().post(task);
+    }
+
     /// Retires hardware producers before resolving the next external frame.
     private @Nullable GpuExternalSurface externalTexture(ExternalSurfaceId id) {
         @Nullable var attached = session;
@@ -252,10 +322,23 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         if (activeRenderer != null) activeRenderer.configureText(layout, hinting);
     }
 
+    /// Updates display color capabilities and color-management policy for CPU and GPU presenters.
+    @Override
+    public void configureColor(DisplayColorSpace colorSpace, float hdrHeadroom, float sdrWhiteNits,
+                               ColorManagementPolicy policy, ToneMappingMode toneMapping) {
+        colorController.configure(colorSpace, hdrHeadroom, sdrWhiteNits, policy, toneMapping);
+        for (var presenter : cpus) {
+            presenter.configureColor(colorController.displayHeadroom(), colorController.sdrWhiteNits(),
+                    colorController.toneMapping(), colorController.policy());
+        }
+    }
+
     /// Publishes counters only after a successful CPU submission.
     private boolean presentCpu(Surface surface, Scene scene, @Nullable EvaluatedPose pose, @Nullable DamageRegion damage) {
         var presenter = SharedRenderPool.isWorkerThread() ? POOLED_CPU.get() : cpu.get();
         presenter.configureText(textSubpixel, textHinting);
+        presenter.configureColor(colorController.displayHeadroom(), colorController.sdrWhiteNits(),
+                colorController.toneMapping(), colorController.policy());
         if (!presenter.present(surface, scene, pose, damage, cpuResources)) return false;
         metrics.set(PresentationMetrics.from(presenter.lastRenderStats()));
         return true;
@@ -384,6 +467,11 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
             swapchain.resize(size.width(), size.height());
             damage = null;
         }
+        // Negotiate color mode before retained-damage skipping so expired demotion deadlines take effect.
+        if (colorController.prepareFrame(Objects.requireNonNull(device), swapchain,
+                Objects.requireNonNull(renderer), scene)) {
+            damage = null;
+        }
         if (swapchain.retainsPreviousFrame() && damage != null && damage.intersect(new Rect(0, 0,
                 swapchain.width() / scene.scaleFactor(), swapchain.height() / scene.scaleFactor())).isEmpty()) {
             return true;
@@ -447,6 +535,8 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
             renderer = null;
             atlas = null;
             device = null;
+            colorController.reset();
+            cancelDemotion();
             if (cache != null) cache.purgeAll();
             if (batches != null) {
                 try {
