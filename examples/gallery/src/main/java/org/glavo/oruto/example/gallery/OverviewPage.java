@@ -150,16 +150,10 @@ final class OverviewPage {
         fontPicker.testTag("gallery.overview.font");
 
         var preferences = new GalleryLayout.ResponsivePair(388f, 12f, 1f, 1f,
-                studioField(m.menuLanguage(), languages), studioField(m.tyUiFont(), fontPicker));
+                GalleryComponents.studioField(m.menuLanguage(), languages), GalleryComponents.studioField(m.tyUiFont(), fontPicker));
         var bar = new GalleryLayout.ResponsivePair(880f, 16f, 1.2f, 1f,
-                studioField(m.menuTheme(), packs), preferences);
+                GalleryComponents.studioField(m.menuTheme(), packs), preferences);
         return GalleryComponents.surfaceCard(bar);
-    }
-
-    /// Aligns each control with the start of its label and fills the available column.
-    private static Widget studioField(String label, Widget control) {
-        return Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(GalleryComponents.fieldLabel(label), control);
     }
 
     /// Builds one clickable capability room card.

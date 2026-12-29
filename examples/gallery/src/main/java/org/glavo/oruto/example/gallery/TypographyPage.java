@@ -262,20 +262,18 @@ final class TypographyPage {
 
         var uiFontPicker = FontPicker.trigger(state, FontPicker.Mode.UI, state.uiFontFamily,
                 state::uiFontDisplayLabel, activeFontPicker, selectUiFont, openFontPicker);
-        var langTags = Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                GalleryComponents.fieldLabel(m.tyUiLang()),
+        var langTags = new LanguageChoices(
                 GalleryComponents.selectableTag(Signal.computed(isAutoLocale), m.menuAutomatic(),
-                        () -> selectLocale.accept(null)),
+                        () -> selectLocale.accept(null)).testTag("typography.language.auto"),
                 langTag(state, isAutoLocale, "en", "English", () -> selectLocale.accept(Locale.ENGLISH)),
                 langTag(state, isAutoLocale, "zh-CN", "简体中文", () -> selectLocale.accept(Locale.SIMPLIFIED_CHINESE)),
                 langTag(state, isAutoLocale, "ja", "日本語", () -> selectLocale.accept(Locale.JAPANESE)),
                 langTag(state, isAutoLocale, "ar", "العربية", () -> selectLocale.accept(Locale.forLanguageTag("ar"))),
                 langTag(state, isAutoLocale, "mn-Mong", "ᠮᠣᠩᠭᠣᠯ",
                         () -> selectLocale.accept(Locale.forLanguageTag("mn-Mong"))));
-        var fontGroup = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                GalleryComponents.fieldLabel(m.tyUiFont()),
-                state.vertical() ? uiFontPicker : Box.create().width(196f).child(uiFontPicker));
-        var langStrip = new GalleryLayout.ResponsivePair(740f, 12f, 1.8f, 1f, langTags, fontGroup);
+        var langStrip = new GalleryLayout.ResponsivePair(740f, 16f, 2.6f, 1f,
+                GalleryComponents.studioField(m.tyUiLang(), langTags),
+                GalleryComponents.studioField(m.tyUiFont(), uiFontPicker));
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
@@ -290,7 +288,55 @@ final class TypographyPage {
                                   Runnable action) {
         return GalleryComponents.selectableTag(
                 Signal.computed(() -> !isAutoLocale.get() && state.locale.get().toLanguageTag().equals(tag)),
-                label, action);
+                label, action).testTag("typography.language." + tag);
+    }
+
+    /// Wraps whole language chips along the current writing direction.
+    @NotNullByDefault
+    private static final class LanguageChoices extends ContainerWidget {
+        /// Separation between adjacent chips and between lines.
+        private static final float GAP = 6f;
+
+        /// Keeps the reading and keyboard traversal order of the choices.
+        LanguageChoices(Widget... choices) {
+            children(choices);
+        }
+
+        /// Measures every chip against a full line, including space for its selected marker.
+        @Override
+        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            var mode = cx.writingMode();
+            var loose = limits.loosen();
+            int count = children().size();
+            float[] inline = new float[count];
+            float[] block = new float[count];
+            float cursor = 0f, lineStart = 0f, lineHeight = 0f, widest = 0f;
+            for (int i = 0; i < count; i++) {
+                var item = cx.layout(children().get(i), loose);
+                if (cursor > 0f && cursor + GAP + item.inlineSize(mode) > limits.maxInline(mode)) {
+                    lineStart += lineHeight + GAP;
+                    cursor = lineHeight = 0f;
+                }
+                inline[i] = cursor == 0f ? 0f : cursor + GAP;
+                block[i] = lineStart;
+                cursor = inline[i] + item.inlineSize(mode);
+                widest = Math.max(widest, cursor);
+                lineHeight = Math.max(lineHeight, item.blockSize(mode));
+            }
+
+            float extent = lineStart + lineHeight;
+            boolean vertical = mode.isVertical();
+            var size = limits.constrain(vertical ? new Size(extent, widest) : new Size(widest, extent));
+            boolean reverseX = vertical ? mode == WritingMode.VERTICAL_RL
+                    : environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+            for (int i = 0; i < count; i++) {
+                var child = children().get(i);
+                float x = vertical ? block[i] : inline[i];
+                if (reverseX) x = size.width() - x - cx.metrics(child).width();
+                cx.place(child, x, vertical ? inline[i] : block[i]);
+            }
+            return LayoutMetrics.of(size.width(), size.height());
+        }
     }
 
     /// Builds an OpenType feature switch for the rich text preview.

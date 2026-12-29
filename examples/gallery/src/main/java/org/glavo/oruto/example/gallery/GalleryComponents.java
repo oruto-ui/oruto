@@ -134,19 +134,20 @@ final class GalleryComponents {
                 || Theme.from(box.environment()).appearance() == ThemeAppearance.HIGH_CONTRAST ? 1f : 0f;
     }
 
-    /// Creates a flat primary container card with a 1px hairline border.
+    /// Reserves the focus outline so pressing a child cannot reflow the card under the pointer.
     static Widget surfaceCard(Widget content) {
         var box = Box.create().child(content);
         box.style(s -> s
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(box.environment()).palette().surface()))
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(box.environment()).palette().textPrimary())
-                .bind(StyleKey.BORDER_WIDTH, () -> panelBorder(box))
+                .borderWidth(1f)
                 .bind(StyleKey.BORDER_COLOR, () -> {
+                    if (panelBorder(box) == 0f) return Color.TRANSPARENT;
                     var theme = Theme.from(box.environment());
                     return theme.appearance() == ThemeAppearance.HIGH_CONTRAST
                             ? theme.palette().border() : theme.palette().borderSubtle();
                 })
-                .pseudo(PseudoState.FOCUS_WITHIN, focused -> focused.borderWidth(1f).bind(StyleKey.BORDER_COLOR,
+                .pseudo(PseudoState.FOCUS_WITHIN, focused -> focused.bind(StyleKey.BORDER_COLOR,
                         () -> Theme.from(box.environment()).palette().accent()))
                 .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(m3Tokens(box.environment()) != null ? 16f : 12f))
                 .bind(StyleKey.PADDING_INLINE, () -> m3Tokens(box.environment()) != null ? 20f : 18f)
@@ -209,6 +210,12 @@ final class GalleryComponents {
     /// Creates a secondary field label consistent across forms and inspectors.
     static TextWidget fieldLabel(String label) {
         return text(label, 12.5f, 600, true).maxLines(1);
+    }
+
+    /// Aligns each control with the start of its label and fills the available column.
+    static Widget studioField(String label, Widget control) {
+        return Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(GalleryComponents.fieldLabel(label), control);
     }
 
     /// Creates a reactive pill badge delegating to standard {@link Badge}.

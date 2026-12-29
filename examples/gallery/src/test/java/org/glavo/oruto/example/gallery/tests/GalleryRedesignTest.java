@@ -6,12 +6,17 @@ import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
+import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
+import org.glavo.oruto.core.widgets.ScrollView;
 import org.glavo.oruto.example.gallery.OrutoShowcase;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -75,10 +80,7 @@ final class GalleryRedesignTest {
             OrutoShowcase.runHeadless(host, 0, (runtime, resources) -> {
                 try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
                     platform.commit();
-                    var theme = platform.requireByTestTag("gallery.overview.themePack");
-                    var options = platform.findAll(n -> n.role() == SemanticRole.RADIO
-                            && n.widgetNodeId() == theme.widgetNodeId());
-                    platform.click(options.getLast());
+                    selectMaterial(platform);
                     for (int width : new int[]{1240, 1024, 480, 390, 1440}) {
                         runtime.configureViewport(new Size(width, 820f), 1.5f, Color.WHITE);
                         platform.commit();
@@ -120,6 +122,68 @@ final class GalleryRedesignTest {
         }
     }
 
+    /// Activates Material 3 from the wide overview and waits for the theme to settle.
+    private static void selectMaterial(HeadlessTestPlatform platform) {
+        var group = platform.requireByTestTag("gallery.overview.themePack");
+        var options = platform.findAll(n -> n.role() == SemanticRole.RADIO
+                && n.widgetNodeId() == group.widgetNodeId());
+        assertEquals(3, options.size());
+        platform.click(options.getLast());
+        for (int i = 0; i < 50; i++) platform.advanceTime(Duration.ofMillis(20));
+    }
+
+    /// Scrolls the typography room to its language choices in either writing direction.
+    private static void showLanguages(HeadlessTestPlatform platform) {
+        var scroll = Objects.requireNonNull(platform.runtime().lastHitTestSnapshot()).entries().stream()
+                .map(entry -> entry.widget()).filter(widget -> "gallery.workspaceScroll".equals(widget.testTag()))
+                .map(widget -> (ScrollView) widget).findFirst().orElseThrow();
+        scroll.scrollByClamped(scroll.contentWidth(), scroll.contentHeight());
+        platform.commit();
+    }
+
+    /// Language changes preserve complete chip labels in the desktop and compact layouts.
+    @Test void languageChoicesWrapAfterSelection() throws IOException {
+        var previous = Locale.getDefault(Locale.Category.DISPLAY);
+        Locale.setDefault(Locale.Category.DISPLAY, Locale.SIMPLIFIED_CHINESE);
+        try (var host = new VirtualOutputHost(new AtomicLong()::get, 1)) {
+            OrutoShowcase.runHeadless(host, 0, (runtime, resources) -> {
+                try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
+                    host.drainPending();
+                    platform.commit();
+                    selectMaterial(platform);
+                    platform.click(platform.requireByTestTag("gallery.page.2"));
+                    platform.commit();
+                    var naturalSizes = new HashMap<String, Float>();
+                    for (int width : new int[]{1440, 1240, 480}) {
+                        runtime.configureViewport(new Size(width, 820), 1.5f, Color.WHITE);
+                        platform.commit();
+                        host.drainPending();
+                        platform.commit();
+                        showLanguages(platform);
+                        for (var next : List.of("zh-CN", "ja", "ar", "mn-Mong", "en", "auto")) {
+                            String tag = "typography.language." + next;
+                            platform.click(platform.requireByTestTag(tag));
+                            host.drainPending();
+                            platform.commit();
+                            showLanguages(platform);
+                            assertNull(runtime.lastFailure());
+                            assertTrue(platform.requireByTestTag(tag).hasFlag(SemanticFlag.CHECKED), next + " at " + width);
+                            var mongolian = platform.requireByTestTag("typography.language.mn-Mong").bounds();
+                            float span = next.equals("mn-Mong") ? mongolian.height() : mongolian.width();
+                            if (width == 1440) naturalSizes.put(next, span);
+                            else assertEquals(naturalSizes.get(next), span, 1f, next + " at " + width);
+                            if (width == 480 && next.equals("zh-CN")) {
+                                assertTrue(mongolian.y() > platform.requireByTestTag(tag).bounds().maxY());
+                            }
+                        }
+                    }
+                }
+            });
+        } finally {
+            Locale.setDefault(Locale.Category.DISPLAY, previous);
+        }
+    }
+
     /// Material ink starts on contact even on the current page and stops after release or cancellation.
     @Test void materialSidebarRipple() throws IOException {
         try (var host = new VirtualOutputHost(new AtomicLong()::get, 1)) {
@@ -127,12 +191,7 @@ final class GalleryRedesignTest {
                 try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
                     host.drainPending();
                     platform.commit();
-                    var group = platform.requireByTestTag("gallery.overview.themePack");
-                    var options = platform.findAll(n -> n.role() == SemanticRole.RADIO
-                            && n.widgetNodeId() == group.widgetNodeId());
-                    assertEquals(3, options.size());
-                    platform.click(options.getLast());
-                    for (int i = 0; i < 50; i++) platform.advanceTime(Duration.ofMillis(20));
+                    selectMaterial(platform);
 
                     for (int page = 0; page <= 1; page++) {
                         var pill = platform.requireByTestTag("gallery.page." + page).bounds();
