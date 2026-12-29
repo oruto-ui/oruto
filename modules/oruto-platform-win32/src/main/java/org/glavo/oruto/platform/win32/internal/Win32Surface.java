@@ -172,7 +172,14 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
                 onMoved();
                 return false;
             }
+            case 0x0024 -> {
+                if (!(this instanceof Win32WindowSurface window)) return false;
+                window.policy.tracking(lParam);
+                return true;
+            }
+            case 0x0002 -> { input.unlock(); return false; }
             case 0x0005 -> { // WM_SIZE
+                if (this instanceof Win32WindowSurface window) window.policy.refresh();
                 if (wParam == 1) {
                     if (state != SurfaceLifecycleState.HIBERNATED) transition(SurfaceLifecycleState.OCCLUDED);
                 } else {
@@ -216,6 +223,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
                 return false;
             }
             case 0x0007, 0x0008 -> {
+                if (message == 8) input.unlock();
                 if (message == 8) {
                     input.cancel(listener);
                     cancelNcButton();
@@ -467,6 +475,10 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     /// Exposes optional services independently of the core surface contract.
     @Override
     public final <C> @Nullable C queryCapability(Class<C> capabilityType) {
+        if (this instanceof Win32WindowSurface window) {
+            if (capabilityType == WindowStateCapability.class) return capabilityType.cast(window.policy.states);
+            if (capabilityType == PointerLockCapability.class) return capabilityType.cast(input.pointer);
+        }
         if (capabilityType == WindowPlacementCapability.class && this instanceof WindowSurface) {
             loop.displays();
             return capabilityType.cast(this);
@@ -500,6 +512,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
         loop.checkOwner();
         if (closing || state == SurfaceLifecycleState.CLOSED) return;
         closing = true;
+        input.unlock();
         input.cancel(listener);
         if (timerPending) cancelTimer();
         detachOwned();

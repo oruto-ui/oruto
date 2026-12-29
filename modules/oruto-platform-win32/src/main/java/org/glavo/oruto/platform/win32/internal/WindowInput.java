@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.win32.internal;
 
+import java.lang.foreign.MemorySegment;
 import org.glavo.oruto.spi.surface.*;
 import java.lang.foreign.Arena;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -34,6 +35,17 @@ public final class WindowInput {
 
     /// Returns whether a message was consumed.
     boolean dispatch(int message, long wParam, long lParam, SurfaceEventListener listener) {
+        if (message == 0x245 || message == 0x246 || message == 0x247) {
+            return pen(message, (int) wParam & 0xffff, listener);
+        }
+        if (pointer.isPointerLocked()) {
+            if (message == 0xff) {
+                raw(lParam, listener);
+                return false; // DefWindowProc performs foreground input cleanup.
+            }
+            if (message == 0x200) return true;
+            if (message == 0x100 && wParam == 27) unlock();
+        }
         switch (message) {
             case 0x0100, 0x0101, 0x0104, 0x0105 -> {
                 // Forward Alt combinations and F10/sys-key releases except OS-owned Alt shortcuts.
@@ -196,5 +208,110 @@ public final class WindowInput {
         return (GetKeyState.number(0x10) < 0 ? 1 : 0) | (GetKeyState.number(0x11) < 0 ? 2 : 0)
                 | (GetKeyState.number(0x12) < 0 ? 4 : 0)
                 | (GetKeyState.number(0x5B) < 0 || GetKeyState.number(0x5C) < 0 ? 8 : 0);
+    }
+
+    /// Lock ownership is confined to this HWND.
+    final PointerLockTracker pointer = new PointerLockTracker(this::lock);
+
+    /// Enables or removes mouse raw input without disturbing gamepad registrations.
+    private boolean register(boolean active) {
+        var layout = Win32Abi.CURRENT.rawDevice;
+        try (var a = Arena.ofConfined()) {
+            var d = a.allocate(layout);
+            d.set(JAVA_SHORT, 0, (short) 1);
+            d.set(JAVA_SHORT, 2, (short) 2);
+            d.set(JAVA_INT, 4, active ? 0 : 1);
+            d.set(ADDRESS, Win32Abi.offset(layout, "hwndTarget"), active ? window.hwnd : MemorySegment.NULL);
+            return RegisterRawInputDevices.number(d, 1, (int) layout.byteSize()) != 0;
+        }
+    }
+
+    /// Acquires raw input, a single-pixel clip and one balanced visibility decrement.
+    private boolean lock(boolean enabled) {
+        window.loop.checkOwner();
+        if (!enabled) { unlock(); return true; }
+        if (pointer.isPointerLocked()) return true;
+        if (GetFocus.pointer().address() != window.hwnd.address()) return false;
+        try (var a = Arena.ofConfined()) {
+            var r = a.allocate(16, 4);
+            if (GetClientRect.number(window.hwnd, r) == 0) return false;
+            r.set(JAVA_INT, 0, r.get(JAVA_INT, 8) / 2);
+            r.set(JAVA_INT, 4, r.get(JAVA_INT, 12) / 2);
+            if (ClientToScreen.number(window.hwnd, r) == 0 || !register(true)) return false;
+            r.set(JAVA_INT, 8, r.get(JAVA_INT, 0) + 1);
+            r.set(JAVA_INT, 12, r.get(JAVA_INT, 4) + 1);
+            if (ClipCursor.number(r) == 0) {
+                register(false);
+                return false;
+            }
+            ShowCursor.number(0);
+            return pointer.update(true);
+        }
+    }
+
+    /// Drops all native ownership before notifying the client.
+    void unlock() {
+        if (!pointer.isPointerLocked()) return;
+        ClipCursor.number(MemorySegment.NULL);
+        ShowCursor.number(1);
+        register(false);
+        pointer.update(false);
+    }
+
+    /// Converts relative raw counts to the current logical scale.
+    public static float delta(int count, float scale) { return count / scale; }
+
+    /// Ignores absolute devices and synthetic warp moves.
+    private void raw(long handle, SurfaceEventListener target) {
+        var abi = Win32Abi.CURRENT;
+        int header = (int) abi.rawHeader.byteSize();
+        int size = header + (int) abi.rawMouse.byteSize();
+        try (var a = Arena.ofConfined()) {
+            var data = a.allocate(size, 8);
+            var bytes = a.allocateFrom(JAVA_INT, size);
+            if (GetRawInputData.number(MemorySegment.ofAddress(handle), 0x10000003, data, bytes, header) != size
+                    || data.get(JAVA_INT, 0) != 0 || (data.get(JAVA_SHORT, header) & 1) != 0) return;
+            float scale = window.metrics().scaleFactor();
+            float dx = delta(data.get(JAVA_INT, header + 12), scale);
+            float dy = delta(data.get(JAVA_INT, header + 16), scale);
+            if (dx != 0 || dy != 0) {
+                target.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, HostPointerAction.MOVE,
+                        x, y, 0, 0, 0, buttons, modifiers(), System.nanoTime()).withRelativeDelta(dx, dy));
+            }
+        }
+    }
+
+    /// Converts optional SDK pen measurements, preserving contact pressure when unavailable.
+    public static HostPointerEvent axes(HostPointerEvent sample, MemorySegment info, Win32Abi abi) {
+        long at = abi.pointerInfo.byteSize();
+        int flags = info.get(JAVA_INT, at), mask = info.get(JAVA_INT, at + 4);
+        return sample.withStylusAxes((flags & 4) != 0 ? HostStylusTool.ERASER : HostStylusTool.TIP,
+                (mask & 1) == 0 ? sample.pressure() : Math.clamp(info.get(JAVA_INT, at + 8) / 1024f, 0f, 1f),
+                (mask & 4) == 0 ? 0 : (float) Math.toRadians(Math.clamp(info.get(JAVA_INT, at + 16), -90, 90)),
+                (mask & 8) == 0 ? 0 : (float) Math.toRadians(Math.clamp(info.get(JAVA_INT, at + 20), -90, 90)),
+                (mask & 2) == 0 ? 0 : (float) Math.toRadians(info.get(JAVA_INT, at + 12)));
+    }
+
+    /// Handles only PT_PEN. Other messages retain normal OS promotion.
+    private boolean pen(int message, int id, SurfaceEventListener target) {
+        if (!GetPointerType.available() || !GetPointerPenInfo.available()) return false;
+        var abi = Win32Abi.CURRENT;
+        try (var a = Arena.ofConfined()) {
+            var type = a.allocate(JAVA_INT);
+            if (GetPointerType.number(id, type) == 0 || type.get(JAVA_INT, 0) != 3) return false;
+            var info = a.allocate(abi.penInfo);
+            if (GetPointerPenInfo.number(id, info) == 0) return false;
+            var point = info.asSlice(Win32Abi.offset(abi.pointerInfo, "ptPixelLocation"), 8);
+            if (ScreenToClient.number(window.hwnd, point) == 0) return false;
+            float scale = window.metrics().scaleFactor();
+            var action = message == 0x246 ? HostPointerAction.DOWN
+                    : message == 0x247 ? HostPointerAction.UP : HostPointerAction.MOVE;
+            int held = (info.get(JAVA_INT, 12) & 4) == 0 ? 0 : 1;
+            var sample = new HostPointerEvent(0x10000 + id, HostPointerKind.PEN, action,
+                    point.get(JAVA_INT, 0) / scale, point.get(JAVA_INT, 4) / scale, 0, 0,
+                    action == HostPointerAction.MOVE ? 0 : 1, held, modifiers(), System.nanoTime());
+            target.onPointerEvent(axes(sample, info, abi));
+            return true;
+        }
     }
 }

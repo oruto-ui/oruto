@@ -31,6 +31,16 @@ public final class Win32Abi {
     public final StructLayout icon;
     /// Full notification area record, including the Vista balloon icon.
     public final StructLayout notifyIcon;
+    /// FLASHWINFO.
+    public final StructLayout flashInfo;
+    /// MINMAXINFO.
+    public final StructLayout minMaxInfo;
+    /// Relative RAWMOUSE payload.
+    public final StructLayout rawMouse;
+    /// POINTER_INFO.
+    public final StructLayout pointerInfo;
+    /// POINTER_PEN_INFO.
+    public final StructLayout penInfo;
     /// Raw input message prefix.
     public final StructLayout rawHeader;
     /// Raw input enumeration entry.
@@ -74,6 +84,21 @@ public final class Win32Abi {
                 d.withName("dwState"), d.withName("dwStateMask"), sequenceLayout(256, w).withName("szInfo"),
                 d.withName("uVersion"), sequenceLayout(64, w).withName("szInfoTitle"), d.withName("dwInfoFlags"),
                 sequenceLayout(4, d).withName("guidItem"), p.withName("hBalloonIcon"));
+        flashInfo = layout(d.withName("cbSize"), p.withName("hwnd"), d.withName("dwFlags"),
+                d.withName("uCount"), d.withName("dwTimeout"));
+        minMaxInfo = layout(POINT_LAYOUT.withName("ptReserved"), POINT_LAYOUT.withName("ptMaxSize"),
+                POINT_LAYOUT.withName("ptMaxPosition"), POINT_LAYOUT.withName("ptMinTrackSize"),
+                POINT_LAYOUT.withName("ptMaxTrackSize"));
+        rawMouse = layout(w.withName("usFlags"), d.withName("ulButtons"), d.withName("ulRawButtons"),
+                d.withName("lLastX"), d.withName("lLastY"), d.withName("ulExtraInformation"));
+        pointerInfo = layout(d.withName("pointerType"), d.withName("pointerId"), d.withName("frameId"),
+                d.withName("pointerFlags"), p.withName("sourceDevice"), p.withName("hwndTarget"),
+                POINT_LAYOUT.withName("ptPixelLocation"), POINT_LAYOUT.withName("ptHimetricLocation"),
+                POINT_LAYOUT.withName("ptPixelLocationRaw"), POINT_LAYOUT.withName("ptHimetricLocationRaw"),
+                d.withName("dwTime"), d.withName("historyCount"), d.withName("InputData"), d.withName("dwKeyStates"),
+                JAVA_LONG.withByteAlignment(8).withName("PerformanceCount"), d.withName("ButtonChangeType"));
+        penInfo = layout(pointerInfo.withName("pointerInfo"), d.withName("penFlags"), d.withName("penMask"),
+                d.withName("pressure"), d.withName("rotation"), d.withName("tiltX"), d.withName("tiltY"));
         rawHeader = layout(d.withName("dwType"), d.withName("dwSize"), p.withName("hDevice"), p.withName("wParam"));
         rawList = layout(p.withName("hDevice"), d.withName("dwType"));
         rawDevice = layout(w.withName("usUsagePage"), w.withName("usUsage"), d.withName("dwFlags"), p.withName("hwndTarget"));

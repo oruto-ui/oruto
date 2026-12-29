@@ -368,4 +368,7 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
         renderHwnd = null;
         DestroyWindow.check(child);
     }
+
+    /// Native state and placement policy.
+    final Win32WindowPolicy policy = new Win32WindowPolicy(this);
 }

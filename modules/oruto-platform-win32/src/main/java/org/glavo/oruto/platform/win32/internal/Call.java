@@ -343,7 +343,25 @@ enum Call {
     /// Converts a filesystem PIDL to a path.
     SHGetPathFromIDListW(JAVA_INT, ADDRESS, ADDRESS),
     /// Resolves an initial directory as a shell item.
-    SHCreateItemFromParsingName(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS);
+    SHCreateItemFromParsingName(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS),
+    /// SetThreadExecutionState.
+    SetThreadExecutionState(JAVA_INT, JAVA_INT),
+    /// FlashWindowEx.
+    FlashWindowEx(JAVA_INT, ADDRESS),
+    /// IsIconic.
+    IsIconic(JAVA_INT, ADDRESS),
+    /// SetWindowPlacement.
+    SetWindowPlacement(JAVA_INT, ADDRESS, ADDRESS),
+    /// ClipCursor.
+    ClipCursor(JAVA_INT, ADDRESS),
+    /// ShowCursor.
+    ShowCursor(JAVA_INT, JAVA_INT),
+    /// GetPointerType.
+    GetPointerType(JAVA_INT, JAVA_INT, ADDRESS),
+    /// GetPointerPenInfo.
+    GetPointerPenInfo(JAVA_INT, JAVA_INT, ADDRESS),
+    /// Current focus owner on this thread.
+    GetFocus(ADDRESS);
 
     /// Windows MONITORENUMPROC callback signature.
     static final FunctionDescriptor MONITOR = FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS, PTR_INT);
@@ -404,7 +422,7 @@ enum Call {
     /// Optional functions may be absent on XP or on reduced Windows installations.
     boolean optional() {
         return switch (this) {
-            case SetProcessDpiAwarenessContext, SetProcessDPIAware, GetDpiForWindow, GetDpiForSystem,
+            case GetPointerType, GetPointerPenInfo, SetProcessDpiAwarenessContext, SetProcessDPIAware, GetDpiForWindow, GetDpiForSystem,
                     AdjustWindowRectExForDpi, GetSystemMetricsForDpi, GetDpiForMonitor,
                     AddClipboardFormatListener, RemoveClipboardFormatListener,
                     DwmGetWindowAttribute, DwmSetWindowAttribute, DwmExtendFrameIntoClientArea,

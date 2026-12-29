@@ -1,5 +1,8 @@
 package org.glavo.oruto.platform.win32;
 
+import org.glavo.oruto.spi.host.WakeLockCapability;
+import org.glavo.oruto.spi.host.WakeLockTracker;
+import org.glavo.oruto.platform.win32.internal.Win32WindowPolicy;
 import org.glavo.oruto.platform.win32.internal.Win32EventLoop;
 import org.glavo.oruto.platform.win32.internal.Win32SystemFonts;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
@@ -36,6 +39,7 @@ public final class Win32PlatformHost implements PlatformHost {
             throw new IllegalStateException("A native message pump requires a platform thread");
         }
         loop = new Win32EventLoop();
+        wakeLocks = new WakeLockTracker(loop, Win32WindowPolicy::inhibit);
     }
 
     /// Installs the observer for exceptions caught at the native callback boundary.
@@ -46,6 +50,7 @@ public final class Win32PlatformHost implements PlatformHost {
     /// Returns optional desktop services on the platform thread.
     @Override
     public <C> @Nullable C queryCapability(Class<C> capabilityType) {
+        if (capabilityType == WakeLockCapability.class) return capabilityType.cast(wakeLocks);
         if (capabilityType == SystemFontProvider.class) {
             if (fonts == null) fonts = Win32SystemFonts.discover();
             return capabilityType.cast(fonts);
@@ -104,6 +109,10 @@ public final class Win32PlatformHost implements PlatformHost {
     /// Retires owned windows before releasing the native callback.
     @Override
     public void close() {
+        wakeLocks.releaseAll();
         loop.close();
     }
+
+    /// Thread-scoped execution requirements.
+    private final WakeLockTracker wakeLocks;
 }

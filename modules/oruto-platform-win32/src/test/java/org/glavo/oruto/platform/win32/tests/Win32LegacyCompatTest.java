@@ -35,7 +35,7 @@ class Win32LegacyCompatTest {
     /// Verifies the optional symbol policy without requiring a Windows linker.
     @Test void optionalSymbols() {
         assertEquals(Set.of(
-                "SetProcessDpiAwarenessContext", "SetProcessDPIAware", "GetDpiForWindow", "GetDpiForSystem",
+                "GetPointerType", "GetPointerPenInfo", "SetProcessDpiAwarenessContext", "SetProcessDPIAware", "GetDpiForWindow", "GetDpiForSystem",
                 "GetDpiForMonitor", "GetSystemMetricsForDpi", "AdjustWindowRectExForDpi",
                 "DwmGetWindowAttribute", "DwmSetWindowAttribute", "DwmExtendFrameIntoClientArea",
                 "AddClipboardFormatListener", "RemoveClipboardFormatListener",
