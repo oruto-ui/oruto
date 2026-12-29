@@ -190,6 +190,7 @@ class AdaptiveLayoutPrimitivesTest {
             window.resize(new Size(450, 600), 1);
             session.commit();
             assertEquals(WindowSizeClass.COMPACT, root.activeKey().peek());
+            assertEquals(List.of(WindowSizeClass.LARGE, WindowSizeClass.COMPACT), built);
         }
     }
 

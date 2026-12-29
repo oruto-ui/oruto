@@ -71,7 +71,7 @@ public final class BreakpointSwitch<K> extends ContainerWidget {
     /// Seeds custom thresholds from the configured viewport before measuring local constraints.
     public static <K> BreakpointSwitch<K> ofWidth(Function<Float, K> classifier, Function<K, Widget> builder) {
         return new BreakpointSwitch<>(classifier.apply(800f), node -> {
-            var viewport = node.runtime().viewportSize();
+            @Nullable var viewport = node.runtime().viewportSize();
             if (viewport != null) return classifier.apply(viewport.width());
             float representative = switch (node.environment().get(Environment.WINDOW_SIZE_CLASS)) {
                 case COMPACT -> 0;
@@ -93,15 +93,19 @@ public final class BreakpointSwitch<K> extends ContainerWidget {
                     && (breakpoint == 600 || breakpoint == 840 || breakpoint == 1200 || breakpoint == 1600)) {
                 return env.get(Environment.WINDOW_SIZE_CLASS).isBelow(WindowSizeClass.forWidth(breakpoint));
             }
-            var viewport = node.runtime().viewportSize();
+            @Nullable var viewport = node.runtime().viewportSize();
             return (viewport == null ? 800 : viewport.width()) < breakpoint;
         }, width -> width < breakpoint, builder);
     }
 
     /// Starts with the logical window class, then adapts to the enclosing container.
     public static BreakpointSwitch<WindowSizeClass> ofSizeClass(Function<WindowSizeClass, Widget> builder) {
-        return new BreakpointSwitch<>(WindowSizeClass.MEDIUM, node -> node.environment().get(Environment.WINDOW_SIZE_CLASS),
-                WindowSizeClass::forWidth, builder);
+        return new BreakpointSwitch<>(WindowSizeClass.MEDIUM, node -> {
+            var env = node.environment();
+            @Nullable var viewport = node.runtime().viewportSize();
+            return viewport == null || env.containsLocal(Environment.WINDOW_SIZE_CLASS)
+                    ? env.get(Environment.WINDOW_SIZE_CLASS) : WindowSizeClass.forWidth(viewport.width());
+        }, WindowSizeClass::forWidth, builder);
     }
 
     /// Current structural branch.
@@ -124,7 +128,11 @@ public final class BreakpointSwitch<K> extends ContainerWidget {
                 runtime().scheduleAfterCommit(() -> {
                     if (!guard.isAlive()) return;
                     scheduled = false;
-                    active.publish(pending);
+                    if (!active.peek().equals(pending)) {
+                        active.publish(pending);
+                        // Keep the commit cascade open until the new branch has been reconciled.
+                        runtime().scheduleAfterCommit(() -> {});
+                    }
                 });
             }
         }
