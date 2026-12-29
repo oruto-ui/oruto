@@ -1,5 +1,8 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.core.widgets.AdaptivePair;
+import org.glavo.oruto.core.widgets.ResponsiveGrid;
+import org.glavo.oruto.core.widgets.Wrap;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.reactive.FloatSignal;
 import org.glavo.oruto.base.reactive.Signal;
@@ -137,9 +140,9 @@ final class ControlsPage {
                         () -> Box.create().style(s -> s.paddingBlock(12f)).child(
                                 Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                                         .children(
-                                                new GalleryLayout.ResponsivePair(680f, 16f, 1f, 1f,
+                                                AdaptivePair.of(680f,
                                                         buttonsCard(state),
-                                                        overlaysCard(state, overlays.drawer()::open, overlays.preview()::open)),
+                                                        overlaysCard(state, overlays.drawer()::open, overlays.preview()::open)).gap(16f),
                                                 feedbackCard(state),
                                                 workspace(m)))),
                 TabItem.of(GalleryState.DESIGN_TAB_TOKENS, m.ctTabTokens(),
@@ -199,7 +202,7 @@ final class ControlsPage {
                             GalleryComponents.fieldLabel(m.menuTheme()), appearance,
                             GalleryComponents.fieldLabel(m.ctColorPicker()), accent);
         });
-        var row = new GalleryLayout.ResponsivePair(700f, 12f, 1f, 1.4f, packs, presets);
+        var row = AdaptivePair.of(700f, packs, presets).gap(12f).weights(1f, 1.4f);
         var card = GalleryComponents.surfaceCard(row);
         card.style(s -> s.paddingBlock(10f));
         return card;
@@ -318,7 +321,7 @@ final class ControlsPage {
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         GalleryComponents.sectionHeader(m.ctFormTitle(), m.ctFormHelp(), null),
-                        new GalleryLayout.ResponsivePair(680f, 24f, 1f, 1f, leftForm, rightForm),
+                        AdaptivePair.of(680f, leftForm, rightForm).gap(24f),
                         GalleryComponents.divider(state.vertical()),
                         footer));
     }
@@ -326,7 +329,7 @@ final class ControlsPage {
     /// Showcases button variants, styles, sizes, icons, and the StandardIcon library.
     private static Widget buttonsCard(GalleryState state) {
         var m = state.messages();
-        var fills = Flex.create(FlexDirection.INLINE).gap(8f).children(
+        var fills = Wrap.create().gap(8f).children(
                 ActionButton.of(m.ctAccent(), () -> report(state, m.ctAccent()))
                         .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL),
                 ActionButton.of(m.ctPrimary(), () -> report(state, m.ctPrimary()))
@@ -335,7 +338,7 @@ final class ControlsPage {
                         .variant(ControlVariant.NEGATIVE).controlStyle(ControlStyle.FILL),
                 ActionButton.of(m.ctDisabled(), () -> {}).disabled(true));
 
-        var outlines = Flex.create(FlexDirection.INLINE).gap(8f).children(
+        var outlines = Wrap.create().gap(8f).children(
                 ActionButton.of(m.ctOutline(), () -> report(state, m.ctOutline()))
                         .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.OUTLINE),
                 ActionButton.of(m.ctSecondary(), () -> report(state, m.ctSecondary()))
@@ -343,7 +346,7 @@ final class ControlsPage {
                 ActionButton.of(m.ctQuiet(), () -> report(state, m.ctQuiet()))
                         .variant(ControlVariant.PRIMARY).controlStyle(ControlStyle.QUIET));
 
-        var sizes = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var sizes = Wrap.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ActionButton.of(m.ctSmall(), () -> report(state, m.ctSmall())).size(ControlSize.S),
                 ActionButton.of(m.ctMedium(), () -> report(state, m.ctMedium())).size(ControlSize.M)
                         .leadingIcon(StandardIcon.SEARCH),
@@ -352,7 +355,7 @@ final class ControlsPage {
 
         var pinned = Signal.of(false);
         var live = Signal.computed(state.liveSync::get);
-        var actions = Flex.create(FlexDirection.INLINE).gap(8).children(
+        var actions = Wrap.create().gap(8).children(
                 IconButton.of(StandardIcon.CHECK, m.ctLiveSync(), () -> state.liveSync.set(!state.liveSync.peek()))
                         .selected(live).badgeDot(live, Tone.POSITIVE),
                 IconButton.of(StandardIcon.INFO, m.ctSummary(), () -> report(state, m.ctSummary()))
@@ -361,7 +364,7 @@ final class ControlsPage {
                                 GalleryIcons.paint(canvas, GalleryIcons.Icon.INSPECTOR, bounds, ink, stroke),
                         m.ctCtxInspect(), () -> pinned.set(!pinned.peek())).selected(pinned)
                         .controlStyle(ControlStyle.FILL).shape(IconButtonShape.CIRCLE));
-        var icons = Flex.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var icons = Wrap.create().gap(14f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 IconWidget.of(StandardIcon.CHECK).size(17),
                 IconWidget.of(StandardIcon.MINUS).size(17),
                 IconWidget.of(StandardIcon.SEARCH).size(17),
@@ -429,7 +432,7 @@ final class ControlsPage {
                         () -> Math.round(progress.get() * 100f) + "%", 12.5f, 600, true)),
                 Spinner.create().fixedSize(20f, 20f));
 
-        var toasts = Flex.create(FlexDirection.INLINE).gap(6f).children(
+        var toasts = Wrap.create().gap(6f).children(
                 ActionButton.of(m.ctToastInfo(), () -> state.toasts.show(ToastRequest.info(m.ctToastSample(m.ctToastInfo()))))
                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
                 ActionButton.of(m.ctToastOk(), () -> state.toasts.show(ToastRequest.success(m.ctToastSample(m.ctToastOk()))))
@@ -462,7 +465,7 @@ final class ControlsPage {
                 BreadcrumbItem.of(m.ctFormTitle(), () -> report(state, m.ctFormTitle())),
                 BreadcrumbItem.of(m.ctEnv(), () -> report(state, m.ctEnv())),
                 BreadcrumbItem.current(m.ctFeatures())).maxVisible(3);
-        var badges = Flex.create(FlexDirection.INLINE).gap(6).crossAxisAlignment(CrossAxisAlignment.CENTER)
+        var badges = Wrap.create().gap(6).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(Badge.dot(Tone.POSITIVE), Badge.of(m.ctEnvProd(), Tone.POSITIVE).icon(StandardIcon.SUCCESS),
                         Badge.of(m.ctTierPerf(), Tone.ACCENT).variant(BadgeVariant.SOLID),
                         Badge.of(m.ctEnvStaging(), Tone.WARNING).variant(BadgeVariant.OUTLINE), Badge.count(128));
@@ -493,7 +496,7 @@ final class ControlsPage {
     /// Shows the live semantic palette tokens adapting across themes and accents.
     private static Widget paletteTokensCard(GalleryState state) {
         var m = state.messages();
-        var grid = new GalleryLayout.ResponsiveGrid(112f, 10f, List.of(
+        var grid = ResponsiveGrid.of(112f, List.of(
                 swatch(m.ctTokAccent(), ThemePalette::accent),
                 swatch(m.ctTokInfo(), ThemePalette::informative),
                 swatch(m.ctTokPos(), ThemePalette::positive),
@@ -501,7 +504,7 @@ final class ControlsPage {
                 swatch(m.ctTokNeg(), ThemePalette::negative),
                 swatch(m.ctTokSelect(), ThemePalette::selectionFill),
                 swatch(m.ctTokSurface(), ThemePalette::surface),
-                swatch(m.ctTokCanvas(), ThemePalette::canvas)));
+                swatch(m.ctTokCanvas(), ThemePalette::canvas))).gap(10f).uniformRowHeight(false);
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         GalleryComponents.sectionHeader(m.ctPaletteTitle(), m.ctPaletteHelp(), null),
@@ -536,9 +539,9 @@ final class ControlsPage {
                 AutocompleteOption.grouped("platform", m.navPlatform(), m.navWorkspaces()));
         var single = Autocomplete.of(options, null).placeholder(m.ctSearch()).emptyText(m.cmdEmpty());
         var multiple = Autocomplete.multi(options, List.of("data")).placeholder(m.ctSearch()).emptyText(m.cmdEmpty());
-        var pickers = new GalleryLayout.ResponsivePair(620f, 16f, 1f, 1f,
+        var pickers = AdaptivePair.of(620f,
                 FormField.of(m.ctPicker(), single),
-                FormField.of(m.ctTagsPicker(), multiple));
+                FormField.of(m.ctTagsPicker(), multiple)).gap(16f);
         var next = Signal.ofInt(3);
         Function<Integer, TabItem<Integer>> tab = id -> TabItem.closable(id, m.ctTab() + " " + id,
                 () -> GalleryComponents.text(m.ctTabHelp(), 13, 400, true));
@@ -574,10 +577,10 @@ final class ControlsPage {
         var singleDate = DatePicker.controlled(state.releaseDate, state.releaseDate::set).clearable(true);
         var rangeDate = DatePicker.rangeControlled(state.sprintRange, state.sprintRange::set).clearable(true);
 
-        var pickerRow = new GalleryLayout.ResponsiveGrid(210f, 16f, List.of(
+        var pickerRow = ResponsiveGrid.of(210f, List.of(
                 FormField.of(m.ctColorPicker(), colorPicker),
                 FormField.of(m.ctDatePicker(), singleDate),
-                FormField.of(m.ctDateRange(), rangeDate)));
+                FormField.of(m.ctDateRange(), rangeDate))).gap(16f).uniformRowHeight(false);
 
         var avatars = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 Avatar.of("Alice Chen").size(ControlSize.M).status(AvatarStatus.ONLINE),
@@ -610,10 +613,10 @@ final class ControlsPage {
                         GalleryComponents.sectionHeader(m.ctPickersTitle(), null, null),
                         pickerRow,
                         GalleryComponents.divider(state.vertical()),
-                        new GalleryLayout.ResponsivePair(620f, 12f, 1.5f, 1f,
+                        AdaptivePair.of(620f,
                                 Flex.create(FlexDirection.BLOCK).gap(6f).children(
                                         GalleryComponents.fieldLabel(m.ctAvatars()), avatars),
-                                toggle),
+                                toggle).gap(12f).weights(1.5f, 1f),
                         previewSlot));
     }
 }

@@ -1,5 +1,7 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.core.widgets.AdaptivePair;
+import org.glavo.oruto.core.widgets.ResponsiveGrid;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.time.Duration;
@@ -168,11 +170,11 @@ final class Material3Page {
         }
         var seeds = row().children(colors.toArray(Widget[]::new));
         var hero = GalleryComponents.surfaceCard(column().children(
-                new GalleryLayout.ResponsivePair(500f, 12f, 3f, 1f,
+                AdaptivePair.of(500f,
                         column().children(title(m.m3Title(), Material3TypeScale::headlineMedium),
-                                GalleryComponents.text(m.m3Subtitle(), 14f, 400, true)), activate),
-                new GalleryLayout.ResponsivePair(620f, 12f, 1f, 1f, seeds,
-                        row().children(GalleryComponents.fieldLabel(m.m3Variant()), variant)),
+                                GalleryComponents.text(m.m3Subtitle(), 14f, 400, true)), activate).gap(12f).weights(3f, 1f),
+                AdaptivePair.of(620f, seeds,
+                        row().children(GalleryComponents.fieldLabel(m.m3Variant()), variant)).gap(12f),
                 row().children(expressive, dark), imageSeedCard(state)));
         hero.testTag("gallery.material3.hero");
         return column().children(hero, controlsAndChipsCard(state), signatureComponentsCard(state),
@@ -211,10 +213,10 @@ final class Material3Page {
     private static Widget imageSeedCard(GalleryState state) {
         var m = state.messages();
         var extracted = Signal.of(List.of(state.m3Seed.peek()));
-        var presets = new GalleryLayout.ResponsiveGrid(164f, 12f, List.of(
+        var presets = ResponsiveGrid.of(164f, List.of(
                 artworkButton("Sunset Coral", Color.srgb8(232, 93, 74, 255), Color.srgb8(245, 166, 35, 255), state, extracted),
                 artworkButton("Forest Emerald", Color.srgb8(28, 124, 84, 255), Color.srgb8(118, 190, 120, 255), state, extracted),
-                artworkButton("Ocean Cobalt", Color.srgb8(24, 90, 196, 255), Color.srgb8(38, 166, 196, 255), state, extracted)));
+                artworkButton("Ocean Cobalt", Color.srgb8(24, 90, 196, 255), Color.srgb8(38, 166, 196, 255), state, extracted))).gap(12f).uniformRowHeight(false);
 
         var seedRow = Switch.of(extracted, seeds -> {
             var widgets = seeds.stream().map(color -> {
@@ -271,7 +273,7 @@ final class Material3Page {
     private static Widget controlsAndChipsCard(GalleryState state) {
         var notice = state.m3SnackbarMessage;
         var invalid = Signal.ofBoolean(false);
-        var buttons = new GalleryLayout.ResponsiveGrid(124f, 10f, List.of(
+        var buttons = ResponsiveGrid.of(124f, List.of(
                 ActionButton.of("Filled", () -> notice.set("Changes saved")).variant(ControlVariant.ACCENT),
                 ActionButton.of("Tonal", () -> notice.set("Added to collection")).variant(ControlVariant.PRIMARY),
                 ActionButton.of("Elevated", () -> notice.set("Draft created")).variant(ControlVariant.SECONDARY),
@@ -281,14 +283,14 @@ final class Material3Page {
                 row().children(IconButton.of(StandardIcon.CHECK, "Accept", () -> invalid.set(false))
                                 .controlStyle(ControlStyle.FILL).variant(ControlVariant.ACCENT),
                         IconButton.of(StandardIcon.INFO, "Info", () -> notice.set("Three new updates"))
-                                .controlStyle(ControlStyle.OUTLINE).badgeCount(Signal.ofInt(3), Tone.NEGATIVE))));
-        var fields = new GalleryLayout.ResponsivePair(560f, 16f, 1f, 1f,
+                                .controlStyle(ControlStyle.OUTLINE).badgeCount(Signal.ofInt(3), Tone.NEGATIVE)))).gap(10f).uniformRowHeight(false);
+        var fields = AdaptivePair.of(560f,
                 M3TextField.of(M3TextField.Variant.OUTLINED, "Collection name")
                         .leadingIcon(StandardIcon.SEARCH).clearable().supportingText("Shown to collaborators")
                         .errorText(Signal.computed(() -> invalid.get() ? "Choose a unique name" : null)).maxLength(32),
                 M3TextField.of(M3TextField.Variant.FILLED, "Description")
                         .trailingIcon(StandardIcon.INFO).supportingText("A short summary")
-                        .errorText(Signal.computed(() -> invalid.get() ? "Enter a description" : null)).maxLength(80));
+                        .errorText(Signal.computed(() -> invalid.get() ? "Enter a description" : null)).maxLength(80)).gap(16f);
         var filter = Signal.of(true);
         var removed = Signal.of(false);
         var chips = row().children(Tag.of("Filter").selectable(filter, filter::set),
@@ -298,18 +300,18 @@ final class Material3Page {
         var unit = Signal.of("Week");
         var segments = SegmentedControl.controlled(List.of(SegmentOption.of("Day", "Day"),
                 SegmentOption.of("Week", "Week"), SegmentOption.of("Month", "Month")), unit, unit::set);
-        var options = new GalleryLayout.ResponsivePair(620f, 12f, 1f, 1f,
+        var options = AdaptivePair.of(620f,
                 column().children(chips, row().children(Checkbox.of("Pin"), ToggleSwitch.of("Sync", true))),
                 column().children(segments, row().children(
                         RadioGroup.of(List.of(new RadioOption<>(1, "List"), new RadioOption<>(2, "Grid")), 1),
-                        ComboBox.of(List.of("Recent", "Popular", "Saved"), "Recent"))));
+                        ComboBox.of(List.of("Recent", "Popular", "Saved"), "Recent")))).gap(12f);
         var progress = Signal.ofFloat(.6f);
-        var sliders = new GalleryLayout.ResponsivePair(540f, 16f, 1f, 1f,
+        var sliders = AdaptivePair.of(540f,
                 column().children(Slider.of(0, 100, 5, 60).showTicks(true).showValueBubble(true)
                                 .onChange(value -> progress.set(value.floatValue() / 100f)),
                         ProgressBar.controlled(progress)),
                 column().children(RangeSlider.of(0, 100, 5, 20, 75),
-                        row().children(FlexItem.grow(1).applyTo(ProgressBar.indeterminate()), Spinner.create())));
+                        row().children(FlexItem.grow(1).applyTo(ProgressBar.indeterminate()), Spinner.create()))).gap(16f);
         return GalleryComponents.surfaceCard(column().children(
                 title("Controls and feedback", Material3TypeScale::titleLarge), buttons, fields,
                 ToggleSwitch.controlled("Simulate validation error", invalid, invalid::set), options, sliders));
@@ -326,10 +328,10 @@ final class Material3Page {
     /// Composes cards, settings and window overlay triggers.
     private static Widget signatureComponentsCard(GalleryState state) {
         var expanded = Signal.of(true);
-        var cards = new GalleryLayout.ResponsiveGrid(212f, 16f, List.of(
+        var cards = ResponsiveGrid.of(212f, List.of(
                 note(state, M3Card.Variant.ELEVATED, "Coastal paths", "Six walks along the Pacific shore.", 0x008899),
                 note(state, M3Card.Variant.FILLED, "After sunset", "A field guide to blue hour photography.", 0xe58152),
-                note(state, M3Card.Variant.OUTLINED, "Quiet mornings", "Notes from a week in the mountains.", 0x648e58)));
+                note(state, M3Card.Variant.OUTLINED, "Quiet mornings", "Notes from a week in the mountains.", 0x648e58))).gap(16f).uniformRowHeight(false);
         var sync = Signal.ofBoolean(true);
         var list = column().gap(0f).children(
                 M3ListItem.of("Offline access").supporting("Keep saved guides on this device")
@@ -339,14 +341,14 @@ final class Material3Page {
                         .onClick(() -> state.m3SheetDetent.set(M3BottomSheet.Detent.PARTIAL)),
                 M3ListItem.of("Manage storage").trailing(IconWidget.of(StandardIcon.CHEVRON_RIGHT))
                         .onClick(() -> state.m3DialogOpen.set(true)));
-        var actions = new GalleryLayout.ResponsivePair(650f, 16f, 1f, 1.6f,
+        var actions = AdaptivePair.of(650f,
                 row().children(M3Fab.of(IconWidget.of(StandardIcon.PLUS), "Toggle label", () -> expanded.set(!expanded.peek())),
                         new M3ExtendedFab(IconWidget.of(StandardIcon.CHECK), "Compose", expanded,
                                 () -> expanded.set(!expanded.peek()))),
-                new GalleryLayout.ResponsiveGrid(116f, 8f, List.of(
+                ResponsiveGrid.of(116f, List.of(
                         ActionButton.of("Dialog", () -> state.m3DialogOpen.set(true)),
                         ActionButton.of("Sheet", () -> state.m3SheetDetent.set(M3BottomSheet.Detent.PARTIAL)),
-                        ActionButton.of("Snackbar", () -> state.m3SnackbarMessage.set("Guide added to your library")))));
+                        ActionButton.of("Snackbar", () -> state.m3SnackbarMessage.set("Guide added to your library")))).gap(8f).uniformRowHeight(false)).gap(16f).weights(1f, 1.6f);
         return GalleryComponents.surfaceCard(column().children(
                 title("Library", Material3TypeScale::titleLarge), cards, list, actions));
     }
@@ -460,6 +462,6 @@ final class Material3Page {
             return (Widget) tile.child(label);
         }).toList();
         return column().gap(8f).children(title(name, Material3TypeScale::labelLarge),
-                new GalleryLayout.ResponsiveGrid(162f, 6f, tiles));
+                ResponsiveGrid.of(162f, tiles).gap(6f).uniformRowHeight(false));
     }
 }

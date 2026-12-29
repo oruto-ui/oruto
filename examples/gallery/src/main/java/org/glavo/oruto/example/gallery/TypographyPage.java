@@ -1,5 +1,7 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.core.widgets.AdaptivePair;
+import org.glavo.oruto.core.widgets.ResponsiveGrid;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableSignal;
@@ -112,13 +114,13 @@ final class TypographyPage {
         var specimenBox = GalleryComponents.subtlePanel(specimen);
         if (!state.vertical()) specimenBox.height(92f);
 
-        var sliders = new GalleryLayout.ResponsiveGrid(200f, 16f, List.of(
+        var sliders = ResponsiveGrid.of(200f, List.of(
                 sliderField(m.tyWeight(), state.typeWeight, 100f, 900f, 10f,
                         v -> String.valueOf(Math.round(v))),
                 sliderField(m.tySize(), state.typeSize, 14f, 44f, 1f,
                         v -> Math.round(v) + " px"),
                 sliderField(m.tyStretch(), state.typeStretch, 75f, 125f, 1f,
-                        v -> Math.round(v) + "%")));
+                        v -> Math.round(v) + "%"))).gap(16f).uniformRowHeight(false);
 
         var toggles = Flex.create(FlexDirection.INLINE).gap(18f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ToggleSwitch.controlled(m.tyItalic(), state.typeItalic, state.typeItalic::set),
@@ -149,8 +151,8 @@ final class TypographyPage {
             return List.copyOf(rows);
         });
 
-        var hintingHeader = new GalleryLayout.ResponsivePair(640f, 12f, 1f, 1.8f,
-                GalleryComponents.fieldLabel(m.tyHintingTitle()), hinting);
+        var hintingHeader = AdaptivePair.of(640f,
+                GalleryComponents.fieldLabel(m.tyHintingTitle()), hinting).gap(12f).weights(1f, 1.8f);
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
@@ -258,7 +260,7 @@ final class TypographyPage {
                         sliderField(m.tyHyphenWidth(), state.hyphenColumnWidth, 130f, 300f, 5f,
                                 v -> Math.round(v) + " px")));
 
-        var grid = new GalleryLayout.ResponsiveGrid(210f, 12f, List.of(japanese, mongolian, arabic, hyphenPanel));
+        var grid = ResponsiveGrid.of(210f, List.of(japanese, mongolian, arabic, hyphenPanel)).gap(12f).uniformRowHeight(false);
 
         var uiFontPicker = FontPicker.trigger(state, FontPicker.Mode.UI, state.uiFontFamily,
                 state::uiFontDisplayLabel, activeFontPicker, selectUiFont, openFontPicker);
@@ -271,9 +273,9 @@ final class TypographyPage {
                 langTag(state, isAutoLocale, "ar", "العربية", () -> selectLocale.accept(Locale.forLanguageTag("ar"))),
                 langTag(state, isAutoLocale, "mn-Mong", "ᠮᠣᠩᠭᠣᠯ",
                         () -> selectLocale.accept(Locale.forLanguageTag("mn-Mong"))));
-        var langStrip = new GalleryLayout.ResponsivePair(740f, 16f, 2.6f, 1f,
+        var langStrip = AdaptivePair.of(740f,
                 GalleryComponents.studioField(m.tyUiLang(), langTags),
-                GalleryComponents.studioField(m.tyUiFont(), uiFontPicker));
+                GalleryComponents.studioField(m.tyUiFont(), uiFontPicker)).gap(16f).weights(2.6f, 1f);
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(

@@ -1,5 +1,6 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.core.widgets.ReadableStage;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
@@ -104,7 +105,7 @@ final class CollectionsPage {
                         () -> EditorPage.embed(state, files, fonts, activeFontPicker, openFontPicker)),
                 TabItem.of(GalleryState.DATA_TAB_CHARTS, m.navCharts(), () -> {
                     var scroll = org.glavo.oruto.core.widgets.ScrollView.of(
-                            new GalleryLayout.ContentStage(1160f, false, ChartsPage.embed(state, exportChart)));
+                            ReadableStage.of(1160f, ChartsPage.embed(state, exportChart)).compact(false));
                     return state.vertical() ? scroll.fitHeight(true) : scroll.fitWidth(true);
                 })),
                 state.dataTab, state.dataTab::set);

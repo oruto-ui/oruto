@@ -1,5 +1,7 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.core.widgets.BreakpointSwitch;
+import org.glavo.oruto.core.widgets.ReadableStage;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
@@ -275,7 +277,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
         var navDrawer = Drawer.controlled(m.appTitle(), state.navDrawerOpen, state.navDrawerOpen::set,
                 () -> buildRailContent(m, true)).side(DrawerSide.START).extent(268f);
 
-        var responsiveBody = new GalleryLayout.ResponsiveViewport(COMPACT_BREAKPOINT, compact -> {
+        var responsiveBody = BreakpointSwitch.ofCompact(COMPACT_BREAKPOINT, compact -> {
             // Create menus per responsive branch so switching compact/wide never re-attaches a live child.
             var menus = Switch.of(checks, current -> buildMenuBar(m, current));
             var controls = headerControls(tools, m, launcher, compact);
@@ -384,7 +386,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                     || current == GalleryState.PAGE_PLATFORM) {
                 return content;
             }
-            var staged = new GalleryLayout.ContentStage(STAGE_MAX_WIDTH, compact, content);
+            var staged = ReadableStage.of(STAGE_MAX_WIDTH, content).compact(compact);
             var scroll = ScrollView.of(staged);
             scroll.testTag("gallery.workspaceScroll");
             return state.vertical() ? scroll.fitHeight(true) : scroll.fitWidth(true);

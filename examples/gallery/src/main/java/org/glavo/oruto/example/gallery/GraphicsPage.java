@@ -1,5 +1,7 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.core.widgets.AdaptivePair;
+import org.glavo.oruto.core.widgets.ReadableStage;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ColorSpace;
@@ -191,7 +193,7 @@ final class GraphicsPage {
 
     /// Wraps one graphics tab body in a centered ContentStage inside a scrolling viewport.
     private static Widget wrapTab(GalleryState state, Widget body) {
-        var scroll = ScrollView.of(new GalleryLayout.ContentStage(1160f, false, body));
+        var scroll = ScrollView.of(ReadableStage.of(1160f, body).compact(false));
         scroll.testTag("gallery.workspaceScroll");
         return state.vertical() ? scroll.fitHeight(true) : scroll.fitWidth(true);
     }
@@ -261,10 +263,10 @@ final class GraphicsPage {
                 GalleryComponents.fieldLabel(m.grHdrGainmapLabel()),
                 GalleryComponents.subtlePanel(gainMapPreview));
 
-        var bodyRow = new GalleryLayout.ResponsivePair(740f, 16f, 2f, 1f,
+        var bodyRow = AdaptivePair.of(740f,
                 Flex.create(FlexDirection.BLOCK).gap(12f)
                         .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(gamutSection, rampSection),
-                gainMapSection);
+                gainMapSection).gap(16f).weights(2f, 1f);
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(

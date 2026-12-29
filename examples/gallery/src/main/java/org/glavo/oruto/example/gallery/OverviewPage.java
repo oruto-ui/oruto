@@ -1,5 +1,8 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.core.widgets.AdaptivePair;
+import org.glavo.oruto.core.widgets.BreakpointSwitch;
+import org.glavo.oruto.core.widgets.ResponsiveGrid;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
@@ -64,7 +67,7 @@ final class OverviewPage {
         var hero = buildHero(state);
         var quickBar = buildLiveStudioBar(state, selectLocale, activeFontPicker, openFontPicker);
         var roomsHeader = GalleryComponents.sectionHeader(m.ovShowcaseTitle(), m.ovShowcaseHelp(), null);
-        var grid = new GalleryLayout.ResponsiveGrid(280f, 14f, List.of(
+        var grid = ResponsiveGrid.of(280f, List.of(
                 roomCard(state, GalleryState.PAGE_DESIGN, GalleryIcons.Icon.CONTROLS,
                         m.navControls(), m.ovCardControls(), m.ovTagControls(), GalleryComponents.Tone.ACCENT),
                 roomCard(state, GalleryState.PAGE_TYPOGRAPHY, GalleryIcons.Icon.TYPOGRAPHY,
@@ -75,7 +78,7 @@ final class OverviewPage {
                 roomCard(state, GalleryState.PAGE_GRAPHICS, GalleryIcons.Icon.GRAPHICS,
                         m.navGraphics(), m.ovCardGraphics(), m.ovTagGraphics(), GalleryComponents.Tone.ACCENT),
                 roomCard(state, GalleryState.PAGE_PLATFORM, GalleryIcons.Icon.PLATFORM,
-                        m.navPlatform(), m.ovCardPlatform(), m.ovTagWebview(), GalleryComponents.Tone.NOTICE)));
+                        m.navPlatform(), m.ovCardPlatform(), m.ovTagWebview(), GalleryComponents.Tone.NOTICE))).gap(14f).uniformRowHeight(false);
         return Flex.create(FlexDirection.BLOCK).gap(state.vertical() ? 26f : 16f)
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(hero, quickBar, roomsHeader, grid);
@@ -132,7 +135,7 @@ final class OverviewPage {
         languages.semanticName(m.menuLanguage());
         languages.testTag("gallery.overview.language");
 
-        var packs = new GalleryLayout.ResponsiveViewport(464f, compact -> {
+        var packs = BreakpointSwitch.ofCompact(464f, compact -> {
             Widget selector = compact
                     ? ComboBox.controlled(List.of(GalleryState.ThemePack.values()), pack -> pack.label(m),
                             state.themePack, state.themePack::set)
@@ -149,10 +152,10 @@ final class OverviewPage {
                 state::uiFontDisplayLabel, activeFontPicker, state.uiFontFamily::set, openFontPicker);
         fontPicker.testTag("gallery.overview.font");
 
-        var preferences = new GalleryLayout.ResponsivePair(388f, 12f, 1f, 1f,
-                GalleryComponents.studioField(m.menuLanguage(), languages), GalleryComponents.studioField(m.tyUiFont(), fontPicker));
-        var bar = new GalleryLayout.ResponsivePair(880f, 16f, 1.2f, 1f,
-                GalleryComponents.studioField(m.menuTheme(), packs), preferences);
+        var preferences = AdaptivePair.of(388f,
+                GalleryComponents.studioField(m.menuLanguage(), languages), GalleryComponents.studioField(m.tyUiFont(), fontPicker)).gap(12f);
+        var bar = AdaptivePair.of(880f,
+                GalleryComponents.studioField(m.menuTheme(), packs), preferences).gap(16f).weights(1.2f, 1f);
         return GalleryComponents.surfaceCard(bar);
     }
 

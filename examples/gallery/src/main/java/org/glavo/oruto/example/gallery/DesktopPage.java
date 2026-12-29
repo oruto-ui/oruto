@@ -1,5 +1,7 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.core.widgets.AdaptivePair;
+import org.glavo.oruto.core.widgets.ResponsiveGrid;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
@@ -51,8 +53,8 @@ final class DesktopPage {
     /// Builds the embedded desktop integration panel inside Hybrid & Platform.
     static Widget embed(GalleryState state, CaptureUtility utility, WindowSurface window) {
         var telemetryCard = backdropAndTelemetryCard(state, utility, window);
-        var bottomRow = new GalleryLayout.ResponsivePair(740f, 16f, 1f, 1f,
-                captureCard(state, utility), displaysCard(state, utility));
+        var bottomRow = AdaptivePair.of(740f,
+                captureCard(state, utility), displaysCard(state, utility)).gap(16f);
 
         return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(telemetryCard, bottomRow);
@@ -96,7 +98,7 @@ final class DesktopPage {
                         ? GalleryComponents.Tone.POSITIVE : GalleryComponents.Tone.NEUTRAL),
                 selector);
 
-        var kpis = new GalleryLayout.ResponsiveGrid(160f, 10f, List.of(
+        var kpis = ResponsiveGrid.of(160f, List.of(
                 GalleryComponents.kpiTile(m.dkPower(), utility::describePower),
                 GalleryComponents.kpiTile(m.dkClipboard(), () -> String.valueOf(utility.clipboardCount().get())),
                 GalleryComponents.kpiTile(m.dkControllers(), () -> String.valueOf(utility.controllers().get().size())),
@@ -104,7 +106,7 @@ final class DesktopPage {
                     case MOUSE_KEYBOARD -> m.dkMouse();
                     case GAMEPAD -> m.dkPad();
                     case TOUCH -> m.dkTouch();
-                })));
+                }))).gap(10f).uniformRowHeight(false);
 
         var actions = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ActionButton.of(m.dkDocs(), utility::openDocs)

@@ -1,5 +1,6 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.core.widgets.ReadableStage;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.widgets.Box;
@@ -35,13 +36,13 @@ final class PlatformWorkspacePage {
         items.add(TabItem.of(GalleryState.PLATFORM_TAB_MEDIA, m.navMedia(), () -> {
             var page = new MediaPage(state, host, window,
                     desktop == null || "web".equals(host.name()) ? null : desktop.probe());
-            var scroll = ScrollView.of(new GalleryLayout.ContentStage(1160f, false, page));
+            var scroll = ScrollView.of(ReadableStage.of(1160f, page).compact(false));
             return state.vertical() ? scroll.fitHeight(true) : scroll.fitWidth(true);
         }));
         if (desktop != null) {
             items.add(TabItem.of(GalleryState.PLATFORM_TAB_DESKTOP, m.navDesktop(), () -> {
                 var page = DesktopPage.embed(state, utility, window);
-                var scroll = ScrollView.of(new GalleryLayout.ContentStage(1160f, false, page));
+                var scroll = ScrollView.of(ReadableStage.of(1160f, page).compact(false));
                 return state.vertical() ? scroll.fitHeight(true) : scroll.fitWidth(true);
             }));
         } else if (state.platformTab.peek() >= items.size()) {

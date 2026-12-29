@@ -1,5 +1,6 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.core.widgets.AdaptivePair;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ColorSpace;
@@ -125,7 +126,7 @@ final class GraphicsStudioTabs {
 
     /// Builds the Codecs & Bench tab pairing image codec controls with the SDF stress benchmark.
     static Widget codecsTab(GalleryState state, Widget codecCard) {
-        return new GalleryLayout.ResponsivePair(720f, 16f, 1f, 1f, codecCard, benchmarkCard(state));
+        return AdaptivePair.of(720f, codecCard, benchmarkCard(state)).gap(16f);
     }
 
     /// Delegates slider field construction to {@link GraphicsPage}.
@@ -820,13 +821,13 @@ final class GraphicsStudioTabs {
                 iconRow,
                 exportButton);
 
-        var bodyRow = new GalleryLayout.ResponsivePair(680f, 16f, 1f, 1f,
+        var bodyRow = AdaptivePair.of(680f,
                 Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(preview, zoomSlider, tintPicker),
                 Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(
                                 FormField.of(m.grSvgSource(), editor),
-                                GalleryComponents.boundText(statusText::get, 11, 500, false)));
+                                GalleryComponents.boundText(statusText::get, 11, 500, false))).gap(16f);
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
