@@ -5,9 +5,11 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Switch;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.text.TextDirection;
 import java.util.List;
 import java.util.function.Function;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -177,6 +179,41 @@ final class GalleryLayout {
         }
     }
 
+    /// Keeps two groups at their preferred widths, wrapping the second when they cannot share a row.
+    @NotNullByDefault
+    static final class WrappingPair extends ContainerWidget {
+        /// Minimum separation on either axis.
+        private final float gap;
+
+        /// Places the groups at opposite ends of a shared row or at the start of consecutive rows.
+        WrappingPair(float gap, Widget first, Widget second) {
+            this.gap = gap;
+            children(first, second);
+        }
+
+        /// Measures each group against the whole row so neither receives only the leftover space.
+        @Override
+        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            var first = children().getFirst();
+            var second = children().getLast();
+            var loose = limits.loosen();
+            var a = cx.layout(first, loose);
+            var b = cx.layout(second, loose);
+            float rowWidth = a.width() + gap + b.width();
+            boolean wrap = rowWidth > limits.maxWidth();
+            var size = limits.constrain(wrap
+                    ? new Size(Math.max(a.width(), b.width()), a.height() + gap + b.height())
+                    : new Size(rowWidth, Math.max(a.height(), b.height())));
+            boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+            cx.place(first, rtl ? size.width() - a.width() : 0f,
+                    wrap ? 0f : (size.height() - a.height()) / 2f);
+            // The second group moves from the trailing edge to the leading edge when wrapped.
+            cx.place(second, rtl == wrap ? size.width() - b.width() : 0f,
+                    wrap ? a.height() + gap : (size.height() - b.height()) / 2f);
+            return LayoutMetrics.of(size.width(), size.height());
+        }
+    }
+
     /// Single-pass O(N) two-pane container placing children side by side when wide or stacked when compact.
     @NotNullByDefault
     static final class ResponsivePair extends ContainerWidget {
@@ -218,8 +255,7 @@ final class GalleryLayout {
                 float w2 = Math.max(0f, usable - w1);
                 var m1 = cx.layout(first, new BoxConstraints(w1, w1, 0f, Float.POSITIVE_INFINITY), false);
                 var m2 = cx.layout(second, new BoxConstraints(w2, w2, 0f, Float.POSITIVE_INFINITY), false);
-                boolean rtl = environment().get(org.glavo.oruto.core.environment.Environment.TEXT_DIRECTION)
-                        == org.glavo.oruto.text.TextDirection.RTL;
+                boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
                 cx.place(first, rtl ? availW - w1 : 0f, 0f);
                 cx.place(second, rtl ? 0f : w1 + gap, 0f);
                 var size = limits.constrain(new Size(availW, Math.max(m1.height(), m2.height())));

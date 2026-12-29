@@ -64,6 +64,37 @@ final class GalleryRedesignTest {
         }
     }
 
+    /// Keeps the font name visible beside or below all three theme choices.
+    @Test void overviewReservesSpaceForFontPicker() throws IOException {
+        var previous = Locale.getDefault(Locale.Category.DISPLAY);
+        Locale.setDefault(Locale.Category.DISPLAY, Locale.SIMPLIFIED_CHINESE);
+        try (var host = new VirtualOutputHost(new AtomicLong()::get, 1)) {
+            OrutoShowcase.runHeadless(host, 0, (runtime, resources) -> {
+                try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
+                    for (int width : new int[]{1240, 1024, 480, 1440}) {
+                        runtime.configureViewport(new Size(width, 820f), 1.5f, Color.WHITE);
+                        platform.commit();
+                        host.drainPending();
+                        platform.commit();
+                        assertNull(runtime.lastFailure());
+                        var packs = platform.requireByTestTag("gallery.overview.themePack").bounds();
+                        var font = platform.requireByTestTag("gallery.overview.font").bounds();
+                        assertEquals(188f, font.width(), 1f, "Font picker at " + width);
+                        assertTrue(font.x() + font.width() <= width);
+                        if (width == 480) {
+                            assertTrue(font.y() >= packs.y() + packs.height());
+                        } else {
+                            assertTrue(font.x() >= packs.x() + packs.width());
+                            assertEquals(packs.y() + packs.height() / 2, font.y() + font.height() / 2, 1f);
+                        }
+                    }
+                }
+            });
+        } finally {
+            Locale.setDefault(Locale.Category.DISPLAY, previous);
+        }
+    }
+
     /// Collapses the persistent sidebar rail into a compact drawer below 900px physical width.
     @Test void responsiveDrawerCollapsesAndNavigates() throws IOException {
         var clock = new AtomicLong();

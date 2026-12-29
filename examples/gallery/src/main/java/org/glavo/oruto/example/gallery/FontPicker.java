@@ -530,6 +530,8 @@ final class FontPicker {
             var holder = new Button[1];
             var button = Button.of(labelRef[0], () -> opener.open(holder[0], mode, selected, onSelect));
             holder[0] = button;
+            @Nullable String tag = testTag();
+            if (tag != null) button.testTag(tag);
             button.skin(new TriggerSkin(mode, selected, labelRef, activeAnchor));
             button.onKey(EventPhase.AT_TARGET, eventCx -> {
                 if (eventCx.event().action() == KeyAction.DOWN

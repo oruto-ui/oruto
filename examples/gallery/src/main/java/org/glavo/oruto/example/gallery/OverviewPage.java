@@ -140,15 +140,15 @@ final class OverviewPage {
                         SegmentOption.of(GalleryState.ThemePack.MATERIAL3, m.themeMaterial3())),
                 state.themePack, state.themePack::set).size(ControlSize.S);
         packs.semanticName(m.menuTheme());
+        packs.testTag("gallery.overview.themePack");
 
         var fontPicker = FontPicker.trigger(state, FontPicker.Mode.UI, state.uiFontFamily,
                 state::uiFontDisplayLabel, activeFontPicker, state.uiFontFamily::set, openFontPicker);
+        fontPicker.testTag("gallery.overview.font");
         var fontSlot = state.vertical() ? fontPicker : Box.create().width(188f).child(fontPicker);
 
-        var rightControls = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(packs, fontSlot);
-
-        var bar = new GalleryLayout.ResponsivePair(740f, 12f, 1.3f, 1.0f, languages, rightControls);
+        var rightControls = new GalleryLayout.WrappingPair(10f, packs, fontSlot);
+        var bar = new GalleryLayout.WrappingPair(12f, languages, rightControls);
         var card = GalleryComponents.surfaceCard(bar);
         card.style(s -> s.paddingBlock(10f));
         return card;
