@@ -13,6 +13,8 @@ import org.glavo.oruto.scene.GlyphHintingMode;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.scene.raster.RasterWorkers;
+import org.glavo.oruto.scene.resource.RenderStats;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.surface.SoftwareRegionSession;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -54,40 +56,40 @@ public final class CpuRenderer {
 
     /// Redraws a scene without external resources.
     public void render(Scene scene, CpuRenderTarget target) {
-        render(scene, target, RenderResources.EMPTY);
+        render(scene, target, SceneRenderResources.EMPTY);
     }
 
     /// Redraws the complete target.
-    public void render(Scene scene, CpuRenderTarget target, RenderResources resources) {
+    public void render(Scene scene, CpuRenderTarget target, SceneRenderResources resources) {
         render(scene, target, resources, (DamageRegion) null);
     }
 
     /// Repaints intersecting tiles, expanding logical damage for backdrop sampling.
     /// Null requests a full repaint and an empty rectangle leaves storage untouched.
-    public void render(Scene scene, CpuRenderTarget target, RenderResources resources, @Nullable Rect logicalDamage) {
+    public void render(Scene scene, CpuRenderTarget target, SceneRenderResources resources, @Nullable Rect logicalDamage) {
         pipeline.render(scene, null, scene.backgroundColor(), scene.scaleFactor(), target, resources, logicalDamage);
     }
 
     /// Repaints only tiles touched by the region and dependent filters. Null repaints everything.
-    public void render(Scene scene, CpuRenderTarget target, RenderResources resources, @Nullable DamageRegion logicalDamage) {
+    public void render(Scene scene, CpuRenderTarget target, SceneRenderResources resources, @Nullable DamageRegion logicalDamage) {
         render(scene, null, target, resources, logicalDamage);
     }
 
     /// Renders sampled decorators with exact logical damage.
-    public void render(Scene scene, @Nullable EvaluatedPose pose, CpuRenderTarget target, RenderResources resources,
+    public void render(Scene scene, @Nullable EvaluatedPose pose, CpuRenderTarget target, SceneRenderResources resources,
                        @Nullable DamageRegion logicalDamage) {
         pipeline.render(scene, null, scene.backgroundColor(), scene.scaleFactor(), target, resources, pose, logicalDamage);
     }
 
     /// Streams and commits a frame. The caller closes the session even on failure.
-    public boolean renderRegions(Scene scene, SoftwareRegionSession session, RenderResources resources,
+    public boolean renderRegions(Scene scene, SoftwareRegionSession session, SceneRenderResources resources,
                                  @Nullable DamageRegion logicalDamage) {
         return renderRegions(scene, null, session, resources, logicalDamage);
     }
 
     /// Streams sampled decorators and returns false if a region lease becomes unavailable.
     public boolean renderRegions(Scene scene, @Nullable EvaluatedPose pose, SoftwareRegionSession session,
-                                 RenderResources resources, @Nullable DamageRegion logicalDamage) {
+                                 SceneRenderResources resources, @Nullable DamageRegion logicalDamage) {
         return pipeline.renderRegions(scene, null, scene.backgroundColor(), scene.scaleFactor(), session, resources,
                 pose, logicalDamage);
     }
@@ -98,11 +100,11 @@ public final class CpuRenderer {
     }
 
     /// Returns the most recent frame statistics.
-    public CpuRenderStats lastRenderStats() { return pipeline.lastRenderStats(); }
+    public RenderStats lastRenderStats() { return pipeline.lastRenderStats(); }
 
     /// Draws a standalone fragment at the requested physical scale.
     public void renderDisplayList(DisplayList displayList, Color backgroundColor, float scaleFactor,
-                                  CpuRenderTarget target, RenderResources resources) {
+                                  CpuRenderTarget target, SceneRenderResources resources) {
         pipeline.render(null, displayList, backgroundColor, scaleFactor, target, resources, (DamageRegion) null);
     }
 

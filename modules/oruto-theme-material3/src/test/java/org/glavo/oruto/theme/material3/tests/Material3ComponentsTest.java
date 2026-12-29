@@ -29,8 +29,8 @@ import org.glavo.oruto.core.widgets.Stack;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.font.FontFace;
 import org.glavo.oruto.font.TableTag;
-import org.glavo.oruto.render.cpu.ImageResourceResolver;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.ImageResourceResolver;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.text.FontEntry;
 import org.glavo.oruto.text.FontFallbackChain;
@@ -58,8 +58,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class Material3ComponentsTest {
     /// Blank glyph resolver for font-independent layout and render checks.
-    private static final RenderResources RESOURCES =
-            new RenderResources(ImageResourceResolver.EMPTY, (font, glyph, size, sink) -> false);
+    private static final SceneRenderResources RESOURCES =
+            new SceneRenderResources(ImageResourceResolver.EMPTY, (font, glyph, size, sink) -> false);
     /// Deterministic in-memory TrueType fallback chain for mounting `TextWidget`s without host fonts.
     private static final FontFallbackChain TEST_FONTS = buildTestFonts();
 

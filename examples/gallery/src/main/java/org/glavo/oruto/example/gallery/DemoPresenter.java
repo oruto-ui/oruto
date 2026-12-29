@@ -22,6 +22,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.host.FallbackSurfacePresenter;
 import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.render.gpu.*;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.gpu.*;
@@ -74,12 +75,12 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     private volatile @Nullable GpuSwapchain chain;
 
     /// Uses sRGB demo images with alpha and the same glyph outlines on both paths.
-    public DemoPresenter(Surface window, RenderResources data, @Nullable GpuHal hal) {
+    public DemoPresenter(Surface window, SceneRenderResources data, @Nullable GpuHal hal) {
         this(window, data, hal, null);
     }
 
     /// Remote devices can be replaced repeatedly as browser capabilities change.
-    public DemoPresenter(Surface window, RenderResources data, @Nullable GpuHal hal, @Nullable RemoteGpuCapability remote) {
+    public DemoPresenter(Surface window, SceneRenderResources data, @Nullable GpuHal hal, @Nullable RemoteGpuCapability remote) {
         this.remote = remote;
         active = BackendOption.of(remote != null ? "raster" : hal == null ? "cpu" : hal.backendId());
         this.hal = hal;
@@ -88,7 +89,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         // swapchain destruction. Keep the top-level HWND out of the GPU path from frame one.
         if (hal != null && remote == null) resetSurface();
         cpu = ThreadLocal.withInitial(() -> {
-            var presenter = new CpuSurfacePresenter(new RenderResources(
+            var presenter = new CpuSurfacePresenter(new SceneRenderResources(
                     data.images(), data.glyphs(), data.colors(), id -> AppRenderResources.image(session, id)));
             cpus.add(presenter);
             return presenter;

@@ -9,7 +9,10 @@ import org.glavo.oruto.font.*;
 import org.glavo.oruto.font.color.GlyphBitmap;
 import org.glavo.oruto.font.color.GlyphBitmapFormat;
 import org.glavo.oruto.image.*;
-import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.GlyphOutlineResolver;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.GlyphColorResolver;
 import org.glavo.oruto.scene.PathSink;
@@ -79,7 +82,7 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
     /// Original borrowed PNGs can be decoded again when revisiting an evicted image.
     private final Map<ImageResourceId, GlyphBitmap> sources = new HashMap<>();
     /// Only decoded image storage is retained in the LRU.
-    private final LinkedHashMap<ImageResourceId, ImageView> images = new LinkedHashMap<>(64, .75f, true);
+    private final LinkedHashMap<ImageResourceId, SceneImageView> images = new LinkedHashMap<>(64, .75f, true);
     /// Built-in codecs require no desktop toolkit.
     private final ImageCodecRegistry codecs = ImageCodecRegistry.withBuiltins();
 
@@ -243,14 +246,14 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
     }
 
     /// Decodes on first access and bounds retained image storage.
-    synchronized @Nullable ImageView image(ImageResourceId id) {
+    synchronized @Nullable SceneImageView image(ImageResourceId id) {
         @Nullable var cached = images.get(id);
         if (cached != null) return cached;
         @Nullable var source = sources.get(id);
         if (source == null) return null;
         try (var pixels = codecs.decode(source.data(), OPTIONS)) {
-            var view = new ImageView(pixels.segment(), pixels.width(), pixels.height(), pixels.strideBytes(),
-                    CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, pixels.colorSpace());
+            var view = new SceneImageView(pixels.segment(), pixels.width(), pixels.height(), pixels.strideBytes(),
+                    ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, pixels.colorSpace());
             if (images.size() >= 512) images.pollFirstEntry();
             images.put(id, view);
             return view;

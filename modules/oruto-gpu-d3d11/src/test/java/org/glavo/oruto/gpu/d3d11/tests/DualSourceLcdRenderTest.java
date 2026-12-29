@@ -12,6 +12,9 @@ import org.glavo.oruto.base.color.*;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.resource.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import java.lang.foreign.MemorySegment;
 
@@ -37,8 +40,8 @@ final class DualSourceLcdRenderTest {
         renderer.configureText(order, hint);
         byte[] bytes = new byte[32*32*4];
         var target = CpuRenderTarget.of(MemorySegment.ofArray(bytes), 32, 32, 128,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
-        renderer.renderDisplayList(tape(), clear, scale, target, new RenderResources(id -> null, DualSourceLcdRenderTest::stem));
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
+        renderer.renderDisplayList(tape(), clear, scale, target, new SceneRenderResources(id -> null, DualSourceLcdRenderTest::stem));
         return bytes;
     }
 

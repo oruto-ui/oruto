@@ -29,10 +29,10 @@ import org.glavo.oruto.example.chat.ScreenshotCompositor.*;
 import org.glavo.oruto.example.common.ExampleAppContext;
 import org.glavo.oruto.example.common.ExampleImageRegistry;
 import org.glavo.oruto.example.common.ExamplePresenter;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
-import org.glavo.oruto.render.cpu.ImageView;
+import org.glavo.oruto.scene.resource.SceneImageView;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.FillRule;
@@ -222,9 +222,9 @@ final class ScreenshotOverlay implements AutoCloseable {
                 m.overlayWindowTitle(), bounds.size(), false, false));
         var ledger = new ResourceLifecycleTracker();
         var bgId = new ImageResourceId(9_000_001L);
-        var bgView = new ImageView(MemorySegment.ofArray(snap.pixels()), snap.width(), snap.height(),
-                snap.stride(), snap.bgra() ? CpuPixelFormat.BGRA8_UNORM : CpuPixelFormat.RGBA8_UNORM,
-                CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
+        var bgView = new SceneImageView(MemorySegment.ofArray(snap.pixels()), snap.width(), snap.height(),
+                snap.stride(), snap.bgra() ? ScenePixelFormat.BGRA8_UNORM : ScenePixelFormat.RGBA8_UNORM,
+                SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
         var activeLocale = ctx.locale().peek();
         var fontChain = ctx.fonts().chain(activeLocale);
         for (var entry : fontChain.entries()) ledger.registerBorrowed(ResourceKey.of(entry.id()), () -> {});
@@ -300,7 +300,7 @@ final class ScreenshotOverlay implements AutoCloseable {
         for (var entry : fontChain.entries()) ledger.registerBorrowed(ResourceKey.of(entry.id()), () -> {});
         ledger.registerBorrowed(ResourceKey.of(imageId), () -> {});
         var presenter = new CpuSurfacePresenter(ctx.fonts().resources(ctx.images()));
-        var session = new WindowHostSession(ctx.host(), target, new UiRuntime(), SurfacePresenter.cpu(presenter),
+        var session = new WindowHostSession(ctx.host(), target, new UiRuntime(), SurfacePresenter.of(presenter),
                 ledger, RenderThreadingMode.INLINE);
         pins.add(session);
         Runnable closeThis = () -> {
@@ -658,8 +658,8 @@ final class ScreenshotOverlay implements AutoCloseable {
                     snap.pixels(), snap.width(), snap.height(), snap.stride(), snap.bgra(),
                     snap.scaleX(), snap.scaleY(), selection, List.copyOf(annotations));
             return ctx.images().registerPixels(comp.width(), comp.height(), comp.strideBytes(),
-                    comp.bgra() ? CpuPixelFormat.BGRA8_UNORM : CpuPixelFormat.RGBA8_UNORM,
-                    CpuAlphaMode.STRAIGHT, comp.pixels());
+                    comp.bgra() ? ScenePixelFormat.BGRA8_UNORM : ScenePixelFormat.RGBA8_UNORM,
+                    SceneAlphaMode.STRAIGHT, comp.pixels());
         }
 
         /// Sends the finished screenshot directly into the active chat conversation.

@@ -1,7 +1,7 @@
 package org.glavo.oruto.app.wasm.tests;
 
 import org.glavo.oruto.app.wasm.WasmApplication;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -20,7 +20,7 @@ final class WasmApplicationTest {
             throw new IllegalStateException("release");
         });
         var failure = assertThrows(IllegalArgumentException.class, () ->
-                app.start("test", "missing-slash", "cpu", RenderResources.EMPTY, (_, _, _) -> fail()));
+                app.start("test", "missing-slash", "cpu", SceneRenderResources.EMPTY, (_, _, _) -> fail()));
         assertEquals(1, failure.getSuppressed().length);
         app.close();
         assertEquals("secondfirst", trace.toString());

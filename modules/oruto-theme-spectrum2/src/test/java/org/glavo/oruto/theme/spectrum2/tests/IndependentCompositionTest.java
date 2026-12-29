@@ -28,7 +28,7 @@ final class IndependentCompositionTest {
             try (var host = new VirtualOutputHost(time::get, 1)) {
                 var surface = host.createWindow(new WindowDescriptor("Spin", new Size(64, 64), false, false));
                 var ui = new UiRuntime();
-                try (var session = new WindowHostSession(host, surface, ui, SurfacePresenter.cpu(new CpuSurfacePresenter()),
+                try (var session = new WindowHostSession(host, surface, ui, SurfacePresenter.of(new CpuSurfacePresenter()),
                         new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                     var spinner = Spinner.create();
                     session.mount(spinner, env);

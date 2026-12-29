@@ -7,7 +7,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.core.widgets.*;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.text.*;
 import org.glavo.oruto.widgets.*;
@@ -236,7 +236,7 @@ final class FeedbackAndOverlayWidgetsTest {
                         TagGroup.of(Tag.of("Mode").selectable(true, ignored -> {}), Tag.of("Filter")),
                         InlineAlert.of(Tone.WARNING, "Alert"), Accordion.of(items())),
                         Environment.empty().with(Theme.KEY, theme).with(Environment.WRITING_MODE, mode));
-                assertTrue(app.renderPng(RenderResources.EMPTY).length > 100);
+                assertTrue(app.renderPng(SceneRenderResources.EMPTY).length > 100);
             }
         }
     }

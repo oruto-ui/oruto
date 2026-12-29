@@ -5,15 +5,14 @@ import org.glavo.oruto.font.*;
 import org.glavo.oruto.scene.PathSink;
 import org.glavo.oruto.scene.GlyphBlueZones;
 import org.glavo.oruto.base.resource.VariationCoordinates;
-import org.glavo.oruto.render.cpu.GlyphOutlineResolver;
-import org.glavo.oruto.render.gpu.GpuGlyphOutlineResolver;
+import org.glavo.oruto.scene.resource.GlyphOutlineResolver;
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Deterministic texture and in-memory TrueType contours shared by both renderers.
 @NotNullByDefault
-final class ParityResources implements GlyphOutlineResolver, GpuGlyphOutlineResolver {
+final class ParityResources implements GlyphOutlineResolver {
     /// A single F-shaped glyph encoded with signed 16-bit coordinate deltas.
     private static FontFace font() {
         var sfnt = ByteBuffer.allocate(320);

@@ -8,6 +8,10 @@ import org.glavo.oruto.core.scene.*;
 import org.glavo.oruto.font.*;
 import org.glavo.oruto.image.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.tree.*;
 import org.glavo.oruto.text.ProceduralGlyphs;
@@ -116,9 +120,9 @@ public final class GlyphScene {
     public byte[] cpu() {
         var bytes = new byte[W*H*4];
         var data = MemorySegment.ofArray(bytes);
-        var target = CpuRenderTarget.of(data,W,H,W*4,CpuPixelFormat.RGBA8_UNORM,CpuAlphaMode.OPAQUE,ColorSpace.SRGB);
-        new CpuRenderer().render(scene,target,new RenderResources(id -> new ImageView(pixels,1,1,4,
-                CpuPixelFormat.RGBA8_UNORM,CpuAlphaMode.STRAIGHT,ColorSpace.SRGB),this::outline,this::color));
+        var target = CpuRenderTarget.of(data,W,H,W*4,ScenePixelFormat.RGBA8_UNORM,SceneAlphaMode.OPAQUE,ColorSpace.SRGB);
+        new CpuRenderer().render(scene,target,new SceneRenderResources(id -> new SceneImageView(pixels,1,1,4,
+                ScenePixelFormat.RGBA8_UNORM,SceneAlphaMode.STRAIGHT,ColorSpace.SRGB),this::outline,this::color));
         for (int i = 0; i < 6; i++) {
             int[] sum = new int[3];
             for (int y = 0; y < H; y++) for (int x = 31*i; x < 31*i+31; x++) {

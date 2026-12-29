@@ -85,8 +85,8 @@ final class AndroidSurfaceLifecycleTest {
         var win2 = ops.registerWindow(ptr2, 2400, 1080, 2432);
         var bridge = new MockAndroidHostBridge();
         var host = AndroidHostTesting.withOverrides(ops, null, () -> new AndroidPlatformHost(bridge));
-        var cpu = new CpuSurfacePresenter(org.glavo.oruto.render.cpu.RenderResources.EMPTY, 1);
-        var delegate = SurfacePresenter.cpu(cpu);
+        var cpu = new CpuSurfacePresenter(org.glavo.oruto.scene.resource.SceneRenderResources.EMPTY, 1);
+        var delegate = SurfacePresenter.of(cpu);
         var presenter = new SurfacePresenter() {
             @Override public boolean present(org.glavo.oruto.spi.surface.Surface surface,
                                              org.glavo.oruto.scene.tree.Scene scene,

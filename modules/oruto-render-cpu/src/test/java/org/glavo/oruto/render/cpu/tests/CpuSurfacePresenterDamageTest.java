@@ -3,7 +3,7 @@ package org.glavo.oruto.render.cpu.tests;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.BlendMode;
 import org.glavo.oruto.scene.LayerSpec;
 import org.glavo.oruto.scene.tree.*;
@@ -28,8 +28,8 @@ final class CpuSurfacePresenterDamageTest implements Surface, SoftwareFrame {
 
     /// Single-threaded presentation can resume with partial damage after releasing scratch storage.
     @Test void explicitParallelism() {
-        assertThrows(IllegalArgumentException.class, () -> new CpuSurfacePresenter(RenderResources.EMPTY, 0));
-        var presenter = new CpuSurfacePresenter(RenderResources.EMPTY, 1);
+        assertThrows(IllegalArgumentException.class, () -> new CpuSurfacePresenter(SceneRenderResources.EMPTY, 0));
+        var presenter = new CpuSurfacePresenter(SceneRenderResources.EMPTY, 1);
         var group = new GroupNode(1, List.of());
         var size = metrics().logicalSize();
         assertTrue(presenter.present(this, Scene.of(1, size, 2, Color.WHITE, group), (Rect) null));
@@ -74,7 +74,7 @@ final class CpuSurfacePresenterDamageTest implements Surface, SoftwareFrame {
 
     /// Full-frame path separates acquireFrame wait, pure CPU rasterization, and presentExact latency.
     @Test void fullFrameThreeStageTiming() {
-        var presenter = new CpuSurfacePresenter(RenderResources.EMPTY, 1);
+        var presenter = new CpuSurfacePresenter(SceneRenderResources.EMPTY, 1);
         var group = new GroupNode(1, List.of());
         var scene = Scene.of(1, metrics().logicalSize(), 2, Color.WHITE, group);
         Surface delayed = new Surface() {

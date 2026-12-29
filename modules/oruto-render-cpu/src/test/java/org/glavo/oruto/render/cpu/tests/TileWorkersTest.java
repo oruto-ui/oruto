@@ -4,6 +4,11 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.GlyphOutlineResolver;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.tree.DisplayListNode;
 import org.glavo.oruto.scene.tree.Scene;
@@ -58,15 +63,15 @@ class TileWorkersTest {
         var parallel = new CpuRenderer(4);
         int stride = W * 4 + 7;
         byte[] expected = new byte[stride * H], actual = new byte[stride * H];
-        var a = CpuRenderTarget.of(MemorySegment.ofArray(expected), W, H, stride, CpuPixelFormat.BGRA8_UNORM,
-                CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
-        var b = CpuRenderTarget.of(MemorySegment.ofArray(actual), W, H, stride, CpuPixelFormat.BGRA8_UNORM,
-                CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
+        var a = CpuRenderTarget.of(MemorySegment.ofArray(expected), W, H, stride, ScenePixelFormat.BGRA8_UNORM,
+                SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
+        var b = CpuRenderTarget.of(MemorySegment.ofArray(actual), W, H, stride, ScenePixelFormat.BGRA8_UNORM,
+                SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
         for (var damage : new Rect[]{new Rect(0, 0, W, H), new Rect(66, 3, 290, 202), new Rect(32, 20, 1, 1)}) {
             a.segment().fill((byte) 123);
             b.segment().fill((byte) 123);
-            serial.render(scene, a, RenderResources.EMPTY, damage);
-            parallel.render(scene, b, RenderResources.EMPTY, damage);
+            serial.render(scene, a, SceneRenderResources.EMPTY, damage);
+            parallel.render(scene, b, SceneRenderResources.EMPTY, damage);
             assertArrayEquals(expected, actual);
         }
     }
@@ -87,15 +92,15 @@ class TileWorkersTest {
         var expected = MemorySegment.ofArray(new byte[stride * H]);
         try (var arena = Arena.ofConfined()) {
             var actual = arena.allocate(expected.byteSize());
-            for (var mode : CpuAlphaMode.values()) {
-                var a = CpuRenderTarget.of(expected, W, H, stride, CpuPixelFormat.BGRA8_UNORM, mode, ColorSpace.SRGB);
-                var b = CpuRenderTarget.of(actual, W, H, stride, CpuPixelFormat.BGRA8_UNORM, mode, ColorSpace.SRGB);
+            for (var mode : SceneAlphaMode.values()) {
+                var a = CpuRenderTarget.of(expected, W, H, stride, ScenePixelFormat.BGRA8_UNORM, mode, ColorSpace.SRGB);
+                var b = CpuRenderTarget.of(actual, W, H, stride, ScenePixelFormat.BGRA8_UNORM, mode, ColorSpace.SRGB);
                 for (var rect : new Rect[]{new Rect(0, 0, W, H), new Rect(65, 33, 310, 230),
                         new Rect(1, 37, 310, 213), new Rect(160, 160, 5, 5)}) {
                     expected.fill((byte) 42);
                     actual.fill((byte) 42);
-                    serial.render(scene, a, RenderResources.EMPTY, rect);
-                    parallel.render(scene, b, RenderResources.EMPTY, rect);
+                    serial.render(scene, a, SceneRenderResources.EMPTY, rect);
+                    parallel.render(scene, b, SceneRenderResources.EMPTY, rect);
                     assertEquals(-1, expected.mismatch(actual), mode + " " + rect);
                 }
             }
@@ -116,9 +121,9 @@ class TileWorkersTest {
         try (var arena = Arena.ofConfined()) {
             var actual = arena.allocate(expected.byteSize());
             for (var data : new MemorySegment[]{shared, arena.allocate(shared.byteSize()).copyFrom(shared), shared}) {
-                var image = new ImageView(data, sw, sh, sw * 4, CpuPixelFormat.RGBA8_UNORM,
-                        CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
-                var resources = new RenderResources(id -> image, GlyphOutlineResolver.EMPTY);
+                var image = new SceneImageView(data, sw, sh, sw * 4, ScenePixelFormat.RGBA8_UNORM,
+                        SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
+                var resources = new SceneRenderResources(id -> image, GlyphOutlineResolver.EMPTY);
                 actual.fill((byte) 0);
                 serial.renderDisplayList(list, Color.BLACK, 1, target(expected, w, h), resources);
                 parallel.renderDisplayList(list, Color.BLACK, 1, target(actual, w, h), resources);
@@ -133,9 +138,9 @@ class TileWorkersTest {
         var list = DisplayList.record(c -> c.drawImage(IMAGE, new Rect(0, 0, W, H)));
         var owner = Thread.currentThread();
         try (var arena = Arena.ofConfined()) {
-            var source = new ImageView(arena.allocate(4).fill((byte) 255), 1, 1, 4, CpuPixelFormat.RGBA8_UNORM,
-                    CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
-            var resources = new RenderResources(id -> {
+            var source = new SceneImageView(arena.allocate(4).fill((byte) 255), 1, 1, 4, ScenePixelFormat.RGBA8_UNORM,
+                    SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
+            var resources = new SceneRenderResources(id -> {
                 assertSame(owner, Thread.currentThread());
                 return source;
             }, GlyphOutlineResolver.EMPTY);
@@ -159,9 +164,9 @@ class TileWorkersTest {
     /// Renders a shifted source from the same storage.
     private static byte[] alias(byte[] bytes, DisplayList list, int lanes) {
         var data = MemorySegment.ofArray(bytes);
-        var view = new ImageView(data, W, H, W * 4, CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.LINEAR_SRGB);
+        var view = new SceneImageView(data, W, H, W * 4, ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, ColorSpace.LINEAR_SRGB);
         new CpuRenderer(lanes).renderDisplayList(list, Color.BLACK, 1, target(data, W, H),
-                new RenderResources(id -> view, GlyphOutlineResolver.EMPTY));
+                new SceneRenderResources(id -> view, GlyphOutlineResolver.EMPTY));
         return bytes;
     }
 }

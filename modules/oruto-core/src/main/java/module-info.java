@@ -6,7 +6,6 @@ module org.glavo.oruto.core {
     requires transitive org.glavo.oruto.text;
     requires transitive org.glavo.oruto.image;
     requires transitive org.glavo.oruto.scene;
-    requires transitive org.glavo.oruto.render.cpu;
 
     uses org.glavo.oruto.spi.controller.ControllerProvider;
     exports org.glavo.oruto.core;

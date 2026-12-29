@@ -4,6 +4,9 @@ import org.glavo.oruto.base.color.*;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.resource.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.tree.*;
 import java.lang.foreign.MemorySegment;
@@ -42,15 +45,15 @@ final class DualSourceLcdRenderTest {
         renderer.configureText(order, hint);
         byte[] bytes = new byte[32*32*4];
         var target = CpuRenderTarget.of(MemorySegment.ofArray(bytes), 32, 32, 128,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.PREMULTIPLIED, ColorSpace.LINEAR_SRGB);
-        renderer.renderDisplayList(tape, clear, scale, target, new RenderResources(id -> null, DualSourceLcdRenderTest::stem));
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.PREMULTIPLIED, ColorSpace.LINEAR_SRGB);
+        renderer.renderDisplayList(tape, clear, scale, target, new SceneRenderResources(id -> null, DualSourceLcdRenderTest::stem));
         return bytes;
     }
 
     /// Subpixel filtering reaches the tile on either side of an added or removed glyph.
     @Test void partialDamageAcrossTiles() {
         var renderer = new CpuRenderer();
-        var resources = new RenderResources(id -> null, RenderFixtures::glyph);
+        var resources = new SceneRenderResources(id -> null, RenderFixtures::glyph);
         var run = GlyphRun.of(RenderFixtures.FONT, 12, new int[]{1}, new float[]{0}, new float[]{0},
                 new Rect(0, 0, 3, 7));
         var size = new Size(64, 32);

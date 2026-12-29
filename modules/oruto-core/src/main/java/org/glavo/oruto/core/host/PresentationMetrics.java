@@ -1,6 +1,6 @@
 package org.glavo.oruto.core.host;
 
-import org.glavo.oruto.render.cpu.CpuRenderStats;
+import org.glavo.oruto.scene.resource.RenderStats;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Measured logical changes, physical tile coverage, three-stage presentation timings and synchronization traffic.
@@ -15,8 +15,8 @@ public record PresentationMetrics(int damageRects, int dirtyTiles, int totalTile
         this(damageRects, dirtyTiles, totalTiles, syncedBytes, 0L, 0L, 0L, 0);
     }
 
-    /// Projects a completed software frame into host diagnostics.
-    public static PresentationMetrics from(CpuRenderStats stats) {
+    /// Projects a completed frame into host diagnostics.
+    public static PresentationMetrics from(RenderStats stats) {
         return new PresentationMetrics(stats.damageRects(), stats.dirtyTiles(), stats.totalTiles(), stats.syncedBytes(),
                 stats.acquireWaitNanos(), stats.renderNanos(), stats.submitNanos(), stats.transferRegions());
     }

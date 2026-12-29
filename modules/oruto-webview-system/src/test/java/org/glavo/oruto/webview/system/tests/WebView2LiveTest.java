@@ -6,6 +6,10 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.gpu.d3d11.D3D11GpuHal;
 import org.glavo.oruto.render.gpu.*;
 import org.glavo.oruto.scene.tree.Scene;
@@ -185,17 +189,17 @@ class WebView2LiveTest {
     private static boolean composited(WindowHostSession session) {
         session.commit();
         var scene = Objects.requireNonNull(session.runtime().lastScene());
-        var resources = new RenderResources(RenderResources.EMPTY.images(), RenderResources.EMPTY.glyphs(),
-                RenderResources.EMPTY.colors(), id -> {
+        var resources = new SceneRenderResources(SceneRenderResources.EMPTY.images(), SceneRenderResources.EMPTY.glyphs(),
+                SceneRenderResources.EMPTY.colors(), id -> {
                     @Nullable var frame = session.resolveExternalPixelFrame(id);
-                    return frame == null ? null : new ImageView(frame.pixels(), frame.width(), frame.height(),
-                            frame.strideBytes(), CpuPixelFormat.BGRA8_UNORM, CpuAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
+                    return frame == null ? null : new SceneImageView(frame.pixels(), frame.width(), frame.height(),
+                            frame.strideBytes(), ScenePixelFormat.BGRA8_UNORM, SceneAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
                 });
         int w = Math.round(scene.viewportSize().width() * scene.scaleFactor());
         int h = Math.round(scene.viewportSize().height() * scene.scaleFactor());
         var pixels = MemorySegment.ofArray(new int[w * h]);
-        var target = CpuRenderTarget.of(pixels, w, h, w * 4, CpuPixelFormat.BGRA8_UNORM,
-                CpuAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
+        var target = CpuRenderTarget.of(pixels, w, h, w * 4, ScenePixelFormat.BGRA8_UNORM,
+                SceneAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
         new CpuRenderer().render(scene, target, resources);
         if (pixels.getAtIndex(ValueLayout.JAVA_INT, w * (h / 2) + w / 2) != 0xffff0000) return false;
         assertEquals(0xff000000, pixels.getAtIndex(ValueLayout.JAVA_INT, 8 * w + 8));

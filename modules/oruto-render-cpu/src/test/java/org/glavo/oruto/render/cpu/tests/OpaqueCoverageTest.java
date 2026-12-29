@@ -4,6 +4,9 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import java.lang.foreign.MemorySegment;
 import java.util.List;
@@ -31,20 +34,20 @@ class OpaqueCoverageTest {
                 }
             });
             var clipped = DisplayList.record(c -> c.withClip(bounds, v -> v.drawDisplayList(list)));
-            for (var mode : CpuAlphaMode.values()) {
-                for (var order : CpuPixelFormat.values()) {
-                    if (!order.hasAlpha() && mode != CpuAlphaMode.OPAQUE) continue;
+            for (var mode : SceneAlphaMode.values()) {
+                for (var order : ScenePixelFormat.values()) {
+                    if (!order.hasAlpha() && mode != SceneAlphaMode.OPAQUE) continue;
                     int rowStride = w * order.bytesPerPixel() + 7;
                     byte[] aBytes = new byte[rowStride * h];
                     byte[] bBytes = new byte[rowStride * h];
                     for (var space : new ColorSpace[]{ColorSpace.LINEAR_SRGB, ColorSpace.SRGB}) {
-                        if (order == CpuPixelFormat.RGBA16_FLOAT && space == ColorSpace.SRGB) continue;
-                        ColorSpace targetSpace = order == CpuPixelFormat.RGBA16_FLOAT
+                        if (order == ScenePixelFormat.RGBA16_FLOAT && space == ColorSpace.SRGB) continue;
+                        ColorSpace targetSpace = order == ScenePixelFormat.RGBA16_FLOAT
                                 ? ColorSpace.EXTENDED_LINEAR_SRGB : space;
                         var a = CpuRenderTarget.of(MemorySegment.ofArray(aBytes), w, h, rowStride, order, mode, targetSpace);
                         var b = CpuRenderTarget.of(MemorySegment.ofArray(bBytes), w, h, rowStride, order, mode, targetSpace);
-                        renderer.renderDisplayList(list, clear, 1, a, RenderResources.EMPTY);
-                        renderer.renderDisplayList(clipped, clear, 1, b, RenderResources.EMPTY);
+                        renderer.renderDisplayList(list, clear, 1, a, SceneRenderResources.EMPTY);
+                        renderer.renderDisplayList(clipped, clear, 1, b, SceneRenderResources.EMPTY);
                         assertArrayEquals(bBytes, aBytes);
                         assertEquals(0, aBytes[rowStride - 1]);
                     }
@@ -108,9 +111,9 @@ class OpaqueCoverageTest {
             });
             var wrapped = DisplayList.record(c -> c.withClip(extent, v -> v.drawDisplayList(draws)));
             renderer.renderDisplayList(wrapped, Color.TRANSPARENT, 1,
-                    target(MemorySegment.ofArray(expected), 121, 75), RenderResources.EMPTY);
+                    target(MemorySegment.ofArray(expected), 121, 75), SceneRenderResources.EMPTY);
             renderer.renderDisplayList(draws, Color.TRANSPARENT, 1,
-                    target(MemorySegment.ofArray(data), 121, 75), RenderResources.EMPTY);
+                    target(MemorySegment.ofArray(data), 121, 75), SceneRenderResources.EMPTY);
             assertArrayEquals(expected, data, "Mode " + mode);
         }
     }

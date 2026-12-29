@@ -11,12 +11,12 @@ import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.input.StylusTool;
 import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.render.cpu.CpuRenderTarget;
 import org.glavo.oruto.render.cpu.CpuRenderer;
-import org.glavo.oruto.render.cpu.ImageResourceResolver;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.ImageResourceResolver;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.theme.material3.Material3Theme;
@@ -38,8 +38,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class Material3SwitchAndSliderTest {
     /// Blank glyph resolver for font-independent pixel comparisons.
-    private static final RenderResources RESOURCES =
-            new RenderResources(ImageResourceResolver.EMPTY, (font, glyph, size, sink) -> false);
+    private static final SceneRenderResources RESOURCES =
+            new SceneRenderResources(ImageResourceResolver.EMPTY, (font, glyph, size, sink) -> false);
 
     /// Pressing an MD3 `ToggleSwitch` grows its thumb and checked/unchecked produce distinct pixels.
     @Test
@@ -171,7 +171,7 @@ final class Material3SwitchAndSliderTest {
         int h = Math.round(scene.viewportSize().height() * scene.scaleFactor());
         byte[] bytes = new byte[w * h * 4];
         var target = CpuRenderTarget.of(MemorySegment.ofArray(bytes), w, h, w * 4,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
         var pose = EvaluatedPose.sample(scene.compositionTracks(), platform.nowNanos());
         new CpuRenderer().render(scene, pose, target, RESOURCES, null);
         return bytes;

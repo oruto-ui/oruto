@@ -31,11 +31,11 @@ import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
-import org.glavo.oruto.render.cpu.ImageResourceResolver;
-import org.glavo.oruto.render.cpu.ImageView;
+import org.glavo.oruto.scene.resource.ImageResourceResolver;
+import org.glavo.oruto.scene.resource.SceneImageView;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.spi.capture.CapturedFrame;
@@ -92,7 +92,7 @@ import org.jetbrains.annotations.Unmodifiable;
 final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
     /// Immutable snapshot holding copied straight-alpha pixels and cached PNG encoding.
     @NotNullByDefault
-    private record Snapshot(ImageResourceId id, ImageView view, byte @Unmodifiable [] png) {}
+    private record Snapshot(ImageResourceId id, SceneImageView view, byte @Unmodifiable [] png) {}
 
     /// Last active input modality.
     private final Signal<InputModality> inputMode = Signal.of(InputModality.MOUSE_KEYBOARD);
@@ -131,7 +131,7 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
     /// Reactive flag toggling the vector highlight overlay.
     private final BooleanSignal marked = Signal.ofBoolean(false);
     /// Pinned snapshot views kept alive until the last presentation lease ends.
-    private final ConcurrentMap<ImageResourceId, ImageView> images = new ConcurrentHashMap<>();
+    private final ConcurrentMap<ImageResourceId, SceneImageView> images = new ConcurrentHashMap<>();
     /// Monotonic image resource identifier counter.
     private long sequence;
     /// Prevents concurrent OS capture requests.
@@ -286,7 +286,7 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
 
     /// Resolves retained snapshot images for native and mirror presenters.
     @Override
-    public @Nullable ImageView resolve(ImageResourceId id) {
+    public @Nullable SceneImageView resolve(ImageResourceId id) {
         return images.get(id);
     }
 
@@ -307,8 +307,8 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
     }
 
     /// Encodes a straight-alpha CPU image view as PNG bytes.
-    private static byte[] encode(ImageView image) {
-        var format = image.pixelFormat() == CpuPixelFormat.BGRA8_UNORM
+    private static byte[] encode(SceneImageView image) {
+        var format = image.pixelFormat() == ScenePixelFormat.BGRA8_UNORM
                 ? PixelFormat.BGRA8_UNORM : PixelFormat.RGBA8_UNORM;
         try (var pixels = PixelBuffer.wrapBorrowed(
                 image.segment(), image.width(), image.height(), image.strideBytes(),
@@ -322,10 +322,10 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         if (frame == null) return null;
         try (frame) {
             byte[] bytes = frame.pixels().toArray(ValueLayout.JAVA_BYTE);
-            var view = new ImageView(
+            var view = new SceneImageView(
                     MemorySegment.ofArray(bytes), frame.width(), frame.height(), frame.strideBytes(),
-                    frame.bgraOrder() ? CpuPixelFormat.BGRA8_UNORM : CpuPixelFormat.RGBA8_UNORM,
-                    CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
+                    frame.bgraOrder() ? ScenePixelFormat.BGRA8_UNORM : ScenePixelFormat.RGBA8_UNORM,
+                    SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
             return new Snapshot(id, view, encode(view));
         }
     }
@@ -417,9 +417,9 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
     }
 
     /// Renders the amber vector selection rectangle into a disposable PNG copy.
-    private static byte[] annotated(ImageView view) {
+    private static byte[] annotated(SceneImageView view) {
         byte[] bytes = view.segment().toArray(ValueLayout.JAVA_BYTE);
-        boolean bgra = view.pixelFormat() == CpuPixelFormat.BGRA8_UNORM;
+        boolean bgra = view.pixelFormat() == ScenePixelFormat.BGRA8_UNORM;
         for (int y = 0; y < view.height(); y++) {
             for (int x = 0; x < view.width(); x++) {
                 double dx = Math.abs((x + 0.5) * 320.0 / view.width() - 160.0);
@@ -432,7 +432,7 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
                 bytes[p + 3] = (byte) 255;
             }
         }
-        return encode(new ImageView(MemorySegment.ofArray(bytes), view.width(), view.height(),
+        return encode(new SceneImageView(MemorySegment.ofArray(bytes), view.width(), view.height(),
                 view.strideBytes(), view.pixelFormat(), view.alphaMode(), view.colorSpace()));
     }
 
@@ -474,7 +474,7 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         for (var font : chain.entries()) ledger.registerBorrowed(ResourceKey.of(font.id()), () -> {});
         ledger.registerBorrowed(ResourceKey.of(shot.id()), () -> {});
         var cpu = new CpuSurfacePresenter(fonts.resources(id -> id.equals(shot.id()) ? shot.view() : null));
-        var session = new WindowHostSession(host, target, new UiRuntime(), SurfacePresenter.cpu(cpu), ledger,
+        var session = new WindowHostSession(host, target, new UiRuntime(), SurfacePresenter.of(cpu), ledger,
                 RenderThreadingMode.INLINE);
         pin = session;
         try {

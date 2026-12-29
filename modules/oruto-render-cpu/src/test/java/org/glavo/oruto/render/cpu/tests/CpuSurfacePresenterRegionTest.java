@@ -3,7 +3,7 @@ package org.glavo.oruto.render.cpu.tests;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.tree.GroupNode;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.surface.*;
@@ -57,7 +57,7 @@ final class CpuSurfacePresenterRegionTest implements Surface, SoftwareRegionPres
 
     /// Separates acquireRegion wait, pure CPU rasterization, and region.present/commitFrame latency.
     @Test void threeStageTiming() {
-        var presenter = new CpuSurfacePresenter(RenderResources.EMPTY, 1);
+        var presenter = new CpuSurfacePresenter(SceneRenderResources.EMPTY, 1);
         var damage = DamageRegion.of(new Rect(0, 0, 2, 2)).union(new Rect(49, 44, 1, 1));
         var timed = new SoftwareRegionSession() {
             private final RegionRecorder delegate = new RegionRecorder(100, 90, SoftwareRegionConstraints.rgba8(4096), false, false);

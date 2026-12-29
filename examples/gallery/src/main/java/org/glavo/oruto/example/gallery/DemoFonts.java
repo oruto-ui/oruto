@@ -10,8 +10,8 @@ import org.glavo.oruto.core.host.DirectorySystemFontProvider;
 import org.glavo.oruto.font.FontCollection;
 import org.glavo.oruto.font.FontFace;
 import org.glavo.oruto.font.TableTag;
-import org.glavo.oruto.render.cpu.ImageResourceResolver;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.ImageResourceResolver;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.spi.font.SystemFontCatalog;
 import org.glavo.oruto.spi.font.SystemFontDescriptor;
 import org.glavo.oruto.spi.font.SystemFontProvider;
@@ -415,8 +415,8 @@ public final class DemoFonts implements AutoCloseable {
     public FontFallbackChain chain() { return chain; }
 
     /// Composes ordinary application images with color emoji.
-    public RenderResources resources(ImageResourceResolver images) {
-        return new RenderResources(manager.composeImageResolver(images), manager.outlineResolver(), manager.colorResolver());
+    public SceneRenderResources resources(ImageResourceResolver images) {
+        return new SceneRenderResources(manager.composeImageResolver(images), manager.outlineResolver(), manager.colorResolver());
     }
 
     /// Called after the last presenter stops.

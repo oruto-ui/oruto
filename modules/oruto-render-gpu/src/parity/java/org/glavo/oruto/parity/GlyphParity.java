@@ -2,7 +2,11 @@ package org.glavo.oruto.parity;
 
 import static org.glavo.oruto.parity.GlyphScene.*;
 import static org.junit.jupiter.api.Assertions.*;
+import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.render.gpu.*;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.spi.gpu.*;
 import java.lang.foreign.MemorySegment;
 import java.util.Objects;
@@ -18,8 +22,8 @@ public final class GlyphParity {
     public static void compare(GpuDevice device) {
         var fixture = new GlyphScene();
         byte[] cpu = fixture.cpu(), actual = new byte[cpu.length];
-        var resources = new GpuRenderResources(id -> new GpuImageData(fixture.pixels,1,1,4,
-                GpuTextureFormat.RGBA8_UNORM,false),fixture::outline,fixture::color);
+        var resources = new GpuRenderResources(id -> new SceneImageView(fixture.pixels, 1, 1, 4,
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB), fixture::outline, fixture::color);
         int usage = GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.COPY_SRC.mask();
         try (var target = device.createTexture(new GpuTextureDescriptor(W,H,GpuTextureFormat.RGBA8_UNORM,usage,"Fonts"));
              var renderer = new GpuRenderer(device)) {

@@ -8,6 +8,9 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.tree.*;
 import java.lang.foreign.Arena;
@@ -53,8 +56,8 @@ public class CpuRendererBenchmark {
 
     /// Uses the same opaque sRGB layout for all trials.
     private static CpuRenderTarget target(MemorySegment data, int width, int height) {
-        return CpuRenderTarget.of(data, width, height, width * 4, CpuPixelFormat.RGBA8_UNORM,
-                CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
+        return CpuRenderTarget.of(data, width, height, width * 4, ScenePixelFormat.RGBA8_UNORM,
+                SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
     }
 
     /// Records a card with a contrasting gradient and shadow.
@@ -135,7 +138,7 @@ public class CpuRendererBenchmark {
     @Benchmark
     public CpuRenderTarget renderPartialDamage4k() {
         alternate = !alternate;
-        renderer.render(alternate ? second : first, large, RenderResources.EMPTY, damage);
+        renderer.render(alternate ? second : first, large, SceneRenderResources.EMPTY, damage);
         return large;
     }
 

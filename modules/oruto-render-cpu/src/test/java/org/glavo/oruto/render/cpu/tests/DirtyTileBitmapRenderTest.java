@@ -3,6 +3,9 @@ package org.glavo.oruto.render.cpu.tests;
 import org.glavo.oruto.base.color.*;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.tree.*;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -39,7 +42,7 @@ final class DirtyTileBitmapRenderTest {
             var next = scene(Color.BLACK, blur);
             renderer.render(next, RenderFixtures.target(full, W, H));
             renderer.render(scene(Color.WHITE, blur), dst);
-            renderer.render(next, dst, RenderResources.EMPTY, damage);
+            renderer.render(next, dst, SceneRenderResources.EMPTY, damage);
             assertEquals(-1, pixels.mismatch(full));
             var stats = renderer.lastRenderStats();
             assertEquals(2, stats.damageRects());
@@ -51,7 +54,7 @@ final class DirtyTileBitmapRenderTest {
                 assertEquals(List.of(new IntRect(0, 0, 32, 32), new IntRect(640, 480, 5, 7)),
                         renderer.lastRenderedPhysicalDamageRegion().rects());
             }
-            renderer.render(next, dst, RenderResources.EMPTY, DamageRegion.EMPTY);
+            renderer.render(next, dst, SceneRenderResources.EMPTY, DamageRegion.EMPTY);
             assertEquals(0, renderer.lastRenderStats().dirtyTiles());
             assertEquals(IntDamageRegion.EMPTY, renderer.lastRenderedPhysicalDamageRegion());
         }
@@ -62,20 +65,20 @@ final class DirtyTileBitmapRenderTest {
         var damage = DamageRegion.of(List.of(new Rect(35, 37, 125, 410), new Rect(505, 40, 137, 410)));
         var renderer = new CpuRenderer(4);
         try (var shared = Arena.ofShared(); var confined = Arena.ofConfined()) {
-            for (var arena : new Arena[]{shared, confined}) for (var format : CpuPixelFormat.values()) {
+            for (var arena : new Arena[]{shared, confined}) for (var format : ScenePixelFormat.values()) {
                 int stride = W * format.bytesPerPixel() + 11;
                 var pixels = arena.allocate(stride * H);
-                var space = format == CpuPixelFormat.RGBA16_FLOAT ? ColorSpace.EXTENDED_LINEAR_SRGB : ColorSpace.SRGB;
-                var dst = CpuRenderTarget.of(pixels, W, H, stride, format, CpuAlphaMode.OPAQUE, space);
+                var space = format == ScenePixelFormat.RGBA16_FLOAT ? ColorSpace.EXTENDED_LINEAR_SRGB : ColorSpace.SRGB;
+                var dst = CpuRenderTarget.of(pixels, W, H, stride, format, SceneAlphaMode.OPAQUE, space);
                 renderer.render(scene(Color.WHITE, false), dst);
                 pixels.fill((byte) 77);
-                renderer.render(scene(Color.BLACK, false), dst, RenderResources.EMPTY, damage);
+                renderer.render(scene(Color.BLACK, false), dst, SceneRenderResources.EMPTY, damage);
                 assertTrue(renderer.lastRenderStats().dirtyTiles() >= 64);
                 for (int y = 0; y < H; y++) {
                     assertEquals(77, pixels.get(ValueLayout.JAVA_BYTE, (long) y * stride + 301L * format.bytesPerPixel()));
                     assertEquals(77, pixels.get(ValueLayout.JAVA_BYTE, (long) (y + 1) * stride - 1));
                 }
-                if (format == CpuPixelFormat.RGBA16_FLOAT) {
+                if (format == ScenePixelFormat.RGBA16_FLOAT) {
                     assertEquals(Float.floatToFloat16(1f), pixels.get(
                             ValueLayout.JAVA_SHORT_UNALIGNED.withOrder(java.nio.ByteOrder.LITTLE_ENDIAN),
                             90L * stride + 60L * format.bytesPerPixel()));

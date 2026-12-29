@@ -50,7 +50,7 @@ final class IndependentCompositionTest {
     private static byte[] reference(VirtualOutputHost host) {
         var surface = host.createWindow(WINDOW);
         try (var session = new WindowHostSession(host, surface, new UiRuntime(),
-                SurfacePresenter.cpu(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+                SurfacePresenter.of(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(Row.create().children(box()));
             return surface.lastPresentedPixels().toArray(ValueLayout.JAVA_BYTE);
         }
@@ -66,7 +66,7 @@ final class IndependentCompositionTest {
                 var surface = host.createWindow(WINDOW);
                 var ui = new UiRuntime();
                 try (var session = new WindowHostSession(host, surface, ui,
-                        SurfacePresenter.cpu(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+                        SurfacePresenter.of(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                     session.mount(Row.create().children(animated()), Environment.empty().with(Environment.REDUCED_MOTION, reduced));
                     assertEquals(PresentationCapabilities.INLINE_ONLY, session.presentationCapabilities());
                     long version = ui.commitVersion();
@@ -97,7 +97,7 @@ final class IndependentCompositionTest {
             var surface = host.createWindow(WINDOW);
             var ui = new UiRuntime();
             try (var session = new WindowHostSession(host, surface, ui,
-                    SurfacePresenter.cpu(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+                    SurfacePresenter.of(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var box = box();
                 box.animateOpacity(new OpacityTrack(1, 0, 1, 0, 200_000_000, new CompositionCurve.Step(2, false),
                         CompositionRepeat.ONCE));
@@ -135,7 +135,7 @@ final class IndependentCompositionTest {
                 if (id == 2) last.countDown();
             });
             try (var session = new WindowHostSession(host, surface, new UiRuntime(),
-                    SurfacePresenter.cpu(new CpuSurfacePresenter()), new ResourceLifecycleTracker(),
+                    SurfacePresenter.of(new CpuSurfacePresenter()), new ResourceLifecycleTracker(),
                     RenderThreadingMode.DEDICATED_RENDER_THREAD)) {
                 session.mount(Row.create().children(animated()));
                 assertTrue(first.await(5, TimeUnit.SECONDS));
@@ -176,7 +176,7 @@ final class IndependentCompositionTest {
                 if (id == 2) replaced.countDown();
             });
             try (var session = new WindowHostSession(host, surface, new UiRuntime(),
-                    SurfacePresenter.cpu(new CpuSurfacePresenter()), tracker, RenderThreadingMode.DEDICATED_RENDER_THREAD)) {
+                    SurfacePresenter.of(new CpuSurfacePresenter()), tracker, RenderThreadingMode.DEDICATED_RENDER_THREAD)) {
                 var root = Row.create().children(animated(), ImageWidget.of(image, new Size(10, 10)));
                 session.mount(root);
                 try {

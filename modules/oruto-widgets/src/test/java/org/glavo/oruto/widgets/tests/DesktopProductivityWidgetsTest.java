@@ -10,7 +10,7 @@ import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.widgets.theme.*;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.widgets.*;
@@ -106,7 +106,7 @@ final class DesktopProductivityWidgetsTest {
             app.mount(Row.create().children(first, second));
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Pin")));
             assertTrue(requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Pin")).hasFlag(SemanticFlag.CHECKED));
-            assertTrue(app.renderPng(RenderResources.EMPTY).length > 100);
+            assertTrue(app.renderPng(SceneRenderResources.EMPTY).length > 100);
         }
     }
 

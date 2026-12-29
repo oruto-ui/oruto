@@ -10,8 +10,8 @@ import org.glavo.oruto.example.chat.ChatModels;
 import org.glavo.oruto.example.chat.ChatStore;
 import org.glavo.oruto.example.chat.ScreenshotCompositor;
 import org.glavo.oruto.example.common.ExampleImageRegistry;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -147,8 +147,8 @@ class ChatExampleTest {
                 assertTrue((rectRgb & 255) < 100);
 
                 var registered = registry.registerPixels(result.width(), result.height(), result.strideBytes(),
-                        bgra ? CpuPixelFormat.BGRA8_UNORM : CpuPixelFormat.RGBA8_UNORM,
-                        CpuAlphaMode.STRAIGHT, result.pixels());
+                        bgra ? ScenePixelFormat.BGRA8_UNORM : ScenePixelFormat.RGBA8_UNORM,
+                        SceneAlphaMode.STRAIGHT, result.pixels());
                 var decoded = registry.registerEncodedImage(registered.pngBytes());
                 assertEquals(60, decoded.width());
                 assertEquals(44, decoded.height());

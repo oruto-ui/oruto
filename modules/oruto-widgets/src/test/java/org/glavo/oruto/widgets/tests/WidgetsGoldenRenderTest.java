@@ -12,7 +12,7 @@ import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.core.widgets.Row;
 import org.glavo.oruto.core.widgets.Stack;
 import org.glavo.oruto.image.*;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.*;
 import org.glavo.oruto.widgets.icon.*;
@@ -56,8 +56,8 @@ final class WidgetsGoldenRenderTest {
                     .with(Environment.REDUCED_MOTION, true));
             assertNull(app.runtime().lastFailure());
             double mean;
-            try (var pixels = app.renderPixels(RenderResources.EMPTY);
-                 var png = ImageCodecRegistry.withBuiltins().decode(MemorySegment.ofArray(app.renderPng(RenderResources.EMPTY)),
+            try (var pixels = app.renderPixels(SceneRenderResources.EMPTY);
+                 var png = ImageCodecRegistry.withBuiltins().decode(MemorySegment.ofArray(app.renderPng(SceneRenderResources.EMPTY)),
                          DecodeOptions.builder().preferredPixelFormat(PixelFormat.RGBA8_UNORM).build())) {
                 assertEquals(-1, png.segment().mismatch(pixels.segment()));
                 int different = 0;
@@ -73,7 +73,7 @@ final class WidgetsGoldenRenderTest {
             app.runtime().runEventBatch(dialog::open);
             app.commit();
             assertNotNull(app.findByRoleAndName(SemanticRole.DIALOG, "Save"));
-            assertTrue(app.renderPng(RenderResources.EMPTY).length > 1000);
+            assertTrue(app.renderPng(SceneRenderResources.EMPTY).length > 1000);
             return mean;
         }
     }

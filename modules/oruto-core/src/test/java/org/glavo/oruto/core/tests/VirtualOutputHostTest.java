@@ -8,6 +8,8 @@ import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.ImageResourceResolver;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.*;
 import org.glavo.oruto.spi.surface.*;
@@ -43,7 +45,7 @@ class VirtualOutputHostTest {
     /// Transparent rendering survives signal updates and physical reallocation.
     @Test void frames() {
         var clock = new long[]{10};
-        var cpu = new CpuSurfacePresenter(new RenderResources(ImageResourceResolver.EMPTY, CoreEndToEndRenderTest.OUTLINES));
+        var cpu = new CpuSurfacePresenter(new SceneRenderResources(ImageResourceResolver.EMPTY, CoreEndToEndRenderTest.OUTLINES));
         var host = new VirtualOutputHost(() -> clock[0], 1);
         var surface = host.createWindow(new WindowDescriptor("Capture", new Size(320, 200), false, false));
         var frames = new ArrayList<Long>();

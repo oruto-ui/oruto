@@ -17,6 +17,10 @@ import org.glavo.oruto.media.*;
 import org.glavo.oruto.media.spi.MediaBackendRegistry;
 import org.glavo.oruto.media.spi.SyntheticMediaBackend;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.ImageSampling;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -310,16 +314,16 @@ class MediaPlayerAndVideoViewTest {
     }
 
     /// Resolves an opaque magenta poster and the actual decoded rows for the CPU renderer.
-    private static RenderResources resources(MediaPlayer player, ImageHandle poster) {
+    private static SceneRenderResources resources(MediaPlayer player, ImageHandle poster) {
         var magenta = MemorySegment.ofArray(new byte[]{-1, 0, -1, -1});
         var channel = player.surfaceChannel();
-        return new RenderResources(id -> id.equals(poster.imageId()) ? new ImageView(magenta, 1, 1, 4,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB) : null,
-                RenderResources.EMPTY.glyphs(), RenderResources.EMPTY.colors(), id -> {
+        return new SceneRenderResources(id -> id.equals(poster.imageId()) ? new SceneImageView(magenta, 1, 1, 4,
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB) : null,
+                SceneRenderResources.EMPTY.glyphs(), SceneRenderResources.EMPTY.colors(), id -> {
                     assertEquals(channel.viewId(), id);
                     var frame = Objects.requireNonNull(channel.pixelFrame());
-                    return new ImageView(frame.pixels(), frame.width(), frame.height(), frame.strideBytes(),
-                            CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
+                    return new SceneImageView(frame.pixels(), frame.width(), frame.height(), frame.strideBytes(),
+                            ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
                 });
     }
 

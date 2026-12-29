@@ -11,8 +11,8 @@ import org.glavo.oruto.image.EncodeOptions;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.render.cpu.CpuRenderTarget;
 import org.glavo.oruto.render.cpu.CpuRenderer;
 import org.glavo.oruto.spi.font.SystemFontProvider;
@@ -207,7 +207,7 @@ public final class OrutoApp {
             byte[] pixels = new byte[stride * h];
             var segment = MemorySegment.ofArray(pixels);
             var target = CpuRenderTarget.of(segment, w, h, stride,
-                    CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
+                    ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
             new CpuRenderer().render(scene, target, assets.renderResources());
             try (var buffer = PixelBuffer.wrapBorrowed(segment, w, h, stride,
                     PixelFormat.RGBA8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB);

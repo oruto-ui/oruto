@@ -1,8 +1,8 @@
 package org.glavo.oruto.example.chat;
 
 import org.glavo.oruto.example.common.ExampleImageRegistry;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
@@ -61,9 +61,9 @@ public final class ChatAssets {
                 sticker(registry, "ship", "Ship It", 6),
                 sticker(registry, "wow", "Awesome", 7));
         var frameGraph = registry.registerPixels(SAMPLE_WIDTH, SAMPLE_HEIGHT, SAMPLE_WIDTH * 4,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, renderFrameGraphCard());
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, renderFrameGraphCard());
         var glassStudy = registry.registerPixels(SAMPLE_WIDTH, SAMPLE_HEIGHT, SAMPLE_WIDTH * 4,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, renderGlassStudyCard());
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, renderGlassStudyCard());
         return new Bundle(stickers, frameGraph, glassStudy);
     }
 
@@ -245,7 +245,7 @@ public final class ChatAssets {
             }
         }
         var registered = registry.registerPixels(s, s, s * 4,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, buf);
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, buf);
         return new ChatModels.StickerDef(key, label, registered.id());
     }
 

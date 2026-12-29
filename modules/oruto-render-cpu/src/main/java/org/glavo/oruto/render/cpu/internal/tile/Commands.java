@@ -9,8 +9,8 @@ import org.glavo.oruto.base.resource.GlyphOrientation;
 import org.glavo.oruto.base.resource.GlyphRun;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.render.cpu.CpuRenderTarget;
-import org.glavo.oruto.render.cpu.ImageView;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.render.cpu.internal.sdf.Sdf;
 import org.glavo.oruto.scene.BlendMode;
 import org.glavo.oruto.scene.Brush;
@@ -59,7 +59,7 @@ final class Commands extends CommandTable {
     /// Next saved clip offset, or -1 when sources can be sampled from outside the clip.
     private int workDepth;
     /// Current frame services.
-    private RenderResources resources = RenderResources.EMPTY;
+    private SceneRenderResources resources = SceneRenderResources.EMPTY;
     /// Flattening destination.
     private final LineBuffer lines = new LineBuffer();
     /// The resolver observes the original baseline even when rendering in a local grid.
@@ -192,12 +192,12 @@ final class Commands extends CommandTable {
     }
 
     /// Starts a frame and returns whether all glyph artwork is bounded by its recorded runs.
-    boolean begin(CpuRenderTarget target, float factor, RenderResources resources, boolean hasText) {
+    boolean begin(CpuRenderTarget target, float factor, SceneRenderResources resources, boolean hasText) {
         return begin(target.width(), target.height(), target.colorSpace(), factor, resources, hasText);
     }
 
     /// Starts a logical frame without borrowing destination storage. Encoding happens at tile output.
-    boolean begin(int width, int height, ColorSpace colorSpace, float factor, RenderResources resources, boolean hasText) {
+    boolean begin(int width, int height, ColorSpace colorSpace, float factor, SceneRenderResources resources, boolean hasText) {
         if (!(factor > 0) || !Float.isFinite(factor)) throw new IllegalArgumentException("Invalid scale");
         this.resources = resources;
         this.width = width;
@@ -304,7 +304,7 @@ final class Commands extends CommandTable {
 
     /// Drops borrowed frame resources.
     void release() {
-        resources = RenderResources.EMPTY;
+        resources = SceneRenderResources.EMPTY;
         Arrays.fill(image, 0, imageCount, null);
         imageCount = 0;
         releasePaints();
@@ -608,7 +608,7 @@ final class Commands extends CommandTable {
     }
 
     /// Queues borrowed rows for rasterization.
-    private void image(@Nullable ImageView view, float dstX, float dstY, float dstW, float dstH,
+    private void image(@Nullable SceneImageView view, float dstX, float dstY, float dstW, float dstH,
                        boolean hasSourceRect, float srcX, float srcY, float srcW, float srcH,
                        ImageSampling sampling, float opacity) {
         if (view == null || dstW <= 0 || dstH <= 0 || (hasSourceRect && (srcW <= 0 || srcH <= 0))) return;

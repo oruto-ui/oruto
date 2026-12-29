@@ -14,7 +14,7 @@ import org.glavo.oruto.core.style.StyleOrigin;
 import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.devtools.DevToolsSession;
 import org.glavo.oruto.devtools.ui.DevToolsOverlayPainter;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.ActionButton;
@@ -93,7 +93,7 @@ final class DevToolsInspectorAndOverlayTest {
             assertEquals(.75f, sample.targetValue());
             assertEquals(.75f, sample.presentedValue());
             assertTrue(DisplayList.record(c -> painter.paintOverlay(c, area)).commandCount() >= 3);
-            assertTrue(app.renderPng(RenderResources.EMPTY).length > 1000);
+            assertTrue(app.renderPng(SceneRenderResources.EMPTY).length > 1000);
             tools.setPickerActive(true);
             app.commit();
             var field = app.requireByTestTag("editor").bounds();

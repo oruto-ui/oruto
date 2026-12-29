@@ -9,7 +9,7 @@ import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.font.FontManager;
 import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.spi.font.SystemFontCatalog;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.text.FontSlant;
@@ -34,7 +34,7 @@ final class TextInputFeaturesTest {
             input.fonts(fonts.resolveChain(List.of("Fixture"), 400, FontSlant.NORMAL, FontSynthesis.NONE, Locale.ROOT));
             input.style(s -> s.fontSize(20).foreground(Color.BLACK));
             var window = host.createWindow(new WindowDescriptor("Field", size, false, false));
-            var cpu = new CpuSurfacePresenter(new RenderResources(fonts.imageResolver(), fonts.outlineResolver(),
+            var cpu = new CpuSurfacePresenter(new SceneRenderResources(fonts.imageResolver(), fonts.outlineResolver(),
                     fonts.colorResolver()));
             ui.configureViewport(size, 1, Color.WHITE);
             ui.mount(input);

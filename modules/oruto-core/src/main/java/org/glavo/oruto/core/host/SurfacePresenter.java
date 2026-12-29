@@ -5,7 +5,7 @@ import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.scene.GlyphHintingMode;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.scene.SceneSurfacePresenter;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.tree.Scene;
@@ -76,48 +76,48 @@ public interface SurfacePresenter {
     /// Optional counters on the presenting thread.
     default @Nullable PresentationMetrics lastPresentationMetrics() { return null; }
 
-    /// Adapts a software presenter without losing sparse damage or diagnostics.
-    static SurfacePresenter cpu(CpuSurfacePresenter cpu) {
+    /// Adapts a backend-neutral scene presenter without losing sparse damage or diagnostics.
+    static SurfacePresenter of(SceneSurfacePresenter presenter) {
         return new SurfacePresenter() {
             /// Forwards legacy damage.
             @Override public boolean present(Surface surface, Scene scene, @Nullable Rect damage) {
-                return cpu.present(surface, scene, damage);
+                return presenter.present(surface, scene, damage);
             }
 
             /// Forwards all changed rectangles.
             @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion damage) {
-                return cpu.present(surface, scene, damage);
+                return presenter.present(surface, scene, damage);
             }
 
             /// Preserves sampled decorators.
             @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                                              @Nullable DamageRegion damage) {
-                return cpu.present(surface, scene, pose, damage);
+                return presenter.present(surface, scene, pose, damage);
             }
 
-            /// Uses the software path even when the surface also hosts native swapchains.
+            /// Defers independent-presentation support to the scene presenter.
             @Override public boolean supportsIndependentPresentation(Surface surface) {
-                return surface.supportsIndependentSoftwarePresentation();
+                return presenter.supportsIndependentPresentation(surface);
             }
 
-            /// Reports physical work from the software backend.
+            /// Reports physical work from the scene backend.
             @Override public PresentationMetrics lastPresentationMetrics() {
-                return PresentationMetrics.from(cpu.lastRenderStats());
+                return PresentationMetrics.from(presenter.lastRenderStats());
             }
 
-            /// Forwards text rasterization policy to the software presenter.
+            /// Forwards text rasterization policy to the scene presenter.
             @Override public void configureText(SubpixelLayout layout, GlyphHintingMode hinting) {
-                cpu.configureText(layout, hinting);
+                presenter.configureText(layout, hinting);
             }
 
-            /// Forwards display color and tone-mapping configuration to the software presenter.
+            /// Forwards display color and tone-mapping configuration to the scene presenter.
             @Override public void configureColor(DisplayColorSpace colorSpace, float hdrHeadroom, float sdrWhiteNits,
                                                  ColorManagementPolicy policy, ToneMappingMode toneMapping) {
-                cpu.configureColor(hdrHeadroom, sdrWhiteNits, toneMapping, policy);
+                presenter.configureColor(hdrHeadroom, sdrWhiteNits, toneMapping, policy);
             }
 
-            /// Releases software workspaces.
-            @Override public void hibernate() { cpu.hibernate(); }
+            /// Releases backend workspaces.
+            @Override public void hibernate() { presenter.hibernate(); }
         };
     }
 }

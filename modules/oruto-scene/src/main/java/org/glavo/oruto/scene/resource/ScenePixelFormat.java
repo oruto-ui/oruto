@@ -1,15 +1,15 @@
-package org.glavo.oruto.render.cpu;
+package org.glavo.oruto.scene.resource;
 
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Packed CPU output layouts.
+/// Packed pixel layouts shared by scene image resources and software render targets.
 @NotNullByDefault
-public enum CpuPixelFormat {
-    /// Red first.
+public enum ScenePixelFormat {
+    /// Red, green, blue, and alpha as 8-bit unsigned normalized channels.
     RGBA8_UNORM(4, true),
-    /// Blue first.
+    /// Blue, green, red, and alpha as 8-bit unsigned normalized channels.
     BGRA8_UNORM(4, true),
-    /// Opaque little-endian red, green and blue in 5, 6 and 5 bits.
+    /// Opaque little-endian red, green, and blue in 5, 6, and 5 bits.
     RGB565(2, false),
     /// Opaque Rec. 709 luminance.
     L8_UNORM(1, false),
@@ -21,16 +21,18 @@ public enum CpuPixelFormat {
     /// Whether this layout includes an alpha channel.
     private final boolean alpha;
 
-    /// Defines the pixel stride and alpha presence.
-    CpuPixelFormat(int bytes, boolean alpha) {
+    /// Defines the pixel byte size and alpha presence.
+    ScenePixelFormat(int bytes, boolean alpha) {
         this.bytes = bytes;
         this.alpha = alpha;
     }
 
     /// Whether pixels store an alpha channel.
-    public boolean hasAlpha() { return alpha; }
+    public boolean hasAlpha() {
+        return alpha;
+    }
 
-    /// Size of a packed pixel.
+    /// Size of a packed pixel in bytes.
     public int bytesPerPixel() {
         return bytes;
     }

@@ -59,7 +59,7 @@ final class AnimationTransactionAndFlipTest {
         final UiRuntime ui = new UiRuntime();
         /// Allows deterministic sampling through the normal frame pump.
         final WindowHostSession session = new WindowHostSession(host, surface, ui,
-                SurfacePresenter.cpu(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
+                SurfacePresenter.of(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
 
         /// The descriptors attached to the last accepted scene.
         CompositionTrackTable tracks() {

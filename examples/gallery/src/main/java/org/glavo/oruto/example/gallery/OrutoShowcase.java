@@ -20,7 +20,7 @@ import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.host.WindowManager;
 import org.glavo.oruto.core.host.WindowSpec;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.Flex;
@@ -160,7 +160,7 @@ public final class OrutoShowcase {
     }
 
     /// Runs a synchronous driver against a mounted gallery with bundled assets and no native window.
-    public static void runHeadless(VirtualOutputHost host, int page, BiConsumer<UiRuntime, RenderResources> driver)
+    public static void runHeadless(VirtualOutputHost host, int page, BiConsumer<UiRuntime, SceneRenderResources> driver)
             throws IOException {
         var tracker = new ResourceLifecycleTracker();
         try (var fonts = new DemoFonts(tracker)) {
@@ -176,7 +176,7 @@ public final class OrutoShowcase {
                                    String backend, String webMode, boolean smoke, boolean devtools,
                                    @Nullable WebMirrorConfig mirrorConfig,
                                    ResourceLifecycleTracker tracker, DemoFonts fonts,
-                                   @Nullable BiConsumer<UiRuntime, RenderResources> driver,
+                                   @Nullable BiConsumer<UiRuntime, SceneRenderResources> driver,
                                    boolean enableLocalTerminal) throws IOException {
         var windowSize = new Size(Math.max(320, previewWidth), Math.max(240, previewHeight));
         var galleryDescriptor = new WindowDescriptor("Oruto Gallery", windowSize, true, true);
@@ -231,7 +231,7 @@ public final class OrutoShowcase {
         app.state.mirroring = mirrorConfig != null;
         app.reflectBackend(browser ? BackendOption.of("raster") : presenter.activeBackendOption());
         var windowManager = new WindowManager(host, tracker,
-                surface -> SurfacePresenter.cpu(new CpuSurfacePresenter(fonts.resources(imageStore))),
+                surface -> SurfacePresenter.of(new CpuSurfacePresenter(fonts.resources(imageStore))),
                 RenderThreadingMode.INLINE);
         windowManager.closePolicy(WindowClosePolicy.EXIT_WHEN_PRIMARY_CLOSED);
         var baseEnv = GalleryShell.environment(state, fonts);
@@ -604,7 +604,7 @@ public final class OrutoShowcase {
                             WindowInitialPlacement.CENTER_CURSOR_DISPLAY),
                     self -> SyncedInspectorWindow.build(state, manager, self))
                     .background(state.theme.peek().palette().canvas())
-                    .presenterFactory(surface -> SurfacePresenter.cpu(new CpuSurfacePresenter(fonts.resources(imageStore)))));
+                    .presenterFactory(surface -> SurfacePresenter.of(new CpuSurfacePresenter(fonts.resources(imageStore)))));
             inspector.surface().setWindowIcon(GalleryIcons.windowIcon());
             inspector.surface().setVisible(true);
             inspector.surface().requestWakeup();

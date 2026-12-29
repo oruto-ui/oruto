@@ -4,6 +4,9 @@ import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.color.*;
 import org.glavo.oruto.core.font.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.render.gpu.*;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.tree.*;
@@ -58,8 +61,8 @@ class D3D11CpuParityTest extends CpuParitySuite {
             var scene = Scene.of(1, new Size(128, 256), 1, Color.WHITE, new DisplayListNode(1, Point.ZERO, list));
             byte[] cpu = new byte[128 * 256 * 4], gpu = new byte[cpu.length];
             var target = CpuRenderTarget.of(MemorySegment.ofArray(cpu), 128, 256, 512,
-                    CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
-            new CpuRenderer().render(scene, target, new RenderResources(key -> null, manager.outlineResolver()));
+                    ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
+            new CpuRenderer().render(scene, target, new SceneRenderResources(key -> null, manager.outlineResolver()));
             int usage = GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_SRC.mask();
             try (var tex = device.createTexture(new GpuTextureDescriptor(128, 256, GpuTextureFormat.RGBA8_UNORM, usage, "Vertical"));
                  var renderer = new GpuRenderer(device)) {

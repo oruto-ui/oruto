@@ -6,7 +6,7 @@ import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.input.GestureArenaEntry;
 import org.glavo.oruto.core.input.GestureRecognizer;
 import org.glavo.oruto.core.input.PointerEvent;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -33,7 +33,7 @@ final class HeadlessTestPlatformDeadlineTest {
         try (var owner = platform()) {
             var ui = owner.runtime();
             ui.setMonotonicClock(() -> 99);
-            try (var driver = HeadlessTestPlatform.attach(ui, RenderResources.EMPTY)) {
+            try (var driver = HeadlessTestPlatform.attach(ui, SceneRenderResources.EMPTY)) {
                 driver.advanceTime(Duration.ofNanos(20));
                 assertEquals(20, ui.deadlines().nowNanos());
             }

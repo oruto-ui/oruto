@@ -36,8 +36,8 @@ import org.glavo.oruto.image.AlphaMode;
 import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
-import org.glavo.oruto.render.cpu.ImageResourceResolver;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.ImageResourceResolver;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.GoldenAssert;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.test.tests.RenderFixtures.Outline;
@@ -194,7 +194,7 @@ final class Prototype1TortureTest {
 
     /// Compares the CPU frame to its lossless interchange representation.
     private static void golden(HeadlessTestPlatform host) {
-        var resources = new RenderResources(ImageResourceResolver.EMPTY, (id, glyph, size, sink) ->
+        var resources = new SceneRenderResources(ImageResourceResolver.EMPTY, (id, glyph, size, sink) ->
                 TestFonts.face().emitOutline(glyph, size, true, new Outline(sink)));
         try (var pixels = host.renderPixels(resources);
              var decoded = ImageCodecRegistry.withBuiltins().decode(MemorySegment.ofArray(host.renderPng(resources)))) {

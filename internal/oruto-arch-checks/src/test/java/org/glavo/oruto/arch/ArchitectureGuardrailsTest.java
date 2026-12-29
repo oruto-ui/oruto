@@ -74,6 +74,24 @@ class ArchitectureGuardrailsTest {
         assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
     }
 
+    /// Core must remain free of a hard compile-time dependency on the CPU rasterizer.
+    @Test
+    void coreDoesNotRequireCpuRenderer() throws IOException {
+        for (String directory : System.getProperty("oruto.classes").split(File.pathSeparator)) {
+            var root = Path.of(directory);
+            try (var input = Files.newInputStream(root.resolve("module-info.class"))) {
+                var descriptor = ModuleDescriptor.read(input);
+                if (descriptor.name().equals("org.glavo.oruto.core")) {
+                    assertFalse(descriptor.requires().stream()
+                                    .anyMatch(r -> r.name().equals("org.glavo.oruto.render.cpu")),
+                            "org.glavo.oruto.core must not require org.glavo.oruto.render.cpu");
+                    return;
+                }
+            }
+        }
+        fail("org.glavo.oruto.core descriptor not found");
+    }
+
     /// The gallery's browser source set shares the main package and has no standalone descriptor.
     @Test
     void checksBrowserGallery() throws IOException {

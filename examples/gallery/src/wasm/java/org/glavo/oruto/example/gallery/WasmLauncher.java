@@ -5,7 +5,7 @@ import org.glavo.oruto.app.wasm.WasmFontCatalog;
 import org.glavo.oruto.font.FontFace;
 import org.glavo.oruto.platform.wasm.WasmFontPolicy;
 import org.glavo.oruto.platform.wasm.WasmLocalFonts;
-import org.glavo.oruto.render.cpu.ImageResourceResolver;
+import org.glavo.oruto.scene.resource.ImageResourceResolver;
 import org.graalvm.webimage.api.JS;
 import org.jetbrains.annotations.NotNullByDefault;
 

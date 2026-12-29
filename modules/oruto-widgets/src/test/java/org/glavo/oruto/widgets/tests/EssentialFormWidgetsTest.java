@@ -10,7 +10,7 @@ import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.widgets.theme.*;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.WritingMode;
@@ -45,7 +45,7 @@ final class EssentialFormWidgetsTest {
                     var box = requireNonNull(bounds).worldBounds();
                     assertEquals(theme.height(ControlSize.S), mode.isVertical() ? box.width() : box.height());
                     if (density == Density.COMFORTABLE && mode == WritingMode.HORIZONTAL_TB) {
-                        assertTrue(app.renderPng(RenderResources.EMPTY).length > 100);
+                        assertTrue(app.renderPng(SceneRenderResources.EMPTY).length > 100);
                     }
                 }
             }
@@ -87,7 +87,7 @@ final class EssentialFormWidgetsTest {
             assertEquals(0, escapes.get());
             app.pressKey(ESCAPE, 0, null);
             assertEquals(1, escapes.get());
-            assertTrue(app.renderPng(RenderResources.EMPTY).length > 100);
+            assertTrue(app.renderPng(SceneRenderResources.EMPTY).length > 100);
         }
     }
 

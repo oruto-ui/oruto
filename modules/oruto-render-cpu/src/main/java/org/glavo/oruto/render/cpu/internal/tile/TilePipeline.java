@@ -8,12 +8,12 @@ import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
-import org.glavo.oruto.render.cpu.CpuRenderStats;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.RenderStats;
 import org.glavo.oruto.render.cpu.CpuRenderTarget;
-import org.glavo.oruto.render.cpu.ImageView;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.render.cpu.internal.sdf.BrushEvaluator;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.GlyphHintingMode;
@@ -84,26 +84,26 @@ public final class TilePipeline {
     public @Nullable IntDamageRegion lastRenderedPhysicalDamageRegion() { return lastDamageRegion; }
 
     /// Snapshots the most recent render counters.
-    public CpuRenderStats lastRenderStats() {
-        return new CpuRenderStats(lastDamageRects, lastDirtyTiles, lastTotalTiles, lastRenderNanos, 0,
+    public RenderStats lastRenderStats() {
+        return new RenderStats(lastDamageRects, lastDirtyTiles, lastTotalTiles, lastRenderNanos, 0,
                 lastAcquireWaitNanos, lastSubmitNanos, lastTransferRegions);
     }
 
     /// Renders a single logical rectangle.
     public void render(@Nullable Scene scene, @Nullable DisplayList list, Color clear, float factor,
-                       CpuRenderTarget target, RenderResources resources, @Nullable Rect damage) {
+                       CpuRenderTarget target, SceneRenderResources resources, @Nullable Rect damage) {
         render(scene, list, clear, factor, target, resources, damage == null ? null : DamageRegion.of(damage));
     }
 
     /// Renders a retained tree or a single immutable fragment.
     public void render(@Nullable Scene scene, @Nullable DisplayList list, Color clear, float factor,
-                       CpuRenderTarget target, RenderResources resources, @Nullable DamageRegion damage) {
+                       CpuRenderTarget target, SceneRenderResources resources, @Nullable DamageRegion damage) {
         render(scene, list, clear, factor, target, resources, null, damage);
     }
 
     /// Renders with the same sample for backdrop planning and drawing.
     public void render(@Nullable Scene scene, @Nullable DisplayList list, Color clear, float factor,
-                       CpuRenderTarget target, RenderResources resources, @Nullable EvaluatedPose pose,
+                       CpuRenderTarget target, SceneRenderResources resources, @Nullable EvaluatedPose pose,
                        @Nullable DamageRegion damage) {
         long start = System.nanoTime();
         if (damage != null && damage.isEmpty()) {
@@ -130,7 +130,7 @@ public final class TilePipeline {
 
     /// Streams one flattened scene into bounded transfer leases. The caller owns the session.
     public boolean renderRegions(@Nullable Scene scene, @Nullable DisplayList list, Color clear, float factor,
-                                 SoftwareRegionSession session, RenderResources resources, @Nullable EvaluatedPose pose,
+                                 SoftwareRegionSession session, SceneRenderResources resources, @Nullable EvaluatedPose pose,
                                  @Nullable DamageRegion damage) {
         long start = System.nanoTime();
         long rasterNanos = 0, acquireNanos = 0, submitNanos = 0;
@@ -146,12 +146,12 @@ public final class TilePipeline {
             return true;
         }
         var format = switch (constraints.pixelLayout()) {
-            case RGBA8_UNORM -> CpuPixelFormat.RGBA8_UNORM;
-            case BGRA8_UNORM -> CpuPixelFormat.BGRA8_UNORM;
-            case RGB565 -> CpuPixelFormat.RGB565;
-            case L8_UNORM -> CpuPixelFormat.L8_UNORM;
+            case RGBA8_UNORM -> ScenePixelFormat.RGBA8_UNORM;
+            case BGRA8_UNORM -> ScenePixelFormat.BGRA8_UNORM;
+            case RGB565 -> ScenePixelFormat.RGB565;
+            case L8_UNORM -> ScenePixelFormat.L8_UNORM;
         };
-        var alpha = !format.hasAlpha() || clear.alpha() == 1f ? CpuAlphaMode.OPAQUE : CpuAlphaMode.PREMULTIPLIED;
+        var alpha = !format.hasAlpha() || clear.alpha() == 1f ? SceneAlphaMode.OPAQUE : SceneAlphaMode.PREMULTIPLIED;
         // Every leased pixel must be initialized, even for reduced-precision displays.
         bins.packed = false;
         try {
@@ -206,7 +206,7 @@ public final class TilePipeline {
 
     /// Flattens once in full-frame coordinates. Wide bands may need commands outside initial damage.
     private void prepare(@Nullable Scene scene, @Nullable DisplayList list, Color clear, float factor,
-                         int width, int height, ColorSpace colorSpace, RenderResources resources,
+                         int width, int height, ColorSpace colorSpace, SceneRenderResources resources,
                          @Nullable EvaluatedPose pose, @Nullable DamageRegion damage, boolean limit) {
         t.usePose(pose);
         t.order = clear.alpha() == 1 ? order : SubpixelLayout.NONE;
@@ -293,7 +293,7 @@ public final class TilePipeline {
 
     /// Confined sources require the calling thread, aliased sources require serial visit order.
     private boolean independent(CpuRenderTarget target) {
-        @Nullable ImageView previous = null;
+        @Nullable SceneImageView previous = null;
         for (int i = 0; i < t.imageCount; i++) {
             @Nullable var image = t.image[i];
             if (image == null || image == previous) continue;
@@ -334,17 +334,17 @@ public final class TilePipeline {
 
     /// Sets output color-resolve flags, keeping plain SDR sRGB scenes on the zero-overhead fast path.
     private void configureOutputColor(@Nullable Scene scene, @Nullable DisplayList list,
-                                      ColorSpace targetSpace, CpuPixelFormat targetFormat) {
+                                      ColorSpace targetSpace, ScenePixelFormat targetFormat) {
         int flags = scene != null ? scene.colorFlags() : Objects.requireNonNull(list).colorFlags();
         float peak = scene != null ? scene.peakLuminance() : Objects.requireNonNull(list).peakLuminance();
         boolean wideOrHdrImage = false;
         for (int i = 0; i < t.imageCount; i++) {
-            @Nullable ImageView image = t.image[i];
+            @Nullable SceneImageView image = t.image[i];
             if (image == null) continue;
-            if (image.pixelFormat() == CpuPixelFormat.RGBA16_FLOAT
+            if (image.pixelFormat() == ScenePixelFormat.RGBA16_FLOAT
                     || image.colorSpace().isWideGamut() || image.colorSpace().isHdr()) {
                 wideOrHdrImage = true;
-                if (image.pixelFormat() == CpuPixelFormat.RGBA16_FLOAT || image.colorSpace().isHdr()) {
+                if (image.pixelFormat() == ScenePixelFormat.RGBA16_FLOAT || image.colorSpace().isHdr()) {
                     peak = Float.POSITIVE_INFINITY;
                 }
                 break;
@@ -355,7 +355,7 @@ public final class TilePipeline {
         output.sdrWhiteNits = sdrWhiteNits;
         output.toneMapping = toneMapping;
         output.policy = colorPolicy;
-        output.needsColorResolve = targetFormat == CpuPixelFormat.RGBA16_FLOAT
+        output.needsColorResolve = targetFormat == ScenePixelFormat.RGBA16_FLOAT
                 || (targetSpace != ColorSpace.SRGB && targetSpace != ColorSpace.LINEAR_SRGB)
                 || colorPolicy != ColorManagementPolicy.MANAGED
                 || flags != 0

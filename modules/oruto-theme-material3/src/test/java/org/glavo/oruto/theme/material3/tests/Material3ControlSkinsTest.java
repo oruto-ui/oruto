@@ -18,8 +18,8 @@ import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.core.widgets.Row;
-import org.glavo.oruto.render.cpu.ImageResourceResolver;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.ImageResourceResolver;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.WritingMode;
@@ -63,8 +63,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class Material3ControlSkinsTest {
     /// Minimal glyph outline resolver keeping tests independent of host fonts.
-    private static final RenderResources RESOURCES =
-            new RenderResources(ImageResourceResolver.EMPTY, (font, glyph, size, sink) -> {
+    private static final SceneRenderResources RESOURCES =
+            new SceneRenderResources(ImageResourceResolver.EMPTY, (font, glyph, size, sink) -> {
                 sink.moveTo(0, 0);
                 sink.lineTo(size * 0.5f, 0);
                 sink.lineTo(size * 0.5f, -size * 0.7f);

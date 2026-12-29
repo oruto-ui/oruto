@@ -57,7 +57,7 @@ final class StyleTransitionOffloadingTest {
         final UiRuntime ui = new UiRuntime();
         /// Renders into the retained CPU surface.
         final WindowHostSession session = new WindowHostSession(host, surface, ui,
-                SurfacePresenter.cpu(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
+                SurfacePresenter.of(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
         /// The styled box occupies the upper left corner.
         final Box box = Box.create().size(24, 24);
 

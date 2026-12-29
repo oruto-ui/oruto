@@ -124,7 +124,7 @@ final class VisualPoseHitTestSyncTest {
             try (var host = new VirtualOutputHost(clock::get, 1);
                  var session = new WindowHostSession(host,
                          host.createWindow(new WindowDescriptor("Translation", SIZE, false, false)),
-                         new UiRuntime(), SurfacePresenter.cpu(new CpuSurfacePresenter()),
+                         new UiRuntime(), SurfacePresenter.of(new CpuSurfacePresenter()),
                          new ResourceLifecycleTracker(), mode)) {
                 session.mount(Stack.create().children(button));
                 awaitPresentation(session, 1);
@@ -154,7 +154,7 @@ final class VisualPoseHitTestSyncTest {
         try (var host = new VirtualOutputHost(clock::get, 1);
              var session = new WindowHostSession(host,
                      host.createWindow(new WindowDescriptor("Reveal", SIZE, false, false)),
-                     new UiRuntime(), SurfacePresenter.cpu(new CpuSurfacePresenter()), new ResourceLifecycleTracker(),
+                     new UiRuntime(), SurfacePresenter.of(new CpuSurfacePresenter()), new ResourceLifecycleTracker(),
                      RenderThreadingMode.INLINE)) {
             session.mount(Stack.create().children(target));
             var ui = session.runtime();
@@ -242,7 +242,7 @@ final class VisualPoseHitTestSyncTest {
         try (var host = new VirtualOutputHost(clock::get, 1);
              var session = new WindowHostSession(host,
                      host.createWindow(new WindowDescriptor("Replacement", SIZE, false, false)),
-                     new UiRuntime(), SurfacePresenter.cpu(new CpuSurfacePresenter()), new ResourceLifecycleTracker(),
+                     new UiRuntime(), SurfacePresenter.of(new CpuSurfacePresenter()), new ResourceLifecycleTracker(),
                      RenderThreadingMode.INLINE)) {
             session.mount(Stack.create().children(target));
             var ui = session.runtime();

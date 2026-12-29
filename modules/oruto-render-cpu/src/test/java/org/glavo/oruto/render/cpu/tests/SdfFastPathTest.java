@@ -7,7 +7,7 @@ import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.render.cpu.CpuRenderer;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.ColorStop;
 import org.glavo.oruto.scene.DisplayList;
@@ -241,7 +241,7 @@ class SdfFastPathTest {
                     c.fillRect(new Rect(x, 0, 1, 96), paint);
                 }
             });
-            renderer.renderDisplayList(list, Color.TRANSPARENT, 1, target, RenderResources.EMPTY);
+            renderer.renderDisplayList(list, Color.TRANSPARENT, 1, target, SceneRenderResources.EMPTY);
             assertArrayEquals(render(list), data);
         }
     }

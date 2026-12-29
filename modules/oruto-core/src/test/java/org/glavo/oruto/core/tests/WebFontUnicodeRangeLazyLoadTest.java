@@ -14,6 +14,7 @@ import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.font.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.spi.font.SystemFontCatalog;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.text.*;
@@ -60,7 +61,7 @@ final class WebFontUnicodeRangeLazyLoadTest {
             ui.configureViewport(size, 1, Color.TRANSPARENT);
             ui.mount(text, Environment.empty().with(Environment.FONT_MANAGER, manager));
             ui.commitFrame(1);
-            var presenter = new CpuSurfacePresenter(new RenderResources(manager.imageResolver(),
+            var presenter = new CpuSurfacePresenter(new SceneRenderResources(manager.imageResolver(),
                     manager.outlineResolver(), manager.colorResolver()));
             assertTrue(presenter.present(window, Objects.requireNonNull(ui.lastScene()), (Rect) null));
             var pixels = window.lastPresentedPixels();

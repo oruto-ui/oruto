@@ -14,6 +14,8 @@ import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.font.TableTag;
 import org.glavo.oruto.image.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.spi.font.SystemFontCatalog;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import java.lang.foreign.MemorySegment;
@@ -99,8 +101,8 @@ final class BitmapEmojiEndToEndRenderTest {
             assertNotNull(ui.commitFrame(1));
             var scene = Objects.requireNonNull(ui.lastScene());
             assertTrue(scene.fontDependencies().contains(id));
-            var images = new ArrayList<ImageView>();
-            var presenter = new CpuSurfacePresenter(new RenderResources(imageId -> {
+            var images = new ArrayList<SceneImageView>();
+            var presenter = new CpuSurfacePresenter(new SceneRenderResources(imageId -> {
                 var view = Objects.requireNonNull(manager.imageResolver().resolve(imageId));
                 images.add(view);
                 return view;

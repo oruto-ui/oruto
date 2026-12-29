@@ -1,6 +1,8 @@
 package org.glavo.oruto.render.cpu;
 
 import org.glavo.oruto.base.color.ColorSpace;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import java.lang.foreign.MemorySegment;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -17,9 +19,9 @@ public final class CpuRenderTarget {
     /// Byte distance between scanlines.
     private final int strideBytes;
     /// Byte order of pixel channels.
-    private final CpuPixelFormat pixelFormat;
+    private final ScenePixelFormat pixelFormat;
     /// Stored alpha convention.
-    private final CpuAlphaMode alphaMode;
+    private final SceneAlphaMode alphaMode;
     /// Transfer curve for stored RGB.
     private final ColorSpace colorSpace;
 
@@ -31,7 +33,7 @@ public final class CpuRenderTarget {
 
     /// Validates the packed span before borrowing it.
     private CpuRenderTarget(MemorySegment segment, int width, int height, int strideBytes,
-                        CpuPixelFormat pixelFormat, CpuAlphaMode alphaMode, ColorSpace colorSpace, boolean dither) {
+                        ScenePixelFormat pixelFormat, SceneAlphaMode alphaMode, ColorSpace colorSpace, boolean dither) {
         this.dither = dither;
         validate(segment, width, height, strideBytes, pixelFormat, alphaMode, colorSpace);
         if (segment.isReadOnly()) throw new IllegalArgumentException("Read-only target");
@@ -46,10 +48,10 @@ public final class CpuRenderTarget {
 
     /// Checks a source or destination image without creating a slice.
     static void validate(MemorySegment segment, int width, int height, int strideBytes,
-                        CpuPixelFormat pixelFormat, CpuAlphaMode alphaMode, ColorSpace colorSpace) {
+                        ScenePixelFormat pixelFormat, SceneAlphaMode alphaMode, ColorSpace colorSpace) {
         Objects.requireNonNull(pixelFormat);
         Objects.requireNonNull(alphaMode);
-        if (!pixelFormat.hasAlpha() && alphaMode != CpuAlphaMode.OPAQUE)
+        if (!pixelFormat.hasAlpha() && alphaMode != SceneAlphaMode.OPAQUE)
             throw new IllegalArgumentException("Opaque alpha mode required for " + pixelFormat);
         if (width <= 0 || height <= 0 || strideBytes < (long) pixelFormat.bytesPerPixel() * width || segment.byteSize() < (long) strideBytes * height) {
             throw new IllegalArgumentException("Invalid pixel storage");
@@ -62,14 +64,14 @@ public final class CpuRenderTarget {
 
     /// Borrows storage with dithering enabled by default only for RGB565.
     public static CpuRenderTarget of(MemorySegment segment, int width, int height, int strideBytes,
-                        CpuPixelFormat pixelFormat, CpuAlphaMode alphaMode, ColorSpace colorSpace) {
+                        ScenePixelFormat pixelFormat, SceneAlphaMode alphaMode, ColorSpace colorSpace) {
         return of(segment, width, height, strideBytes, pixelFormat, alphaMode, colorSpace,
-                pixelFormat == CpuPixelFormat.RGB565);
+                pixelFormat == ScenePixelFormat.RGB565);
     }
 
     /// Wraps storage with explicit ordered dithering for RGB565 or luminance output.
     public static CpuRenderTarget of(MemorySegment segment, int width, int height, int strideBytes,
-                        CpuPixelFormat pixelFormat, CpuAlphaMode alphaMode, ColorSpace colorSpace, boolean dither) {
+                        ScenePixelFormat pixelFormat, SceneAlphaMode alphaMode, ColorSpace colorSpace, boolean dither) {
         return new CpuRenderTarget(segment, width, height, strideBytes, pixelFormat, alphaMode, colorSpace, dither);
     }
 
@@ -94,12 +96,12 @@ public final class CpuRenderTarget {
     }
 
     /// Byte order of pixel channels.
-    public CpuPixelFormat pixelFormat() {
+    public ScenePixelFormat pixelFormat() {
         return pixelFormat;
     }
 
     /// Stored alpha convention.
-    public CpuAlphaMode alphaMode() {
+    public SceneAlphaMode alphaMode() {
         return alphaMode;
     }
 

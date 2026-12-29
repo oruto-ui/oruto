@@ -7,8 +7,8 @@ import org.glavo.oruto.example.common.ExampleAppHost;
 import org.glavo.oruto.example.common.ExampleImageRegistry;
 import org.glavo.oruto.example.common.ExampleLaunchOptions;
 import org.glavo.oruto.example.common.ExampleLocales;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.text.TextDirection;
@@ -77,7 +77,7 @@ class ExampleCommonTest {
                 rgba[i + 3] = (byte) 255;
             }
             var first = registry.registerPixels(4, 4, 16,
-                    CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, rgba);
+                    ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, rgba);
             assertNotNull(registry.resolve(first.id()));
             assertTrue(first.pngBytes().length > 0);
             var second = registry.registerEncodedImage(first.pngBytes());

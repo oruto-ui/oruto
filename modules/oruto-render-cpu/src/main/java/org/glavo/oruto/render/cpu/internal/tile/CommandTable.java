@@ -1,6 +1,6 @@
 package org.glavo.oruto.render.cpu.internal.tile;
 
-import org.glavo.oruto.render.cpu.ImageView;
+import org.glavo.oruto.scene.resource.SceneImageView;
 import org.glavo.oruto.render.cpu.internal.sdf.BrushEvaluator;
 import org.glavo.oruto.render.cpu.internal.sdf.GradientCache;
 import org.glavo.oruto.scene.BlendMode;
@@ -88,7 +88,7 @@ abstract class CommandTable extends SceneTraversal {
     /// Number of borrowed images and mesh textures in this frame.
     int imageCount;
     /// Resolved views, densely stored for alias checks and release.
-    @Nullable ImageView[] image = new ImageView[8];
+    @Nullable SceneImageView[] image = new SceneImageView[8];
     /// Filter per borrowed view.
     @Nullable ImageSampling[] sampling = new ImageSampling[8];
     /// Source rectangle per borrowed view, in x, y, width, height order.
@@ -214,7 +214,7 @@ abstract class CommandTable extends SceneTraversal {
     }
 
     /// Associates one resolved image and its sampling window with a draw.
-    final void texture(int i, ImageView view, ImageSampling filter, float x, float y, float w, float h) {
+    final void texture(int i, SceneImageView view, ImageSampling filter, float x, float y, float w, float h) {
         if (imageCount == image.length) {
             int capacity = imageCount * 2;
             image = Arrays.copyOf(image, capacity);

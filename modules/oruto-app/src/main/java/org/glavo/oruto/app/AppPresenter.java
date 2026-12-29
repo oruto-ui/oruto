@@ -16,7 +16,7 @@ import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.core.host.SharedRenderPool;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.render.gpu.GpuExternalSurface;
 import org.glavo.oruto.render.gpu.GpuRenderResources;
 import org.glavo.oruto.render.gpu.GpuRenderer;
@@ -69,7 +69,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     /// Pool workers retain scratch only, never session-specific resolvers.
     private static final ThreadLocal<CpuSurfacePresenter> POOLED_CPU = ThreadLocal.withInitial(CpuSurfacePresenter::new);
     /// Borrowed only for the duration of a software submission.
-    private final RenderResources cpuResources;
+    private final SceneRenderResources cpuResources;
     /// Thread-local software presenters so concurrent popup/window threads never share scratch buffers.
     private final ConcurrentLinkedQueue<CpuSurfacePresenter> cpus = new ConcurrentLinkedQueue<>();
     /// Per-thread software presenter lookup.
@@ -113,8 +113,8 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         this(window, Objects.requireNonNull(assets, "assets").renderResources(), hal, remote, atlasBudgetBytes);
     }
 
-    /// Creates a presenter over explicit {@link RenderResources}.
-    public AppPresenter(Surface window, RenderResources resources, @Nullable GpuHal hal,
+    /// Creates a presenter over explicit {@link SceneRenderResources}.
+    public AppPresenter(Surface window, SceneRenderResources resources, @Nullable GpuHal hal,
                         @Nullable RemoteGpuCapability remote, long atlasBudgetBytes) {
         this(window, resources, remote, atlasBudgetBytes, hal == null ? List.of() : List.of(hal));
     }
@@ -126,7 +126,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     }
 
     /// Uses a separate device generation for each candidate, in order.
-    public AppPresenter(Surface window, RenderResources resources, @Nullable RemoteGpuCapability remote,
+    public AppPresenter(Surface window, SceneRenderResources resources, @Nullable RemoteGpuCapability remote,
                         long atlasBudgetBytes, @Unmodifiable List<GpuHal> gpuCandidates) {
         this.window = Objects.requireNonNull(window, "window");
         Objects.requireNonNull(resources, "resources");
@@ -142,7 +142,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         this.colorController = new SwapchainColorController(this::scheduleDemotion, this::publishSwapchainColorMode);
         // Reserve non-GPU presentation before the first flip-model Present so CPU fallback stays valid.
         if (hal != null && remote == null) resetSurface();
-        cpuResources = new RenderResources(resources.images(), resources.glyphs(), resources.colors(),
+        cpuResources = new SceneRenderResources(resources.images(), resources.glyphs(), resources.colors(),
                 id -> AppRenderResources.image(session, id));
         this.cpu = ThreadLocal.withInitial(() -> {
             var presenter = new CpuSurfacePresenter();

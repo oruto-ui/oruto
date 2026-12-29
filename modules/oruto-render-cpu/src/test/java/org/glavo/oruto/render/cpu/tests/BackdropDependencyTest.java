@@ -3,6 +3,7 @@ package org.glavo.oruto.render.cpu.tests;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.tree.*;
 import java.lang.foreign.MemorySegment;
@@ -84,9 +85,9 @@ class BackdropDependencyTest {
         byte[] retained = clean.clone();
         var output = target(MemorySegment.ofArray(retained), WIDTH, HEIGHT);
         var damage = new Rect(58, 18, 6, 33);
-        renderer.render(scene(true, false), output, RenderResources.EMPTY, damage);
+        renderer.render(scene(true, false), output, SceneRenderResources.EMPTY, damage);
         assertArrayEquals(marked, retained);
-        renderer.render(scene(false, false), output, RenderResources.EMPTY, damage);
+        renderer.render(scene(false, false), output, SceneRenderResources.EMPTY, damage);
         assertArrayEquals(clean, retained);
     }
 
@@ -110,7 +111,7 @@ class BackdropDependencyTest {
         var output = target(MemorySegment.ofArray(partial), w, h);
         for (int y = h - 1; y >= 0; y -= 32) {
             for (int x = w - 1; x >= 0; x -= 32)
-                renderer.render(scene, output, RenderResources.EMPTY, new Rect(x, y, 1, 1));
+                renderer.render(scene, output, SceneRenderResources.EMPTY, new Rect(x, y, 1, 1));
         }
         for (int i = 0; i < full.length; i++)
             assertEquals(full[i] & 255, partial[i] & 255, 1);
@@ -138,10 +139,10 @@ class BackdropDependencyTest {
         renderer.render(scene, target(MemorySegment.ofArray(full), w, h));
         assertNotEquals(0, full[(40 * w + 34) * 4]);
         for (int y = 0; y < h; y += 64) {
-            renderer.render(scene, output, RenderResources.EMPTY, new Rect(0, y, w, 64));
+            renderer.render(scene, output, SceneRenderResources.EMPTY, new Rect(0, y, w, 64));
         }
         assertArrayEquals(full, rows);
-        renderer.renderDisplayList(DisplayList.EMPTY, Color.TRANSPARENT, 1, output, RenderResources.EMPTY);
+        renderer.renderDisplayList(DisplayList.EMPTY, Color.TRANSPARENT, 1, output, SceneRenderResources.EMPTY);
         assertArrayEquals(new byte[rows.length], rows);
         renderer.render(scene, output);
         assertArrayEquals(full, rows);
@@ -172,9 +173,9 @@ class BackdropDependencyTest {
             var a = new byte[w * h * 4];
             var b = new byte[a.length];
             renderer.renderDisplayList(reference, Color.BLACK, 1, target(MemorySegment.ofArray(a), w, h),
-                    RenderResources.EMPTY);
+                    SceneRenderResources.EMPTY);
             renderer.renderDisplayList(list, Color.BLACK, 1, target(MemorySegment.ofArray(b), w, h),
-                    RenderResources.EMPTY);
+                    SceneRenderResources.EMPTY);
             for (int i = 0; i < a.length; i++) assertEquals(a[i] & 255, b[i] & 255, 1);
         }
     }
@@ -190,7 +191,7 @@ class BackdropDependencyTest {
                 });
                 var data = new byte[width * height * 4];
                 new CpuRenderer().renderDisplayList(list, Color.BLACK, 1, target(MemorySegment.ofArray(data), width, height),
-                        RenderResources.EMPTY);
+                        SceneRenderResources.EMPTY);
                 int radius = Math.max(width, height);
                 double[] x = impulse(width, radius), y = impulse(height, radius);
                 for (int j = 0; j < height; j++) {
@@ -229,7 +230,7 @@ class BackdropDependencyTest {
         byte[] data = new byte[WIDTH * HEIGHT * 4];
         var output = target(MemorySegment.ofArray(data), WIDTH, HEIGHT);
         var scene = Scene.of(1, new Size(WIDTH, HEIGHT), 1, Color.WHITE, new DisplayListNode(1, Point.ZERO, list));
-        renderer.render(scene, output, RenderResources.EMPTY, new Rect(31, 31, 1, 1));
+        renderer.render(scene, output, SceneRenderResources.EMPTY, new Rect(31, 31, 1, 1));
         for (int y = 0; y < HEIGHT; y++) {
             for (int x = 0; x < WIDTH; x++) {
                 assertEquals(x < 32 && y < 32 ? 255 : 0, data[(y * WIDTH + x) * 4 + 3] & 255);

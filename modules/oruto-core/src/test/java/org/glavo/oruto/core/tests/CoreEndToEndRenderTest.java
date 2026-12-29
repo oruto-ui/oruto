@@ -30,14 +30,14 @@ import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.render.cpu.CpuRenderTarget;
 import org.glavo.oruto.render.cpu.CpuRenderer;
-import org.glavo.oruto.render.cpu.GlyphOutlineResolver;
-import org.glavo.oruto.render.cpu.ImageResourceResolver;
-import org.glavo.oruto.render.cpu.ImageView;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.GlyphOutlineResolver;
+import org.glavo.oruto.scene.resource.ImageResourceResolver;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.Gradient;
 import org.glavo.oruto.scene.ImageSampling;
 import org.glavo.oruto.scene.PathSink;
@@ -133,7 +133,7 @@ final class CoreEndToEndRenderTest {
     /// Shares backing memory with the PNG encoder.
     private static CpuRenderTarget target(PixelBuffer pixels) {
         return CpuRenderTarget.of(pixels.segment(), pixels.width(), pixels.height(), pixels.strideBytes(),
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
     }
 
     /// Reads an unsigned RGBA component.
@@ -153,7 +153,7 @@ final class CoreEndToEndRenderTest {
     @Test
     void renderCardsAndRepaintOnlyDamage() {
         var renderer = new CpuRenderer();
-        var resources = new RenderResources(ImageResourceResolver.EMPTY, OUTLINES);
+        var resources = new SceneRenderResources(ImageResourceResolver.EMPTY, OUTLINES);
         try (var ui = new UiRuntime(); var prior = surface(280, 100); var fresh = surface(280, 100)) {
             var cards = new Cards();
             ui.configureViewport(new Size(224, 80), 1.25f, Color.TRANSPARENT);
@@ -212,9 +212,9 @@ final class CoreEndToEndRenderTest {
                 source.segment().set(ValueLayout.JAVA_BYTE, source.rowOffset(y) + 4, (byte) 0);
                 source.segment().set(ValueLayout.JAVA_BYTE, source.rowOffset(y) + 8, (byte) 0);
             }
-            var view = new ImageView(source.segment(), 4, 2, source.strideBytes(),
-                    CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
-            var resources = new RenderResources(key -> id.equals(key) ? view : null, GlyphOutlineResolver.EMPTY);
+            var view = new SceneImageView(source.segment(), 4, 2, source.strideBytes(),
+                    ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
+            var resources = new SceneRenderResources(key -> id.equals(key) ? view : null, GlyphOutlineResolver.EMPTY);
             var renderer = new CpuRenderer();
             for (var fit : ImageFit.values()) {
                 image.fit(fit);

@@ -10,8 +10,8 @@ import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.render.cpu.CpuRenderTarget;
 import org.glavo.oruto.render.cpu.CpuRenderer;
 import org.glavo.oruto.scene.tree.GroupNode;
@@ -61,8 +61,8 @@ public final class GenerateGalleryIcons {
         for (int edge : SIZES) {
             var rgba = new byte[edge * edge * 4];
             var storage = MemorySegment.ofArray(rgba);
-            var target = CpuRenderTarget.of(storage, edge, edge, edge * 4, CpuPixelFormat.RGBA8_UNORM,
-                    CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
+            var target = CpuRenderTarget.of(storage, edge, edge, edge * 4, ScenePixelFormat.RGBA8_UNORM,
+                    SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
             renderer.render(mark.toScene(new Size(edge, edge), Color.TRANSPARENT, SvgRenderOptions.DEFAULT), target);
             if (edge == 64) Files.write(output.resolve("oruto-icon.rgba"), rgba);
             try (var pixels = PixelBuffer.wrapBorrowed(storage, edge, edge, edge * 4,
@@ -108,8 +108,8 @@ public final class GenerateGalleryIcons {
     private static byte[] renderPng(CpuRenderer renderer, ImageCodecRegistry codecs, Scene scene, int edge) {
         var rgba = new byte[edge * edge * 4];
         var storage = MemorySegment.ofArray(rgba);
-        var target = CpuRenderTarget.of(storage, edge, edge, edge * 4, CpuPixelFormat.RGBA8_UNORM,
-                CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
+        var target = CpuRenderTarget.of(storage, edge, edge, edge * 4, ScenePixelFormat.RGBA8_UNORM,
+                SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
         renderer.render(scene, target);
         try (var pixels = PixelBuffer.wrapBorrowed(storage, edge, edge, edge * 4,
                 PixelFormat.RGBA8_UNORM, AlphaMode.STRAIGHT, ColorSpace.SRGB)) {

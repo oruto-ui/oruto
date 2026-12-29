@@ -12,10 +12,10 @@ import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelBufferAllocator;
 import org.glavo.oruto.image.PixelFormat;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
-import org.glavo.oruto.render.cpu.ImageResourceResolver;
-import org.glavo.oruto.render.cpu.ImageView;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.ImageResourceResolver;
+import org.glavo.oruto.scene.resource.SceneImageView;
 import org.glavo.oruto.spi.resource.ResourceKey;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import java.lang.foreign.MemorySegment;
@@ -53,7 +53,7 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
     /// Secondary resolver serving screen captures.
     private final ImageResourceResolver fallback;
     /// Pinned gallery image snapshots keyed by resource identifier.
-    private final ConcurrentMap<ImageResourceId, ImageView> images = new ConcurrentHashMap<>();
+    private final ConcurrentMap<ImageResourceId, SceneImageView> images = new ConcurrentHashMap<>();
     /// Lazily generated PNG codec sample metadata.
     private volatile @Nullable CodecAsset pngAsset;
     /// Lazily generated QOI codec sample metadata.
@@ -69,8 +69,8 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
 
     /// Resolves a gallery-owned image first, falling back to screen captures otherwise.
     @Override
-    public @Nullable ImageView resolve(ImageResourceId id) {
-        @Nullable ImageView owned = images.get(id);
+    public @Nullable SceneImageView resolve(ImageResourceId id) {
+        @Nullable SceneImageView owned = images.get(id);
         return owned != null ? owned : fallback.resolve(id);
     }
 
@@ -115,9 +115,9 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
                     PixelFormat.R8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB);
                  var composed = GainMapComposer.compose(base, gainMap, metadata, 3.0f, allocator)) {
                 byte[] fp16Bytes = composed.segment().toArray(ValueLayout.JAVA_BYTE);
-                pin(GAINMAP_ARTWORK_ID, new ImageView(
+                pin(GAINMAP_ARTWORK_ID, new SceneImageView(
                         MemorySegment.ofArray(fp16Bytes), w, h, composed.strideBytes(),
-                        CpuPixelFormat.RGBA16_FLOAT, CpuAlphaMode.OPAQUE, ColorSpace.EXTENDED_LINEAR_SRGB));
+                        ScenePixelFormat.RGBA16_FLOAT, SceneAlphaMode.OPAQUE, ColorSpace.EXTENDED_LINEAR_SRGB));
             }
             gainMapReady = true;
         }
@@ -139,8 +139,8 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
     /// Pins an immutable browser snapshot at its native resolution.
     private CodecAsset registerRgba(ImageResourceId id, ImageFormat format, int encodedBytes, long micros,
                                     int width, int height, byte[] pixels) {
-        pin(id, new ImageView(MemorySegment.ofArray(pixels), width, height, width * 4,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB));
+        pin(id, new SceneImageView(MemorySegment.ofArray(pixels), width, height, width * 4,
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB));
         return new CodecAsset(id, format, encodedBytes, micros, width, height);
     }
 
@@ -178,17 +178,17 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
             alphaMode = decoded.alphaMode();
         }
         long micros = Math.max(1L, (System.nanoTime() - start) / 1_000L);
-        var view = new ImageView(
+        var view = new SceneImageView(
                 MemorySegment.ofArray(decodedBytes), ARTWORK_WIDTH, ARTWORK_HEIGHT, stride,
-                pixelFormat == PixelFormat.BGRA8_UNORM ? CpuPixelFormat.BGRA8_UNORM : CpuPixelFormat.RGBA8_UNORM,
-                alphaMode == AlphaMode.PREMULTIPLIED ? CpuAlphaMode.PREMULTIPLIED : CpuAlphaMode.STRAIGHT,
+                pixelFormat == PixelFormat.BGRA8_UNORM ? ScenePixelFormat.BGRA8_UNORM : ScenePixelFormat.RGBA8_UNORM,
+                alphaMode == AlphaMode.PREMULTIPLIED ? SceneAlphaMode.PREMULTIPLIED : SceneAlphaMode.STRAIGHT,
                 ColorSpace.SRGB);
         pin(id, view);
         return new CodecAsset(id, format, encoded.length, micros, ARTWORK_WIDTH, ARTWORK_HEIGHT);
     }
 
     /// Holds a snapshot until the session releases its pin.
-    private void pin(ImageResourceId id, ImageView view) {
+    private void pin(ImageResourceId id, SceneImageView view) {
         images.put(id, view);
         tracker.registerBorrowed(ResourceKey.of(id), () -> images.remove(id));
         tracker.pin(ResourceKey.of(id));

@@ -6,8 +6,8 @@ import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.geometry.IntRect;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.render.cpu.CpuRenderTarget;
 import java.lang.foreign.MemorySegment;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -22,7 +22,7 @@ final class TileOutput {
     /// Original pixel extent and byte distance between output rows.
     int width, height, stride;
     /// Packed output layout.
-    CpuPixelFormat format = CpuPixelFormat.RGBA8_UNORM;
+    ScenePixelFormat format = ScenePixelFormat.RGBA8_UNORM;
     /// Ordered dithering on low precision targets.
     boolean dither;
     /// Physical output bounds after propagating damage.
@@ -48,7 +48,7 @@ final class TileOutput {
     /// True when output encoding must run {@link org.glavo.oruto.base.color.ColorMapping} instead of the SDR fast path.
     boolean needsColorResolve;
     /// Stored alpha convention.
-    CpuAlphaMode alpha = CpuAlphaMode.OPAQUE;
+    SceneAlphaMode alpha = SceneAlphaMode.OPAQUE;
     /// Writable storage for the current frame.
     MemorySegment storage = MemorySegment.NULL;
     /// Byte offset of the logical origin relative to the selected output rectangle.
@@ -67,7 +67,7 @@ final class TileOutput {
     private void borrow(CpuRenderTarget target) {
         format = target.pixelFormat();
         dither = target.dither();
-        red = format == CpuPixelFormat.RGBA8_UNORM ? 0 : 2;
+        red = format == ScenePixelFormat.RGBA8_UNORM ? 0 : 2;
         colorSpace = target.colorSpace();
         srgb = colorSpace == ColorSpace.SRGB;
         alpha = target.alphaMode();

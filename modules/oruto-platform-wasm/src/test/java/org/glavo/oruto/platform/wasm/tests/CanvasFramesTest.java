@@ -9,7 +9,7 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.platform.wasm.WasmPlatformHost;
 import org.glavo.oruto.platform.wasm.WasmWindowSurface;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.tree.GroupNode;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.host.WindowDescriptor;
@@ -117,7 +117,7 @@ class CanvasFramesTest implements RawFrameSink {
         };
         try (var host = new WasmPlatformHost(System::nanoTime, _ -> {}, sink)) {
             var surface = host.createWindow(new WindowDescriptor("Test", size, true, false));
-            var presenter = new CpuSurfacePresenter(RenderResources.EMPTY, 1);
+            var presenter = new CpuSurfacePresenter(SceneRenderResources.EMPTY, 1);
             var group = new GroupNode(1, List.of());
             assertTrue(presenter.present(surface, Scene.of(1, size, 1, Color.WHITE, group), (Rect) null));
             assertEquals(100 * 90 * 4, presenter.lastRenderStats().syncedBytes());

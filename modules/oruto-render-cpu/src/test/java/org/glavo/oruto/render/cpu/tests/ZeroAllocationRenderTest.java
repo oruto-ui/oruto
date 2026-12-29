@@ -2,7 +2,7 @@ package org.glavo.oruto.render.cpu.tests;
 
 import org.glavo.oruto.render.cpu.CpuRenderTarget;
 import org.glavo.oruto.render.cpu.CpuRenderer;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.tree.*;
 import org.glavo.oruto.base.geometry.*;
@@ -101,20 +101,20 @@ class ZeroAllocationRenderTest {
         var a = palette(Color.WHITE);
         var b = palette(Color.BLACK);
         for (int i = 0; i < 400; i++) {
-            renderer.renderDisplayList(a, Color.WHITE, 1, target, RenderResources.EMPTY);
-            renderer.renderDisplayList(b, Color.WHITE, 1, target, RenderResources.EMPTY);
+            renderer.renderDisplayList(a, Color.WHITE, 1, target, SceneRenderResources.EMPTY);
+            renderer.renderDisplayList(b, Color.WHITE, 1, target, SceneRenderResources.EMPTY);
         }
         long before = bean.getCurrentThreadAllocatedBytes();
         for (int i = 0; i < 30; i++) {
-            renderer.renderDisplayList(a, Color.WHITE, 1, target, RenderResources.EMPTY);
-            renderer.renderDisplayList(b, Color.WHITE, 1, target, RenderResources.EMPTY);
+            renderer.renderDisplayList(a, Color.WHITE, 1, target, SceneRenderResources.EMPTY);
+            renderer.renderDisplayList(b, Color.WHITE, 1, target, SceneRenderResources.EMPTY);
         }
         assertEquals(0L, bean.getCurrentThreadAllocatedBytes() - before);
     }
 
     /// Excludes all fixture construction, counter initialization and assertions.
     private static void measure(ThreadMXBean bean, CpuRenderer renderer, Scene scene,
-                                RenderResources resources, CpuRenderTarget target) {
+                                SceneRenderResources resources, CpuRenderTarget target) {
         // Allow late compilation of the traversal and transform stacks before sampling the render thread.
         for (int i = 0; i < 1200; i++) renderer.render(scene, target, resources);
         long before = bean.getCurrentThreadAllocatedBytes();

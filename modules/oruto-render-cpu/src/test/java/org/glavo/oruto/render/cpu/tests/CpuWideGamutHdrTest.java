@@ -11,12 +11,12 @@ import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.resource.ImageResourceId;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.render.cpu.CpuRenderTarget;
 import org.glavo.oruto.render.cpu.CpuRenderer;
-import org.glavo.oruto.render.cpu.ImageView;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.ImageSampling;
@@ -38,7 +38,7 @@ final class CpuWideGamutHdrTest {
     void displayP3RoundTrip() {
         byte[] buf = new byte[4 * 4 * 4];
         var target = CpuRenderTarget.of(MemorySegment.ofArray(buf), 4, 4, 16,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.DISPLAY_P3);
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, ColorSpace.DISPLAY_P3);
         var scene = Scene.of(1, new Size(4, 4), 1f,
                 Color.of(ColorSpace.DISPLAY_P3, 1f, 0f, 0f, 1f),
                 new DisplayListNode(1, Point.ZERO, DisplayList.EMPTY));
@@ -63,7 +63,7 @@ final class CpuWideGamutHdrTest {
         var scene = Scene.of(1, new Size(4, 1), 1f, Color.BLACK, new DisplayListNode(1, Point.ZERO, dl));
         var seg = MemorySegment.ofArray(buf);
         var target = CpuRenderTarget.of(seg, 4, 1, 32,
-                CpuPixelFormat.RGBA16_FLOAT, CpuAlphaMode.OPAQUE, ColorSpace.EXTENDED_LINEAR_SRGB);
+                ScenePixelFormat.RGBA16_FLOAT, SceneAlphaMode.OPAQUE, ColorSpace.EXTENDED_LINEAR_SRGB);
 
         renderer.configureColor(4.0f, ToneMappingMode.BT2408, ColorManagementPolicy.MANAGED);
         renderer.render(scene, target);
@@ -91,15 +91,15 @@ final class CpuWideGamutHdrTest {
         fp16Seg.set(HALF_LE, 2, Float.floatToFloat16(0.5f));
         fp16Seg.set(HALF_LE, 4, Float.floatToFloat16(0.25f));
         fp16Seg.set(HALF_LE, 6, Float.floatToFloat16(1.0f));
-        var fp16View = new ImageView(fp16Seg, 1, 1, 8,
-                CpuPixelFormat.RGBA16_FLOAT, CpuAlphaMode.OPAQUE, ColorSpace.EXTENDED_LINEAR_SRGB);
+        var fp16View = new SceneImageView(fp16Seg, 1, 1, 8,
+                ScenePixelFormat.RGBA16_FLOAT, SceneAlphaMode.OPAQUE, ColorSpace.EXTENDED_LINEAR_SRGB);
 
         int pqCode = Math.round(Color.nitsToPq(Color.REFERENCE_SDR_WHITE_NITS) * 255f);
-        var pqView = new ImageView(MemorySegment.ofArray(new byte[]{(byte) pqCode, (byte) pqCode, (byte) pqCode, (byte) 255}),
-                1, 1, 4, CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.REC2100_PQ);
+        var pqView = new SceneImageView(MemorySegment.ofArray(new byte[]{(byte) pqCode, (byte) pqCode, (byte) pqCode, (byte) 255}),
+                1, 1, 4, ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, ColorSpace.REC2100_PQ);
 
-        var resources = new RenderResources(id -> id.equals(fp16Id) ? fp16View : id.equals(pqId) ? pqView : null,
-                RenderResources.EMPTY.glyphs());
+        var resources = new SceneRenderResources(id -> id.equals(fp16Id) ? fp16View : id.equals(pqId) ? pqView : null,
+                SceneRenderResources.EMPTY.glyphs());
         var dl = DisplayList.record(c -> {
             c.drawImage(fp16Id, new Rect(0, 0, 1, 1), null, ImageSampling.NEAREST, 1f);
             c.drawImage(pqId, new Rect(1, 0, 1, 1), null, ImageSampling.NEAREST, 1f);
@@ -107,7 +107,7 @@ final class CpuWideGamutHdrTest {
         var scene = Scene.of(1, new Size(2, 1), 1f, Color.BLACK, new DisplayListNode(1, Point.ZERO, dl));
         var outSeg = MemorySegment.ofArray(new byte[16]);
         var target = CpuRenderTarget.of(outSeg, 2, 1, 16,
-                CpuPixelFormat.RGBA16_FLOAT, CpuAlphaMode.OPAQUE, ColorSpace.EXTENDED_LINEAR_SRGB);
+                ScenePixelFormat.RGBA16_FLOAT, SceneAlphaMode.OPAQUE, ColorSpace.EXTENDED_LINEAR_SRGB);
 
         var renderer = new CpuRenderer(1);
         renderer.configureColor(4.0f, ToneMappingMode.BT2408, ColorManagementPolicy.MANAGED);

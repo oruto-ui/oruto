@@ -33,11 +33,11 @@ import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.render.cpu.CpuRenderTarget;
 import org.glavo.oruto.render.cpu.CpuRenderer;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import java.time.Duration;
 import java.util.function.LongSupplier;
 import java.util.List;
@@ -58,7 +58,7 @@ public final class HeadlessTestPlatform implements AutoCloseable {
     /// Whether this driver owns the mounted runtime.
     private final boolean owned;
     /// Assets used for automatic frame checks.
-    private final RenderResources resources;
+    private final SceneRenderResources resources;
     /// Kept active for the lifetime of the host.
     private final SemanticsBus.Subscription subscription;
     /// Reuses scratch memory across golden captures.
@@ -73,7 +73,7 @@ public final class HeadlessTestPlatform implements AutoCloseable {
     private long now;
 
     /// Enables semantic projection before the first mount.
-    private HeadlessTestPlatform(UiRuntime runtime, RenderResources resources, boolean owned) {
+    private HeadlessTestPlatform(UiRuntime runtime, SceneRenderResources resources, boolean owned) {
         this.runtime = runtime;
         this.resources = resources;
         this.owned = owned;
@@ -87,11 +87,11 @@ public final class HeadlessTestPlatform implements AutoCloseable {
     public static HeadlessTestPlatform create(Size viewportSize, float scaleFactor, Color backgroundColor) {
         var runtime = new UiRuntime();
         runtime.configureViewport(viewportSize, scaleFactor, backgroundColor);
-        return new HeadlessTestPlatform(runtime, RenderResources.EMPTY, true);
+        return new HeadlessTestPlatform(runtime, SceneRenderResources.EMPTY, true);
     }
 
     /// Borrows a mounted, idle headless session on its writer thread. The caller retains ownership.
-    public static HeadlessTestPlatform attach(UiRuntime runtime, RenderResources resources) {
+    public static HeadlessTestPlatform attach(UiRuntime runtime, SceneRenderResources resources) {
         Objects.requireNonNull(runtime.lastScene(), "Expected a mounted session");
         return new HeadlessTestPlatform(runtime, Objects.requireNonNull(resources), false);
     }
@@ -297,14 +297,14 @@ public final class HeadlessTestPlatform implements AutoCloseable {
     }
 
     /// Renders a caller-owned straight-alpha sRGB surface.
-    public PixelBuffer renderPixels(RenderResources resources) {
+    public PixelBuffer renderPixels(SceneRenderResources resources) {
         var scene = Objects.requireNonNull(runtime.lastScene(), "No published scene");
         int w = Math.round(scene.viewportSize().width() * scene.scaleFactor());
         int h = Math.round(scene.viewportSize().height() * scene.scaleFactor());
         var pixels = PixelBuffer.allocateHeap(w, h, PixelFormat.RGBA8_UNORM, AlphaMode.STRAIGHT, ColorSpace.SRGB);
         try {
-            var target = CpuRenderTarget.of(pixels.segment(), w, h, pixels.strideBytes(), CpuPixelFormat.RGBA8_UNORM,
-                    CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
+            var target = CpuRenderTarget.of(pixels.segment(), w, h, pixels.strideBytes(), ScenePixelFormat.RGBA8_UNORM,
+                    SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
             renderer.render(scene, target, resources);
             return pixels;
         } catch (RuntimeException | Error failure) {
@@ -314,7 +314,7 @@ public final class HeadlessTestPlatform implements AutoCloseable {
     }
 
     /// Encodes the latest published scene with the built-in PNG codec.
-    public byte[] renderPng(RenderResources resources) {
+    public byte[] renderPng(SceneRenderResources resources) {
         try (var pixels = renderPixels(resources)) {
             return ImageCodecRegistry.withBuiltins().encodeToBytes(ImageFormat.PNG, pixels, EncodeOptions.defaults());
         }

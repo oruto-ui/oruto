@@ -17,8 +17,8 @@ import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.core.widgets.ScrollBarPolicy;
 import org.glavo.oruto.core.widgets.ScrollView;
 import org.glavo.oruto.core.widgets.Stack;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.render.cpu.CpuRenderTarget;
 import org.glavo.oruto.render.cpu.CpuRenderer;
 import org.glavo.oruto.scene.Brush;
@@ -84,7 +84,7 @@ final class OverlayLayeringTest {
         int h = (int) scene.viewportSize().height();
         var bytes = new byte[w * h * 4];
         var target = CpuRenderTarget.of(MemorySegment.ofArray(bytes), w, h, w * 4,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
         new CpuRenderer().render(scene, target);
         int offset = (y * w + x) * 4;
         int r = Byte.toUnsignedInt(bytes[offset]);

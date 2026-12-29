@@ -5,6 +5,7 @@ import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.resource.*;
 import org.glavo.oruto.render.gpu.*;
 import org.glavo.oruto.scene.*;
+import org.glavo.oruto.scene.resource.GlyphOutlineResolver;
 import org.glavo.oruto.spi.gpu.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -30,7 +31,7 @@ class GpuGlyphAtlasTest {
             c.drawGlyphRun(run, 50.25f, 20.75f, Gradient.linearOklab(0, 0, 100, 0, Color.WHITE, Color.BLACK));
         }));
         int[] calls = {0};
-        var resolver = new GpuGlyphOutlineResolver() {
+        var resolver = new GlyphOutlineResolver() {
             /// The light policy can use the same native outlines.
             @Override public boolean supportsNativeLightHinting(FontResourceId font) { return true; }
 
@@ -79,7 +80,7 @@ class GpuGlyphAtlasTest {
             c.drawGlyphRun(run, 50.25f, 20, Gradient.linearOklab(0, 0, 100, 0, Color.WHITE, Color.BLACK));
         }));
         int[] calls = {0};
-        var resolver = new GpuGlyphOutlineResolver() {
+        var resolver = new GlyphOutlineResolver() {
             /// Opts into device-space coverage.
             @Override public boolean supportsUnhintedRasterOutlines() { return true; }
 

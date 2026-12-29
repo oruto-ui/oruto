@@ -9,6 +9,7 @@ import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
@@ -35,7 +36,7 @@ final class IndependentCompositionTest {
 
     /// A single raster worker makes thread ownership observable.
     private static SurfacePresenter cpu() {
-        return SurfacePresenter.cpu(new CpuSurfacePresenter(RenderResources.EMPTY, 1));
+        return SurfacePresenter.of(new CpuSurfacePresenter(SceneRenderResources.EMPTY, 1));
     }
 
     /// Checks a retained software snapshot.

@@ -9,6 +9,11 @@ import org.glavo.oruto.font.GlyphOutlineScratch;
 import org.glavo.oruto.font.GlyphOutlineSink;
 import org.glavo.oruto.image.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.GlyphOutlineResolver;
+import org.glavo.oruto.scene.resource.ImageResourceResolver;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
@@ -88,8 +93,8 @@ class FontCpuRenderIntegrationTest {
         });
         try (var image = PixelBuffer.allocateHeap(64, 64, PixelFormat.RGBA8_UNORM, AlphaMode.STRAIGHT, ColorSpace.SRGB)) {
             var target = CpuRenderTarget.of(image.segment(), 64, 64, image.strideBytes(),
-                    CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
-            var resources = new RenderResources(ImageResourceResolver.EMPTY, new Resolver());
+                    ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
+            var resources = new SceneRenderResources(ImageResourceResolver.EMPTY, new Resolver());
             new CpuRenderer().renderDisplayList(list, Color.TRANSPARENT, 1, target, resources);
             int area = 0;
             for (int y = 0; y < 64; y++) {

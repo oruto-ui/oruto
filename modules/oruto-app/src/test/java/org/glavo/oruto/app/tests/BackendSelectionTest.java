@@ -14,7 +14,7 @@ import org.glavo.oruto.gpu.web.WebGpuTransport;
 import org.glavo.oruto.image.*;
 import org.glavo.oruto.image.spi.ImageEncoder;
 import org.glavo.oruto.platform.win32.Win32PlatformHostProvider;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.tree.DisplayListNode;
 import org.glavo.oruto.scene.tree.Scene;
@@ -125,7 +125,7 @@ public class BackendSelectionTest {
                 new DisplayListNode(1, Point.ZERO, DisplayList.record(canvas -> {})));
         try (var host = platform.create();
              var window = host.createWindow(config.windowDescriptor());
-             var presenter = new AppPresenter(window, RenderResources.EMPTY, null, 0, candidates)) {
+             var presenter = new AppPresenter(window, SceneRenderResources.EMPTY, null, 0, candidates)) {
             assertTrue(presenter.present(window, scene, (Rect) null));
             assertTrue(presenter.isUsingGpu());
             assertEquals(chosen.backendId(), presenter.activeBackendId().peek());
@@ -182,7 +182,7 @@ public class BackendSelectionTest {
              var surface = host.createWindow(new WindowDescriptor("Test", SIZE, true, true))) {
             var first = new Canvas(surface);
             var second = new Canvas(surface);
-            try (var presenter = new AppPresenter(surface, RenderResources.EMPTY, null, 0,
+            try (var presenter = new AppPresenter(surface, SceneRenderResources.EMPTY, null, 0,
                     List.of(new Failed("broken"), first, second))) {
                 assertTrue(presenter.present(surface, scene, (Rect) null));
                 assertEquals(1, first.frames);
@@ -195,7 +195,7 @@ public class BackendSelectionTest {
                 assertTrue(presenter.isUsingGpu());
             }
             assertEquals(1, second.releases);
-            try (var presenter = new AppPresenter(surface, RenderResources.EMPTY, null, 0,
+            try (var presenter = new AppPresenter(surface, SceneRenderResources.EMPTY, null, 0,
                     List.of(new Failed("one"), new Failed("two")))) {
                 assertTrue(presenter.present(surface, scene, (Rect) null));
                 assertEquals("cpu", presenter.currentBackendId());

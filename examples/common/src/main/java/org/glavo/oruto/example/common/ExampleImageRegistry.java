@@ -9,10 +9,10 @@ import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
-import org.glavo.oruto.render.cpu.ImageResourceResolver;
-import org.glavo.oruto.render.cpu.ImageView;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.ImageResourceResolver;
+import org.glavo.oruto.scene.resource.SceneImageView;
 import org.glavo.oruto.spi.resource.ResourceKey;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import java.lang.foreign.MemorySegment;
@@ -53,11 +53,11 @@ public final class ExampleImageRegistry implements ImageResourceResolver, AutoCl
     /// Cached CPU image metadata paired with its lazy PNG representation and one-shot release flag.
     @NotNullByDefault
     private static final class Entry {
-        final ImageView view;
+        final SceneImageView view;
         final AtomicBoolean released = new AtomicBoolean();
         volatile byte @Nullable [] encodedPng;
 
-        Entry(ImageView view, byte @Nullable [] rawPng) {
+        Entry(SceneImageView view, byte @Nullable [] rawPng) {
             this.view = view;
             this.encodedPng = rawPng;
         }
@@ -103,7 +103,7 @@ public final class ExampleImageRegistry implements ImageResourceResolver, AutoCl
 
     /// Resolves an image snapshot for CPU or GPU rendering.
     @Override
-    public @Nullable ImageView resolve(ImageResourceId id) {
+    public @Nullable SceneImageView resolve(ImageResourceId id) {
         if (assets != null) return assets.resolveImage(id);
         @Nullable Entry entry = entries.get(id);
         return entry == null ? null : entry.view;
@@ -117,7 +117,7 @@ public final class ExampleImageRegistry implements ImageResourceResolver, AutoCl
 
     /// Registers raw pixels and pins the resource (PNG encoded lazily).
     public RegisteredImage registerPixels(int width, int height, int strideBytes,
-                                          CpuPixelFormat format, CpuAlphaMode alpha, byte[] data) {
+                                          ScenePixelFormat format, SceneAlphaMode alpha, byte[] data) {
         if (assets != null) {
             var id = assets.registerPixels(width, height, strideBytes, format, alpha, MemorySegment.ofArray(data));
             var view = Objects.requireNonNull(assets.resolveImage(id));
@@ -127,7 +127,7 @@ public final class ExampleImageRegistry implements ImageResourceResolver, AutoCl
         }
         var id = new ImageResourceId(nextId.incrementAndGet());
         byte[] copy = data.clone();
-        var view = new ImageView(MemorySegment.ofArray(copy), width, height, strideBytes,
+        var view = new SceneImageView(MemorySegment.ofArray(copy), width, height, strideBytes,
                 format, alpha, ColorSpace.SRGB);
         var entry = new Entry(view, null);
         pinStandalone(id, entry);
@@ -159,13 +159,13 @@ public final class ExampleImageRegistry implements ImageResourceResolver, AutoCl
             pixels = decoded.segment().toArray(ValueLayout.JAVA_BYTE);
         }
         var cpuFormat = pixelFormat == PixelFormat.BGRA8_UNORM
-                ? CpuPixelFormat.BGRA8_UNORM : CpuPixelFormat.RGBA8_UNORM;
+                ? ScenePixelFormat.BGRA8_UNORM : ScenePixelFormat.RGBA8_UNORM;
         var cpuAlpha = switch (alphaMode) {
-            case PREMULTIPLIED -> CpuAlphaMode.PREMULTIPLIED;
-            case OPAQUE -> CpuAlphaMode.OPAQUE;
-            case STRAIGHT -> CpuAlphaMode.STRAIGHT;
+            case PREMULTIPLIED -> SceneAlphaMode.PREMULTIPLIED;
+            case OPAQUE -> SceneAlphaMode.OPAQUE;
+            case STRAIGHT -> SceneAlphaMode.STRAIGHT;
         };
-        var view = new ImageView(MemorySegment.ofArray(pixels), width, height, stride,
+        var view = new SceneImageView(MemorySegment.ofArray(pixels), width, height, stride,
                 cpuFormat, cpuAlpha, ColorSpace.SRGB);
         var entry = new Entry(view, png);
         var id = new ImageResourceId(nextId.incrementAndGet());
@@ -207,13 +207,13 @@ public final class ExampleImageRegistry implements ImageResourceResolver, AutoCl
     }
 
     /// Encodes a CPU image view into PNG bytes without relying on `java.desktop`.
-    public static byte[] encodePng(ImageView view) {
+    public static byte[] encodePng(SceneImageView view) {
         return encodePng(CODECS, view);
     }
 
     /// Encodes a CPU image view using the supplied codec registry.
-    private static byte[] encodePng(ImageCodecRegistry registry, ImageView view) {
-        var format = view.pixelFormat() == CpuPixelFormat.BGRA8_UNORM
+    private static byte[] encodePng(ImageCodecRegistry registry, SceneImageView view) {
+        var format = view.pixelFormat() == ScenePixelFormat.BGRA8_UNORM
                 ? PixelFormat.BGRA8_UNORM : PixelFormat.RGBA8_UNORM;
         var alpha = switch (view.alphaMode()) {
             case PREMULTIPLIED -> AlphaMode.PREMULTIPLIED;

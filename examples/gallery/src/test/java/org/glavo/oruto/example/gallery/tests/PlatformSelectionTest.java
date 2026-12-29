@@ -8,7 +8,7 @@ import org.glavo.oruto.example.gallery.OrutoGalleryMain;
 import org.glavo.oruto.platform.web.WebListenAddress;
 import org.glavo.oruto.platform.web.WebMirrorConfig;
 import org.glavo.oruto.platform.web.WebServerConfig;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.PlatformHostKind;
@@ -179,7 +179,7 @@ final class PlatformSelectionTest {
         assertEquals("webgpu", OrutoGalleryMain.availableBackends(false, remote, "auto").getFirst().id());
         try (var host = new VirtualOutputHost();
              var surface = host.createWindow(new org.glavo.oruto.spi.host.WindowDescriptor("Test", new Size(64, 64), true, true));
-             var presenter = new DemoPresenter(surface, RenderResources.EMPTY, null, remote)) {
+             var presenter = new DemoPresenter(surface, SceneRenderResources.EMPTY, null, remote)) {
             var toWebGl2 = presenter.switchBackend("webgl2");
             assertTrue(toWebGl2.switched());
             assertEquals("webgl2", presenter.activeBackendId());

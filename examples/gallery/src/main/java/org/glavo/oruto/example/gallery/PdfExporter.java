@@ -7,9 +7,9 @@ import org.glavo.oruto.print.PdfImageData;
 import org.glavo.oruto.print.PdfMetadata;
 import org.glavo.oruto.print.PdfPixelFormat;
 import org.glavo.oruto.print.PdfResources;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
-import org.glavo.oruto.render.cpu.ImageView;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneImageView;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.external.ExternalPixelFrame;
 import java.io.IOException;
@@ -29,12 +29,12 @@ final class PdfExporter {
         return new PdfResources(
                 fonts.manager()::resolveFace,
                 id -> {
-                    @Nullable ImageView view = imageStore.resolve(id);
+                    @Nullable SceneImageView view = imageStore.resolve(id);
                     if (view == null) return null;
-                    var fmt = view.pixelFormat() == CpuPixelFormat.BGRA8_UNORM
+                    var fmt = view.pixelFormat() == ScenePixelFormat.BGRA8_UNORM
                             ? PdfPixelFormat.BGRA8_UNORM : PdfPixelFormat.RGBA8_UNORM;
                     return new PdfImageData(view.segment(), view.width(), view.height(), view.strideBytes(),
-                            fmt, view.alphaMode() == CpuAlphaMode.PREMULTIPLIED);
+                            fmt, view.alphaMode() == SceneAlphaMode.PREMULTIPLIED);
                 },
                 id -> {
                     if (session == null) return null;

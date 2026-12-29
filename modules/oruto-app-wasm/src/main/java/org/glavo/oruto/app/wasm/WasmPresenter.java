@@ -15,7 +15,7 @@ import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.platform.wasm.WasmCanvas;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.render.gpu.GpuRenderer;
 import org.glavo.oruto.render.gpu.GpuRenderResources;
 import org.glavo.oruto.scene.GlyphHintingMode;
@@ -77,7 +77,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     /// Vertical alignment policy.
     private GlyphHintingMode hinting = GlyphHintingMode.NONE;
     /// Software path also used when the browser declines the adapter request.
-    private final RenderResources software;
+    private final SceneRenderResources software;
     /// Created only when a frame needs software rasterization.
     private @Nullable CpuSurfacePresenter cpu;
     /// Same glyph outlines as software presentation.
@@ -92,12 +92,12 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     private @Nullable GpuSwapchain chain;
 
     /// Shares the application's retirement tracker with the GPU atlas.
-    WasmPresenter(WasmCanvas canvas, String assetBase, RenderResources fonts, ResourceLifecycleTracker tracker) {
+    WasmPresenter(WasmCanvas canvas, String assetBase, SceneRenderResources fonts, ResourceLifecycleTracker tracker) {
         this.canvas = canvas;
         this.assetBase = assetBase;
         this.tracker = tracker;
         this.colorController = new SwapchainColorController(this::scheduleDemotion, swapchainColorMode::set);
-        software = new RenderResources(fonts.images(), fonts.glyphs(), fonts.colors(),
+        software = new SceneRenderResources(fonts.images(), fonts.glyphs(), fonts.colors(),
                 id -> AppRenderResources.image(session, id));
         resources = AppRenderResources.gpu(fonts, id -> AppRenderResources.texture(session, id, true));
     }

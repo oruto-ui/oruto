@@ -16,6 +16,11 @@ import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.style.TweenTransition;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.GlyphOutlineResolver;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.ImageSampling;
 import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.scene.tree.Scene;
@@ -68,9 +73,9 @@ final class PresenceAndSharedElementTest {
         /// Installs a real image resolver for the resource-lifetime assertion.
         Rig() {
             var data = MemorySegment.ofArray(new byte[]{0, 0, 0, -1});
-            var texel = new ImageView(data, 1, 1, 4, CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
-            var lookup = new RenderResources(key -> IMAGE.equals(key) ? texel : null, GlyphOutlineResolver.EMPTY);
-            session = new WindowHostSession(host, surface, ui, SurfacePresenter.cpu(new CpuSurfacePresenter(lookup)),
+            var texel = new SceneImageView(data, 1, 1, 4, ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
+            var lookup = new SceneRenderResources(key -> IMAGE.equals(key) ? texel : null, GlyphOutlineResolver.EMPTY);
+            session = new WindowHostSession(host, surface, ui, SurfacePresenter.of(new CpuSurfacePresenter(lookup)),
                     resources, RenderThreadingMode.INLINE);
         }
 

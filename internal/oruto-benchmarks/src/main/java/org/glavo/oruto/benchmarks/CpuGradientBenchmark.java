@@ -5,6 +5,9 @@ import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import java.lang.foreign.MemorySegment;
 import java.util.ArrayList;
@@ -35,7 +38,7 @@ public class CpuGradientBenchmark {
     private final CpuRenderer renderer = new CpuRenderer(1);
     /// A 16 by 16 pixel swatch for each of 64 ramps.
     private final CpuRenderTarget target = CpuRenderTarget.of(MemorySegment.ofArray(new byte[128 * 128 * 4]),
-            128, 128, 128 * 4, CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
+            128, 128, 128 * 4, ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
 
     /// Records deterministic independently colored gradients before measurement.
     @Setup
@@ -63,7 +66,7 @@ public class CpuGradientBenchmark {
     /// Composites one frame of 64 new ramps over a solid background.
     @Benchmark
     public CpuRenderTarget changingStops() {
-        renderer.renderDisplayList(frames.get(cursor), Color.BLACK, 1, target, RenderResources.EMPTY);
+        renderer.renderDisplayList(frames.get(cursor), Color.BLACK, 1, target, SceneRenderResources.EMPTY);
         if (++cursor == frames.size()) cursor = 0;
         return target;
     }

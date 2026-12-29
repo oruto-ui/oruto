@@ -4,6 +4,8 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.resource.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.GlyphOutlineResolver;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import com.sun.management.ThreadMXBean;
 import java.lang.foreign.MemorySegment;
@@ -134,7 +136,7 @@ class GlyphMaskTest {
     private static byte[] draw(CpuRenderer renderer, DisplayList list, GlyphOutlineResolver resolver) {
         byte[] data = new byte[96 * 96 * 4];
         renderer.renderDisplayList(list, Color.BLACK, 1, target(MemorySegment.ofArray(data), 96, 96),
-                new RenderResources(id -> null, resolver));
+                new SceneRenderResources(id -> null, resolver));
         return data;
     }
 
@@ -143,7 +145,7 @@ class GlyphMaskTest {
     void fontQueries() {
         var renderer = new CpuRenderer();
         var provider = new Outlines();
-        var resources = new RenderResources(id -> null, provider, provider);
+        var resources = new SceneRenderResources(id -> null, provider, provider);
         var output = target(MemorySegment.ofArray(new byte[96 * 96 * 4]), 96, 96);
         var list = DisplayList.record(c -> c.drawGlyphRun(run(VariationCoordinates.DEFAULT), 14, 20, WHITE));
         var page = DisplayList.record(c -> c.drawDisplayList(list));
@@ -312,8 +314,8 @@ class GlyphMaskTest {
         var text = GlyphRun.of(FONT, 12, new int[]{1}, new float[]{0}, new float[]{0}, new Rect(0, -12, 5, 13));
         var renderer = new CpuRenderer();
         var provider = new Outlines();
-        var cached = new RenderResources(id -> null, provider);
-        var direct = new RenderResources(id -> null, new Outlines()::emitOutline);
+        var cached = new SceneRenderResources(id -> null, provider);
+        var direct = new SceneRenderResources(id -> null, new Outlines()::emitOutline);
         byte[] expected = new byte[192 * 192 * 4], actual = new byte[expected.length];
         var source = target(MemorySegment.ofArray(expected), 192, 192);
         var result = target(MemorySegment.ofArray(actual), 192, 192);
@@ -364,7 +366,7 @@ class GlyphMaskTest {
         }
         byte[] pixels = new byte[192 * 192 * 4];
         renderer.renderDisplayList(list, Color.TRANSPARENT, 1, target(MemorySegment.ofArray(pixels), 192, 192),
-                new RenderResources(id -> null, new OversizedGlyph()));
+                new SceneRenderResources(id -> null, new OversizedGlyph()));
         assertArrayEquals(new int[]{1, 1}, calls);
         assertEquals(255, pixels[(31 * 192 + 34) * 4 + 3] & 255);
         assertEquals(0, pixels[(31 * 192 + 33) * 4 + 3] & 255);
@@ -448,7 +450,7 @@ class GlyphMaskTest {
         var artwork = DisplayList.record(c -> c.fillRect(new Rect(0, -12, 8, 12),
                 Brush.solid(Color.srgb(1, 0, 0))));
         var provider = new Outlines();
-        var resources = new RenderResources(id -> null, provider,
+        var resources = new SceneRenderResources(id -> null, provider,
                 (font, id, size, foreground) -> id == 2 ? artwork : null);
         byte[] data = new byte[96 * 96 * 4];
         new CpuRenderer().renderDisplayList(list, Color.BLACK, 1, target(MemorySegment.ofArray(data), 96, 96), resources);
@@ -467,7 +469,7 @@ class GlyphMaskTest {
         var bean = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
         if (!bean.isThreadAllocatedMemoryEnabled()) bean.setThreadAllocatedMemoryEnabled(true);
         var provider = new Outlines();
-        var resources = new RenderResources(id -> null, provider);
+        var resources = new SceneRenderResources(id -> null, provider);
         var renderer = new CpuRenderer();
         var output = target(MemorySegment.ofArray(new byte[96 * 96 * 4]), 96, 96);
         for (int i = 0; i < 1200; i++) renderer.renderDisplayList(page, Color.BLACK, 1, output, resources);

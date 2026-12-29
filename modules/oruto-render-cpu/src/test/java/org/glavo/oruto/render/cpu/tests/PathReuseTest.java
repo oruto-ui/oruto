@@ -3,6 +3,7 @@ package org.glavo.oruto.render.cpu.tests;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.tree.*;
 import java.lang.foreign.MemorySegment;
@@ -36,12 +37,12 @@ class PathReuseTest {
                 v.strokePath(SHAPE, stroke, WHITE);
                 v.withClip(SHAPE, rule, t -> t.fillRect(new Rect(1, 0, 35, 81), WHITE));
             }));
-            renderer.renderDisplayList(list, Color.TRANSPARENT, 1, dst, RenderResources.EMPTY);
+            renderer.renderDisplayList(list, Color.TRANSPARENT, 1, dst, SceneRenderResources.EMPTY);
             assertArrayEquals(render(list), data);
         }
         renderer.trimScratchMemory();
         var list = DisplayList.record(c -> c.fillPath(SHAPE, FillRule.NON_ZERO, WHITE));
-        renderer.renderDisplayList(list, Color.TRANSPARENT, 1, dst, RenderResources.EMPTY);
+        renderer.renderDisplayList(list, Color.TRANSPARENT, 1, dst, SceneRenderResources.EMPTY);
         assertArrayEquals(render(list), data);
     }
 
@@ -60,7 +61,7 @@ class PathReuseTest {
             var list = DisplayList.record(c -> c.withTransform(Affine.translate(0, dy),
                     v -> v.strokePath(path, Stroke.width(1.5f).joinRound(), WHITE)));
             var scene = Scene.of(1, new Size(96, 96), 1, Color.TRANSPARENT, new DisplayListNode(1, Point.ZERO, list));
-            if (dy == 0) renderer.render(scene, dst, RenderResources.EMPTY, new Rect(45, 39, 1, 1));
+            if (dy == 0) renderer.render(scene, dst, SceneRenderResources.EMPTY, new Rect(45, 39, 1, 1));
             renderer.render(scene, dst);
             assertArrayEquals(render(list), data);
         }
@@ -74,7 +75,7 @@ class PathReuseTest {
         var dst = target(MemorySegment.ofArray(data), 96, 96);
         var list = DisplayList.record(c -> c.fillPath(SHAPE, FillRule.EVEN_ODD, WHITE));
         var scene = Scene.of(1, new Size(96, 96), 1, Color.TRANSPARENT, new DisplayListNode(1, Point.ZERO, list));
-        for (int i = 0; i < 2; i++) renderer.render(scene, dst, RenderResources.EMPTY, new Rect(45, 39, 1, 1));
+        for (int i = 0; i < 2; i++) renderer.render(scene, dst, SceneRenderResources.EMPTY, new Rect(45, 39, 1, 1));
         assertEquals(0, alpha(data, 20, 30));
         renderer.render(scene, dst);
         assertArrayEquals(render(list), data);
@@ -93,7 +94,7 @@ class PathReuseTest {
         var dst = target(MemorySegment.ofArray(pixels), 96, 96);
         for (int i = 0; i < 8; i++) {
             boolean initial = i % 4 < 2;
-            renderer.renderDisplayList(initial ? first : second, Color.TRANSPARENT, 1, dst, RenderResources.EMPTY);
+            renderer.renderDisplayList(initial ? first : second, Color.TRANSPARENT, 1, dst, SceneRenderResources.EMPTY);
             assertArrayEquals(initial ? a : b, pixels);
         }
     }

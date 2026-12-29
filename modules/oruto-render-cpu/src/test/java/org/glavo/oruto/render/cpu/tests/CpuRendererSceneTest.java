@@ -10,12 +10,12 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.resource.GlyphOrientation;
 import org.glavo.oruto.base.resource.GlyphRun;
 import org.glavo.oruto.image.*;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.render.cpu.CpuRenderTarget;
 import org.glavo.oruto.render.cpu.CpuRenderer;
-import org.glavo.oruto.render.cpu.ImageView;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.BlendMode;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.DisplayList;
@@ -37,10 +37,10 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 class CpuRendererSceneTest {
     /// Provides opaque red beside transparent black.
-    static RenderResources resources() {
-        var view = new ImageView(MemorySegment.ofArray(new byte[]{-1, 0, 0, -1, 0, 0, 0, 0}),
-                2, 1, 8, CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
-        return new RenderResources(id -> view, RenderFixtures::glyph);
+    static SceneRenderResources resources() {
+        var view = new SceneImageView(MemorySegment.ofArray(new byte[]{-1, 0, 0, -1, 0, 0, 0, 0}),
+                2, 1, 8, ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
+        return new SceneRenderResources(id -> view, RenderFixtures::glyph);
     }
 
     /// Exercises the complete card composition and lossless output path.
@@ -48,7 +48,7 @@ class CpuRendererSceneTest {
     void cardsPng() {
         try (var pixels = PixelBuffer.allocateHeap(96, 48, PixelFormat.RGBA8_UNORM, AlphaMode.STRAIGHT, ColorSpace.SRGB)) {
             new CpuRenderer().render(cards(1), CpuRenderTarget.of(pixels.segment(), 96, 48, pixels.strideBytes(),
-                    CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB), resources());
+                    ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB), resources());
             var registry = ImageCodecRegistry.withBuiltins();
             byte[] png = registry.encodeToBytes(ImageFormat.PNG, pixels, EncodeOptions.defaults());
             try (var decoded = registry.decode(MemorySegment.ofArray(png))) {
@@ -117,8 +117,8 @@ class CpuRendererSceneTest {
             }
         });
         try (var buffer = PixelBuffer.allocateOffHeap(96, 24, 400, PixelFormat.RGBA8_UNORM, AlphaMode.STRAIGHT, ColorSpace.LINEAR_SRGB)) {
-            var target = CpuRenderTarget.of(buffer.segment(), 96, 24, 400, CpuPixelFormat.RGBA8_UNORM,
-                    CpuAlphaMode.STRAIGHT, ColorSpace.LINEAR_SRGB);
+            var target = CpuRenderTarget.of(buffer.segment(), 96, 24, 400, ScenePixelFormat.RGBA8_UNORM,
+                    SceneAlphaMode.STRAIGHT, ColorSpace.LINEAR_SRGB);
             new CpuRenderer().renderDisplayList(list, Color.TRANSPARENT, 1, target, resources());
             byte[] data = buffer.segment().toArray(ValueLayout.JAVA_BYTE);
             assertEquals(255, data[4]&255);
@@ -141,19 +141,19 @@ class CpuRendererSceneTest {
         assertThrows(IllegalArgumentException.class, () -> target(segment, 3, 2));
         assertThrows(IllegalArgumentException.class, () -> target(segment, 0, 1));
         assertThrows(IllegalArgumentException.class, () -> CpuRenderTarget.of(segment, 2, 1, 7,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB));
-        var dest = CpuRenderTarget.of(segment, 1, 2, 8, CpuPixelFormat.BGRA8_UNORM,
-                CpuAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB));
+        var dest = CpuRenderTarget.of(segment, 1, 2, 8, ScenePixelFormat.BGRA8_UNORM,
+                SceneAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
         var renderer = new CpuRenderer();
-        renderer.renderDisplayList(DisplayList.EMPTY, Color.srgb(1, 0, 0, 0.5f), 1, dest, RenderResources.EMPTY);
+        renderer.renderDisplayList(DisplayList.EMPTY, Color.srgb(1, 0, 0, 0.5f), 1, dest, SceneRenderResources.EMPTY);
         assertArrayEquals(new byte[]{0, 0, -128, -128, 0, 0, 0, 0, 0, 0, -128, -128, 0, 0, 0, 0},
                 segment.toArray(ValueLayout.JAVA_BYTE));
-        var view = new ImageView(segment, 1, 2, 8, CpuPixelFormat.BGRA8_UNORM,
-                CpuAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
+        var view = new SceneImageView(segment, 1, 2, 8, ScenePixelFormat.BGRA8_UNORM,
+                SceneAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
         assertTrue(view.segment().isReadOnly());
         var out = MemorySegment.ofArray(new byte[4]);
         renderer.renderDisplayList(DisplayList.record(c -> c.drawImage(IMAGE, new Rect(0, 0, 1, 1))),
-                Color.TRANSPARENT, 1, target(out, 1, 1), new RenderResources(id -> view, RenderResources.EMPTY.glyphs()));
+                Color.TRANSPARENT, 1, target(out, 1, 1), new SceneRenderResources(id -> view, SceneRenderResources.EMPTY.glyphs()));
         assertArrayEquals(new byte[]{-1, 0, 0, -128}, out.toArray(ValueLayout.JAVA_BYTE));
     }
 
@@ -170,8 +170,8 @@ class CpuRendererSceneTest {
             c.withTransform(transform, v -> v.withLayer(layer, l -> {}));
             c.fillRect(new Rect(0, 0, 1, 1), WHITE);
         });
-        renderer.renderDisplayList(prime, Color.BLACK, 1, target, RenderResources.EMPTY);
-        renderer.renderDisplayList(list, Color.BLACK, 1, target, RenderResources.EMPTY);
+        renderer.renderDisplayList(prime, Color.BLACK, 1, target, SceneRenderResources.EMPTY);
+        renderer.renderDisplayList(list, Color.BLACK, 1, target, SceneRenderResources.EMPTY);
         assertEquals(255, output.get(ValueLayout.JAVA_BYTE, 0) & 255);
         for (long offset = 3; offset < output.byteSize(); offset += 4) {
             assertEquals(255, output.get(ValueLayout.JAVA_BYTE, offset) & 255);
@@ -220,13 +220,13 @@ class CpuRendererSceneTest {
         renderer.render(previous, dest);
         renderer.render(current, target(other, 288, 144));
         assertNotEquals(-1L, data.mismatch(other));
-        renderer.render(current, dest, RenderResources.EMPTY, damage);
+        renderer.render(current, dest, SceneRenderResources.EMPTY, damage);
         assertEquals(-1L, data.mismatch(other));
         data.set(ValueLayout.JAVA_BYTE, data.byteSize()-1,(byte) 7);
-        renderer.render(current, dest, RenderResources.EMPTY, damage);
+        renderer.render(current, dest, SceneRenderResources.EMPTY, damage);
         assertEquals(7, data.get(ValueLayout.JAVA_BYTE, data.byteSize()-1));
         renderer.trimScratchMemory();
-        renderer.render(previous, dest, RenderResources.EMPTY, Rect.EMPTY);
+        renderer.render(previous, dest, SceneRenderResources.EMPTY, Rect.EMPTY);
         assertEquals(data.byteSize()-1, data.mismatch(other));
     }
 

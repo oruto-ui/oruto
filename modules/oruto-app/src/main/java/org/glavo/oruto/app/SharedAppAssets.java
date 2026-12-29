@@ -5,9 +5,9 @@ import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.font.FontManager;
 import org.glavo.oruto.font.FontFace;
 import org.glavo.oruto.image.ImageCodecRegistry;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
-import org.glavo.oruto.render.cpu.ImageView;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.spi.font.SystemFontProvider;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.text.FontFallbackChain;
@@ -74,13 +74,13 @@ public final class SharedAppAssets implements AutoCloseable {
     public ImageResourceId loadImage(InputStream in) throws IOException { return catalog.loadImage(in); }
 
     /// Pins an immutable copy of raw pixel rows.
-    public ImageResourceId registerPixels(int width, int height, int strideBytes, CpuPixelFormat format,
-                                          CpuAlphaMode alphaMode, MemorySegment pixels) {
+    public ImageResourceId registerPixels(int width, int height, int strideBytes, ScenePixelFormat format,
+                                          SceneAlphaMode alphaMode, MemorySegment pixels) {
         return catalog.registerPixels(width, height, strideBytes, format, alphaMode, pixels);
     }
 
     /// Resolves a pinned image while the catalog is open.
-    public @Nullable ImageView image(ImageResourceId id) { return catalog.resolveImage(id); }
+    public @Nullable SceneImageView image(ImageResourceId id) { return catalog.resolveImage(id); }
 
     /// Releases shared fonts and all preloaded images.
     @Override

@@ -11,6 +11,11 @@ import org.glavo.oruto.base.resource.FontResourceId;
 import org.glavo.oruto.base.resource.GlyphRun;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.GlyphOutlineResolver;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.tree.*;
 import java.lang.foreign.MemorySegment;
@@ -35,15 +40,15 @@ public class CpuWorkloadBenchmark {
     /// One renderer per JMH worker.
     private CpuRenderer renderer = new CpuRenderer();
     /// Full-page destination.
-    private final CpuRenderTarget page = target(1280, 720, CpuAlphaMode.OPAQUE);
+    private final CpuRenderTarget page = target(1280, 720, SceneAlphaMode.OPAQUE);
     /// Persistent 4K destination for the caret.
-    private final CpuRenderTarget retained = target(3840, 2160, CpuAlphaMode.OPAQUE);
+    private final CpuRenderTarget retained = target(3840, 2160, SceneAlphaMode.OPAQUE);
     /// Window with a translucent background.
-    private final CpuRenderTarget translucent = target(1280, 720, CpuAlphaMode.PREMULTIPLIED);
+    private final CpuRenderTarget translucent = target(1280, 720, SceneAlphaMode.PREMULTIPLIED);
     /// Square rotation destination.
-    private final CpuRenderTarget square = target(512, 512, CpuAlphaMode.OPAQUE);
+    private final CpuRenderTarget square = target(512, 512, SceneAlphaMode.OPAQUE);
     /// Image handles map to stable views throughout the trial.
-    private final ImageView picture = image(1920, 1080), icon = image(512, 512);
+    private final SceneImageView picture = image(1920, 1080), icon = image(512, 512);
     /// Synthetic letterforms isolate outline rendering from platform font discovery.
     @NotNullByDefault
     private static final class Outlines implements GlyphOutlineResolver {
@@ -68,9 +73,9 @@ public class CpuWorkloadBenchmark {
     }
 
     /// Renderer resources with a stable font catalog.
-    private final RenderResources resources = new RenderResources(id -> id.value() == 1 ? picture : icon, new Outlines());
+    private final SceneRenderResources resources = new SceneRenderResources(id -> id.value() == 1 ? picture : icon, new Outlines());
     /// Otherwise identical resources without a cache identity.
-    private final RenderResources uncached = new RenderResources(resources.images(), resources.glyphs()::emitOutline);
+    private final SceneRenderResources uncached = new SceneRenderResources(resources.images(), resources.glyphs()::emitOutline);
     /// Repeated glyphs at four horizontal phases.
     private final DisplayList text = paragraphs();
     /// Two disjoint lenses over a patterned background.
@@ -81,10 +86,10 @@ public class CpuWorkloadBenchmark {
     private final DisplayList scaled = DisplayList.record(c ->
             c.drawImage(new ImageResourceId(1), new Rect(0, 0, 1280, 720)));
     /// One-to-one copy from an opaque, offset subrectangle.
-    private final ImageView opaque = new ImageView(picture.segment(), picture.width(), picture.height(),
-            picture.strideBytes(), picture.pixelFormat(), CpuAlphaMode.OPAQUE, picture.colorSpace());
+    private final SceneImageView opaque = new SceneImageView(picture.segment(), picture.width(), picture.height(),
+            picture.strideBytes(), picture.pixelFormat(), SceneAlphaMode.OPAQUE, picture.colorSpace());
     /// Opaque source with otherwise identical storage.
-    private final RenderResources photo = new RenderResources(id -> opaque, GlyphOutlineResolver.EMPTY);
+    private final SceneRenderResources photo = new SceneRenderResources(id -> opaque, GlyphOutlineResolver.EMPTY);
     /// A one-to-one source and destination mapping.
     private final DisplayList aligned = DisplayList.record(c ->
             c.drawImage(new ImageResourceId(1), new Rect(0, 0, 1280, 720), new Rect(57, 15, 1280, 720),
@@ -96,7 +101,7 @@ public class CpuWorkloadBenchmark {
     private final DisplayList thumbnail = DisplayList.record(c ->
             c.drawImage(new ImageResourceId(1), new Rect(0, 0, 128, 72), null, ImageSampling.BICUBIC, 1));
     /// Thumbnail-sized destination.
-    private final CpuRenderTarget small = target(128, 72, CpuAlphaMode.PREMULTIPLIED);
+    private final CpuRenderTarget small = target(128, 72, SceneAlphaMode.PREMULTIPLIED);
     /// Bilinear rotation across source rows.
     private final DisplayList rotated = DisplayList.record(c ->
             c.withTransform(new Affine(0, -1, 512, 1, 0, 0), v ->
@@ -134,21 +139,21 @@ public class CpuWorkloadBenchmark {
     private boolean alternate;
 
     /// Allocates a heap-backed sRGB surface.
-    private static CpuRenderTarget target(int width, int height, CpuAlphaMode alpha) {
+    private static CpuRenderTarget target(int width, int height, SceneAlphaMode alpha) {
         return CpuRenderTarget.of(MemorySegment.ofArray(new byte[width * height * 4]), width, height, width * 4,
-                CpuPixelFormat.RGBA8_UNORM, alpha, ColorSpace.SRGB);
+                ScenePixelFormat.RGBA8_UNORM, alpha, ColorSpace.SRGB);
     }
 
     /// Generates valid premultiplied pixels with varied alpha and high-frequency detail.
-    private static ImageView image(int width, int height) {
+    private static SceneImageView image(int width, int height) {
         byte[] pixels = new byte[width * height * 4];
         new Random(42).nextBytes(pixels);
         for (int p = 0; p < pixels.length; p += 4) {
             int alpha = pixels[p + 3] & 255;
             for (int c = 0; c < 3; c++) pixels[p + c] = (byte) (((pixels[p + c] & 255) * alpha + 127) / 255);
         }
-        return new ImageView(MemorySegment.ofArray(pixels), width, height, width * 4,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
+        return new SceneImageView(MemorySegment.ofArray(pixels), width, height, width * 4,
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
     }
 
     /// Repeats one icon across the viewport at a fixed physical pitch.

@@ -2,9 +2,9 @@ package org.glavo.oruto.render.cpu.internal.tile;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorSpace;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
-import org.glavo.oruto.render.cpu.ImageView;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneImageView;
 import org.glavo.oruto.scene.ImageSampling;
 import java.lang.foreign.ValueLayout;
 import java.nio.ByteOrder;
@@ -24,7 +24,7 @@ final class ImageSampler {
     private static final byte MODE_SRGB = 0, MODE_LINEAR = 1, MODE_P3 = 2, MODE_REC2020 = 3,
             MODE_EXT_LINEAR = 4, MODE_PQ = 5, MODE_HLG = 6;
     /// Current image.
-    private @Nullable ImageView view;
+    private @Nullable SceneImageView view;
     /// Fractional source rectangle of the current image or mesh texture.
     private float sourceX, sourceY, sourceWidth, sourceHeight;
     /// Source limits.
@@ -73,11 +73,11 @@ final class ImageSampler {
                 case REC2100_HLG -> MODE_HLG;
             };
             linear = space == ColorSpace.LINEAR_SRGB || space == ColorSpace.EXTENDED_LINEAR_SRGB;
-            fp16 = source.pixelFormat() == CpuPixelFormat.RGBA16_FLOAT;
+            fp16 = source.pixelFormat() == ScenePixelFormat.RGBA16_FLOAT;
             extendedRange = fp16 || space.isWideGamut() || space.isHdr();
-            opaque = source.alphaMode() == CpuAlphaMode.OPAQUE;
-            premultiplied = source.alphaMode() == CpuAlphaMode.PREMULTIPLIED;
-            redShift = source.pixelFormat() == CpuPixelFormat.RGBA8_UNORM ? 0 : 16;
+            opaque = source.alphaMode() == SceneAlphaMode.OPAQUE;
+            premultiplied = source.alphaMode() == SceneAlphaMode.PREMULTIPLIED;
+            redShift = source.pixelFormat() == ScenePixelFormat.RGBA8_UNORM ? 0 : 16;
         }
         nearest = t.sampling[slot] == ImageSampling.NEAREST;
         cubic = t.sampling[slot] == ImageSampling.BICUBIC;

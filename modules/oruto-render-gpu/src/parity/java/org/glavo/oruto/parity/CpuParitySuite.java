@@ -5,6 +5,10 @@ import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.resource.*;
 import org.glavo.oruto.image.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.render.gpu.*;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.tree.*;
@@ -63,13 +67,13 @@ public abstract class CpuParitySuite {
         var expected = new byte[W * H * 4];
         var actual = new byte[expected.length];
         var target = CpuRenderTarget.of(MemorySegment.ofArray(expected), W, H, W * 4,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
         var cpu = new CpuRenderer();
         cpu.configureText(SubpixelLayout.NONE, mode);
-        cpu.render(scene, target, new RenderResources(id -> new ImageView(data.pixels,
-                4, 2, 16, CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB), data));
-        var resources = new GpuRenderResources(id -> new GpuImageData(data.pixels,
-                4, 2, 16, GpuTextureFormat.RGBA8_UNORM, false), data);
+        cpu.render(scene, target, new SceneRenderResources(id -> new SceneImageView(data.pixels,
+                4, 2, 16, ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB), data));
+        var resources = new GpuRenderResources(id -> new SceneImageView(data.pixels,
+                4, 2, 16, ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB), data);
         int usage = GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_SRC.mask();
         try (var texture = device.createTexture(new GpuTextureDescriptor(W, H, GpuTextureFormat.RGBA8_UNORM, usage, label));
              var renderer = new GpuRenderer(device)) {
@@ -291,7 +295,7 @@ public abstract class CpuParitySuite {
         var expected = new byte[W * H * 4];
         var actual = new byte[expected.length];
         var cpuTarget = CpuRenderTarget.of(MemorySegment.ofArray(expected), W, H, W * 4,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
         var cpu = new CpuRenderer();
         cpu.configureColor(config.targetHeadroom(), config.toneMapping(), config.policy());
         cpu.render(scene, cpuTarget);
@@ -327,7 +331,7 @@ public abstract class CpuParitySuite {
         var expSeg = MemorySegment.ofArray(expected);
         var actSeg = MemorySegment.ofArray(actual);
         var cpuTarget = CpuRenderTarget.of(expSeg, W, H, W * 8,
-                CpuPixelFormat.RGBA16_FLOAT, CpuAlphaMode.OPAQUE, ColorSpace.EXTENDED_LINEAR_SRGB);
+                ScenePixelFormat.RGBA16_FLOAT, SceneAlphaMode.OPAQUE, ColorSpace.EXTENDED_LINEAR_SRGB);
         var cpu = new CpuRenderer();
         cpu.configureColor(config.targetHeadroom(), config.toneMapping(), config.policy());
         cpu.render(scene, cpuTarget);

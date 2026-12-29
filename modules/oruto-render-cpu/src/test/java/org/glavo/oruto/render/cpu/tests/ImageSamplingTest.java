@@ -5,6 +5,11 @@ import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Affine;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.GlyphOutlineResolver;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.ImageSampling;
 import java.lang.foreign.Arena;
@@ -24,12 +29,12 @@ class ImageSamplingTest {
         int width = 96;
         var pixels = new byte[width * 4];
         for (int x = 0; x < width; x++) pixels[x * 4] = (byte) (x + 1);
-        var image = new ImageView(MemorySegment.ofArray(pixels), width, 1, width * 4,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.LINEAR_SRGB);
-        var resources = new RenderResources(id -> image, GlyphOutlineResolver.EMPTY);
+        var image = new SceneImageView(MemorySegment.ofArray(pixels), width, 1, width * 4,
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, ColorSpace.LINEAR_SRGB);
+        var resources = new SceneRenderResources(id -> image, GlyphOutlineResolver.EMPTY);
         var result = new byte[width * 4];
         var target = CpuRenderTarget.of(MemorySegment.ofArray(result), width, 1, width * 4,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.PREMULTIPLIED, ColorSpace.LINEAR_SRGB);
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.PREMULTIPLIED, ColorSpace.LINEAR_SRGB);
         var renderer = new CpuRenderer();
         for (int step : new int[]{2, 5, 1, 3}) {
             var list = DisplayList.record(c -> {
@@ -55,19 +60,19 @@ class ImageSamplingTest {
         var renderer = new CpuRenderer();
         int stride = 39 * 4;
         var data = new byte[2 * stride];
-        for (var order : new CpuPixelFormat[]{CpuPixelFormat.RGBA8_UNORM, CpuPixelFormat.BGRA8_UNORM}) {
-            int red = order == CpuPixelFormat.RGBA8_UNORM ? 0 : 2;
-            for (var mode : CpuAlphaMode.values()) {
+        for (var order : new ScenePixelFormat[]{ScenePixelFormat.RGBA8_UNORM, ScenePixelFormat.BGRA8_UNORM}) {
+            int red = order == ScenePixelFormat.RGBA8_UNORM ? 0 : 2;
+            for (var mode : SceneAlphaMode.values()) {
                 for (var space : new ColorSpace[]{ColorSpace.LINEAR_SRGB, ColorSpace.SRGB}) {
                     var out = CpuRenderTarget.of(MemorySegment.ofArray(data), 37, 2, stride, order, mode, space);
                     for (float a : new float[]{0, 0.001f, 0.325f, 0.86f, 1}) {
                         var clear = Color.linearSrgb(0.003135f, 0.72f, 0.2409f, a);
-                        renderer.renderDisplayList(DisplayList.EMPTY, clear, 1, out, RenderResources.EMPTY);
+                        renderer.renderDisplayList(DisplayList.EMPTY, clear, 1, out, SceneRenderResources.EMPTY);
                         for (int p : new int[]{0, 32 * 4, stride + 36 * 4}) {
                             assertEquals(expected(clear.c0(), a, mode, space), data[p + red] & 255);
                             assertEquals(expected(clear.c1(), a, mode, space), data[p + 1] & 255);
                             assertEquals(expected(clear.c2(), a, mode, space), data[p + 2 - red] & 255);
-                            assertEquals(mode == CpuAlphaMode.OPAQUE ? 255 : Math.round(a * 255), data[p + 3] & 255);
+                            assertEquals(mode == SceneAlphaMode.OPAQUE ? 255 : Math.round(a * 255), data[p + 3] & 255);
                         }
                         assertEquals(0, data[stride - 1]);
                     }
@@ -77,11 +82,11 @@ class ImageSamplingTest {
     }
 
     /// Direct reference transfer for a valid linear premultiplied channel.
-    private static int expected(float c, float a, CpuAlphaMode mode, ColorSpace space) {
+    private static int expected(float c, float a, SceneAlphaMode mode, ColorSpace space) {
         float v = c * a;
-        if (mode == CpuAlphaMode.STRAIGHT && a != 0) v *= 1 / a;
+        if (mode == SceneAlphaMode.STRAIGHT && a != 0) v *= 1 / a;
         if (space == ColorSpace.SRGB) {
-            v = mode == CpuAlphaMode.PREMULTIPLIED && a != 0
+            v = mode == SceneAlphaMode.PREMULTIPLIED && a != 0
                     ? Color.linearToSrgb(v / a) * a : Color.linearToSrgb(v);
         }
         return Math.round(v * 255);
@@ -99,12 +104,12 @@ class ImageSamplingTest {
         var renderer = new CpuRenderer();
         var result = new byte[input.length];
         var dest = CpuRenderTarget.of(MemorySegment.ofArray(result), 256, 256, 1024,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.PREMULTIPLIED, ColorSpace.LINEAR_SRGB);
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.PREMULTIPLIED, ColorSpace.LINEAR_SRGB);
         for (var space : new ColorSpace[]{ColorSpace.SRGB, ColorSpace.LINEAR_SRGB}) {
-            var image = new ImageView(MemorySegment.ofArray(input), 256, 256, 1024,
-                    CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.PREMULTIPLIED, space);
+            var image = new SceneImageView(MemorySegment.ofArray(input), 256, 256, 1024,
+                    ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.PREMULTIPLIED, space);
             renderer.renderDisplayList(list, Color.TRANSPARENT, 1, dest,
-                    new RenderResources(id -> image, GlyphOutlineResolver.EMPTY));
+                    new SceneRenderResources(id -> image, GlyphOutlineResolver.EMPTY));
             for (int a = 0; a <= 255; a++) {
                 for (int c = 0; c <= 255; c++) {
                     float alpha = a / 255f;
@@ -126,17 +131,17 @@ class ImageSamplingTest {
         new java.util.Random(425).nextBytes(source);
         var renderer = new CpuRenderer();
         for (var space : new ColorSpace[]{ColorSpace.SRGB, ColorSpace.LINEAR_SRGB}) {
-            for (var layout : new CpuPixelFormat[]{CpuPixelFormat.RGBA8_UNORM, CpuPixelFormat.BGRA8_UNORM}) {
-                var image = new ImageView(MemorySegment.ofArray(source), w, h, stride, layout, CpuAlphaMode.OPAQUE, space);
-                var resources = new RenderResources(id -> image, GlyphOutlineResolver.EMPTY);
+            for (var layout : new ScenePixelFormat[]{ScenePixelFormat.RGBA8_UNORM, ScenePixelFormat.BGRA8_UNORM}) {
+                var image = new SceneImageView(MemorySegment.ofArray(source), w, h, stride, layout, SceneAlphaMode.OPAQUE, space);
+                var resources = new SceneRenderResources(id -> image, GlyphOutlineResolver.EMPTY);
                 var result = new byte[w * h * 4];
-                var dst = CpuRenderTarget.of(MemorySegment.ofArray(result), w, h, w * 4, CpuPixelFormat.RGBA8_UNORM,
-                        CpuAlphaMode.PREMULTIPLIED, space);
+                var dst = CpuRenderTarget.of(MemorySegment.ofArray(result), w, h, w * 4, ScenePixelFormat.RGBA8_UNORM,
+                        SceneAlphaMode.PREMULTIPLIED, space);
                 for (var mode : ImageSampling.values()) {
                     var list = DisplayList.record(c -> c.withTransform(Affine.translate(3, 5), v ->
                             v.drawImage(IMAGE, new Rect(2, 1, 70, 35), new Rect(6, 3, 70, 35), mode, 1)));
                     renderer.renderDisplayList(list, Color.TRANSPARENT, 1, dst, resources);
-                    int red = layout == CpuPixelFormat.RGBA8_UNORM ? 0 : 2;
+                    int red = layout == ScenePixelFormat.RGBA8_UNORM ? 0 : 2;
                     for (int y = 0; y < h; y++) {
                         for (int x = 0; x < w; x++) {
                             int p = (y * w + x) * 4;
@@ -167,13 +172,13 @@ class ImageSamplingTest {
         int p = (2 * 6 + 2) * 4;
         source[p] = source[p + 3] = (byte) 255;
         source[p + 1] = 0;
-        var input = new ImageView(MemorySegment.ofArray(source), 6, 6, 24,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
-        var resources = new RenderResources(id -> input, GlyphOutlineResolver.EMPTY);
+        var input = new SceneImageView(MemorySegment.ofArray(source), 6, 6, 24,
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
+        var resources = new SceneRenderResources(id -> input, GlyphOutlineResolver.EMPTY);
         var renderer = new CpuRenderer();
         var output = new byte[7 * 7 * 4];
-        var target = CpuRenderTarget.of(MemorySegment.ofArray(output), 7, 7, 28, CpuPixelFormat.RGBA8_UNORM,
-                CpuAlphaMode.PREMULTIPLIED, ColorSpace.LINEAR_SRGB);
+        var target = CpuRenderTarget.of(MemorySegment.ofArray(output), 7, 7, 28, ScenePixelFormat.RGBA8_UNORM,
+                SceneAlphaMode.PREMULTIPLIED, ColorSpace.LINEAR_SRGB);
         for (var filter : new ImageSampling[]{ImageSampling.LINEAR, ImageSampling.BICUBIC}) {
             var list = DisplayList.record(c -> c.drawImage(IMAGE, new Rect(0, 0, 7, 7), new Rect(1, 1, 4, 4), filter, 1));
             renderer.renderDisplayList(list, Color.TRANSPARENT, 1, target, resources);
@@ -190,9 +195,9 @@ class ImageSamplingTest {
     void updatedCubicPixels() {
         int w = 129, h = 11;
         var pixels = new byte[w * h * 4];
-        var input = new ImageView(MemorySegment.ofArray(pixels), w, h, w * 4,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
-        var resources = new RenderResources(id -> input, GlyphOutlineResolver.EMPTY);
+        var input = new SceneImageView(MemorySegment.ofArray(pixels), w, h, w * 4,
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
+        var resources = new SceneRenderResources(id -> input, GlyphOutlineResolver.EMPTY);
         var renderer = new CpuRenderer();
         var list = DisplayList.record(c -> c.drawImage(IMAGE, new Rect(0, 0, 96, 96),
                 null, ImageSampling.BICUBIC, 1));
@@ -213,13 +218,13 @@ class ImageSamplingTest {
     @Test
     void cubicMinification() {
         var data = new byte[17 * 9 * 4];
-        var input = new ImageView(MemorySegment.ofArray(data), 17, 9, 68,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
-        var resources = new RenderResources(id -> input, GlyphOutlineResolver.EMPTY);
+        var input = new SceneImageView(MemorySegment.ofArray(data), 17, 9, 68,
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
+        var resources = new SceneRenderResources(id -> input, GlyphOutlineResolver.EMPTY);
         var renderer = new CpuRenderer();
         var output = new byte[2 * 4];
-        var dst = CpuRenderTarget.of(MemorySegment.ofArray(output), 2, 1, 8, CpuPixelFormat.RGBA8_UNORM,
-                CpuAlphaMode.PREMULTIPLIED, ColorSpace.LINEAR_SRGB);
+        var dst = CpuRenderTarget.of(MemorySegment.ofArray(output), 2, 1, 8, ScenePixelFormat.RGBA8_UNORM,
+                SceneAlphaMode.PREMULTIPLIED, ColorSpace.LINEAR_SRGB);
         var list = DisplayList.record(c -> c.drawImage(IMAGE, new Rect(0, 0, 2, 1),
                 new Rect(1, 0, 15, 9), ImageSampling.BICUBIC, 1));
         for (int x : new int[]{0, 1, 8, 15, 16}) {
@@ -247,10 +252,10 @@ class ImageSamplingTest {
         var a = target(MemorySegment.ofArray(result), 96, 96);
         var b = target(MemorySegment.ofArray(reference), 96, 96);
         var clear = Color.linearSrgb(0.7f, 0.3f, 0.5f, 0.63f);
-        for (var mode : CpuAlphaMode.values()) {
-            var source = new ImageView(MemorySegment.ofArray(data), w, h, w * 4, CpuPixelFormat.BGRA8_UNORM,
+        for (var mode : SceneAlphaMode.values()) {
+            var source = new SceneImageView(MemorySegment.ofArray(data), w, h, w * 4, ScenePixelFormat.BGRA8_UNORM,
                     mode, ColorSpace.SRGB);
-            var resources = new RenderResources(id -> source, GlyphOutlineResolver.EMPTY);
+            var resources = new SceneRenderResources(id -> source, GlyphOutlineResolver.EMPTY);
             for (var sampling : new ImageSampling[]{ImageSampling.NEAREST, ImageSampling.LINEAR}) {
                 for (var transform : new Affine[]{Affine.IDENTITY, new Affine(-0.8f, 0, 95, 0, -1.2f, 91)}) {
                     var image = DisplayList.record(c -> c.withTransform(transform, v ->
@@ -285,9 +290,9 @@ class ImageSamplingTest {
                         data.set(ValueLayout.JAVA_BYTE, p + 3, (byte) 0);
                     }
                 }
-                var image = new ImageView(data, 45, 55, stride, CpuPixelFormat.BGRA8_UNORM,
-                        CpuAlphaMode.OPAQUE, ColorSpace.LINEAR_SRGB);
-                var resources = new RenderResources(id -> image, GlyphOutlineResolver.EMPTY);
+                var image = new SceneImageView(data, 45, 55, stride, ScenePixelFormat.BGRA8_UNORM,
+                        SceneAlphaMode.OPAQUE, ColorSpace.LINEAR_SRGB);
+                var resources = new SceneRenderResources(id -> image, GlyphOutlineResolver.EMPTY);
                 var renderer = new CpuRenderer();
                 for (var mode : ImageSampling.values()) {
                     var list = DisplayList.record(c -> c.withTransform(new Affine(0, -1, 48, 1, 0, 0),

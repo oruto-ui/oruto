@@ -4,6 +4,10 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.tree.DisplayListNode;
 import org.glavo.oruto.scene.tree.Scene;
@@ -14,19 +18,19 @@ import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 
 import static java.lang.foreign.ValueLayout.JAVA_BYTE;
-import static org.glavo.oruto.render.cpu.CpuPixelFormat.*;
+import static org.glavo.oruto.scene.resource.ScenePixelFormat.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /// Packed output is independent of tile boundaries and worker access.
 @NotNullByDefault
 final class LowBitDepthCpuRenderTest {
     /// Renders a flat field without any draw commands.
-    private static byte[] solid(CpuPixelFormat format, Color color) {
+    private static byte[] solid(ScenePixelFormat format, Color color) {
         var data = new byte[format.bytesPerPixel()];
         var target = CpuRenderTarget.of(MemorySegment.ofArray(data), 1, 1, data.length, format,
-                CpuAlphaMode.OPAQUE, ColorSpace.LINEAR_SRGB);
+                SceneAlphaMode.OPAQUE, ColorSpace.LINEAR_SRGB);
         assertEquals(format == RGB565, target.dither());
-        new CpuRenderer(1).renderDisplayList(DisplayList.record(c -> {}), color, 1, target, RenderResources.EMPTY);
+        new CpuRenderer(1).renderDisplayList(DisplayList.record(c -> {}), color, 1, target, SceneRenderResources.EMPTY);
         return data;
     }
 
@@ -48,8 +52,8 @@ final class LowBitDepthCpuRenderTest {
         for (boolean enabled : new boolean[]{false, true}) {
             byte[] pixels = new byte[32];
             var dst = CpuRenderTarget.of(MemorySegment.ofArray(pixels), 4, 4, 8, RGB565,
-                    CpuAlphaMode.OPAQUE, ColorSpace.LINEAR_SRGB, enabled);
-            new CpuRenderer().renderDisplayList(list, Color.BLACK, 1, dst, RenderResources.EMPTY);
+                    SceneAlphaMode.OPAQUE, ColorSpace.LINEAR_SRGB, enabled);
+            new CpuRenderer().renderDisplayList(list, Color.BLACK, 1, dst, SceneRenderResources.EMPTY);
             for (int i = 0; i < 16; i++) {
                 int code = (pixels[2 * i + 1] & 255) >>> 3;
                 assertEquals(enabled && ((i ^ (i >> 2)) & 1) == 0 ? 15 : 16, code);
@@ -65,18 +69,18 @@ final class LowBitDepthCpuRenderTest {
         var scene = Scene.of(1, new Size(w, h), 1, Color.BLACK, new DisplayListNode(1, Point.ZERO, list));
         var parallel = new CpuRenderer(4);
         try (var shared = Arena.ofShared(); var confined = Arena.ofConfined()) {
-            for (var format : new CpuPixelFormat[]{RGB565, L8_UNORM}) {
+            for (var format : new ScenePixelFormat[]{RGB565, L8_UNORM}) {
                 int bpp = format.bytesPerPixel(), stride = w * bpp + 7;
                 var reference = shared.allocate(stride * h);
                 new CpuRenderer(1).render(scene, CpuRenderTarget.of(reference, w, h, stride, format,
-                        CpuAlphaMode.OPAQUE, ColorSpace.SRGB, true), RenderResources.EMPTY);
+                        SceneAlphaMode.OPAQUE, ColorSpace.SRGB, true), SceneRenderResources.EMPTY);
                 for (var arena : new Arena[]{shared, confined}) {
                     var data = arena.allocate(stride * h);
-                    var target = CpuRenderTarget.of(data, w, h, stride, format, CpuAlphaMode.OPAQUE, ColorSpace.SRGB, true);
-                    parallel.render(scene, target, RenderResources.EMPTY);
+                    var target = CpuRenderTarget.of(data, w, h, stride, format, SceneAlphaMode.OPAQUE, ColorSpace.SRGB, true);
+                    parallel.render(scene, target, SceneRenderResources.EMPTY);
                     assertEquals(-1, data.mismatch(reference));
                     data.fill((byte) 91);
-                    parallel.render(scene, target, RenderResources.EMPTY, new Rect(37, 39, 373, 299));
+                    parallel.render(scene, target, SceneRenderResources.EMPTY, new Rect(37, 39, 373, 299));
                     for (int y = 0; y < h; y++) {
                         for (int x = 0; x < stride; x++) {
                             long offset = (long) y * stride + x;
@@ -92,14 +96,14 @@ final class LowBitDepthCpuRenderTest {
     /// Packed formats require opaque destinations and cannot be sampled.
     @Test void validation() {
         var data = MemorySegment.ofArray(new byte[16]);
-        for (var format : new CpuPixelFormat[]{RGB565, L8_UNORM}) {
-            for (var mode : new CpuAlphaMode[]{CpuAlphaMode.PREMULTIPLIED, CpuAlphaMode.STRAIGHT})
+        for (var format : new ScenePixelFormat[]{RGB565, L8_UNORM}) {
+            for (var mode : new SceneAlphaMode[]{SceneAlphaMode.PREMULTIPLIED, SceneAlphaMode.STRAIGHT})
                 assertThrows(IllegalArgumentException.class, () ->
                         CpuRenderTarget.of(data, 1, 1, 4, format, mode, ColorSpace.SRGB));
             assertThrows(IllegalArgumentException.class, () ->
-                    new ImageView(data, 1, 1, 4, format, CpuAlphaMode.OPAQUE, ColorSpace.SRGB));
+                    new SceneImageView(data, 1, 1, 4, format, SceneAlphaMode.OPAQUE, ColorSpace.SRGB));
             assertThrows(IllegalArgumentException.class, () ->
-                    CpuRenderTarget.of(data, 2, 1, 1, format, CpuAlphaMode.OPAQUE, ColorSpace.SRGB));
+                    CpuRenderTarget.of(data, 2, 1, 1, format, SceneAlphaMode.OPAQUE, ColorSpace.SRGB));
         }
     }
 }

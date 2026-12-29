@@ -1,4 +1,4 @@
-package org.glavo.oruto.render.cpu;
+package org.glavo.oruto.scene.resource;
 
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -12,5 +12,5 @@ public interface ImageResourceResolver {
     ImageResourceResolver EMPTY = id -> null;
 
     /// Returns a stable view through frame completion or null for missing content.
-    @Nullable ImageView resolve(ImageResourceId imageId);
+    @Nullable SceneImageView resolve(ImageResourceId imageId);
 }

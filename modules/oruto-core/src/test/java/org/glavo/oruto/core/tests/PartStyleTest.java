@@ -13,6 +13,8 @@ import org.glavo.oruto.core.control.RangeSlider;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.style.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Gradient;
 import org.glavo.oruto.spi.surface.CursorShape;
@@ -195,7 +197,7 @@ final class PartStyleTest {
     private static byte[] render(UiRuntime ui) {
         var bytes = new byte[180 * 32 * 4];
         var target = CpuRenderTarget.of(MemorySegment.ofArray(bytes), 180, 32, 720,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
         new CpuRenderer().render(Objects.requireNonNull(ui.lastScene()), target);
         return bytes;
     }

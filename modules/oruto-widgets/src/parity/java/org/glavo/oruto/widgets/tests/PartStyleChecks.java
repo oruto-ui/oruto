@@ -6,8 +6,8 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.render.cpu.ImageResourceResolver;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.ImageResourceResolver;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.*;
@@ -36,7 +36,7 @@ public abstract class PartStyleChecks {
     private static final Color CYAN = Color.srgb(0, 1, 1);
 
     /// Rectangular ink makes text samples independent of system fonts and hinting.
-    private static final RenderResources INK = new RenderResources(ImageResourceResolver.EMPTY, (font, glyph, size, sink) -> {
+    private static final SceneRenderResources INK = new SceneRenderResources(ImageResourceResolver.EMPTY, (font, glyph, size, sink) -> {
         sink.moveTo(0, 0);
         sink.lineTo(size * .5f, 0);
         sink.lineTo(size * .5f, -size * .7f);

@@ -7,8 +7,8 @@ import org.glavo.oruto.base.resource.GlyphRun;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.print.PdfDocument;
 import org.glavo.oruto.print.PdfResources;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.render.cpu.CpuRenderTarget;
 import org.glavo.oruto.render.cpu.CpuRenderer;
 import org.glavo.oruto.scene.BlendMode;
@@ -73,7 +73,7 @@ final class Svg39ATest {
         byte[] pixels = new byte[w * h * 4];
         var target = CpuRenderTarget.of(
                 MemorySegment.ofArray(pixels), w, h, w * 4,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
         new CpuRenderer().render(scene, target);
         return pixels;
     }

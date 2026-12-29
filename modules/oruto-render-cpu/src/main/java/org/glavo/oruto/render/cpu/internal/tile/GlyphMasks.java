@@ -2,7 +2,7 @@ package org.glavo.oruto.render.cpu.internal.tile;
 
 import org.glavo.oruto.base.resource.GlyphRun;
 import org.glavo.oruto.base.resource.VariationCoordinates;
-import org.glavo.oruto.render.cpu.GlyphOutlineResolver;
+import org.glavo.oruto.scene.resource.GlyphOutlineResolver;
 import org.glavo.oruto.scene.FillRule;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.geometry.LineSegmentSink;

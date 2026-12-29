@@ -10,6 +10,11 @@ import org.glavo.oruto.font.GlyphOutlineScratch;
 import org.glavo.oruto.font.GlyphOutlineSink;
 import org.glavo.oruto.image.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.GlyphOutlineResolver;
+import org.glavo.oruto.scene.resource.ImageResourceResolver;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.text.TextAlign;
 import org.glavo.oruto.text.TextDirection;
@@ -109,9 +114,9 @@ final class TextEndToEndRenderTest {
         try (var pixels = PixelBuffer.allocateHeap(96, 64, PixelFormat.RGBA8_UNORM,
                 AlphaMode.STRAIGHT, ColorSpace.SRGB)) {
             var target = CpuRenderTarget.of(pixels.segment(), 96, 64, pixels.strideBytes(),
-                    CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
+                    ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
             new CpuRenderer().renderDisplayList(display, Color.TRANSPARENT, 1, target,
-                    new RenderResources(ImageResourceResolver.EMPTY, resolver));
+                    new SceneRenderResources(ImageResourceResolver.EMPTY, resolver));
             var codecs = ImageCodecRegistry.withBuiltins();
             var png = codecs.encodeToBytes(ImageFormat.PNG, pixels, EncodeOptions.defaults());
             try (var decoded = codecs.decode(MemorySegment.ofArray(png))) {

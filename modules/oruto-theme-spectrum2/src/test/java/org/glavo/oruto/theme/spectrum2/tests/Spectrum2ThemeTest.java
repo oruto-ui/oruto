@@ -10,7 +10,7 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.image.PixelBuffer;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.WritingMode;
@@ -172,7 +172,7 @@ final class Spectrum2ThemeTest {
                 assertEquals("a", field.text());
                 assertEquals(CheckState.CHECKED, check.state());
                 assertTrue(popover.isOpen());
-                try (var pixels = app.renderPixels(RenderResources.EMPTY)) {
+                try (var pixels = app.renderPixels(SceneRenderResources.EMPTY)) {
                     assertTrue(pixels.byteSize() > 0);
                 }
             }
@@ -196,7 +196,7 @@ final class Spectrum2ThemeTest {
                     app.runtime().runEventBatch(() -> theme.set(next));
                     app.commit();
                     assertEquals(mount, editor.mountId());
-                    try (var pixels = app.renderPixels(RenderResources.EMPTY)) {
+                    try (var pixels = app.renderPixels(SceneRenderResources.EMPTY)) {
                         assertEquals(0, rgba(pixels, 0, 0) & 255);
                         if (next == Themes.light()) {
                             assertEquals(0, rgba(pixels, 80, 0) & 255);
@@ -217,10 +217,10 @@ final class Spectrum2ThemeTest {
         var button = ActionButton.of("").variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
         try (var app = HeadlessTestPlatform.create(new Size(120, 40), 1, Color.TRANSPARENT)) {
             app.mount(button, Environment.empty().with(Theme.KEY, Theme.dynamic(theme)));
-            try (var before = app.renderPixels(RenderResources.EMPTY)) {
+            try (var before = app.renderPixels(SceneRenderResources.EMPTY)) {
                 app.runtime().runEventBatch(() -> theme.set(Spectrum2Theme.light()));
                 app.commit();
-                try (var after = app.renderPixels(RenderResources.EMPTY)) {
+                try (var after = app.renderPixels(SceneRenderResources.EMPTY)) {
                     assertEquals(0x3b63fbff, rgba(after, 60, 20));
                     assertEquals(255, rgba(before, 4, 4) & 255);
                     assertEquals(0, rgba(after, 4, 4) & 255);

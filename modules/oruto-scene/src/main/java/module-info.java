@@ -10,6 +10,7 @@ module org.glavo.oruto.scene {
     exports org.glavo.oruto.scene.geometry;
     exports org.glavo.oruto.scene.tree;
     exports org.glavo.oruto.scene.sync;
+    exports org.glavo.oruto.scene.resource;
     exports org.glavo.oruto.scene.raster to org.glavo.oruto.render.cpu, org.glavo.oruto.scene3d;
     exports org.glavo.oruto.scene.strips to org.glavo.oruto.render.cpu, org.glavo.oruto.render.gpu;
 }

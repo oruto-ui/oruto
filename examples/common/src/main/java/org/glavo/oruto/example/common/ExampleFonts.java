@@ -5,8 +5,8 @@ import org.glavo.oruto.core.font.FontManager;
 import org.glavo.oruto.core.font.WebFontFaceSource;
 import org.glavo.oruto.font.FontStyle;
 import org.glavo.oruto.font.UnicodeRangeSet;
-import org.glavo.oruto.render.cpu.ImageResourceResolver;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.ImageResourceResolver;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.spi.font.SystemFontProvider;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.text.FontFallbackChain;
@@ -90,8 +90,8 @@ public final class ExampleFonts implements AutoCloseable {
     }
 
     /// Composes application images with color emoji bitmaps and glyph outlines.
-    public RenderResources resources(ImageResourceResolver images) {
-        return new RenderResources(assets.fontManager().composeImageResolver(images),
+    public SceneRenderResources resources(ImageResourceResolver images) {
+        return new SceneRenderResources(assets.fontManager().composeImageResolver(images),
                 assets.fontManager().outlineResolver(), assets.fontManager().colorResolver());
     }
 

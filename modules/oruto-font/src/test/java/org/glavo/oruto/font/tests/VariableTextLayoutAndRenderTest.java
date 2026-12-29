@@ -11,6 +11,11 @@ import org.glavo.oruto.base.resource.*;
 import org.glavo.oruto.text.*;
 import org.glavo.oruto.core.scene.OutlineAdapter;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.GlyphOutlineResolver;
+import org.glavo.oruto.scene.resource.ImageResourceResolver;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import java.lang.foreign.MemorySegment;
 
@@ -31,8 +36,8 @@ class VariableTextLayoutAndRenderTest {
         var list=DisplayList.record(c -> c.drawGlyphRun(run,4,80,Brush.solid(Color.WHITE)));
         var bytes=new byte[192*112*4];
         var target=CpuRenderTarget.of(MemorySegment.ofArray(bytes),192,112,192*4,
-                CpuPixelFormat.RGBA8_UNORM,CpuAlphaMode.STRAIGHT,ColorSpace.SRGB);
-        var resources=new RenderResources(ImageResourceResolver.EMPTY,new GlyphOutlineResolver() {
+                ScenePixelFormat.RGBA8_UNORM,SceneAlphaMode.STRAIGHT,ColorSpace.SRGB);
+        var resources=new SceneRenderResources(ImageResourceResolver.EMPTY,new GlyphOutlineResolver() {
             /// A legacy dispatch would lose the normalized coordinates.
             @Override public boolean emitOutline(FontResourceId id,int glyph,float size,PathSink sink) {
                 throw new AssertionError("Missing variation coordinates");

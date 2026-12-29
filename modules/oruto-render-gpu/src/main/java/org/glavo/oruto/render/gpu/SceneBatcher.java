@@ -9,6 +9,8 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.resource.*;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.geometry.*;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.SceneImageView;
 import org.glavo.oruto.scene.strips.*;
 import org.glavo.oruto.scene.tree.*;
 import org.glavo.oruto.spi.gpu.*;
@@ -517,6 +519,20 @@ final class SceneBatcher extends SceneTraversal {
         }
     }
 
+    /// Converts a renderer-agnostic image view into a GPU texel upload descriptor.
+    private static @Nullable GpuImageData toGpuImage(@Nullable SceneImageView view) {
+        if (view == null) return null;
+        @Nullable GpuTextureFormat format = switch (view.pixelFormat()) {
+            case RGBA8_UNORM -> GpuTextureFormat.RGBA8_UNORM;
+            case BGRA8_UNORM -> GpuTextureFormat.BGRA8_UNORM;
+            case RGBA16_FLOAT -> GpuTextureFormat.RGBA16_FLOAT;
+            default -> null;
+        };
+        return format == null ? null : new GpuImageData(view.segment(), view.width(), view.height(),
+                view.strideBytes(), format, view.alphaMode() == SceneAlphaMode.PREMULTIPLIED,
+                view.colorSpace());
+    }
+
     /// Streams each triangle as a four-vertex strip ending in a degenerate triangle.
     @Override public void drawTriangleMesh(TriangleMesh mesh) {
         materialize();
@@ -526,7 +542,7 @@ final class SceneBatcher extends SceneTraversal {
         if (id != null) {
             region = atlas.lookup(id);
             if (region == null || region.width() != region.texture().width() || region.height() != region.texture().height()) {
-                @Nullable var data = resources.images().resolve(id);
+                @Nullable var data = toGpuImage(resources.images().resolve(id));
                 if (data == null) return;
                 region = atlas.mesh(id, data);
             }
@@ -607,7 +623,7 @@ final class SceneBatcher extends SceneTraversal {
         if (empty() || w <= 0 || h <= 0 || (source && (sw <= 0 || sh <= 0))) return;
         @Nullable PagedAtlasCache.Region region = atlas.lookup(id);
         if (region == null) {
-            @Nullable GpuImageData data = resources.images().resolve(id);
+            @Nullable GpuImageData data = toGpuImage(resources.images().resolve(id));
             if (data == null) return;
             region = atlas.put(id, data);
         }

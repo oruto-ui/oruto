@@ -308,7 +308,7 @@ final class NavigationAndOverlayControlsTest {
                 var bounds = requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Action")).bounds();
                 app.movePointer(bounds.centerX(), bounds.centerY(), PointerKind.MOUSE);
                 app.commit();
-                try (var pixels = app.renderPixels(org.glavo.oruto.render.cpu.RenderResources.EMPTY)) {
+                try (var pixels = app.renderPixels(org.glavo.oruto.scene.resource.SceneRenderResources.EMPTY)) {
                     assertTrue(pixels.width() > 0);
                 }
             }

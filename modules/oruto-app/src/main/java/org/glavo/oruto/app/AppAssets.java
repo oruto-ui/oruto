@@ -13,11 +13,11 @@ import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
-import org.glavo.oruto.render.cpu.ExternalSurfaceResolver;
-import org.glavo.oruto.render.cpu.ImageView;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.ExternalSurfaceResolver;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.spi.font.SystemFontProvider;
 import org.glavo.oruto.spi.resource.ResourceKey;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -55,15 +55,15 @@ public final class AppAssets implements AutoCloseable {
     /// Owns one pinned decoded image snapshot and its managed native storage arena.
     @NotNullByDefault
     private static final class ImageEntry {
-        /// Immutable CPU pixel view backed by {@link #arena}.
-        final ImageView view;
+        /// Immutable pixel view backed by {@link #arena}.
+        final SceneImageView view;
         /// Shared arena released when the lifecycle tracker reclaims this image.
         final Arena arena;
         /// Guards against double unpinning.
         final AtomicBoolean released = new AtomicBoolean();
 
         /// Binds a view to the arena that owns its backing memory.
-        ImageEntry(ImageView view, Arena arena) {
+        ImageEntry(SceneImageView view, Arena arena) {
             this.view = view;
             this.arena = arena;
         }
@@ -198,16 +198,16 @@ public final class AppAssets implements AutoCloseable {
         Objects.requireNonNull(encodedBytes, "encodedBytes");
         try (var decoded = codecs.decode(MemorySegment.ofArray(encodedBytes))) {
             var cpuFormat = switch (decoded.pixelFormat()) {
-                case BGRA8_UNORM -> CpuPixelFormat.BGRA8_UNORM;
-                case RGBA8_UNORM -> CpuPixelFormat.RGBA8_UNORM;
-            case RGBA16_FLOAT -> CpuPixelFormat.RGBA16_FLOAT;
+                case BGRA8_UNORM -> ScenePixelFormat.BGRA8_UNORM;
+                case RGBA8_UNORM -> ScenePixelFormat.RGBA8_UNORM;
+                case RGBA16_FLOAT -> ScenePixelFormat.RGBA16_FLOAT;
                 default -> throw new IllegalArgumentException(
                         "Unsupported decoded pixel format: " + decoded.pixelFormat());
             };
             var cpuAlpha = switch (decoded.alphaMode()) {
-                case PREMULTIPLIED -> CpuAlphaMode.PREMULTIPLIED;
-                case OPAQUE -> CpuAlphaMode.OPAQUE;
-                case STRAIGHT -> CpuAlphaMode.STRAIGHT;
+                case PREMULTIPLIED -> SceneAlphaMode.PREMULTIPLIED;
+                case OPAQUE -> SceneAlphaMode.OPAQUE;
+                case STRAIGHT -> SceneAlphaMode.STRAIGHT;
             };
             return registerPixels(decoded.width(), decoded.height(), decoded.strideBytes(),
                     cpuFormat, cpuAlpha, decoded.segment());
@@ -226,7 +226,7 @@ public final class AppAssets implements AutoCloseable {
 
     /// Copies pixel rows into a managed shared {@link Arena} and pins the image until released.
     public synchronized ImageResourceId registerPixels(int width, int height, int strideBytes,
-                                          CpuPixelFormat format, CpuAlphaMode alphaMode,
+                                          ScenePixelFormat format, SceneAlphaMode alphaMode,
                                           MemorySegment pixels) {
         ensureOpen();
         Objects.requireNonNull(format, "format");
@@ -244,7 +244,7 @@ public final class AppAssets implements AutoCloseable {
         try {
             MemorySegment copy = arena.allocate(byteSize);
             MemorySegment.copy(pixels, 0, copy, 0, byteSize);
-            var view = new ImageView(copy.asReadOnly(), width, height, strideBytes,
+            var view = new SceneImageView(copy.asReadOnly(), width, height, strideBytes,
                     format, alphaMode, ColorSpace.SRGB);
             var id = new ImageResourceId(nextImageId.getAndIncrement());
             var entry = new ImageEntry(view, arena);
@@ -275,14 +275,14 @@ public final class AppAssets implements AutoCloseable {
     }
 
     /// Resolves a registered image view by identifier, or null when missing or released.
-    public @Nullable ImageView resolveImage(ImageResourceId id) {
+    public @Nullable SceneImageView resolveImage(ImageResourceId id) {
         @Nullable ImageEntry entry = images.get(Objects.requireNonNull(id, "id"));
         if (entry == null && foundation != null) return foundation.resolveImage(id);
         return entry == null || entry.released.get() ? null : entry.view;
     }
 
     /// Looks up a local or shared image.
-    public @Nullable ImageView image(ImageResourceId id) {
+    public @Nullable SceneImageView image(ImageResourceId id) {
         return resolveImage(id);
     }
 
@@ -296,23 +296,23 @@ public final class AppAssets implements AutoCloseable {
         return SvgDocument.parse(Objects.requireNonNull(in, "in"));
     }
 
-    /// Builds {@link RenderResources} combining registered fonts, color glyphs, images, and external surfaces.
-    public RenderResources renderResources(ExternalSurfaceResolver externals) {
+    /// Builds {@link SceneRenderResources} combining registered fonts, color glyphs, images, and external surfaces.
+    public SceneRenderResources renderResources(ExternalSurfaceResolver externals) {
         Objects.requireNonNull(externals, "externals");
-        return new RenderResources(
+        return new SceneRenderResources(
                 fontManager.composeImageResolver(this::resolveImage),
                 fontManager.outlineResolver(),
                 fontManager.colorResolver(),
                 externals);
     }
 
-    /// Builds {@link RenderResources} with no external surface resolver.
-    public RenderResources renderResources() {
+    /// Builds {@link SceneRenderResources} with no external surface resolver.
+    public SceneRenderResources renderResources() {
         return renderResources(ExternalSurfaceResolver.EMPTY);
     }
 
-    /// Encodes a CPU {@link ImageView} into PNG bytes using this store's codec registry.
-    public byte[] encodePng(ImageView view) {
+    /// Encodes a {@link SceneImageView} into PNG bytes using this store's codec registry.
+    public byte[] encodePng(SceneImageView view) {
         Objects.requireNonNull(view, "view");
         var format = switch (view.pixelFormat()) {
             case BGRA8_UNORM -> PixelFormat.BGRA8_UNORM;

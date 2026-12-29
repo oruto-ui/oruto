@@ -16,7 +16,7 @@ import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.core.widgets.Flex;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.core.widgets.Row;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.WritingMode;
@@ -364,7 +364,7 @@ final class PickersAndDisplayWidgetsTest {
             status.set(AvatarStatus.BUSY);
             app.commit();
             assertEquals(AvatarStatus.BUSY, rounded.status());
-            assertTrue(app.renderPng(RenderResources.EMPTY).length > 100);
+            assertTrue(app.renderPng(SceneRenderResources.EMPTY).length > 100);
         }
     }
 

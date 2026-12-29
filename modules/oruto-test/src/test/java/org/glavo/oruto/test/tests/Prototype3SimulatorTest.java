@@ -18,6 +18,10 @@ import org.glavo.oruto.image.AlphaMode;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.sync.SceneDelta;
 import org.glavo.oruto.scene.sync.SceneDeltaEngine;
@@ -67,17 +71,17 @@ final class Prototype3SimulatorTest {
     }
 
     /// A solid, resource-dependent texel, scaled by the image widget.
-    private static ImageView image(ImageResourceId id) {
+    private static SceneImageView image(ImageResourceId id) {
         byte[] texel = {(byte) id.value(), 60, (byte) 232, -1};
-        return new ImageView(MemorySegment.ofArray(texel), 1, 1, 4, CpuPixelFormat.RGBA8_UNORM,
-                CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
+        return new SceneImageView(MemorySegment.ofArray(texel), 1, 1, 4, ScenePixelFormat.RGBA8_UNORM,
+                SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
     }
 
     /// Renders reconstructed snapshots through the CPU backend using in-memory font data.
-    private static PixelBuffer draw(Scene scene, RenderResources resources) {
+    private static PixelBuffer draw(Scene scene, SceneRenderResources resources) {
         var pixels = PixelBuffer.allocateHeap(160, 160, PixelFormat.RGBA8_UNORM, AlphaMode.STRAIGHT, ColorSpace.SRGB);
         var target = CpuRenderTarget.of(pixels.segment(), 160, 160, pixels.strideBytes(),
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
         new CpuRenderer().render(scene, target, resources);
         return pixels;
     }
@@ -171,7 +175,7 @@ final class Prototype3SimulatorTest {
             assertEquals(SyncDeliveryMode.FULL_SNAPSHOT, replacement.deliveryMode());
             assertEquals(log, merged.reliableRecords());
             assertEquals(log, replacement.reliableRecords());
-            var resources = new RenderResources(Prototype3SimulatorTest::image, (id, glyph, size, sink) ->
+            var resources = new SceneRenderResources(Prototype3SimulatorTest::image, (id, glyph, size, sink) ->
                     TestFonts.face().emitOutline(glyph, size, true, new RenderFixtures.Outline(sink)));
             try (var expected = host.renderPixels(resources);
                  var a = draw(immediate, resources);

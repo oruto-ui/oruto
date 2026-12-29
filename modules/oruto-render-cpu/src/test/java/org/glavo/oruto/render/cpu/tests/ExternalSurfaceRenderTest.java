@@ -5,6 +5,10 @@ import org.glavo.oruto.base.color.*;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.tree.*;
 import java.lang.foreign.*;
@@ -29,9 +33,9 @@ class ExternalSurfaceRenderTest {
         var first = scene(1);
         assertEquals(new Rect(8,8,48,48), SceneDamage.computeDamage(first, scene(2)));
         var rows = MemorySegment.ofArray(new byte[]{0,0,-1,-1});
-        var resources = new RenderResources(RenderResources.EMPTY.images(), RenderResources.EMPTY.glyphs(),
-                GlyphColorResolver.EMPTY, id -> new ImageView(rows,1,1,4,CpuPixelFormat.BGRA8_UNORM,
-                CpuAlphaMode.PREMULTIPLIED, ColorSpace.SRGB));
+        var resources = new SceneRenderResources(SceneRenderResources.EMPTY.images(), SceneRenderResources.EMPTY.glyphs(),
+                GlyphColorResolver.EMPTY, id -> new SceneImageView(rows,1,1,4,ScenePixelFormat.BGRA8_UNORM,
+                SceneAlphaMode.PREMULTIPLIED, ColorSpace.SRGB));
         var data = MemorySegment.ofArray(new byte[96*96*4]);
         new CpuRenderer().renderDisplayList(((DisplayListNode) first.root()).displayList(), Color.BLACK, 1,
                 RenderFixtures.target(data,96,96), resources);

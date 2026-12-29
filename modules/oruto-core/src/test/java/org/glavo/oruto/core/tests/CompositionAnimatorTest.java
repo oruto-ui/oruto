@@ -56,7 +56,7 @@ final class CompositionAnimatorTest {
         final UiRuntime ui = new UiRuntime();
         /// Inline frame pump driven only by queued wakeups.
         final WindowHostSession session = new WindowHostSession(host, surface, ui,
-                SurfacePresenter.cpu(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
+                SurfacePresenter.of(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
         /// Target whose mount can be recycled.
         final Box box = Box.create().size(20, 20).style(s -> s.bg(Color.BLACK));
         /// Parent keeps the target at its preferred size.

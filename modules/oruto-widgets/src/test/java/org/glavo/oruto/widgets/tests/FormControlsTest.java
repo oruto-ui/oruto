@@ -11,7 +11,7 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.*;
 import org.glavo.oruto.widgets.icon.StandardIcon;
@@ -47,7 +47,7 @@ final class FormControlsTest {
             host.pressKey(SPACE, 0, null);
             host.pressKey(ENTER, 0, null);
             assertEquals(3, clicks.get());
-            assertTrue(host.renderPng(RenderResources.EMPTY).length > 128);
+            assertTrue(host.renderPng(SceneRenderResources.EMPTY).length > 128);
             first.disabled(true);
             host.commit();
             assertEquals(ActionDispatchStatus.REJECTED_BLOCKED_OR_DISABLED,
@@ -153,7 +153,7 @@ final class FormControlsTest {
             assertEquals(.75, host.requireByTestTag("bar").valueNow());
             assertEquals(0, host.runtime().activeTickers());
             assertTrue(Objects.requireNonNull(host.runtime().lastScene()).hasCompositionTracks());
-            assertTrue(host.renderPng(RenderResources.EMPTY).length > 128);
+            assertTrue(host.renderPng(SceneRenderResources.EMPTY).length > 128);
         }
     }
 }

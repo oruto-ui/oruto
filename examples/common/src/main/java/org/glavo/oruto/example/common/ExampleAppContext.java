@@ -2,7 +2,7 @@ package org.glavo.oruto.example.common;
 
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.spi.gpu.GpuHal;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -137,7 +137,7 @@ public final class ExampleAppContext {
     public String activeBackendLabel() { return presenter.activeBackendLabel(); }
 
     /// Creates an isolated window presenter sharing the session's selected GPU backend when supported.
-    public ExamplePresenter createWindowPresenter(WindowSurface target, RenderResources resources, long atlasBudgetBytes) {
+    public ExamplePresenter createWindowPresenter(WindowSurface target, SceneRenderResources resources, long atlasBudgetBytes) {
         @Nullable GpuHal selected = gpuHal != null && target.queryCapability(NativeHandleCapability.class) != null
                 ? gpuHal : null;
         return new ExamplePresenter(target, resources, selected, atlasBudgetBytes);

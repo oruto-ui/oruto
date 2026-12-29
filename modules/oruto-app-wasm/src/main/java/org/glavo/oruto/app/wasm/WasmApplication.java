@@ -7,7 +7,7 @@ import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.platform.wasm.WasmCanvas;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.WindowSurface;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -60,7 +60,7 @@ public final class WasmApplication implements AutoCloseable {
 
     /// Opens once, then calls mount after renderer selection. Use auto, cpu, webgpu or webgl2.
     /// The asset directory must end in a slash. Return to the browser after calling this method.
-    public void start(String canvasId, String assetBase, String renderer, RenderResources resources,
+    public void start(String canvasId, String assetBase, String renderer, SceneRenderResources resources,
                       Mount mount) {
         if (closed || session != null) throw new IllegalStateException("Application already started or closed");
         try {

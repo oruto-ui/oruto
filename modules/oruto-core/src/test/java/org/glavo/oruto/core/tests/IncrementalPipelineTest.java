@@ -21,6 +21,8 @@ import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.Stack;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.scene.Brush;
 import java.lang.foreign.MemorySegment;
 import java.util.Objects;
@@ -52,7 +54,7 @@ final class IncrementalPipelineTest {
     private static byte[] pixels(UiRuntime ui) {
         var bytes = new byte[256 * 64 * 4];
         var target = CpuRenderTarget.of(MemorySegment.ofArray(bytes), 256, 64, 1024,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
         new CpuRenderer().render(Objects.requireNonNull(ui.lastScene()), target);
         return bytes;
     }

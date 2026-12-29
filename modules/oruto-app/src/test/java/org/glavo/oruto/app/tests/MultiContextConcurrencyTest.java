@@ -7,8 +7,8 @@ import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.*;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.spi.host.*;
 import org.glavo.oruto.spi.surface.WindowSurface;
 import org.glavo.oruto.widgets.theme.Theme;
@@ -48,7 +48,7 @@ final class MultiContextConcurrencyTest {
         MemorySegment pinned;
         try (var shared = new SharedAppAssets(); var pool = RenderExecutor.sharedPool(2);
              var clients = Executors.newFixedThreadPool(8)) {
-            var preload = shared.registerPixels(1, 1, 4, CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, pixel(255));
+            var preload = shared.registerPixels(1, 1, 4, ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, pixel(255));
             assertEquals(1, preload.value());
             pinned = Objects.requireNonNull(shared.image(preload)).segment();
             var config = AppLaunchConfig.builder("Clients", SIZE).sharedAssets(shared).renderExecutor(pool).build();
@@ -64,7 +64,7 @@ final class MultiContextConcurrencyTest {
                         MemorySegment local;
                         try (var session = OrutoApp.attachAdopted(host, surface, config, context -> {
                             var image = context.assets().registerPixels(1, 1, 4,
-                                    CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, pixel(id));
+                                    ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, pixel(id));
                             assertEquals(1_000_000, image.value());
                             return Row.create().children(ImageWidget.of(preload, new Size(1, 1)),
                                     ImageWidget.of(image, new Size(1, 1)), TextWidget.bind(text::get));

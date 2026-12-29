@@ -13,8 +13,8 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.render.cpu.ImageResourceResolver;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.ImageResourceResolver;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.M3StateLayer;
@@ -98,7 +98,7 @@ final class Material3ThemeTest {
             assertFalse(ripple.isActive());
             assertEquals(0, platform.runtime().activeTickers());
             // Ensure painting settled ripple produces no errors.
-            var resources = new RenderResources(ImageResourceResolver.EMPTY, (font, glyph, size, sink) -> false);
+            var resources = new SceneRenderResources(ImageResourceResolver.EMPTY, (font, glyph, size, sink) -> false);
             assertDoesNotThrow(() -> {
                 try (var pixels = platform.renderPixels(resources)) {
                     assertTrue(pixels.byteSize() > 0);

@@ -3,7 +3,7 @@ package org.glavo.oruto.render.cpu.tests;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.render.cpu.CpuRenderer;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.scene.tree.*;
@@ -26,7 +26,7 @@ final class CompositionClipCpuRenderTest {
     /// Renders a full or damaged frame on a white background.
     private void draw(Scene scene, @Nullable EvaluatedPose pose, byte[] pixels, @Nullable DamageRegion damage) {
         renderer.render(scene, pose, RenderFixtures.target(MemorySegment.ofArray(pixels), 256, 128),
-                RenderResources.EMPTY, damage);
+                SceneRenderResources.EMPTY, damage);
     }
 
     /// Uses exact fractions so the reference geometry can be computed directly.

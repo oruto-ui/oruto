@@ -6,8 +6,13 @@ import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.scene.SceneSurfacePresenter;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.scene.raster.RasterWorkers;
+import org.glavo.oruto.scene.resource.RenderStats;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.surface.SoftwarePresentCapability;
 import org.glavo.oruto.spi.surface.SoftwareRegionPresentCapability;
@@ -18,59 +23,59 @@ import org.jetbrains.annotations.Nullable;
 
 /// Renders translucent scenes with premultiplied alpha. Use one presenter per render thread.
 @NotNullByDefault
-public final class CpuSurfacePresenter {
+public final class CpuSurfacePresenter implements SceneSurfacePresenter {
     /// Reusable tile storage.
     private final CpuRenderer renderer;
     /// Borrowed resource resolvers.
-    private final RenderResources resources;
+    private final SceneRenderResources resources;
 
     /// Snapshot from the last successful presentation.
-    private CpuRenderStats lastStats = CpuRenderStats.EMPTY;
+    private RenderStats lastStats = RenderStats.EMPTY;
 
     /// Includes synchronization reported by the surface lease.
-    public CpuRenderStats lastRenderStats() { return lastStats; }
+    @Override public RenderStats lastRenderStats() { return lastStats; }
 
     /// Creates a presenter for scenes without external resources.
     public CpuSurfacePresenter() {
-        this(RenderResources.EMPTY);
+        this(SceneRenderResources.EMPTY);
     }
 
     /// Creates a presenter with shared resource resolvers.
-    public CpuSurfacePresenter(RenderResources resources) {
+    public CpuSurfacePresenter(SceneRenderResources resources) {
         this(resources, RasterWorkers.recommended());
     }
 
     /// Requests a positive thread count including the caller, capped at eight.
     /// Pass one to render entirely on the calling thread.
-    public CpuSurfacePresenter(RenderResources resources, int parallelism) {
+    public CpuSurfacePresenter(SceneRenderResources resources, int parallelism) {
         this.resources = Objects.requireNonNull(resources);
         renderer = new CpuRenderer(parallelism);
     }
 
     /// Releases retained raster scratch storage between presentations.
-    public void hibernate() {
+    @Override public void hibernate() {
         renderer.trimScratchMemory();
     }
 
     /// Returns false if the surface cannot supply a frame. Partial damage requires retained pixels.
-    public boolean present(Surface surface, Scene scene, @Nullable Rect logicalDamage) {
+    @Override public boolean present(Surface surface, Scene scene, @Nullable Rect logicalDamage) {
         return present(surface, scene, logicalDamage == null ? null : DamageRegion.of(logicalDamage));
     }
 
     /// Renders and submits disjoint tile runs to a retained software frame.
-    public boolean present(Surface surface, Scene scene, @Nullable DamageRegion logicalDamage) {
+    @Override public boolean present(Surface surface, Scene scene, @Nullable DamageRegion logicalDamage) {
         return present(surface, scene, null, logicalDamage);
     }
 
     /// Presents a borrowed sample to the software frame.
-    public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+    @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                            @Nullable DamageRegion logicalDamage) {
         return present(surface, scene, pose, logicalDamage, resources);
     }
 
     /// Borrows resource resolvers for one submission so worker scratch can serve isolated contexts.
     public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
-                           @Nullable DamageRegion logicalDamage, RenderResources resources) {
+                           @Nullable DamageRegion logicalDamage, SceneRenderResources resources) {
         int width = Math.round(scene.viewportSize().width() * scene.scaleFactor());
         int height = Math.round(scene.viewportSize().height() * scene.scaleFactor());
         if (width <= 0 || height <= 0) return false;
@@ -83,7 +88,7 @@ public final class CpuSurfacePresenter {
             try (session) {
                 if (!renderer.renderRegions(scene, pose, session, resources, logicalDamage)) return false;
                 var stats = renderer.lastRenderStats();
-                lastStats = new CpuRenderStats(stats.damageRects(), stats.dirtyTiles(), stats.totalTiles(),
+                lastStats = new RenderStats(stats.damageRects(), stats.dirtyTiles(), stats.totalTiles(),
                         stats.renderNanos(), session.lastSyncedBytes(),
                         beginWait + stats.acquireWaitNanos(), stats.submitNanos(), stats.transferRegions());
                 return true;
@@ -96,9 +101,9 @@ public final class CpuSurfacePresenter {
         long acquireWaitNanos = System.nanoTime() - acquireStart;
         if (frame == null) return false;
         try (frame) {
-            var format = frame.bgraOrder() ? CpuPixelFormat.BGRA8_UNORM : CpuPixelFormat.RGBA8_UNORM;
+            var format = frame.bgraOrder() ? ScenePixelFormat.BGRA8_UNORM : ScenePixelFormat.RGBA8_UNORM;
             var target = CpuRenderTarget.of(frame.pixels(), frame.width(), frame.height(), frame.strideBytes(),
-                    format, scene.backgroundColor().alpha() == 1f ? CpuAlphaMode.OPAQUE : CpuAlphaMode.PREMULTIPLIED,
+                    format, scene.backgroundColor().alpha() == 1f ? SceneAlphaMode.OPAQUE : SceneAlphaMode.PREMULTIPLIED,
                     ColorSpace.SRGB);
             renderer.render(scene, pose, target, resources, logicalDamage);
             @Nullable var physical = renderer.lastRenderedPhysicalDamageRegion();
@@ -107,14 +112,14 @@ public final class CpuSurfacePresenter {
             long submitNanos = System.nanoTime() - submitStart;
             var stats = renderer.lastRenderStats();
             int transferRegions = physical == null ? 1 : physical.size();
-            lastStats = new CpuRenderStats(stats.damageRects(), stats.dirtyTiles(), stats.totalTiles(),
+            lastStats = new RenderStats(stats.damageRects(), stats.dirtyTiles(), stats.totalTiles(),
                     stats.renderNanos(), frame.lastSyncedBytes(), acquireWaitNanos, submitNanos, transferRegions);
             return true;
         }
     }
 
     /// Configures text on the owning presentation thread.
-    public void configureText(org.glavo.oruto.scene.SubpixelLayout layout, org.glavo.oruto.scene.GlyphHintingMode hinting) {
+    @Override public void configureText(org.glavo.oruto.scene.SubpixelLayout layout, org.glavo.oruto.scene.GlyphHintingMode hinting) {
         renderer.configureText(layout, hinting);
     }
 
@@ -124,7 +129,7 @@ public final class CpuSurfacePresenter {
     }
 
     /// Configures HDR headroom, SDR white luminance, tone mapping, and color-management policy.
-    public void configureColor(float targetHeadroom, float sdrWhiteNits,
+    @Override public void configureColor(float targetHeadroom, float sdrWhiteNits,
                                ToneMappingMode toneMapping, ColorManagementPolicy policy) {
         renderer.configureColor(targetHeadroom, sdrWhiteNits, toneMapping, policy);
     }

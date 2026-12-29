@@ -1,11 +1,16 @@
 package org.glavo.oruto.render.gpu.tests;
 
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.resource.*;
 import org.glavo.oruto.render.gpu.*;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.geometry.PathFlattener;
+import org.glavo.oruto.scene.resource.GlyphOutlineResolver;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.SceneImageView;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.scene.strips.*;
 import org.glavo.oruto.scene.tree.*;
 import org.glavo.oruto.spi.gpu.*;
@@ -24,7 +29,7 @@ class GpuBatchingTest {
         var seen = new java.util.ArrayList<VariationCoordinates>();
         var light = VariationCoordinates.ofF2Dot14((short) -8192);
         var bold = VariationCoordinates.ofF2Dot14((short) 16384);
-        var resolver = new GpuGlyphOutlineResolver() {
+        var resolver = new GlyphOutlineResolver() {
             @Override public boolean emitOutline(FontResourceId font, int glyph, float size, PathSink sink) {
                 throw new AssertionError("Missing design coordinates");
             }
@@ -83,7 +88,8 @@ class GpuBatchingTest {
 
     /// Provides a stable raster and a nonempty glyph outline.
     static GpuRenderResources resources() {
-        var image = new GpuImageData(MemorySegment.ofArray(new byte[64]), 4, 4, 16, GpuTextureFormat.RGBA8_UNORM, true);
+        var image = new SceneImageView(MemorySegment.ofArray(new byte[64]), 4, 4, 16,
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
         return new GpuRenderResources(id -> image, (id, glyph, size, sink) -> {
             sink.moveTo(0, 0);
             sink.lineTo(size, 0);

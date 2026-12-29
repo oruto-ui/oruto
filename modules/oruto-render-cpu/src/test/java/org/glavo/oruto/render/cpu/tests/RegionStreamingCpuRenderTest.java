@@ -3,6 +3,9 @@ package org.glavo.oruto.render.cpu.tests;
 import org.glavo.oruto.base.color.*;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.scene.tree.*;
@@ -50,9 +53,9 @@ final class RegionStreamingCpuRenderTest {
         int w = (int) scene.viewportSize().width(), h = (int) scene.viewportSize().height();
         var image = new byte[w * h * layout.bytesPerPixel()];
         var target = CpuRenderTarget.of(MemorySegment.ofArray(image), w, h, w * layout.bytesPerPixel(),
-                CpuPixelFormat.valueOf(layout.name()), layout.hasAlpha() ? CpuAlphaMode.PREMULTIPLIED : CpuAlphaMode.OPAQUE,
+                ScenePixelFormat.valueOf(layout.name()), layout.hasAlpha() ? SceneAlphaMode.PREMULTIPLIED : SceneAlphaMode.OPAQUE,
                 ColorSpace.SRGB, true);
-        renderer.render(scene, pose, target, RenderResources.EMPTY, null);
+        renderer.render(scene, pose, target, SceneRenderResources.EMPTY, null);
         return image;
     }
 
@@ -73,7 +76,7 @@ final class RegionStreamingCpuRenderTest {
                         new SoftwareRegionConstraints(w * bpp * 32, 0, 0, layout, true, true, true),
                         new SoftwareRegionConstraints(w * bpp * 64, 0, 0, layout, true, true, true))) {
                     try (var session = new RegionRecorder(w, h, limits, false, false)) {
-                        assertTrue(renderer.renderRegions(scene, pose, session, RenderResources.EMPTY, null));
+                        assertTrue(renderer.renderRegions(scene, pose, session, SceneRenderResources.EMPTY, null));
                         assertTrue(session.committed);
                         assertNull(session.damage);
                         assertEquals(expected.length, session.lastSyncedBytes());
@@ -91,12 +94,12 @@ final class RegionStreamingCpuRenderTest {
         var damage = DamageRegion.of(new Rect(58, 48, 3, 6)).union(new Rect(329, 205, 2, 2));
         var expected = new byte[333 * 211 * 4];
         var target = CpuRenderTarget.of(MemorySegment.ofArray(expected), 333, 211, 333 * 4,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
-        renderer.render(scene, pose, target, RenderResources.EMPTY, damage);
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
+        renderer.render(scene, pose, target, SceneRenderResources.EMPTY, damage);
         var physical = java.util.Objects.requireNonNull(renderer.lastRenderedPhysicalDamageRegion());
         assertTrue(physical.totalPixels() > 2 * 1024);
         try (var session = new RegionRecorder(333, 211, SoftwareRegionConstraints.rgba8(4096), false, false)) {
-            assertTrue(renderer.renderRegions(scene, pose, session, RenderResources.EMPTY, damage));
+            assertTrue(renderer.renderRegions(scene, pose, session, SceneRenderResources.EMPTY, damage));
             assertEquals(physical, session.damage);
             assertArrayEquals(expected, session.image);
         }
@@ -122,7 +125,7 @@ final class RegionStreamingCpuRenderTest {
         var limits = SoftwareRegionConstraints.rgba8(350000);
         for (int mode = 0; mode < 3; mode++) {
             try (var session = new RegionRecorder(645, 487, limits, mode == 1, mode == 2)) {
-                assertTrue(renderer.renderRegions(scene, session, RenderResources.EMPTY, null));
+                assertTrue(renderer.renderRegions(scene, session, SceneRenderResources.EMPTY, null));
                 assertTrue(session.acquired.size() >= 3);
                 assertArrayEquals(expected, session.image);
             }
@@ -138,7 +141,7 @@ final class RegionStreamingCpuRenderTest {
             var limits = new SoftwareRegionConstraints(90000, 0, 64, SoftwarePixelLayout.RGBA8_UNORM,
                     false, bands, true);
             try (var session = new RegionRecorder(333, 211, limits, false, false)) {
-                assertTrue(renderer.renderRegions(scene, session, RenderResources.EMPTY, damage));
+                assertTrue(renderer.renderRegions(scene, session, SceneRenderResources.EMPTY, damage));
                 assertEquals(List.of(new IntRect(0, 0, bands ? 333 : 32, bands ? 64 : 32),
                         new IntRect(bands ? 0 : 320, 192, bands ? 333 : 13, 19)), session.acquired);
                 assertEquals(0, session.image[105 * 333 * 4]);
@@ -155,7 +158,7 @@ final class RegionStreamingCpuRenderTest {
             var limits = new SoftwareRegionConstraints(4096, 0, 0, SoftwarePixelLayout.RGBA8_UNORM,
                     false, false, retained);
             try (var session = new RegionRecorder(200, 150, limits, false, false)) {
-                assertTrue(renderer.renderRegions(scene, session, RenderResources.EMPTY, DamageRegion.EMPTY));
+                assertTrue(renderer.renderRegions(scene, session, SceneRenderResources.EMPTY, DamageRegion.EMPTY));
                 assertTrue(session.committed);
                 assertEquals(retained ? IntDamageRegion.EMPTY : null, session.damage);
                 assertEquals(retained ? 0 : 35, renderer.lastRenderStats().dirtyTiles());
@@ -174,8 +177,8 @@ final class RegionStreamingCpuRenderTest {
         var nearby = DamageRegion.of(new Rect(1, 1, 4, 4)).union(new Rect(65, 1, 4, 4));
         try (var split = new RegionRecorder(256, 64, base, false, false);
              var merged = new RegionRecorder(256, 64, base.withMergePolicy(1024, 0), false, false)) {
-            assertTrue(renderer.renderRegions(plain, split, RenderResources.EMPTY, nearby));
-            assertTrue(renderer.renderRegions(plain, merged, RenderResources.EMPTY, nearby));
+            assertTrue(renderer.renderRegions(plain, split, SceneRenderResources.EMPTY, nearby));
+            assertTrue(renderer.renderRegions(plain, merged, SceneRenderResources.EMPTY, nearby));
             assertEquals(List.of(new IntRect(0, 0, 32, 32), new IntRect(64, 0, 32, 32)), split.acquired);
             assertEquals(List.of(new IntRect(0, 0, 96, 32)), merged.acquired);
             assertEquals(1, renderer.lastRenderStats().transferRegions());
@@ -185,8 +188,8 @@ final class RegionStreamingCpuRenderTest {
         var distant = DamageRegion.of(new Rect(1, 1, 4, 4)).union(new Rect(225, 1, 4, 4));
         try (var tight = new RegionRecorder(256, 32, SoftwareRegionConstraints.rgba8(8192).withMergePolicy(0, 1), false, false);
              var roomy = new RegionRecorder(256, 32, SoftwareRegionConstraints.rgba8(65536).withMergePolicy(0, 1), false, false)) {
-            assertTrue(renderer.renderRegions(plain, tight, RenderResources.EMPTY, distant));
-            assertTrue(renderer.renderRegions(plain, roomy, RenderResources.EMPTY, distant));
+            assertTrue(renderer.renderRegions(plain, tight, SceneRenderResources.EMPTY, distant));
+            assertTrue(renderer.renderRegions(plain, roomy, SceneRenderResources.EMPTY, distant));
             assertEquals(2, tight.acquired.size());
             assertEquals(List.of(new IntRect(0, 0, 256, 32)), roomy.acquired);
         }
@@ -204,8 +207,8 @@ final class RegionStreamingCpuRenderTest {
                 new GroupNode(4, List.of(background, gapGlass)));
         var expected = new byte[160 * 96 * 4];
         var refTarget = CpuRenderTarget.of(MemorySegment.ofArray(expected), 160, 96, 160 * 4,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
-        renderer.render(backdropScene, refTarget, RenderResources.EMPTY, (DamageRegion) null);
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
+        renderer.render(backdropScene, refTarget, SceneRenderResources.EMPTY, (DamageRegion) null);
 
         var gapLimits = SoftwareRegionConstraints.rgba8(65536).withMergePolicy(2048, 0);
         try (var session = new RegionRecorder(160, 96, gapLimits, false, false)) {
@@ -215,7 +218,7 @@ final class RegionStreamingCpuRenderTest {
                 java.util.Arrays.fill(session.image, y * 160 * 4, (y * 160 + 96) * 4, (byte) 0x55);
             }
             var twoEdges = DamageRegion.of(new Rect(2, 2, 4, 4)).union(new Rect(66, 2, 4, 4));
-            assertTrue(renderer.renderRegions(backdropScene, session, RenderResources.EMPTY, twoEdges));
+            assertTrue(renderer.renderRegions(backdropScene, session, SceneRenderResources.EMPTY, twoEdges));
             assertEquals(IntDamageRegion.of(List.of(new IntRect(0, 0, 32, 32), new IntRect(64, 0, 32, 32))),
                     renderer.lastRenderedPhysicalDamageRegion());
             assertEquals(List.of(new IntRect(0, 0, 96, 32)), session.acquired);

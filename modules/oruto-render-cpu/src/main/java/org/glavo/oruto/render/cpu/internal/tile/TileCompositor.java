@@ -1,6 +1,6 @@
 package org.glavo.oruto.render.cpu.internal.tile;
 
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.jetbrains.annotations.Unmodifiable;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
@@ -1107,8 +1107,8 @@ final class TileCompositor {
     private void managedRow8(TileOutput target, float[] data, int p, int bytes) {
         int red = target.red;
         int blue = 2 - red;
-        boolean opaque = target.alpha == org.glavo.oruto.render.cpu.CpuAlphaMode.OPAQUE;
-        boolean premul = target.alpha == org.glavo.oruto.render.cpu.CpuAlphaMode.PREMULTIPLIED;
+        boolean opaque = target.alpha == org.glavo.oruto.scene.resource.SceneAlphaMode.OPAQUE;
+        boolean premul = target.alpha == org.glavo.oruto.scene.resource.SceneAlphaMode.PREMULTIPLIED;
         float headroom = target.targetHeadroom;
         float peak = target.contentPeak;
         float whiteNits = target.sdrWhiteNits;
@@ -1151,8 +1151,8 @@ final class TileCompositor {
 
     /// Encodes IEEE 754 binary16 RGBA rows without clamping extended-range channels to [0, 1].
     private void encodeFloat16Row(TileOutput target, float[] data, int p, int bytes) {
-        boolean opaque = target.alpha == org.glavo.oruto.render.cpu.CpuAlphaMode.OPAQUE;
-        boolean premul = target.alpha == org.glavo.oruto.render.cpu.CpuAlphaMode.PREMULTIPLIED;
+        boolean opaque = target.alpha == org.glavo.oruto.scene.resource.SceneAlphaMode.OPAQUE;
+        boolean premul = target.alpha == org.glavo.oruto.scene.resource.SceneAlphaMode.PREMULTIPLIED;
         float headroom = target.targetHeadroom;
         float peak = target.contentPeak;
         float whiteNits = target.sdrWhiteNits;
@@ -1213,7 +1213,7 @@ final class TileCompositor {
     private void packedRow(TileOutput target, float[] data, int p, int x, int y, int bytes) {
         for (int i = 0; i < bytes; x++, p += 4) {
             float d = target.dither ? BAYER4[((y & 3) << 2) | (x & 3)] : 0;
-            if (target.format == CpuPixelFormat.RGB565) {
+            if (target.format == ScenePixelFormat.RGB565) {
                 int packed = quantize(data[p], target.srgb, 31, d) << 11
                         | quantize(data[p + 1], target.srgb, 63, d) << 5
                         | quantize(data[p + 2], target.srgb, 31, d);

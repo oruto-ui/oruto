@@ -84,7 +84,7 @@ final class TerminalViewInteractionTest {
         final UiRuntime ui = new UiRuntime();
         /// CPU frame pump.
         final WindowHostSession window = new WindowHostSession(host, surface, ui,
-                SurfacePresenter.cpu(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
+                SurfacePresenter.of(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
         /// In-process guest.
         final Guest guest = new Guest();
         /// Fallback metrics keep geometry deterministic without a font provider.

@@ -4,6 +4,8 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.resource.GlyphRun;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.GlyphOutlineResolver;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.tree.*;
 import java.lang.foreign.MemorySegment;
@@ -36,7 +38,7 @@ class EarlyCullingTest {
                         new DisplayListNode(5, Point.ZERO, list))));
         var scene = Scene.of(1, new Size(96, 96), 1, Color.TRANSPARENT, root);
         int[] calls = new int[2];
-        var resources = new RenderResources(id -> {
+        var resources = new SceneRenderResources(id -> {
             calls[0]++;
             return null;
         }, (font, id, size, sink) -> {
@@ -65,7 +67,7 @@ class EarlyCullingTest {
             c.drawGlyphRun(RUN, 50, 3, WHITE);
         });
         int[] calls = new int[1];
-        var resources = new RenderResources(id -> fail("clipped image resolved"), (font, id, size, sink) -> {
+        var resources = new SceneRenderResources(id -> fail("clipped image resolved"), (font, id, size, sink) -> {
             calls[0]++;
             return glyph(font, id, size, sink);
         });
@@ -96,7 +98,7 @@ class EarlyCullingTest {
             });
             var scene = Scene.of(1, new Size(96, 96), 1, Color.TRANSPARENT, new DisplayListNode(1, Point.ZERO, list));
             int[] calls = new int[2];
-            var resources = new RenderResources(id -> {
+            var resources = new SceneRenderResources(id -> {
                 calls[0]++;
                 return null;
             }, (font, id, size, sink) -> {
@@ -129,7 +131,7 @@ class EarlyCullingTest {
         var renderer = new CpuRenderer();
         byte[] data = new byte[96 * 96 * 4];
         var output = target(MemorySegment.ofArray(data), 96, 96);
-        renderer.render(scene, output, RenderResources.EMPTY, new Rect(42, 31, 1, 1));
+        renderer.render(scene, output, SceneRenderResources.EMPTY, new Rect(42, 31, 1, 1));
         assertEquals(255, alpha(data, 42, 32));
         assertEquals(0, alpha(data, 42, 72));
     }
@@ -149,7 +151,7 @@ class EarlyCullingTest {
             c.withTransform(Affine.translate(82, 74), v -> v.drawDisplayList(distant));
         });
         var scene = Scene.of(1, new Size(96, 96), 1, Color.TRANSPARENT, new DisplayListNode(1, Point.ZERO, list));
-        var resources = new RenderResources(id -> fail("distant image resolved"), GlyphOutlineResolver.EMPTY);
+        var resources = new SceneRenderResources(id -> fail("distant image resolved"), GlyphOutlineResolver.EMPTY);
         byte[] data = new byte[96 * 96 * 4];
         new CpuRenderer().render(scene, target(MemorySegment.ofArray(data), 96, 96), resources,
                 new Rect(42, 11, 1, 1));
@@ -169,7 +171,7 @@ class EarlyCullingTest {
             c.drawGlyphRun(RUN, 32, 0, WHITE);
         });
         var scene = Scene.of(1, new Size(96, 96), 1, Color.TRANSPARENT, new DisplayListNode(1, Point.ZERO, list));
-        var resources = new RenderResources(id -> null, GlyphOutlineResolver.EMPTY,
+        var resources = new SceneRenderResources(id -> null, GlyphOutlineResolver.EMPTY,
                 (font, id, size, foreground) -> artwork);
         var renderer = new CpuRenderer();
         byte[] expected = new byte[96 * 96 * 4], actual = new byte[expected.length];

@@ -13,7 +13,7 @@ import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.text.FontSlant;
 import org.glavo.oruto.text.FontSynthesis;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.spi.font.SystemFontCatalog;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.text.TextDecoration;
@@ -51,7 +51,7 @@ final class TextWidgetEllipsisAndDecorationRenderTest {
              var host = new VirtualOutputHost(); var ui = new UiRuntime()) {
             var font = fonts.registerFace("Fixture", TestFonts.face());
             var window = host.createWindow(new WindowDescriptor("Text", size, false, false));
-            var cpu = new CpuSurfacePresenter(new RenderResources(fonts.imageResolver(), fonts.outlineResolver(),
+            var cpu = new CpuSurfacePresenter(new SceneRenderResources(fonts.imageResolver(), fonts.outlineResolver(),
                     fonts.colorResolver()));
             var label = TextWidget.of(text).fontFamily("Fixture").maxLines(1).overflow(overflow)
                     .decoration(decoration);
@@ -150,7 +150,7 @@ final class TextWidgetEllipsisAndDecorationRenderTest {
              var host = new VirtualOutputHost(); var ui = new UiRuntime()) {
             fonts.registerFace("Rectangle", TestFonts.face());
             var window = host.createWindow(new WindowDescriptor("Slant", size, false, false));
-            var cpu = new CpuSurfacePresenter(new RenderResources(fonts.imageResolver(), fonts.outlineResolver()));
+            var cpu = new CpuSurfacePresenter(new SceneRenderResources(fonts.imageResolver(), fonts.outlineResolver()));
             var label = TextWidget.of("I");
             var root = Box.create().child(label);
             root.style(s -> s.fontFamily("Rectangle").fontSize(50).fontSlant(FontSlant.ITALIC)
@@ -180,7 +180,7 @@ final class TextWidgetEllipsisAndDecorationRenderTest {
                  var host = new VirtualOutputHost(); var ui = new UiRuntime()) {
                 var font = fonts.registerFace("Fixture", new TestFonts(true).build());
                 var window = host.createWindow(new WindowDescriptor("Text", size, false, false));
-                var cpu = new CpuSurfacePresenter(new RenderResources(fonts.imageResolver(), fonts.outlineResolver(),
+                var cpu = new CpuSurfacePresenter(new SceneRenderResources(fonts.imageResolver(), fonts.outlineResolver(),
                         fonts.colorResolver()));
                 var label = TextWidget.of("gpy").fontFamily("Fixture").maxLines(1).overflow(TextOverflow.CLIP)
                         .decoration(underline);

@@ -17,7 +17,7 @@ import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.core.widgets.ScrollView;
 import org.glavo.oruto.core.widgets.Stack;
 import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.*;
 import org.glavo.oruto.widgets.theme.Theme;
@@ -37,7 +37,7 @@ final class TooltipTest {
 
     /// Reads packed RGB (`0xRRGGBB`) from a rendered RGBA8 buffer.
     private static int rgb(HeadlessTestPlatform app, int x, int y) {
-        try (var pixels = app.renderPixels(RenderResources.EMPTY)) {
+        try (var pixels = app.renderPixels(SceneRenderResources.EMPTY)) {
             long off = pixels.rowOffset(y) + x * 4L;
             var seg = pixels.segment();
             return (Byte.toUnsignedInt(seg.get(ValueLayout.JAVA_BYTE, off)) << 16)
@@ -100,7 +100,7 @@ final class TooltipTest {
                     | (Math.round(expected.c1() * 255f) << 8)
                     | Math.round(expected.c2() * 255f);
             boolean sawTip = false;
-            try (var pixels = app.renderPixels(RenderResources.EMPTY)) {
+            try (var pixels = app.renderPixels(SceneRenderResources.EMPTY)) {
                 var seg = pixels.segment();
                 for (int y = 44; y < 80 && !sawTip; y++) {
                     for (int x = 0; x < 420; x++) {

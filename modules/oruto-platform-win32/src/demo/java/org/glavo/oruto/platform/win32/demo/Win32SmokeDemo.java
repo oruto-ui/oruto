@@ -18,9 +18,9 @@ import org.glavo.oruto.core.widgets.Row;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.platform.win32.Win32PlatformHost;
-import org.glavo.oruto.render.cpu.CpuAlphaMode;
-import org.glavo.oruto.render.cpu.CpuPixelFormat;
-import org.glavo.oruto.render.cpu.ImageView;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.scene.resource.SceneImageView;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.nativeview.NativeViewHostCapability;
 import org.glavo.oruto.spi.resource.ResourceKey;
@@ -79,8 +79,8 @@ public final class Win32SmokeDemo {
         var id = new ImageResourceId(1);
         var releases = new AtomicInteger();
         tracker.registerBorrowed(ResourceKey.of(id), releases::incrementAndGet);
-        var image = new ImageView(MemorySegment.ofArray(new byte[] {0, 0, 0, -1}), 1, 1, 4,
-                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.OPAQUE, ColorSpace.SRGB);
+        var image = new SceneImageView(MemorySegment.ofArray(new byte[] {0, 0, 0, -1}), 1, 1, 4,
+                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
         var fallback = DemoFonts.fallback();
         if (!fallback.emitOutline(fallback.glyphId('A'), 16, true,
                 new OutlineAdapter(org.glavo.oruto.scene.Path.builder()))) {
