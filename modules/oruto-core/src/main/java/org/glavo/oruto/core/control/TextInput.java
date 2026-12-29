@@ -868,6 +868,70 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         }
     }
 
+    /// Computes natural text-content extent matching the built-in skin.
+    public float intrinsicTextContent(IntrinsicKind kind, float crossExtent) {
+        return SKIN.intrinsic(this, kind, crossExtent);
+    }
+
+    /// Measures text layout, placeholder hint, and inline caret scroll matching the built-in skin.
+    public LayoutMetrics measureTextContent(LayoutContext cx, BoxConstraints limits) {
+        return SKIN.measure(this, cx, limits);
+    }
+
+    /// Paints clipped text, placeholder, selection, IME underlines, and caret using the supplied colors.
+    public void paintTextContent(Canvas canvas, Rect box, float scale, Color textColor, Color placeholderColor,
+                                 Color selectionColor, Color caretColor, Color preeditAccent) {
+        if (box.isEmpty()) return;
+        @Nullable TextLayoutResult current = layout;
+        if (current == null) return;
+        int mask = pseudoStateMask();
+        boolean disabled = (mask & PseudoState.DISABLED.mask()) != 0;
+        boolean focus = (mask & PseudoState.FOCUSED.mask()) != 0;
+        boolean vertical = current.writingMode().isVertical();
+        ensureCaretVisible(inlineExtent(box));
+        float top = vertical ? Skin.INSET - inlineScroll : (box.height() - current.extent().height()) / 2;
+        float textX = vertical ? (box.width() - current.extent().width()) / 2 : Skin.INSET - inlineScroll;
+        var ink = Brush.solid(textColor);
+        var inner = vertical ? new Rect(box.x() + 2, box.y() + Skin.INSET,
+                Math.max(0, box.width() - 4), Math.max(0, box.height() - 2 * Skin.INSET))
+                : new Rect(box.x() + Skin.INSET, box.y() + 2,
+                Math.max(0, box.width() - 2 * Skin.INSET), Math.max(0, box.height() - 4));
+        canvas.withClip(inner, clip -> {
+            if (!hasPreedit() && start < end) {
+                int visA = password ? clusters(document, start) : start;
+                int visB = password ? clusters(document, end) : end;
+                var selBrush = Brush.solid(selectionColor);
+                for (var r : clampedSelectionRects(current, visA, visB)) {
+                    clip.fillRect(new Rect(textX + r.x(), top + r.y(), r.width(), r.height()), selBrush);
+                }
+            }
+            if (hint != null) {
+                var extent = hint.extent();
+                clip.drawGlyphRuns(hint.glyphRuns(), vertical ? (box.width() - extent.width()) / 2 : Skin.INSET,
+                        vertical ? Skin.INSET : (box.height() - extent.height()) / 2,
+                        Brush.solid(placeholderColor));
+            } else {
+                clip.drawGlyphRuns(current.glyphRuns(), textX, top, ink);
+            }
+            if (hasPreedit() && !password) {
+                var preBrush = Brush.solid(Color.of(textColor.space(), textColor.c0(), textColor.c1(),
+                        textColor.c2(), textColor.alpha() * 0.7f));
+                for (var r : clampedSelectionRects(current, anchor, anchor + preedit.length())) {
+                    clip.fillRect(underline(current, r, textX, top, 1), preBrush);
+                }
+                if (clauseStart < clauseEnd) {
+                    var clauseBrush = Brush.solid(preeditAccent);
+                    for (var r : clampedSelectionRects(current, anchor + clauseStart, anchor + clauseEnd)) {
+                        clip.fillRect(underline(current, r, textX, top, 2), clauseBrush);
+                    }
+                }
+            }
+            if (focus && !disabled) {
+                clip.fillRect(caretRect(current, textX, top, Math.max(1.5f, 1 / scale)), Brush.solid(caretColor));
+            }
+        });
+    }
+
     /// Minimal field with clipped text, inline scroll, selection highlight, IME styling and focus border.
     @NotNullByDefault
     private static final class Skin implements ControlSkin<TextInput> {
@@ -922,51 +986,11 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
             var fg = c.presented(StyleKey.FOREGROUND);
             var accent = hc ? (configuredBorder.alpha() > 0f ? configuredBorder : fg)
                     : Color.srgb(0.14f, 0.44f, 0.90f);
-            @Nullable TextLayoutResult layout = c.layout;
-            if (layout != null) {
-                boolean vertical = layout.writingMode().isVertical();
-                c.ensureCaretVisible(c.inlineExtent(box));
-                float top = vertical ? INSET - c.inlineScroll : (box.height() - layout.extent().height()) / 2;
-                float textX = vertical ? (box.width() - layout.extent().width()) / 2 : INSET - c.inlineScroll;
-                var ink = Brush.solid(disabled ? Color.of(fg.space(), fg.c0(), fg.c1(), fg.c2(), fg.alpha() * 0.45f) : fg);
-                var inner = vertical ? new Rect(box.x() + 2, box.y() + INSET,
-                        Math.max(0, box.width() - 4), Math.max(0, box.height() - 2 * INSET))
-                        : new Rect(box.x() + INSET, box.y() + 2,
-                        Math.max(0, box.width() - 2 * INSET), Math.max(0, box.height() - 4));
-                canvas.withClip(inner, clip -> {
-                    if (!c.hasPreedit() && c.start < c.end) {
-                        int visA = c.password ? clusters(c.document, c.start) : c.start;
-                        int visB = c.password ? clusters(c.document, c.end) : c.end;
-                        var selColor = hc ? Color.of(accent.space(), accent.c0(), accent.c1(), accent.c2(), 0.35f)
-                                : Color.srgb(0.18f, 0.45f, 0.92f, 0.28f);
-                        var selBrush = Brush.solid(selColor);
-                        for (var r : clampedSelectionRects(layout, visA, visB)) {
-                            clip.fillRect(new Rect(textX + r.x(), top + r.y(), r.width(), r.height()), selBrush);
-                        }
-                    }
-                    if (c.hint != null) {
-                        var extent = c.hint.extent();
-                        clip.drawGlyphRuns(c.hint.glyphRuns(), vertical ? (box.width() - extent.width()) / 2 : INSET,
-                                vertical ? INSET : (box.height() - extent.height()) / 2,
-                                Brush.solid(Color.of(fg.space(), fg.c0(), fg.c1(), fg.c2(), fg.alpha() * 0.45f)));
-                    } else clip.drawGlyphRuns(layout.glyphRuns(), textX, top, ink);
-                    if (c.hasPreedit() && !c.password) {
-                        var preBrush = Brush.solid(Color.of(fg.space(), fg.c0(), fg.c1(), fg.c2(), fg.alpha() * 0.7f));
-                        for (var r : clampedSelectionRects(layout, c.anchor, c.anchor + c.preedit.length())) {
-                            clip.fillRect(underline(layout, r, textX, top, 1), preBrush);
-                        }
-                        if (c.clauseStart < c.clauseEnd) {
-                            var clauseBrush = Brush.solid(accent);
-                            for (var r : clampedSelectionRects(layout, c.anchor + c.clauseStart, c.anchor + c.clauseEnd)) {
-                                clip.fillRect(underline(layout, r, textX, top, 2), clauseBrush);
-                            }
-                        }
-                    }
-                    if (focus && !disabled) {
-                        clip.fillRect(c.caretRect(layout, textX, top, Math.max(1.5f, 1 / scale)), ink);
-                    }
-                });
-            }
+            var textColor = disabled ? Color.of(fg.space(), fg.c0(), fg.c1(), fg.c2(), fg.alpha() * 0.45f) : fg;
+            var placeholderColor = Color.of(fg.space(), fg.c0(), fg.c1(), fg.c2(), fg.alpha() * 0.45f);
+            var selColor = hc ? Color.of(accent.space(), accent.c0(), accent.c1(), accent.c2(), 0.35f)
+                    : Color.srgb(0.18f, 0.45f, 0.92f, 0.28f);
+            c.paintTextContent(canvas, box, scale, textColor, placeholderColor, selColor, textColor, accent);
             if (c.chromeless) return;
             float strokeWidth = focus && !disabled ? 2f : 1f;
             Color borderColor = focus && !disabled ? accent

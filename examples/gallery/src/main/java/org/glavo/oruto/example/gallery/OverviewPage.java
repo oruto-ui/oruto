@@ -136,7 +136,8 @@ final class OverviewPage {
 
         var packs = SegmentedControl.controlled(List.of(
                         SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),
-                        SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum())),
+                        SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum()),
+                        SegmentOption.of(GalleryState.ThemePack.MATERIAL3, m.themeMaterial3())),
                 state.themePack, state.themePack::set).size(ControlSize.S);
         packs.semanticName(m.menuTheme());
 

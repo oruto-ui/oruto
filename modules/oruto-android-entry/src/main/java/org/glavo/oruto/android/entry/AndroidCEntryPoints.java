@@ -183,8 +183,16 @@ public final class AndroidCEntryPoints {
     @CEntryPoint(name = "oruto_android_appearance")
     public static void appearance(IsolateThread thread, long handle,
                                   int colorScheme, int highContrast, int reducedMotion) {
+        appearanceWithAccent(thread, handle, colorScheme, highContrast, reducedMotion, 0);
+    }
+
+    /// Forwards system appearance preference updates with an optional Material You accent ARGB (`0` = none).
+    @CEntryPoint(name = "oruto_android_appearance_with_accent")
+    public static void appearanceWithAccent(IsolateThread thread, long handle,
+                                            int colorScheme, int highContrast, int reducedMotion, int accentArgb) {
         try {
-            AndroidNativeSessionManager.appearance(handle, colorScheme, highContrast != 0, reducedMotion != 0);
+            AndroidNativeSessionManager.appearance(handle, colorScheme, highContrast != 0,
+                    reducedMotion != 0, accentArgb);
         } catch (Throwable ignored) {
             // Never unwind across native frames.
         }

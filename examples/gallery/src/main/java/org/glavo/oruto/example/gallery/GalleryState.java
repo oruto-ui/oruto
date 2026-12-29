@@ -17,6 +17,9 @@ import org.glavo.oruto.devtools.reload.ReloadableStateRegistry;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.scene.ImageSampling;
 import org.glavo.oruto.spi.gpu.SwapchainColorMode;
+import org.glavo.oruto.theme.material3.Material3MotionScheme;
+import org.glavo.oruto.theme.material3.Material3Theme;
+import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Accent;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Theme;
@@ -67,6 +70,8 @@ final class GalleryState {
     static final int DESIGN_TAB_COMPONENTS = 1;
     /// Design System pickers and tokens tab index.
     static final int DESIGN_TAB_TOKENS = 2;
+    /// Design System Material Design 3 showcase tab index.
+    static final int DESIGN_TAB_MATERIAL3 = 3;
 
     /// Data & Editing tab indices.
     static final int DATA_TAB_EXPLORER = 0;
@@ -235,34 +240,76 @@ final class GalleryState {
         /// Built-in Oruto styles.
         ORUTO,
         /// Adobe Spectrum 2 styles.
-        SPECTRUM2;
+        SPECTRUM2,
+        /// Material Design 3 styles and dynamic HCT color tokens.
+        MATERIAL3;
 
         /// Localized family name for menus and pickers.
         String label(StudioMessages m) {
-            return this == ORUTO ? m.themeOruto() : m.themeSpectrum();
+            return switch (this) {
+                case ORUTO -> m.themeOruto();
+                case SPECTRUM2 -> m.themeSpectrum();
+                case MATERIAL3 -> m.themeMaterial3();
+            };
         }
     }
+
+    /// Preset Material 3 seed color swatches exposed in theme pickers.
+    static final @Unmodifiable List<Color> M3_SEEDS = List.of(
+            Color.argb8(0xFF6750A4), // Purple
+            Color.argb8(0xFF1A73E8), // Blue
+            Color.argb8(0xFF006A6A), // Teal
+            Color.argb8(0xFF386A20), // Green
+            Color.argb8(0xFF9A4522), // Orange
+            Color.argb8(0xFFB3261E), // Red
+            Color.argb8(0xFF984061)  // Pink
+    );
 
     /// Active skin family, independent of the system color scheme.
     final Signal<ThemePack> themePack = Signal.of(ThemePack.ORUTO);
     /// Selected color scheme, including the Spectrum-only workstation palette.
     final Signal<Spectrum2Appearance> appearance = Signal.of(Spectrum2Appearance.LIGHT);
-    /// Oruto displays Dark while preserving the user's Darkest preference for Spectrum.
+    /// Non-Spectrum packs display Dark while preserving the user's Darkest preference for Spectrum.
     final ReadableSignal<Spectrum2Appearance> effectiveAppearance = Signal.computed(() ->
-            appearance.get() == Spectrum2Appearance.DARKEST && themePack.get() == ThemePack.ORUTO
+            appearance.get() == Spectrum2Appearance.DARKEST && themePack.get() != ThemePack.SPECTRUM2
                     ? Spectrum2Appearance.DARK : appearance.get());
-    /// Remember the Spectrum accent while the default theme is in use.
+    /// Remember the Spectrum accent while another theme pack is in use.
     final Signal<Spectrum2Accent> s2Accent = Signal.of(Spectrum2Accent.BLUE);
+    /// Active Material 3 seed color when not following the OS accent.
+    final Signal<Color> m3Seed = Signal.of(Material3Theme.DEFAULT_SEED);
+    /// Whether Material 3 uses the reported OS/wallpaper accent color.
+    final BooleanSignal m3UseSystemAccent = Signal.ofBoolean(false);
+    /// Most recent host OS accent color reported by `SystemAppearance`.
+    final Signal<@Nullable Color> systemAccent = Signal.of(null);
+    /// Active Material 3 dynamic scheme variant.
+    final Signal<Material3SchemeVariant> m3Variant = Signal.of(Material3SchemeVariant.TONAL_SPOT);
+    /// Whether Material 3 uses the Expressive motion scheme.
+    final BooleanSignal m3Expressive = Signal.ofBoolean(false);
+    /// Active Material 3 continuous contrast level (`0.0` Standard, `0.5` Medium, `1.0` High).
+    final Signal<Double> m3Contrast = Signal.of(0.0);
     /// Target size is shared across theme packs.
     final Signal<Density> density = Signal.of(Density.COMFORTABLE);
     /// One live theme binding shared by shell chrome, workspace and inspector.
     final ReadableSignal<Theme> theme = Signal.computed(() -> {
-        if (themePack.get() == ThemePack.SPECTRUM2) {
+        var pack = themePack.get();
+        if (pack == ThemePack.SPECTRUM2) {
             return Spectrum2Theme.of(appearance.get(), s2Accent.get(), density.get());
         }
-        Theme preset = switch (appearance.get()) {
+        ThemeAppearance mode = switch (appearance.get()) {
+            case LIGHT -> ThemeAppearance.LIGHT;
+            case DARK, DARKEST -> ThemeAppearance.DARK;
+            case HIGH_CONTRAST -> ThemeAppearance.HIGH_CONTRAST;
+        };
+        if (pack == ThemePack.MATERIAL3) {
+            @Nullable Color osAccent = systemAccent.get();
+            Color seed = m3UseSystemAccent.get() && osAccent != null ? osAccent : m3Seed.get();
+            double contrast = mode == ThemeAppearance.HIGH_CONTRAST ? 1.0 : m3Contrast.get();
+            var motion = m3Expressive.get() ? Material3MotionScheme.EXPRESSIVE : Material3MotionScheme.STANDARD;
+            return Material3Theme.of(mode, seed, m3Variant.get(), contrast, motion, density.get());
+        }
+        Theme preset = switch (mode) {
             case LIGHT -> Themes.light();
-            case DARK, DARKEST -> Themes.dark();
+            case DARK -> Themes.dark();
             case HIGH_CONTRAST -> Themes.highContrast();
         };
         return preset.withDensity(density.get());
@@ -507,6 +554,19 @@ final class GalleryState {
     void selectAccent(Spectrum2Accent accent) {
         s2Accent.set(accent);
         themePack.set(ThemePack.SPECTRUM2);
+    }
+
+    /// Selects a Material 3 seed color and activates the Material 3 theme pack.
+    void selectM3Seed(Color seed) {
+        m3UseSystemAccent.set(false);
+        m3Seed.set(seed);
+        themePack.set(ThemePack.MATERIAL3);
+    }
+
+    /// Enables Material 3 dynamic seeding from the host OS/wallpaper accent color.
+    void selectM3SystemAccent() {
+        m3UseSystemAccent.set(true);
+        themePack.set(ThemePack.MATERIAL3);
     }
 
     /// Localized appearance for theme selectors.
@@ -813,6 +873,10 @@ final class GalleryState {
         registry.register(scope, "uiFontFamily", uiFontFamily::peek, uiFontFamily::set);
         registry.register(scope, "specimenFontFamily", specimenFontFamily::peek, specimenFontFamily::set);
         registry.register(scope, "editorFontFamily", editorFontFamily::peek, editorFontFamily::set);
+        registry.register(scope, "m3Variant", () -> m3Variant.peek().name(),
+                name -> m3Variant.set(Material3SchemeVariant.valueOf(name)));
+        registry.register(scope, "m3Expressive", m3Expressive::peek, m3Expressive::set);
+        registry.register(scope, "m3Contrast", m3Contrast::peek, m3Contrast::set);
     }
 
     /// Switches to a showcase room and selects its requested sub-tab atomically.
@@ -820,7 +884,7 @@ final class GalleryState {
         int clampedPage = Math.clamp(targetPage, 0, PAGE_COUNT - 1);
         page.set(clampedPage);
         switch (clampedPage) {
-            case PAGE_DESIGN -> designTab.set(Math.clamp(targetTab, 0, 2));
+            case PAGE_DESIGN -> designTab.set(Math.clamp(targetTab, 0, 3));
             case PAGE_DATA -> dataTab.set(Math.clamp(targetTab, 0, 4));
             case PAGE_GRAPHICS -> graphicsTab.set(Math.clamp(targetTab, 0, 3));
             case PAGE_PLATFORM -> platformTab.set(Math.clamp(targetTab, 0, 3));

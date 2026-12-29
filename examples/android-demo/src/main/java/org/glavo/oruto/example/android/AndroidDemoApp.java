@@ -8,8 +8,8 @@ import org.glavo.oruto.app.AppContext;
 import org.glavo.oruto.app.AppLaunchConfig;
 import org.glavo.oruto.app.OrutoApp;
 import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.component.BuildContext;
@@ -24,28 +24,39 @@ import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scroll.BouncingScrollPhysics;
+import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.MainAxisAlignment;
 import org.glavo.oruto.core.widgets.Row;
 import org.glavo.oruto.core.widgets.SliverHeader;
 import org.glavo.oruto.core.widgets.SliverList;
 import org.glavo.oruto.core.widgets.SliverViewport;
 import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.theme.spectrum2.Spectrum2Theme;
+import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.theme.material3.Material3Theme;
+import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.theme.material3.component.M3AdaptiveNavigationScaffold;
+import org.glavo.oruto.theme.material3.component.M3BottomSheet;
+import org.glavo.oruto.theme.material3.component.M3Card;
+import org.glavo.oruto.theme.material3.component.M3Fab;
+import org.glavo.oruto.theme.material3.component.M3ListItem;
+import org.glavo.oruto.theme.material3.component.M3NavigationItem;
+import org.glavo.oruto.theme.material3.component.M3TopAppBar;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.Badge;
 import org.glavo.oruto.widgets.Tone;
 import org.glavo.oruto.widgets.editor.TextEditor;
+import org.glavo.oruto.widgets.theme.ThemeAppearance;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Touch-first Oruto showcase runnable both on desktop (phone viewport) and inside an Android APK.
+/// Touch-first Material Design 3 Oruto showcase runnable both on desktop (phone viewport) and inside an Android APK.
 @NotNullByDefault
 public final class AndroidDemoApp {
-    /// Bottom navigation tabs exposed by the mobile showcase.
+    /// Navigation destinations exposed by the mobile showcase.
     public enum DemoTab {
         /// Collapsible header and bouncing sliver feed.
         FEED,
@@ -53,7 +64,7 @@ public final class AndroidDemoApp {
         GESTURES,
         /// Single-line and multiline text input lifted by safe insets.
         TEXT,
-        /// Live renderer backend, resolution, safe insets, and surface generation diagnostics.
+        /// Live renderer backend, resolution, safe insets, surface generation, and MD3 seed diagnostics.
         DIAGNOSTICS
     }
 
@@ -81,15 +92,14 @@ public final class AndroidDemoApp {
                 .build();
     }
 
-    /// Builds the root safe-area-aware mobile showcase widget tree.
+    /// Builds the root Material 3 mobile showcase widget tree.
     public static Widget buildRoot(AppContext app) {
-        app.theme().set(Spectrum2Theme.light());
-        return new DemoShell(app, Signal.of(DemoTab.FEED));
+        return buildRoot(app, Signal.of(DemoTab.FEED));
     }
 
     /// Builds the root widget tree controlled by an externally observable tab signal for tests.
     public static Widget buildRoot(AppContext app, Signal<DemoTab> activeTab) {
-        app.theme().set(Spectrum2Theme.light());
+        app.theme().set(Material3Theme.light());
         return new DemoShell(app, activeTab);
     }
 
@@ -98,49 +108,53 @@ public final class AndroidDemoApp {
         var list = new ArrayList<FeedCard>(30);
         for (int i = 1; i <= 30; i++) {
             list.add(new FeedCard(i, "Card #" + i,
-                    "Pure Java 25 layout, shaping, and bouncing sliver scrolling."));
+                    "Material 3 dynamic color, shaping, and bouncing sliver scrolling."));
         }
         return List.copyOf(list);
     }
 
-    /// Applies `Environment.SAFE_INSETS` (`x=left, y=top, width=right, height=bottom`) around its child.
+    /// Formats a color as `#RRGGBB` hex string for diagnostics.
+    private static String formatHex(Color color) {
+        return String.format(Locale.ROOT, "#%06X", color.toArgb8() & 0x00FFFFFF);
+    }
+
+    /// Full-bleed container layering the adaptive navigation scaffold beneath the modal quick-actions sheet.
     @NotNullByDefault
-    private static final class SafeAreaContainer extends ContainerWidget {
-        /// Wraps [content] in live safe-area padding.
-        SafeAreaContainer(Widget content) {
-            children(content);
+    private static final class OverlayStack extends ContainerWidget {
+        /// Base adaptive scaffold.
+        private final Widget base;
+        /// Modal bottom sheet overlay.
+        private final Widget overlay;
+
+        /// Constructs the layered stack.
+        OverlayStack(Widget base, Widget overlay) {
+            this.base = base;
+            this.overlay = overlay;
+            children(base, overlay);
         }
 
-        /// Measures and offsets the sole child inside the active safe area bounds.
+        /// Measures and stacks both children full-bleed inside the viewport constraints.
         @Override
-        public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
-            Rect insets = environment().get(Environment.SAFE_INSETS);
-            float left = Math.max(0f, insets.x());
-            float top = Math.max(0f, insets.y());
-            float right = Math.max(0f, insets.width());
-            float bottom = Math.max(0f, insets.height());
-            float horizontal = left + right;
-            float vertical = top + bottom;
-            var childConstraints = constraints.deflate(horizontal, vertical);
-            if (!children().isEmpty()) {
-                var child = children().getFirst();
-                var metrics = cx.layout(child, childConstraints);
-                cx.place(child, left, top);
-                var constrained = constraints.constrain(new Size(metrics.width() + horizontal, metrics.height() + vertical));
-                return LayoutMetrics.of(constrained.width(), constrained.height());
-            }
-            var constrained = constraints.constrain(new Size(horizontal, vertical));
-            return LayoutMetrics.of(constrained.width(), constrained.height());
+        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            var baseMetrics = cx.layout(base, limits, false);
+            cx.place(base, 0f, 0f);
+            cx.layout(overlay, new BoxConstraints(baseMetrics.width(), baseMetrics.width(),
+                    baseMetrics.height(), baseMetrics.height()), false);
+            cx.place(overlay, 0f, 0f);
+            var size = limits.constrain(new Size(baseMetrics.width(), baseMetrics.height()));
+            return LayoutMetrics.of(size.width(), size.height());
         }
     }
 
-    /// Root stateful shell wiring bottom navigation, Back handling, and all four showcase tabs.
+    /// Root stateful shell wiring adaptive MD3 navigation, modal bottom sheet, dynamic accent sync, and Back handling.
     @NotNullByDefault
     private static final class DemoShell extends Component {
         /// Application context providing themes, animations, and Back registration.
         private final AppContext app;
         /// Currently selected navigation tab.
         private final Signal<DemoTab> activeTab;
+        /// Active detent for the quick-actions modal bottom sheet.
+        private final Signal<M3BottomSheet.Detent> sheetDetent = Signal.of(M3BottomSheet.Detent.HIDDEN);
         /// Cumulative pinch scale displayed on the Gestures tab.
         private final Signal<Float> pinchScale = Signal.of(1f);
         /// Cumulative twist angle in degrees displayed on the Gestures tab.
@@ -148,15 +162,20 @@ public final class AndroidDemoApp {
         /// Whether the spring card is expanded.
         private final Signal<Boolean> springExpanded = Signal.of(false);
         /// Text edited in the single-line input.
-        private final Signal<String> singleLineText = Signal.of("Hello Oruto Android");
+        private final Signal<String> singleLineText = Signal.of("Hello Oruto Material 3");
         /// Feed items signal.
         private final Signal<List<FeedCard>> cards = Signal.of(FEED_CARDS);
+        /// Retained quick-actions bottom sheet for system Back dismissal.
+        private @Nullable M3BottomSheet quickSheet;
 
         /// Constructs the mobile demo shell.
         DemoShell(AppContext app, Signal<DemoTab> activeTab) {
             this.app = app;
             this.activeTab = activeTab;
             app.setBackHandler(() -> {
+                if (quickSheet != null && quickSheet.handleBack()) {
+                    return true;
+                }
                 if (activeTab.peek() != DemoTab.FEED) {
                     activeTab.set(DemoTab.FEED);
                     return true;
@@ -165,60 +184,102 @@ public final class AndroidDemoApp {
             });
         }
 
-        /// Builds the safe-area shell with content slot and bottom tab bar.
+        /// Builds the adaptive Material 3 scaffold overlaid with a gesture-driven quick-actions bottom sheet.
         @Override
         protected Widget build(BuildContext cx) {
-            var body = Switch.of(activeTab, selected -> switch (selected) {
-                case FEED -> buildFeedTab();
-                case GESTURES -> buildGesturesTab();
-                case TEXT -> buildTextTab();
-                case DIAGNOSTICS -> buildDiagnosticsTab();
+            var guard = mountGuard();
+            cx.scope().effect(() -> {
+                @Nullable Color accent = environment().get(Environment.SYSTEM_ACCENT_COLOR);
+                if (accent == null) {
+                    accent = environment().get(Environment.SYSTEM_APPEARANCE).accentColor();
+                }
+                var desiredSeed = accent != null ? accent : Material3Theme.DEFAULT_SEED;
+                var current = app.theme().peek();
+                var tokens = current.extension(Material3Tokens.class);
+                if (tokens != null && tokens.seedColor().toArgb8() == desiredSeed.toArgb8()) {
+                    return;
+                }
+                var appearance = current.appearance();
+                cx.runtime().scheduleAfterCommit(() -> {
+                    if (guard.isAlive()) {
+                        app.theme().set(Material3Theme.of(appearance, desiredSeed,
+                                tokens != null ? tokens.variant() : org.glavo.oruto.theme.material3.color.Material3SchemeVariant.TONAL_SPOT,
+                                tokens != null ? tokens.contrastLevel() : 0.0,
+                                tokens != null ? tokens.motion() : org.glavo.oruto.theme.material3.Material3MotionScheme.STANDARD,
+                                current.density()));
+                    }
+                });
             });
-            FlexItem.grow(1f).applyTo(body);
+            ReadableSignal<String> selectedId = Signal.computed(() -> activeTab.get().name());
+            var scaffold = new M3AdaptiveNavigationScaffold(
+                    DemoShell::buildNavItems,
+                    selectedId,
+                    id -> activeTab.set(DemoTab.valueOf(id)),
+                    () -> Switch.of(activeTab, selected -> switch (selected) {
+                        case FEED -> buildFeedTab();
+                        case GESTURES -> buildGesturesTab();
+                        case TEXT -> buildTextTab();
+                        case DIAGNOSTICS -> buildDiagnosticsTab();
+                    }))
+                    .topBar(() -> M3TopAppBar.of("Oruto Material 3"))
+                    .fab(() -> M3Fab.of(
+                            TextWidget.of("+").style(s -> s.fontSize(22f).fontWeight(500)
+                                    .bind(StyleKey.FOREGROUND, () -> Material3Tokens.from(environment()).colors().onPrimaryContainer())),
+                            "Quick actions",
+                            () -> sheetDetent.set(M3BottomSheet.Detent.PARTIAL)));
 
-            var navBar = Row.create()
-                    .gap(6f)
-                    .mainAxisAlignment(MainAxisAlignment.SPACE_BETWEEN)
-                    .crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .style(s -> s.paddingInline(8f).paddingBlock(8f).background(Color.argb8(0xFFF3F4F6)))
-                    .children(
-                            tabButton("Feed", DemoTab.FEED),
-                            tabButton("Gestures", DemoTab.GESTURES),
-                            tabButton("Text", DemoTab.TEXT),
-                            tabButton("Diag", DemoTab.DIAGNOSTICS));
-
-            var layout = Column.create()
-                    .crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                    .children(body, navBar);
-            return new SafeAreaContainer(layout);
+            quickSheet = M3BottomSheet.modal(buildQuickSheetContent(), sheetDetent, sheetDetent::set);
+            return new OverlayStack(scaffold, quickSheet);
         }
 
-        /// Builds one bottom tab button.
-        private Widget tabButton(String label, DemoTab target) {
-            var btn = ActionButton.of(label, () -> activeTab.set(target));
-            FlexItem.grow(1f).applyTo(btn);
-            return btn;
+        /// Builds the four fresh destination items per adaptive layout branch.
+        private static List<M3NavigationItem> buildNavItems() {
+            return List.of(
+                    M3NavigationItem.of(DemoTab.FEED.name(), "Feed", TextWidget.of("F").maxLines(1)),
+                    M3NavigationItem.of(DemoTab.GESTURES.name(), "Gestures", TextWidget.of("G").maxLines(1)),
+                    M3NavigationItem.of(DemoTab.TEXT.name(), "Text", TextWidget.of("T").maxLines(1)),
+                    M3NavigationItem.of(DemoTab.DIAGNOSTICS.name(), "Diag", TextWidget.of("D").maxLines(1)));
         }
 
-        /// Tab 1: collapsible floating header over a bouncing virtualized sliver feed.
+        /// Builds the modal bottom sheet content for quick theme toggles and seed inspection.
+        private Widget buildQuickSheetContent() {
+            var togglePolarity = ActionButton.of("Toggle Light / Dark", () -> {
+                var current = app.theme().peek();
+                var next = current.appearance() == ThemeAppearance.DARK
+                        ? ThemeAppearance.LIGHT
+                        : ThemeAppearance.DARK;
+                app.theme().set(current.withAppearance(next));
+            });
+            var closeBtn = ActionButton.of("Close", () -> sheetDetent.set(M3BottomSheet.Detent.HIDDEN));
+            return Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                    TextWidget.of("Material You Quick Actions")
+                            .style(s -> s.fontSize(18f).fontWeight(500)
+                                    .bind(StyleKey.FOREGROUND, () -> Material3Tokens.from(environment()).colors().onSurface())),
+                    M3ListItem.of("Active Seed Color")
+                            .supporting("Updates automatically from Android wallpaper or OS accent.")
+                            .trailing(TextWidget.bind(() -> formatHex(Material3Tokens.from(environment()).seedColor()))),
+                    Row.create().gap(8f).children(togglePolarity, closeBtn));
+        }
+
+        /// Tab 1: collapsible floating header over a bouncing virtualized sliver feed of MD3 cards.
         private Widget buildFeedTab() {
             var header = Box.create()
-                    .style(s -> s.paddingInline(16f).paddingBlock(12f).background(Color.argb8(0xFF1D4ED8)))
-                    .children(TextWidget.of("Oruto Feed")
-                            .style(s -> s.fontSize(20f).foreground(Color.WHITE)));
+                    .style(s -> s.paddingInline(16f).paddingBlock(12f)
+                            .bind(StyleKey.BACKGROUND, () -> Brush.solid(Material3Tokens.from(environment()).colors().primaryContainer())))
+                    .children(TextWidget.of("Oruto Material 3 Feed")
+                            .style(s -> s.fontSize(20f).fontWeight(500)
+                                    .bind(StyleKey.FOREGROUND, () -> Material3Tokens.from(environment()).colors().onPrimaryContainer())));
             return SliverViewport.vertical()
                     .physics(BouncingScrollPhysics.INSTANCE)
                     .slivers(
                             SliverHeader.floating(header, 52f, 108f, true, true),
                             SliverList.of(cards, FeedCard::id, (item, index) -> Box.create()
-                                    .style(s -> s.paddingInline(16f).paddingBlock(10f)
-                                            .background(Color.WHITE))
-                                    .children(Column.create().gap(4f).children(
-                                            TextWidget.bind(() -> item.get().title())
-                                                    .style(s -> s.fontSize(16f).foreground(Color.argb8(0xFF111827))),
-                                            TextWidget.bind(() -> item.get().detail())
-                                                    .style(s -> s.fontSize(13f).foreground(Color.argb8(0xFF4B5563))))),
-                                    76f));
+                                    .style(s -> s.paddingInline(12f).paddingBlock(4f))
+                                    .children(M3Card.elevated(
+                                            M3ListItem.of(item.peek().title())
+                                                    .supporting(item.peek().detail()))
+                                            .padding(4f, 2f)),
+                                    96f));
         }
 
         /// Tab 2: two-finger pinch/rotate area and interruptible spring-animated card.
@@ -230,32 +291,30 @@ public final class AndroidDemoApp {
                     })
                     .build();
 
-            var playground = Box.create()
-                    .height(260f)
-                    .style(s -> s.paddingInline(16f).paddingBlock(16f).background(Color.argb8(0xFFEFF6FF)))
-                    .children(Column.create().gap(8f).children(
-                            TextWidget.of("Pinch & Rotate Playground").style(s -> s.fontSize(18f)),
-                            TextWidget.bind(() -> String.format(Locale.ROOT,
-                                    "Scale: %.2fx  Rotation: %.1f deg",
-                                    pinchScale.get(), pinchAngleDeg.get()))))
+            var playground = M3Card.filled(Column.create().gap(8f).children(
+                    TextWidget.of("Pinch & Rotate Playground").style(s -> s.fontSize(18f)),
+                    TextWidget.bind(() -> String.format(Locale.ROOT,
+                            "Scale: %.2fx  Rotation: %.1f deg",
+                            pinchScale.get(), pinchAngleDeg.get()))))
                     .addGestureRecognizer(recognizer);
 
-            var springCard = Box.create()
+            var springBox = Box.create()
                     .height(100f)
-                    .style(s -> s.paddingInline(16f).paddingBlock(14f).background(Color.argb8(0xFFDBEAFE)))
                     .children(TextWidget.bind(() -> springExpanded.get()
                             ? "Expanded (Spring BOUNCY)" : "Compact (Tap to expand)"));
+            var springCard = M3Card.elevated(springBox);
             var toggle = ActionButton.of("Toggle Spring Card", () -> app.withAnimation(SpringSpec.BOUNCY, () -> {
                 boolean next = !springExpanded.peek();
                 springExpanded.set(next);
-                springCard.height(next ? 180f : 100f);
+                springBox.height(next ? 180f : 100f);
             }));
             return Column.create().gap(12f)
+                    .crossAxisAlignment(CrossAxisAlignment.STRETCH)
                     .style(s -> s.paddingInline(16f).paddingBlock(16f))
                     .children(playground, toggle, springCard);
         }
 
-        /// Tab 3: single-line `TextInput` and multiline `TextEditor`.
+        /// Tab 3: single-line `TextInput` and multiline `TextEditor` wrapped in an outlined MD3 card.
         private Widget buildTextTab() {
             var single = TextInput.controlled(singleLineText, singleLineText::set)
                     .placeholder("Type single-line text");
@@ -263,15 +322,16 @@ public final class AndroidDemoApp {
                     .placeholder("Multiline notes");
             FlexItem.grow(1f).applyTo(editor);
             return Column.create().gap(12f)
+                    .crossAxisAlignment(CrossAxisAlignment.STRETCH)
                     .style(s -> s.paddingInline(16f).paddingBlock(16f))
                     .children(
                             TextWidget.of("Text & CJK IME").style(s -> s.fontSize(18f)),
-                            single,
-                            TextWidget.bind(() -> "Characters: " + singleLineText.get().length()),
+                            M3Card.outlined(Column.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                                    .children(single, TextWidget.bind(() -> "Characters: " + singleLineText.get().length()))),
                             editor);
         }
 
-        /// Tab 4: live renderer backend, resolution, safe insets, and surface generation diagnostics.
+        /// Tab 4: live renderer backend, resolution, safe insets, surface generation, and active MD3 seed.
         private Widget buildDiagnosticsTab() {
             var backendBadge = Badge.bind(() -> app.activeBackendLabel().get(), Tone.POSITIVE);
             var surfaceInfo = TextWidget.bind(() -> {
@@ -286,12 +346,16 @@ public final class AndroidDemoApp {
                         insets.x(), insets.y(), insets.width(), insets.height());
             });
             return Column.create().gap(12f)
+                    .crossAxisAlignment(CrossAxisAlignment.STRETCH)
                     .style(s -> s.paddingInline(16f).paddingBlock(16f))
                     .children(
-                            TextWidget.of("Live GPU & Surface Diagnostics").style(s -> s.fontSize(18f)),
-                            Row.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                                    .children(TextWidget.of("Backend:"), backendBadge),
-                            surfaceInfo);
+                            M3Card.elevated(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                                    TextWidget.of("Live GPU & Material You Diagnostics").style(s -> s.fontSize(18f)),
+                                    M3ListItem.of("Renderer Backend").trailing(backendBadge).divider(true),
+                                    M3ListItem.of("Active HCT Seed")
+                                            .trailing(TextWidget.bind(() -> formatHex(Material3Tokens.from(environment()).seedColor())))
+                                            .divider(true),
+                                    surfaceInfo)));
         }
     }
 }

@@ -107,7 +107,7 @@ final class PortalCapabilitiesTest {
                 changes.add(snapshot);
             });
             assertEquals(SystemAppearance.DEFAULT, appearance.currentAppearance());
-            for (int index = 0; index < 4; index++) {
+            for (int index = 0; index < 5; index++) {
                 var read = bus.take();
                 if ("org.freedesktop.DBus".equals(read.iface()) && "GetNameOwner".equals(read.member())) {
                     bus.reply(read, s(":1.7"));
@@ -124,21 +124,25 @@ final class PortalCapabilitiesTest {
                     switch (key) {
                         case "contrast" -> bus.error(read, "org.freedesktop.DBus.Error.UnknownMethod");
                         case "color-scheme" -> bus.reply(read, v(u(1)));
+                        case "accent-color" -> bus.reply(read, v(struct(d(0.25), d(0.5), d(0.75))));
                         case "enable-animations" -> bus.reply(read, v(b(false)));
                         default -> fail(key);
                     }
                 }
             }
-            drain(tasks, 3);
-            assertEquals(new SystemAppearance(ColorScheme.DARK, true, true), appearance.currentAppearance());
-            assertEquals(3, changes.size());
+            drain(tasks, 4);
+            var expectedAccent = org.glavo.oruto.base.color.Color.srgb(0.25f, 0.5f, 0.75f);
+            assertEquals(new SystemAppearance(ColorScheme.DARK, true, true, expectedAccent),
+                    appearance.currentAppearance());
+            assertEquals(4, changes.size());
             changes.clear();
             for (int scheme : List.of(1, 2)) {
                 bus.signal(DESKTOP, "org.freedesktop.portal.Settings", "SettingChanged",
                         s("org.freedesktop.appearance"), s("color-scheme"), v(u(scheme)));
             }
             drain(tasks, 2);
-            assertEquals(List.of(new SystemAppearance(ColorScheme.LIGHT, true, true)), List.copyOf(changes));
+            assertEquals(List.of(new SystemAppearance(ColorScheme.LIGHT, true, true, expectedAccent)),
+                    List.copyOf(changes));
         }
     }
 

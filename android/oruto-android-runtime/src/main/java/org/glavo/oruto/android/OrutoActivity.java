@@ -64,7 +64,7 @@ public class OrutoActivity extends ComponentActivity implements OrutoNativeBridg
         int refreshHz = display != null ? Math.max(1, Math.round(display.getRefreshRate())) : 60;
         Configuration cfg = getResources().getConfiguration();
         bridge.start(appArguments(), scale, refreshHz,
-                colorScheme(cfg), isHighContrast(), isReducedMotion());
+                colorScheme(cfg), isHighContrast(), isReducedMotion(), accentColorArgb());
         bridge.lifecycle(LIFECYCLE_CREATED);
 
         surfaceView = new OrutoSurfaceView(this, bridge);
@@ -106,7 +106,8 @@ public class OrutoActivity extends ComponentActivity implements OrutoNativeBridg
     @Override
     protected void onResume() {
         super.onResume();
-        bridge.appearance(colorScheme(getResources().getConfiguration()), isHighContrast(), isReducedMotion());
+        bridge.appearance(colorScheme(getResources().getConfiguration()), isHighContrast(), isReducedMotion(),
+                accentColorArgb());
         bridge.lifecycle(LIFECYCLE_RESUMED);
     }
 
@@ -132,7 +133,7 @@ public class OrutoActivity extends ComponentActivity implements OrutoNativeBridg
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        bridge.appearance(colorScheme(newConfig), isHighContrast(), isReducedMotion());
+        bridge.appearance(colorScheme(newConfig), isHighContrast(), isReducedMotion(), accentColorArgb());
     }
 
     @Override
@@ -272,5 +273,12 @@ public class OrutoActivity extends ComponentActivity implements OrutoNativeBridg
 
     private boolean isHighContrast() {
         return Settings.Secure.getInt(getContentResolver(), "high_text_contrast_enabled", 0) != 0;
+    }
+
+    private int accentColorArgb() {
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            return getColor(android.R.color.system_accent1_500);
+        }
+        return 0;
     }
 }

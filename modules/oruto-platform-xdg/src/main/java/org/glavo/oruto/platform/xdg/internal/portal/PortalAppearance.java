@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.xdg.internal.portal;
 
+import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.platform.xdg.internal.dbus.DbusConnection;
 import org.glavo.oruto.platform.xdg.internal.dbus.DbusMessage;
 import org.glavo.oruto.platform.xdg.internal.dbus.DbusValue;
@@ -49,6 +50,7 @@ public final class PortalAppearance implements SystemAppearanceCapability {
             });
             read(bus, APPEARANCE, "color-scheme", "ReadOne");
             read(bus, APPEARANCE, "contrast", "ReadOne");
+            read(bus, APPEARANCE, "accent-color", "ReadOne");
             read(bus, GNOME, "enable-animations", "ReadOne");
         });
     }
@@ -92,19 +94,36 @@ public final class PortalAppearance implements SystemAppearanceCapability {
             ColorScheme scheme = current.colorScheme();
             boolean contrast = current.highContrast();
             boolean reduced = current.reducedMotion();
+            @Nullable Color accent = current.accentColor();
             if (APPEARANCE.equals(group) && value.signature().equals("u")) {
                 boolean enabled = value.number().intValue() == 1;
                 if ("color-scheme".equals(key)) scheme = enabled ? ColorScheme.DARK : ColorScheme.LIGHT;
                 else if ("contrast".equals(key)) contrast = enabled;
                 else return;
+            } else if (APPEARANCE.equals(group) && "accent-color".equals(key) && value.signature().equals("(ddd)")) {
+                accent = parseAccentColor(value);
             } else if (GNOME.equals(group) && "enable-animations".equals(key) && value.signature().equals("b")) {
                 reduced = !value.bool();
             } else return;
-            var next = new SystemAppearance(scheme, contrast, reduced);
+            var next = new SystemAppearance(scheme, contrast, reduced, accent);
             if (next.equals(current)) return;
             current = next;
             if (listener != null) listener.accept(next);
         });
+    }
+
+    /// Parses the freedesktop `(ddd)` sRGB accent tuple, returning null for out-of-range values.
+    private static @Nullable Color parseAccentColor(DbusValue value) {
+        var items = value.items();
+        if (items.size() != 3) return null;
+        double r = items.get(0).number().doubleValue();
+        double g = items.get(1).number().doubleValue();
+        double b = items.get(2).number().doubleValue();
+        if (!Double.isFinite(r) || !Double.isFinite(g) || !Double.isFinite(b)
+                || r < 0.0 || r > 1.0 || g < 0.0 || g > 1.0 || b < 0.0 || b > 1.0) {
+            return null;
+        }
+        return Color.srgb((float) r, (float) g, (float) b);
     }
 
     /// Defaults to light until a preference is available.

@@ -233,6 +233,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
 
     /// Applies OS appearance changes when following the system color scheme.
     private void applySystemTheme(SystemAppearance value) {
+        state.systemAccent.set(value.accentColor());
         if (state.followSystem.peek()) {
             var appearance = value.highContrast() ? ThemeAppearance.HIGH_CONTRAST
                     : value.colorScheme() == ColorScheme.DARK ? ThemeAppearance.DARK : ThemeAppearance.LIGHT;
@@ -681,6 +682,9 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                     .withGroup(m.cmdNavigate()).withIcon(StandardIcon.CHEVRON_RIGHT));
         }
         // Direct sub-tab jumps keep deep destinations one keystroke away.
+        commands.add(CommandItem.of("tab-material3", m.m3Tab(),
+                () -> state.openRoomAndTab(GalleryState.PAGE_DESIGN, GalleryState.DESIGN_TAB_MATERIAL3))
+                .withGroup(m.navControls()).withIcon(StandardIcon.CHEVRON_RIGHT));
         commands.add(CommandItem.of("tab-slivers", m.coTabSlivers(),
                 () -> state.openRoomAndTab(GalleryState.PAGE_DATA, GalleryState.DATA_TAB_SLIVERS))
                 .withGroup(m.navData()).withIcon(StandardIcon.CHEVRON_RIGHT));

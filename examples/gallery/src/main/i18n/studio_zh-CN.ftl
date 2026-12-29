@@ -743,3 +743,19 @@ ty-hinting-title = 微调模式
 ty-hinting-none = 无
 ty-hinting-auto = 自动垂直
 ty-hinting-native = 原生 TrueType v40
+
+## Material Design 3
+theme-material3 = Material 3
+m3-tab = Material 3
+m3-title = Material Design 3
+m3-subtitle = 纯 Java HCT 动态取色、46 个语义色板角色、18 套 MD3 控件皮肤与自适应导航。
+m3-seed = 种子色
+m3-system-accent = 系统
+m3-variant = 配色方案
+m3-motion = 动效
+m3-contrast = 对比度
+m3-standard = 标准
+m3-medium = 中等
+m3-high = 高
+m3-expressive = 表现力
+m3-image-extract = 图像动态取色预览

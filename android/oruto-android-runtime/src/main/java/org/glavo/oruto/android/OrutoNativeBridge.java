@@ -35,8 +35,14 @@ public final class OrutoNativeBridge {
 
     public void start(String appArgs, float displayScale, int refreshRateHz,
                       int colorScheme, boolean highContrast, boolean reducedMotion) {
+        start(appArgs, displayScale, refreshRateHz, colorScheme, highContrast, reducedMotion, 0);
+    }
+
+    public void start(String appArgs, float displayScale, int refreshRateHz,
+                      int colorScheme, boolean highContrast, boolean reducedMotion, int accentArgb) {
         if (handle != 0L) return;
-        handle = nativeStart(appArgs, displayScale, refreshRateHz, colorScheme, highContrast, reducedMotion);
+        handle = nativeStart(appArgs, displayScale, refreshRateHz,
+                colorScheme, highContrast, reducedMotion, accentArgb);
     }
 
     public boolean isRunning() {
@@ -107,7 +113,11 @@ public final class OrutoNativeBridge {
     }
 
     public void appearance(int colorScheme, boolean highContrast, boolean reducedMotion) {
-        if (handle != 0L) nativeAppearance(handle, colorScheme, highContrast, reducedMotion);
+        appearance(colorScheme, highContrast, reducedMotion, 0);
+    }
+
+    public void appearance(int colorScheme, boolean highContrast, boolean reducedMotion, int accentArgb) {
+        if (handle != 0L) nativeAppearance(handle, colorScheme, highContrast, reducedMotion, accentArgb);
     }
 
     public boolean backPressed() {
@@ -171,7 +181,7 @@ public final class OrutoNativeBridge {
     }
 
     private native long nativeStart(String appArgs, float displayScale, int refreshRateHz,
-                                    int colorScheme, boolean highContrast, boolean reducedMotion);
+                                    int colorScheme, boolean highContrast, boolean reducedMotion, int accentArgb);
     private native void nativeSurfaceCreated(long handle, Surface surface, int width, int height, float scale,
                                              float insetL, float insetT, float insetR, float insetB);
     private native void nativeSurfaceChanged(long handle, int width, int height, float scale,
@@ -191,7 +201,8 @@ public final class OrutoNativeBridge {
     private native void nativeGamepadMotion(long handle, long controllerId, int[] axes, float[] values,
                                             int count, long eventTimeNanos);
     private native void nativeImeEvent(long handle, int kind, String text, int argA, int argB);
-    private native void nativeAppearance(long handle, int colorScheme, boolean highContrast, boolean reducedMotion);
+    private native void nativeAppearance(long handle, int colorScheme, boolean highContrast,
+                                         boolean reducedMotion, int accentArgb);
     private native boolean nativeBackPressed(long handle);
     private native void nativeClipboardReply(long handle, long reqId, String textOrNull);
     private native void nativeFileDialogReply(long handle, long reqId, String[] paths);

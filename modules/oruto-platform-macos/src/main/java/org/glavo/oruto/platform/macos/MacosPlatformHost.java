@@ -57,6 +57,8 @@ public final class MacosPlatformHost implements PlatformHost {
             MacosClasses.SCREEN_OBSERVERS.put(screenObserver.address(),this);
             send(ptr(cls("NSNotificationCenter"),"defaultCenter"),"addObserver:selector:name:object:",screenObserver,
                     sel("screensChanged:"),str("NSApplicationDidChangeScreenParametersNotification"),NULL);
+            send(ptr(cls("NSNotificationCenter"),"defaultCenter"),"addObserver:selector:name:object:",screenObserver,
+                    sel("colorsChanged:"),notificationName("NSSystemColorsDidChangeNotification"),NULL);
         }
     }
     /// Adds responder-chain commands.

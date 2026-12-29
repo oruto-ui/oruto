@@ -746,3 +746,19 @@ ty-hinting-title = Hinting Mode
 ty-hinting-none = None
 ty-hinting-auto = Auto Vertical
 ty-hinting-native = Native TrueType v40
+
+## Material Design 3
+theme-material3 = Material 3
+m3-tab = Material 3
+m3-title = Material Design 3
+m3-subtitle = Pure-Java HCT dynamic color, 46 semantic roles, 18 MD3 control skins, and adaptive navigation.
+m3-seed = Seed Color
+m3-system-accent = System
+m3-variant = Scheme
+m3-motion = Motion
+m3-contrast = Contrast
+m3-standard = Standard
+m3-medium = Medium
+m3-high = High
+m3-expressive = Expressive
+m3-image-extract = Dynamic Image Seed Extraction

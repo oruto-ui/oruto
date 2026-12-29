@@ -246,7 +246,8 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
 JNIEXPORT jlong JNICALL
 Java_org_glavo_oruto_android_OrutoNativeBridge_nativeStart(
         JNIEnv* env, jobject thiz, jstring app_args, jfloat display_scale,
-        jint refresh_rate_hz, jint color_scheme, jboolean high_contrast, jboolean reduced_motion) {
+        jint refresh_rate_hz, jint color_scheme, jboolean high_contrast,
+        jboolean reduced_motion, jint accent_argb) {
     graal_isolatethread_t* thread = acquire_graal_thread();
     if (thread == NULL) return 0;
 
@@ -269,6 +270,7 @@ Java_org_glavo_oruto_android_OrutoNativeBridge_nativeStart(
     ctx->callbacks.initial_color_scheme = color_scheme;
     ctx->callbacks.initial_high_contrast = high_contrast ? 1 : 0;
     ctx->callbacks.initial_reduced_motion = reduced_motion ? 1 : 0;
+    ctx->callbacks.initial_accent_argb = accent_argb;
 
     const char* args_c = app_args != NULL ? (*env)->GetStringUTFChars(env, app_args, NULL) : "";
     ctx->session_handle = oruto_android_start(thread, &ctx->callbacks, args_c != NULL ? args_c : "");
@@ -486,15 +488,15 @@ Java_org_glavo_oruto_android_OrutoNativeBridge_nativeImeEvent(
 JNIEXPORT void JNICALL
 Java_org_glavo_oruto_android_OrutoNativeBridge_nativeAppearance(
         JNIEnv* env, jobject thiz, jlong handle,
-        jint color_scheme, jboolean high_contrast, jboolean reduced_motion) {
+        jint color_scheme, jboolean high_contrast, jboolean reduced_motion, jint accent_argb) {
     (void)env;
     (void)thiz;
     OrutoBridgeCtx* ctx = (OrutoBridgeCtx*)(intptr_t)handle;
     if (ctx == NULL) return;
     graal_isolatethread_t* thread = acquire_graal_thread();
     if (thread == NULL) return;
-    oruto_android_appearance(thread, ctx->session_handle, color_scheme,
-                             high_contrast ? 1 : 0, reduced_motion ? 1 : 0);
+    oruto_android_appearance_with_accent(thread, ctx->session_handle, color_scheme,
+                                         high_contrast ? 1 : 0, reduced_motion ? 1 : 0, accent_argb);
 }
 
 JNIEXPORT jboolean JNICALL

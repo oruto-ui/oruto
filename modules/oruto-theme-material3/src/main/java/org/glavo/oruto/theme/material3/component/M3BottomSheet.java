@@ -1,0 +1,392 @@
+package org.glavo.oruto.theme.material3.component;
+
+import java.util.Objects;
+import java.util.function.Consumer;
+import org.glavo.oruto.base.geometry.CornerRadii;
+import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.RoundedRect;
+import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.FrameTicker;
+import org.glavo.oruto.core.animation.SpringState;
+import org.glavo.oruto.core.component.BuildContext;
+import org.glavo.oruto.core.component.Component;
+import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.control.PartId;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.focus.FocusScopeConfig;
+import org.glavo.oruto.core.input.DirectionalDragGestureRecognizer;
+import org.glavo.oruto.core.input.EventPhase;
+import org.glavo.oruto.core.input.HitTestPolicy;
+import org.glavo.oruto.core.input.KeyAction;
+import org.glavo.oruto.core.input.PhysicalKey;
+import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.layout.BoxConstraints;
+import org.glavo.oruto.core.layout.LayoutContext;
+import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.core.scene.OverlayPainter;
+import org.glavo.oruto.core.semantics.SemanticFlag;
+import org.glavo.oruto.core.semantics.SemanticRole;
+import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.theme.material3.M3StateLayer;
+import org.glavo.oruto.theme.material3.Material3Elevation;
+import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Gesture-driven Material Design 3 bottom sheet supporting `MODAL`/`STANDARD` modes, `HIDDEN`/`PARTIAL`/`EXPANDED`
+/// detents, spring snapping with zero idle wakeups, Escape, and Android Back dismissal.
+@NotNullByDefault
+public final class M3BottomSheet extends ContainerWidget implements FrameTicker {
+    /// Presentation mode.
+    @NotNullByDefault
+    public enum Mode {
+        /// Overlay sheet with scrim barrier, focus trap, tap-outside, Escape, and Back dismissal.
+        MODAL,
+        /// In-flow sheet docked at the bottom edge.
+        STANDARD
+    }
+
+    /// Supported vertical detent stops.
+    @NotNullByDefault
+    public enum Detent {
+        /// Dismissed off-screen at the bottom edge.
+        HIDDEN(0f),
+        /// Half-height resting peek state.
+        PARTIAL(0.5f),
+        /// Fully expanded height state.
+        EXPANDED(0.92f);
+
+        /// Fraction of parent viewport height occupied by the sheet.
+        final float fraction;
+
+        /// Stores the height ratio for this detent.
+        Detent(float fraction) { this.fraction = fraction; }
+    }
+
+    /// Sheet presentation mode.
+    private final Mode mode;
+    /// Controlled detent state.
+    private final ReadableSignal<Detent> detent;
+    /// Detent change listener.
+    private final Consumer<Detent> onDetentChange;
+    /// Scrim layer shown only in `MODAL` mode when visible.
+    private final ScrimLayer scrim;
+    /// Rounded sheet surface panel containing the handle and user content.
+    private final SheetPanel panel;
+    /// Analytical spring animating vertical open fraction (`0..1`).
+    private @Nullable SpringState spring;
+    /// Current animated sheet visibility fraction (`0` hidden, `1` fully expanded).
+    private float currentFraction;
+    /// Last viewport height seen during layout.
+    private float viewportHeight = 600f;
+    /// Whether the user is actively dragging the sheet.
+    private boolean dragging;
+    /// Whether the spring ticker needs another frame.
+    private boolean animating;
+    /// Last frame timestamp in nanoseconds.
+    private long lastTimeNanos = Long.MIN_VALUE;
+
+    /// Constructs a bottom sheet with controlled [detent] state.
+    public M3BottomSheet(Mode mode, Widget content, ReadableSignal<Detent> detent,
+                         Consumer<Detent> onDetentChange) {
+        this.mode = Objects.requireNonNull(mode);
+        this.detent = Objects.requireNonNull(detent);
+        this.onDetentChange = Objects.requireNonNull(onDetentChange);
+        this.currentFraction = detent.peek().fraction;
+
+        scrim = new ScrimLayer();
+        scrim.hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
+        scrim.onPointer(EventPhase.AT_TARGET, cx -> {
+            if (mode == Mode.MODAL && currentFraction > 0f && cx.event().action() == PointerAction.DOWN) {
+                requestDetent(Detent.HIDDEN);
+                cx.stopPropagation();
+            }
+        });
+
+        panel = new SheetPanel(Objects.requireNonNull(content));
+        if (mode == Mode.MODAL) {
+            panel.focusScope(FocusScopeConfig.trap());
+        }
+        panel.onKey(EventPhase.BUBBLING, cx -> {
+            if (mode == Mode.MODAL && detent.peek() != Detent.HIDDEN
+                    && cx.event().action() == KeyAction.DOWN
+                    && cx.event().physicalKey() == PhysicalKey.ESCAPE) {
+                cx.preventDefault();
+                requestDetent(Detent.HIDDEN);
+            }
+        });
+        panel.addGestureRecognizer(DirectionalDragGestureRecognizer.vertical()
+                .onStart(ignored -> {
+                    dragging = true;
+                    animating = false;
+                })
+                .onUpdate(update -> {
+                    float deltaFraction = -update.deltaY() / Math.max(120f, viewportHeight);
+                    float raw = currentFraction + deltaFraction;
+                    // Rubber-band resistance when dragged upward above EXPANDED.
+                    if (raw > Detent.EXPANDED.fraction) {
+                        raw = Detent.EXPANDED.fraction + (raw - Detent.EXPANDED.fraction) * 0.25f;
+                    }
+                    currentFraction = Math.max(0f, raw);
+                    markDirty(DirtyDomain.LAYOUT);
+                    markDirty(DirtyDomain.PAINT);
+                })
+                .onEnd(end -> {
+                    dragging = false;
+                    Detent next = resolveDetent(currentFraction, end.velocityY());
+                    requestDetent(next);
+                })
+                .build());
+
+        if (mode == Mode.MODAL) {
+            children(scrim, panel);
+        } else {
+            children(panel);
+        }
+        semanticName("Bottom sheet");
+    }
+
+    /// Creates a modal bottom sheet controlled by [detent].
+    public static M3BottomSheet modal(Widget content, ReadableSignal<Detent> detent,
+                                      Consumer<Detent> onDetentChange) {
+        return new M3BottomSheet(Mode.MODAL, content, detent, onDetentChange);
+    }
+
+    /// Creates a standard in-flow bottom sheet controlled by [detent].
+    public static M3BottomSheet standard(Widget content, ReadableSignal<Detent> detent,
+                                         Consumer<Detent> onDetentChange) {
+        return new M3BottomSheet(Mode.STANDARD, content, detent, onDetentChange);
+    }
+
+    /// Programmatically snaps the sheet toward [target] and notifies the owner callback.
+    public void requestDetent(Detent target) {
+        onDetentChange.accept(target);
+        startSpring(target.fraction);
+    }
+
+    /// Dismisses the sheet on system Back navigation when open in `MODAL` mode.
+    public boolean handleBack() {
+        if (mode == Mode.MODAL && detent.peek() != Detent.HIDDEN) {
+            requestDetent(Detent.HIDDEN);
+            return true;
+        }
+        return false;
+    }
+
+    /// Current animated fractional height (`0.0` hidden .. `0.92` expanded).
+    public float currentFraction() { return currentFraction; }
+
+    /// Chooses the target detent from release position and vertical velocity (`px/s`, positive downward).
+    private static Detent resolveDetent(float fraction, float velocityY) {
+        if (velocityY > 400f) {
+            return fraction > 0.65f ? Detent.PARTIAL : Detent.HIDDEN;
+        }
+        if (velocityY < -400f) {
+            return fraction < 0.25f ? Detent.PARTIAL : Detent.EXPANDED;
+        }
+        if (fraction < 0.25f) return Detent.HIDDEN;
+        if (fraction < 0.71f) return Detent.PARTIAL;
+        return Detent.EXPANDED;
+    }
+
+    /// Starts or snaps the spring toward `targetFraction`.
+    private void startSpring(float targetFraction) {
+        if (!isMounted() || environment().get(Environment.REDUCED_MOTION)) {
+            currentFraction = targetFraction;
+            animating = false;
+            spring = null;
+            lastTimeNanos = Long.MIN_VALUE;
+            if (isMounted()) {
+                markDirty(DirtyDomain.LAYOUT);
+                markDirty(DirtyDomain.PAINT);
+            }
+            return;
+        }
+        var spec = Material3Tokens.from(environment()).motion().defaultSpatial();
+        spring = new SpringState(spec, currentFraction, 0f, targetFraction);
+        animating = true;
+        lastTimeNanos = Long.MIN_VALUE;
+        runtime().notifyTickerActive();
+    }
+
+    /// Registers reactive detent tracking and the zero-idle spring ticker.
+    @Override
+    protected void onMount() {
+        super.onMount();
+        currentFraction = detent.peek().fraction;
+        runtime().addTicker(mountScope(), this);
+        mountScope().effect(() -> {
+            var next = detent.get();
+            if (!dragging && Math.abs(currentFraction - next.fraction) > 0.001f) {
+                startSpring(next.fraction);
+            }
+        });
+    }
+
+    /// Stops ticking once spring settles.
+    @Override
+    public boolean isActive() { return animating && spring != null && isMounted(); }
+
+    /// Advances the detent spring and defers layout invalidation safely past `REACTIVE_PROPAGATION`.
+    @Override
+    public void tick(long frameTimeNanos) {
+        @Nullable var activeSpring = spring;
+        if (!animating || activeSpring == null || !isMounted()) {
+            animating = false;
+            return;
+        }
+        long dtNanos = lastTimeNanos == Long.MIN_VALUE ? 16_666_667L : Math.max(0L, frameTimeNanos - lastTimeNanos);
+        lastTimeNanos = frameTimeNanos;
+        float seconds = Math.min(0.05f, dtNanos / 1_000_000_000f);
+        currentFraction = Math.max(0f, activeSpring.advance(seconds));
+        if (activeSpring.isAtRest()) {
+            currentFraction = activeSpring.target();
+            animating = false;
+            spring = null;
+            lastTimeNanos = Long.MIN_VALUE;
+        }
+        var guard = mountGuard();
+        runtime().scheduleAfterCommit(() -> {
+            if (guard.isAlive()) {
+                markDirty(DirtyDomain.LAYOUT);
+                markDirty(DirtyDomain.PAINT);
+            }
+        });
+    }
+
+    /// Exposes `DIALOG` role in `MODAL` mode and `REGION` in `STANDARD` mode.
+    @Override
+    public SemanticRole semanticRole() {
+        return mode == Mode.MODAL ? SemanticRole.DIALOG : SemanticRole.REGION;
+    }
+
+    /// Marks modal bottom sheets as modal while visible.
+    @Override
+    public int semanticFlags(@Nullable PartId part) {
+        return mode == Mode.MODAL && currentFraction > 0.01f ? SemanticFlag.MODAL.mask() : 0;
+    }
+
+    /// Reports overlay behavior for modal sheets when visible.
+    @Override
+    public boolean isOverlay() { return mode == Mode.MODAL && currentFraction > 0.01f; }
+
+    /// Measures and places scrim and `<= 640dp`-wide sheet panel anchored to the bottom edge.
+    @Override
+    public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+        float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 640f;
+        float h = Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : 600f;
+        viewportHeight = Math.max(120f, h);
+        float bottomInset = Math.max(0f, environment().get(Environment.SAFE_INSETS).height());
+        float sheetW = Math.min(640f, w);
+        float sheetH = Math.max(0f, Math.min(h, viewportHeight * currentFraction));
+
+        if (mode == Mode.MODAL) {
+            boolean visible = currentFraction > 0.005f;
+            scrim.alpha = Math.min(0.32f, currentFraction * 0.36f);
+            cx.layout(scrim, visible ? new BoxConstraints(w, w, h, h) : new BoxConstraints(0f, 0f, 0f, 0f), false);
+            cx.place(scrim, 0f, 0f);
+        }
+
+        if (sheetH > 0.5f) {
+            panel.bottomInset = bottomInset;
+            cx.layout(panel, new BoxConstraints(sheetW, sheetW, sheetH, sheetH), false);
+            cx.place(panel, (w - sheetW) / 2f, h - sheetH);
+        } else {
+            cx.layout(panel, new BoxConstraints(0f, 0f, 0f, 0f), false);
+            cx.place(panel, (w - sheetW) / 2f, h);
+        }
+        var size = limits.constrain(new Size(w, h));
+        return LayoutMetrics.of(size.width(), size.height());
+    }
+
+    /// Scrim backdrop layer painted above its empty bounds without style mutations during measure.
+    @NotNullByDefault
+    private static final class ScrimLayer extends ContainerWidget implements OverlayPainter {
+        /// Current scrim opacity (`0.0..0.32`).
+        float alpha;
+
+        /// Fills its assigned bounds directly from the requested constraints.
+        @Override
+        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            return LayoutMetrics.of(
+                    Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 0f,
+                    Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : 0f);
+        }
+
+        /// Paints the modal scrim overlay when visible.
+        @Override
+        public void paintOverlay(Canvas canvas, Rect bounds) {
+            if (bounds.isEmpty() || alpha <= 0.001f) return;
+            var scrimColor = Material3Tokens.from(environment()).colors().scrim();
+            canvas.fillRect(bounds, Brush.solid(M3StateLayer.overlayColor(scrimColor, alpha)));
+        }
+    }
+
+    /// Rounded `28dp` top-cornered MD3 sheet surface with centered `32x4dp` drag handle.
+    @NotNullByDefault
+    private static final class SheetPanel extends Component implements OverlayPainter {
+        /// Sheet body content.
+        private final Widget content;
+        /// Bottom safe-area inset applied beneath content.
+        float bottomInset;
+
+        /// Wraps [content] below the centered drag handle.
+        SheetPanel(Widget content) {
+            this.content = content;
+            style(s -> s
+                    .bind(StyleKey.CORNER_RADII, () -> {
+                        float r = Material3Tokens.from(environment()).shapes().extraLarge();
+                        return new CornerRadii(r, r, 0f, 0f);
+                    })
+                    .bind(StyleKey.BACKGROUND, () -> Brush.solid(
+                            Material3Tokens.from(environment()).colors().surfaceContainerLow()))
+                    .bind(StyleKey.SHADOW, () -> Material3Elevation.shadow(
+                            Material3Tokens.from(environment()).colors(), Material3Elevation.LEVEL_3)));
+        }
+
+        /// Opts into sheet surface decoration painted by `SceneProjector`.
+        @Override
+        public boolean paintsDecoration() { return true; }
+
+        /// Builds the padded layout placing content beneath the `36dp` drag handle header.
+        @Override
+        protected Widget build(BuildContext cx) {
+            var frame = new SheetContentFrame();
+            frame.children(content);
+            return frame;
+        }
+
+        /// Paints the centered `32x4dp` drag handle pill above sheet content.
+        @Override
+        public void paintOverlay(Canvas canvas, Rect bounds) {
+            if (bounds.isEmpty()) return;
+            var colors = Material3Tokens.from(environment()).colors();
+            var handle = new Rect(bounds.centerX() - 16f, bounds.y() + 16f, 32f, 4f);
+            canvas.fillRoundedRect(RoundedRect.of(handle, CornerRadii.all(2f)),
+                    Brush.solid(M3StateLayer.overlayColor(colors.onSurfaceVariant(), 0.40f)));
+        }
+
+        /// Places content beneath the drag handle header and above bottom safe inset.
+        @NotNullByDefault
+        private final class SheetContentFrame extends ContainerWidget {
+            /// Lays out the sheet body within the inner safe-area frame.
+            @Override
+            public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+                float handleSpace = 36f;
+                var bodyLimits = limits.deflate(32f, handleSpace + bottomInset);
+                var m = cx.layout(content, bodyLimits, false);
+                cx.place(content, 16f, handleSpace);
+                var size = limits.constrain(new Size(
+                        Math.max(m.width() + 32f, limits.minWidth()),
+                        Math.max(m.height() + handleSpace + bottomInset, limits.minHeight())));
+                return LayoutMetrics.of(size.width(), size.height());
+            }
+        }
+    }
+}

@@ -244,12 +244,20 @@ public final class AndroidNativeSessionManager {
         }
     }
 
-    /// Forwards updated appearance preferences for [handle].
+    /// Forwards updated appearance preferences for [handle] without an accent override.
     public static void appearance(long handle, int colorSchemeCode, boolean highContrast, boolean reducedMotion) {
+        appearance(handle, colorSchemeCode, highContrast, reducedMotion, 0);
+    }
+
+    /// Forwards updated appearance preferences including optional dynamic accent ARGB (`0` = none) for [handle].
+    public static void appearance(long handle, int colorSchemeCode, boolean highContrast,
+                                  boolean reducedMotion, int accentArgb) {
         @Nullable var session = SESSIONS.get(handle);
         if (session == null) return;
+        @Nullable var accent = accentArgb != 0
+                ? org.glavo.oruto.base.color.Color.argb8(0xFF000000 | accentArgb) : null;
         var next = new SystemAppearance(colorSchemeCode == 1 ? ColorScheme.DARK : ColorScheme.LIGHT,
-                highContrast, reducedMotion);
+                highContrast, reducedMotion, accent);
         if (session.callbacks != null) session.callbacks.updateAppearance(next);
         session.host.onAppearanceChanged(next);
     }

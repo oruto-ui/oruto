@@ -31,14 +31,14 @@ final class GalleryRedesignTest {
                         platform.commit();
                         assertNull(runtime.lastFailure(), "Failure opening room " + page);
                     }
-                    // Verify Design System tabs (Form, Components, Tokens).
+                    // Verify Design System tabs (Form, Components, Tokens, Material 3).
                     platform.click(platform.requireByTestTag("gallery.page.1"));
                     host.drainPending();
                     platform.commit();
                     var designBar = platform.requireByTestTag("gallery.design.tabs");
                     var designTabs = platform.findAll(n -> n.role() == SemanticRole.TAB
                             && n.widgetNodeId() == designBar.widgetNodeId());
-                    assertEquals(3, designTabs.size());
+                    assertEquals(4, designTabs.size());
                     for (int i = 0; i < designTabs.size(); i++) {
                         platform.click(designTabs.get(i));
                         host.drainPending();

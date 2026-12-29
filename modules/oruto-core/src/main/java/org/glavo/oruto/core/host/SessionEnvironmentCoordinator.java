@@ -453,6 +453,9 @@ final class SessionEnvironmentCoordinator {
         if (!environment.containsLocal(Environment.REDUCED_MOTION)) {
             result = result.with(Environment.REDUCED_MOTION, value.reducedMotion());
         }
+        if (!environment.containsLocal(Environment.SYSTEM_ACCENT_COLOR)) {
+            result = result.with(Environment.SYSTEM_ACCENT_COLOR, value.accentColor());
+        }
         return result;
     }
 

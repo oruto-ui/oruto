@@ -13,6 +13,7 @@ import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.Flex;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Accent;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Theme;
@@ -60,7 +61,8 @@ final class AppearanceStudio {
         var m = state.messages();
         var packs = SegmentedControl.controlled(List.of(
                         SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),
-                        SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum())),
+                        SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum()),
+                        SegmentOption.of(GalleryState.ThemePack.MATERIAL3, m.themeMaterial3())),
                 state.themePack, state.themePack::set).size(ControlSize.S).fullWidth(true);
 
         var appearances = SegmentedControl.controlled(List.of(
@@ -101,15 +103,53 @@ final class AppearanceStudio {
         var fontTrigger = FontPicker.trigger(state, FontPicker.Mode.UI, state.uiFontFamily,
                 state::uiFontDisplayLabel, picker.active(), state::selectUiFont, picker.open());
 
+        var packOptions = Switch.of(state.themePack, pack -> {
+            if (pack == GalleryState.ThemePack.MATERIAL3) {
+                var seedSwatches = new ArrayList<Widget>();
+                for (var seed : GalleryState.M3_SEEDS) {
+                    seedSwatches.add(m3SeedSwatch(state, seed));
+                }
+                var sysBtn = GalleryComponents.selectableTag(
+                        Signal.computed(state.m3UseSystemAccent::get), m.m3SystemAccent(),
+                        state::selectM3SystemAccent);
+                var seedRow = Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                        .children(seedSwatches.toArray(Widget[]::new));
+                var variantOptions = List.of(
+                        SegmentOption.of(Material3SchemeVariant.TONAL_SPOT, "Tonal"),
+                        SegmentOption.of(Material3SchemeVariant.EXPRESSIVE, "Expr"),
+                        SegmentOption.of(Material3SchemeVariant.VIBRANT, "Vibr"),
+                        SegmentOption.of(Material3SchemeVariant.FIDELITY, "Fidel"),
+                        SegmentOption.of(Material3SchemeVariant.MONOCHROME, "Mono"));
+                var variants = SegmentedControl.controlled(variantOptions, state.m3Variant, state.m3Variant::set)
+                        .size(ControlSize.S).fullWidth(true);
+                var contrastOptions = List.of(
+                        SegmentOption.of(0.0, m.m3Standard()),
+                        SegmentOption.of(0.5, m.m3Medium()),
+                        SegmentOption.of(1.0, m.m3High()));
+                var contrast = SegmentedControl.controlled(contrastOptions, state.m3Contrast, state.m3Contrast::set)
+                        .size(ControlSize.S).fullWidth(true);
+                var motion = ToggleSwitch.controlled(m.m3Expressive(), state.m3Expressive, state.m3Expressive::set);
+                return Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                                .children(GalleryComponents.fieldLabel(m.m3Seed()), sysBtn),
+                        seedRow,
+                        GalleryComponents.fieldLabel(m.m3Variant()),
+                        variants,
+                        GalleryComponents.fieldLabel(m.m3Contrast()),
+                        contrast,
+                        motion);
+            }
+            return Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                    .children(GalleryComponents.fieldLabel(m.ctColorPicker()), accentRow);
+        });
+
         var rows = new ArrayList<Widget>();
         rows.add(GalleryComponents.text(m.appearanceStudio(), 14f, 700, false));
-        rows.add(GalleryComponents.fieldLabel(m.themeSpectrum()));
-        rows.add(packs);
         rows.add(GalleryComponents.fieldLabel(m.menuTheme()));
+        rows.add(packs);
         rows.add(appearances);
         rows.add(followToggle);
-        rows.add(GalleryComponents.fieldLabel(m.ctColorPicker()));
-        rows.add(accentRow);
+        rows.add(packOptions);
         rows.add(GalleryComponents.divider(false));
         rows.add(GalleryComponents.fieldLabel(m.menuDensity()));
         rows.add(densities);
@@ -161,5 +201,27 @@ final class AppearanceStudio {
     /// Resolves the representative preview color for a Spectrum 2 accent.
     private static Color swatchColor(Spectrum2Accent accent) {
         return Spectrum2Theme.light(accent).palette().accent();
+    }
+
+    /// Creates a circular Material 3 seed color swatch.
+    private static Widget m3SeedSwatch(GalleryState state, Color color) {
+        var active = Signal.computed(() -> state.themePack.get() == GalleryState.ThemePack.MATERIAL3
+                && !state.m3UseSystemAccent.get() && state.m3Seed.get().equals(color));
+        var dot = Box.create().size(22f, 22f);
+        dot.focusable(true);
+        dot.semanticName(String.format(Locale.ROOT, "#%06X", color.toArgb8() & 0xFFFFFF));
+        dot.style(s -> s.rounded(999f).bg(color)
+                .bind(StyleKey.BORDER_WIDTH, () -> active.get() ? 2.5f : 1f)
+                .bind(StyleKey.BORDER_COLOR, () -> active.get()
+                        ? Theme.from(dot.environment()).palette().textPrimary()
+                        : Theme.from(dot.environment()).palette().borderSubtle()));
+        dot.onPointer(EventPhase.AT_TARGET, cx -> {
+            if (cx.event().action() == PointerAction.DOWN && cx.event().button() <= 1) {
+                state.selectM3Seed(color);
+                cx.preventDefault();
+                cx.stopPropagation();
+            }
+        });
+        return dot;
     }
 }

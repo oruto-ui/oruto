@@ -188,7 +188,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
                     }
                 }
             }
-            case 0x001A, 0x031A -> {
+            case 0x001A, 0x031A, 0x0320 -> {
                 loop.refreshAppearance();
                 frame.refreshAppearance();
                 return false;

@@ -84,6 +84,7 @@ final class DemoSmokeHarness {
         utility.checkPreview();
         int[][] visits = {
                 {GalleryState.PAGE_DESIGN, 0}, {GalleryState.PAGE_DESIGN, 1}, {GalleryState.PAGE_DESIGN, 2},
+                {GalleryState.PAGE_DESIGN, 3},
                 {GalleryState.PAGE_TYPOGRAPHY, 0},
                 {GalleryState.PAGE_DATA, 0}, {GalleryState.PAGE_DATA, 1}, {GalleryState.PAGE_DATA, 2},
                 {GalleryState.PAGE_DATA, 3}, {GalleryState.PAGE_DATA, 4},
@@ -242,9 +243,19 @@ final class DemoSmokeHarness {
                 }
             });
             session.commit();
+            var current = Theme.from(input.environment());
+            if (pack == GalleryState.ThemePack.MATERIAL3) {
+                if (!input.isMounted() || !mount.equals(input.mountId()) || !"Edited project".equals(input.text())
+                        || current.density() != Density.COMPACT
+                        || current.skins() != org.glavo.oruto.theme.material3.Material3Theme.skins()
+                        || current.extension(org.glavo.oruto.theme.material3.Material3Tokens.class) == null
+                        || ui.lastFailure() != null) {
+                    throw new AssertionError("Theme pack switch failed: " + pack, ui.lastFailure());
+                }
+                continue;
+            }
             var expected = pack == GalleryState.ThemePack.ORUTO
                     ? Themes.dark() : Spectrum2Theme.darkest(Spectrum2Accent.PURPLE);
-            var current = Theme.from(input.environment());
             if (!input.isMounted() || !mount.equals(input.mountId()) || !"Edited project".equals(input.text())
                     || current.density() != Density.COMPACT || current.skins() != expected.skins()
                     || !current.palette().equals(expected.palette()) || ui.lastFailure() != null) {

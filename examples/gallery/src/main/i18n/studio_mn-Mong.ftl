@@ -743,3 +743,19 @@ ty-hinting-title = Hinting ᠬᠡᠪ
 ty-hinting-none = ᠦᠭᠡᠢ
 ty-hinting-auto = ᠠᠦ᠋ᠲ᠋ᠣ᠋ ᠪᠣᠰᠤᠭ᠎ᠠ
 ty-hinting-native = TrueType v40
+
+## Material Design 3
+theme-material3 = Material 3
+m3-tab = Material 3
+m3-title = Material Design 3
+m3-subtitle = HCT ᠥᠩᠭᠡ, 46 ᠲᠡᠮᠳᠡᠭ, 18 MD3 ᠬᠡᠪ, ᠠᠦ᠋ᠲ᠋ᠣ᠋ ᠵᠠᠯᠠᠭᠤᠷ.
+m3-seed = Seed ᠥᠩᠭᠡ
+m3-system-accent = System
+m3-variant = Scheme
+m3-motion = Motion
+m3-contrast = Contrast
+m3-standard = Standard
+m3-medium = Medium
+m3-high = High
+m3-expressive = Expressive
+m3-image-extract = Image Seed Extractor

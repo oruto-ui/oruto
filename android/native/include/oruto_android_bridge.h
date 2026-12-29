@@ -73,7 +73,7 @@ typedef struct OrutoAndroidCallbacks {
     int32_t initial_color_scheme;
     int32_t initial_high_contrast;
     int32_t initial_reduced_motion;
-    int32_t reserved0;
+    int32_t initial_accent_argb; /* 0 when unavailable; previously reserved0 (offset 100). */
 } OrutoAndroidCallbacks;
 
 /*
@@ -101,7 +101,7 @@ typedef struct OrutoAndroidMotionBatch {
 _Static_assert(sizeof(OrutoAndroidCallbacks) == 104, "OrutoAndroidCallbacks LP64 size mismatch");
 _Static_assert(offsetof(OrutoAndroidCallbacks, show_ime) == 8, "show_ime offset mismatch");
 _Static_assert(offsetof(OrutoAndroidCallbacks, display_scale) == 80, "display_scale offset mismatch");
-_Static_assert(offsetof(OrutoAndroidCallbacks, reserved0) == 100, "reserved0 offset mismatch");
+_Static_assert(offsetof(OrutoAndroidCallbacks, initial_accent_argb) == 100, "initial_accent_argb offset mismatch");
 _Static_assert(sizeof(OrutoAndroidMotionBatch) == 80, "OrutoAndroidMotionBatch LP64 size mismatch");
 _Static_assert(offsetof(OrutoAndroidMotionBatch, event_time_nanos) == 32, "event_time_nanos offset mismatch");
 _Static_assert(offsetof(OrutoAndroidMotionBatch, pointer_ids) == 40, "pointer_ids offset mismatch");
@@ -200,6 +200,13 @@ void oruto_android_appearance(graal_isolatethread_t* thread,
                               int32_t color_scheme,
                               int32_t high_contrast,
                               int32_t reduced_motion);
+
+void oruto_android_appearance_with_accent(graal_isolatethread_t* thread,
+                                          int64_t handle,
+                                          int32_t color_scheme,
+                                          int32_t high_contrast,
+                                          int32_t reduced_motion,
+                                          int32_t accent_argb);
 
 int32_t oruto_android_back_pressed(graal_isolatethread_t* thread,
                                    int64_t handle);

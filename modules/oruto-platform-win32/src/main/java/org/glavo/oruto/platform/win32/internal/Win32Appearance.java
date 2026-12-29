@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.win32.internal;
 
+import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.spi.host.SystemAppearanceCapability;
@@ -31,7 +32,26 @@ final class Win32Appearance implements SystemAppearanceCapability {
             boolean high = SystemParametersInfoW.number(0x42, size, contrast, 0) != 0
                     && (contrast.get(JAVA_INT, 4) & 1) != 0;
             boolean reduced = SystemParametersInfoW.number(0x1042, 0, value, 0) != 0 && value.get(JAVA_INT, 0) == 0;
-            return new SystemAppearance(dark ? ColorScheme.DARK : ColorScheme.LIGHT, high, reduced);
+            @Nullable Color accent = readAccentColor(arena);
+            return new SystemAppearance(dark ? ColorScheme.DARK : ColorScheme.LIGHT, high, reduced, accent);
+        }
+    }
+
+    /// Reads the Windows DWM accent color from the registry without introducing new native symbols.
+    private static @Nullable Color readAccentColor(Arena arena) {
+        try (@Nullable var dwm = Win32Registry.open(0x80000001, "Software\\Microsoft\\Windows\\DWM", arena)) {
+            if (dwm == null) return null;
+            // AccentColor is stored as 0xAABBGGRR (COLORREF order).
+            int accent = dwm.number("AccentColor", 0, arena);
+            if (accent != 0) {
+                return Color.srgb8(accent & 0xFF, (accent >>> 8) & 0xFF, (accent >>> 16) & 0xFF, 255);
+            }
+            // ColorizationColor is stored as 0xAARRGGBB.
+            int colorization = dwm.number("ColorizationColor", 0, arena);
+            if (colorization != 0) {
+                return Color.argb8(0xFF000000 | colorization);
+            }
+            return null;
         }
     }
 

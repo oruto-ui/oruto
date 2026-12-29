@@ -1,0 +1,266 @@
+package org.glavo.oruto.theme.material3;
+
+import java.util.List;
+import java.util.Objects;
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.core.animation.Easing;
+import org.glavo.oruto.core.control.Button;
+import org.glavo.oruto.core.control.Control;
+import org.glavo.oruto.core.control.RangeSlider;
+import org.glavo.oruto.core.control.TextInput;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.layout.BorderWidth;
+import org.glavo.oruto.core.style.TweenTransition;
+import org.glavo.oruto.image.PixelBuffer;
+import org.glavo.oruto.scene.Shadow;
+import org.glavo.oruto.theme.material3.color.DynamicSchemeResolver;
+import org.glavo.oruto.theme.material3.color.ImageSeedExtractor;
+import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
+import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.Badge;
+import org.glavo.oruto.widgets.Checkbox;
+import org.glavo.oruto.widgets.ComboBox;
+import org.glavo.oruto.widgets.IconButton;
+import org.glavo.oruto.widgets.Menu;
+import org.glavo.oruto.widgets.ProgressBar;
+import org.glavo.oruto.widgets.RadioGroup;
+import org.glavo.oruto.widgets.ScrollBar;
+import org.glavo.oruto.widgets.SegmentedControl;
+import org.glavo.oruto.widgets.Slider;
+import org.glavo.oruto.widgets.Spinner;
+import org.glavo.oruto.widgets.Tabs;
+import org.glavo.oruto.widgets.Tag;
+import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.editor.TextEditor;
+import org.glavo.oruto.widgets.theme.Density;
+import org.glavo.oruto.widgets.theme.SkinRegistry;
+import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.widgets.theme.ThemeAppearance;
+import org.glavo.oruto.widgets.theme.ThemeMetrics;
+import org.glavo.oruto.widgets.theme.ThemeMotion;
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// Material Design 3 theme factories with HCT dynamic color tokens and appearance resolution.
+@NotNullByDefault
+public final class Material3Theme {
+    /// Official Material Design 3 baseline purple seed color (`#6750A4`).
+    public static final Color DEFAULT_SEED = Color.argb8(0xFF6750A4);
+
+    /// Shared Material 3 logical dimensions and elevations.
+    private static final ThemeMetrics METRICS = new ThemeMetrics(
+            4f, 8f, 12f, 16f, 999f,
+            BorderWidth.physicalPixels(1f), BorderWidth.dp(2f), 3f, 2f,
+            Shadow.outer(0f, 1f, 3f, Color.argb8(0x24000000)),
+            Shadow.outer(0f, 2f, 6f, Color.argb8(0x2E000000)),
+            Shadow.outer(0f, 4f, 12f, Color.argb8(0x38000000)),
+            12f, 14f, 16f, 22f,
+            4f, 12f, Shadow.outer(0f, 1f, 3f, Color.argb8(0x24000000)), true);
+
+    /// Shared control skin registry containing all 18 Material Design 3 control skins.
+    private static final SkinRegistry SKINS = SkinRegistry.EMPTY
+            .with(ActionButton.class, M3ActionButtonSkin::new)
+            .with(IconButton.class, M3IconButtonSkin::new)
+            .with(Button.class, M3CoreButtonSkin::new)
+            .with(Checkbox.class, M3CheckboxSkin::new)
+            .with(Material3Theme.<RadioGroup<Object>>typed(RadioGroup.class), M3RadioGroupSkin::new)
+            .with(ToggleSwitch.class, M3ToggleSwitchSkin::new)
+            .with(Material3Theme.<SegmentedControl<Object>>typed(SegmentedControl.class), M3SegmentedButtonSkin::new)
+            .with(Slider.class, M3SliderSkin::new)
+            .with(RangeSlider.class, M3RangeSliderSkin::new)
+            .with(ProgressBar.class, M3ProgressBarSkin::new)
+            .with(Spinner.class, M3SpinnerSkin::new)
+            .with(TextInput.class, M3TextFieldSkin::new)
+            .with(TextEditor.class, M3TextEditorSkin::new)
+            .with(Material3Theme.<Tabs.Bar<Object>>typed(Tabs.Bar.class), M3TabsBarSkin::new)
+            .with(Badge.class, M3BadgeSkin::new)
+            .with(Tag.class, M3ChipSkin::new)
+            .with(Material3Theme.<ComboBox<Object>>typed(ComboBox.class), M3PopupChoiceSkin::new)
+            .with(Menu.class, M3PopupChoiceSkin<Menu>::new)
+            .with(ScrollBar.class, M3ScrollBarSkin::new);
+
+    /// Restores erased type arguments for generic controls whose skins are value-type agnostic.
+    @SuppressWarnings("unchecked")
+    private static <C extends Control<?, ?>> Class<C> typed(Class<? super C> type) {
+        return (Class<C>) type;
+    }
+
+    /// Factories only.
+    private Material3Theme() {}
+
+    /// Shared Material 3 control skin registry.
+    public static SkinRegistry skins() { return SKINS; }
+
+    /// Shared Material 3 dimensions and elevations.
+    public static ThemeMetrics metrics() { return METRICS; }
+
+    /// Baseline MD3 light theme.
+    public static Theme light() { return light(DEFAULT_SEED); }
+
+    /// MD3 light theme derived from `seed`.
+    public static Theme light(Color seed) {
+        return of(ThemeAppearance.LIGHT, seed, Material3SchemeVariant.TONAL_SPOT,
+                0.0, Material3MotionScheme.STANDARD, Density.COMFORTABLE);
+    }
+
+    /// Baseline MD3 dark theme.
+    public static Theme dark() { return dark(DEFAULT_SEED); }
+
+    /// MD3 dark theme derived from `seed`.
+    public static Theme dark(Color seed) {
+        return of(ThemeAppearance.DARK, seed, Material3SchemeVariant.TONAL_SPOT,
+                0.0, Material3MotionScheme.STANDARD, Density.COMFORTABLE);
+    }
+
+    /// Baseline MD3 high-contrast theme (`contrastLevel = 1.0`).
+    public static Theme highContrast() {
+        return of(ThemeAppearance.HIGH_CONTRAST, DEFAULT_SEED, Material3SchemeVariant.TONAL_SPOT,
+                1.0, Material3MotionScheme.STANDARD, Density.COMFORTABLE);
+    }
+
+    /// Builds a Material 3 theme preserving its seed, variant, contrast, and motion across host appearance changes.
+    public static Theme of(ThemeAppearance appearance, Color seed, Material3SchemeVariant variant,
+                           double contrastLevel, Material3MotionScheme motion, Density density) {
+        return buildTheme(appearance, seed, variant, contrastLevel, motion, density,
+                Material3ShapeScale.DEFAULT, Material3TypeScale.DEFAULT);
+    }
+
+    /// Extracts the primary vibrant seed color from `image` and generates a Material 3 theme.
+    public static Theme fromImage(PixelBuffer image, ThemeAppearance appearance) {
+        return fromImage(image, appearance, Material3SchemeVariant.CONTENT, 0.0,
+                Material3MotionScheme.STANDARD, Density.COMFORTABLE);
+    }
+
+    /// Extracts a seed color from `image` with explicit scheme variant and full configuration.
+    public static Theme fromImage(PixelBuffer image, ThemeAppearance appearance,
+                                  Material3SchemeVariant variant, double contrastLevel,
+                                  Material3MotionScheme motion, Density density) {
+        List<Color> seeds = ImageSeedExtractor.extractSeeds(image, 1, DEFAULT_SEED);
+        return of(appearance, seeds.getFirst(), variant, contrastLevel, motion, density);
+    }
+
+    /// Generates a Material 3 theme from the host environment's dynamic accent color when available.
+    public static Theme systemDynamic(Environment env) {
+        return systemDynamic(env, Theme.from(env).appearance(), Material3SchemeVariant.TONAL_SPOT,
+                0.0, Material3MotionScheme.STANDARD, Density.COMFORTABLE);
+    }
+
+    /// Generates a Material 3 theme from the host environment's dynamic accent color with explicit options.
+    public static Theme systemDynamic(Environment env, ThemeAppearance appearance,
+                                      Material3SchemeVariant variant, double contrastLevel,
+                                      Material3MotionScheme motion, Density density) {
+        Objects.requireNonNull(env);
+        @org.jetbrains.annotations.Nullable Color accent = env.get(Environment.SYSTEM_ACCENT_COLOR);
+        if (accent == null) {
+            accent = env.get(Environment.SYSTEM_APPEARANCE).accentColor();
+        }
+        return of(appearance, accent != null ? accent : DEFAULT_SEED, variant, contrastLevel, motion, density);
+    }
+
+    /// Creates a mutable fluent builder for custom Material 3 themes.
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /// Constructs the immutable `Theme` carrying `Material3Tokens` and an appearance resolver.
+    private static Theme buildTheme(ThemeAppearance appearance, Color seed, Material3SchemeVariant variant,
+                                    double contrastLevel, Material3MotionScheme motion, Density density,
+                                    Material3ShapeScale shapes, Material3TypeScale typography) {
+        Objects.requireNonNull(appearance);
+        Objects.requireNonNull(seed);
+        Objects.requireNonNull(variant);
+        Objects.requireNonNull(motion);
+        Objects.requireNonNull(density);
+        Objects.requireNonNull(shapes);
+        Objects.requireNonNull(typography);
+        boolean isDark = appearance == ThemeAppearance.DARK;
+        double effectiveContrast = appearance == ThemeAppearance.HIGH_CONTRAST
+                ? 1.0 : Math.clamp(contrastLevel, -1.0, 1.0);
+        Material3ColorScheme scheme = DynamicSchemeResolver.resolve(seed, variant, isDark, effectiveContrast);
+        Material3Tokens tokens = new Material3Tokens(scheme, shapes, typography, motion, variant, effectiveContrast, seed);
+        ThemeMotion themeMotion = motion == Material3MotionScheme.REDUCED
+                ? ThemeMotion.REDUCED
+                : new ThemeMotion(motion.defaultSpatial(), new TweenTransition(200_000_000L, Easing.EASE_OUT));
+        Theme theme = new Theme(appearance, scheme.toThemePalette(isDark), density, METRICS, themeMotion, SKINS)
+                .withExtension(Material3Tokens.class, tokens);
+        return theme.withAppearanceResolver(next -> buildTheme(next, seed, variant,
+                next == ThemeAppearance.HIGH_CONTRAST ? 1.0 : contrastLevel,
+                motion, density, shapes, typography));
+    }
+
+    /// Fluent builder for configuring a Material Design 3 `Theme`.
+    @NotNullByDefault
+    public static final class Builder {
+        /// Theme appearance polarity.
+        private ThemeAppearance appearance = ThemeAppearance.LIGHT;
+        /// Seed color fed into HCT tonal generation.
+        private Color seed = DEFAULT_SEED;
+        /// Dynamic scheme variant.
+        private Material3SchemeVariant variant = Material3SchemeVariant.TONAL_SPOT;
+        /// Continuous contrast level (`-1.0..1.0`).
+        private double contrastLevel;
+        /// Motion scheme.
+        private Material3MotionScheme motion = Material3MotionScheme.STANDARD;
+        /// Interactive target density.
+        private Density density = Density.COMFORTABLE;
+        /// Shape corner radius scale.
+        private Material3ShapeScale shapes = Material3ShapeScale.DEFAULT;
+        /// Typography scale.
+        private Material3TypeScale typography = Material3TypeScale.DEFAULT;
+
+        /// Creates a builder initialized to baseline MD3 light defaults.
+        private Builder() {}
+
+        /// Sets the theme appearance polarity.
+        public Builder appearance(ThemeAppearance value) {
+            appearance = Objects.requireNonNull(value);
+            return this;
+        }
+
+        /// Sets the HCT seed color.
+        public Builder seed(Color value) {
+            seed = Objects.requireNonNull(value);
+            return this;
+        }
+
+        /// Sets the dynamic scheme variant.
+        public Builder variant(Material3SchemeVariant value) {
+            variant = Objects.requireNonNull(value);
+            return this;
+        }
+
+        /// Sets the continuous contrast level (`-1.0..1.0`).
+        public Builder contrastLevel(double value) {
+            contrastLevel = Math.clamp(value, -1.0, 1.0);
+            return this;
+        }
+
+        /// Sets the motion scheme (`STANDARD`, `EXPRESSIVE`, or `REDUCED`).
+        public Builder motion(Material3MotionScheme value) {
+            motion = Objects.requireNonNull(value);
+            return this;
+        }
+
+        /// Sets the interactive density scale.
+        public Builder density(Density value) {
+            density = Objects.requireNonNull(value);
+            return this;
+        }
+
+        /// Sets the corner radius scale.
+        public Builder shapes(Material3ShapeScale value) {
+            shapes = Objects.requireNonNull(value);
+            return this;
+        }
+
+        /// Sets the typography scale.
+        public Builder typography(Material3TypeScale value) {
+            typography = Objects.requireNonNull(value);
+            return this;
+        }
+
+        /// Produces the immutable Material 3 `Theme`.
+        public Theme build() {
+            return buildTheme(appearance, seed, variant, contrastLevel, motion, density, shapes, typography);
+        }
+    }
+}

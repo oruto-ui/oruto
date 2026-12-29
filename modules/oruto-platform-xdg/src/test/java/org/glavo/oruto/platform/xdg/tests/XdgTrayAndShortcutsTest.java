@@ -127,7 +127,7 @@ class XdgTrayAndShortcutsTest {
             var appearance = new org.glavo.oruto.platform.xdg.internal.portal.PortalAppearance(db, Runnable::run);
             appearance.setListener(events::add);
             // Answer GetNameOwner (matching MockBus sender ":1.7") and initial ReadOne calls in arrival order.
-            for (int k = 0; k < 4; k++) {
+            for (int k = 0; k < 5; k++) {
                 var call = bus.take();
                 if (call.member().equals("GetNameOwner")) {
                     bus.reply(call, s(":1.7"));

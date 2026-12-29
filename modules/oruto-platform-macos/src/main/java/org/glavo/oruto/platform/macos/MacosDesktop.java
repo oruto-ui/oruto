@@ -1,6 +1,7 @@
 package org.glavo.oruto.platform.macos;
 
 import org.jetbrains.annotations.*;
+import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.spi.host.*;
 import org.glavo.oruto.spi.surface.*;
 import org.glavo.oruto.spi.clipboard.*;
@@ -51,20 +52,51 @@ final class MacosDesktop implements DesktopLaunchCapability, ClipboardCapability
     });
     /// Captures the startup appearance.
     MacosDesktop(MacosPlatformHost host) { this.host = host; power = new MacosPower(host); refresh(); }
-    /// Refreshes on workspace or view appearance notifications.
+    /// Refreshes on workspace, system-color, or view appearance notifications.
     void refresh() {
-        var workspace = ptr(cls("NSWorkspace"),"sharedWorkspace");
-        var name = responds(host.loop.app, "effectiveAppearance")
-                ? text(ptr(ptr(host.loop.app, "effectiveAppearance"), "name")) : "NSAppearanceNameAqua";
-        var next = MacosAppearanceParser.parse(name,
-                responds(workspace, "accessibilityDisplayShouldIncreaseContrast")
-                        && flag(workspace, "accessibilityDisplayShouldIncreaseContrast"),
-                responds(workspace, "accessibilityDisplayShouldReduceMotion")
-                        && flag(workspace, "accessibilityDisplayShouldReduceMotion"));
-        if (!next.equals(appearance)) {
-            appearance = next;
-            if (listener != null) listener.accept(next);
+        try (var scope = pool()) {
+            var workspace = ptr(cls("NSWorkspace"), "sharedWorkspace");
+            var name = responds(host.loop.app, "effectiveAppearance")
+                    ? text(ptr(ptr(host.loop.app, "effectiveAppearance"), "name")) : "NSAppearanceNameAqua";
+            var next = MacosAppearanceParser.parse(name,
+                    responds(workspace, "accessibilityDisplayShouldIncreaseContrast")
+                            && flag(workspace, "accessibilityDisplayShouldIncreaseContrast"),
+                    responds(workspace, "accessibilityDisplayShouldReduceMotion")
+                            && flag(workspace, "accessibilityDisplayShouldReduceMotion"),
+                    readAccentColor());
+            if (!next.equals(appearance)) {
+                appearance = next;
+                if (listener != null) listener.accept(next);
+            }
         }
+    }
+
+    /// Reads `NSColor.controlAccentColor` converted to sRGB using existing Objective-C signatures.
+    private static @Nullable Color readAccentColor() {
+        var nsColor = cls("NSColor");
+        if (nsColor.address() == 0 || !responds(nsColor, "controlAccentColor")) {
+            return null;
+        }
+        var accent = ptr(nsColor, "controlAccentColor");
+        if (accent.address() == 0) {
+            return null;
+        }
+        var srgbSpace = ptr(cls("NSColorSpace"), "sRGBColorSpace");
+        if (srgbSpace.address() == 0) {
+            return null;
+        }
+        var converted = ptr(accent, "colorUsingColorSpace:", srgbSpace);
+        if (converted.address() == 0) {
+            return null;
+        }
+        double r = (double) msg("d", converted, "redComponent");
+        double g = (double) msg("d", converted, "greenComponent");
+        double b = (double) msg("d", converted, "blueComponent");
+        if (!Double.isFinite(r) || !Double.isFinite(g) || !Double.isFinite(b)) {
+            return null;
+        }
+        return Color.srgb(Math.clamp((float) r, 0f, 1f),
+                Math.clamp((float) g, 0f, 1f), Math.clamp((float) b, 0f, 1f));
     }
     /// Current system settings.
     @Override public SystemAppearance currentAppearance() { return appearance; }

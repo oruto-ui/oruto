@@ -14,6 +14,7 @@ import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.core.widgets.FlexItem;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Accent;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
 import org.glavo.oruto.widgets.Accordion;
@@ -144,7 +145,9 @@ final class ControlsPage {
                 TabItem.of(GalleryState.DESIGN_TAB_TOKENS, m.ctTabTokens(),
                         () -> Box.create().style(s -> s.paddingBlock(12f)).child(
                                 Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                                        .children(pickersAndDisplayCard(state), paletteTokensCard(state))))),
+                                        .children(pickersAndDisplayCard(state), paletteTokensCard(state)))),
+                TabItem.of(GalleryState.DESIGN_TAB_MATERIAL3, m.m3Tab(),
+                        () -> Box.create().style(s -> s.paddingBlock(12f)).child(Material3Page.build(state)))),
                 state.designTab, state.designTab::set);
         tabs.bar().testTag("gallery.design.tabs");
 
@@ -157,7 +160,8 @@ final class ControlsPage {
         var m = state.messages();
         var packs = SegmentedControl.controlled(List.of(
                         SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),
-                        SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum())),
+                        SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum()),
+                        SegmentOption.of(GalleryState.ThemePack.MATERIAL3, m.themeMaterial3())),
                 state.themePack, state.themePack::set).size(ControlSize.S);
         packs.testTag("gallery.themePack");
         packs.semanticName(m.menuTheme());
@@ -171,6 +175,18 @@ final class ControlsPage {
                         .children(FlexItem.grow(1).applyTo(Box.create()), dots,
                                 GalleryComponents.badge(() -> GalleryState.appearanceLabel(
                                         state.effectiveAppearance.get(), m), GalleryComponents.Tone.NEUTRAL));
+            }
+            if (pack == GalleryState.ThemePack.MATERIAL3) {
+                var variant = ComboBox.controlled(List.of(Material3SchemeVariant.values()),
+                        Enum::name, state.m3Variant, state.m3Variant::set);
+                var contrast = ComboBox.controlled(List.of(0.0, 0.5, 1.0),
+                        v -> v >= 0.99 ? m.m3High() : v >= 0.49 ? m.m3Medium() : m.m3Standard(),
+                        state.m3Contrast, state.m3Contrast::set);
+                var motion = ToggleSwitch.controlled(m.m3Expressive(), state.m3Expressive, state.m3Expressive::set);
+                return Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                        .children(FlexItem.grow(1).applyTo(Box.create()),
+                                GalleryComponents.fieldLabel(m.m3Variant()), variant,
+                                GalleryComponents.fieldLabel(m.m3Contrast()), contrast, motion);
             }
             var appearance = ComboBox.controlled(List.of(Spectrum2Appearance.values()),
                     value -> GalleryState.appearanceLabel(value, m), state.appearance, state::selectAppearance);

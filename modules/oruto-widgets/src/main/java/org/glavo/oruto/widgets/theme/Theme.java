@@ -9,10 +9,13 @@ import org.glavo.oruto.core.environment.EnvironmentKey;
 import org.glavo.oruto.core.style.StyleBuilder;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.StyleSheet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
 /// Retained theme tokens. Use from to resolve local overrides and accessibility preferences.
 @NotNullByDefault
@@ -33,6 +36,10 @@ public final class Theme {
     private final SkinRegistry skins;
     /// Supplies appearance variants within an application-defined theme family.
     private final @Nullable Function<ThemeAppearance, ThemePalette> paletteResolver;
+    /// Immutable design-system token extensions carried across theme switches.
+    private final @Unmodifiable Map<Class<?>, Object> extensions;
+    /// Supplies full appearance variants including extensions for a theme family.
+    private final @Nullable Function<ThemeAppearance, Theme> appearanceResolver;
     /// Optional live binding at a provider boundary.
     private final @Nullable ReadableSignal<Theme> binding;
     /// Cached high-contrast variant for steady-state lookups.
@@ -43,12 +50,14 @@ public final class Theme {
     /// Creates a standalone token set.
     public Theme(ThemeAppearance appearance, ThemePalette palette, Density density, ThemeMetrics metrics,
                  ThemeMotion motion, SkinRegistry skins) {
-        this(appearance, palette, density, metrics, motion, skins, null, null);
+        this(appearance, palette, density, metrics, motion, skins, null, Map.of(), null, null);
     }
 
     /// Initializes a snapshot or reactive environment binding.
     private Theme(ThemeAppearance appearance, ThemePalette palette, Density density, ThemeMetrics metrics,
                   ThemeMotion motion, SkinRegistry skins, @Nullable Function<ThemeAppearance, ThemePalette> paletteResolver,
+                  @Unmodifiable Map<Class<?>, Object> extensions,
+                  @Nullable Function<ThemeAppearance, Theme> appearanceResolver,
                   @Nullable ReadableSignal<Theme> binding) {
         this.appearance = Objects.requireNonNull(appearance);
         this.palette = Objects.requireNonNull(palette);
@@ -57,13 +66,16 @@ public final class Theme {
         this.motion = Objects.requireNonNull(motion);
         this.skins = Objects.requireNonNull(skins);
         this.paletteResolver = paletteResolver;
+        this.extensions = Objects.requireNonNull(extensions);
+        this.appearanceResolver = appearanceResolver;
         this.binding = binding;
     }
 
     /// Wraps a signal for Theme.KEY. Descendant controls observe it without being remounted.
     public static Theme dynamic(ReadableSignal<Theme> signal) {
         var t = signal.peek();
-        return new Theme(t.appearance, t.palette, t.density, t.metrics, t.motion, t.skins, t.paletteResolver, signal);
+        return new Theme(t.appearance, t.palette, t.density, t.metrics, t.motion, t.skins,
+                t.paletteResolver, t.extensions, t.appearanceResolver, signal);
     }
 
     /// Provides control tokens and the inherited text color for a window or a local theme boundary.
@@ -110,7 +122,8 @@ public final class Theme {
             @Nullable Theme cached = theme.cachedReducedMotion;
             if (cached == null) {
                 cached = new Theme(theme.appearance, theme.palette, theme.density, theme.metrics,
-                        ThemeMotion.REDUCED, theme.skins, theme.paletteResolver, null);
+                        ThemeMotion.REDUCED, theme.skins, theme.paletteResolver, theme.extensions,
+                        theme.appearanceResolver, null);
                 theme.cachedReducedMotion = cached;
             }
             theme = cached;
@@ -136,31 +149,64 @@ public final class Theme {
     /// Inherited control factory registrations.
     public SkinRegistry skins() { return skins; }
 
+    /// Looks up a typed design-system token extension attached to this theme.
+    public <T> @Nullable T extension(Class<T> type) {
+        return type.cast(extensions.get(Objects.requireNonNull(type)));
+    }
+
+    /// Returns a new snapshot carrying the given typed token extension.
+    public <T> Theme withExtension(Class<T> type, T value) {
+        Objects.requireNonNull(type);
+        Objects.requireNonNull(value);
+        if (Objects.equals(extensions.get(type), value) && binding == null) return this;
+        var copy = new HashMap<>(extensions);
+        copy.put(type, value);
+        return new Theme(appearance, palette, density, metrics, motion, skins, paletteResolver,
+                Map.copyOf(copy), appearanceResolver, null);
+    }
+
+    /// Sets the full-theme resolver for future appearance changes, recomputing palette and extensions together.
+    public Theme withAppearanceResolver(@Nullable Function<ThemeAppearance, Theme> resolver) {
+        return new Theme(appearance, palette, density, metrics, motion, skins, paletteResolver,
+                extensions, resolver, null);
+    }
+
     /// Adjusts dimensions independently from the color scheme.
     public Theme withDensity(Density value) {
-        return density == value ? this : new Theme(appearance, palette, value, metrics, motion, skins, paletteResolver, null);
+        return density == value ? this : new Theme(appearance, palette, value, metrics, motion, skins,
+                paletteResolver, extensions, appearanceResolver, null);
     }
 
     /// Replaces only semantic colors.
     public Theme withPalette(ThemePalette value) {
-        return new Theme(appearance, value, density, metrics, motion, skins, paletteResolver, null);
+        return new Theme(appearance, value, density, metrics, motion, skins,
+                paletteResolver, extensions, appearanceResolver, null);
     }
 
     /// Replaces factories for descendants with no explicit skin.
     public Theme withSkins(SkinRegistry value) {
-        return new Theme(appearance, palette, density, metrics, motion, value, paletteResolver, null);
+        return new Theme(appearance, palette, density, metrics, motion, value,
+                paletteResolver, extensions, appearanceResolver, null);
     }
 
     /// Sets the palette family for future appearance changes. Passing null restores Oruto presets.
     public Theme withPaletteResolver(@Nullable Function<ThemeAppearance, ThemePalette> resolver) {
-        return new Theme(appearance, palette, density, metrics, motion, skins, resolver, null);
+        return new Theme(appearance, palette, density, metrics, motion, skins,
+                resolver, extensions, appearanceResolver, null);
     }
 
     /// Changes appearance within the current family, retaining dimensions, motion and skins.
     public Theme withAppearance(ThemeAppearance value) {
+        if (appearanceResolver != null) {
+            Theme resolved = Objects.requireNonNull(appearanceResolver.apply(value));
+            var nextResolver = resolved.appearanceResolver != null ? resolved.appearanceResolver : appearanceResolver;
+            return new Theme(resolved.appearance, resolved.palette, density, resolved.metrics, motion, skins,
+                    resolved.paletteResolver, resolved.extensions, nextResolver, null);
+        }
         if (paletteResolver != null) {
             var next = paletteResolver.apply(value);
-            return new Theme(value, next, density, metrics, motion, skins, paletteResolver, null);
+            return new Theme(value, next, density, metrics, motion, skins,
+                    paletteResolver, extensions, null, null);
         }
         if (appearance == value) return this;
         Theme preset = switch (value) {
@@ -168,7 +214,8 @@ public final class Theme {
             case DARK -> Themes.dark();
             case HIGH_CONTRAST -> Themes.highContrast();
         };
-        return new Theme(value, preset.palette, density, metrics, motion, skins);
+        return new Theme(value, preset.palette, density, metrics, motion, skins,
+                null, extensions, null, null);
     }
 
     /// Preferred block extent.

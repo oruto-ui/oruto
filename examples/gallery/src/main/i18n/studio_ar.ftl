@@ -750,3 +750,19 @@ ty-hinting-title = وضع التحسين
 ty-hinting-none = بدون
 ty-hinting-auto = عمودي تلقائي
 ty-hinting-native = TrueType v40 أصلي
+
+## Material Design 3
+theme-material3 = Material 3
+m3-tab = Material 3
+m3-title = Material Design 3
+m3-subtitle = ألوان HCT الديناميكية بلغة Java و46 دورًا دلاليًا و18 مظهرًا وملاحة متكيفة.
+m3-seed = لون البذرة
+m3-system-accent = النظام
+m3-variant = المخطط
+m3-motion = الحركة
+m3-contrast = التباين
+m3-standard = قياسي
+m3-medium = متوسط
+m3-high = عالٍ
+m3-expressive = تعبيري
+m3-image-extract = استخراج لون البذرة من الصور

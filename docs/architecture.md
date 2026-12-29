@@ -30,8 +30,8 @@
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
 │  App, Controls, Themes, Charts, 3D, WebView, TUI & Tooling              │
-│  (app, app-wasm, widgets, theme-spectrum2, charts, 3d, webview, tui,    │
-│   media, terminal, devtools)                                            │
+│  (app, app-wasm, widgets, theme-spectrum2, theme-material3, charts, 3d, │
+│   webview, tui, media, terminal, devtools)                              │
 ├─────────────────────────────────────────────────────────────────────────┤
 │  Core UI Runtime (oruto-core: signals, layout, focus, input, animation) │
 ├─────────────────────────────────────────────────────────────────────────┤
@@ -54,7 +54,7 @@
 Published modules live under `modules/` and internal verification/benchmark projects under `internal/`, both using flat Gradle paths (for example, `:oruto-core` and `:oruto-arch-checks`). Examples live under `:examples:common`, `:examples:gallery`, `:examples:chat`, and `:examples:android-demo`. Run `./gradlew :examples:gallery:runGallery`, `./gradlew :examples:chat:run`, `./gradlew :examples:android-demo:run`, or `./gradlew :oruto-tui:runTuiDemo`.
 
 ```text
-Core & Linker-Free (33 modules and the gallery Wasm source set guarded by :oruto-arch-checks):
+Core & Linker-Free (34 modules and the gallery Wasm source set guarded by :oruto-arch-checks):
   base
   i18n             (standalone; build-time MF2/Fluent codegen + CLDR 48 plurals)
   spi              ──► base
@@ -70,6 +70,7 @@ Core & Linker-Free (33 modules and the gallery Wasm source set guarded by :oruto
   core             ──► base, font, text, image, scene, render-cpu
   widgets          ──► core, svg
   theme-spectrum2  ──► widgets
+  theme-material3  ──► widgets (transitive image via core)
   3d               ──► base, spi, scene, core            (JPMS: org.glavo.oruto.scene3d)
   charts           ──► base, scene, text, core, widgets, 3d
   devtools         ──► core, widgets
@@ -86,8 +87,8 @@ Core & Linker-Free (33 modules and the gallery Wasm source set guarded by :oruto
   platform-wasm    ──► spi, gpu-web (compile-only Web Image API)
   examples/common  ──► i18n, app
   examples/chat    ──► examples/common
-  examples/android-demo ──► examples/common, widgets, theme-spectrum2, platform-android
-  examples/gallery ──► app, core, i18n, widgets, theme-spectrum2, charts, 3d, print,
+  examples/android-demo ──► examples/common, widgets, theme-material3, platform-android
+  examples/gallery ──► app, core, i18n, widgets, theme-spectrum2, theme-material3, charts, 3d, print,
                        devtools, media, terminal, webview, render-cpu, render-gpu, platform-web,
                        font, text, image, spi
   gallery (wasm)   ──► gallery classes, app-wasm (compile-only Web Image API)
@@ -146,7 +147,7 @@ Each `OrutoSession` owns its UI state and resource lifetime. Sessions may share 
 - **Declarative motion** groups changes under `withAnimation`. FLIP projects the prior visual bounds onto the new layout and animates back to identity. Interruptions retain position and velocity. Exit transitions keep only a frozen scene fragment with its resource leases. One deadline retires the earliest expired overlay. Cross-tree shared elements can pair a source snapshot with a new mount or fly the original `MovableContent` between containers.
 - **Layout, Writing Modes & Scrolling**: Containers measure visible children once per commit with cached `IntrinsicQuery` lookups, baseline-aware `RelayoutBoundary` pruning, shared-edge pixel snapping, and `2×3` affine transforms. Layout decouples `Locale`, `TextDirection` (`LTR`/`RTL`), and `WritingMode` (`HORIZONTAL_TB`, `VERTICAL_LR`, `VERTICAL_RL`), transposing constraints across orthogonal boundaries. `ScrollView` and virtualized collections (`VirtualList`, `VirtualGrid`, `VirtualTable`, `VirtualTree`) share unified `ScrollController`/`ScrollPosition` state with `double` scroll coordinates and keyed `ScrollAnchor`s. `ScrollDriver` applies `ScrollPhysics` and `ScrollSnapPolicy` across these viewports. A `SliverViewport` composes `SliverBox`, `SliverList`, `SliverGrid`, `SliverHeader`, `SliverSection` under one scroll position.
 - **Gesture Arena**: Per-pointer arbitration coordinates Tap, DirectionalDrag, LongPress, SerialTap, Scale and drag-and-drop. Exclusive captures protect direct manipulation. Winning gestures cancel interruptible presses. Mount identity and surface generation guard deferred callbacks.
-- **Lookless Controls & Theme**: `oruto-widgets` separates headless `Behavior`/`SelectionModel` logic from replaceable `Skin`s with focusable/accessible `PartId` sub-parts following WAI-ARIA APG semantics. `Themes` provides Light, Dark, High-Contrast, `Themes.darkOled()`, and `Themes.ePaper()` presets reactive to `DisplayCapabilities` (`DisplayMedium`: `STANDARD`, `OLED`, `E_PAPER`). `oruto-theme-spectrum2` supplies typed OKLCH tokens, Light/Dark/High-Contrast appearances, density modes, and procedural vector icons without proprietary fonts.
+- **Lookless Controls & Theme**: `oruto-widgets` separates headless `Behavior`/`SelectionModel` logic from replaceable `Skin`s with focusable/accessible `PartId` sub-parts following WAI-ARIA APG semantics. `Themes` provides Light, Dark, High-Contrast, `Themes.darkOled()`, and `Themes.ePaper()` presets reactive to `DisplayCapabilities` (`DisplayMedium`: `STANDARD`, `OLED`, `E_PAPER`). `Theme` supports typed immutable extensions (`extension`, `withExtension`) and custom appearance resolvers (`withAppearanceResolver`), paired with cross-platform `SystemAppearance.accentColor` and `Environment.SYSTEM_ACCENT_COLOR` (Win32 DWM registry, macOS `controlAccentColor`, XDG Portal `accent-color`, and Android 12+ Material You `system_accent1_500`). `oruto-theme-spectrum2` supplies typed OKLCH tokens, Light/Dark/High-Contrast appearances, density modes, and procedural vector icons without proprietary fonts. `oruto-theme-material3` provides a pure-Java CAM16/HCT dynamic color engine, 9 official MD3 scheme variants, `ImageSeedExtractor`, 46-role color tokens, shape/type/elevation/motion scales, 18 MD3 control skins, `M3StateLayer`/`M3Ripple`, and 13 signature components including `M3AdaptiveNavigationScaffold` and gesture-driven `M3BottomSheet`.
 
 ---
 

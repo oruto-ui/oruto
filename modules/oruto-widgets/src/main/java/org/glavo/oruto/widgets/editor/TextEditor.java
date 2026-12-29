@@ -1029,35 +1029,50 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         scrollX = Math.clamp(scrollX, 0f, maxScrollX);
     }
 
+    /// Measures editor lines or columns matching the built-in skin layout and IME anchors.
+    public LayoutMetrics measureEditorContent(LayoutContext cx, BoxConstraints limits) {
+        var size = limits.constrain(new Size(440, 240));
+        measureRows(size);
+        return LayoutMetrics.of(size.width(), size.height());
+    }
+
+    /// Paints editor lines or columns, gutter, selection, preedit, caret, and scrollbar inside `box`.
+    public void paintEditorContent(Canvas canvas, Rect box, float scale) {
+        if (box.isEmpty()) return;
+        var palette = Theme.from(environment()).palette();
+        boolean focused = (pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0;
+        canvas.withClip(box, clip -> Skin.paintBody(this, clip, box, scale, palette, focused));
+    }
+
     /// Built-in viewport skin.
     @NotNullByDefault
     private static final class Skin implements ControlSkin<TextEditor> {
         /// Chooses a bounded default size in scrollable parents.
         @Override
         public LayoutMetrics measure(TextEditor c, LayoutContext cx, BoxConstraints limits) {
-            var size = limits.constrain(new Size(440, 240));
-            c.measureRows(size);
-            return LayoutMetrics.of(size.width(), size.height());
+            return c.measureEditorContent(cx, limits);
         }
 
         /// Keeps the line numbers fixed during horizontal scrolling.
         @Override
         public void paint(TextEditor c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
-            var palette = Theme.from(c.environment()).palette();
+            var theme = Theme.from(c.environment());
+            var palette = theme.palette();
             boolean focused = (c.pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0;
             if (c.chromeless) {
                 canvas.withClip(box, clip -> paintBody(c, clip, box, scale, palette, focused));
                 return;
             }
-            var outer = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 6);
+            float radius = theme.metrics().fieldRadius();
+            var outer = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), radius);
             canvas.fillRoundedRect(outer, Brush.solid(palette.surface()));
             canvas.withClip(outer, clip -> paintBody(c, clip, box, scale, palette, focused));
             boolean disabled = c.effectivelyDisabled();
             float stroke = focused && !disabled ? 2f : 1f;
             var border = focused && !disabled ? palette.accent() : palette.border();
             var inset = box.inset(stroke / 2, stroke / 2);
-            canvas.strokeRoundedRect(RoundedRect.of(inset, CornerRadii.all(Math.max(0, 6 - stroke / 2))),
+            canvas.strokeRoundedRect(RoundedRect.of(inset, CornerRadii.all(Math.max(0, radius - stroke / 2))),
                     stroke, Brush.solid(border));
         }
 

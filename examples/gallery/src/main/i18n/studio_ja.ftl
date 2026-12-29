@@ -743,3 +743,19 @@ ty-hinting-title = ヒンティング方式
 ty-hinting-none = なし
 ty-hinting-auto = 自動垂直
 ty-hinting-native = TrueType v40
+
+## Material Design 3
+theme-material3 = Material 3
+m3-tab = Material 3
+m3-title = Material Design 3
+m3-subtitle = 純粋 Java の HCT 動的配色、46 ロール、18 個の MD3 スキン、アダプティブナビ。
+m3-seed = シード色
+m3-system-accent = システム
+m3-variant = 配色
+m3-motion = モーション
+m3-contrast = コントラスト
+m3-standard = 標準
+m3-medium = 中
+m3-high = 高
+m3-expressive = エクスプレッシブ
+m3-image-extract = 画像からの動的シード抽出

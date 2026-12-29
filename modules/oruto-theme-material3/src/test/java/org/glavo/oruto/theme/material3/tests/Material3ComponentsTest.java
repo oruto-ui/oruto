@@ -1,0 +1,245 @@
+package org.glavo.oruto.theme.material3.tests;
+
+import java.lang.foreign.MemorySegment;
+import java.nio.ByteBuffer;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.base.resource.FontResourceId;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.scroll.ScrollController;
+import org.glavo.oruto.core.semantics.SemanticFlag;
+import org.glavo.oruto.core.semantics.SemanticRole;
+import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.TextWidget;
+import org.glavo.oruto.font.FontFace;
+import org.glavo.oruto.font.TableTag;
+import org.glavo.oruto.render.cpu.ImageResourceResolver;
+import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.test.HeadlessTestPlatform;
+import org.glavo.oruto.text.FontEntry;
+import org.glavo.oruto.text.FontFallbackChain;
+import org.glavo.oruto.theme.material3.Material3Theme;
+import org.glavo.oruto.theme.material3.component.M3AdaptiveNavigationScaffold;
+import org.glavo.oruto.theme.material3.component.M3BottomSheet;
+import org.glavo.oruto.theme.material3.component.M3Card;
+import org.glavo.oruto.theme.material3.component.M3Dialog;
+import org.glavo.oruto.theme.material3.component.M3ExtendedFab;
+import org.glavo.oruto.theme.material3.component.M3Fab;
+import org.glavo.oruto.theme.material3.component.M3ListItem;
+import org.glavo.oruto.theme.material3.component.M3NavigationItem;
+import org.glavo.oruto.theme.material3.component.M3Snackbar;
+import org.glavo.oruto.theme.material3.component.M3TopAppBar;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Verifies adaptive navigation breakpoints, bottom sheet detents/back dismissal, scroll-tinted app bar,
+/// accessibility roles, and zero idle wakeups for signature MD3 components.
+@NotNullByDefault
+final class Material3ComponentsTest {
+    /// Blank glyph resolver for font-independent layout and render checks.
+    private static final RenderResources RESOURCES =
+            new RenderResources(ImageResourceResolver.EMPTY, (font, glyph, size, sink) -> false);
+    /// Deterministic in-memory TrueType fallback chain for mounting `TextWidget`s without host fonts.
+    private static final FontFallbackChain TEST_FONTS = buildTestFonts();
+
+    /// Builds a minimal ASCII TrueType font fixture in memory.
+    private static FontFallbackChain buildTestFonts() {
+        int count = 128;
+        Map<String, byte[]> tables = new TreeMap<>();
+        tables.put("head", ByteBuffer.allocate(54).putInt(0x10000).putInt(0x10000).putInt(0)
+                .putInt(0x5f0f3cf5).put(words(0, 1000)).position(36)
+                .put(words(0, 0, 500, 700, 0, 8, 2, 0, 0)).array());
+        tables.put("maxp", cat(ints(0x10000), words(count, 4, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0)));
+        tables.put("post", ByteBuffer.allocate(32).putInt(0x30000).putInt(12, 1).array());
+        tables.put("hhea", ByteBuffer.allocate(36).putInt(0x10000).put(words(800, -200, 0, 600))
+                .putShort(34, (short) 1).array());
+        tables.put("hmtx", cat(words(600), new byte[count * 2]));
+        byte[] rect = cat(words(1, 0, 0, 500, 700, 3, 0), new byte[]{49, 33, 17, 33}, words(500, -500, 700));
+        ByteBuffer points = ByteBuffer.allocate(count * rect.length);
+        ByteBuffer locations = ByteBuffer.allocate((count + 1) * 2);
+        for (int i = 0; i < count; i++) {
+            locations.putShort((short) (points.position() / 2));
+            if (i != ' ') points.put(rect);
+        }
+        locations.putShort((short) (points.position() / 2));
+        tables.put("loca", locations.array());
+        tables.put("glyf", points.array());
+        tables.put("cmap", cat(words(0, 1, 3, 1), ints(12),
+                words(4, 32, 0, 4, 4, 1, 0, 126, 65535, 0, 32, 65535, 0, 1, 0, 0)));
+        int n = tables.size();
+        int power = Integer.highestOneBit(n);
+        int offset = 12 + n * 16;
+        int size = offset;
+        for (byte[] bytes : tables.values()) size += (bytes.length + 3) & ~3;
+        ByteBuffer file = ByteBuffer.allocate(size).putInt(0x10000)
+                .put(words(n, power * 16, Integer.numberOfTrailingZeros(power), (n - power) * 16));
+        int head = 0;
+        for (var entry : tables.entrySet()) {
+            if ("head".equals(entry.getKey())) head = offset;
+            byte[] bytes = entry.getValue();
+            file.put(offset, bytes).putInt(TableTag.of(entry.getKey()).value())
+                    .putInt(checksum(file, offset, offset + bytes.length)).putInt(offset).putInt(bytes.length);
+            offset += (bytes.length + 3) & ~3;
+        }
+        file.putInt(head + 8, 0xb1b0afba - checksum(file, 0, size));
+        FontFace face = FontFace.parse(MemorySegment.ofArray(file.array()));
+        return FontFallbackChain.of(new FontEntry(new FontResourceId(1), face));
+    }
+
+    /// Packs big-endian 16-bit table words.
+    private static byte[] words(int... values) {
+        ByteBuffer b = ByteBuffer.allocate(2 * values.length);
+        for (int v : values) b.putShort((short) v);
+        return b.array();
+    }
+
+    /// Packs big-endian 32-bit table words.
+    private static byte[] ints(int... values) {
+        ByteBuffer b = ByteBuffer.allocate(4 * values.length);
+        for (int v : values) b.putInt(v);
+        return b.array();
+    }
+
+    /// Concatenates byte slices sequentially.
+    private static byte[] cat(byte[]... parts) {
+        int len = 0;
+        for (byte[] p : parts) len += p.length;
+        ByteBuffer b = ByteBuffer.allocate(len);
+        for (byte[] p : parts) b.put(p);
+        return b.array();
+    }
+
+    /// Computes SFNT 32-bit table checksum.
+    private static int checksum(ByteBuffer bytes, int start, int end) {
+        int sum = 0;
+        for (int i = start; i < end; i += 4) sum += bytes.getInt(i);
+        return sum;
+    }
+
+    /// Creates a baseline Material 3 environment with the in-memory test font chain.
+    private static Environment env() {
+        return Material3Theme.light().environment().with(TextWidget.FONTS, TEST_FONTS);
+    }
+
+    /// Switches across Compact (`400`), Medium (`700`), and Expanded (`1000`) breakpoints without attachment errors.
+    @Test
+    void adaptiveScaffoldSwitchesBreakpointsCleanly() {
+        var selected = Signal.of("home");
+        var scaffold = new M3AdaptiveNavigationScaffold(
+                () -> List.of(
+                        M3NavigationItem.of("home", "Home", Box.create().size(20, 20)),
+                        M3NavigationItem.of("explore", "Explore", Box.create().size(20, 20)),
+                        M3NavigationItem.of("settings", "Settings", Box.create().size(20, 20))),
+                selected, selected::set,
+                () -> Box.create().child(M3Card.elevated(Box.create().size(120, 60))))
+                .topBar(() -> M3TopAppBar.of("Demo"))
+                .fab(() -> M3Fab.of(Box.create().size(20, 20), "Add", () -> {}));
+
+        try (var platform = HeadlessTestPlatform.create(new Size(400, 800), 1f, Color.WHITE)) {
+            platform.mount(scaffold, env());
+            platform.commit();
+            assertEquals(M3AdaptiveNavigationScaffold.WindowSizeClass.COMPACT, scaffold.activeSizeClass());
+            assertEquals(0, platform.runtime().activeTickers());
+
+            platform.runtime().configureViewport(new Size(700, 800), 1f, Color.WHITE);
+            platform.commit();
+            platform.commit();
+            assertEquals(M3AdaptiveNavigationScaffold.WindowSizeClass.MEDIUM, scaffold.activeSizeClass());
+
+            platform.runtime().configureViewport(new Size(1000, 800), 1f, Color.WHITE);
+            platform.commit();
+            platform.commit();
+            assertEquals(M3AdaptiveNavigationScaffold.WindowSizeClass.EXPANDED, scaffold.activeSizeClass());
+            try (var pixels = platform.renderPixels(RESOURCES)) {
+                assertTrue(pixels.byteSize() > 0);
+            }
+        }
+    }
+
+    /// Modal `M3BottomSheet` settles springs to zero active tickers and consumes Back when open.
+    @Test
+    void bottomSheetDetentsAndBackDismissal() {
+        var detent = Signal.of(M3BottomSheet.Detent.HIDDEN);
+        var sheet = M3BottomSheet.modal(Box.create().size(200, 120), detent, detent::set);
+        try (var platform = HeadlessTestPlatform.create(new Size(400, 800), 1f, Color.WHITE)) {
+            platform.mount(sheet, env());
+            assertFalse(sheet.handleBack());
+            assertEquals(0, platform.runtime().activeTickers());
+
+            sheet.requestDetent(M3BottomSheet.Detent.EXPANDED);
+            for (int i = 0; i < 60; i++) {
+                platform.advanceTime(Duration.ofMillis(20));
+            }
+            assertEquals(M3BottomSheet.Detent.EXPANDED, detent.peek());
+            assertEquals(0.92f, sheet.currentFraction(), 0.02f);
+            assertEquals(0, platform.runtime().activeTickers());
+            assertTrue(sheet.isOverlay());
+
+            assertTrue(sheet.handleBack());
+            for (int i = 0; i < 60; i++) {
+                platform.advanceTime(Duration.ofMillis(20));
+            }
+            assertEquals(M3BottomSheet.Detent.HIDDEN, detent.peek());
+            assertEquals(0f, sheet.currentFraction(), 0.01f);
+            assertEquals(0, platform.runtime().activeTickers());
+            assertFalse(sheet.handleBack());
+        }
+    }
+
+    /// `M3TopAppBar` tracks a bound `ScrollController` to raise its scrolled elevation fraction.
+    @Test
+    void topAppBarTracksScrollOffset() {
+        var controller = new ScrollController();
+        var bar = M3TopAppBar.of("Gallery").style(M3TopAppBar.Style.MEDIUM).scrollController(controller);
+        var scroll = ScrollView.of(Box.create().size(300, 1200)).verticalController(controller);
+        var root = Column.create().children(bar, scroll);
+        try (var platform = HeadlessTestPlatform.create(new Size(360, 400), 1f, Color.WHITE)) {
+            platform.mount(root, env());
+            assertEquals(0f, bar.scrolledFraction(), 0.001f);
+            controller.jumpTo(64.0);
+            platform.commit();
+            assertEquals(1f, bar.scrolledFraction(), 0.01f);
+            assertEquals(SemanticRole.TOOLBAR, bar.semanticRole());
+        }
+    }
+
+    /// Verifies semantic roles, dialog modal flags, and snackbar deadline dismissal with zero idle tickers.
+    @Test
+    void surfacesActionsSnackbarAndDialogContracts() {
+        var card = M3Card.outlined(Box.create().size(100, 40)).onClick(() -> {});
+        var item = M3ListItem.of("Title").overline("Over").supporting("Support").divider(true).onClick(() -> {});
+        var fab = M3Fab.of(Box.create().size(20, 20), "Create", () -> {});
+        var extExpanded = Signal.of(true);
+        var extFab = new M3ExtendedFab(Box.create().size(20, 20), "Compose", extExpanded, () -> {});
+        var dismissed = Signal.ofBoolean(false);
+        var snackbar = M3Snackbar.of("Saved").duration(Duration.ofMillis(120)).onDismiss(() -> dismissed.set(true));
+        var dialogOpen = Signal.ofBoolean(true);
+        var dialog = M3Dialog.controlled("Confirm", Box.create().size(80, 30), dialogOpen, () -> dialogOpen.set(false));
+
+        assertEquals(SemanticRole.BUTTON, card.semanticRole());
+        assertEquals(SemanticRole.LIST_ITEM, item.semanticRole());
+        assertEquals(SemanticRole.BUTTON, fab.semanticRole());
+        assertEquals(SemanticRole.BUTTON, extFab.semanticRole());
+        assertEquals(SemanticRole.STATUS, snackbar.semanticRole());
+        assertEquals(SemanticRole.DIALOG, dialog.semanticRole());
+        assertEquals(SemanticFlag.MODAL.mask(), dialog.semanticFlags(null));
+
+        var root = Column.create().gap(8f).children(card, item, fab, extFab, snackbar, dialog);
+        try (var platform = HeadlessTestPlatform.create(new Size(640, 720), 1f, Color.WHITE)) {
+            platform.mount(root, env().with(Environment.REDUCED_MOTION, true));
+            assertEquals(0, platform.runtime().activeTickers());
+            platform.advanceTime(Duration.ofMillis(200));
+            assertTrue(dismissed.peek());
+            assertEquals(0, platform.runtime().activeTickers());
+        }
+    }
+}
