@@ -3,10 +3,8 @@ package org.glavo.oruto.theme.material3;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.control.Button;
-import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicKind;
@@ -32,7 +30,7 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 
 /// Material Design 3 Filled Tonal skin for bare `oruto-core` `Button` controls.
 @NotNullByDefault
-final class M3CoreButtonSkin implements ControlSkin<Button> {
+final class M3CoreButtonSkin extends M3InteractiveSkin<Button> {
     /// Cached label layout for the latest measure pass.
     private @Nullable TextLayoutResult layout;
 
@@ -70,8 +68,7 @@ final class M3CoreButtonSkin implements ControlSkin<Button> {
 
         CornerRadii explicitRadii = c.presented(StyleKey.CORNER_RADII);
         float radius = explicitRadii.isZero()
-                ? (tokens.motion().expressive() && pressed
-                    ? Math.min(box.height() / 2f, tokens.shapes().medium()) : box.height() / 2f)
+                ? feedback.radius(c, box.height() / 2f, pressed)
                 : explicitRadii.topLeft();
         var shape = rounded(box, radius);
 
@@ -79,6 +76,8 @@ final class M3CoreButtonSkin implements ControlSkin<Button> {
         boolean hasExplicitBg = !(bg instanceof SolidBrush sb && sb.color().alpha() == 0f);
         Brush fill = hasExplicitBg ? bg
                 : Brush.solid(disabled ? withAlpha(colors.onSurface(), 0.12f) : colors.secondaryContainer());
+        float depth = feedback.spring("lift").animateTo(c, hovered ? 1f : 0f, tokens.motion().fastEffects());
+        Material3Elevation.drawElevation(canvas, shape, colors, 1, depth);
         canvas.fillRoundedRect(shape, fill);
 
         Color borderColor = c.presented(StyleKey.BORDER_COLOR);
@@ -94,7 +93,7 @@ final class M3CoreButtonSkin implements ControlSkin<Button> {
                 : hasExplicitFg ? presentedFg : colors.onSecondaryContainer();
 
         if (!disabled) {
-            stateLayer(canvas, box, shape, ink, hovered, focused, pressed, null);
+            feedback.paint(c, canvas, box, shape, ink, hovered, focused, pressed, null);
         }
         if (layout != null) {
             var shaped = layout;
@@ -114,7 +113,10 @@ final class M3CoreButtonSkin implements ControlSkin<Button> {
         }
         FontFallbackChain fonts = c.environment().get(TextWidget.FONTS);
         float fontSize = c.presented(StyleKey.FONT_SIZE);
-        var style = TextStyle.builder(fonts, fontSize > 0f ? fontSize : 14f).build();
+        var role = tokens(c).typography().labelLarge();
+        float weight = c.presented(StyleKey.FONT_WEIGHT);
+        var style = TextStyle.builder(fonts, fontSize == StyleKey.FONT_SIZE.defaultValue() ? role.fontSize() : fontSize)
+                .build().withWeight(weight == StyleKey.FONT_WEIGHT.defaultValue() ? role.fontWeight() : weight);
         var mode = c.environment().get(Environment.WRITING_MODE);
         var constraints = new TextLayoutConstraints(Float.POSITIVE_INFINITY, mode, TextDirection.AUTO,
                 org.glavo.oruto.text.TextAlign.START, 0L, 1);

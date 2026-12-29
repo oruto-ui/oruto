@@ -3,11 +3,10 @@ package org.glavo.oruto.theme.material3;
 import java.util.List;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.control.CompositionSubLayer;
-import org.glavo.oruto.core.control.ControlSkin;
-import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.widgets.IndependentCompositionSkin;
@@ -22,7 +21,7 @@ import static org.glavo.oruto.widgets.ToggleSwitch.*;
 
 /// Material Design 3 `52x32dp` switch with compositor-offloaded thumb slide and checked vector icon.
 @NotNullByDefault
-final class M3ToggleSwitchSkin implements ControlSkin<ToggleSwitch>, IndependentCompositionSkin {
+final class M3ToggleSwitchSkin extends M3InteractiveSkin<ToggleSwitch> implements IndependentCompositionSkin {
     /// Cached label layout for the latest measure pass.
     private @Nullable TextLayoutResult caption;
 
@@ -53,6 +52,8 @@ final class M3ToggleSwitchSkin implements ControlSkin<ToggleSwitch>, Independent
         var edgeDefault = disabled ? withAlpha(colors.onSurface(), 0.12f) : colors.outline();
         c.paintPartBorder(TRACK, canvas, shape, checked ? 0f : 2f, edgeDefault);
 
+        if (!disabled) feedback.paint(c, canvas, box, shape, checked ? colors.onPrimary() : colors.onSurface(),
+                c.hasPseudoState(PseudoState.HOVERED), c.hasPseudoState(PseudoState.FOCUSED), pressed, null);
         if (!c.usesIndependentComposition()) {
             float pos = c.thumbPosition();
             float diameter = pressed ? 28f : (16f + 8f * pos);

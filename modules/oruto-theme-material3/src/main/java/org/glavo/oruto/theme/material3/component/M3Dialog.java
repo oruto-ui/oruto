@@ -2,6 +2,8 @@ package org.glavo.oruto.theme.material3.component;
 
 import java.util.Objects;
 import org.glavo.oruto.base.geometry.CornerRadii;
+import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.BuildContext;
@@ -15,6 +17,7 @@ import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
@@ -25,9 +28,11 @@ import org.glavo.oruto.core.widgets.MainAxisAlignment;
 import org.glavo.oruto.core.widgets.Row;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.theme.material3.internal.M3SpringValue;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.theme.ControlStyle;
 import org.glavo.oruto.widgets.theme.ControlVariant;
@@ -103,12 +108,13 @@ public final class M3Dialog extends Component {
 
     /// Constructs the modal scrim and focus-trapped MD3 dialog card.
     private Widget buildOverlay() {
-        var panel = new DialogPanel(title, icon, body, confirmLabel, cancelLabel,
+        var panel = new DialogPanel(title, icon == null ? null : new M3Slot(icon), new M3Slot(body), confirmLabel, cancelLabel,
                 () -> {
                     if (onConfirm != null) onConfirm.run();
                     onDismiss.run();
                 }, onDismiss);
         panel.focusScope(FocusScopeConfig.trap());
+        panel.hitTestPolicy(HitTestPolicy.OPAQUE);
         panel.onKey(EventPhase.BUBBLING, cx -> {
             if (cx.event().action() == KeyAction.DOWN && cx.event().physicalKey() == PhysicalKey.ESCAPE) {
                 cx.preventDefault();
@@ -117,7 +123,7 @@ public final class M3Dialog extends Component {
         });
 
         var scrim = Box.create();
-        scrim.hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
+        scrim.hitTestPolicy(HitTestPolicy.OPAQUE);
         scrim.style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(
                 M3StateLayer.overlayColor(Material3Tokens.from(environment()).colors().scrim(), 0.32f))));
         scrim.onPointer(EventPhase.AT_TARGET, cx -> {
@@ -132,9 +138,11 @@ public final class M3Dialog extends Component {
             public org.glavo.oruto.core.layout.LayoutMetrics measure(
                     org.glavo.oruto.core.layout.LayoutContext lcx,
                     org.glavo.oruto.core.layout.BoxConstraints limits) {
-                var s = lcx.layout(scrim, limits, false);
+                float width = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : limits.minWidth();
+                float height = Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : limits.minHeight();
+                var s = lcx.layout(scrim, new org.glavo.oruto.core.layout.BoxConstraints(width, width, height, height), false);
                 lcx.place(scrim, 0f, 0f);
-                float maxW = Math.min(560f, Math.max(280f, s.width() - 48f));
+                float maxW = Math.min(560f, Math.max(0f, s.width() - 48f));
                 float maxH = Math.max(120f, s.height() - 48f);
                 var pm = lcx.layout(panel, new org.glavo.oruto.core.layout.BoxConstraints(
                         Math.min(280f, maxW), maxW, 0f, maxH), false);
@@ -142,13 +150,14 @@ public final class M3Dialog extends Component {
                 return s;
             }
         };
+        wrapper.hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
         wrapper.children(scrim, panel);
         return wrapper;
     }
 
     /// Rounded `28dp` elevated MD3 dialog container.
     @NotNullByDefault
-    private static final class DialogPanel extends Component {
+    private static final class DialogPanel extends Component implements UnderlayPainter {
         /// Dialog headline.
         private final String title;
         /// Optional header icon.
@@ -176,16 +185,32 @@ public final class M3Dialog extends Component {
             this.confirm = confirm;
             this.cancel = cancel;
             semanticName(title);
+            entrance.snap(0f);
             style(s -> s
+                    .bind(StyleKey.OPACITY, () -> Math.clamp(progress(), 0f, 1f))
+                    .bind(StyleKey.SCALE_X, () -> .94f + .06f * progress())
+                    .bind(StyleKey.SCALE_Y, () -> .94f + .06f * progress())
                     .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(Material3Tokens.from(environment()).shapes().extraLarge()))
-                    .bind(StyleKey.BACKGROUND, () -> Brush.solid(Material3Tokens.from(environment()).colors().surfaceContainerHigh()))
-                    .bind(StyleKey.SHADOW, () -> Material3Elevation.shadow(
-                            Material3Tokens.from(environment()).colors(), Material3Elevation.LEVEL_3)));
+                    .bind(StyleKey.BACKGROUND, () -> Brush.solid(Material3Tokens.from(environment()).colors().surfaceContainerHigh())));
         }
 
         /// Exposes `DIALOG` role on the inner focus-trapped surface.
         @Override
         public SemanticRole semanticRole() { return SemanticRole.DIALOG; }
+
+        /// Entrance progress shared by opacity and centered scale.
+        private final M3SpringValue entrance = new M3SpringValue();
+
+        /// Opens from a slightly reduced scale.
+        private float progress() {
+            return entrance.bind(this, 1f, Material3Tokens.from(environment()).motion().defaultSpatial());
+        }
+
+        /// Paints the shadow outside the panel, below its surface and children.
+        @Override public void paintUnderlay(Canvas canvas, Rect bounds) {
+            Material3Elevation.drawElevation(canvas, RoundedRect.of(bounds, presented(StyleKey.CORNER_RADII)),
+                    Material3Tokens.from(environment()).colors(), 3, 1f);
+        }
 
         /// Opts into `surfaceContainerHigh` painting.
         @Override
@@ -197,22 +222,25 @@ public final class M3Dialog extends Component {
             var tokens = Material3Tokens.from(environment());
             var col = Column.create().gap(16f).crossAxisAlignment(
                     icon != null ? CrossAxisAlignment.CENTER : CrossAxisAlignment.STRETCH);
-            if (icon != null) {
-                col.children(icon);
-            }
             var head = TextWidget.of(title);
             head.style(s -> s.fontSize(tokens.typography().headlineSmall().fontSize())
                     .fontWeight(tokens.typography().headlineSmall().fontWeight())
                     .bind(StyleKey.FOREGROUND, () -> Material3Tokens.from(environment()).colors().onSurface()));
-            col.children(head, body);
+            var role = tokens.typography().bodyMedium();
+            body.style(s -> s.fontSize(role.fontSize()).fontWeight(role.fontWeight()).bind(StyleKey.FOREGROUND,
+                    () -> Material3Tokens.from(environment()).colors().onSurfaceVariant()));
+
 
             var actions = Row.create().gap(8f).mainAxisAlignment(MainAxisAlignment.END);
+            var accept = ActionButton.of(confirmLabel, confirm)
+                    .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
             if (cancelLabel != null && !cancelLabel.isEmpty()) {
-                actions.children(ActionButton.of(cancelLabel, cancel).controlStyle(ControlStyle.QUIET));
+                actions.children(ActionButton.of(cancelLabel, cancel).controlStyle(ControlStyle.QUIET), accept);
+            } else {
+                actions.children(accept);
             }
-            actions.children(ActionButton.of(confirmLabel, confirm)
-                    .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL));
-            col.children(actions);
+            if (icon == null) col.children(head, body, actions);
+            else col.children(icon, head, body, actions);
 
             var padded = Box.create().style(s -> s.paddingInline(24f).paddingBlock(24f));
             padded.children(col);

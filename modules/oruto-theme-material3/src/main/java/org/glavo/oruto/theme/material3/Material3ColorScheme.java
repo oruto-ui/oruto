@@ -84,10 +84,10 @@ public record Material3ColorScheme(
         Color positive = isDark ? Color.argb8(0xFF81C784) : Color.argb8(0xFF146C2E);
         Color notice = isDark ? Color.argb8(0xFFFFB74D) : Color.argb8(0xFF8A5000);
         return new ThemePalette(
-                surface,
-                surfaceContainerLow,
-                surfaceContainerHigh,
-                surfaceContainerLowest,
+                isDark ? surface : surfaceContainerLow,
+                isDark ? surfaceContainerLow : surfaceContainerLowest,
+                isDark ? surfaceContainerHigh : surfaceContainerLow,
+                isDark ? surfaceContainerLowest : surfaceContainer,
                 hoverSurface,
                 activeSurface,
                 scrimOverlay,

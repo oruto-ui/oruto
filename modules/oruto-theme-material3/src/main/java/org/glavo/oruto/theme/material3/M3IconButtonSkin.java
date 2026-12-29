@@ -2,7 +2,6 @@ package org.glavo.oruto.theme.material3;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
@@ -22,7 +21,7 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 
 /// Material Design 3 icon button supporting Standard, Filled, Filled Tonal, and Outlined styles.
 @NotNullByDefault
-final class M3IconButtonSkin implements ControlSkin<IconButton> {
+final class M3IconButtonSkin extends M3InteractiveSkin<IconButton> {
     /// Reserves a square interactive target sized to MD3 density rules.
     @Override
     public LayoutMetrics measure(IconButton c, LayoutContext cx, BoxConstraints limits) {
@@ -45,8 +44,7 @@ final class M3IconButtonSkin implements ControlSkin<IconButton> {
         float side = Math.min(box.width(), box.height());
         var square = box.inset((box.width() - side) / 2f, (box.height() - side) / 2f);
         float baseRadius = c.shape() == IconButtonShape.CIRCLE ? side / 2f : tokens.shapes().medium();
-        float radius = tokens.motion().expressive() && (pressed || selected)
-                ? Math.min(side / 2f, tokens.shapes().medium()) : baseRadius;
+        float radius = feedback.radius(c, baseRadius, pressed || selected);
         var shape = rounded(square, radius);
 
         ControlStyle style = c.controlStyle();
@@ -80,6 +78,9 @@ final class M3IconButtonSkin implements ControlSkin<IconButton> {
                     : variant == ControlVariant.NEGATIVE ? colors.error() : colors.onSurfaceVariant();
         }
 
+        float depth = feedback.spring("lift").animateTo(c, hovered && style == ControlStyle.FILL ? 1f : 0f,
+                tokens.motion().fastEffects());
+        Material3Elevation.drawElevation(canvas, shape, colors, 1, depth);
         if (container.alpha() > 0f) {
             canvas.fillRoundedRect(shape, Brush.solid(container));
         }
@@ -87,7 +88,7 @@ final class M3IconButtonSkin implements ControlSkin<IconButton> {
             border(canvas, square, radius, 1f, disabled ? withAlpha(colors.onSurface(), 0.12f) : colors.outline());
         }
         if (!disabled) {
-            stateLayer(canvas, square, shape, ink, hovered, focused, pressed, null);
+            feedback.paint(c, canvas, box, shape, ink, hovered, focused, pressed, null);
         }
 
         float iconSize = Math.min(24f, Math.max(16f, side * 0.55f));

@@ -28,6 +28,7 @@ import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.scene.OverlayPainter;
+import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.PseudoState;
@@ -42,7 +43,9 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.M3StateLayer;
+import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.theme.material3.internal.M3SpringValue;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -154,6 +157,7 @@ public final class M3NavigationDrawer extends Component {
             if (!visible) return Box.create();
             var panel = buildPanel(true);
             panel.focusScope(FocusScopeConfig.trap());
+            panel.hitTestPolicy(HitTestPolicy.OPAQUE);
             panel.onKey(EventPhase.BUBBLING, e -> {
                 if (e.event().action() == KeyAction.DOWN && e.event().physicalKey() == PhysicalKey.ESCAPE) {
                     e.preventDefault();
@@ -168,7 +172,7 @@ public final class M3NavigationDrawer extends Component {
                     }).build());
 
             var scrim = Box.create();
-            scrim.hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
+            scrim.hitTestPolicy(HitTestPolicy.OPAQUE);
             scrim.style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(
                     M3StateLayer.overlayColor(Material3Tokens.from(environment()).colors().scrim(), 0.32f))));
             scrim.onPointer(EventPhase.AT_TARGET, e -> {
@@ -183,7 +187,10 @@ public final class M3NavigationDrawer extends Component {
                 public org.glavo.oruto.core.layout.LayoutMetrics measure(
                         org.glavo.oruto.core.layout.LayoutContext lcx,
                         org.glavo.oruto.core.layout.BoxConstraints limits) {
-                    var size = lcx.layout(scrim, limits, false);
+                    float availableW = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : limits.minWidth();
+                    float availableH = Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : limits.minHeight();
+                    var size = lcx.layout(scrim, new org.glavo.oruto.core.layout.BoxConstraints(
+                            availableW, availableW, availableH, availableH), false);
                     lcx.place(scrim, 0f, 0f);
                     float w = Math.min(width, size.width());
                     lcx.layout(panel, new org.glavo.oruto.core.layout.BoxConstraints(w, w, size.height(), size.height()), false);
@@ -191,6 +198,7 @@ public final class M3NavigationDrawer extends Component {
                     return size;
                 }
             };
+            host.hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
             host.children(scrim, panel);
             return host;
         });
@@ -199,9 +207,10 @@ public final class M3NavigationDrawer extends Component {
     /// Builds the `surfaceContainerLow` drawer sheet populated with `56dp` pill destination rows.
     private DrawerPanel buildPanel(boolean modal) {
         rows.clear();
+        var entries = new ArrayList<Widget>();
         var col = Column.create().gap(4f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
         if (header != null) {
-            col.children(header);
+            entries.add(new M3Slot(header));
         }
         for (int i = 0; i < items.size(); i++) {
             var item = items.get(i);
@@ -212,8 +221,9 @@ public final class M3NavigationDrawer extends Component {
                         if (modal) onDismiss.run();
                     }, delta -> moveFocus(idx, delta));
             rows.add(row);
-            col.children(row);
+            entries.add(row);
         }
+        col.children(entries.toArray(Widget[]::new));
         return new DrawerPanel(width, modal, col);
     }
 
@@ -226,10 +236,10 @@ public final class M3NavigationDrawer extends Component {
 
     /// Styled container surface for the drawer sheet.
     @NotNullByDefault
-    private static final class DrawerPanel extends Component implements OverlayPainter {
+    private static final class DrawerPanel extends Component implements OverlayPainter, UnderlayPainter {
         /// Configured logical drawer width.
         private final float width;
-        /// Whether rendered as a modal overlay (`16dp` trailing corners).
+        /// Whether rendered as a modal overlay (`28dp` trailing corners).
         private final boolean modal;
         /// Inner vertical stack of drawer header and rows.
         private final Widget content;
@@ -241,9 +251,16 @@ public final class M3NavigationDrawer extends Component {
             this.content = content;
             style(s -> s
                     .bind(StyleKey.CORNER_RADII, () -> modal
-                            ? new CornerRadii(0f, 16f, 16f, 0f) : CornerRadii.ZERO)
+                            ? new CornerRadii(0f, 28f, 28f, 0f) : CornerRadii.ZERO)
                     .bind(StyleKey.BACKGROUND, () -> Brush.solid(
                             Material3Tokens.from(environment()).colors().surfaceContainerLow())));
+        }
+
+        /// Paints the shadow outside the panel, below its surface and children.
+        @Override public void paintUnderlay(Canvas canvas, Rect bounds) {
+            if (!modal) return;
+            Material3Elevation.drawElevation(canvas, RoundedRect.of(bounds, presented(StyleKey.CORNER_RADII)),
+                    Material3Tokens.from(environment()).colors(), 1, 1f);
         }
 
         /// Opts into tonal container painting by `SceneProjector`.
@@ -279,6 +296,8 @@ public final class M3NavigationDrawer extends Component {
         private final Consumer<Integer> moveFocus;
         /// Bounded ripple state.
         private final M3Ripple ripple = new M3Ripple();
+        /// Fade of the hover and focus state layer.
+        private final M3SpringValue stateAlpha = new M3SpringValue();
         /// Hover flag.
         private boolean hovered;
         /// Press flag.
@@ -306,7 +325,7 @@ public final class M3NavigationDrawer extends Component {
                     case DOWN -> {
                         if (e.button() <= 1) {
                             pressed = true;
-                            ripple.trigger(this, cx.logicalX(), cx.logicalY());
+                            ripple.trigger(this, cx.localX(), cx.localY());
                             cx.stopPropagation();
                         }
                     }
@@ -357,13 +376,16 @@ public final class M3NavigationDrawer extends Component {
                 return selected.get() ? colors.onSecondaryContainer() : colors.onSurfaceVariant();
             }));
             FlexItem.grow(1f).applyTo(label);
-            var row = Row.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(item.icon(), label);
+            var icon = Switch.of(selected, active ->
+                    active && item.selectedIcon() != null ? item.selectedIcon() : item.icon());
+            var row = Row.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER);
             if (item.badge() != null && !item.badge().isEmpty()) {
                 var badge = TextWidget.of(item.badge()).maxLines(1);
                 badge.style(s -> s.fontSize(12f).fontWeight(500).bind(StyleKey.FOREGROUND,
                         () -> Material3Tokens.from(environment()).colors().onSurfaceVariant()));
-                row.children(badge);
+                row.children(icon, label, badge);
+            } else {
+                row.children(icon, label);
             }
             var box = Box.create().height(56f).style(s -> s.paddingInline(16f));
             box.children(row);
@@ -378,7 +400,8 @@ public final class M3NavigationDrawer extends Component {
             boolean active = selected.peek();
             var shape = RoundedRect.of(bounds, CornerRadii.all(bounds.height() / 2f));
             boolean focused = (pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0;
-            float alpha = M3StateLayer.alpha(hovered, focused, pressed && !ripple.isVisible(), false);
+            float alpha = stateAlpha.animateTo(this, M3StateLayer.alpha(hovered, focused, pressed && !ripple.isVisible(), false),
+                    Material3Tokens.from(environment()).motion().fastEffects());
             var tint = active ? colors.onSecondaryContainer() : colors.onSurface();
             if (alpha > 0f) {
                 canvas.fillRoundedRect(shape, Brush.solid(M3StateLayer.overlayColor(tint, alpha)));

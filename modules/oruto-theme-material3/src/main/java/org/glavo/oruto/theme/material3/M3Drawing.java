@@ -149,26 +149,6 @@ final class M3Drawing {
         return M3StateLayer.overlayColor(color, alpha);
     }
 
-    /// Paints an MD3 elevated tonal surface with its ambient outer key shadow.
-    static void surfaceElevation(Canvas canvas, RoundedRect shape, Material3Tokens tokens, int level) {
-        if (level > 0) {
-            canvas.drawShadow(shape, Material3Elevation.shadow(tokens.colors(), level));
-        }
-        canvas.fillRoundedRect(shape, Brush.solid(Material3Elevation.surfaceColor(tokens.colors(), level)));
-    }
-
-    /// Paints hover/focus/pressed state-layer overlay and optional bounded ripple clipped to `shape`.
-    static void stateLayer(Canvas canvas, Rect box, RoundedRect shape, Color contentColor,
-                           boolean hovered, boolean focused, boolean pressed, @Nullable M3Ripple ripple) {
-        float overlayAlpha = M3StateLayer.alpha(hovered, focused, pressed && ripple == null, false);
-        if (overlayAlpha > 0f) {
-            canvas.fillRoundedRect(shape, Brush.solid(M3StateLayer.overlayColor(contentColor, overlayAlpha)));
-        }
-        if (ripple != null && ripple.isVisible()) {
-            ripple.paint(canvas, box, shape, contentColor);
-        }
-    }
-
     /// Paints a 3dp MD3 outer focus indicator ring on `FOCUS_VISIBLE`, constrained inside `clip`.
     static void focusRing(Control<?, ?> c, Canvas canvas, Rect clip, Rect box, float radius,
                           @Nullable PartId part, Material3Tokens tokens) {

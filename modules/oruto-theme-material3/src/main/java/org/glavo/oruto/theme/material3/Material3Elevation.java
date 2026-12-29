@@ -1,6 +1,8 @@
 package org.glavo.oruto.theme.material3;
 
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.RoundedRect;
+import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.Shadow;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -70,5 +72,18 @@ public final class Material3Elevation {
             default -> 24f;
         };
         return Shadow.outer(0f, offsetY, blur, M3StateLayer.overlayColor(colors.shadow(), alpha));
+    }
+
+    /// Draws a directional key and a diffuse ambient shadow at a fraction of the requested level.
+    public static void drawElevation(Canvas canvas, RoundedRect shape, Material3ColorScheme colors,
+                                     int level, float progress) {
+        float depth = Math.clamp(level, 0, 5) * Math.clamp(progress, 0f, 1f);
+        if (depth <= 0f || shape.bounds().isEmpty()) return;
+        float opacity = Math.min(depth, 1f);
+        float t = Math.max(0f, depth - 1f) / 4f;
+        canvas.drawShadow(shape, Shadow.outer(0f, 2f * t, 4f + 16f * t,
+                M3StateLayer.overlayColor(colors.shadow(), opacity * (0.08f + 0.06f * t))));
+        canvas.drawShadow(shape, Shadow.outer(0f, 1f + 5f * t, 2f + 8f * t,
+                M3StateLayer.overlayColor(colors.shadow(), opacity * (0.15f + 0.09f * t))));
     }
 }

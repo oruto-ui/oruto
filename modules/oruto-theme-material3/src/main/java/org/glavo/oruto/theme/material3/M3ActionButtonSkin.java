@@ -2,7 +2,6 @@ package org.glavo.oruto.theme.material3;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
@@ -13,6 +12,7 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.icon.StandardIcon;
+import org.glavo.oruto.widgets.theme.ControlSize;
 import org.glavo.oruto.widgets.theme.ControlStyle;
 import org.glavo.oruto.widgets.theme.ControlVariant;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -22,14 +22,15 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 
 /// Material Design 3 button skin supporting Filled, Filled Tonal, Elevated, Outlined, Text, and Error emphases.
 @NotNullByDefault
-final class M3ActionButtonSkin implements ControlSkin<ActionButton> {
+final class M3ActionButtonSkin extends M3InteractiveSkin<ActionButton> {
     /// Cached label layout for the latest measure pass.
     private @Nullable TextLayoutResult caption;
 
     /// Reserves MD3 pill horizontal padding around label and icons.
     @Override
     public LayoutMetrics measure(ActionButton c, LayoutContext cx, BoxConstraints limits) {
-        caption = label(c, c.label(), c.size(), 500);
+        caption = c.size() == ControlSize.M ? label(c, c.label(), tokens(c).typography().labelLarge())
+                : label(c, c.label(), c.size(), 500);
         float h = height(c.theme(), c.size());
         float pad = c.controlStyle() == ControlStyle.QUIET ? 12f : 24f;
         float iconEdge = Math.min(18f, c.theme().fontSize(c.size()) + 4f);
@@ -49,8 +50,7 @@ final class M3ActionButtonSkin implements ControlSkin<ActionButton> {
         boolean pressed = !disabled && c.hasPseudoState(PseudoState.PRESSED);
 
         float pillRadius = thickness(c, box) / 2f;
-        float radius = tokens.motion().expressive() && pressed
-                ? Math.min(pillRadius, tokens.shapes().medium()) : pillRadius;
+        float radius = feedback.radius(c, pillRadius, pressed);
         var shape = rounded(box, radius);
 
         ControlStyle style = c.controlStyle();
@@ -90,9 +90,8 @@ final class M3ActionButtonSkin implements ControlSkin<ActionButton> {
             ink = colors.error();
         }
 
-        if (elevation > 0) {
-            canvas.drawShadow(shape, Material3Elevation.shadow(colors, elevation));
-        }
+        float depth = feedback.spring("lift").animateTo(c, elevation, tokens.motion().fastEffects());
+        Material3Elevation.drawElevation(canvas, shape, colors, 2, depth / 2f);
         if (container.alpha() > 0f) {
             canvas.fillRoundedRect(shape, Brush.solid(container));
         }
@@ -102,7 +101,7 @@ final class M3ActionButtonSkin implements ControlSkin<ActionButton> {
             border(canvas, box, radius, 1f, edge);
         }
         if (!disabled) {
-            stateLayer(canvas, box, shape, ink, hovered, focused, pressed, null);
+            feedback.paint(c, canvas, box, shape, ink, hovered, focused, pressed, null);
         }
 
         @Nullable StandardIcon leading = (c.semanticFlags(null) & SemanticFlag.EXPANDED.mask()) != 0

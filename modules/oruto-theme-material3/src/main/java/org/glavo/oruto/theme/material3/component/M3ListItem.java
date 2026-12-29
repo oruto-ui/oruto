@@ -31,6 +31,7 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.theme.material3.internal.M3SpringValue;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -53,6 +54,8 @@ public final class M3ListItem extends Component implements OverlayPainter {
     private @Nullable Runnable onClick;
     /// Bounded ripple state.
     private final M3Ripple ripple = new M3Ripple();
+    /// Fade of the hover and focus state layer.
+    private final M3SpringValue stateAlpha = new M3SpringValue();
     /// Whether the pointer is hovering over the row.
     private boolean hovered;
     /// Whether the pointer is currently pressed down.
@@ -73,7 +76,7 @@ public final class M3ListItem extends Component implements OverlayPainter {
                 case DOWN -> {
                     if (event.button() <= 1) {
                         pressed = true;
-                        ripple.trigger(this, cx.logicalX(), cx.logicalY());
+                        ripple.trigger(this, cx.localX(), cx.localY());
                         cx.stopPropagation();
                     }
                 }
@@ -146,28 +149,36 @@ public final class M3ListItem extends Component implements OverlayPainter {
         var tokens = Material3Tokens.from(environment());
         var type = tokens.typography();
         var textCol = Column.create().gap(2f).crossAxisAlignment(CrossAxisAlignment.START);
+        var lines = new java.util.ArrayList<Widget>();
         if (overline != null && !overline.isEmpty()) {
             var over = TextWidget.of(overline);
             over.style(s -> s.fontSize(type.labelSmall().fontSize()).fontWeight(type.labelSmall().fontWeight())
                     .bind(StyleKey.FOREGROUND, () -> Material3Tokens.from(environment()).colors().onSurfaceVariant()));
-            textCol.children(over);
+            lines.add(over);
         }
         var head = TextWidget.of(headline);
         head.style(s -> s.fontSize(type.bodyLarge().fontSize()).fontWeight(type.bodyLarge().fontWeight())
                 .bind(StyleKey.FOREGROUND, () -> Material3Tokens.from(environment()).colors().onSurface()));
-        textCol.children(head);
+        lines.add(head);
         if (supporting != null && !supporting.isEmpty()) {
             var sub = TextWidget.of(supporting);
             sub.style(s -> s.fontSize(type.bodyMedium().fontSize()).fontWeight(type.bodyMedium().fontWeight())
                     .bind(StyleKey.FOREGROUND, () -> Material3Tokens.from(environment()).colors().onSurfaceVariant()));
-            textCol.children(sub);
+            lines.add(sub);
         }
+        textCol.children(lines.toArray(Widget[]::new));
         FlexItem.grow(1f).applyTo(textCol);
 
         var row = Row.create().gap(16f).crossAxisAlignment(CrossAxisAlignment.CENTER);
-        if (leading != null) row.children(leading);
-        row.children(textCol);
-        if (trailing != null) row.children(trailing);
+        var slots = new java.util.ArrayList<Widget>();
+        if (leading != null) slots.add(leading);
+        slots.add(textCol);
+        if (trailing instanceof TextWidget meta) {
+            meta.style(s -> s.fontSize(type.labelSmall().fontSize()).fontWeight(type.labelSmall().fontWeight())
+                    .bind(StyleKey.FOREGROUND, () -> Material3Tokens.from(environment()).colors().onSurfaceVariant()));
+        }
+        if (trailing != null) slots.add(trailing);
+        row.children(slots.toArray(Widget[]::new));
 
         var container = Box.create().style(s -> s.paddingInline(16f).paddingBlock(8f));
         container.children(row);
@@ -184,7 +195,8 @@ public final class M3ListItem extends Component implements OverlayPainter {
         if (onClick != null && !isDisabled()) {
             var shape = RoundedRect.of(bounds, CornerRadii.ZERO);
             boolean focused = (pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0;
-            float alpha = M3StateLayer.alpha(hovered, focused, pressed && !ripple.isVisible(), false);
+            float alpha = stateAlpha.animateTo(this, M3StateLayer.alpha(hovered, focused, pressed && !ripple.isVisible(), false),
+                    Material3Tokens.from(environment()).motion().fastEffects());
             if (alpha > 0f) {
                 canvas.fillRect(bounds, Brush.solid(M3StateLayer.overlayColor(colors.onSurface(), alpha)));
             }

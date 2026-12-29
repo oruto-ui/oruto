@@ -14,6 +14,7 @@ import org.glavo.oruto.core.animation.SpringState;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.core.component.Switch;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
@@ -28,6 +29,7 @@ import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.OverlayPainter;
+import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
@@ -35,6 +37,7 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Elevation;
+import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -77,6 +80,12 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
     private final Consumer<Detent> onDetentChange;
     /// Scrim layer shown only in `MODAL` mode when visible.
     private final ScrimLayer scrim;
+    /// Keeps modal content mounted through the closing transition.
+    private final Signal<Boolean> presenting = Signal.of(false);
+    /// Modal stage switch or the permanent in-flow panel.
+    private final Widget hostSlot;
+    /// Mounted modal layout boundary.
+    private final ModalStage stage = new ModalStage();
     /// Rounded sheet surface panel containing the handle and user content.
     private final SheetPanel panel;
     /// Analytical spring animating vertical open fraction (`0..1`).
@@ -101,7 +110,7 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
         this.currentFraction = detent.peek().fraction;
 
         scrim = new ScrimLayer();
-        scrim.hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
+        scrim.hitTestPolicy(HitTestPolicy.OPAQUE);
         scrim.onPointer(EventPhase.AT_TARGET, cx -> {
             if (mode == Mode.MODAL && currentFraction > 0f && cx.event().action() == PointerAction.DOWN) {
                 requestDetent(Detent.HIDDEN);
@@ -110,6 +119,7 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
         });
 
         panel = new SheetPanel(Objects.requireNonNull(content));
+        panel.hitTestPolicy(HitTestPolicy.OPAQUE);
         if (mode == Mode.MODAL) {
             panel.focusScope(FocusScopeConfig.trap());
         }
@@ -134,7 +144,7 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
                         raw = Detent.EXPANDED.fraction + (raw - Detent.EXPANDED.fraction) * 0.25f;
                     }
                     currentFraction = Math.max(0f, raw);
-                    markDirty(DirtyDomain.LAYOUT);
+                    invalidatePosition();
                     markDirty(DirtyDomain.PAINT);
                 })
                 .onEnd(end -> {
@@ -145,10 +155,14 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
                 .build());
 
         if (mode == Mode.MODAL) {
-            children(scrim, panel);
+            var visible = Signal.computed(() -> detent.get() != Detent.HIDDEN || presenting.get());
+            stage.hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
+            stage.children(scrim, panel);
+            hostSlot = Switch.of(visible, show -> show ? stage : new ContainerWidget());
         } else {
-            children(panel);
+            hostSlot = panel;
         }
+        children(hostSlot);
         semanticName("Bottom sheet");
     }
 
@@ -195,16 +209,27 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
         return Detent.EXPANDED;
     }
 
+    /// Updates the moving layout within a fixed-size modal stage.
+    private void invalidatePosition() {
+        if (stage.isMounted()) stage.markDirty(DirtyDomain.LAYOUT);
+        markDirty(DirtyDomain.LAYOUT);
+    }
+
     /// Starts or snaps the spring toward `targetFraction`.
     private void startSpring(float targetFraction) {
-        if (!isMounted() || environment().get(Environment.REDUCED_MOTION)) {
+        if (!isMounted() || Material3Tokens.from(environment()).motion() == Material3MotionScheme.REDUCED) {
             currentFraction = targetFraction;
             animating = false;
             spring = null;
             lastTimeNanos = Long.MIN_VALUE;
             if (isMounted()) {
-                markDirty(DirtyDomain.LAYOUT);
-                markDirty(DirtyDomain.PAINT);
+                var guard = mountGuard();
+                runtime().scheduleAfterCommit(() -> {
+                    if (guard.isAlive()) {
+                        presenting.set(currentFraction > 0f);
+                        invalidatePosition();
+                    }
+                });
             }
             return;
         }
@@ -220,10 +245,13 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
     protected void onMount() {
         super.onMount();
         currentFraction = detent.peek().fraction;
+        animating = dragging = false;
+        spring = null;
         runtime().addTicker(mountScope(), this);
         mountScope().effect(() -> {
             var next = detent.get();
-            if (!dragging && Math.abs(currentFraction - next.fraction) > 0.001f) {
+            if (!dragging && (spring != null ? spring.target() != next.fraction
+                    : Math.abs(currentFraction - next.fraction) > 0.001f)) {
                 startSpring(next.fraction);
             }
         });
@@ -245,7 +273,7 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
         lastTimeNanos = frameTimeNanos;
         float seconds = Math.min(0.05f, dtNanos / 1_000_000_000f);
         currentFraction = Math.max(0f, activeSpring.advance(seconds));
-        if (activeSpring.isAtRest()) {
+        if (activeSpring.isAtRest() || Material3Tokens.from(environment()).motion() == Material3MotionScheme.REDUCED) {
             currentFraction = activeSpring.target();
             animating = false;
             spring = null;
@@ -254,7 +282,8 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
         var guard = mountGuard();
         runtime().scheduleAfterCommit(() -> {
             if (guard.isAlive()) {
-                markDirty(DirtyDomain.LAYOUT);
+                if (mode == Mode.MODAL) presenting.set(currentFraction > 0f);
+                invalidatePosition();
                 markDirty(DirtyDomain.PAINT);
             }
         });
@@ -281,6 +310,28 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
     public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
         float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 640f;
         float h = Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : 600f;
+        if (mode == Mode.MODAL) {
+            cx.layout(hostSlot, new BoxConstraints(w, w, h, h), false);
+            cx.place(hostSlot, 0, 0);
+        } else {
+            layoutSheet(cx, w, h);
+        }
+        var size = limits.constrain(new Size(w, h));
+        return LayoutMetrics.of(size.width(), size.height());
+    }
+
+    /// The barrier must be an ancestor so the panel paints and receives input above the scrim.
+    @NotNullByDefault
+    private final class ModalStage extends ContainerWidget {
+        /// Tracks detent changes even when the viewport dimensions stay fixed.
+        @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            layoutSheet(cx, limits.maxWidth(), limits.maxHeight());
+            return LayoutMetrics.of(limits.maxWidth(), limits.maxHeight());
+        }
+    }
+
+    /// Positions sheet content within the current viewport.
+    private void layoutSheet(LayoutContext cx, float w, float h) {
         viewportHeight = Math.max(120f, h);
         float bottomInset = Math.max(0f, environment().get(Environment.SAFE_INSETS).height());
         float sheetW = Math.min(640f, w);
@@ -301,8 +352,6 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
             cx.layout(panel, new BoxConstraints(0f, 0f, 0f, 0f), false);
             cx.place(panel, (w - sheetW) / 2f, h);
         }
-        var size = limits.constrain(new Size(w, h));
-        return LayoutMetrics.of(size.width(), size.height());
     }
 
     /// Scrim backdrop layer painted above its empty bounds without style mutations during measure.
@@ -330,7 +379,9 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
 
     /// Rounded `28dp` top-cornered MD3 sheet surface with centered `32x4dp` drag handle.
     @NotNullByDefault
-    private static final class SheetPanel extends Component implements OverlayPainter {
+    private static final class SheetPanel extends Component implements OverlayPainter, UnderlayPainter {
+        /// Retained content frame shared by successive openings.
+        private final SheetContentFrame frame = new SheetContentFrame();
         /// Sheet body content.
         private final Widget content;
         /// Bottom safe-area inset applied beneath content.
@@ -339,15 +390,20 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
         /// Wraps [content] below the centered drag handle.
         SheetPanel(Widget content) {
             this.content = content;
+            frame.children(content);
             style(s -> s
                     .bind(StyleKey.CORNER_RADII, () -> {
                         float r = Material3Tokens.from(environment()).shapes().extraLarge();
                         return new CornerRadii(r, r, 0f, 0f);
                     })
                     .bind(StyleKey.BACKGROUND, () -> Brush.solid(
-                            Material3Tokens.from(environment()).colors().surfaceContainerLow()))
-                    .bind(StyleKey.SHADOW, () -> Material3Elevation.shadow(
-                            Material3Tokens.from(environment()).colors(), Material3Elevation.LEVEL_3)));
+                            Material3Tokens.from(environment()).colors().surfaceContainerLow())));
+        }
+
+        /// Paints the shadow outside the panel, below its surface and children.
+        @Override public void paintUnderlay(Canvas canvas, Rect bounds) {
+            Material3Elevation.drawElevation(canvas, RoundedRect.of(bounds, presented(StyleKey.CORNER_RADII)),
+                    Material3Tokens.from(environment()).colors(), 3, 1f);
         }
 
         /// Opts into sheet surface decoration painted by `SceneProjector`.
@@ -357,8 +413,6 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
         /// Builds the padded layout placing content beneath the `36dp` drag handle header.
         @Override
         protected Widget build(BuildContext cx) {
-            var frame = new SheetContentFrame();
-            frame.children(content);
             return frame;
         }
 

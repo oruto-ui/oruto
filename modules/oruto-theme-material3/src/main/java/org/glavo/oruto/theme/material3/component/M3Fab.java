@@ -20,6 +20,7 @@ import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.OverlayPainter;
+import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
@@ -29,11 +30,16 @@ import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.theme.material3.internal.M3SpringValue;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Material Design 3 Floating Action Button (`SMALL` 40dp, `REGULAR` 56dp, `LARGE` 96dp) with ripple and Expressive morph.
 @NotNullByDefault
-public final class M3Fab extends Component implements OverlayPainter {
+public final class M3Fab extends Component implements OverlayPainter, UnderlayPainter {
+    /// Press-driven shape transition.
+    private final M3SpringValue corner = new M3SpringValue();
+    /// Fractional hover elevation.
+    private final M3SpringValue lift = new M3SpringValue();
     /// Canonical MD3 FAB dimension tiers.
     @NotNullByDefault
     public enum FabSize {
@@ -76,6 +82,8 @@ public final class M3Fab extends Component implements OverlayPainter {
     private final Runnable onClick;
     /// Bounded ripple state.
     private final M3Ripple ripple = new M3Ripple();
+    /// Fade of the hover and focus state layer.
+    private final M3SpringValue stateAlpha = new M3SpringValue();
     /// Whether hovered.
     private final BooleanSignal hovered = Signal.ofBoolean(false);
     /// Whether pressed.
@@ -89,10 +97,7 @@ public final class M3Fab extends Component implements OverlayPainter {
         focusable(true);
         style(s -> s
                 .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(resolveRadius()))
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(containerColor()))
-                .bind(StyleKey.SHADOW, () -> Material3Elevation.shadow(
-                        Material3Tokens.from(environment()).colors(),
-                        hovered.get() ? Material3Elevation.LEVEL_4 : Material3Elevation.LEVEL_3)));
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(containerColor())));
         onPointer(EventPhase.AT_TARGET, cx -> {
             if (isDisabled()) return;
             var event = cx.event();
@@ -107,7 +112,7 @@ public final class M3Fab extends Component implements OverlayPainter {
                 case DOWN -> {
                     if (event.button() <= 1) {
                         pressed.set(true);
-                        ripple.trigger(this, cx.logicalX(), cx.logicalY());
+                        ripple.trigger(this, cx.localX(), cx.localY());
                         cx.stopPropagation();
                     }
                 }
@@ -164,7 +169,8 @@ public final class M3Fab extends Component implements OverlayPainter {
             case REGULAR -> shapes.large();
             case LARGE -> shapes.extraLarge();
         };
-        return tokens.motion().expressive() && pressed.get() ? Math.max(8f, baseR * 0.65f) : baseR;
+        return corner.bind(this, tokens.motion().expressive() && pressed.get() ? Math.max(8f, baseR * 0.65f) : baseR,
+                tokens.motion().fastSpatial());
     }
 
     /// Resolves the tonal container fill matching the active tone role.
@@ -195,6 +201,14 @@ public final class M3Fab extends Component implements OverlayPainter {
     @Override
     public SemanticRole semanticRole() { return SemanticRole.BUTTON; }
 
+    /// Draws both shadow layers behind the current component silhouette.
+    @Override public void paintUnderlay(Canvas canvas, Rect bounds) {
+        var tokens = Material3Tokens.from(environment());
+        float depth = lift.animateTo(this, hovered.peek() ? 4f : 3f, tokens.motion().fastEffects());
+        Material3Elevation.drawElevation(canvas, RoundedRect.of(bounds, presented(StyleKey.CORNER_RADII)),
+                tokens.colors(), 4, depth / 4f);
+    }
+
     /// Opts into elevation and container painting by `SceneProjector`.
     @Override
     public boolean paintsDecoration() { return true; }
@@ -212,11 +226,12 @@ public final class M3Fab extends Component implements OverlayPainter {
     public void paintOverlay(Canvas canvas, Rect bounds) {
         if (bounds.isEmpty() || isDisabled()) return;
         var colors = Material3Tokens.from(environment()).colors();
-        float r = Math.min(resolveRadius(), Math.min(bounds.width(), bounds.height()) / 2f);
+        float r = Math.min(presented(StyleKey.CORNER_RADII).topLeft(), Math.min(bounds.width(), bounds.height()) / 2f);
         var shape = RoundedRect.of(bounds, CornerRadii.all(r));
         Color ink = contentColor();
         boolean focused = (pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0;
-        float alpha = M3StateLayer.alpha(hovered.peek(), focused, pressed.peek() && !ripple.isVisible(), false);
+        float alpha = stateAlpha.animateTo(this, M3StateLayer.alpha(hovered.peek(), focused, pressed.peek() && !ripple.isVisible(), false),
+                    Material3Tokens.from(environment()).motion().fastEffects());
         if (alpha > 0f) {
             canvas.fillRoundedRect(shape, Brush.solid(M3StateLayer.overlayColor(ink, alpha)));
         }

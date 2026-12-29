@@ -5,7 +5,6 @@ import java.util.List;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
-import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.control.SubPart;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
@@ -25,7 +24,7 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 
 /// Material Design 3 continuous pill-outlined segmented button strip with leading selected checkmark.
 @NotNullByDefault
-final class M3SegmentedButtonSkin<T> implements ControlSkin<SegmentedControl<T>> {
+final class M3SegmentedButtonSkin<T> extends M3InteractiveSkin<SegmentedControl<T>> {
     /// Cached option labels aligned with `c.options()`.
     private final List<@Nullable TextLayoutResult> captions = new ArrayList<>();
 
@@ -93,7 +92,7 @@ final class M3SegmentedButtonSkin<T> implements ControlSkin<SegmentedControl<T>>
                 var ink = disabled ? withAlpha(colors.onSurface(), 0.38f)
                         : selected ? colors.onSecondaryContainer() : colors.onSurface();
                 if (!disabled) {
-                    stateLayer(clip, seg, RoundedRect.of(seg, CornerRadii.ZERO), ink, hovered, focused, pressed, null);
+                    feedback.paint(c, clip, box, RoundedRect.of(seg, CornerRadii.ZERO), ink, hovered, focused, pressed, part);
                 }
 
                 @Nullable var caption = captions.get(i);

@@ -2,6 +2,7 @@ package org.glavo.oruto.theme.material3;
 
 import java.util.List;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.core.component.CompositionBinding;
 import org.glavo.oruto.core.control.CompositionSubLayer;
 import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.layout.BoxConstraints;
@@ -9,6 +10,11 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.scene.composition.CompositionCurve;
+import org.glavo.oruto.scene.composition.CompositionRepeat;
+import org.glavo.oruto.scene.composition.CompositionSlot;
+import org.glavo.oruto.scene.composition.MotionClipTrack;
+import org.glavo.oruto.scene.composition.ScalarMotion;
 import org.glavo.oruto.widgets.IndependentCompositionSkin;
 import org.glavo.oruto.widgets.ProgressBar;
 import org.glavo.oruto.widgets.theme.ControlSize;
@@ -41,56 +47,95 @@ final class M3ProgressBarSkin implements ControlSkin<ProgressBar>, IndependentCo
         var activeColor = disabled ? withAlpha(colors.onSurface(), 0.38f) : colors.primary();
         var inactiveColor = disabled ? withAlpha(colors.onSurface(), 0.12f) : colors.secondaryContainer();
 
-        canvas.fillRoundedRect(trackShape, c.partBrush(TRACK, inactiveColor));
-
-        if (c.isIndeterminate()) {
-            if (!c.usesIndependentIndicator()) {
-                float span = width * 0.36f;
-                float start = (width - span) * (float) (0.5 - 0.5 * Math.cos(Math.TAU * c.phase()));
-                var bar = c.partShape(INDICATOR, rounded(slot(c, track, start, span, height), height / 2f));
-                canvas.withClip(trackShape, clip -> clip.fillRoundedRect(bar, c.partBrush(INDICATOR, activeColor)));
+        if (!c.usesIndependentIndicator()) {
+            float end = width * (c.isIndeterminate() ? 0.4f : Math.clamp(c.value(), 0f, 1f));
+            float start = end == 0f ? 0f : end + 4f;
+            if (start < width) {
+                var rest = slot(c, track, start, width - start, height);
+                canvas.fillRoundedRect(c.partShape(TRACK, rounded(rest, height / 2f)), c.partBrush(TRACK, inactiveColor));
             }
-        } else {
-            float progress = Math.clamp(c.value(), 0f, 1f);
-            float span = width * progress;
-            if (span > 0f) {
-                var bar = c.partShape(INDICATOR, rounded(slot(c, track, 0f, span, height), height / 2f));
-                canvas.withClip(trackShape, clip -> clip.fillRoundedRect(bar, c.partBrush(INDICATOR, activeColor)));
+            if (end > 0f) {
+                var bar = slot(c, track, 0f, end, height);
+                canvas.fillRoundedRect(c.partShape(INDICATOR, rounded(bar, height / 2f)), c.partBrush(INDICATOR, activeColor));
             }
-            if (progress < 1f) {
-                var dotPos = slot(c, track, Math.max(0f, width - height), height, height);
-                canvas.fillCircle(dotPos.centerX(), dotPos.centerY(), height / 2f, Brush.solid(activeColor));
+            if (start <= width - height && !c.isIndeterminate()) {
+                var dot = slot(c, track, width - height, height, height);
+                canvas.fillCircle(dot.centerX(), dot.centerY(), height / 2f, Brush.solid(activeColor));
             }
         }
         c.paintPartBorder(TRACK, canvas, trackShape, 0f, colors.outline());
     }
 
-    /// Lifts the indeterminate sweeping segment onto a track-clipped compositor layer.
-    @Override
-    public @Unmodifiable List<CompositionSubLayer> compositionSubLayers(
+    /// Common clock origin for the five moving clips.
+    private long epoch = Long.MIN_VALUE;
+    /// Stable clip identities for two bars and the three intervening track sections.
+    private final long @Unmodifiable [] slots = {CompositionSlot.allocate().id(), CompositionSlot.allocate().id(),
+            CompositionSlot.allocate().id(), CompositionSlot.allocate().id(), CompositionSlot.allocate().id()};
+
+    /// One timed edge in the 1800 ms Material chase.
+    @NotNullByDefault
+    private record Edge(int start, int end, CompositionCurve curve) {
+        /// Holds at the endpoints outside this edge's active interval.
+        ScalarMotion motion(long epoch, float from, float to) {
+            var stops = new java.util.ArrayList<ScalarMotion.Keyframe>();
+            var linear = new CompositionCurve.Linear();
+            if (start > 0) stops.add(new ScalarMotion.Keyframe(0f, from, linear));
+            stops.add(new ScalarMotion.Keyframe(start / 1800f, from, curve));
+            stops.add(new ScalarMotion.Keyframe(end / 1800f, to, linear));
+            if (end < 1800) stops.add(new ScalarMotion.Keyframe(1f, to, linear));
+            return new ScalarMotion.Keyframes(stops, epoch, 1_800_000_000L, CompositionRepeat.LOOP);
+        }
+    }
+
+    /// Leading stroke head.
+    private static final Edge HEAD = new Edge(0, 750, new CompositionCurve.CubicBezier(.2f, 0f, .8f, 1f));
+    /// Leading stroke tail.
+    private static final Edge TAIL = new Edge(333, 1183, new CompositionCurve.CubicBezier(.4f, 0f, 1f, 1f));
+    /// Trailing stroke head.
+    private static final Edge SECOND_HEAD = new Edge(1000, 1567, new CompositionCurve.CubicBezier(0f, 0f, .65f, 1f));
+    /// Trailing stroke tail.
+    private static final Edge SECOND_TAIL = new Edge(1267, 1800, new CompositionCurve.CubicBezier(.1f, 0f, .45f, 1f));
+
+    /// Drives both strokes and the transparent gaps entirely on the compositor.
+    @Override public @Unmodifiable List<CompositionSubLayer> compositionSubLayers(
             ProgressBar c, Rect bounds, float scale, long nowNanos) {
-        if (bounds.isEmpty() || !c.isIndeterminate() || !c.usesIndependentIndicator()) return List.of();
-        var tokens = tokens(c);
-        var colors = tokens.colors();
-        var local = new Rect(0f, 0f, bounds.width(), bounds.height());
-        float width = length(c, local);
-        float height = Math.min(4f, thickness(c, local));
-        var track = slot(c, local, 0f, width, height);
-        float span = width * 0.36f;
-        if (span <= 0f) return List.of();
-        var trackShape = c.partShape(TRACK, rounded(track, height / 2f));
-        var startRect = slot(c, track, 0f, span, height);
-        var endRect = slot(c, track, width - span, span, height);
-        var bar = c.partShape(INDICATOR, rounded(startRect, height / 2f));
-        var fill = c.partBrush(INDICATOR, c.isEffectivelyDisabled()
-                ? withAlpha(colors.onSurface(), 0.38f) : colors.primary());
-        var r = trackShape.normalizedRadii();
-        float clipRadius = Math.min(Math.min(r.topLeft(), r.topRight()), Math.min(r.bottomRight(), r.bottomLeft()));
-        var trackInParent = new Rect(bounds.x() + trackShape.bounds().x(), bounds.y() + trackShape.bounds().y(),
-                trackShape.bounds().width(), trackShape.bounds().height());
-        return List.of(new CompositionSubLayer(1,
-                canvas -> canvas.fillRoundedRect(bar, fill),
-                c.indeterminateBinding(trackInParent, clipRadius,
-                        endRect.x() - startRect.x(), endRect.y() - startRect.y(), nowNanos)));
+        if (bounds.isEmpty() || !c.usesIndependentIndicator()) {
+            epoch = Long.MIN_VALUE;
+            return List.of();
+        }
+        if (epoch == Long.MIN_VALUE) epoch = nowNanos;
+        var colors = tokens(c).colors();
+        float h = Math.min(4f, thickness(c, bounds));
+        var track = slot(c, bounds, 0f, length(c, bounds), h);
+        var local = new Rect(track.x() - bounds.x(), track.y() - bounds.y(), track.width(), track.height());
+        var rail = c.partBrush(TRACK, colors.secondaryContainer());
+        var bar = c.partBrush(INDICATOR, colors.primary());
+        boolean v = c.isVerticalWriting();
+        float from = v ? track.y() : c.isRtlHorizontal() ? track.maxX() : track.x();
+        float to = v ? track.maxY() : c.isRtlHorizontal() ? track.x() : track.maxX();
+        float gap = Math.copySign(4f, to - from);
+        return List.of(
+                strip(c, 0, track, local, rail, new ScalarMotion.Constant(from),
+                        SECOND_TAIL.motion(epoch, from - gap, to - gap)),
+                strip(c, 1, track, local, bar, SECOND_TAIL.motion(epoch, from, to), SECOND_HEAD.motion(epoch, from, to)),
+                strip(c, 2, track, local, rail, SECOND_HEAD.motion(epoch, from + gap, to + gap),
+                        TAIL.motion(epoch, from - gap, to - gap)),
+                strip(c, 3, track, local, bar, TAIL.motion(epoch, from, to), HEAD.motion(epoch, from, to)),
+                strip(c, 4, track, local, rail, HEAD.motion(epoch, from + gap, to + gap), new ScalarMotion.Constant(to)));
+    }
+
+    /// Clips a full-width drawing between independently timed rounded ends.
+    private CompositionSubLayer strip(ProgressBar c, int index, Rect track, Rect local, Brush ink,
+                                      ScalarMotion start, ScalarMotion end) {
+        boolean v = c.isVerticalWriting();
+        float r = thickness(c, track) / 2f;
+        var shape = c.partShape(index % 2 == 0 ? TRACK : INDICATOR, rounded(local, r));
+        var clip = new MotionClipTrack(slots[index],
+                v ? new ScalarMotion.Constant(track.x()) : c.isRtlHorizontal() ? end : start,
+                v ? start : new ScalarMotion.Constant(track.y()),
+                v ? new ScalarMotion.Constant(track.maxX()) : c.isRtlHorizontal() ? start : end,
+                v ? end : new ScalarMotion.Constant(track.maxY()), new ScalarMotion.Constant(r));
+        return new CompositionSubLayer(index + 1, canvas -> canvas.fillRoundedRect(shape, ink),
+                new CompositionBinding(null, null, clip));
     }
 }

@@ -28,6 +28,7 @@ import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.theme.material3.internal.M3SpringValue;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -55,6 +56,8 @@ public final class M3TopAppBar extends Component implements OverlayPainter {
 
     /// Bar title text.
     private final String title;
+    /// Scroll-triggered surface tint.
+    private final M3SpringValue tint = new M3SpringValue();
     /// Layout style.
     private Style style = Style.SMALL;
     /// Optional leading navigation icon widget.
@@ -73,7 +76,8 @@ public final class M3TopAppBar extends Component implements OverlayPainter {
                 scrollController.metricsSignal().get();
             }
             var colors = Material3Tokens.from(environment()).colors();
-            float t = scrolledFraction();
+            float t = tint.bind(this, scrolledFraction() > .5f / 64f ? 1f : 0f,
+                    Material3Tokens.from(environment()).motion().defaultEffects());
             return Brush.solid(t <= 0f ? colors.surface() : colors.surface().lerpOklab(colors.surfaceContainer(), t));
         }));
     }
@@ -138,9 +142,10 @@ public final class M3TopAppBar extends Component implements OverlayPainter {
                 }
             });
         }
-        var topRow = Row.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER);
+        var topRow = Row.create().gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER);
+        var slots = new ArrayList<Widget>();
         if (navigationIcon != null) {
-            topRow.children(navigationIcon);
+            slots.add(navigationIcon);
         }
         var titleText = TextWidget.of(title).maxLines(1);
         var tokens = Material3Tokens.from(environment());
@@ -149,25 +154,26 @@ public final class M3TopAppBar extends Component implements OverlayPainter {
                 .bind(StyleKey.FOREGROUND, () -> Material3Tokens.from(environment()).colors().onSurface()));
         if (style == Style.SMALL) {
             FlexItem.grow(1f).applyTo(titleText);
-            topRow.children(titleText);
+            slots.add(titleText);
         } else if (style == Style.CENTER_ALIGNED) {
-            topRow.mainAxisAlignment(MainAxisAlignment.SPACE_BETWEEN).children(titleText);
+            topRow.mainAxisAlignment(MainAxisAlignment.SPACE_BETWEEN);
+            slots.add(titleText);
             if (actions.isEmpty()) {
-                topRow.children(Box.create().size(40f, 1f));
+                slots.add(Box.create().size(40f, 1f));
             }
         } else {
             var spacer = Box.create();
             FlexItem.grow(1f).applyTo(spacer);
-            topRow.children(spacer);
+            slots.add(spacer);
         }
-        for (var action : actions) {
-            topRow.children(action);
-        }
+        slots.addAll(actions);
+        topRow.children(slots.toArray(Widget[]::new));
 
         var container = Box.create();
         if (style == Style.MEDIUM || style == Style.LARGE) {
             var bigTitle = TextWidget.of(title).maxLines(1);
-            bigTitle.style(s -> s.fontSize(style == Style.LARGE ? 28f : 24f).fontWeight(400)
+            var role = style == Style.LARGE ? tokens.typography().headlineMedium() : tokens.typography().headlineSmall();
+            bigTitle.style(s -> s.fontSize(role.fontSize()).fontWeight(role.fontWeight())
                     .bind(StyleKey.FOREGROUND, () -> Material3Tokens.from(environment()).colors().onSurface()));
             var col = Column.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.START)
                     .children(topRow, bigTitle);
@@ -177,7 +183,7 @@ public final class M3TopAppBar extends Component implements OverlayPainter {
             collapsing.children(container);
             return collapsing;
         } else {
-            container.height(64f).style(s -> s.paddingInline(12f));
+            container.height(64f).style(s -> s.paddingInline(16f));
             container.children(topRow);
             return container;
         }

@@ -1,10 +1,15 @@
 package org.glavo.oruto.theme.material3;
 
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.RoundedRect;
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.widgets.ComboBox;
 import org.glavo.oruto.widgets.PopupChoice;
+import org.glavo.oruto.widgets.theme.ThemeAppearance;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -13,6 +18,17 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 /// Material Design 3 popup trigger skin reusing `PopupChoice.Skin`'s menu and submenu projection.
 @NotNullByDefault
 final class M3PopupChoiceSkin<C extends PopupChoice<C>> extends PopupChoice.Skin<C> {
+    /// Contact and transition state for this presentation.
+    private final M3Feedback feedback = new M3Feedback();
+
+    /// Observes pointer input independently of selection.
+    @Override public void onPointer(C c, RoutedEventContext<PointerEvent> cx) {
+        feedback.pointer(c, cx);
+    }
+
+    /// Releases unfinished transitions on replacement.
+    @Override public void uninstall(C c) { feedback.detach(); }
+
     /// Renders an MD3 Outlined picker field or a quiet tonal menu-bar trigger with trailing vector chevron.
     @Override
     protected void trigger(C c, Canvas canvas, Rect box) {
@@ -36,7 +52,7 @@ final class M3PopupChoiceSkin<C extends PopupChoice<C>> extends PopupChoice.Skin
             border(canvas, box, radius, strokeW, edge);
         }
         if (!disabled) {
-            stateLayer(canvas, box, shape, colors.onSurface(), hover, focused, active, null);
+            feedback.paint(c, canvas, box, shape, colors.onSurface(), hover, focused, active, null);
         }
 
         String caption = c.displayLabel();
@@ -61,5 +77,36 @@ final class M3PopupChoiceSkin<C extends PopupChoice<C>> extends PopupChoice.Skin
             });
         }
         focusRing(c, canvas, box, box, radius, null, tokens);
+    }
+
+    /// Keeps row clipping aligned with the four-unit menu corners.
+    @Override protected RoundedRect panelShape(C c, Rect panel) {
+        return rounded(panel, tokens(c).shapes().extraSmall());
+    }
+
+    /// Elevated tonal menu surface.
+    @Override protected void paintPanelBackground(C c, Canvas canvas, Rect panel) {
+        var colors = tokens(c).colors();
+        var shape = panelShape(c, panel);
+        Material3Elevation.drawElevation(canvas, shape, colors, 2, 1f);
+        canvas.fillRoundedRect(shape, Brush.solid(colors.surfaceContainer()));
+    }
+
+    /// Retains an explicit outline in high contrast.
+    @Override protected void paintPanelBorder(C c, Canvas canvas, RoundedRect shape, float scale) {
+        if (c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST) {
+            canvas.strokeRoundedRect(shape, 1f, Brush.solid(tokens(c).colors().outline()));
+        }
+    }
+
+    /// Keeps accepted selection distinct from the moving keyboard or pointer highlight.
+    @Override protected void paintRowBackground(C c, Canvas canvas, Rect row, int itemIndex,
+                                                 boolean active, boolean selected, boolean disabled) {
+        var tokens = tokens(c);
+        var colors = tokens.colors();
+        if (selected && c instanceof ComboBox<?>) canvas.fillRect(row, Brush.solid(colors.secondaryContainer()));
+        float alpha = feedback.spring(itemIndex).animateTo(c, active && !disabled ? M3StateLayer.FOCUS_ALPHA : 0f,
+                tokens.motion().fastEffects());
+        if (alpha > 0f) canvas.fillRect(row, Brush.solid(withAlpha(colors.onSurface(), alpha)));
     }
 }

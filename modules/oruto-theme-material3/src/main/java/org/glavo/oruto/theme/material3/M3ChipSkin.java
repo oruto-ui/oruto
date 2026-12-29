@@ -2,7 +2,6 @@ package org.glavo.oruto.theme.material3;
 
 import java.util.List;
 import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.control.SubPart;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
@@ -22,7 +21,7 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 
 /// Material Design 3 chip skin (`32dp` height, `8dp` corners) supporting Assist, Filter, Input, and Suggestion states.
 @NotNullByDefault
-final class M3ChipSkin implements ControlSkin<Tag> {
+final class M3ChipSkin extends M3InteractiveSkin<Tag> {
     /// Cached label layout for the latest measure pass.
     private @Nullable TextLayoutResult caption;
 
@@ -72,8 +71,8 @@ final class M3ChipSkin implements ControlSkin<Tag> {
             border(canvas, box, radius, 1f, disabled
                     ? withAlpha(colors.onSurface(), 0.12f) : colors.outlineVariant());
         }
-        if (!disabled && (c.isSelectable() || hovered || focused || pressed)) {
-            stateLayer(canvas, box, shape, ink, hovered, focused, pressed, null);
+        if (!disabled) {
+            feedback.paint(c, canvas, box, shape, ink, hovered, focused, pressed, null);
         }
 
         var body = slot(c, box, 0f, Math.max(0f, length(c, box) - (c.isRemovable() ? 28f : 0f)), thickness(c, box));

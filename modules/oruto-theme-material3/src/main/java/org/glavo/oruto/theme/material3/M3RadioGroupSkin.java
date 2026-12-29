@@ -3,7 +3,6 @@ package org.glavo.oruto.theme.material3;
 import java.util.ArrayList;
 import java.util.List;
 import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.control.SubPart;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.BoxConstraints;
@@ -25,7 +24,7 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 
 /// Material Design 3 radio group (`20x20dp` outer ring + `10dp` inner dot inside a `40x40dp` halo).
 @NotNullByDefault
-final class M3RadioGroupSkin<T> implements ControlSkin<RadioGroup<T>> {
+final class M3RadioGroupSkin<T> extends M3InteractiveSkin<RadioGroup<T>> {
     /// Cached option captions aligned with `c.options()`.
     private final List<@Nullable TextLayoutResult> captions = new ArrayList<>();
 
@@ -90,15 +89,13 @@ final class M3RadioGroupSkin<T> implements ControlSkin<RadioGroup<T>> {
                     : selected ? colors.primary() : colors.onSurfaceVariant();
 
             @Nullable var caption = captions.get(i);
+            float pop = feedback.spring(i).animateTo(c, selected ? 1f : 0f, tokens.motion().fastSpatial());
             canvas.withClip(area, clip -> {
-                if (!disabled && (hovered || focused || pressed)) {
-                    float alpha = M3StateLayer.alpha(hovered, focused, pressed, false);
-                    clip.fillCircle(halo.centerX(), halo.centerY(), haloSize / 2f,
-                            Brush.solid(M3StateLayer.overlayColor(selected ? colors.primary() : colors.onSurface(), alpha)));
-                }
+                if (!disabled) feedback.paint(c, clip, box, rounded(halo, haloSize / 2f),
+                        selected ? colors.primary() : colors.onSurface(), hovered, focused, pressed, part);
                 clip.strokeCircle(halo.centerX(), halo.centerY(), 9f, 2f, Brush.solid(ink));
-                if (selected) {
-                    clip.fillCircle(halo.centerX(), halo.centerY(), 5f, Brush.solid(ink));
+                if (pop > 0f) {
+                    clip.fillCircle(halo.centerX(), halo.centerY(), 5f * pop, Brush.solid(ink));
                 }
                 var labelInk = disabled ? withAlpha(colors.onSurface(), 0.38f) : colors.onSurface();
                 text(c, clip, area, haloSize + 4f, caption, labelInk);

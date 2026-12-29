@@ -6,8 +6,8 @@ import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.control.PartId;
+import org.glavo.oruto.core.control.RangeSlider;
 import org.glavo.oruto.core.control.SubPart;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.BoxConstraints;
@@ -17,10 +17,16 @@ import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.text.TextAlign;
+import org.glavo.oruto.text.TextDirection;
+import org.glavo.oruto.text.TextLayoutConstraints;
+import org.glavo.oruto.text.TextParagraph;
+import org.glavo.oruto.text.TextStyle;
+import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.theme.Theme;
-import org.glavo.oruto.core.control.RangeSlider;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -30,7 +36,7 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 
 /// Modern 2024/2025 Material Design 3 range slider with dual vertical pill handles, track gaps, and stop dots.
 @NotNullByDefault
-final class M3RangeSliderSkin implements ControlSkin<RangeSlider> {
+final class M3RangeSliderSkin extends M3InteractiveSkin<RangeSlider> {
     /// Preferred height accommodating the vertical pill handles.
     @Override
     public LayoutMetrics measure(RangeSlider c, LayoutContext cx, BoxConstraints limits) {
@@ -90,6 +96,8 @@ final class M3RangeSliderSkin implements ControlSkin<RangeSlider> {
         Color trackColor = disabled ? withAlpha(colors.onSurface(), 0.12f) : colors.secondaryContainer();
         float r = rail.height() / 2f;
         float gap = 6f;
+        float lowW = width(c, LOWER_THUMB, lowMask);
+        float highW = width(c, UPPER_THUMB, highMask);
 
         var trackRadii = c.partPresented(TRACK, StyleKey.CORNER_RADII, CornerRadii.all(r));
         var trackShape = RoundedRect.of(rail, trackRadii);
@@ -97,13 +105,13 @@ final class M3RangeSliderSkin implements ControlSkin<RangeSlider> {
             canvas.fillRoundedRect(trackShape, c.partBrush(TRACK, trackColor));
         } else {
             // Left inactive segment.
-            float leftEnd = low.centerX() - gap - 2f;
+            float leftEnd = low.centerX() - gap - lowW / 2f;
             if (leftEnd > rail.x()) {
                 canvas.fillRoundedRect(RoundedRect.of(new Rect(rail.x(), rail.y(), leftEnd - rail.x(), rail.height()),
                         new CornerRadii(r, 2f, 2f, r)), Brush.solid(trackColor));
             }
             // Right inactive segment.
-            float rightStart = high.centerX() + gap + 2f;
+            float rightStart = high.centerX() + gap + highW / 2f;
             if (rail.maxX() > rightStart) {
                 canvas.fillRoundedRect(RoundedRect.of(new Rect(rightStart, rail.y(), rail.maxX() - rightStart, rail.height()),
                         new CornerRadii(2f, r, r, 2f)), Brush.solid(trackColor));
@@ -111,8 +119,8 @@ final class M3RangeSliderSkin implements ControlSkin<RangeSlider> {
         }
 
         // Active inner segment between the two handle gaps.
-        float activeStart = low.centerX() + gap + 2f;
-        float activeEnd = high.centerX() - gap - 2f;
+        float activeStart = low.centerX() + gap + lowW / 2f;
+        float activeEnd = high.centerX() - gap - highW / 2f;
         if (activeEnd > activeStart) {
             var activeRadii = c.partPresented(INDICATOR, StyleKey.CORNER_RADII, CornerRadii.all(2f));
             canvas.fillRoundedRect(RoundedRect.of(new Rect(activeStart, rail.y(), activeEnd - activeStart, rail.height()),
@@ -122,32 +130,38 @@ final class M3RangeSliderSkin implements ControlSkin<RangeSlider> {
             c.paintPartBorder(TRACK, canvas, trackShape, 0f, colors.outline());
         }
 
-        // Start and end stop dots.
-        canvas.fillCircle(rail.x() + 4f, rail.centerY(), 2f, Brush.solid(activeColor));
-        canvas.fillCircle(rail.maxX() - 4f, rail.centerY(), 2f, Brush.solid(activeColor));
-
-        paintThumb(c, LOWER_THUMB, lowMask, lowDisabled, activeColor, colors.secondary(), canvas, low);
-        paintThumb(c, UPPER_THUMB, highMask, highDisabled, activeColor, colors.secondary(), canvas, high);
+        double count = (c.max() - c.min()) / c.step();
+        boolean ticks = count > 0 && count <= 24;
+        for (int i = 0; i <= (ticks ? count : 1); i++) {
+            float x = ticks ? rail.x() + rail.width() * (float) (i / count)
+                    : i == 0 ? rail.x() + 4f : rail.maxX() - 4f;
+            if (Math.abs(x - low.centerX()) <= gap + lowW / 2f
+                    || Math.abs(x - high.centerX()) <= gap + highW / 2f) continue;
+            canvas.fillCircle(x, rail.centerY(), 2f, Brush.solid(x > low.centerX() && x < high.centerX()
+                    ? colors.onPrimary() : activeColor));
+        }
+        paintThumb(c, LOWER_THUMB, lowMask, lowDisabled, activeColor, colors.secondary(), canvas, low, lowW);
+        paintThumb(c, UPPER_THUMB, highMask, highDisabled, activeColor, colors.secondary(), canvas, high, highW);
+        bubble(c, canvas, low, lowMask, lowDisabled, c.lower(), "low");
+        bubble(c, canvas, high, highMask, highDisabled, c.upper(), "high");
     }
 
     /// Paints one vertical pill handle honoring part opacity, background, border, and focus/edit rings.
     private static void paintThumb(RangeSlider c, PartId part, int state, boolean disabled,
-                                   Color accent, Color focusColor, Canvas canvas, Rect slot) {
+                                   Color accent, Color focusColor, Canvas canvas, Rect slot, float w) {
         @Nullable Float opacity = c.partPresentedOrNull(part, StyleKey.OPACITY);
         if (opacity == null || opacity >= 1f) {
-            drawThumb(c, part, state, disabled, accent, focusColor, canvas, slot);
+            drawThumb(c, part, state, disabled, accent, focusColor, canvas, slot, w);
         } else if (opacity > 0f) {
-            canvas.withOpacity(opacity, layer -> drawThumb(c, part, state, disabled, accent, focusColor, layer, slot));
+            canvas.withOpacity(opacity, layer -> drawThumb(c, part, state, disabled, accent, focusColor, layer, slot, w));
         }
     }
 
     /// Draws the vertical pill handle and focus/edited outlines.
     private static void drawThumb(RangeSlider c, PartId part, int state, boolean disabled,
-                                  Color accent, Color focusColor, Canvas canvas, Rect slot) {
-        boolean pressed = (state & PseudoState.PRESSED.mask()) != 0;
+                                  Color accent, Color focusColor, Canvas canvas, Rect slot, float w) {
         boolean edited = (state & PseudoState.EDITED.mask()) != 0;
         boolean focused = (state & PseudoState.FOCUS_VISIBLE.mask()) != 0;
-        float w = pressed ? 2f : 4f;
         var pill = new Rect(slot.centerX() - w / 2f, slot.y(), w, slot.height());
         var shape = RoundedRect.of(pill, CornerRadii.all(w / 2f));
         Color fill = disabled ? withAlpha(Theme.from(c.environment()).palette().textPrimary(), 0.38f) : accent;
@@ -159,5 +173,28 @@ final class M3RangeSliderSkin implements ControlSkin<RangeSlider> {
             var ring = pill.outset(3f, 2f);
             border(canvas, ring, (w / 2f) + 3f, edited ? 2.5f : 2f, c.partInk(part, focusColor));
         }
+    }
+
+    /// Each thumb retains its own press animation.
+    private float width(RangeSlider c, PartId part, int mask) {
+        return feedback.spring(part).animateTo(c, (mask & PseudoState.PRESSED.mask()) != 0 ? 2f : 4f,
+                tokens(c).motion().fastSpatial());
+    }
+
+    /// Displays the active endpoint above its handle without affecting layout.
+    private void bubble(RangeSlider c, Canvas canvas, Rect slot, int mask, boolean disabled, double value, String key) {
+        boolean show = !disabled && (mask & (PseudoState.PRESSED.mask() | PseudoState.FOCUS_VISIBLE.mask())) != 0;
+        float pop = feedback.spring(key).animateTo(c, show ? 1f : 0f, tokens(c).motion().fastSpatial());
+        if (pop <= 0f || !c.environment().containsLocal(TextWidget.FONTS)) return;
+        var style = TextStyle.builder(c.environment().get(TextWidget.FONTS), 12f * pop).build().withWeight(500);
+        var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY, WritingMode.HORIZONTAL_TB,
+                TextDirection.AUTO, TextAlign.START, 0L, 1);
+        String label = value == (long) value ? Long.toString((long) value) : Double.toString(value);
+        var text = c.runtime().textLayoutEngine().layout(TextParagraph.of(label, style), limits);
+        float w = text.extent().width() + 20f * pop;
+        var pill = new Rect(slot.centerX() - w / 2f, slot.y() - 6f - 28f * pop, w, 28f * pop);
+        var colors = tokens(c).colors();
+        canvas.fillRoundedRect(rounded(pill, 14f * pop), Brush.solid(colors.inverseSurface()));
+        centered(canvas, pill, text, colors.inverseOnSurface());
     }
 }

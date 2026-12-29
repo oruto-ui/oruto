@@ -1,22 +1,26 @@
 package org.glavo.oruto.theme.material3.tests;
 
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.base.resource.FontResourceId;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.Stack;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.font.FontFace;
 import org.glavo.oruto.font.TableTag;
@@ -33,8 +37,11 @@ import org.glavo.oruto.theme.material3.component.M3Dialog;
 import org.glavo.oruto.theme.material3.component.M3ExtendedFab;
 import org.glavo.oruto.theme.material3.component.M3Fab;
 import org.glavo.oruto.theme.material3.component.M3ListItem;
+import org.glavo.oruto.theme.material3.component.M3NavigationBar;
 import org.glavo.oruto.theme.material3.component.M3NavigationItem;
+import org.glavo.oruto.theme.material3.component.M3NavigationRail;
 import org.glavo.oruto.theme.material3.component.M3Snackbar;
+import org.glavo.oruto.theme.material3.component.M3TextField;
 import org.glavo.oruto.theme.material3.component.M3TopAppBar;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -192,6 +199,13 @@ final class Material3ComponentsTest {
             assertEquals(0f, sheet.currentFraction(), 0.01f);
             assertEquals(0, platform.runtime().activeTickers());
             assertFalse(sheet.handleBack());
+            sheet.requestDetent(M3BottomSheet.Detent.PARTIAL);
+            platform.commit();
+            settle(platform);
+            float start = 800f * (1f - sheet.currentFraction()) + 18f;
+            platform.drag(200f, start, 200f, start - 280f, 12, org.glavo.oruto.core.input.PointerKind.TOUCH);
+            settle(platform);
+            assertEquals(M3BottomSheet.Detent.EXPANDED, detent.peek());
         }
     }
 
@@ -240,6 +254,119 @@ final class Material3ComponentsTest {
             platform.advanceTime(Duration.ofMillis(200));
             assertTrue(dismissed.peek());
             assertEquals(0, platform.runtime().activeTickers());
+        }
+    }
+
+    /// Advances the virtual clock until spatial and effects springs have had time to settle.
+    private static void settle(HeadlessTestPlatform platform) {
+        for (int i = 0; i < 60; i++) platform.advanceTime(Duration.ofMillis(20));
+        assertNull(platform.runtime().lastFailure());
+        assertEquals(0, platform.runtime().activeTickers());
+    }
+
+    /// Overlay badges leave the selected icon centered and both navigation variants settle at rest.
+    @Test void destinationBadgeAndSelection() {
+        for (boolean rail : List.of(false, true)) {
+            var selected = Signal.of("one");
+            var icon = Box.create().size(20, 20);
+            var next = Box.create().size(24, 24);
+            var items = List.of(M3NavigationItem.of("one", "One", icon, "99"),
+                    new M3NavigationItem("two", "Two", Box.create().size(20, 20), next, ""));
+            var nav = rail ? M3NavigationRail.controlled(items, selected, selected::set)
+                    : M3NavigationBar.controlled(items, selected, selected::set);
+            try (var platform = HeadlessTestPlatform.create(new Size(rail ? 80 : 416, rail ? 280 : 80), 1f, Color.WHITE)) {
+                platform.mount(nav, env());
+                if (platform.runtime().lastFailure() != null) {
+                    throw new AssertionError("Cannot mount navigation", platform.runtime().lastFailure());
+                }
+                var pill = Objects.requireNonNull(icon.parent());
+                var rect = Objects.requireNonNull(pill.layoutGeometry()).logicalBounds();
+                assertEquals(rail ? 56f : 64f, rect.width());
+                assertEquals(rail ? 40f : 108f, rect.centerX(), 1f);
+                assertEquals(rect.centerX(), Objects.requireNonNull(icon.layoutGeometry()).logicalBounds().centerX());
+                selected.set("two");
+                platform.commit();
+                assertTrue(next.isMounted());
+                assertTrue(platform.runtime().activeTickers() > 0);
+                settle(platform);
+            }
+        }
+    }
+
+    /// Extended action width and label animate to the compact square and back.
+    @Test void extendedActionSettles() {
+        var expanded = Signal.of(true);
+        var fab = new M3ExtendedFab(Box.create().size(24, 24), "Compose", expanded, () -> {});
+        try (var platform = HeadlessTestPlatform.create(new Size(400, 120), 1f, Color.WHITE)) {
+            platform.mount(Stack.create().children(fab), env());
+            float w = Objects.requireNonNull(fab.layoutGeometry()).logicalBounds().width();
+            assertTrue(w > 56f);
+            expanded.set(false);
+            platform.commit();
+            assertTrue(platform.runtime().activeTickers() > 0);
+            settle(platform);
+            assertEquals(56f, Objects.requireNonNull(fab.layoutGeometry()).logicalBounds().width());
+            expanded.set(true);
+            platform.commit();
+            settle(platform);
+            assertEquals(w, Objects.requireNonNull(fab.layoutGeometry()).logicalBounds().width());
+        }
+    }
+
+    /// Window-modal entrance must cover the loose stack and stop requesting frames.
+    @Test void dialogEntranceSettles() {
+        var open = Signal.ofBoolean(false);
+        var dialog = M3Dialog.controlled("Confirm", TextWidget.of("Continue?"), open, () -> open.set(false));
+        try (var platform = HeadlessTestPlatform.create(new Size(480, 360), 1f, Color.WHITE)) {
+            platform.mount(Stack.create().children(dialog), env());
+            open.set(true);
+            platform.commit();
+            assertEquals(480f, Objects.requireNonNull(dialog.layoutGeometry()).logicalBounds().width());
+            assertTrue(platform.runtime().activeTickers() > 0);
+            settle(platform);
+            platform.click(8, 8);
+            platform.commit();
+            assertFalse(open.peek());
+            open.set(true);
+            platform.commit();
+            settle(platform);
+            platform.click(240f, 180f);
+            assertTrue(open.peek());
+        }
+    }
+
+    /// Samples transparent outline gaps and the second row of the focused filled indicator.
+    @Test void fieldNotchFocusAndError() {
+        for (var variant : M3TextField.Variant.values()) {
+            var error = Signal.of(false);
+            var field = M3TextField.of(variant, "Title").maxLength(24).supportingText("Optional")
+                    .errorText(Signal.computed(() -> error.get() ? "Required" : null));
+            try (var platform = HeadlessTestPlatform.create(new Size(280, 78), 1f, Color.TRANSPARENT)) {
+                platform.mount(field, env());
+                boolean outline = variant == M3TextField.Variant.OUTLINED;
+                int before = pixel(platform, 13, outline ? 0 : 54);
+                assertTrue(platform.runtime().focusManager().requestFocus(new FocusTarget(field.input(), null), true));
+                platform.commit();
+                assertTrue(platform.runtime().activeTickers() > 0);
+                settle(platform);
+                int active = pixel(platform, 13, outline ? 0 : 54);
+                assertNotEquals(before, active);
+                if (outline) assertEquals(0, active);
+                int validStroke = pixel(platform, 200, 55);
+                field.input().requestText("Demo");
+                error.set(true);
+                platform.commit();
+                settle(platform);
+                assertNotEquals(validStroke, pixel(platform, 200, 55));
+                if (outline) assertEquals(0, pixel(platform, 13, 0));
+            }
+        }
+    }
+
+    /// Reads an unconverted CPU pixel.
+    private static int pixel(HeadlessTestPlatform platform, int x, int y) {
+        try (var pixels = platform.renderPixels(RESOURCES)) {
+            return pixels.segment().get(ValueLayout.JAVA_INT_UNALIGNED, pixels.rowOffset(y) + x * 4L);
         }
     }
 }

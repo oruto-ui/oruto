@@ -1,12 +1,10 @@
 package org.glavo.oruto.theme.material3;
 
 import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.widgets.CheckState;
@@ -20,7 +18,7 @@ import static org.glavo.oruto.widgets.Checkbox.*;
 
 /// Material Design 3 checkbox (`18x18dp` indicator inside a `40x40dp` circular state-layer halo).
 @NotNullByDefault
-final class M3CheckboxSkin implements ControlSkin<Checkbox> {
+final class M3CheckboxSkin extends M3InteractiveSkin<Checkbox> {
     /// Cached label layout for the latest measure pass.
     private @Nullable TextLayoutResult caption;
 
@@ -49,25 +47,22 @@ final class M3CheckboxSkin implements ControlSkin<Checkbox> {
         var mark = slot(c, halo, (haloSize - 18f) / 2f, 18f, 18f);
         var shape = c.partShape(BOX, rounded(mark, 2f));
 
-        if (!disabled && (hover || focused || pressed)) {
-            var haloColor = unchecked ? colors.onSurface() : colors.primary();
-            float alpha = M3StateLayer.alpha(hover, focused, pressed, false);
-            canvas.fillCircle(halo.centerX(), halo.centerY(), haloSize / 2f,
-                    Brush.solid(M3StateLayer.overlayColor(haloColor, alpha)));
-        }
-
-        var fillDefault = unchecked ? org.glavo.oruto.base.color.Color.TRANSPARENT
-                : disabled ? withAlpha(colors.onSurface(), 0.38f) : colors.primary();
+        if (!disabled) feedback.paint(c, canvas, box, rounded(halo, haloSize / 2f),
+                unchecked ? colors.onSurface() : colors.primary(), hover, focused, pressed, null);
+        float pop = Math.max(0f, feedback.spring("check").animateTo(c, unchecked ? 0f : 1f, tokens.motion().fastSpatial()));
+        var fillDefault = pop == 0f ? org.glavo.oruto.base.color.Color.TRANSPARENT
+                : disabled ? withAlpha(colors.onSurface(), 0.38f) : withAlpha(colors.primary(), pop);
         canvas.fillRoundedRect(shape, c.partBrush(BOX, fillDefault));
         var strokeDefault = disabled ? withAlpha(colors.onSurface(), 0.38f) : colors.onSurfaceVariant();
         c.paintPartBorder(BOX, canvas, shape, unchecked ? 2f : 0f, strokeDefault);
 
-        if (!unchecked) {
+        if (pop > 0f) {
+            float inset = 9f - 8f * pop;
             var markInk = c.partInk(CHECKMARK, disabled ? colors.surface() : colors.onPrimary());
-            if (c.state() == CheckState.CHECKED) {
-                drawCheckmark(canvas, mark.inset(1f, 1f), markInk, 2.2f);
+            if (unchecked || c.state() == CheckState.CHECKED) {
+                drawCheckmark(canvas, mark.inset(inset, inset), markInk, 2.2f);
             } else {
-                drawMinus(canvas, mark.inset(1f, 1f), markInk, 2.2f);
+                drawMinus(canvas, mark.inset(inset, inset), markInk, 2.2f);
             }
         }
 

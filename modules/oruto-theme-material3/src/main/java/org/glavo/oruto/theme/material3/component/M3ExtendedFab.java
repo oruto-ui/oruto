@@ -21,9 +21,11 @@ import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.OverlayPainter;
+import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -31,11 +33,25 @@ import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.theme.material3.internal.M3SpringValue;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Material Design 3 Extended FAB collapsing smoothly between icon+label pill and `56dp` icon-only FAB.
 @NotNullByDefault
-public final class M3ExtendedFab extends Component implements OverlayPainter {
+public final class M3ExtendedFab extends Component implements OverlayPainter, UnderlayPainter {
+    /// Press-driven shape transition.
+    private final M3SpringValue corner = new M3SpringValue();
+    /// Fractional hover elevation.
+    private final M3SpringValue lift = new M3SpringValue();
+    /// Shared width and opacity progress.
+    private final M3SpringValue extension = new M3SpringValue(DirtyDomain.LAYOUT);
+
+    /// Reads a clamped sample for label opacity and layout.
+    private float expansion() {
+        return Math.clamp(extension.bind(this, expanded.get() ? 1f : 0f,
+                Material3Tokens.from(environment()).motion().defaultSpatial()), 0f, 1f);
+    }
+
     /// Leading icon widget.
     private final Widget icon;
     /// Pill caption label shown while expanded.
@@ -48,6 +64,8 @@ public final class M3ExtendedFab extends Component implements OverlayPainter {
     private final Runnable onClick;
     /// Bounded ripple state.
     private final M3Ripple ripple = new M3Ripple();
+    /// Fade of the hover and focus state layer.
+    private final M3SpringValue stateAlpha = new M3SpringValue();
     /// Whether hovered.
     private final BooleanSignal hovered = Signal.ofBoolean(false);
     /// Whether pressed.
@@ -61,13 +79,10 @@ public final class M3ExtendedFab extends Component implements OverlayPainter {
         this.labelWidget = TextWidget.of(Objects.requireNonNull(label)).maxLines(1);
         this.labelWidget.style(s -> s.fontSize(14f).fontWeight(500)
                 .bind(StyleKey.FOREGROUND, this::contentColor)
-                .bind(StyleKey.OPACITY, () -> expanded.get() ? 1f : 0f));
+                .bind(StyleKey.OPACITY, this::expansion));
         style(s -> s
                 .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(resolveRadius()))
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(containerColor()))
-                .bind(StyleKey.SHADOW, () -> Material3Elevation.shadow(
-                        Material3Tokens.from(environment()).colors(),
-                        hovered.get() ? Material3Elevation.LEVEL_4 : Material3Elevation.LEVEL_3)));
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(containerColor())));
         semanticName(label);
         focusable(true);
         onPointer(EventPhase.AT_TARGET, cx -> {
@@ -84,7 +99,7 @@ public final class M3ExtendedFab extends Component implements OverlayPainter {
                 case DOWN -> {
                     if (event.button() <= 1) {
                         pressed.set(true);
-                        ripple.trigger(this, cx.logicalX(), cx.logicalY());
+                        ripple.trigger(this, cx.localX(), cx.localY());
                         cx.stopPropagation();
                     }
                 }
@@ -128,6 +143,14 @@ public final class M3ExtendedFab extends Component implements OverlayPainter {
     @Override
     public SemanticRole semanticRole() { return SemanticRole.BUTTON; }
 
+    /// Draws both shadow layers behind the current component silhouette.
+    @Override public void paintUnderlay(Canvas canvas, Rect bounds) {
+        var tokens = Material3Tokens.from(environment());
+        float depth = lift.animateTo(this, hovered.peek() ? 4f : 3f, tokens.motion().fastEffects());
+        Material3Elevation.drawElevation(canvas, RoundedRect.of(bounds, presented(StyleKey.CORNER_RADII)),
+                tokens.colors(), 4, depth / 4f);
+    }
+
     /// Opts into elevation and container painting by `SceneProjector`.
     @Override
     public boolean paintsDecoration() { return true; }
@@ -136,7 +159,8 @@ public final class M3ExtendedFab extends Component implements OverlayPainter {
     private float resolveRadius() {
         var tokens = Material3Tokens.from(environment());
         float baseR = tokens.shapes().large();
-        return tokens.motion().expressive() && pressed.get() ? tokens.shapes().medium() : baseR;
+        return corner.bind(this, tokens.motion().expressive() && pressed.get() ? tokens.shapes().medium() : baseR,
+                tokens.motion().fastSpatial());
     }
 
     /// Computes container fill matching the active tone role.
@@ -168,7 +192,7 @@ public final class M3ExtendedFab extends Component implements OverlayPainter {
     protected Widget build(BuildContext cx) {
         var layout = new FabLayout();
         layout.children(icon, labelWidget);
-        return layout;
+        return Box.create().clipContent(true).child(layout);
     }
 
     /// Paints interactive state layer, ripple, and keyboard focus ring above children.
@@ -176,11 +200,12 @@ public final class M3ExtendedFab extends Component implements OverlayPainter {
     public void paintOverlay(Canvas canvas, Rect bounds) {
         if (bounds.isEmpty() || isDisabled()) return;
         var colors = Material3Tokens.from(environment()).colors();
-        float r = Math.min(resolveRadius(), Math.min(bounds.width(), bounds.height()) / 2f);
+        float r = Math.min(presented(StyleKey.CORNER_RADII).topLeft(), Math.min(bounds.width(), bounds.height()) / 2f);
         var shape = RoundedRect.of(bounds, CornerRadii.all(r));
         Color ink = contentColor();
         boolean focused = (pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0;
-        float alpha = M3StateLayer.alpha(hovered.peek(), focused, pressed.peek() && !ripple.isVisible(), false);
+        float alpha = stateAlpha.animateTo(this, M3StateLayer.alpha(hovered.peek(), focused, pressed.peek() && !ripple.isVisible(), false),
+                    Material3Tokens.from(environment()).motion().fastEffects());
         if (alpha > 0f) {
             canvas.fillRoundedRect(shape, Brush.solid(M3StateLayer.overlayColor(ink, alpha)));
         }
@@ -201,22 +226,22 @@ public final class M3ExtendedFab extends Component implements OverlayPainter {
         @Override
         protected void onMount() {
             super.onMount();
-            watchLayout(expanded::get);
+            watchLayout(M3ExtendedFab.this::expansion);
         }
 
         /// Lays out icon and optional label in one pass.
         @Override
         public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            boolean showLabel = expanded.peek();
+            float progress = extension.value();
             var iconMetrics = cx.layout(icon, new BoxConstraints(0f, 32f, 0f, 32f), false);
             var labelMetrics = cx.layout(labelWidget,
-                    new BoxConstraints(0f, showLabel ? Float.POSITIVE_INFINITY : 0f, 0f, 24f), false);
+                    new BoxConstraints(0f, Float.POSITIVE_INFINITY, 0f, 24f), false);
             float h = 56f;
-            float w = showLabel ? Math.max(80f, 16f + iconMetrics.width() + 10f + labelMetrics.width() + 20f) : 56f;
+            float w = 56f + progress * Math.max(24f, iconMetrics.width() + labelMetrics.width() - 10f);
             var size = limits.constrain(new Size(w, h));
-            float iconX = showLabel ? 16f : (size.width() - iconMetrics.width()) / 2f;
+            float iconX = 16f * progress + (1f - progress) * (56f - iconMetrics.width()) / 2f;
             cx.place(icon, iconX, (size.height() - iconMetrics.height()) / 2f);
-            cx.place(labelWidget, iconX + iconMetrics.width() + (showLabel ? 10f : 0f),
+            cx.place(labelWidget, iconX + iconMetrics.width() + 10f * progress,
                     (size.height() - labelMetrics.height()) / 2f);
             return LayoutMetrics.of(size.width(), size.height());
         }

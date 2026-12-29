@@ -1,14 +1,20 @@
 package org.glavo.oruto.theme.material3.tests;
 
+import java.lang.foreign.ValueLayout;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.RangeSlider;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.core.widgets.Row;
@@ -154,6 +160,73 @@ final class Material3ControlSkinsTest {
             assertTrue(Objects.requireNonNull(platform.runtime().lastScene()).hasCompositionTracks());
             assertTrue(toggle.usesIndependentComposition());
             assertTrue(progress.usesIndependentIndicator());
+        }
+    }
+
+    /// Contacts start feedback immediately, even before behavior-driven style changes are committed.
+    @Test void pointerFeedbackSettles() {
+        for (Widget widget : List.of(ActionButton.of("Save", () -> {}),
+                IconButton.of(StandardIcon.CHECK, "Done", () -> {}), Checkbox.of("Pin"),
+                SegmentedControl.of(List.of(SegmentOption.of(0, "One"), SegmentOption.of(1, "Two")), 0),
+                Tag.of("Filter").selectable(false, ignored -> {}), ComboBox.of(List.of("One", "Two"), "One"),
+                Tabs.of(List.of(TabItem.of(0, "One", Column::create), TabItem.of(1, "Two", Column::create)), 0),
+                RadioGroup.of(List.of(new RadioOption<>(0, "One"), new RadioOption<>(1, "Two")), 0),
+                ToggleSwitch.of("Sync", false), Button.of("Apply"))) {
+            try (var platform = HeadlessTestPlatform.create(new Size(200, 100), 1f, Color.WHITE)) {
+                platform.mount(widget, Material3Theme.light().environment());
+                var ui = platform.runtime();
+                assertEquals(0, ui.activeTickers());
+                for (var action : List.of(PointerAction.DOWN, PointerAction.UP)) {
+                    ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, action, 16, 16,
+                            1, ui.surfaceGeneration(), ui.commitVersion()));
+                    if (action == PointerAction.DOWN) assertTrue(ui.activeTickers() > 0, widget.toString());
+                    platform.commit();
+                }
+                for (int i = 0; i < 50; i++) platform.advanceTime(Duration.ofMillis(20));
+                assertNull(ui.lastFailure());
+                assertEquals(0, ui.activeTickers(), widget.toString());
+            }
+        }
+    }
+
+    /// Reads one alpha sample in a transparent CPU-rendered scene.
+    private static int alpha(HeadlessTestPlatform platform, int x, int y) {
+        try (var pixels = platform.renderPixels(RESOURCES)) {
+            return pixels.segment().get(ValueLayout.JAVA_BYTE, pixels.rowOffset(y) + x * 4L + 3) & 255;
+        }
+    }
+
+    /// The four logical pixels following a half-full bar reveal the original backdrop.
+    @Test void determinateGapIsTransparent() {
+        try (var platform = HeadlessTestPlatform.create(new Size(200, 20), 1f, Color.TRANSPARENT)) {
+            platform.mount(ProgressBar.of(.5f), Material3Theme.light().environment());
+            assertTrue(alpha(platform, 98, 10) > 0);
+            for (int x = 100; x < 104; x++) assertEquals(0, alpha(platform, x, 10));
+            assertTrue(alpha(platform, 106, 10) > 0);
+        }
+    }
+
+    /// Tick positions adjacent to the thumb remain transparent and no bubble height is reserved.
+    @Test void compactSliderSkipsTicksInHandleGap() {
+        var slider = Slider.of(0, 20, 1, 10).showTicks(true).showValueBubble(true);
+        try (var platform = HeadlessTestPlatform.create(new Size(120, 120), 1f, Color.TRANSPARENT)) {
+            platform.mount(Column.create().children(slider), Material3Theme.light().environment());
+            assertEquals(44f, Objects.requireNonNull(slider.layoutGeometry()).logicalBounds().height());
+            assertTrue(alpha(platform, 60, 22) > 0);
+            assertEquals(0, alpha(platform, 55, 22));
+            assertEquals(0, alpha(platform, 65, 22));
+        }
+    }
+
+    /// Reduced motion keeps pointer, selection and keyboard state changes synchronous.
+    @Test void reducedMotionSnapsFeedback() {
+        var check = Checkbox.of("Pin");
+        try (var platform = HeadlessTestPlatform.create(new Size(160, 44), 1f, Color.WHITE)) {
+            platform.mount(check, Material3Theme.light().environment().with(Environment.REDUCED_MOTION, true));
+            platform.click(20, 20);
+            platform.commit();
+            assertEquals(CheckState.CHECKED, check.state());
+            assertEquals(0, platform.runtime().activeTickers());
         }
     }
 }

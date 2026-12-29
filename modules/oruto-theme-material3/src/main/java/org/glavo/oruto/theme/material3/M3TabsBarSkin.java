@@ -4,6 +4,8 @@ import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -16,6 +18,17 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 /// Material Design 3 tab strip with surface background, bottom divider, and rounded-top active indicator pill.
 @NotNullByDefault
 final class M3TabsBarSkin<K> extends Tabs.Skin<K> {
+    /// Contact and transition state for this presentation.
+    private final M3Feedback feedback = new M3Feedback();
+
+    /// Observes pointer input independently of selection.
+    @Override public void onPointer(Tabs.Bar<K> c, RoutedEventContext<PointerEvent> cx) {
+        feedback.pointer(c, cx);
+    }
+
+    /// Releases unfinished transitions on replacement.
+    @Override public void uninstall(Tabs.Bar<K> c) { feedback.detach(); }
+
     /// Paints tabs with MD3 state-layer hover/press feedback and active primary indicator bar.
     @Override
     public void paint(Tabs.Bar<K> c, Canvas canvas, Rect box, float scale) {
@@ -49,9 +62,9 @@ final class M3TabsBarSkin<K> extends Tabs.Skin<K> {
             canvas.withClip(visible, clip -> {
                 if (c.draggedIndex() == index) {
                     clip.fillRect(tab, Brush.solid(M3StateLayer.overlayColor(colors.primary(), M3StateLayer.DRAG_ALPHA)));
-                } else if (hovered || pressed) {
-                    stateLayer(clip, tab, RoundedRect.of(tab, CornerRadii.ZERO),
-                            selected ? colors.primary() : colors.onSurface(), hovered, false, pressed, null);
+                } else if (!disabled) {
+                    feedback.paint(c, clip, box, RoundedRect.of(tab, CornerRadii.ZERO),
+                            selected ? colors.primary() : colors.onSurface(), hovered, false, pressed, part);
                 }
                 float span = Math.max(0f, length(c, tab) - (c.isClosable(index) ? 24f : 0f));
                 var body = slot(c, tab, 0f, span, thickness(c, tab));
@@ -64,16 +77,16 @@ final class M3TabsBarSkin<K> extends Tabs.Skin<K> {
                     }
                     drawClose(clip, close.inset(3f, 3f), ink, 1.6f);
                 }
-                if (selected) {
-                    var bar = indicator(c, tab);
-                    var radii = c.isVerticalWriting()
-                            ? (c.environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL
-                                ? new CornerRadii(0f, 3f, 3f, 0f) : new CornerRadii(3f, 0f, 0f, 3f))
-                            : new CornerRadii(3f, 3f, 0f, 0f);
-                    clip.fillRoundedRect(RoundedRect.of(bar, radii),
-                            Brush.solid(disabled ? withAlpha(colors.onSurface(), 0.38f) : colors.primary()));
-                }
             });
+            if (selected) {
+                var bar = indicator(c, tab);
+                var radii = c.isVerticalWriting()
+                        ? (c.environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL
+                            ? new CornerRadii(0f, 3f, 3f, 0f) : new CornerRadii(3f, 0f, 0f, 3f))
+                        : new CornerRadii(3f, 3f, 0f, 0f);
+                canvas.withClip(view, layer -> layer.fillRoundedRect(RoundedRect.of(bar, radii),
+                        Brush.solid(disabled ? withAlpha(colors.onSurface(), 0.38f) : colors.primary())));
+            }
             focusRing(c, canvas, visible, tab, tokens.shapes().small(), part, tokens);
         }
         if (c.draggedIndex() >= 0) {
@@ -83,14 +96,18 @@ final class M3TabsBarSkin<K> extends Tabs.Skin<K> {
 
     /// Places the `3dp`-tall MD3 active indicator pill centered along the tab's block-end edge.
     private Rect indicator(Tabs.Bar<K> c, Rect tab) {
+        var spec = tokens(c).motion().defaultSpatial();
+        float center = feedback.spring("center").animateTo(c, c.isVerticalWriting() ? tab.centerY() : tab.centerX(), spec);
         if (!c.isVerticalWriting()) {
             float inset = Math.min(12f, tab.width() * 0.16f);
             float w = Math.max(24f, tab.width() - 2f * inset);
-            return new Rect(tab.centerX() - w / 2f, tab.maxY() - 3f, w, 3f);
+            w = Math.max(0f, feedback.spring("extent").animateTo(c, w, spec));
+            return new Rect(center - w / 2f, tab.maxY() - 3f, w, 3f);
         }
         boolean reverse = c.environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL;
         float inset = Math.min(12f, tab.height() * 0.16f);
         float h = Math.max(24f, tab.height() - 2f * inset);
-        return new Rect(reverse ? tab.x() : tab.maxX() - 3f, tab.centerY() - h / 2f, 3f, h);
+        h = Math.max(0f, feedback.spring("extent").animateTo(c, h, spec));
+        return new Rect(reverse ? tab.x() : tab.maxX() - 3f, center - h / 2f, 3f, h);
     }
 }

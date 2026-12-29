@@ -1,15 +1,22 @@
 package org.glavo.oruto.theme.material3;
 
+import java.util.List;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.scene.ColorStop;
+import org.glavo.oruto.scene.GradientInterpolation;
+import org.glavo.oruto.scene.GradientSpread;
+import org.glavo.oruto.scene.RadialGradient;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -45,19 +52,54 @@ public final class M3Ripple implements FrameTicker {
     /// Creates an idle ripple state instance.
     public M3Ripple() {}
 
+    /// Pointer driving this splash.
+    private int pointerId;
+
+    /// Observes the primary contact in owner-local coordinates.
+    public void handlePointer(Widget widget, RoutedEventContext<PointerEvent> cx) {
+        var event = cx.event();
+        switch (event.action()) {
+            case DOWN -> {
+                if (event.button() <= 1) {
+                    pointerId = event.pointerId();
+                    trigger(widget, cx.localX(), cx.localY());
+                }
+            }
+            case UP -> { if (event.pointerId() == pointerId) release(); }
+            case CANCEL -> { if (event.pointerId() == pointerId) cancel(); }
+            case LEAVE -> {
+                if (event.pointerId() == pointerId && widget.runtime().inputDispatcher().capturedTarget(pointerId) == null) {
+                    release();
+                }
+            }
+            default -> {}
+        }
+    }
+
+    /// Releases all mount references without invalidating a retiring presentation.
+    public void detach() {
+        if (registeredScope != null) registeredScope.close();
+        owner = null;
+        active = pressed = false;
+        fadeAlpha = 0f;
+        lastTimeNanos = Long.MIN_VALUE;
+    }
+
     /// Starts a ripple originating at `(localX, localY)` in the owner's local coordinates.
     public void trigger(Widget widget, float localX, float localY) {
+        if (owner != widget) detach();
         owner = widget;
         originX = localX;
         originY = localY;
         pressed = true;
-        reduced = widget.environment().get(Environment.REDUCED_MOTION);
+        reduced = Material3Tokens.from(widget.environment()).motion() == Material3MotionScheme.REDUCED;
         if (reduced || !widget.isMounted()) {
             progress = 1f;
             fadeAlpha = 1f;
             active = false;
             lastTimeNanos = Long.MIN_VALUE;
             if (widget.isMounted()) {
+                ensureRegistered(widget);
                 widget.markDirty(DirtyDomain.PAINT);
             }
             return;
@@ -73,6 +115,7 @@ public final class M3Ripple implements FrameTicker {
 
     /// Begins fading out the active ripple once the pointer releases.
     public void release() {
+        if (!pressed) return;
         pressed = false;
         if (reduced) {
             fadeAlpha = 0f;
@@ -80,9 +123,12 @@ public final class M3Ripple implements FrameTicker {
             if (owner != null && owner.isMounted()) {
                 owner.markDirty(DirtyDomain.PAINT);
             }
+            detach();
             return;
         }
-        if (active && owner != null && owner.isMounted()) {
+        if (owner != null && owner.isMounted()) {
+            if (!active) lastTimeNanos = Long.MIN_VALUE;
+            active = true;
             owner.runtime().notifyTickerActive();
             owner.markDirty(DirtyDomain.PAINT);
         }
@@ -98,6 +144,7 @@ public final class M3Ripple implements FrameTicker {
         if (owner != null && owner.isMounted()) {
             owner.markDirty(DirtyDomain.PAINT);
         }
+        detach();
     }
 
     /// Whether the ripple currently requests animation frames.
@@ -108,7 +155,7 @@ public final class M3Ripple implements FrameTicker {
 
     /// Whether the ripple currently has visible ink to paint.
     public boolean isVisible() {
-        return (reduced && pressed) || (active && fadeAlpha > 0f);
+        return fadeAlpha > 0f;
     }
 
     /// Advances radial expansion and post-release fade-out from presentation timestamps.
@@ -120,12 +167,18 @@ public final class M3Ripple implements FrameTicker {
         }
         long dt = lastTimeNanos == Long.MIN_VALUE ? 16_666_667L : Math.max(0L, frameTimeNanos - lastTimeNanos);
         lastTimeNanos = frameTimeNanos;
+        if (Material3Tokens.from(owner.environment()).motion() == Material3MotionScheme.REDUCED) {
+            reduced = true;
+            progress = 1f;
+            fadeAlpha = pressed ? 1f : 0f;
+        }
         if (progress < 1f) {
             progress = Math.min(1f, progress + (float) dt / EXPAND_NANOS);
         }
         if (!pressed && (progress >= 0.35f || fadeAlpha < 1f)) {
             fadeAlpha = Math.max(0f, fadeAlpha - (float) dt / FADE_NANOS);
         }
+        if (pressed && progress >= 1f) active = false;
         if (!pressed && fadeAlpha <= 0f) {
             active = false;
             progress = 0f;
@@ -133,6 +186,7 @@ public final class M3Ripple implements FrameTicker {
         }
         // FrameTicker runs during REACTIVE_PROPAGATION; defer paint invalidation until after commit.
         Widget current = owner;
+        if (!pressed && !active) detach();
         var guard = current.mountGuard();
         current.runtime().scheduleAfterCommit(() -> {
             if (guard.isAlive()) {
@@ -151,7 +205,7 @@ public final class M3Ripple implements FrameTicker {
             }
             return;
         }
-        if (!active || fadeAlpha <= 0f) return;
+        if (fadeAlpha <= 0f) return;
         float cx = box.x() + originX;
         float cy = box.y() + originY;
         float dx = Math.max(Math.abs(cx - box.x()), Math.abs(box.maxX() - cx));
@@ -163,16 +217,18 @@ public final class M3Ripple implements FrameTicker {
         float radius = maxRadius * eased;
         float alpha = M3StateLayer.PRESS_ALPHA * fadeAlpha;
         if (radius <= 0f || alpha <= 0f) return;
-        var brush = Brush.solid(M3StateLayer.overlayColor(contentColor, alpha));
+        var ink = M3StateLayer.overlayColor(contentColor, alpha);
+        var brush = new RadialGradient(new Point(cx, cy), radius,
+                List.of(new ColorStop(0f, ink), new ColorStop(0.75f, ink),
+                        new ColorStop(1f, M3StateLayer.overlayColor(contentColor, 0f))),
+                GradientSpread.CLAMP, GradientInterpolation.SRGB);
         canvas.withClip(clipShape, clip -> clip.fillCircle(cx, cy, radius, brush));
     }
 
     /// Registers this ticker once per widget mount scope so it detaches automatically on unmount.
     private void ensureRegistered(Widget widget) {
-        var scope = widget.mountScope();
-        if (scope == registeredScope && !scope.isDisposed()) {
-            return;
-        }
+        if (registeredScope != null) return;
+        var scope = widget.mountScope().childScope();
         registeredScope = scope;
         scope.onDispose(() -> {
             active = false;

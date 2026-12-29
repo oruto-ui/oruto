@@ -3,6 +3,8 @@ package org.glavo.oruto.theme.material3.component;
 import java.time.Duration;
 import java.util.Objects;
 import org.glavo.oruto.base.geometry.CornerRadii;
+import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.DeadlineHandle;
 import org.glavo.oruto.core.component.BuildContext;
@@ -12,6 +14,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.Box;
@@ -20,6 +23,7 @@ import org.glavo.oruto.core.widgets.FlexItem;
 import org.glavo.oruto.core.widgets.Row;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.widgets.ActionButton;
@@ -32,7 +36,7 @@ import org.jetbrains.annotations.Nullable;
 
 /// Material Design 3 snackbar using `inverseSurface` and `DeadlineScheduler` auto-dismiss (zero active tickers).
 @NotNullByDefault
-public final class M3Snackbar extends Component {
+public final class M3Snackbar extends Component implements UnderlayPainter {
     /// Display message.
     private final String message;
     /// Optional action label.
@@ -54,9 +58,7 @@ public final class M3Snackbar extends Component {
         semanticName(message);
         style(s -> s
                 .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(Material3Tokens.from(environment()).shapes().extraSmall()))
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Material3Tokens.from(environment()).colors().inverseSurface()))
-                .bind(StyleKey.SHADOW, () -> Material3Elevation.shadow(
-                        Material3Tokens.from(environment()).colors(), Material3Elevation.LEVEL_3)));
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Material3Tokens.from(environment()).colors().inverseSurface())));
     }
 
     /// Creates a snackbar presenting [message].
@@ -91,6 +93,12 @@ public final class M3Snackbar extends Component {
     @Override
     public SemanticRole semanticRole() { return SemanticRole.STATUS; }
 
+    /// Casts both Material shadow layers behind the notification.
+    @Override public void paintUnderlay(Canvas canvas, Rect bounds) {
+        Material3Elevation.drawElevation(canvas, RoundedRect.of(bounds, presented(StyleKey.CORNER_RADII)),
+                Material3Tokens.from(environment()).colors(), 3, 1f);
+    }
+
     /// Opts into `inverseSurface` elevation painting.
     @Override
     public boolean paintsDecoration() { return true; }
@@ -119,7 +127,9 @@ public final class M3Snackbar extends Component {
                 () -> Material3Tokens.from(environment()).colors().inverseOnSurface()));
         FlexItem.grow(1f).applyTo(text);
 
-        var row = Row.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(text);
+        var row = Row.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER);
+        var slots = new java.util.ArrayList<Widget>();
+        slots.add(text);
         if (actionLabel != null && actionHandler != null) {
             var btn = ActionButton.of(actionLabel, () -> {
                 actionHandler.run();
@@ -127,15 +137,16 @@ public final class M3Snackbar extends Component {
             }).controlStyle(ControlStyle.QUIET).size(ControlSize.S);
             btn.style(s -> s.bind(StyleKey.FOREGROUND,
                     () -> Material3Tokens.from(environment()).colors().inversePrimary()));
-            row.children(btn);
+            slots.add(btn);
         }
         if (dismissible) {
             var close = IconButton.of(StandardIcon.CLOSE, "Dismiss", () -> {
                 if (onDismiss != null) onDismiss.run();
             }).size(ControlSize.S).controlStyle(ControlStyle.QUIET);
-            row.children(close);
+            slots.add(close);
         }
         var box = Box.create().style(s -> s.paddingInline(16f).paddingBlock(12f));
+        row.children(slots.toArray(Widget[]::new));
         box.children(row);
         var minHeight = new MinHeightFrame(48f);
         minHeight.children(box);
