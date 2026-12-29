@@ -243,7 +243,9 @@ public final class XcbHost implements XdgDisplay, GlobalShortcutCapability {
         if (window == null) return;
         if (type == 2 || type == 3) {
             int code = u8(event, 1), state = u16(event, 28);
-            window.events().onKeyEvent(XdgKeymap.x11Key(code, symbol(code, state), state, type == 2));
+            int key = symbol(code, state);
+            if (type == 2 && key == 0xff1b) window.lock.setPointerLocked(false);
+            window.events().onKeyEvent(XdgKeymap.x11Key(code, key, state, type == 2));
         } else window.event(type, event);
     }
 

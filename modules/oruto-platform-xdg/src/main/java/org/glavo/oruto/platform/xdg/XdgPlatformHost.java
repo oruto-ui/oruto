@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.xdg;
 
+import org.glavo.oruto.platform.xdg.internal.dbus.DbusValue;
 import org.glavo.oruto.platform.xdg.internal.XdgControllers;
 import org.glavo.oruto.platform.xdg.internal.XdgPower;
 import org.glavo.oruto.platform.xdg.internal.portal.PortalDesktopLaunch;
@@ -68,6 +69,7 @@ public final class XdgPlatformHost implements PlatformHost {
             sessionBus = session();
             display = connected;
             bus = sessionBus;
+            wake = new WakeLockTracker(loop, (_, system) -> inhibit(system));
             desktop = new PortalDesktopLaunch(sessionBus);
             controllers = createdControllers = new XdgControllers(loop);
             power = createdPower = new XdgPower(loop::post);
@@ -149,6 +151,7 @@ public final class XdgPlatformHost implements PlatformHost {
 
     /// Exposes protocol clipboard services and shared desktop portals.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == WakeLockCapability.class) return type.cast(wake);
         if (closed) return null;
         if (type == org.glavo.oruto.spi.tray.TrayCapability.class && bus!=null) {
             if (tray==null) tray=new StatusNotifierTray(bus,loop::post);
@@ -175,6 +178,7 @@ public final class XdgPlatformHost implements PlatformHost {
         loop.check();
         if (closed) return;
         closed = true;
+        wake.releaseAll();
         controllers.close();
         power.setListener(null);
         if (tray!=null) tray.close();
@@ -184,5 +188,43 @@ public final class XdgPlatformHost implements PlatformHost {
             if (bus != null) bus.close();
             loop.close();
         }
+    }
+
+    /// Session screen saver service.
+    private static final String SAVER = "org.freedesktop.ScreenSaver";
+    /// Independent application leases.
+    private final WakeLockTracker wake;
+    /// Effective inhibition request.
+    private boolean inhibiting;
+    /// D-Bus cookie retained until the last lease ends.
+    private @Nullable DbusValue cookie;
+
+    /// Falls back to the session service when native inhibition is unavailable.
+    private synchronized void inhibit(boolean enabled) {
+        if (enabled == inhibiting) return;
+        inhibiting = enabled;
+        if (display instanceof WaylandHost wl && wl.inhibit(enabled)) return;
+        var connection = bus;
+        if (connection == null || connection.disconnected().isDone()) return;
+        if (enabled) {
+            connection.call(SAVER, "/org/freedesktop/ScreenSaver", SAVER, "Inhibit",
+                    DbusValue.s("Oruto"), DbusValue.s("Application activity")).thenAccept(reply -> {
+                if (reply.type() != 2 || reply.body().isEmpty()) return;
+                var token = reply.body().getFirst();
+                if (!token.signature().equals("u")) return;
+                synchronized (this) {
+                    if (inhibiting && cookie == null) cookie = token;
+                    else release(connection, token);
+                }
+            });
+        } else if (cookie != null) {
+            release(connection, cookie);
+            cookie = null;
+        }
+    }
+
+    /// Returns an acquired or stale cookie to its issuing connection.
+    private static void release(DbusConnection connection, DbusValue token) {
+        connection.call(SAVER, "/org/freedesktop/ScreenSaver", SAVER, "UnInhibit", token);
     }
 }

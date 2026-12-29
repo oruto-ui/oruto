@@ -36,6 +36,8 @@ final class XcbApi implements AutoCloseable {
             entry("xcb_set_selection_owner", "ipiii"), entry("xcb_get_selection_owner", "ipi"),
             entry("xcb_get_selection_owner_reply", "ppip"), entry("xcb_convert_selection", "ipiiiii"),
             entry("xcb_send_event", "ipbiip"), entry("xcb_ungrab_pointer", "ipi"),
+            entry("xcb_grab_pointer", "ipbisbbiii"), entry("xcb_grab_pointer_reply", "ppip"),
+            entry("xcb_warp_pointer", "ipiissssss"),
             entry("xcb_translate_coordinates", "ipiiss"), entry("xcb_translate_coordinates_reply", "ppip"),
             entry("xcb_grab_key_checked","ipbisbbb"), entry("xcb_ungrab_key","ipbis"),
             entry("xcb_request_check","ppi"),

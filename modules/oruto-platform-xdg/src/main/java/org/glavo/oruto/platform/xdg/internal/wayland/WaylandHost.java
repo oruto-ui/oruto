@@ -161,7 +161,8 @@ public final class WaylandHost implements XdgDisplay {
             case "wl_output" -> 4;
             case "ext_background_effect_manager_v1", "wl_shm", "wp_fractional_scale_manager_v1", "wp_viewporter",
                     "zwp_text_input_manager_v3", "wp_cursor_shape_manager_v1", "zxdg_decoration_manager_v1",
-                    "wp_color_manager_v1" -> 1;
+                    "zwp_relative_pointer_manager_v1", "zwp_pointer_constraints_v1",
+                    "zwp_idle_inhibit_manager_v1", "xdg_activation_v1", "wp_color_manager_v1" -> 1;
             default -> 0;
         };
         if (max == 0 || globals.containsKey(name)) return;
@@ -417,4 +418,17 @@ public final class WaylandHost implements XdgDisplay {
 
     /// Observes changes from the native selection owner.
     @Override public void setChangeListener(@Nullable Runnable listener) { data.setChangeListener(listener); }
+
+    /// Inhibit idle while a visible top-level is active.
+    boolean inhibitIdle;
+
+    /// Returns false when the caller should try the session bus instead.
+    public boolean inhibit(boolean enabled) {
+        if (global("zwp_idle_inhibit_manager_v1").address() == 0) return false;
+        inhibitIdle = enabled;
+        for (var item : surfaces.values()) {
+            if (item instanceof WaylandWindowSurface window) window.refreshInhibitor();
+        }
+        return true;
+    }
 }

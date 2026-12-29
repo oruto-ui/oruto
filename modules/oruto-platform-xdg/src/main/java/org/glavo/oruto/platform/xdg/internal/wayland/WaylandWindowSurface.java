@@ -1,5 +1,6 @@
 package org.glavo.oruto.platform.xdg.internal.wayland;
 
+import org.jetbrains.annotations.Nullable;
 import org.glavo.oruto.spi.nativeview.*;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.platform.xdg.internal.*;
@@ -76,18 +77,22 @@ final class WaylandWindowSurface extends WaylandSurface implements WindowSurface
             var states = object(args, 2).reinterpret(24);
             long length = states.get(JAVA_LONG, 0);
             var list = states.get(ADDRESS, 16).reinterpret(length);
-            boolean active = false;
-            maximized = false;
+            active = false;
             for (long offset = 0; offset < length; offset += 4) {
                 int state = list.get(JAVA_INT, offset);
-                if (state == 1) maximized = true;
                 if (state == 4) active = true;
             }
+            if (!active) lock.setPointerLocked(false);
+            refreshInhibitor();
+            var value = XdgWindowPolicy.state(list);
+            maximized = value == WindowState.MAXIMIZED;
+            policy.update(value);
             events().onFocusChanged(active);
         });
         setTitle(descriptor.title());
         host.request(role, 3, "org.glavo.oruto");
-        if (!descriptor.resizable()) {
+        resizable = descriptor.resizable();
+        if (!resizable) {
             Size size = descriptor.initialLogicalSize();
             for (int op = 7; op <= 8; op++) host.request(role, op, Math.round(size.width()), Math.round(size.height()));
         }
@@ -128,6 +133,11 @@ final class WaylandWindowSurface extends WaylandSurface implements WindowSurface
 
     /// A null buffer unmaps the role until a new configure.
     @Override public void setVisible(boolean show) {
+        if (!show) {
+            active = false;
+            lock.setPointerLocked(false);
+            refreshInhibitor();
+        }
         if (!show && configured) {
             configured = false;
             host.request(surface, 1, NULL, 0, 0);
@@ -147,6 +157,9 @@ final class WaylandWindowSurface extends WaylandSurface implements WindowSurface
         for (var s : List.copyOf(host.surfaces.values()).reversed()) {
             if (s instanceof WaylandPopupSurface popup && popup.owner == this) popup.close();
         }
+        lock.setPointerLocked(false);
+        host.destroy(inhibitor, 0);
+        attention(null);
         host.destroy(effect, 0);
         host.destroy(decoration, 0);
         super.destroy();
@@ -199,5 +212,74 @@ final class WaylandWindowSurface extends WaylandSurface implements WindowSurface
         @Override protected void focus() {}
         /// Retires the role before its surface.
         @Override protected void destroySlot() { host.destroy(role, 0); host.destroy(child, 0); }
+    }
+
+    /// Optional top-level operations.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == WindowStateCapability.class) return type.cast(policy);
+        if (type == PointerLockCapability.class) return type.cast(lock);
+        return super.queryCapability(type);
+    }
+
+    /// Fixed-size windows retain their original constraints.
+    private final boolean resizable;
+    /// Activation from the latest configure.
+    private boolean active;
+    /// Optional idle inhibitor.
+    private MemorySegment inhibitor = NULL;
+    /// Confirmed toplevel state.
+    private final WindowStateTracker policy = new WindowStateTracker(this::requestState, this::bounds, this::attention);
+    /// Seat-owned pointer lock.
+    final PointerLockTracker lock = new PointerLockTracker(enabled -> host.seat.lock(this, enabled));
+
+    /// Applies host leases only to active windows.
+    void refreshInhibitor() {
+        if (active && host.inhibitIdle) {
+            if (inhibitor.address() == 0) inhibitor = host.create(host.global("zwp_idle_inhibit_manager_v1"),
+                    1, "zwp_idle_inhibitor_v1", surface);
+        } else if (inhibitor.address() != 0) {
+            host.destroy(inhibitor, 0);
+            inhibitor = NULL;
+        }
+    }
+
+    /// Minimization has no configure acknowledgment in xdg-shell.
+    private void requestState(WindowState state) {
+        switch (state) {
+            case MINIMIZED -> host.request(role, 13);
+            case FULLSCREEN -> host.request(role, 11, NULL);
+            case NORMAL, MAXIMIZED -> {
+                host.request(role, 12);
+                host.request(role, state == WindowState.NORMAL ? 10 : 9);
+            }
+        }
+    }
+
+    /// Commits both constraints together in surface coordinates.
+    private void bounds(WindowSizeConstraints value) {
+        if (!resizable) return;
+        var min = value.minimum();
+        var max = value.maximum();
+        host.request(role, 7, Math.round(max.width()), Math.round(max.height()));
+        host.request(role, 8, Math.round(min.width()), Math.round(min.height()));
+        host.request(surface, 6);
+    }
+
+    /// Outstanding activation request, cancellable until the token arrives.
+    private MemorySegment activation = NULL;
+
+    /// A token without an input serial lets the compositor decide how to attract attention.
+    private void attention(@Nullable AttentionUrgency urgency) {
+        host.destroy(activation, 4);
+        activation = NULL;
+        var manager = host.global("xdg_activation_v1");
+        if (urgency == null || active || manager.address() == 0) return;
+        activation = host.create(manager, 1, "xdg_activation_token_v1");
+        host.listen(activation, (_, args) -> {
+            if (!active) host.request(manager, 2, string(args, 0), surface);
+            attention(null);
+        });
+        host.request(activation, 1, "org.glavo.oruto");
+        host.request(activation, 3);
     }
 }

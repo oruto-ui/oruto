@@ -39,7 +39,7 @@ abstract class XcbSurface extends XdgSurface {
         gc = api.id();
         var extent = metrics().physicalSize();
         try (var a = Arena.ofConfined()) {
-            int events = 0x7f | 1 << 15 | 1 << 17 | 1 << 21;
+            int events = 0x7f | 1 << 15 | 1 << 17 | 1 << 21 | 1 << 22;
             // Bypass WM redirection until the top level is ready to map. Popups keep this flag.
             api.request("create_window", 0, id, api.root, 0, 0, extent.width(), extent.height(), 0,
                     1, 0, 0xa00, a.allocateFrom(JAVA_INT, 1, events));
@@ -166,9 +166,22 @@ abstract class XcbSurface extends XdgSurface {
     void event(int type, MemorySegment e) {
         switch (type) {
             case 4, 5, 6, 7, 8 -> pointer(type, e);
-            case 9, 10 -> events().onFocusChanged(type == 9);
+            case 9, 10 -> {
+                int mode = u8(e, 8);
+                if (mode == 1 || mode == 2) return; // Grab and ungrab notifications.
+                focused = type == 9;
+                if (!focused) lock.setPointerLocked(false);
+                events().onFocusChanged(focused);
+            }
+            case 28 -> {
+                if (this instanceof XcbWindowSurface window && e.get(JAVA_INT, 8) == api.atom("_NET_WM_STATE"))
+                    window.stateChanged();
+            }
             case 12 -> { if (u16(e, 16) == 0) repaint(); }
-            case 18, 19 -> visible(type == 19);
+            case 18, 19 -> {
+                if (type == 18) lock.setPointerLocked(false);
+                visible(type == 19);
+            }
             case 22 -> {
                 var extent = metrics().physicalSize();
                 if (u16(e, 20) == extent.width() && u16(e, 22) == extent.height()) return;
@@ -186,6 +199,10 @@ abstract class XcbSurface extends XdgSurface {
 
     /// Converts physical X input to logical Oruto pointer events.
     private void pointer(int type, MemorySegment e) {
+        if (type == 6 && lock.isPointerLocked()) {
+            relative(e);
+            return;
+        }
         float x = e.get(JAVA_SHORT, 24) / host.scale, y = e.get(JAVA_SHORT, 26) / host.scale;
         int detail = u8(e, 1);
         boolean scroll = type <= 5 && detail >= 4 && detail <= 7;
@@ -226,9 +243,59 @@ abstract class XcbSurface extends XdgSurface {
 
     /// Releases the drawable after the application has retired the swapchain.
     @Override protected void destroy() {
+        lock.setPointerLocked(false);
         host.windows.remove(id);
         api.request("free_gc", gc);
         api.request("destroy_window", id);
         api.request("flush");
+    }
+
+    /// Only the focused window can start a grab.
+    private boolean focused;
+    /// Last physical position, including synthetic center motion.
+    private int lastX, lastY;
+    /// Confirmed pointer grab.
+    final PointerLockTracker lock = new PointerLockTracker(this::grab);
+
+    /// Uses asynchronous pointer and keyboard modes so input remains live.
+    private boolean grab(boolean enabled) {
+        if (lock.isPointerLocked() == enabled) return true;
+        if (enabled) {
+            if (!focused || isClosed()) return false;
+            var reply = api.reply("grab_pointer", api.request("grab_pointer", 0, id, 0x4c, 1, 1, id,
+                    host.cursor(CursorShape.NONE), 0));
+            try {
+                if (u8(reply, 1) != 0) return false;
+            } finally { api.free(reply); }
+            var size = metrics().physicalSize();
+            lastX = size.width() / 2;
+            lastY = size.height() / 2;
+            warp(lastX, lastY);
+        } else {
+            api.request("ungrab_pointer", 0);
+            api.request("flush");
+        }
+        return lock.update(enabled);
+    }
+
+    /// Returns the pointer to the center of the drawable.
+    private void warp(int x, int y) {
+        api.request("warp_pointer", 0, id, 0, 0, 0, 0, x, y);
+        api.request("flush");
+    }
+
+    /// Suppresses center events while preserving motion queued before each warp.
+    private void relative(MemorySegment event) {
+        var size = metrics().physicalSize();
+        int cx = size.width() / 2, cy = size.height() / 2;
+        int x = event.get(JAVA_SHORT, 24), y = event.get(JAVA_SHORT, 26);
+        float dx = (x - lastX) / host.scale, dy = (y - lastY) / host.scale;
+        lastX = x;
+        lastY = y;
+        if (x == cx && y == cy || dx == 0 && dy == 0) return;
+        warp(cx, cy);
+        events().onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, HostPointerAction.MOVE,
+                cx / host.scale, cy / host.scale, 0, 0, 0, buttons, XdgKeymap.modifiers(u16(event, 28)),
+                System.nanoTime()).withRelativeDelta(dx, dy));
     }
 }

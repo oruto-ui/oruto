@@ -1,5 +1,7 @@
 package org.glavo.oruto.platform.xdg.internal.xcb;
 
+import org.jetbrains.annotations.Nullable;
+import org.glavo.oruto.platform.xdg.internal.XdgWindowPolicy;
 import org.glavo.oruto.spi.nativeview.*;
 import java.lang.foreign.*;
 import org.glavo.oruto.base.geometry.*;
@@ -40,10 +42,11 @@ final class XcbWindowSurface extends XcbSurface implements WindowSurface, Window
 
     /// Preserves the requested position when publishing fixed-size constraints.
     private void setHints(int positionFlags, int x, int y, int width, int height) {
-        int flags = positionFlags | (resizable ? 0 : 48); // PMinSize | PMaxSize
-        if (flags == 0) return;
-        api.words(id, "WM_NORMAL_HINTS", 41, flags, x, y, width, height,
-                width, height, width, height, 0, 0, 0, 0, 0, 0, 0, 0);
+        position = positionFlags;
+        initialX = x;
+        initialY = y;
+        api.words(id, "WM_NORMAL_HINTS", 41, XdgWindowPolicy.hints(policy.sizeConstraints(), host.scale,
+                resizable, positionFlags, x, y, width, height));
     }
 
     /// Current accepted material.
@@ -128,6 +131,7 @@ final class XcbWindowSurface extends XcbSurface implements WindowSurface, Window
 
     /// Requests mapping or unmapping.
     @Override public void setVisible(boolean visible) {
+        if (!visible) lock.setPointerLocked(false);
         if (visible && !mappedOnce) {
             try (var a = Arena.ofConfined()) {
                 api.request("change_window_attributes", id, 1 << 9, a.allocateFrom(ValueLayout.JAVA_INT, 0));
@@ -203,5 +207,57 @@ final class XcbWindowSurface extends XcbSurface implements WindowSurface, Window
         @Override protected void focus() { api.request("set_input_focus", 2, child, 0); api.request("flush"); }
         /// X11 recursively destroys descendants.
         @Override protected void destroySlot() { api.request("destroy_window", clip); api.request("flush"); }
+    }
+
+    /// Optional top-level operations.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == WindowStateCapability.class) return type.cast(policy);
+        if (type == PointerLockCapability.class) return type.cast(lock);
+        return super.queryCapability(type);
+    }
+
+    /// Placement fields retained when replacing WM_NORMAL_HINTS.
+    private int position, initialX, initialY;
+    /// Confirmed EWMH window state.
+    private final WindowStateTracker policy = new WindowStateTracker(this::requestState, _ -> {
+        var size = metrics().physicalSize();
+        setHints(position, initialX, initialY, size.width(), size.height());
+        api.request("flush");
+    }, urgency -> {
+        change("_NET_WM_STATE_DEMANDS_ATTENTION", 0, urgency != null);
+        api.request("flush");
+    });
+
+    /// Requests one or two state changes in a single EWMH message.
+    private void change(String name, int second, boolean add) {
+        api.message(api.root, id, "_NET_WM_STATE", add ? 1 : 0, api.atom(name), second, 1);
+    }
+
+    /// Restores iconic windows before requesting another state.
+    private void requestState(WindowState state) {
+        if (state == WindowState.MINIMIZED) api.message(api.root, id, "WM_CHANGE_STATE", 3);
+        else {
+            if (policy.windowState() == WindowState.MINIMIZED) api.request("map_window", id);
+            change("_NET_WM_STATE_FULLSCREEN", 0, state == WindowState.FULLSCREEN);
+            if (state != WindowState.FULLSCREEN) change("_NET_WM_STATE_MAXIMIZED_VERT",
+                    api.atom("_NET_WM_STATE_MAXIMIZED_HORZ"), state == WindowState.MAXIMIZED);
+        }
+        api.request("flush");
+    }
+
+    /// Publishes the window manager's confirmed state, including external changes.
+    void stateChanged() {
+        var atoms = java.nio.ByteBuffer.wrap(api.property(id, api.atom("_NET_WM_STATE"), 4, false))
+                .order(java.nio.ByteOrder.nativeOrder()).asIntBuffer();
+        boolean hidden = false, full = false, horizontal = false, vertical = false;
+        while (atoms.hasRemaining()) {
+            int atom = atoms.get();
+            hidden |= atom == api.atom("_NET_WM_STATE_HIDDEN");
+            full |= atom == api.atom("_NET_WM_STATE_FULLSCREEN");
+            horizontal |= atom == api.atom("_NET_WM_STATE_MAXIMIZED_HORZ");
+            vertical |= atom == api.atom("_NET_WM_STATE_MAXIMIZED_VERT");
+        }
+        policy.update(hidden ? WindowState.MINIMIZED : full ? WindowState.FULLSCREEN
+                : horizontal && vertical ? WindowState.MAXIMIZED : WindowState.NORMAL);
     }
 }

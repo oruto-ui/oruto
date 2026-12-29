@@ -71,6 +71,7 @@ final class WaylandSeat implements AutoCloseable {
             }
             if (host.version(seat) < 3) return;
             if ((mask & 1) == 0 && pointer.address() != 0) {
+                unlock();
                 host.destroy(shape, 0);
                 host.destroy(pointer, 1);
                 pointer = shape = NULL;
@@ -79,6 +80,7 @@ final class WaylandSeat implements AutoCloseable {
                 buttons = 0;
             }
             if ((mask & 2) == 0 && keys.address() != 0) {
+                unlock();
                 host.destroy(keys, 0);
                 keys = NULL;
                 focus = null;
@@ -93,7 +95,7 @@ final class WaylandSeat implements AutoCloseable {
 
     /// Only the serial of the most recent pointer enter authorizes cursor changes.
     void cursor(WaylandSurface target, CursorShape cursor) {
-        if (target != hover) return;
+        if (target != hover || owner != null && owner.lock.isPointerLocked()) return;
         if (cursor == CursorShape.NONE) host.request(pointer, 0, enter, NULL, 0, 0);
         else if (shape.address() != 0) host.request(shape, 1, enter, XdgCursorMapper.wayland(cursor));
     }
@@ -116,7 +118,7 @@ final class WaylandSeat implements AutoCloseable {
         HostPointerAction action;
         switch (op) {
             case 0 -> action = ENTER;
-            case 1 -> action = LEAVE;
+            case 1 -> { unlock(); action = LEAVE; }
             case 2 -> {
                 x = fixed(a, 1);
                 y = fixed(a, 2);
@@ -171,11 +173,13 @@ final class WaylandSeat implements AutoCloseable {
                 if (focus != null) focus.events().onFocusChanged(true);
             }
             case 2 -> {
+                unlock();
                 if (focus != null && !focus.isClosed()) focus.events().onFocusChanged(false);
                 focus = null;
             }
             case 3 -> {
                 serial = number(a, 0);
+                if (number(a, 2) == 1 && number(a, 3) != 0) unlock();
                 var event = keyboard.key(number(a, 2), number(a, 3) != 0);
                 if (focus != null && !focus.isClosed()) focus.events().onKeyEvent(event);
             }
@@ -213,5 +217,58 @@ final class WaylandSeat implements AutoCloseable {
     }
 
     /// Releases the optional keymap.
-    @Override public void close() { keyboard.close(); }
+    @Override public void close() { unlock(); keyboard.close(); }
+
+    /// Pending or confirmed one-shot constraint.
+    private @Nullable WaylandWindowSurface owner;
+    /// Constraint proxy.
+    private MemorySegment constraint = NULL;
+    /// Relative motion subscription.
+    private MemorySegment relative = NULL;
+
+    /// Only one surface may constrain this seat at a time.
+    boolean lock(WaylandWindowSurface target, boolean enabled) {
+        if (!enabled) {
+            if (owner == target) unlock();
+            return true;
+        }
+        if (owner != null) return owner == target;
+        var manager = host.global("zwp_pointer_constraints_v1");
+        var motion = host.global("zwp_relative_pointer_manager_v1");
+        if (target != hover || target != focus || pointer.address() == 0 || target.isClosed()
+                || manager.address() == 0 || motion.address() == 0) return false;
+        owner = target;
+        try {
+            constraint = host.create(manager, 1, "zwp_locked_pointer_v1", target.surface, pointer, NULL, 1);
+            relative = host.create(motion, 1, "zwp_relative_pointer_v1", pointer);
+            host.listen(constraint, (op, _) -> {
+                if (owner != target) return;
+                if (op == 0) {
+                    cursor(target, CursorShape.NONE);
+                    target.lock.update(true);
+                } else unlock();
+            });
+            host.listen(relative, (_, a) -> {
+                if (owner != target || !target.lock.isPointerLocked()) return;
+                target.events().onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, MOVE, x, y, 0, 0,
+                        0, buttons, keyboard.modifiers(), System.nanoTime()).withRelativeDelta(fixed(a, 4), fixed(a, 5)));
+            });
+            return true;
+        } catch (RuntimeException failure) {
+            unlock();
+            throw failure;
+        }
+    }
+
+    /// Cancels both pending and active constraints.
+    private void unlock() {
+        var target = owner;
+        if (target == null) return;
+        owner = null;
+        host.destroy(relative, 0);
+        host.destroy(constraint, 0);
+        relative = constraint = NULL;
+        cursor(target, target.cursor());
+        target.lock.update(false);
+    }
 }

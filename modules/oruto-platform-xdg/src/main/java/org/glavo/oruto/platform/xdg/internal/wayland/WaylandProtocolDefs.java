@@ -121,6 +121,21 @@ public final class WaylandProtocolDefs {
         define("wp_viewport", 1,
                 "destroy: set_source:ffff set_destination:ii",
                 "");
+        define("xdg_activation_v1", 1,
+                "destroy: get_activation_token:n:xdg_activation_token_v1 activate:so:wl_surface", "");
+        define("xdg_activation_token_v1", 1,
+                "set_serial:uo:wl_seat set_app_id:s set_surface:o:wl_surface commit: destroy:", "done:s");
+        define("zwp_relative_pointer_manager_v1", 1,
+                "destroy: get_relative_pointer:no:zwp_relative_pointer_v1:wl_pointer", "");
+        define("zwp_relative_pointer_v1", 1, "destroy:", "relative_motion:uuffff");
+        define("zwp_pointer_constraints_v1", 1,
+                "destroy: lock_pointer:noo?ou:zwp_locked_pointer_v1:wl_surface:wl_pointer:wl_region"
+                        + " confine_pointer:noo?ou:zwp_confined_pointer_v1:wl_surface:wl_pointer:wl_region", "");
+        define("zwp_locked_pointer_v1", 1, "destroy: set_cursor_position_hint:ff set_region:?o:wl_region",
+                "locked: unlocked:");
+        define("zwp_confined_pointer_v1", 1, "destroy: set_region:?o:wl_region", "confined: unconfined:");
+        define("zwp_idle_inhibit_manager_v1", 1, "destroy: create_inhibitor:no:zwp_idle_inhibitor_v1:wl_surface", "");
+        define("zwp_idle_inhibitor_v1", 1, "destroy:", "");
         define("wp_cursor_shape_manager_v1", 2,
                 "destroy: get_pointer:no:wp_cursor_shape_device_v1:wl_pointer get_tablet_tool_v2:no:wp_cursor_shape_device_v1:zwp_tablet_tool_v2",
                 "");
