@@ -7,12 +7,12 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.style.PseudoState;
+import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.icon.StandardIcon;
-import org.glavo.oruto.widgets.theme.ControlSize;
 import org.glavo.oruto.widgets.theme.ControlStyle;
 import org.glavo.oruto.widgets.theme.ControlVariant;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -26,16 +26,37 @@ final class M3ActionButtonSkin extends M3InteractiveSkin<ActionButton> {
     /// Cached label layout for the latest measure pass.
     private @Nullable TextLayoutResult caption;
 
-    /// Reserves MD3 pill horizontal padding around label and icons.
+    /// Reserves MD3 pill horizontal padding around label and icons using fixed type-scale sizing.
     @Override
     public LayoutMetrics measure(ActionButton c, LayoutContext cx, BoxConstraints limits) {
-        caption = c.size() == ControlSize.M ? label(c, c.label(), tokens(c).typography().labelLarge())
-                : label(c, c.label(), c.size(), 500);
+        var tokens = tokens(c);
+        boolean expressive = tokens.motion().expressive();
+        caption = label(c, c.label(), tokens.typography().labelLarge());
         float h = height(c.theme(), c.size());
-        float pad = c.controlStyle() == ControlStyle.QUIET ? 12f : 24f;
-        float iconEdge = Math.min(18f, c.theme().fontSize(c.size()) + 4f);
+        float[] pads = paddings(c.controlStyle(), expressive, h,
+                c.leadingIcon() != null, c.trailingIcon() != null);
+        float iconEdge = iconEdge(expressive, h);
         float contentSpan = span(advance(c, caption, c.label()), c.leadingIcon(), c.trailingIcon(), iconEdge);
-        return measureBox(c, limits, Math.max(h, contentSpan + 2f * pad), h);
+        return measureBox(c, limits, Math.max(48f, Math.max(h, contentSpan + pads[0] + pads[1])), h);
+    }
+
+    /// Computes `[startPad, endPad]` according to style, motion expressiveness, height, and icon placement.
+    private static float[] paddings(ControlStyle style, boolean expressive, float h,
+                                    boolean hasLeading, boolean hasTrailing) {
+        if (style == ControlStyle.QUIET) {
+            return new float[]{!hasLeading && hasTrailing ? 16f : 12f,
+                    hasLeading && !hasTrailing ? 16f : 12f};
+        }
+        if (expressive) {
+            float p = h >= 56f ? 24f : h >= 40f ? 16f : 12f;
+            return new float[]{p, p};
+        }
+        return new float[]{hasLeading ? 16f : 24f, hasTrailing ? 16f : 24f};
+    }
+
+    /// Computes MD3 button icon edge size for standard vs expressive heights.
+    private static float iconEdge(boolean expressive, float h) {
+        return expressive ? (h >= 56f ? 24f : 20f) : 18f;
     }
 
     /// Paints container elevation, Expressive press corner morphing, state layer, content, and focus ring.
@@ -44,27 +65,34 @@ final class M3ActionButtonSkin extends M3InteractiveSkin<ActionButton> {
         if (box.isEmpty()) return;
         var tokens = tokens(c);
         var colors = tokens.colors();
+        boolean expressive = tokens.motion().expressive();
         boolean disabled = c.isEffectivelyDisabled();
         boolean hovered = !disabled && c.hasPseudoState(PseudoState.HOVERED);
-        boolean focused = !disabled && c.hasPseudoState(PseudoState.FOCUSED);
+        boolean focused = !disabled && c.hasPseudoState(PseudoState.FOCUS_VISIBLE);
         boolean pressed = !disabled && c.hasPseudoState(PseudoState.PRESSED);
 
-        float pillRadius = thickness(c, box) / 2f;
-        float radius = feedback.radius(c, pillRadius, pressed);
+        float block = thickness(c, box);
+        float pillRadius = block / 2f;
+        float pressedTarget = Math.min(pillRadius,
+                block >= 56f ? tokens.shapes().medium() : tokens.shapes().small());
+        float radius = feedback.radius(c, pillRadius, pressedTarget, pressed);
         var shape = rounded(box, radius);
 
         ControlStyle style = c.controlStyle();
         ControlVariant variant = c.variant();
+        float disabledContainerAlpha = expressive
+                ? M3StateLayer.EXPRESSIVE_DISABLED_CONTAINER_ALPHA
+                : M3StateLayer.DISABLED_CONTAINER_ALPHA;
 
         Color container = Color.TRANSPARENT;
         Color ink = colors.primary();
         int elevation = Material3Elevation.LEVEL_0;
 
         if (disabled) {
-            if (style == ControlStyle.FILL) {
-                container = withAlpha(colors.onSurface(), 0.12f);
+            if (style == ControlStyle.FILL || (expressive && style == ControlStyle.QUIET)) {
+                container = withAlpha(colors.onSurface(), disabledContainerAlpha);
             }
-            ink = withAlpha(colors.onSurface(), 0.38f);
+            ink = withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA);
         } else if (style == ControlStyle.FILL) {
             switch (variant) {
                 case ACCENT -> {
@@ -85,9 +113,16 @@ final class M3ActionButtonSkin extends M3InteractiveSkin<ActionButton> {
                     ink = colors.onError();
                 }
             }
-            if (hovered && !pressed) elevation++;
+            if (!expressive && hovered && !pressed) elevation++;
         } else if (variant == ControlVariant.NEGATIVE) {
             ink = colors.error();
+        }
+
+        // Respect explicit foreground overrides (e.g. snackbar action buttons).
+        Color themeDefaultInk = c.theme().palette().textPrimary();
+        Color presentedFg = c.presented(StyleKey.FOREGROUND);
+        if (!disabled && presentedFg.alpha() > 0f && !presentedFg.equals(themeDefaultInk)) {
+            ink = presentedFg;
         }
 
         float depth = feedback.spring("lift").animateTo(c, elevation, tokens.motion().fastEffects());
@@ -96,8 +131,16 @@ final class M3ActionButtonSkin extends M3InteractiveSkin<ActionButton> {
             canvas.fillRoundedRect(shape, Brush.solid(container));
         }
         if (style == ControlStyle.OUTLINE) {
-            Color edge = disabled ? withAlpha(colors.onSurface(), 0.12f)
-                    : variant == ControlVariant.NEGATIVE ? colors.error() : colors.outline();
+            Color edge;
+            if (disabled) {
+                edge = withAlpha(colors.onSurface(), disabledContainerAlpha);
+            } else if (variant == ControlVariant.NEGATIVE) {
+                edge = colors.error();
+            } else if (expressive) {
+                edge = focused ? colors.onSurfaceVariant() : colors.outlineVariant();
+            } else {
+                edge = focused ? colors.primary() : colors.outline();
+            }
             border(canvas, box, radius, 1f, edge);
         }
         if (!disabled) {
@@ -106,8 +149,10 @@ final class M3ActionButtonSkin extends M3InteractiveSkin<ActionButton> {
 
         @Nullable StandardIcon leading = (c.semanticFlags(null) & SemanticFlag.EXPANDED.mask()) != 0
                 ? StandardIcon.CHEVRON_DOWN : c.leadingIcon();
-        float iconEdge = Math.min(18f, c.theme().fontSize(c.size()) + 4f);
-        content(c, canvas, box, caption, leading, c.trailingIcon(), iconEdge, ink);
-        focusRing(c, canvas, box, box, radius, null, tokens);
+        float[] pads = paddings(style, expressive, block, leading != null, c.trailingIcon() != null);
+        float iconEdge = iconEdge(expressive, block);
+        var inner = slot(c, box, pads[0], Math.max(0f, length(c, box) - pads[0] - pads[1]), block);
+        content(c, canvas, inner, caption, leading, c.trailingIcon(), iconEdge, ink);
+        outerFocusRing(c, canvas, box, box, radius, null, tokens);
     }
 }

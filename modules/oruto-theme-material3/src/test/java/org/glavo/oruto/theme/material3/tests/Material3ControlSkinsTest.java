@@ -196,7 +196,7 @@ final class Material3ControlSkinsTest {
         }
     }
 
-    /// Adding and removing the checkmark updates a mounted chip's preferred width.
+    /// Adding and removing the checkmark updates a mounted chip's preferred width without clipping icons.
     @Test void selectedChipRemeasures() {
         var chip = Tag.of("Language").selectable(false, ignored -> {});
         try (var platform = HeadlessTestPlatform.create(new Size(320, 48), 1f, Color.WHITE)) {
@@ -205,11 +205,25 @@ final class Material3ControlSkinsTest {
             platform.click(bounds.centerX(), bounds.centerY());
             platform.commit();
             assertTrue(chip.isSelected());
-            assertEquals(bounds.width() + 24f, Objects.requireNonNull(chip.layoutGeometry()).logicalBounds().width(), 0.01f);
+            assertEquals(bounds.width() + 18f, Objects.requireNonNull(chip.layoutGeometry()).logicalBounds().width(), 0.01f);
             platform.click(bounds.centerX(), bounds.centerY());
             platform.commit();
             assertFalse(chip.isSelected());
             assertEquals(bounds, Objects.requireNonNull(chip.layoutGeometry()).logicalBounds());
+        }
+    }
+
+    /// Removable filter chips reserve enough width so leading checkmark and trailing close icon never overlap.
+    @Test void removableSelectedChipHasNoIconOverlap() {
+        var chip = Tag.of("Filter").selectable(Signal.of(true), ignored -> {}).removable(() -> {});
+        var disabledChip = Tag.of("Filter").selectable(Signal.of(true), ignored -> {}).removable(() -> {});
+        disabledChip.disabled(true);
+        try (var platform = HeadlessTestPlatform.create(new Size(320, 48), 1f, Color.WHITE)) {
+            platform.mount(Row.create().children(chip, disabledChip), Material3Theme.light().environment());
+            var bounds = Objects.requireNonNull(chip.layoutGeometry()).logicalBounds();
+            assertTrue(bounds.width() >= 8f + 26f + 34f);
+            assertTrue(chip.subParts().getFirst().focusable());
+            assertFalse(disabledChip.subParts().getFirst().focusable());
         }
     }
 

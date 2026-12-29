@@ -1,17 +1,25 @@
 package org.glavo.oruto.theme.material3;
 
+import java.util.ArrayList;
+import java.util.List;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
+import org.glavo.oruto.core.layout.BoxConstraints;
+import org.glavo.oruto.core.layout.LayoutContext;
+import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.Tabs;
+import org.glavo.oruto.widgets.icon.VectorIcons;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 import static org.glavo.oruto.theme.material3.M3Drawing.*;
 
@@ -20,6 +28,8 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 final class M3TabsBarSkin<K> extends Tabs.Skin<K> {
     /// Contact and transition state for this presentation.
     private final M3Feedback feedback = new M3Feedback();
+    /// Cached `titleSmall` shaped labels aligned with `c.items()`.
+    private final List<@Nullable TextLayoutResult> captions = new ArrayList<>();
 
     /// Observes pointer input independently of selection.
     @Override public void onPointer(Tabs.Bar<K> c, RoutedEventContext<PointerEvent> cx) {
@@ -28,6 +38,23 @@ final class M3TabsBarSkin<K> extends Tabs.Skin<K> {
 
     /// Releases unfinished transitions on replacement.
     @Override public void uninstall(Tabs.Bar<K> c) { feedback.detach(); }
+
+    /// Measures tabs at MD3 `64dp` when icons are stacked above labels, or `48dp` for text-only tabs.
+    @Override
+    public LayoutMetrics measure(Tabs.Bar<K> c, LayoutContext cx, BoxConstraints limits) {
+        captions.clear();
+        var role = tokens(c).typography().titleSmall();
+        boolean hasIcon = false;
+        for (var item : c.items()) {
+            if (item.icon() != null) hasIcon = true;
+            captions.add(label(c, item.label(), role));
+        }
+        float targetH = hasIcon ? 64f : 48f;
+        var mode = cx.writingMode();
+        float block = Math.clamp(targetH, limits.minBlock(mode), limits.maxBlock(mode));
+        return super.measure(c, cx, BoxConstraints.fromLogical(mode,
+                limits.minInline(mode), limits.maxInline(mode), block, block));
+    }
 
     /// Paints tabs with MD3 state-layer hover/press feedback and active primary indicator bar.
     @Override
@@ -57,19 +84,30 @@ final class M3TabsBarSkin<K> extends Tabs.Skin<K> {
             boolean hovered = !disabled && c.isHovered(i);
             boolean focused = !disabled && c.hasPartPseudoState(part, PseudoState.FOCUS_VISIBLE);
             boolean pressed = !disabled && c.hasPartPseudoState(part, PseudoState.PRESSED);
-            var ink = disabled ? withAlpha(colors.onSurface(), 0.38f)
-                    : selected ? colors.primary() : colors.onSurfaceVariant();
+            boolean engaged = hovered || focused || pressed;
+            var ink = disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
+                    : selected ? colors.primary()
+                    : engaged ? colors.onSurface() : colors.onSurfaceVariant();
+            @Nullable var shaped = i < captions.size() ? captions.get(i) : measuredLabel(i);
             int index = i;
             canvas.withClip(visible, clip -> {
                 if (c.draggedIndex() == index) {
                     clip.fillRect(tab, Brush.solid(M3StateLayer.overlayColor(colors.primary(), M3StateLayer.DRAG_ALPHA)));
                 } else if (!disabled) {
                     feedback.paint(c, clip, box, RoundedRect.of(tab, CornerRadii.ZERO),
-                            selected ? colors.primary() : colors.onSurface(), hovered, focused, pressed, part);
+                            selected ? colors.primary() : colors.onSurface(), colors.primary(),
+                            hovered, focused, pressed, false, part);
                 }
                 float span = Math.max(0f, length(c, tab) - (c.isClosable(index) ? 24f : 0f));
                 var body = slot(c, tab, 0f, span, thickness(c, tab));
-                content(c, clip, body, measuredLabel(index), item.icon(), null, 16f, ink);
+                if (!c.isVerticalWriting() && item.icon() != null && body.height() >= 60f) {
+                    var iconRect = new Rect(body.centerX() - 12f, body.y() + 10f, 24f, 24f);
+                    VectorIcons.paint(clip, item.icon(), iconRect, ink, 1.8f);
+                    var textRect = new Rect(body.x(), body.y() + 38f, body.width(), Math.max(0f, body.height() - 42f));
+                    centered(clip, textRect, shaped, ink);
+                } else {
+                    content(c, clip, body, shaped, item.icon(), null, 24f, ink);
+                }
                 if (c.isClosable(index)) {
                     var close = button(c, tab);
                     if (!disabled && c.hasPartPseudoState(c.closePart(index), PseudoState.HOVERED)) {
@@ -80,15 +118,17 @@ final class M3TabsBarSkin<K> extends Tabs.Skin<K> {
                 }
             });
             if (selected) {
-                var bar = indicator(c, tab);
+                float contentSpan = advance(c, shaped, item.label());
+                var bar = indicator(c, tab, contentSpan);
                 var radii = c.isVerticalWriting()
                         ? (c.environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL
                             ? new CornerRadii(0f, 3f, 3f, 0f) : new CornerRadii(3f, 0f, 0f, 3f))
                         : new CornerRadii(3f, 3f, 0f, 0f);
                 canvas.withClip(view, layer -> layer.fillRoundedRect(RoundedRect.of(bar, radii),
-                        Brush.solid(disabled ? withAlpha(colors.onSurface(), 0.38f) : colors.primary())));
+                        Brush.solid(disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
+                                : colors.primary())));
             }
-            focusRing(c, canvas, visible, tab, tokens.shapes().small(), part, tokens);
+            innerFocusRing(c, canvas, visible, 0f, part, tokens);
         }
         if (c.draggedIndex() >= 0) {
             paintDragIndicator(c, canvas, box);
@@ -96,19 +136,16 @@ final class M3TabsBarSkin<K> extends Tabs.Skin<K> {
     }
 
     /// Places the `3dp`-tall MD3 active indicator pill centered along the tab's block-end edge.
-    private Rect indicator(Tabs.Bar<K> c, Rect tab) {
+    private Rect indicator(Tabs.Bar<K> c, Rect tab, float contentSpan) {
         var spec = tokens(c).motion().defaultSpatial();
         float center = feedback.spring("center").animateTo(c, c.isVerticalWriting() ? tab.centerY() : tab.centerX(), spec);
+        float tabSpan = c.isVerticalWriting() ? tab.height() : tab.width();
+        float target = Math.max(24f, Math.min(tabSpan, contentSpan - 4f));
+        float extent = Math.max(0f, feedback.spring("extent").animateTo(c, target, spec));
         if (!c.isVerticalWriting()) {
-            float inset = Math.min(12f, tab.width() * 0.16f);
-            float w = Math.max(24f, tab.width() - 2f * inset);
-            w = Math.max(0f, feedback.spring("extent").animateTo(c, w, spec));
-            return new Rect(center - w / 2f, tab.maxY() - 3f, w, 3f);
+            return new Rect(center - extent / 2f, tab.maxY() - 3f, extent, 3f);
         }
         boolean reverse = c.environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL;
-        float inset = Math.min(12f, tab.height() * 0.16f);
-        float h = Math.max(24f, tab.height() - 2f * inset);
-        h = Math.max(0f, feedback.spring("extent").animateTo(c, h, spec));
-        return new Rect(reverse ? tab.x() : tab.maxX() - 3f, center - h / 2f, 3f, h);
+        return new Rect(reverse ? tab.x() : tab.maxX() - 3f, center - extent / 2f, 3f, extent);
     }
 }

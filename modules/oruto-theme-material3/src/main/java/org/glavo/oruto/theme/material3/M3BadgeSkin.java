@@ -24,28 +24,25 @@ final class M3BadgeSkin implements ControlSkin<Badge> {
     /// Cached label layout for the current badge content.
     private @Nullable TextLayoutResult caption;
 
-    /// Sizes empty dot badges to `6x6dp` and label badges to compact full pills.
+    /// Sizes empty dot badges to `6x6dp` and label badges to fixed `16dp`-tall pills (`4dp` inline padding).
     @Override
     public LayoutMetrics measure(Badge c, LayoutContext cx, BoxConstraints limits) {
         if (c.isDot()) return measureBox(c, limits, 6f, 6f);
         if (c.semanticRole() == null) return measureBox(c, limits, 0f, 0f);
         caption = label(c, c.label(), tokens(c).typography().labelSmall());
-        float h = Math.max(16f, c.theme().fontSize(c.size()) + 6f);
+        float h = 16f;
         float w = span(advance(c, caption, c.label()), c.icon(), null, 12f);
-        return measureBox(c, limits, Math.max(h, w + 10f), h);
+        return measureBox(c, limits, Math.max(h, w + 8f), h);
     }
 
-    /// Paints MD3 solid, subtle, or outlined pill badges using `error` for numeric alerts by default.
+    /// Paints MD3 solid, subtle, or outlined pill badges with explicit `on*` pairing without disabling.
     @Override
     public void paint(Badge c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty() || c.semanticRole() == null) return;
         var tokens = tokens(c);
         var colors = tokens.colors();
         boolean isDark = c.theme().appearance() == ThemeAppearance.DARK;
-        boolean disabled = c.isEffectivelyDisabled();
-        Color tint = disabled ? withAlpha(colors.onSurface(), 0.38f)
-                : c.tone() == Tone.NEGATIVE ? colors.error()
-                : toneColor(c.tone(), tokens, isDark);
+        Color tint = c.tone() == Tone.NEGATIVE ? colors.error() : toneColor(c.tone(), tokens, isDark);
 
         if (c.isDot()) {
             canvas.fillCircle(box.centerX(), box.centerY(), Math.min(3f, Math.min(box.width(), box.height()) / 2f),
@@ -57,7 +54,7 @@ final class M3BadgeSkin implements ControlSkin<Badge> {
         Color ink;
         if (c.variant() == BadgeVariant.SOLID) {
             canvas.fillRoundedRect(shape, Brush.solid(tint));
-            ink = c.tone() == Tone.NEGATIVE && !disabled ? colors.onError() : onSolid(tint);
+            ink = onToneColor(c.tone(), tokens, isDark);
         } else if (c.variant() == BadgeVariant.OUTLINE) {
             border(canvas, box, radius, 1f, tint);
             ink = tint;

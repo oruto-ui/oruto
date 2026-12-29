@@ -220,8 +220,13 @@ public final class Tabs<K> extends Component {
             if (!Float.isFinite(full)) full = Math.max(1, items.size()) * 160f + side;
             float plus = children().size() == 3 ? Math.min(side, full) : 0;
             float extent = full - plus;
-            float block = Math.clamp(side, limits.minBlock(mode), limits.maxBlock(mode));
-            cx.layout(bar, BoxConstraints.fromLogical(mode, extent, extent, block, block));
+            var measured = cx.layout(bar, BoxConstraints.fromLogical(mode, extent, extent,
+                    limits.minBlock(mode), limits.maxBlock(mode)));
+            float block = Math.clamp(mode.isVertical() ? measured.width() : measured.height(),
+                    limits.minBlock(mode), limits.maxBlock(mode));
+            if ((mode.isVertical() ? measured.width() : measured.height()) != block) {
+                cx.layout(bar, BoxConstraints.fromLogical(mode, extent, extent, block, block));
+            }
             float menu = extent - bar.track;
             boolean rtl = bar.rtl();
             cx.place(bar, rtl ? plus : 0, 0);

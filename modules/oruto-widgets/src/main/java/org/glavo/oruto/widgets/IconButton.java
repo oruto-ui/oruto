@@ -107,6 +107,9 @@ public final class IconButton extends FormControl<IconButton> {
     /// Current toggle value.
     public boolean isSelected() { return checked(); }
 
+    /// Whether this icon button is configured with a toggleable selection signal.
+    public boolean isToggleable() { return selected != null; }
+
     /// Whether the notification dot is visible.
     public boolean hasBadgeDot() { return dot != null && dot.peek(); }
 

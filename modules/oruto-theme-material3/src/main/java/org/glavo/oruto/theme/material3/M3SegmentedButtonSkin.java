@@ -28,21 +28,38 @@ final class M3SegmentedButtonSkin<T> extends M3InteractiveSkin<SegmentedControl<
     /// Cached option labels aligned with `c.options()`.
     private final List<@Nullable TextLayoutResult> captions = new ArrayList<>();
 
-    /// Equalizes segment widths to the widest label (plus optional leading checkmark space).
+    /// Equalizes segment widths to the widest label (reserving 18dp icon + 8dp gap + 12dp pads).
     @Override
     public LayoutMetrics measure(SegmentedControl<T> c, LayoutContext cx, BoxConstraints limits) {
         captions.clear();
-        float longest = 0f;
+        var role = tokens(c).typography().labelLarge();
+        float longest = 48f;
         for (var option : c.options()) {
             String title = option.iconOnly() ? "" : option.label();
-            @Nullable var shaped = label(c, title, c.size(), 500);
+            @Nullable var shaped = label(c, title, role);
             captions.add(shaped);
-            longest = Math.max(longest, advance(c, shaped, title) + 18f);
+            longest = Math.max(longest, advance(c, shaped, title) + 50f);
         }
         float available = c.isVerticalWriting() ? limits.maxHeight() : limits.maxWidth();
         float total = c.isFullWidth() && Float.isFinite(available)
-                ? available : (longest + 24f) * Math.max(1, captions.size());
+                ? available : longest * Math.max(1, captions.size());
         return measureBox(c, limits, total, height(c.theme(), c.size()));
+    }
+
+    /// Computes physical corner radii for segment `i` in LTR, RTL, and vertical orientations.
+    private static CornerRadii segmentRadii(SegmentedControl<?> c, int i, int count, float r) {
+        if (count <= 1) return CornerRadii.all(r);
+        boolean first = i == 0;
+        boolean last = i == count - 1;
+        if (!first && !last) return CornerRadii.ZERO;
+        if (c.isVerticalWriting()) {
+            return first ? new CornerRadii(r, r, 0f, 0f) : new CornerRadii(0f, 0f, r, r);
+        }
+        boolean startLeft = !c.isRtlHorizontal();
+        if (first == startLeft) {
+            return new CornerRadii(r, 0f, 0f, r);
+        }
+        return new CornerRadii(0f, r, r, 0f);
     }
 
     /// Computes physical bounds for segment `i`.
@@ -82,14 +99,15 @@ final class M3SegmentedButtonSkin<T> extends M3InteractiveSkin<SegmentedControl<
                 boolean selected = item.value().equals(c.selected());
                 boolean disabled = c.isEffectivelyDisabled() || item.disabled();
                 boolean hovered = !disabled && c.hasPartPseudoState(part, PseudoState.HOVERED);
-                boolean focused = !disabled && c.hasPartPseudoState(part, PseudoState.FOCUSED);
+                boolean focused = !disabled && c.hasPartPseudoState(part, PseudoState.FOCUS_VISIBLE);
                 boolean pressed = !disabled && c.hasPartPseudoState(part, PseudoState.PRESSED);
 
                 if (selected) {
                     clip.fillRect(seg, Brush.solid(disabled
-                            ? withAlpha(colors.onSurface(), 0.12f) : colors.secondaryContainer()));
+                            ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTAINER_ALPHA)
+                            : colors.secondaryContainer()));
                 }
-                var ink = disabled ? withAlpha(colors.onSurface(), 0.38f)
+                var ink = disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
                         : selected ? colors.onSecondaryContainer() : colors.onSurface();
                 if (!disabled) {
                     feedback.paint(c, clip, box, RoundedRect.of(seg, CornerRadii.ZERO), ink, hovered, focused, pressed, part);
@@ -97,34 +115,39 @@ final class M3SegmentedButtonSkin<T> extends M3InteractiveSkin<SegmentedControl<
 
                 @Nullable var caption = captions.get(i);
                 float labelW = advance(c, caption, "");
-                float iconEdge = 16f;
-                boolean showCheck = selected;
+                float iconEdge = 18f;
+                boolean showCheck = selected && !item.iconOnly();
                 boolean showIcon = !showCheck && item.icon() != null;
-                float totalSpan = labelW + ((showCheck || showIcon) ? iconEdge + (labelW > 0 ? 6f : 0f) : 0f);
+                float totalSpan = labelW + ((showCheck || showIcon) ? iconEdge + (labelW > 0f ? 8f : 0f) : 0f);
                 float start = (length(c, seg) - totalSpan) / 2f;
                 if (showCheck) {
                     drawCheckmark(clip, slot(c, seg, start, iconEdge, iconEdge), ink, 1.8f);
                 } else if (showIcon) {
-                    VectorIcons.paint(clip, item.icon(), slot(c, seg, start, iconEdge, iconEdge), ink, 1.6f);
+                    VectorIcons.paint(clip, item.icon(), slot(c, seg, start, iconEdge, iconEdge), ink, 1.8f);
                 }
                 if (caption != null) {
-                    text(c, clip, seg, start + ((showCheck || showIcon) ? iconEdge + 6f : 0f), caption, ink);
+                    text(c, clip, seg, start + ((showCheck || showIcon) ? iconEdge + 8f : 0f), caption, ink);
                 }
 
                 if (i > 0) {
+                    var divColor = c.isEffectivelyDisabled()
+                            ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTAINER_ALPHA)
+                            : colors.outline();
                     if (c.isVerticalWriting()) {
-                        clip.fillRect(new Rect(box.x(), seg.y(), box.width(), 1f), Brush.solid(colors.outline()));
+                        clip.fillRect(new Rect(box.x(), seg.y(), box.width(), 1f), Brush.solid(divColor));
                     } else {
                         float divX = c.isRtlHorizontal() ? seg.maxX() : seg.x();
-                        clip.fillRect(new Rect(divX, box.y(), 1f, box.height()), Brush.solid(colors.outline()));
+                        clip.fillRect(new Rect(divX, box.y(), 1f, box.height()), Brush.solid(divColor));
                     }
                 }
             }
         });
         border(canvas, box, radius, 1f,
-                c.isEffectivelyDisabled() ? withAlpha(colors.onSurface(), 0.12f) : colors.outline());
-        for (int i = 0; i < captions.size(); i++) {
-            focusRing(c, canvas, box, cell(c, box, i), radius, c.part(i), tokens);
+                c.isEffectivelyDisabled() ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTAINER_ALPHA)
+                        : colors.outline());
+        int count = captions.size();
+        for (int i = 0; i < count; i++) {
+            outerFocusRing(c, canvas, box, cell(c, box, i), segmentRadii(c, i, count, radius), c.part(i), tokens);
         }
     }
 }

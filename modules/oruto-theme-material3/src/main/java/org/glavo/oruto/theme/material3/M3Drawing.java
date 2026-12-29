@@ -232,6 +232,18 @@ final class M3Drawing {
         };
     }
 
+    /// Maps semantic widget tone to its paired foreground `on*` color.
+    static Color onToneColor(Tone tone, Material3Tokens tokens, boolean isDark) {
+        var c = tokens.colors();
+        return switch (tone) {
+            case NEUTRAL -> c.surface();
+            case ACCENT -> c.onPrimary();
+            case INFORMATIVE -> c.onTertiary();
+            case POSITIVE, WARNING -> onSolid(toneColor(tone, tokens, isDark));
+            case NEGATIVE -> c.onError();
+        };
+    }
+
     /// Draws a pure-vector checkmark centered inside `box`.
     static void drawCheckmark(Canvas canvas, Rect box, Color color, float strokeWidth) {
         var path = Path.builder();
