@@ -5,7 +5,6 @@ import java.util.Objects;
 import java.util.function.*;
 import org.glavo.oruto.base.reactive.*;
 import org.glavo.oruto.core.component.ContainerWidget;
-import org.glavo.oruto.core.component.Switch;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.widgets.*;
 import org.jetbrains.annotations.*;
@@ -16,7 +15,7 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.widgets.theme.*;
 
-/// A controlled application shell that adapts navigation to its available width.
+/// A controlled application shell that adapts navigation to local constraints and theme defaults.
 @NotNullByDefault
 public final class AdaptiveScaffold extends ContainerWidget {
     /// Immutable destination order.
@@ -27,8 +26,25 @@ public final class AdaptiveScaffold extends ContainerWidget {
     private final Consumer<String> select;
     /// Creates the content for each structural branch.
     private final Supplier<Widget> body;
-    /// Width-driven navigation branch.
-    private final BreakpointSwitch<AdaptiveNavigationMode> modes;
+    /// Only changes to the visible navigation geometry replace the branch.
+    @NotNullByDefault
+    private record Layout(AdaptiveNavigationMode mode, float extent) {}
+
+    /// Local navigation branch.
+    private final BreakpointSwitch<Layout> modes;
+    /// Live mode without exposing the policy's dimensions.
+    private final ReadableSignal<AdaptiveNavigationMode> mode = new ReadableSignal<>() {
+        /// Tracks changes to the active layout.
+        @Override public AdaptiveNavigationMode get() { return modes.activeKey().get().mode(); }
+        /// Inspects the current mode without subscribing.
+        @Override public AdaptiveNavigationMode peek() { return modes.activeKey().peek().mode(); }
+    };
+    /// Optional local policy and destination renderer.
+    private @Nullable Function<AdaptiveContext, AdaptiveNavigationMode> contextResolver;
+    /// Replaces the built-in navigation content.
+    private @Nullable Function<AdaptiveNavigationSlot, Widget> navigationBuilder;
+    /// Explicit thresholds take precedence over the theme.
+    private boolean explicitBreakpoints;
     /// Default compact heading.
     private String title = "";
     /// Optional custom heading.
@@ -40,7 +56,7 @@ public final class AdaptiveScaffold extends ContainerWidget {
     /// Physical thresholds for rail and sidebar.
     private float compact = 600, expanded = 840;
     /// Logical navigation extents.
-    private float drawerWidth = 268, railWidth = 76, sidebarWidth = 248;
+    private float drawerWidth, railWidth, sidebarWidth;
     /// Insets are consumed by default.
     private boolean safe = true;
     /// Drawer for the current compact branch.
@@ -53,7 +69,7 @@ public final class AdaptiveScaffold extends ContainerWidget {
         this.selected = Objects.requireNonNull(selected);
         this.select = Objects.requireNonNull(select);
         this.body = Objects.requireNonNull(body);
-        modes = BreakpointSwitch.ofWidth(this::resolve, this::build);
+        modes = BreakpointSwitch.ofContext(new Layout(AdaptiveNavigationMode.RAIL, 76), this::resolve, this::build);
         children(modes);
     }
 
@@ -95,6 +111,7 @@ public final class AdaptiveScaffold extends ContainerWidget {
     public AdaptiveScaffold compactBreakpoint(float value) {
         if (isMounted()) throw new IllegalStateException("Configure before mounting");
         compact = positive(value);
+        explicitBreakpoints = true;
         return this;
     }
 
@@ -102,6 +119,7 @@ public final class AdaptiveScaffold extends ContainerWidget {
     public AdaptiveScaffold expandedBreakpoint(float value) {
         if (isMounted()) throw new IllegalStateException("Configure before mounting");
         expanded = positive(value);
+        explicitBreakpoints = true;
         return this;
     }
 
@@ -146,16 +164,45 @@ public final class AdaptiveScaffold extends ContainerWidget {
         return value;
     }
 
-    /// Evaluates the local physical width before subtracting safe insets.
-    private AdaptiveNavigationMode resolve(float width) {
-        if (resolver != null) return resolver.apply(WindowSizeClass.forWidth(width));
-        if (width < compact) return AdaptiveNavigationMode.DRAWER;
-        if (width < expanded) return AdaptiveNavigationMode.RAIL;
-        return AdaptiveNavigationMode.SIDEBAR;
+    /// Overrides all other policies with a local context classifier.
+    public AdaptiveScaffold contextModeResolver(Function<AdaptiveContext, AdaptiveNavigationMode> value) {
+        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        contextResolver = Objects.requireNonNull(value);
+        return this;
     }
 
-    /// Exposes the actual branch, including a narrower local container.
-    public ReadableSignal<AdaptiveNavigationMode> activeMode() { return modes.activeKey(); }
+    /// Replaces destination content for every mode. Pass null to restore the built-in controls.
+    public AdaptiveScaffold navigationBuilder(@Nullable Function<AdaptiveNavigationSlot, Widget> value) {
+        if (isMounted()) throw new IllegalStateException("Configure before mounting");
+        navigationBuilder = value;
+        return this;
+    }
+
+    /// Resolves the local mode before subtracting safe insets.
+    private AdaptiveNavigationMode resolveMode(AdaptiveContext ctx, AdaptivePolicy policy) {
+        if (contextResolver != null) return contextResolver.apply(ctx);
+        if (resolver != null) return resolver.apply(ctx.widthSizeClass());
+        if (!explicitBreakpoints) return policy.navigationModeResolver().apply(ctx);
+        if (ctx.isWidthBelow(compact)) return AdaptiveNavigationMode.DRAWER;
+        return ctx.isWidthBelow(expanded) ? AdaptiveNavigationMode.RAIL : AdaptiveNavigationMode.SIDEBAR;
+    }
+
+    /// A theme change can resize a rail without changing the selected mode.
+    private Layout resolve(AdaptiveContext ctx) {
+        var policy = AdaptivePolicy.from(ctx.environment());
+        var next = resolveMode(ctx, policy);
+        float extent = switch (next) {
+            case RAIL -> railWidth > 0 ? railWidth : policy.railWidth();
+            case SIDEBAR -> sidebarWidth > 0 ? sidebarWidth : policy.sidebarWidth();
+            case DRAWER -> drawerWidth > 0 ? drawerWidth : policy.drawerWidth();
+            case BOTTOM_BAR, TOP_BAR -> 0;
+        };
+        var current = modes.activeKey().peek();
+        return current.mode() == next && current.extent() == extent ? current : new Layout(next, extent);
+    }
+
+    /// The active navigation mode.
+    public ReadableSignal<AdaptiveNavigationMode> activeMode() { return mode; }
 
     /// Opens the modal panel in compact mode.
     public void openDrawer() {
@@ -171,24 +218,42 @@ public final class AdaptiveScaffold extends ContainerWidget {
     @Override protected void onUnmount() { drawer = null; }
 
     /// Mounts a new branch only when the navigation presentation changes.
-    private Widget build(AdaptiveNavigationMode mode) {
+    private Widget build(Layout layout) {
+        var mode = layout.mode();
         drawer = null;
         var content = body.get();
-        Widget shell;
-        if (mode == AdaptiveNavigationMode.DRAWER) {
-            var open = Signal.ofBoolean(false);
-            drawer = Drawer.controlled(title, Signal.computedBoolean(() ->
-                    activeMode().get() == AdaptiveNavigationMode.DRAWER && open.get()), open::set,
-                    () -> items(false)).side(DrawerSide.START).extent(drawerWidth);
-            var column = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                    .children(headerBar(), FlexItem.grow(1).applyTo(content));
-            shell = new ContainerWidget().children(column, drawer);
-        } else {
-            boolean rail = mode == AdaptiveNavigationMode.RAIL;
-            shell = AdaptivePair.of(0, navigation(rail), content)
-                    .fixedFirstWidth(rail ? railWidth : sidebarWidth).stretchCrossAxis(true);
+        Widget shell = switch (mode) {
+            case TOP_BAR, BOTTOM_BAR -> horizontal(mode, content);
+            case RAIL, SIDEBAR -> AdaptivePair.of(0, navigation(mode), content)
+                    .fixedFirstWidth(layout.extent()).stretchCrossAxis(true);
+            case DRAWER -> withDrawer(layout, content);
+        };
+        return safe ? SafeArea.of(shell).bottom(mode != AdaptiveNavigationMode.BOTTOM_BAR) : shell;
+    }
+
+    /// Retiring the drawer branch also dismisses its modal surface.
+    private Widget withDrawer(Layout layout, Widget content) {
+        var open = Signal.ofBoolean(false);
+        drawer = Drawer.controlled(title, Signal.computedBoolean(() ->
+                layout.equals(modes.activeKey().get()) && open.get()), open::set,
+                () -> navigationContent(layout.mode())).side(DrawerSide.START).extent(layout.extent());
+        var column = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(headerBar(), FlexItem.grow(1).applyTo(content));
+        return new ContainerWidget().children(column, drawer);
+    }
+
+    /// The bottom surface extends through the home indicator, while its controls remain inset.
+    private Widget horizontal(AdaptiveNavigationMode mode, Widget body) {
+        Widget bar = navigationContent(mode);
+        var column = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        var content = FlexItem.grow(1).applyTo(body);
+        if (mode == AdaptiveNavigationMode.TOP_BAR) {
+            if (header != null) bar = Row.create().crossAxisAlignment(CrossAxisAlignment.CENTER)
+                    .children(header.get(), FlexItem.grow(1).applyTo(bar));
+            return column.children(surface(bar), content);
         }
-        return safe ? SafeArea.of(shell) : shell;
+        var bottom = surface(safe ? SafeArea.of(bar) : bar);
+        return header == null ? column.children(content, bottom) : column.children(header.get(), content, bottom);
     }
 
     /// Combines a keyboard-accessible menu command with the configured heading.
@@ -206,27 +271,35 @@ public final class AdaptiveScaffold extends ContainerWidget {
     }
 
     /// Keeps pinned slots visible while the destinations scroll.
-    private Widget navigation(boolean rail) {
+    private Widget navigation(AdaptiveNavigationMode mode) {
+        if (navigationBuilder != null) return navigationContent(mode);
         var children = new java.util.ArrayList<Widget>();
         if (railHeader != null) children.add(railHeader.get());
-        children.add(FlexItem.grow(1).applyTo(ScrollView.of(items(rail)).fitWidth(true)));
+        children.add(FlexItem.grow(1).applyTo(ScrollView.of(navigationContent(mode)).fitWidth(true)));
         if (railFooter != null) children.add(railFooter.get());
         var column = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(children.toArray(Widget[]::new));
+        return surface(column);
+    }
+
+    /// Tracks the current theme behind navigation controls and consumed insets.
+    private Widget surface(Widget column) {
         return Box.create().style(s -> s.bind(StyleKey.BACKGROUND,
                 () -> Brush.solid(Theme.from(environment()).palette().surfaceSubtle()))).child(column);
     }
 
     /// Builds destination buttons without taking ownership of selection.
-    private Widget items(boolean rail) {
+    private Widget navigationContent(AdaptiveNavigationMode mode) {
+        if (navigationBuilder != null) {
+            return navigationBuilder.apply(new AdaptiveNavigationSlot(mode, destinations, selected,
+                    this::activate, this::openDrawer, this::closeDrawer));
+        }
+        boolean horizontal = mode == AdaptiveNavigationMode.BOTTOM_BAR || mode == AdaptiveNavigationMode.TOP_BAR;
+        boolean rail = mode == AdaptiveNavigationMode.RAIL;
         var rows = new java.util.ArrayList<Widget>();
         for (var item : destinations) {
             String name = item.badgeText() == null ? item.label() : item.label() + "  " + item.badgeText();
-            Runnable activate = () -> {
-                if (!item.enabled()) return;
-                closeDrawer();
-                select.accept(item.id());
-            };
+            Runnable activate = () -> activate(item.id());
             var checked = Signal.computed(() -> item.id().equals(selected.get()));
             Widget row;
             if (rail && item.icon() != null) {
@@ -238,10 +311,24 @@ public final class AdaptiveScaffold extends ContainerWidget {
                 row = ActionButton.of(name, activate).leadingIcon(item.icon()).variant(ControlVariant.SECONDARY)
                         .controlStyle(ControlStyle.QUIET).disabled(!item.enabled());
             }
-            rows.add(Box.create().style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(
-                    checked.get() ? Theme.from(environment()).palette().selectionFill() : Color.TRANSPARENT))).child(row));
+            var cell = Box.create().style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(
+                    checked.get() ? Theme.from(environment()).palette().selectionFill() : Color.TRANSPARENT))).child(row);
+            rows.add(horizontal ? FlexItem.grow(1).applyTo(cell) : cell);
         }
+        if (horizontal) return Row.create().crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(rows.toArray(Widget[]::new));
         return Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .gap(Theme.from(environment()).metrics().spacing()).children(rows.toArray(Widget[]::new));
+    }
+
+    /// Applies the same selection rules to built-in and custom destinations.
+    private void activate(String id) {
+        for (var item : destinations) {
+            if (item.enabled() && item.id().equals(id)) {
+                closeDrawer();
+                select.accept(id);
+                return;
+            }
+        }
     }
 }

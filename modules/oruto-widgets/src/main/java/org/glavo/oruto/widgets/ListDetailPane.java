@@ -1,5 +1,6 @@
 package org.glavo.oruto.widgets;
 
+import org.glavo.oruto.widgets.theme.AdaptivePolicy;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.*;
@@ -35,7 +36,7 @@ public final class ListDetailPane extends ContainerWidget {
     /// Optional physical inset consumption.
     private boolean safe;
     /// Width at which the layout splits.
-    private float threshold = 840;
+    private float threshold = Float.NaN;
     /// Current structural switch.
     private BreakpointSwitch<Boolean> compact;
     /// Navigation registration for this mount.
@@ -55,7 +56,7 @@ public final class ListDetailPane extends ContainerWidget {
         this.back = Objects.requireNonNull(back);
         this.list = Objects.requireNonNull(list);
         this.slot = slot;
-        compact = BreakpointSwitch.ofCompact(840, this::build);
+        compact = switcher();
         children(compact);
     }
 
@@ -85,8 +86,8 @@ public final class ListDetailPane extends ContainerWidget {
     /// Sets the width at which both panes become visible.
     public ListDetailPane breakpoint(float value) {
         if (isMounted()) throw new IllegalStateException("Configure before mounting");
-        threshold = value;
-        compact = BreakpointSwitch.ofCompact(value, this::build);
+        threshold = extent(value);
+        compact = switcher();
         children(safe ? SafeArea.of(compact) : compact);
         return this;
     }
@@ -148,7 +149,7 @@ public final class ListDetailPane extends ContainerWidget {
         if (isMounted()) throw new IllegalStateException("Configure before mounting");
         if (safe != value) {
             safe = value;
-            compact = BreakpointSwitch.ofCompact(threshold, this::build);
+            compact = switcher();
             children(safe ? SafeArea.of(compact) : compact);
         }
         return this;
@@ -189,5 +190,12 @@ public final class ListDetailPane extends ContainerWidget {
     @Override protected void onUnmount() {
         if (unsubscribe != null) unsubscribe.run();
         unsubscribe = null;
+    }
+
+    /// Explicit thresholds take precedence over live theme defaults.
+    private BreakpointSwitch<Boolean> switcher() {
+        return BreakpointSwitch.ofContext(Float.isNaN(threshold) || 800 < threshold, ctx ->
+                ctx.isWidthBelow(Float.isNaN(threshold)
+                        ? AdaptivePolicy.from(ctx.environment()).listDetailBreakpoint() : threshold), this::build);
     }
 }
