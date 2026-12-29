@@ -316,6 +316,14 @@ public final class SceneProjector {
         long id = widget.nodeId();
         boolean ePaper = widget.environment().get(Environment.DISPLAY_MEDIUM) == DisplayMedium.E_PAPER;
         @Nullable Consumer<Canvas> paint = drawing(widget, bounds, scale, ePaper);
+        if (widget instanceof UnderlayPainter underlay) {
+            var area = new Rect(0, 0, bounds.width(), bounds.height());
+            var decoration = paint;
+            paint = canvas -> {
+                underlay.paintUnderlay(canvas, area);
+                if (decoration != null) decoration.accept(canvas);
+            };
+        }
         DisplayList tape = DisplayList.EMPTY;
         @Nullable Consumer<Canvas> foregroundPaint = null;
         DisplayList foregroundTape = DisplayList.EMPTY;

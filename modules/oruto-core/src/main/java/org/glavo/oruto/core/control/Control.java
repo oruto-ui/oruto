@@ -56,6 +56,8 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     private @Nullable Object skinRevision;
     /// Per-control presentation retained across unrelated theme changes.
     private @Nullable ControlSkin<C> resolvedSkin;
+    /// Presentation installed for the current mount.
+    private @Nullable ControlSkin<C> activeSkin;
     /// Overrides application-provided fonts for this control.
     private @Nullable FontFallbackChain fonts;
     /// Independent interaction flags indexed by part identity, allocated on first non-zero state.
@@ -84,22 +86,37 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
 
     /// Current presentation.
     public final ControlSkin<C> skin() {
-        return explicitSkin ? skin : resolveSkin(skin);
+        var current = explicitSkin ? skin : resolveSkin(skin);
+        if (isMounted()) syncActiveSkin(current);
+        return current;
+    }
+
+    /// Switches presentation lifetimes in uninstall-before-install order.
+    private void syncActiveSkin(@Nullable ControlSkin<C> next) {
+        if (activeSkin == next) return;
+        if (activeSkin != null) activeSkin.uninstall(self());
+        activeSkin = next;
+        if (next != null) next.install(self());
     }
 
     /// Tracks inherited skin changes without replacing the mounted behavior.
     @Override
     protected void onMount() {
         super.onMount();
-        if (explicitSkin) return;
+        if (explicitSkin) {
+            syncActiveSkin(skin);
+            return;
+        }
         skinRevision = skinProvider().skinRevision();
         resolvedSkin = null;
+        skin();
         watchLayoutChange(() -> {
             if (explicitSkin) return false;
             var next = skinProvider().skinRevision();
             if (next == skinRevision) return false;
             skinRevision = next;
             resolvedSkin = null;
+            skin();
             return true;
         });
     }
@@ -112,7 +129,6 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     /// Reuses a default presentation while its provider revision remains current.
     protected ControlSkin<C> resolveSkin(ControlSkin<C> fallback) {
         var provider = skinProvider();
-        if (provider == ControlSkinProvider.EMPTY) return fallback;
         var revision = provider.skinRevision();
         if (resolvedSkin == null || revision != skinRevision) {
             resolvedSkin = Objects.requireNonNull(provider.resolve(self(), fallback));
@@ -128,6 +144,7 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         explicitSkin = true;
         resolvedSkin = null;
         skinRevision = null;
+        if (isMounted()) syncActiveSkin(value);
         markDirty(DirtyDomain.LAYOUT);
         markDirty(DirtyDomain.PAINT);
         return self();
@@ -342,7 +359,10 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         @Nullable PartId part = cx.targetPartId();
         boolean partDisabled = part != null && (isPartDisabled(part)
                 || (partPseudoStateMask(part) & PseudoState.DISABLED.mask()) != 0);
-        if ((!isDisabled() && !partDisabled) || cx.event().action() == PointerAction.CANCEL) behavior.pointer(self(), cx);
+        if ((!isDisabled() && !partDisabled) || cx.event().action() == PointerAction.CANCEL) {
+            skin().onPointer(self(), cx);
+            behavior.pointer(self(), cx);
+        }
     }
 
     /// Performs the uncancelled keyboard action.
@@ -364,9 +384,11 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     /// Releases transient flags and inherited presentation when this binding retires.
     @Override
     protected void onUnmount() {
+        syncActiveSkin(null);
         if (states != null) states.clear();
         skinRevision = null;
         resolvedSkin = null;
+        super.onUnmount();
     }
 
     /// Skins with moving subparts need a new input snapshot after paint invalidation.

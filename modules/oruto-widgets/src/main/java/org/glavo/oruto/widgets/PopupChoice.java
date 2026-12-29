@@ -770,6 +770,35 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
             c.ring(canvas, b, 6, null);
         }
 
+        /// Outer shape shared by the panel and its content clip.
+        protected RoundedRect panelShape(C c, Rect panel) {
+            return RoundedRect.of(panel, CornerRadii.all(c.theme().metrics().radiusMd()));
+        }
+
+        /// Paints the menu surface and its shadow behind all rows.
+        protected void paintPanelBackground(C c, Canvas canvas, Rect panel) {
+            var shape = panelShape(c, panel);
+            canvas.drawShadow(shape, c.theme().metrics().elevationMd());
+            canvas.fillRoundedRect(shape, Brush.solid(c.theme().palette().surfaceElevated()));
+        }
+
+        /// Paints the panel outline after the clipped rows.
+        protected void paintPanelBorder(C c, Canvas canvas, RoundedRect shape, float scale) {
+            canvas.strokeRoundedRect(shape, 1 / scale, Brush.solid(c.theme().palette().borderSubtle()));
+        }
+
+        /// Paints a row before its indicator, label and shortcut.
+        protected void paintRowBackground(C c, Canvas canvas, Rect row, int itemIndex,
+                                          boolean active, boolean selected, boolean disabled) {
+            if (!active) return;
+            var p = c.theme().palette();
+            var pill = RoundedRect.of(c.isVerticalWriting() ? row.inset(1, 4) : row.inset(4, 1), CornerRadii.all(5));
+            canvas.fillRoundedRect(pill, Brush.solid(p.selectionFill()));
+            if (c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST) {
+                canvas.strokeRoundedRect(pill, 1, Brush.solid(p.accent()));
+            }
+        }
+
         /// Context commands have only an overlay, without a permanent trigger.
         @Override public void paint(C c, Canvas canvas, Rect b, float scale) {
             if (!b.isEmpty()) trigger(c, canvas, b);
@@ -784,9 +813,8 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
                 var rows = level.rows();
                 int parent = rows.isEmpty() ? -1 : c.parentIndex(rows.getFirst().index());
                 float lead = c.hasLeadingIndicator(parent) ? 28f : 12f;
-                var shape = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), c.theme().metrics().radiusMd());
-                canvas.drawShadow(shape, c.theme().metrics().elevationMd());
-                canvas.fillRoundedRect(shape, Brush.solid(p.surfaceElevated()));
+                var shape = panelShape(c, box);
+                paintPanelBackground(c, canvas, box);
                 canvas.withClip(shape, clip -> {
                     for (var slot : rows) {
                         int i = slot.index();
@@ -797,13 +825,8 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
                             clip.fillRect(line, Brush.solid(p.borderSubtle()));
                             continue;
                         }
-                        if (c.inPath(i)) {
-                            var pill = RoundedRect.of(v ? r.inset(1, 4) : r.inset(4, 1), CornerRadii.all(5));
-                            clip.fillRoundedRect(pill, Brush.solid(p.selectionFill()));
-                            if (c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST) {
-                                clip.strokeRoundedRect(pill, 1, Brush.solid(p.accent()));
-                            }
-                        }
+                        paintRowBackground(c, clip, r, i, c.inPath(i),
+                                c.checked(i) || c.combo && i == c.selectedIndex(), c.disabledAt(i));
                         var ink = c.disabledAt(i) ? p.textDisabled() : p.textPrimary();
                         if (c.branch(i)) {
                             var arrow = v ? StandardIcon.CHEVRON_DOWN
@@ -845,7 +868,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
                         clip.fillRoundedRect(bar, Brush.solid(p.borderStrong()));
                     }
                 });
-                canvas.strokeRoundedRect(shape, 1 / scale, Brush.solid(p.borderSubtle()));
+                paintPanelBorder(c, canvas, shape, scale);
             }
         }
     }

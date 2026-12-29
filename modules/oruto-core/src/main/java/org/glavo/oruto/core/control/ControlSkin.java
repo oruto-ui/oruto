@@ -1,5 +1,7 @@
 package org.glavo.oruto.core.control;
 
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicKind;
@@ -13,6 +15,15 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Stateless or per-control presentation. Bounds are in local logical units.
 @NotNullByDefault
 public interface ControlSkin<C extends Control<?, ?>> {
+    /// Called when this skin becomes active on a mounted control.
+    default void install(C control) {}
+
+    /// Releases presentation resources before replacement or unmount.
+    default void uninstall(C control) {}
+
+    /// Observes target pointer input without changing propagation or control behavior.
+    default void onPointer(C control, RoutedEventContext<PointerEvent> context) {}
+
     /// Measures one control using its final limits.
     LayoutMetrics measure(C control, LayoutContext cx, BoxConstraints constraints);
 
