@@ -54,6 +54,7 @@ import org.glavo.oruto.scene.tree.ScrollNode;
 import org.glavo.oruto.text.TextLayoutResult;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,13 +69,21 @@ import static org.glavo.oruto.core.style.StyleKey.*;
 /// crosses the render-thread boundary. Cached fragments expire with their widget mounts.
 @NotNullByDefault
 public final class SceneProjector {
+    /// Overlay fragment extracted from its document parent to flush at the nearest stacking boundary.
+    @NotNullByDefault
+    private record Elevated(int rank, SceneNode node) {}
+
+    /// Placeholder returned by extracted overlays so their parent omits them from base paint order.
+    private static final SceneNode EXTRACTED_PLACEHOLDER = new GroupNode(Long.MIN_VALUE, List.of());
+
     /// Local drawing commands are independent of descendant changes and translations.
     @NotNullByDefault
     private record Entry(SceneNode node, Rect bounds, float scale, @Nullable Consumer<Canvas> paint,
                          DisplayList tape, @Nullable Consumer<Canvas> foregroundPaint,
                          DisplayList foregroundTape, @Unmodifiable List<CompositionTrack> tracks,
                          @Unmodifiable List<SubDrawing> subLayers, @Nullable FlipLayoutTracker flip,
-                         @Nullable Arrival arrival, boolean hasTransitions) {}
+                         @Nullable Arrival arrival, boolean hasTransitions,
+                         int extractRank, @Unmodifiable List<Elevated> elevated) {}
 
     /// Retains each skin-local ID and recording independently of sub-layer order.
     @NotNullByDefault
@@ -237,7 +246,7 @@ public final class SceneProjector {
         try {
             var order = precomputedOrder == null ? new PaintOrder() : precomputedOrder;
             if (precomputedOrder == null && root != null) order.index(root);
-            var node = root == null ? new GroupNode(0, List.of()) : visit(root, scale, order, null);
+            var node = root == null ? new GroupNode(0, List.of()) : visit(root, scale, order, null, null);
             if (transitions != null) node = transitions.overlay(node, tracks);
             if (topOverlay != null) {
                 var overlayList = recordList(topOverlay);
@@ -284,9 +293,10 @@ public final class SceneProjector {
     }
 
     /// Preserves the innermost failing mount while unwinding ancestors.
-    private SceneNode visit(Widget widget, float scale, PaintOrder order, @Nullable FlipLayoutTracker.Change change) {
+    private SceneNode visit(Widget widget, float scale, PaintOrder order, @Nullable FlipLayoutTracker.Change change,
+                            @Nullable List<Elevated> parentElevated) {
         try {
-            return compose(widget, scale, order, change);
+            return compose(widget, scale, order, change, parentElevated);
         } catch (RuntimeException ex) {
             if (failure == null) failure = widget;
             throw ex;
@@ -294,9 +304,11 @@ public final class SceneProjector {
     }
 
     /// Combines a widget's local decoration with its spatial descendants in paint order.
-    private SceneNode compose(Widget widget, float scale, PaintOrder order, @Nullable FlipLayoutTracker.Change change) {
+    private SceneNode compose(Widget widget, float scale, PaintOrder order, @Nullable FlipLayoutTracker.Change change,
+                              @Nullable List<Elevated> parentElevated) {
         lastProjectedNodes++;
         var bounds = PaintOrder.bounds(widget);
+        int ownRank = order.ownRank(widget);
         @Nullable Entry prior = retained.get(widget);
         @Nullable var previous = prior == null ? null : prior.flip();
         int before = transitioning;
@@ -307,8 +319,16 @@ public final class SceneProjector {
                 : FlipLayoutTracker.stage(widget, bounds, nowNanos, previous, change);
         if (prior != null && arrival == null && !prior.hasTransitions()
                 && previous == flip && change == null && !widget.subtreePaintDirty()
-                && bounds.equals(prior.bounds()) && scale == prior.scale()) {
+                && bounds.equals(prior.bounds()) && scale == prior.scale()
+                && (prior.extractRank() == 0) == (ownRank == 0 || parentElevated == null)) {
             for (int i = 0; i < prior.tracks().size(); i++) tracks.add(prior.tracks().get(i));
+            if (prior.extractRank() > 0 && parentElevated != null) {
+                parentElevated.add(new Elevated(prior.extractRank(), prior.node()));
+                return EXTRACTED_PLACEHOLDER;
+            }
+            if (!prior.elevated().isEmpty() && parentElevated != null) {
+                parentElevated.addAll(prior.elevated());
+            }
             return prior.node();
         }
 
@@ -349,6 +369,7 @@ public final class SceneProjector {
             }
         }
 
+        @Nullable List<Elevated> childElevated = order.hasElevated(widget) ? new ArrayList<>() : null;
         SceneNode result;
         if (widget.children().isEmpty() && !widget.isViewportClipBoundary()) {
             result = new DisplayListNode(id, new Point(bounds.x(), bounds.y()), tape);
@@ -357,7 +378,10 @@ public final class SceneProjector {
             var ordered = order.children(widget);
             if (widget.isViewportClipBoundary()) change = null;
             else if (flip != null) change = flip.childChange(previous, change);
-            for (int i = 0; i < ordered.size(); i++) children.add(visit(ordered.get(i), scale, order, change));
+            for (int i = 0; i < ordered.size(); i++) {
+                var childNode = visit(ordered.get(i), scale, order, change, childElevated);
+                if (childNode != EXTRACTED_PLACEHOLDER) children.add(childNode);
+            }
             SceneNode content = new GroupNode(id, children);
             if (widget instanceof ScrollableViewport viewport) {
                 content = new ScrollNode(id, bounds, viewport.scrollTranslationX(), viewport.scrollTranslationY(), content);
@@ -380,10 +404,12 @@ public final class SceneProjector {
                 result = new GroupNode(id, parts);
             }
         }
+        boolean hasOverlayOutput = false;
         if (widget instanceof OverlayPainter painter) {
             var area = new Rect(0, 0, bounds.width(), bounds.height());
             var overlay = recordList(canvas -> painter.paintOverlay(canvas, area));
             if (!overlay.isEmpty()) {
+                hasOverlayOutput = true;
                 long overlayNodeId = taggedId(id, 3);
                 long clipNodeId = taggedId(id, 4);
                 var node = new DisplayListNode(overlayNodeId, new Point(bounds.x(), bounds.y()), overlay);
@@ -392,9 +418,11 @@ public final class SceneProjector {
         }
         boolean reduced = widget.environment().get(Environment.REDUCED_MOTION);
         @Unmodifiable List<SubDrawing> drawings = List.of();
+        boolean hasSubLayers = false;
         if (widget instanceof Control<?, ?> control) {
             var layers = control.compositionSubLayers(bounds, scale, nowNanos);
             if (!layers.isEmpty()) {
+                hasSubLayers = true;
                 var next = new ArrayList<SubDrawing>(layers.size());
                 var parts = new ArrayList<SceneNode>(layers.size() + 1);
                 parts.add(result);
@@ -415,17 +443,68 @@ public final class SceneProjector {
         }
 
         @Nullable var opacity = widget.offloadedMotion(OPACITY);
-        if (!reduced && opacity != null && opacity.isActiveAt(nowNanos)) {
-            long slot = widget.styleOpacitySlot();
-            tracks.add(new MotionOpacityTrack(slot, opacity));
-            result = new LayerNode(taggedId(id, 8), LayerSpec.opacity(1), result, slot);
-        } else {
-            float alpha = opacity == null ? widget.presented(OPACITY) : opacity.endpointValue();
-            if (alpha != 1) result = new LayerNode(id, LayerSpec.opacity(alpha), result);
-        }
+        boolean activeOpacity = !reduced && opacity != null && opacity.isActiveAt(nowNanos);
+        float alpha = opacity == null ? widget.presented(OPACITY) : opacity.endpointValue();
+        boolean hasOpacityLayer = activeOpacity || alpha != 1f;
         @Nullable var style = ProjectedComposition.styleTrack(widget, bounds, nowNanos);
         @Nullable var binding = widget.projectedComposition(bounds, nowNanos);
         @Nullable var projected = ProjectedComposition.resolve(bounds, binding, style, reduced);
+        boolean hasTransformOrClip = projected != null
+                || (flip != null && (flip.transform() != null || flip.clip() != null))
+                || arrival != null;
+        boolean clips = widget.isViewportClipBoundary() || widget instanceof Box box && box.clipContent();
+        boolean isBoundary = parentElevated == null || ownRank > 0 || clips || hasOpacityLayer || hasTransformOrClip;
+
+        // Flush extracted overlays after base borders and OverlayPainter chrome, yet inside this node's layers/transforms.
+        int flushedMaxRank = 0;
+        @Unmodifiable List<Elevated> propagatedElevated = List.of();
+        if (childElevated != null && !childElevated.isEmpty()) {
+            childElevated.sort(Comparator.comparingInt(Elevated::rank));
+            for (int i = 0; i < childElevated.size(); i++) {
+                flushedMaxRank = Math.max(flushedMaxRank, childElevated.get(i).rank());
+            }
+            if (isBoundary) {
+                var elevatedNodes = new ArrayList<SceneNode>(childElevated.size());
+                for (int i = 0; i < childElevated.size(); i++) {
+                    elevatedNodes.add(childElevated.get(i).node());
+                }
+                if (widget.isViewportClipBoundary()) {
+                    double sx = widget instanceof ScrollableViewport vp ? vp.scrollTranslationX() : 0d;
+                    double sy = widget instanceof ScrollableViewport vp ? vp.scrollTranslationY() : 0d;
+                    if (tape.isEmpty() && foregroundTape.isEmpty() && !hasOverlayOutput && !hasSubLayers
+                            && result instanceof ScrollNode scrollNode
+                            && scrollNode.child() instanceof GroupNode group) {
+                        var merged = new ArrayList<SceneNode>(group.children().size() + elevatedNodes.size());
+                        merged.addAll(group.children());
+                        merged.addAll(elevatedNodes);
+                        result = new ScrollNode(id, bounds, sx, sy, new GroupNode(id, merged));
+                    } else {
+                        var elevatedScroll = new ScrollNode(taggedId(id, 25), bounds, sx, sy,
+                                new GroupNode(taggedId(id, 26), elevatedNodes));
+                        result = new GroupNode(taggedId(id, 27), List.of(result, elevatedScroll));
+                    }
+                } else if (widget instanceof Box box && box.clipContent()) {
+                    var elevatedClip = new ClipNode(taggedId(id, 25), PaintOrder.contentClip(box, bounds, scale),
+                            new GroupNode(taggedId(id, 26), elevatedNodes));
+                    result = new GroupNode(taggedId(id, 27), List.of(result, elevatedClip));
+                } else {
+                    var combined = new ArrayList<SceneNode>(1 + elevatedNodes.size());
+                    combined.add(result);
+                    combined.addAll(elevatedNodes);
+                    result = new GroupNode(taggedId(id, parentElevated == null ? 24 : 27), combined);
+                }
+            } else {
+                propagatedElevated = List.copyOf(childElevated);
+            }
+        }
+
+        if (activeOpacity) {
+            long slot = widget.styleOpacitySlot();
+            tracks.add(new MotionOpacityTrack(slot, Objects.requireNonNull(opacity)));
+            result = new LayerNode(taggedId(id, 8), LayerSpec.opacity(1), result, slot);
+        } else if (alpha != 1f) {
+            result = new LayerNode(id, LayerSpec.opacity(alpha), result);
+        }
         if (projected != null && projected.style() != null) {
             var matrix = projected.style();
             result = new TransformNode(taggedId(id, 9), matrix.matrix(), result, matrix.slot());
@@ -449,10 +528,24 @@ public final class SceneProjector {
             projected = ProjectedComposition.withPresence(projected, arrival.binding(), bounds, arrival.elevated());
             transitions.place(widget, arrival, result);
         }
+        int extractRank = 0;
+        if (parentElevated != null && !(arrival != null && arrival.elevated()) && ownRank > 0) {
+            // Containers wrapping a MODAL_BARRIER (Dialog, Modal, M3Dialog, M3BottomSheet) extract together at rank 3.
+            extractRank = (ownRank == 3 || flushedMaxRank == 3) ? 3 : ownRank;
+        }
         if (transforms != null || projected != null) stageTransform(widget, projected);
         staged.add(new Pending(widget, new Entry(result, bounds, scale, paint, tape, foregroundPaint, foregroundTape,
-                tracks.snapshotFrom(start), drawings, flip, arrival, transitioning != before)));
-        return arrival != null && arrival.elevated() ? new GroupNode(taggedId(id, 21), List.of()) : result;
+                tracks.snapshotFrom(start), drawings, flip, arrival, transitioning != before,
+                extractRank, propagatedElevated)));
+        if (arrival != null && arrival.elevated()) return new GroupNode(taggedId(id, 21), List.of());
+        if (extractRank > 0 && parentElevated != null) {
+            parentElevated.add(new Elevated(extractRank, result));
+            return EXTRACTED_PLACEHOLDER;
+        }
+        if (!propagatedElevated.isEmpty() && parentElevated != null) {
+            parentElevated.addAll(propagatedElevated);
+        }
+        return result;
     }
 
     /// Fades both sides independently within one shared moving coordinate system.

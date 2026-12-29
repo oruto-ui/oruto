@@ -733,7 +733,7 @@ public final class UiRuntime extends WidgetHost implements AutoCloseable {
                                 ? hits.withVersion(commitVersion() + 1)
                                 : CoreInternalAccess.createHitTestSnapshot(commitVersion() + 1, surfaceGeneration,
                                         size, scale, activeRoot, hits, order,
-                                        CoreInternalAccess.projectedTransforms(projector));
+                                        CoreInternalAccess.projectedTransforms(projector), compositionTimeNanos);
                         break;
                     } catch (HitTestSnapshot.PartFailure failure) {
                         projector.rejectProjection();

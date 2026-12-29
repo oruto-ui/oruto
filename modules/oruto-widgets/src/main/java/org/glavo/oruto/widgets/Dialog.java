@@ -153,6 +153,7 @@ public final class Dialog extends Component {
     protected Widget build(BuildContext cx) {
         var ui = cx.runtime();
         var focus = ui.focusManager();
+        watchPaint(visible::get);
         cx.scope().effect(() -> {
             if (visible.get()) {
                 previous = focus.currentFocus();

@@ -1000,6 +1000,12 @@ public abstract class Widget implements LayoutParticipant {
         return false;
     }
 
+    /// Relative stacking priority among non-modal overlays within the same stacking scope.
+    /// Higher values paint and hit-test above lower values; modal barriers always rank highest.
+    public int overlayPriority() {
+        return 0;
+    }
+
     /// Receives a press outside an open overlay before normal pointer dispatch.
     public void onOutsidePress() {}
 

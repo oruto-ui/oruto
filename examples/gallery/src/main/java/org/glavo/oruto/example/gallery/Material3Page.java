@@ -14,6 +14,7 @@ import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Switch;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.RangeSlider;
+import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
@@ -383,7 +384,10 @@ final class Material3Page {
     @NotNullByDefault
     private static final class SnackbarHost extends ContainerWidget {
         /// Installs one live notification.
-        SnackbarHost(Widget child) { children(child); }
+        SnackbarHost(Widget child) {
+            hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+            children(child);
+        }
 
         /// Centers the message with a sixteen-unit window gutter.
         @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {

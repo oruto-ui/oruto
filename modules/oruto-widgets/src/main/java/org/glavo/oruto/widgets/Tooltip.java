@@ -99,6 +99,7 @@ public final class Tooltip extends ContainerWidget implements HoverBoundary {
     public boolean isOpen() { return open.peek(); }
     @Override public @Nullable String semanticName() { return isOpen() ? text.get() : null; }
     @Override public boolean isOverlay() { return isOpen(); }
+    @Override public int overlayPriority() { return 1; }
     @Override public @Nullable SemanticRole semanticRole() { return isOpen() ? SemanticRole.TOOLTIP : null; }
 
     @Override protected void onMount() {
@@ -142,6 +143,9 @@ public final class Tooltip extends ContainerWidget implements HoverBoundary {
         if (show == isOpen()) return;
         if (millis <= 0) {
             open.set(show);
+            markDirty(DirtyDomain.LAYOUT);
+            markDirty(DirtyDomain.PAINT);
+            markDirty(DirtyDomain.SEMANTICS);
             if (show) ACTIVE.put(runtime(), new java.lang.ref.WeakReference<>(this));
             else CLOSED.put(runtime(), runtime().deadlines().nowNanos());
         } else {
@@ -160,28 +164,81 @@ public final class Tooltip extends ContainerWidget implements HoverBoundary {
         return cx.intrinsic(target);
     }
 
+    /// Resolves live anchor origin and enclosing clip rectangle across scroll boundaries.
+    private Rect[] worldAndClip(Rect fallbackAnchor) {
+        var snapshot = runtime().lastHitTestSnapshot();
+        var viewport = snapshot == null ? new Size(fallbackAnchor.width(), fallbackAnchor.height())
+                : snapshot.viewportSize();
+        @Nullable var g = layoutGeometry();
+        if (g == null) {
+            var entry = snapshot == null ? null : snapshot.entry(target, null);
+            return entry == null
+                    ? new Rect[]{new Rect(0, 0, fallbackAnchor.width(), fallbackAnchor.height()),
+                            new Rect(0, 0, viewport.width(), viewport.height())}
+                    : new Rect[]{entry.worldBounds(), entry.clipBounds()};
+        }
+        var own = g.snappedLogicalBounds();
+        double x = own.x(), y = own.y();
+        var clip = new Rect(0, 0, viewport.width(), viewport.height());
+        for (@Nullable Widget p = parent(); p != null; p = p.parent()) {
+            boolean isBoundary = p.isViewportClipBoundary();
+            boolean isClipBox = p instanceof Box box && box.clipContent();
+            if (!isBoundary && !isClipBox) continue;
+            @Nullable var pg = p.layoutGeometry();
+            if (pg == null) continue;
+            var pb = pg.snappedLogicalBounds();
+            if (isBoundary) {
+                x += pb.x();
+                y += pb.y();
+                if (p instanceof ScrollView sv) {
+                    x -= sv.scrollX();
+                    y -= sv.scrollY();
+                } else if (p instanceof VirtualList<?> vl) {
+                    y -= vl.localScrollOffset();
+                }
+            }
+            double cx = pb.x(), cy = pb.y();
+            for (@Nullable Widget ap = p.parent(); ap != null; ap = ap.parent()) {
+                if (!ap.isViewportClipBoundary()) continue;
+                @Nullable var ag = ap.layoutGeometry();
+                if (ag == null) break;
+                var ab = ag.snappedLogicalBounds();
+                cx += ab.x();
+                cy += ab.y();
+                if (ap instanceof ScrollView sv) {
+                    cx -= sv.scrollX();
+                    cy -= sv.scrollY();
+                } else if (ap instanceof VirtualList<?> vl) {
+                    cy -= vl.localScrollOffset();
+                }
+            }
+            clip = clip.intersect(new Rect((float) cx, (float) cy, pb.width(), pb.height()));
+        }
+        return new Rect[]{new Rect((float) x, (float) y, fallbackAnchor.width(), fallbackAnchor.height()), clip};
+    }
+
     @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
         var anchor = cx.layout(target, limits, cx.parentUsesBaseline());
         cx.place(target, 0, 0);
-        var snapshot = runtime().lastHitTestSnapshot();
-        var entry = snapshot == null ? null : snapshot.entry(target, null);
-        float left = entry == null ? 0 : entry.worldBounds().x();
-        float top = entry == null ? 0 : entry.worldBounds().y();
-        var viewport = snapshot == null ? new Size(anchor.width(), anchor.height()) : snapshot.viewportSize();
-        var tip = cx.layout(overlay, BoxConstraints.loose(viewport), false);
+        var bounds = worldAndClip(new Rect(0, 0, anchor.width(), anchor.height()));
+        var world = bounds[0];
+        var clip = bounds[1];
+        float left = world.x();
+        float top = world.y();
+        var tip = cx.layout(overlay, BoxConstraints.loose(new Size(clip.width(), clip.height())), false);
         float w = tip.width(), h = tip.height();
         float x = (anchor.width() - w) / 2, y = (anchor.height() - h) / 2;
         if (placement == TooltipPlacement.LEFT || placement == TooltipPlacement.RIGHT) {
             boolean before = placement == TooltipPlacement.LEFT;
-            if (before ? left < w + 6 : left + anchor.width() + w + 6 > viewport.width()) before = !before;
+            if (before ? left - clip.x() < w + 6 : left + anchor.width() + w + 6 > clip.maxX()) before = !before;
             x = before ? -w - 6 : anchor.width() + 6;
         } else {
             boolean above = placement != TooltipPlacement.BOTTOM;
-            if (above ? top < h + 6 : top + anchor.height() + h + 6 > viewport.height()) above = !above;
+            if (above ? top - clip.y() < h + 6 : top + anchor.height() + h + 6 > clip.maxY()) above = !above;
             y = above ? -h - 6 : anchor.height() + 6;
         }
-        cx.place(overlay, Math.clamp(left + x, 0f, Math.max(0f, viewport.width() - w)) - left,
-                Math.clamp(top + y, 0f, Math.max(0f, viewport.height() - h)) - top);
+        cx.place(overlay, Math.clamp(left + x, clip.x(), Math.max(clip.x(), clip.maxX() - w)) - left,
+                Math.clamp(top + y, clip.y(), Math.max(clip.y(), clip.maxY() - h)) - top);
         return anchor;
     }
 }

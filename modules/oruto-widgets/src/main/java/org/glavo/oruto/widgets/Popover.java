@@ -161,16 +161,16 @@ public final class Popover extends ContainerWidget {
         guard = null;
     }
 
-    /// Prefer the requested side unless the other side has more usable room.
-    private float adjacent(float start, float extent, float span, float viewport, boolean before) {
-        float near = start - 8 - gap, far = viewport - start - extent - gap - 8;
+    /// Prefer the requested side unless the other side has more usable room inside `[min, max]`.
+    private float adjacent(float start, float extent, float span, float min, float max, boolean before) {
+        float near = start - min - 8 - gap, far = max - start - extent - gap - 8;
         if (before ? near < span && far > near : far < span && near > far) before = !before;
         return before ? -span - gap : extent + gap;
     }
 
-    private static float clamp(float world, float offset, float span, float viewport) {
-        float pad = Math.min(8, viewport / 2);
-        return Math.clamp(world + offset, pad, Math.max(pad, viewport - span - pad)) - world;
+    private static float clamp(float world, float offset, float span, float min, float max) {
+        float pad = Math.min(8, Math.max(0, (max - min) / 2));
+        return Math.clamp(world + offset, min + pad, Math.max(min + pad, max - span - pad)) - world;
     }
 
     @Override public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
@@ -185,6 +185,7 @@ public final class Popover extends ContainerWidget {
         var view = snapshot == null ? new Size(a.width(), a.height()) : snapshot.viewportSize();
         float left = hit == null ? 0 : hit.worldBounds().x();
         float top = hit == null ? 0 : hit.worldBounds().y();
+        var clip = new Rect(0, 0, view.width(), view.height());
         // Geometry is relative to the nearest scroll boundary, whose offset may have
         // changed since the last committed hit snapshot.
         var geometry = layoutGeometry();
@@ -192,19 +193,38 @@ public final class Popover extends ContainerWidget {
             left = geometry.snappedLogicalBounds().x();
             top = geometry.snappedLogicalBounds().y();
             for (var node = parent(); node != null; node = node.parent()) {
-                if (!node.isViewportClipBoundary()) continue;
+                boolean isBoundary = node.isViewportClipBoundary();
+                boolean isClipBox = node instanceof Box box && box.clipContent();
+                if (!isBoundary && !isClipBox) continue;
                 var parentGeometry = node.layoutGeometry();
-                if (parentGeometry == null) break;
-                left += parentGeometry.snappedLogicalBounds().x();
-                top += parentGeometry.snappedLogicalBounds().y();
-                if (node instanceof ScrollView scroll) {
-                    left -= (float) scroll.scrollX();
-                    top -= (float) scroll.scrollY();
-                } else if (node instanceof VirtualList<?> list) top -= (float) list.localScrollOffset();
+                if (parentGeometry == null) continue;
+                var pb = parentGeometry.snappedLogicalBounds();
+                if (isBoundary) {
+                    left += pb.x();
+                    top += pb.y();
+                    if (node instanceof ScrollView scroll) {
+                        left -= (float) scroll.scrollX();
+                        top -= (float) scroll.scrollY();
+                    } else if (node instanceof VirtualList<?> list) top -= (float) list.localScrollOffset();
+                }
+                double cxClip = pb.x(), cyClip = pb.y();
+                for (var ancestor = node.parent(); ancestor != null; ancestor = ancestor.parent()) {
+                    if (!ancestor.isViewportClipBoundary()) continue;
+                    var ag = ancestor.layoutGeometry();
+                    if (ag == null) break;
+                    var ab = ag.snappedLogicalBounds();
+                    cxClip += ab.x();
+                    cyClip += ab.y();
+                    if (ancestor instanceof ScrollView scroll) {
+                        cxClip -= scroll.scrollX();
+                        cyClip -= scroll.scrollY();
+                    } else if (ancestor instanceof VirtualList<?> list) cyClip -= list.localScrollOffset();
+                }
+                clip = clip.intersect(new Rect((float) cxClip, (float) cyClip, pb.width(), pb.height()));
             }
         }
-        var panel = cx.layout(overlay, new BoxConstraints(0, Math.max(0, Math.min(maxWidth, view.width() - 16)),
-                0, Math.max(0, Math.min(maxHeight, view.height() - 16))), false);
+        var panel = cx.layout(overlay, new BoxConstraints(0, Math.max(0, Math.min(maxWidth, clip.width() - 16)),
+                0, Math.max(0, Math.min(maxHeight, clip.height() - 16))), false);
         firstPlacement = hit == null;
         boolean vertical = cx.writingMode().isVertical();
         boolean rtl = !vertical && environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
@@ -214,7 +234,8 @@ public final class Popover extends ContainerWidget {
         float pi = panel.inlineSize(cx.writingMode()), pb = panel.blockSize(cx.writingMode());
         float x, y;
         if (placement == PopoverPlacement.START || placement == PopoverPlacement.END) {
-            x = adjacent(i, ai, pi, vertical ? view.height() : view.width(), (placement == PopoverPlacement.START) != rtl);
+            x = adjacent(i, ai, pi, vertical ? clip.y() : clip.x(), vertical ? clip.maxY() : clip.maxX(),
+                    (placement == PopoverPlacement.START) != rtl);
             y = (ab - pb) / 2;
         } else {
             boolean above = switch (placement) {
@@ -226,10 +247,11 @@ public final class Popover extends ContainerWidget {
                 case TOP_START, BOTTOM_START -> rtl ? ai - pi : 0;
                 default -> rtl ? 0 : ai - pi;
             };
-            y = adjacent(b, ab, pb, vertical ? view.width() : view.height(), above != reverse);
+            y = adjacent(b, ab, pb, vertical ? clip.x() : clip.y(), vertical ? clip.maxX() : clip.maxY(),
+                    above != reverse);
         }
-        cx.place(overlay, clamp(left, vertical ? y : x, panel.width(), view.width()),
-                clamp(top, vertical ? x : y, panel.height(), view.height()));
+        cx.place(overlay, clamp(left, vertical ? y : x, panel.width(), clip.x(), clip.maxX()),
+                clamp(top, vertical ? x : y, panel.height(), clip.y(), clip.maxY()));
         return a;
     }
 }

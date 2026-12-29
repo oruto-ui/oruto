@@ -61,7 +61,7 @@ public final class CoreInternalAccess {
         HitTestSnapshot create(long commitVersion, long surfaceGeneration, Size viewportSize, float scaleFactor,
                                @Nullable Widget root, @Nullable HitTestSnapshot previous,
                                @Nullable PaintOrder precomputedOrder,
-                               @Nullable Map<Widget, ProjectedComposition> transforms);
+                               @Nullable Map<Widget, ProjectedComposition> transforms, long nowNanos);
     }
 
     /// Registered {@link WidgetHost} hook.
@@ -124,14 +124,15 @@ public final class CoreInternalAccess {
                         precomputedOrder);
     }
 
-    /// Constructs a hit-test snapshot sharing precomputed ordering and visual transforms.
+    /// Constructs a hit-test snapshot sharing precomputed ordering, visual transforms, and timestamp.
     public static HitTestSnapshot createHitTestSnapshot(long commitVersion, long surfaceGeneration,
                                                         Size viewportSize, float scaleFactor, @Nullable Widget root,
                                                         @Nullable HitTestSnapshot previous,
                                                         @Nullable PaintOrder precomputedOrder,
-                                                        @Nullable Map<Widget, ProjectedComposition> transforms) {
+                                                        @Nullable Map<Widget, ProjectedComposition> transforms,
+                                                        long nowNanos) {
         return Objects.requireNonNull(hitTestFactory, "HitTestSnapshot access not initialized")
                 .create(commitVersion, surfaceGeneration, viewportSize, scaleFactor, root, previous,
-                        precomputedOrder, transforms);
+                        precomputedOrder, transforms, nowNanos);
     }
 }

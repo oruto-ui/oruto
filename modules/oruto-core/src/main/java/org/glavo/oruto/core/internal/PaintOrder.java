@@ -3,6 +3,7 @@ package org.glavo.oruto.core.internal;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.scene.ClipShape;
@@ -27,6 +28,7 @@ public final class PaintOrder {
         var order = new PaintOrder();
         rankedNodes.forEach((widget, rank) -> {
             if (!widget.isMounted() || rank <= 0) return;
+            order.ownRanks.put(widget, rank);
             for (@Nullable Widget w = widget; w != null; w = w.parent()) {
                 order.ranks.merge(w, rank, Math::max);
             }
@@ -42,7 +44,9 @@ public final class PaintOrder {
         for (var child : node.children()) if (ranks.containsKey(child)) collectOverlays(child);
     }
 
-    /// Branches with overlays, ranked above ordinary siblings and below modal barriers.
+    /// Direct stacking rank (`1` overlay, `2` high-priority overlay, `3` modal barrier) of elevated nodes.
+    private final Map<Widget, Integer> ownRanks = new IdentityHashMap<>();
+    /// Subtree maximum rank propagated to ancestors so projection skips empty overlay buckets.
     private final Map<Widget, Integer> ranks = new IdentityHashMap<>();
     /// Active overlays only.
     private final List<Widget> overlays = new ArrayList<>();
@@ -50,15 +54,34 @@ public final class PaintOrder {
     /// Indexes each branch once without changing document order.
     public int index(Widget widget) {
         if (this == EMPTY) throw new UnsupportedOperationException("Immutable order");
-        int rank = widget.hitTestPolicy() == HitTestPolicy.MODAL_BARRIER ? 2 : 0;
-        if (widget.isOverlay()) {
-            overlays.add(widget);
-            rank = Math.max(rank, 1);
-        }
+        int own = widget.hitTestPolicy() == HitTestPolicy.MODAL_BARRIER ? 3
+                : widget.isOverlay() ? (widget.overlayPriority() > 0 ? 2 : 1) : 0;
+        if (widget.isOverlay()) overlays.add(widget);
+        if (own > 0) ownRanks.put(widget, own);
+        int rank = own;
         var children = widget.children();
         for (int i = 0; i < children.size(); i++) rank = Math.max(rank, index(children.get(i)));
         if (rank > 0) ranks.put(widget, rank);
         return rank;
+    }
+
+    /// Direct overlay rank of `widget`, or `0` for ordinary content.
+    public int ownRank(Widget widget) {
+        return ownRanks.getOrDefault(widget, 0);
+    }
+
+    /// Whether `widget` or any descendant is an overlay or modal barrier.
+    public boolean hasElevated(Widget widget) {
+        return ranks.containsKey(widget);
+    }
+
+    /// Whether `widget` introduces a group opacity stacking context at `nowNanos`.
+    public static boolean hasOpacityLayer(Widget widget, long nowNanos) {
+        boolean reduced = widget.environment().get(Environment.REDUCED_MOTION);
+        @Nullable var opacity = widget.offloadedMotion(StyleKey.OPACITY);
+        if (!reduced && opacity != null && opacity.isActiveAt(nowNanos)) return true;
+        float alpha = opacity == null ? widget.presented(StyleKey.OPACITY) : opacity.endpointValue();
+        return alpha != 1f;
     }
 
     /// Preserve fractional origin compensation for locally elevated, independently clipped slots.
@@ -84,25 +107,13 @@ public final class PaintOrder {
         return radii.isZero() ? new RectClip(inner) : new RoundedRectClip(RoundedRect.of(inner, radii));
     }
 
-    /// Projects overlays and modal barriers last while retaining ancestor transforms.
+    /// Returns children in local paint order without leaking overlay elevation onto unrelated siblings.
     public @Unmodifiable List<Widget> children(Widget widget) {
         var children = widget.children();
-        if (children.size() < 2 || !ranks.containsKey(widget) && !widget.hasLocalPaintPriority()) return children;
-        if (widget.hasLocalPaintPriority()) {
-            var ordered = new ArrayList<>(children);
-            ordered.sort((a, b) -> {
-                int first = ranks.getOrDefault(a, 0);
-                int second = ranks.getOrDefault(b, 0);
-                if (first != 0 || second != 0) return Integer.compare(first, second);
-                return Integer.compare(widget.localPaintPriority(a), widget.localPaintPriority(b));
-            });
-            return List.copyOf(ordered);
-        }
-        var result = new ArrayList<Widget>(children.size());
-        for (int layer = 0; layer <= 2; layer++) {
-            for (var child : children) if (ranks.getOrDefault(child, 0) == layer) result.add(child);
-        }
-        return List.copyOf(result);
+        if (children.size() < 2 || !widget.hasLocalPaintPriority()) return children;
+        var ordered = new ArrayList<>(children);
+        ordered.sort(Comparator.comparingInt(widget::localPaintPriority));
+        return List.copyOf(ordered);
     }
 
     /// Captures the open subtrees for outside-press routing.

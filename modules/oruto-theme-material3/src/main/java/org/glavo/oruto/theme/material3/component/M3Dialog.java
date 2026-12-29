@@ -105,6 +105,7 @@ public final class M3Dialog extends Component {
     /// Builds the scrim barrier and centered `28dp` dialog panel while open.
     @Override
     protected Widget build(BuildContext cx) {
+        watchPaint(open::get);
         return Switch.of(Signal.computed(open::get), visible -> visible ? buildOverlay() : Box.create());
     }
 

@@ -82,6 +82,7 @@ public final class ToastHost extends ContainerWidget {
         }
 
         @Override public boolean isOverlay() { return true; }
+        @Override public int overlayPriority() { return 1; }
         @Override protected void onMount() { watchLayout(index::get); }
         @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
             float w = limits.maxWidth(), h = limits.maxHeight();

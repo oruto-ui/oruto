@@ -179,6 +179,7 @@ public final class M3NavigationDrawer extends Component {
         if (mode == Mode.STANDARD) {
             return buildPanel(false);
         }
+        watchPaint(open::get);
         return Switch.of(Signal.computed(open::get), visible -> {
             if (!visible) return Box.create();
             var panel = buildPanel(true);

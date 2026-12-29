@@ -95,6 +95,14 @@ public final class M3Snackbar extends Component implements UnderlayPainter {
     @Override
     public SemanticRole semanticRole() { return SemanticRole.STATUS; }
 
+    /// Floats snackbars above standard content and non-modal popovers, below modals.
+    @Override
+    public boolean isOverlay() { return true; }
+
+    /// Places snackbars alongside tooltips and toasts above popovers.
+    @Override
+    public int overlayPriority() { return 1; }
+
     /// Casts both Material shadow layers behind the notification.
     @Override
     public void paintUnderlay(Canvas canvas, Rect bounds) {

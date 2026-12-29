@@ -484,6 +484,13 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         }
     }
 
+    /// Computes the direct overlay stacking rank for a widget (`0` normal, `1` overlay, `2` high overlay, `3` modal).
+    private static int ownOverlayRank(Widget node) {
+        if (node.hitTestPolicy() == HitTestPolicy.MODAL_BARRIER) return 3;
+        if (!node.isOverlay()) return 0;
+        return node.overlayPriority() > 0 ? 2 : 1;
+    }
+
     /// Keeps visual and input elevation in sync.
     private void syncOverlayRank(Widget node) {
         if (!node.isMounted()) {
@@ -491,7 +498,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
             return;
         }
         boolean overlay = node.isOverlay();
-        int rank = node.hitTestPolicy() == HitTestPolicy.MODAL_BARRIER ? 2 : overlay ? 1 : 0;
+        int rank = ownOverlayRank(node);
         if (rank == rankedOverlayNodes.getOrDefault(node, 0) && node.overlay == overlay) return;
         node.overlay = overlay;
         if (rank == 0) rankedOverlayNodes.remove(node);
@@ -504,8 +511,11 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
         CoreInternalAccess.registerWidgetHost(WidgetHost::buildPaintOrderInternal);
     }
 
-    /// Captures elevation once per projection attempt.
+    /// Captures elevation once per projection attempt after refreshing dirty ancestor chains.
     private PaintOrder buildPaintOrderInternal() {
+        for (int i = 0; i < paintDirtyNodes.size(); i++) {
+            syncOverlayRank(paintDirtyNodes.get(i));
+        }
         return root == null ? PaintOrder.EMPTY : PaintOrder.fromRanked(root, rankedOverlayNodes);
     }
 

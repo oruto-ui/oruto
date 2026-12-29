@@ -18,6 +18,7 @@ import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -101,16 +102,22 @@ public final class HitTestSnapshot {
         CoreInternalAccess.registerHitTestSnapshot(HitTestSnapshot::new);
     }
 
+    /// Extracted overlay entries and aligned visual scopes deferred until the enclosing stacking boundary.
+    @NotNullByDefault
+    private record ExtractedEntries(int rank, List<HitTestEntry> entries,
+                                    @Nullable List<@Nullable VisualGeometry> scopes) {}
+
     /// Compares offsets against the last accepted geometry without retaining the previous frame.
     public HitTestSnapshot(long commitVersion, long surfaceGeneration, Size viewportSize,
                            float scaleFactor, @Nullable Widget root, @Nullable HitTestSnapshot previous) {
-        this(commitVersion, surfaceGeneration, viewportSize, scaleFactor, root, previous, null, null);
+        this(commitVersion, surfaceGeneration, viewportSize, scaleFactor, root, previous, null, null, 0L);
     }
 
     /// Shares the staged scene's exact transform slots and static matrices without repeating skin callbacks.
     private HitTestSnapshot(long commitVersion, long surfaceGeneration, Size viewportSize,
                             float scaleFactor, @Nullable Widget root, @Nullable HitTestSnapshot previous,
-                            @Nullable PaintOrder precomputedOrder, @Nullable Map<Widget, ProjectedComposition> transforms) {
+                            @Nullable PaintOrder precomputedOrder, @Nullable Map<Widget, ProjectedComposition> transforms,
+                            long nowNanos) {
         this.commitVersion = commitVersion;
         this.surfaceGeneration = surfaceGeneration;
         this.viewportSize = viewportSize;
@@ -120,12 +127,23 @@ public final class HitTestSnapshot {
         var index = new IdentityHashMap<Widget, Position>();
         var order = precomputedOrder == null ? new PaintOrder() : precomputedOrder;
         @Nullable List<@Nullable VisualGeometry> scopes = null;
+        boolean[] extracted = new boolean[1];
         if (root != null) {
             if (precomputedOrder == null) order.index(root);
             var viewport = new Rect(0, 0, viewportSize.width(), viewportSize.height());
             if (transforms == null || !transforms.isEmpty()) scopes = new ArrayList<>();
+            @Nullable Map<Widget, Rect> clipWorldBounds = scopes == null ? null : new IdentityHashMap<>();
             collect(root, 0, 0, viewport, false, null, list, descriptors, index, order, transforms,
-                    scopes, scopes == null ? null : VisualGeometry.viewport(viewport), scaleFactor);
+                    scopes, scopes == null ? null : VisualGeometry.viewport(viewport), scaleFactor,
+                    nowNanos, clipWorldBounds, null, extracted);
+            if (extracted[0]) {
+                for (int i = 0; i < list.size(); i++) {
+                    var e = list.get(i);
+                    if (e.partId() == null) {
+                        index.put(e.widget(), new Position(i, Objects.requireNonNull(index.get(e.widget())).scroll()));
+                    }
+                }
+            }
         }
         boolean elevated = scopes != null && elevate(list, scopes, index);
         visuals = scopes == null || scopes.isEmpty() ? null : Collections.unmodifiableList(scopes);
@@ -133,7 +151,7 @@ public final class HitTestSnapshot {
         parts = Collections.unmodifiableMap(descriptors);
         long priorEpoch = previous == null ? 0 : previous.scrollEpoch;
         boolean moved = false;
-        boolean localOrder = elevated;
+        boolean localOrder = elevated || extracted[0];
         var modal = new ArrayList<Integer>();
         for (int i = 0; i < list.size(); i++) {
             var e = list.get(i);
@@ -213,16 +231,23 @@ public final class HitTestSnapshot {
     /// Navigation and accessibility order, independent of local viewport elevation.
     public @Unmodifiable List<HitTestEntry> documentEntries() { return documentEntries; }
 
-    /// Applies exactly one translation at each scroll-space boundary.
+    /// Applies one translation per scroll-space boundary and mirrors SceneProjector's scoped overlay extraction.
     private static void collect(Widget widget, double dx, double dy, Rect clip, boolean disabled,
                                 @Nullable ScrollContext context, List<HitTestEntry> out,
                                 Map<Widget, @Unmodifiable List<SubPart>> descriptors, Map<Widget, Position> index,
                                 PaintOrder order, @Nullable Map<Widget, ProjectedComposition> transforms,
                                 @Nullable List<@Nullable VisualGeometry> scopes, @Nullable VisualGeometry visual,
-                                float scale) {
+                                float scale, long nowNanos, @Nullable Map<Widget, Rect> clipWorldBounds,
+                                @Nullable List<ExtractedEntries> parentBucket, boolean[] extractedFlag) {
         var box = PaintOrder.bounds(widget);
+        int ownRank = order.ownRank(widget);
+        boolean extractSelf = parentBucket != null && ownRank > 0;
+        List<HitTestEntry> targetOut = extractSelf ? new ArrayList<>() : out;
+        @Nullable List<@Nullable VisualGeometry> targetScopes = extractSelf
+                ? (scopes == null ? null : new ArrayList<>()) : scopes;
+        @Nullable ProjectedComposition transform = null;
         if (visual != null) {
-            @Nullable var transform = transforms == null ? standaloneTransform(widget, box) : transforms.get(widget);
+            transform = transforms == null ? standaloneTransform(widget, box) : transforms.get(widget);
             if (transform != null) {
                 if (transform.elevated()) {
                     visual = visual.viewportOnly();
@@ -230,9 +255,9 @@ public final class HitTestSnapshot {
                     // Materialize outer clips only for branches that actually enter a visual space.
                     for (@Nullable var ancestor = widget.parent(); ancestor != null; ancestor = ancestor.parent()) {
                         if (!clipsChildren(ancestor)) continue;
-                        @Nullable var at = index.get(ancestor);
-                        if (at == null) break;
-                        visual = visual.clipped(ancestor, out.get(at.index()).worldBounds(), scale);
+                        @Nullable var ancestorBounds = clipWorldBounds == null ? null : clipWorldBounds.get(ancestor);
+                        if (ancestorBounds == null) break;
+                        visual = visual.clipped(ancestor, ancestorBounds, scale);
                     }
                 }
                 visual = visual.transformed(transform, (float) dx, (float) dy);
@@ -254,9 +279,9 @@ public final class HitTestSnapshot {
             dx = x;
             dy = y;
         }
-        int start = out.size();
+        int start = targetOut.size();
         index.put(widget, new Position(start, context));
-        out.add(new HitTestEntry(widget, widget.mountId(), null, world, clip, policy, disabled,
+        targetOut.add(new HitTestEntry(widget, widget.mountId(), null, world, clip, policy, disabled,
                 widget.touchSlopEnabled()));
         if (widget instanceof Control<?, ?> control) {
             try {
@@ -269,7 +294,7 @@ public final class HitTestSnapshot {
                     }
                     var b = part.localBounds();
                     var bounds = new Rect((float) (x + b.x()), (float) (y + b.y()), b.width(), b.height());
-                    out.add(new HitTestEntry(widget, widget.mountId(), part.id(), bounds, clip, policy,
+                    targetOut.add(new HitTestEntry(widget, widget.mountId(), part.id(), bounds, clip, policy,
                             disabled || widget.isPartDisabled(part.id())
                             || (control.partPseudoStateMask(part.id()) & PseudoState.DISABLED.mask()) != 0,
                             part.touchSlopEnabled()));
@@ -278,16 +303,49 @@ public final class HitTestSnapshot {
                 throw new PartFailure(widget, failure);
             }
         }
-        if (scopes != null && visual != null && visual.transformed()) {
-            while (scopes.size() < start) scopes.add(null);
-            while (scopes.size() < out.size()) scopes.add(visual);
+        if (targetScopes != null && visual != null && visual.transformed()) {
+            while (targetScopes.size() < start) targetScopes.add(null);
+            while (targetScopes.size() < targetOut.size()) targetScopes.add(visual);
         }
-        if (clipsChildren(widget)) {
+        boolean clips = clipsChildren(widget);
+        if (clips) {
+            if (clipWorldBounds != null) clipWorldBounds.put(widget, world);
             clip = clip.intersect(world);
             if (visual != null && visual.transformed()) visual = visual.clipped(widget, world, scale);
         }
+        @Nullable List<ExtractedEntries> childBucket = order.hasElevated(widget) ? new ArrayList<>() : null;
         for (var child : order.children(widget)) {
-            collect(child, dx, dy, clip, disabled, context, out, descriptors, index, order, transforms, scopes, visual, scale);
+            collect(child, dx, dy, clip, disabled, context, targetOut, descriptors, index, order, transforms,
+                    targetScopes, visual, scale, nowNanos, clipWorldBounds, childBucket, extractedFlag);
+        }
+        boolean isBoundary = parentBucket == null || ownRank > 0 || clips
+                || PaintOrder.hasOpacityLayer(widget, nowNanos) || transform != null;
+        int flushedMaxRank = 0;
+        if (childBucket != null && !childBucket.isEmpty()) {
+            childBucket.sort(Comparator.comparingInt(ExtractedEntries::rank));
+            for (int i = 0; i < childBucket.size(); i++) {
+                flushedMaxRank = Math.max(flushedMaxRank, childBucket.get(i).rank());
+            }
+            if (isBoundary) {
+                for (var item : childBucket) {
+                    if (targetScopes != null) {
+                        while (targetScopes.size() < targetOut.size()) targetScopes.add(null);
+                        if (item.scopes() != null) {
+                            targetScopes.addAll(item.scopes());
+                        }
+                        while (targetScopes.size() < targetOut.size() + item.entries().size()) targetScopes.add(null);
+                    }
+                    targetOut.addAll(item.entries());
+                }
+                extractedFlag[0] = true;
+            } else {
+                parentBucket.addAll(childBucket);
+            }
+        }
+        if (extractSelf) {
+            int extractRank = (ownRank == 3 || flushedMaxRank == 3) ? 3 : ownRank;
+            parentBucket.add(new ExtractedEntries(extractRank, targetOut, targetScopes));
+            extractedFlag[0] = true;
         }
     }
 
