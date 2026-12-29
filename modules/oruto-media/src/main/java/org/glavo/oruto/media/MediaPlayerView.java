@@ -159,4 +159,10 @@ public final class MediaPlayerView extends ContainerWidget {
             });
         }
     }
+
+    /// Enables idle inhibition for playing video. Enabled by default.
+    public MediaPlayerView keepScreenAwakeWhilePlaying(boolean enabled) {
+        video.keepScreenAwakeWhilePlaying(enabled);
+        return this;
+    }
 }

@@ -1,5 +1,8 @@
 package org.glavo.oruto.media;
 
+import org.glavo.oruto.spi.host.WakeLockCapability;
+import org.glavo.oruto.spi.host.WakeLockHandle;
+import org.glavo.oruto.spi.host.WakeLockKind;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Rect;
@@ -133,6 +136,14 @@ public final class VideoView extends Widget implements OverlayPainter {
                 if (isMounted() && mount.equals(mountId())) markDirty(DirtyDomain.PAINT);
             });
         }, this::detachNative, this::attachNative);
+        @Nullable var session = environment().get(WindowHostSession.CURRENT);
+        wakeLocks = session == null ? null : session.platformHost().queryCapability(WakeLockCapability.class);
+        if (wakeLocks != null) {
+            var playback = new org.glavo.oruto.base.reactive.EffectScope();
+            mountScope().onDispose(playback::close);
+            mountScope().onDispose(this::releaseWakeLock);
+            playback.effect(this::updateWakeLock);
+        }
         watchLayout(player.videoSize()::get);
         watchPaint(player.state()::get);
         watchPaint(player.backendIdSignal()::get);
@@ -172,6 +183,8 @@ public final class VideoView extends Widget implements OverlayPainter {
 
     /// Stops notifications before pausing. Nested reconciliation must defer reactive writes.
     @Override protected void onUnmount() {
+        wakeLocks = null;
+        releaseWakeLock();
         if (detach == null) return;
         try {
             detachNative();
@@ -264,4 +277,43 @@ public final class VideoView extends Widget implements OverlayPainter {
 
     /// Uses the explicit accessible name when present.
     @Override public String semanticName() { return Objects.requireNonNullElse(super.semanticName(), "Video"); }
+
+    /// Whether active video keeps the display awake.
+    private boolean keepAwake = true;
+    /// Available only while mounted in a supporting host.
+    private @Nullable WakeLockCapability wakeLocks;
+    /// Independent lease for this view.
+    private @Nullable WakeLockHandle playbackLock;
+
+    /// Enables idle inhibition for playing video. Enabled by default.
+    public VideoView keepScreenAwakeWhilePlaying(boolean enabled) {
+        keepAwake = enabled;
+        if (wakeLocks != null) updateWakeLock();
+        return this;
+    }
+
+    /// Tracks stream selection even if the backend retains its previous video dimensions.
+    private void updateWakeLock() {
+        var state = player.state().get();
+        var size = player.videoSize().get();
+        var tracks = player.tracks().get();
+        boolean hasVideo = !size.isEmpty();
+        boolean listed = false;
+        for (var track : tracks) {
+            if (track.kind() == MediaTrackKind.VIDEO) {
+                if (!listed) hasVideo = false;
+                listed = true;
+                hasVideo |= track.selected();
+            }
+        }
+        if (wakeLocks != null && keepAwake && state == MediaState.PLAYING && hasVideo) {
+            if (playbackLock == null) playbackLock = wakeLocks.acquire(WakeLockKind.DISPLAY, "Video playback");
+        } else releaseWakeLock();
+    }
+
+    /// Releases only this view's lease.
+    private void releaseWakeLock() {
+        if (playbackLock != null) playbackLock.close();
+        playbackLock = null;
+    }
 }
