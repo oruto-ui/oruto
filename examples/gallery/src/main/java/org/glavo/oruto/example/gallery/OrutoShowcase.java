@@ -259,6 +259,12 @@ public final class OrutoShowcase {
                 var hinting = app.state.hinting.peek();
                 session.runOnPresentBarrier(() -> presenter.configureText(lcd, hinting));
             });
+            app.state.swapchainColorMode.set(presenter.activeSwapchainColorMode());
+            presenter.setSwapchainColorModeListener(colorMode -> host.eventLoop().post(() -> {
+                if (root.isMounted() && presenter.activeSwapchainColorMode() == colorMode) {
+                    runtime.runEventBatch(() -> app.state.swapchainColorMode.set(colorMode));
+                }
+            }));
             presenter.setBackendChangeListener(option -> host.eventLoop().post(() -> {
                 if (root.isMounted() && presenter.activeBackendOption().equals(option)) {
                     if (remote != null) {

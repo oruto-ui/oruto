@@ -394,6 +394,17 @@ gr-3d-hw = GPU 3D
 gr-3d-sw = 软件 Z-Buffer
 gr-3d-pick-none = 点击任意 3D 物体进行拾取
 gr-3d-pick-hit = 已拾取 { $id }，坐标 ({ NUMBER($x, minimumFractionDigits: 2, maximumFractionDigits: 2) }, { NUMBER($y, minimumFractionDigits: 2, maximumFractionDigits: 2) }, { NUMBER($z, minimumFractionDigits: 2, maximumFractionDigits: 2) })
+gr-hdr-title = 广色域与 HDR
+gr-hdr-policy = 色彩策略
+gr-hdr-policy-managed = 自动管理
+gr-hdr-policy-bypass = 精确直通
+gr-hdr-tone = 色调映射
+gr-hdr-gamut-label = sRGB 与 Display P3 对比
+gr-hdr-ramp-label = HDR 亮度阶梯
+gr-hdr-gainmap-label = UltraHDR 增益图
+gr-hdr-srgb = sRGB
+gr-hdr-p3 = P3
+gr-hdr-headroom = 余量 { NUMBER($value, minimumFractionDigits: 1, maximumFractionDigits: 1) }x
 
 ## WebView & Hybrid
 wv-title = 混合渲染工作台

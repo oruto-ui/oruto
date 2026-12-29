@@ -198,7 +198,7 @@ See [Software rasterizer performance](software-rasterizer-performance.md) for JM
 ### 5.3 Virtual Outputs, Shared Textures, and Color
 
 - **Virtual Outputs**: `VirtualOutputHost` runs full `WindowHostSession`s headlessly with premultiplied `Color.TRANSPARENT`, exporting deterministic frames to `RawFrameSink`.
-- **Shared Textures & Backdrops**: Symmetric `SharedTextureExportCapability` and `SharedTextureImportCapability` work across D3D11 (`DXGI_SHARED_HANDLE`), Metal (`MACOS_IOSURFACE_ID`), and Vulkan (`LINUX_DMA_BUF_FD`). `:oruto-output-spout` implements a pure-Java FFM **Spout2** sender on 64-bit Windows with zero bundled `Spout.dll`. Native backdrops bind Win11 DWM Mica/Acrylic, macOS glass/vibrancy views, and Wayland background effects; `Color` preserves `ColorSpace` metadata (`sRGB`, `Display P3`, `Rec.2020`, `OKLab`/`OKLCH`).
+- **Shared Textures, Backdrops, & Wide-Gamut / HDR Color**: Symmetric `SharedTextureExportCapability` and `SharedTextureImportCapability` work across D3D11 (`DXGI_SHARED_HANDLE`), Metal (`MACOS_IOSURFACE_ID`), and Vulkan (`LINUX_DMA_BUF_FD`). `:oruto-output-spout` implements a pure-Java FFM **Spout2** sender on 64-bit Windows with zero bundled `Spout.dll`. Native backdrops bind Win11 DWM Mica/Acrylic, macOS glass/vibrancy views, and Wayland background effects. `Color` preserves `ColorSpace` metadata (`sRGB`, `Display P3`, `Rec.2020`, `EXTENDED_LINEAR_SRGB`, `PQ`, `HLG`, `OKLab`/`OKLCH`) with BT.2408, ACES Filmic, and hard-clip tone/gamut mapping, `GainMapComposer` for UltraHDR / ISO 21496-1 reconstruction, Display P3 PDF `CalRGB` export, and cross-platform display color/HDR probing. Both CPU and GPU renderers run color-managed FP16 offscreen pipelines (`OUTPUT_RESOLVE` shader pass, `ColorManagementPolicy.MANAGED` / `EXACT_BYPASS`, zero-extra-pass SDR identity). `SwapchainColorCapability` promotes swapchains across D3D11 scRGB (`R16G16B16A16_FLOAT` with `sdrWhiteNits / 80` scaling), Metal (`DisplayP3` / `RGBA16Float` EDR), Vulkan (`VK_EXT_swapchain_colorspace` for scRGB, PQ10, and Display P3), and WebGPU (`display-p3` / `rgba16float` extended `toneMapping`), orchestrated on demand by `SwapchainColorController` with a 2-second one-shot demotion hysteresis deadline.
 
 ---
 
@@ -294,6 +294,6 @@ Android API 26+ compiles Oruto apps into a GraalVM 25 Native Image shared librar
 
 - **Optional Modules**: `:oruto-webview-jcef` (JVM-only JBR/`jcefmaven` OSR bridge, quarantined outside the AOT/desktop-free guardrail set) and `:oruto-remote-codec` (portable `SceneDelta` wire codec).
 - **Typography**: Apple AAT, broader language dictionaries, and further shaping and raster parity work.
-- **Graphics & Output**: HDR surface promotion, `ColorManagementPolicy.EXACT_BYPASS`, planar `NV12`/`P010` YUV underlays, and macOS `Syphon` / Linux `PipeWire` shared-texture outputs.
+- **Graphics & Output**: planar `NV12`/`P010` YUV underlays, and macOS `Syphon` / Linux `PipeWire` shared-texture outputs.
 - **Desktop & Focus**: Cross-boundary `NativeViewHost` focus handoff, general `FocusPolicy.NEVER_ACTIVATE`, external-caret IME overlays, `MediaSessionHost` (SMTC / NowPlaying / MPRIS2), OS autofill/WebAuthn, and foldable `ViewportSafeGeometry`.
 - **Tier-3 Targets**: SDL3 SPI adapter.

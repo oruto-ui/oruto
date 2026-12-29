@@ -1,6 +1,8 @@
 package org.glavo.oruto.example.gallery;
 
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.color.ColorManagementPolicy;
+import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.BuildContext;
@@ -95,7 +97,9 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 .with(Environment.LOCALE, initial.locale())
                 .with(Environment.WRITING_MODE, state.writingMode())
                 .with(Environment.TEXT_DIRECTION, initial.isRightToLeft() ? TextDirection.RTL : TextDirection.LTR)
-                .with(Environment.HIGH_CONTRAST, state.theme.peek().appearance() == ThemeAppearance.HIGH_CONTRAST);
+                .with(Environment.HIGH_CONTRAST, state.theme.peek().appearance() == ThemeAppearance.HIGH_CONTRAST)
+                .with(Environment.COLOR_MANAGEMENT_POLICY, state.colorPolicy.peek())
+                .with(Environment.TONE_MAPPING_MODE, state.toneMapping.peek());
     }
 
     /// Keeps mounted content and host-owned surfaces in sync with the gallery preferences.
@@ -157,6 +161,21 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                     }
                 });
             }
+        });
+        var lastPolicy = new ColorManagementPolicy[]{state.colorPolicy.peek()};
+        var lastTone = new ToneMappingMode[]{state.toneMapping.peek()};
+        root.mountScope().effect(() -> {
+            var nextPolicy = state.colorPolicy.get();
+            var nextTone = state.toneMapping.get();
+            if (nextPolicy == lastPolicy[0] && nextTone == lastTone[0]) return;
+            lastPolicy[0] = nextPolicy;
+            lastTone[0] = nextTone;
+            session.runtime().scheduleAfterCommit(() -> {
+                if (!root.isMounted()) return;
+                windowManager.updateBaseEnvironment(current -> current
+                        .with(Environment.COLOR_MANAGEMENT_POLICY, nextPolicy)
+                        .with(Environment.TONE_MAPPING_MODE, nextTone));
+            });
         });
     }
 

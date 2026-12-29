@@ -394,6 +394,17 @@ gr-3d-hw = GPU 3D
 gr-3d-sw = Software Z-Buffer
 gr-3d-pick-none = 3D オブジェクトをクリックして選択
 gr-3d-pick-hit = { $id } を選択 ({ NUMBER($x, minimumFractionDigits: 2, maximumFractionDigits: 2) }, { NUMBER($y, minimumFractionDigits: 2, maximumFractionDigits: 2) }, { NUMBER($z, minimumFractionDigits: 2, maximumFractionDigits: 2) })
+gr-hdr-title = 広色域 & HDR
+gr-hdr-policy = ポリシー
+gr-hdr-policy-managed = 自動管理
+gr-hdr-policy-bypass = 直接パス
+gr-hdr-tone = トーンマッピング
+gr-hdr-gamut-label = sRGB と Display P3 の比較
+gr-hdr-ramp-label = HDR 輝度ランプ
+gr-hdr-gainmap-label = UltraHDR ゲインマップ
+gr-hdr-srgb = sRGB
+gr-hdr-p3 = P3
+gr-hdr-headroom = ヘッドルーム { NUMBER($value, minimumFractionDigits: 1, maximumFractionDigits: 1) }x
 
 ## WebView & Hybrid
 wv-title = ハイブリッド作業台

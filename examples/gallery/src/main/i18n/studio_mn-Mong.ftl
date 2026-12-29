@@ -394,6 +394,17 @@ gr-3d-hw = GPU 3D
 gr-3d-sw = Software Z-Buffer
 gr-3d-pick-none = Click any 3D object to pick
 gr-3d-pick-hit = { $id } ({ NUMBER($x, minimumFractionDigits: 2, maximumFractionDigits: 2) }, { NUMBER($y, minimumFractionDigits: 2, maximumFractionDigits: 2) }, { NUMBER($z, minimumFractionDigits: 2, maximumFractionDigits: 2) })
+gr-hdr-title = ᠥᠷᠭᠡᠨ ᠥᠩᠭᠡ ᠪᠠ HDR
+gr-hdr-policy = ᠪᠣᠳᠣᠯᠭ᠎ᠠ
+gr-hdr-policy-managed = ᠥᠪᠡᠷ ᠢᠶᠡᠨ ᠵᠣᠬᠢᠴᠠᠭᠤᠯᠬᠤ
+gr-hdr-policy-bypass = ᠰᠢᠭᠤᠳ ᠳᠠᠮᠵᠢᠭᠤᠯᠬᠤ
+gr-hdr-tone = ᠥᠩᠭᠡ ᠶᠢᠨ ᠪᠠᠭᠤᠯᠭ᠎ᠠ
+gr-hdr-gamut-label = sRGB ᠪᠠ Display P3 ᠬᠠᠷᠢᠴᠠᠭᠤᠯᠤᠯᠲᠠ
+gr-hdr-ramp-label = HDR ᠭᠡᠷᠡᠯ ᠦᠨ ᠱᠠᠲᠤ
+gr-hdr-gainmap-label = UltraHDR ᠨᠡᠮᠡᠯᠲᠡ ᠵᠢᠷᠤᠭ
+gr-hdr-srgb = sRGB
+gr-hdr-p3 = P3
+gr-hdr-headroom = ᠢᠯᠡᠭᠦᠴᠡ { NUMBER($value, minimumFractionDigits: 1, maximumFractionDigits: 1) }x
 
 ## WebView & Hybrid
 wv-title = ᠬᠣᠯᠢᠮᠠᠭ ᠠᠵᠢᠯ ᠤᠨ ᠲᠠᠪᠴᠠᠩ

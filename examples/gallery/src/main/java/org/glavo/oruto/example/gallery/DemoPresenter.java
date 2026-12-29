@@ -3,9 +3,15 @@ package org.glavo.oruto.example.gallery;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.core.host.PresentationMetrics;
 import org.glavo.oruto.app.AppRenderResources;
+import org.glavo.oruto.app.SwapchainColorController;
+import org.glavo.oruto.base.color.ColorManagementPolicy;
+import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.DamageRegion;
+import org.glavo.oruto.core.DeadlineHandle;
+import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.GlyphHintingMode;
+import org.glavo.oruto.spi.host.DisplayColorSpace;
 
 import org.glavo.oruto.spi.surface.NativeHandleCapability;
 import org.glavo.oruto.spi.surface.PresentationSurfaceResetCapability;
@@ -97,6 +103,13 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     private boolean preferRemoteGpu = true;
     /// Invoked on the presenter thread when the effective selection changes.
     private volatile @Nullable Consumer<BackendOption> backendChangeListener;
+    /// On-demand swapchain color-space promotion and demotion hysteresis controller.
+    private final SwapchainColorController colorController =
+            new SwapchainColorController(this::scheduleDemotion, this::publishSwapchainColorMode);
+    /// Invoked when the effective swapchain color mode changes.
+    private volatile @Nullable Consumer<SwapchainColorMode> swapchainColorModeListener;
+    /// Pending UI-thread one-shot deadline for swapchain demotion, or null when unarmed.
+    private @Nullable DeadlineHandle demotionHandle;
 
     /// Returns the backend selected for the next presentation.
     public String activeBackendId() { return active.id(); }
@@ -104,9 +117,57 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     /// Returns a consistent snapshot of the badge and selection.
     public BackendOption activeBackendOption() { return active; }
 
+    /// Returns the latest effective swapchain presentation color mode.
+    public SwapchainColorMode activeSwapchainColorMode() { return colorController.activeMode(); }
+
     /// Observes both requested transitions and automatic recovery.
     public void setBackendChangeListener(@Nullable Consumer<BackendOption> listener) {
         backendChangeListener = listener;
+    }
+
+    /// Observes changes in the active swapchain color mode.
+    public void setSwapchainColorModeListener(@Nullable Consumer<SwapchainColorMode> listener) {
+        swapchainColorModeListener = listener;
+    }
+
+    /// Forwards swapchain mode changes to the optional listener.
+    private void publishSwapchainColorMode(SwapchainColorMode mode) {
+        @Nullable var listener = swapchainColorModeListener;
+        if (listener != null) listener.accept(mode);
+    }
+
+    /// Schedules a single UI-thread wakeup when a swapchain demotion deadline expires.
+    private void scheduleDemotion(long deadlineNanos) {
+        @Nullable var attached = session;
+        if (attached == null) return;
+        attached.platformHost().eventLoop().post(() -> {
+            if (demotionHandle != null) {
+                demotionHandle.cancel();
+                demotionHandle = null;
+            }
+            if (attached.runtime().isClosed()) return;
+            demotionHandle = attached.runtime().deadlines().scheduleAt(deadlineNanos, () -> {
+                demotionHandle = null;
+                if (!attached.runtime().isClosed()) {
+                    attached.runtime().requestCommit(DirtyDomain.PAINT);
+                    window.requestWakeup();
+                }
+            });
+        });
+    }
+
+    /// Cancels any armed swapchain demotion deadline on the UI thread.
+    private void cancelDemotion() {
+        @Nullable var attached = session;
+        if (attached == null) return;
+        Runnable task = () -> {
+            if (demotionHandle != null) {
+                demotionHandle.cancel();
+                demotionHandle = null;
+            }
+        };
+        if (attached.platformHost().eventLoop().isPlatformThread()) task.run();
+        else attached.platformHost().eventLoop().post(task);
     }
 
     /// Publishes only changes in the effective backend.
@@ -325,6 +386,11 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
             chain.resize(size.width(), size.height());
             damage = null;
         }
+        // Negotiate color mode before retained-damage skipping so expired demotion deadlines take effect.
+        if (colorController.prepareFrame(Objects.requireNonNull(device), Objects.requireNonNull(chain),
+                Objects.requireNonNull(renderer), scene)) {
+            damage = null;
+        }
         // An unchanged retained surface is already current. Skipping it is not a device failure.
         if (chain.retainsPreviousFrame() && damage != null && damage.intersect(new Rect(0, 0,
                 chain.width() / scene.scaleFactor(), chain.height() / scene.scaleFactor())).isEmpty()) return true;
@@ -363,6 +429,8 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
             chain = null;
             renderer = null;
             device = null;
+            colorController.reset();
+            cancelDemotion();
             if (batches != null) {
                 try {
                     batches.collectCompleted();
@@ -389,13 +457,33 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
 
     /// Applies the selected text policy to both backends.
     void configureText(boolean lcd, GlyphHintingMode mode) {
-        order = lcd ? SubpixelLayout.RGB_HORIZONTAL : SubpixelLayout.NONE;
+        configureText(lcd ? SubpixelLayout.RGB_HORIZONTAL : SubpixelLayout.NONE, mode);
+    }
+
+    /// Applies subpixel and hinting policy to both CPU and GPU presenters.
+    @Override public void configureText(SubpixelLayout layout, GlyphHintingMode mode) {
+        order = layout;
         hinting = mode;
+        for (var presenter : cpus) presenter.configureText(layout, mode);
+        @Nullable var activeRenderer = renderer;
+        if (activeRenderer != null) activeRenderer.configureText(layout, mode);
+    }
+
+    /// Updates display color capabilities and color-management policy for CPU and GPU presenters.
+    @Override public void configureColor(DisplayColorSpace colorSpace, float hdrHeadroom, float sdrWhiteNits,
+                                         ColorManagementPolicy policy, ToneMappingMode toneMapping) {
+        colorController.configure(colorSpace, hdrHeadroom, sdrWhiteNits, policy, toneMapping);
+        for (var presenter : cpus) {
+            presenter.configureColor(colorController.displayHeadroom(), colorController.sdrWhiteNits(),
+                    colorController.toneMapping(), colorController.policy());
+        }
     }
 
     private CpuSurfacePresenter software() {
         var presenter = cpu.get();
         presenter.configureText(order, hinting);
+        presenter.configureColor(colorController.displayHeadroom(), colorController.sdrWhiteNits(),
+                colorController.toneMapping(), colorController.policy());
         return presenter;
     }
 }

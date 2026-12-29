@@ -401,6 +401,17 @@ gr-3d-hw = GPU 3D
 gr-3d-sw = Software Z-Buffer
 gr-3d-pick-none = انقر على أي جسم ثلاثي الأبعاد لاختياره
 gr-3d-pick-hit = { $id } ({ NUMBER($x, minimumFractionDigits: 2, maximumFractionDigits: 2) }, { NUMBER($y, minimumFractionDigits: 2, maximumFractionDigits: 2) }, { NUMBER($z, minimumFractionDigits: 2, maximumFractionDigits: 2) })
+gr-hdr-title = النطاق اللوني الواسع وHDR
+gr-hdr-policy = السياسة
+gr-hdr-policy-managed = إدارة تلقائية
+gr-hdr-policy-bypass = تمرير مباشر
+gr-hdr-tone = تخطيط النغمات
+gr-hdr-gamut-label = مقارنة sRGB وDisplay P3
+gr-hdr-ramp-label = تدرج سطوع HDR
+gr-hdr-gainmap-label = خريطة كسب UltraHDR
+gr-hdr-srgb = sRGB
+gr-hdr-p3 = P3
+gr-hdr-headroom = الهامش { NUMBER($value, minimumFractionDigits: 1, maximumFractionDigits: 1) }x
 
 ## WebView & Hybrid
 wv-title = مساحة العمل الهجينة

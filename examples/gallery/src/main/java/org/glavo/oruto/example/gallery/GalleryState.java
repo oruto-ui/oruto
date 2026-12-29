@@ -3,6 +3,8 @@ package org.glavo.oruto.example.gallery;
 import org.glavo.oruto.scene.GlyphHintingMode;
 
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.color.ColorManagementPolicy;
+import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.reactive.BooleanSignal;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.FloatSignal;
@@ -14,6 +16,7 @@ import org.glavo.oruto.core.widgets.ImageFit;
 import org.glavo.oruto.devtools.reload.ReloadableStateRegistry;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.scene.ImageSampling;
+import org.glavo.oruto.spi.gpu.SwapchainColorMode;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Accent;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Theme;
@@ -409,6 +412,12 @@ final class GalleryState {
     final Signal<ImageFit> imageFit = Signal.of(ImageFit.CONTAIN);
     /// Selected image sampling mode for the oruto-image showcase.
     final Signal<org.glavo.oruto.scene.ImageSampling> imageSampling = Signal.of(org.glavo.oruto.scene.ImageSampling.LINEAR);
+    /// Active color-management policy for the Wide Gamut & HDR showcase.
+    final Signal<ColorManagementPolicy> colorPolicy = Signal.of(ColorManagementPolicy.MANAGED);
+    /// Active tone-mapping operator for the Wide Gamut & HDR showcase.
+    final Signal<ToneMappingMode> toneMapping = Signal.of(ToneMappingMode.BT2408);
+    /// Active swapchain presentation color mode reported by the presenter.
+    final Signal<SwapchainColorMode> swapchainColorMode = Signal.of(SwapchainColorMode.SDR_SRGB);
 
     /// Initializes reactive bindings without allocating the large catalog eagerly.
     GalleryState() {

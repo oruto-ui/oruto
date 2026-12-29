@@ -5,9 +5,12 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.image.AlphaMode;
 import org.glavo.oruto.image.EncodeOptions;
+import org.glavo.oruto.image.GainMapComposer;
+import org.glavo.oruto.image.HdrGainMapMetadata;
 import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.image.PixelBuffer;
+import org.glavo.oruto.image.PixelBufferAllocator;
 import org.glavo.oruto.image.PixelFormat;
 import org.glavo.oruto.render.cpu.CpuAlphaMode;
 import org.glavo.oruto.render.cpu.CpuPixelFormat;
@@ -33,6 +36,8 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
     static final ImageResourceId PNG_ARTWORK_ID = new ImageResourceId(900_001L);
     /// Stable resource identifier for the decoded QOI artwork.
     static final ImageResourceId QOI_ARTWORK_ID = new ImageResourceId(900_002L);
+    /// Stable resource identifier for the synthetic UltraHDR gain-map composite image.
+    static final ImageResourceId GAINMAP_ARTWORK_ID = new ImageResourceId(900_003L);
 
     /// Metadata produced when encoding and decoding one codec sample lazily.
     @NotNullByDefault
@@ -42,7 +47,7 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
     /// Active local image, if the user has replaced the sample.
     final Signal<@Nullable CodecAsset> imported = Signal.of(null);
     /// Imported snapshots have distinct IDs so in-flight frames retain the old texture.
-    private long nextImageId = 900_003L;
+    private long nextImageId = 900_004L;
     /// Lifecycle ledger pinning gallery images until the session shuts down.
     private final ResourceLifecycleTracker tracker;
     /// Secondary resolver serving screen captures.
@@ -53,6 +58,8 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
     private volatile @Nullable CodecAsset pngAsset;
     /// Lazily generated QOI codec sample metadata.
     private volatile @Nullable CodecAsset qoiAsset;
+    /// Whether the synthetic UltraHDR gain-map composite has been pinned.
+    private volatile boolean gainMapReady;
 
     /// Creates an image store backed by the given resource ledger and fallback resolver.
     DemoImageStore(ResourceLifecycleTracker tracker, ImageResourceResolver fallback) {
@@ -77,6 +84,44 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
     synchronized CodecAsset qoiAsset() {
         if (qoiAsset == null) qoiAsset = sample(ImageFormat.QOI, QOI_ARTWORK_ID);
         return qoiAsset;
+    }
+
+    /// Lazily composes a synthetic UltraHDR gain-map sample into extended linear RGBA16F.
+    synchronized ImageResourceId gainMapAsset() {
+        if (!gainMapReady) {
+            int w = ARTWORK_WIDTH;
+            int h = ARTWORK_HEIGHT;
+            int gmW = w / 2;
+            int gmH = h / 2;
+            byte[] gainPixels = new byte[gmW * gmH];
+            for (int y = 0; y < gmH; y++) {
+                for (int x = 0; x < gmW; x++) {
+                    float sx = x * 2f;
+                    float sy = y * 2f;
+                    float dSun = (float) Math.hypot(sx - w * 0.70f, sy - h * 0.34f);
+                    float sunBoost = Math.clamp((44f - dSun) / 22f, 0f, 1f);
+                    float ribbon = Math.clamp((5f - Math.abs((sx * 0.55f + sy) - 188f)) / 4f, 0f, 1f) * 0.7f;
+                    float boost = Math.max(sunBoost, ribbon);
+                    gainPixels[y * gmW + x] = (byte) Math.clamp(Math.round(boost * 255f), 0, 255);
+                }
+            }
+            var metadata = HdrGainMapMetadata.sdrBase(2.0f, 2.0f);
+            var allocator = PixelBufferAllocator.heap();
+            try (var base = PixelBuffer.wrapBorrowed(
+                    MemorySegment.ofArray(generateArtworkPixels()), w, h, w * 4,
+                    PixelFormat.RGBA8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB);
+                 var gainMap = PixelBuffer.wrapBorrowed(
+                    MemorySegment.ofArray(gainPixels), gmW, gmH, gmW,
+                    PixelFormat.R8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB);
+                 var composed = GainMapComposer.compose(base, gainMap, metadata, 3.0f, allocator)) {
+                byte[] fp16Bytes = composed.segment().toArray(ValueLayout.JAVA_BYTE);
+                pin(GAINMAP_ARTWORK_ID, new ImageView(
+                        MemorySegment.ofArray(fp16Bytes), w, h, composed.strideBytes(),
+                        CpuPixelFormat.RGBA16_FLOAT, CpuAlphaMode.OPAQUE, ColorSpace.EXTENDED_LINEAR_SRGB));
+            }
+            gainMapReady = true;
+        }
+        return GAINMAP_ARTWORK_ID;
     }
 
     /// Registers the browser-decoded sample in straight RGBA order.
@@ -214,6 +259,7 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
         if (local != null) tracker.unpin(ResourceKey.of(local.id()));
         if (images.containsKey(PNG_ARTWORK_ID)) tracker.unpin(ResourceKey.of(PNG_ARTWORK_ID));
         if (images.containsKey(QOI_ARTWORK_ID)) tracker.unpin(ResourceKey.of(QOI_ARTWORK_ID));
+        if (images.containsKey(GAINMAP_ARTWORK_ID)) tracker.unpin(ResourceKey.of(GAINMAP_ARTWORK_ID));
         tracker.collectReclaimable();
     }
 }

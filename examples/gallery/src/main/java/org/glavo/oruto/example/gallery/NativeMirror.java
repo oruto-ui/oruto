@@ -1,10 +1,16 @@
 package org.glavo.oruto.example.gallery;
 
 import org.jetbrains.annotations.*;
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.color.ColorManagementPolicy;
+import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.platform.web.*;
+import org.glavo.oruto.scene.GlyphHintingMode;
+import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.tree.Scene;
+import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.*;
@@ -33,6 +39,20 @@ final class NativeMirror implements SurfacePresenter, SurfaceEventListener, Wind
     private @Nullable WindowHostSession owner;
     /// Browser input is bound only when a controller is present.
     private boolean controlling;
+    /// Latest subpixel order forwarded to primary and secondary presenters.
+    private SubpixelLayout textSubpixel = SubpixelLayout.NONE;
+    /// Latest glyph hinting mode forwarded to primary and secondary presenters.
+    private GlyphHintingMode textHinting = GlyphHintingMode.NONE;
+    /// Latest display color space forwarded to primary and secondary presenters.
+    private DisplayColorSpace colorSpace = DisplayColorSpace.SRGB;
+    /// Latest HDR headroom multiplier forwarded to primary and secondary presenters.
+    private float hdrHeadroom = 1.0f;
+    /// Latest SDR white luminance in nits forwarded to primary and secondary presenters.
+    private float sdrWhiteNits = Color.REFERENCE_SDR_WHITE_NITS;
+    /// Latest color-management policy forwarded to primary and secondary presenters.
+    private ColorManagementPolicy colorPolicy = ColorManagementPolicy.MANAGED;
+    /// Latest tone-mapping operator forwarded to primary and secondary presenters.
+    private ToneMappingMode toneMapping = ToneMappingMode.BT2408;
 
     /// Opens the endpoint only on explicit request.
     NativeMirror(WebMirrorConfig config, PlatformHost host, WindowSurface window, SurfacePresenter primary,
@@ -75,6 +95,8 @@ final class NativeMirror implements SurfacePresenter, SurfaceEventListener, Wind
         var remote = Objects.requireNonNull(browser.queryCapability(RemoteGpuCapability.class));
         var secondary = new DemoPresenter(browser, fonts.resources(images), null, remote);
         secondary.session = owner;
+        secondary.configureText(textSubpixel, textHinting);
+        secondary.configureColor(colorSpace, hdrHeadroom, sdrWhiteNits, colorPolicy, toneMapping);
         secondaryViews.put(nativeSurface, secondary);
         var stream = new MirroringSurfacePresenter(nativeSurface, primary, browser, secondary, tracker, endpoint::hasViewers);
         streams.put(nativeSurface, stream);
@@ -107,6 +129,26 @@ final class NativeMirror implements SurfacePresenter, SurfaceEventListener, Wind
         @Nullable var stream = streams.remove(popup);
         if (stream != null) stream.close();
         endpoint.closeMirrorPopup(popup.surfaceId());
+    }
+
+    /// Forwards text rasterization policy to primary and all active mirror presenters.
+    @Override public void configureText(SubpixelLayout layout, GlyphHintingMode mode) {
+        textSubpixel = layout;
+        textHinting = mode;
+        primary.configureText(layout, mode);
+        secondaryViews.values().forEach(view -> view.configureText(layout, mode));
+    }
+
+    /// Forwards display color configuration to primary and all active mirror presenters.
+    @Override public void configureColor(DisplayColorSpace space, float headroom, float whiteNits,
+                                         ColorManagementPolicy policy, ToneMappingMode tone) {
+        colorSpace = space;
+        hdrHeadroom = headroom;
+        sdrWhiteNits = whiteNits;
+        colorPolicy = policy;
+        toneMapping = tone;
+        primary.configureColor(space, headroom, whiteNits, policy, tone);
+        secondaryViews.values().forEach(view -> view.configureColor(space, headroom, whiteNits, policy, tone));
     }
 
     /// Routes a native scene and its independent browser copy.

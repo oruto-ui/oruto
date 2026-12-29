@@ -105,6 +105,12 @@ public final class WasmGallery {
                 session.runtime().scheduleAfterCommit(() -> state.backendId.set(id));
             }
         });
+        root.mountScope().effect(() -> {
+            var mode = presenter.activeSwapchainColorMode().get();
+            if (mode != state.swapchainColorMode.peek()) {
+                session.runtime().scheduleAfterCommit(() -> state.swapchainColorMode.set(mode));
+            }
+        });
     }
 
     /// The software presenter remains active during an adapter request.

@@ -397,6 +397,17 @@ gr-3d-hw = GPU 3D
 gr-3d-sw = Software Z-Buffer
 gr-3d-pick-none = Click any 3D object to pick
 gr-3d-pick-hit = Picked { $id } at ({ NUMBER($x, minimumFractionDigits: 2, maximumFractionDigits: 2) }, { NUMBER($y, minimumFractionDigits: 2, maximumFractionDigits: 2) }, { NUMBER($z, minimumFractionDigits: 2, maximumFractionDigits: 2) })
+gr-hdr-title = Wide Gamut & HDR
+gr-hdr-policy = Policy
+gr-hdr-policy-managed = Managed
+gr-hdr-policy-bypass = Exact Bypass
+gr-hdr-tone = Tone Mapping
+gr-hdr-gamut-label = sRGB vs Display P3
+gr-hdr-ramp-label = HDR Luminance Ramp
+gr-hdr-gainmap-label = UltraHDR Gain Map
+gr-hdr-srgb = sRGB
+gr-hdr-p3 = P3
+gr-hdr-headroom = Headroom { NUMBER($value, minimumFractionDigits: 1, maximumFractionDigits: 1) }x
 
 ## WebView & Hybrid
 wv-title = Hybrid Workbench

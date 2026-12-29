@@ -1,6 +1,9 @@
 package org.glavo.oruto.example.gallery;
 
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.color.ColorManagementPolicy;
+import org.glavo.oruto.base.color.ColorSpace;
+import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.Affine;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Point;
@@ -73,6 +76,7 @@ import org.glavo.oruto.scene3d.math.Vec3;
 import org.glavo.oruto.scene3d.mesh.Mesh3d;
 import org.glavo.oruto.scene3d.mesh.Primitives3d;
 import org.glavo.oruto.spi.gpu.GpuCullMode;
+import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.ActionButton;
@@ -123,7 +127,7 @@ final class GraphicsPage {
 
     /// Adds the desktop image codec demo.
     static Widget build(GalleryState state, WindowHostSession session, DemoImageStore imageStore) {
-        return build(state, session, GraphicsPage::blockUiThread, PdfExportOptions.DEFAULT,
+        return build(state, session, imageStore, GraphicsPage::blockUiThread, PdfExportOptions.DEFAULT,
                 imageCodecCard(state, imageStore, Signal.of(imageStore.pngAsset()), null));
     }
 
@@ -152,13 +156,13 @@ final class GraphicsPage {
     /// Uses browser PNG decoding and exports without native zlib.
     static Widget browser(GalleryState state, WindowHostSession session, Runnable blockUiThread, DemoImageStore images,
                           ReadableSignal<DemoImageStore.@Nullable CodecAsset> png, @Nullable ImageActions actions) {
-        return build(state, session, blockUiThread, new PdfExportOptions(false, true, false),
+        return build(state, session, images, blockUiThread, new PdfExportOptions(false, true, false),
                 imageCodecCard(state, images, png, actions));
     }
 
     /// Shares card layout across renderers.
-    private static Widget build(GalleryState state, WindowHostSession session, Runnable blockUiThread,
-                                PdfExportOptions pdfOptions, Widget codecCard) {
+    private static Widget build(GalleryState state, WindowHostSession session, DemoImageStore imageStore,
+                                Runnable blockUiThread, PdfExportOptions pdfOptions, Widget codecCard) {
         var midRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START).children(
                 FlexItem.grow(1).applyTo(vectorLabCard(state)),
                 FlexItem.grow(1).applyTo(benchmarkCard(state)));
@@ -168,8 +172,162 @@ final class GraphicsPage {
         return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(GalleryComponents.pageHeader(state.messages().grTitle(), null, null),
                         new CompositionShowcase(state, session, blockUiThread), new DeclarativeMotionShowcase(state).view(),
-                        opticalGlassCard(state), viewport3dCard(state),
+                        opticalGlassCard(state), wideGamutHdrCard(state, imageStore), viewport3dCard(state),
                         svgStudioCard(state, pdfOptions), midRow, bottom);
+    }
+
+    /// Interactive showcase for Display P3 wide gamut, HDR luminance ramps, UltraHDR gain map, and output policy.
+    private static Widget wideGamutHdrCard(GalleryState state, DemoImageStore imageStore) {
+        var m = state.messages();
+        var displaySpace = Signal.of(DisplayColorSpace.SRGB);
+        var displayHeadroom = Signal.ofFloat(1.0f);
+
+        var readout = Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                GalleryComponents.badge(() -> displaySpace.get().name(), GalleryComponents.Tone.INFORMATIVE),
+                GalleryComponents.badge(() -> state.messages().grHdrHeadroom(displayHeadroom.get()),
+                        GalleryComponents.Tone.POSITIVE),
+                GalleryComponents.badge(() -> state.swapchainColorMode.get().name(), GalleryComponents.Tone.ACCENT));
+        var telemetryHost = new DisplayColorObserver(displaySpace, displayHeadroom, readout);
+
+        var policyChips = Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                GalleryComponents.fieldLabel(m.grHdrPolicy()),
+                new GalleryComponents.FilterChip(
+                        Signal.computed(() -> state.colorPolicy.get() == ColorManagementPolicy.MANAGED),
+                        m.grHdrPolicyManaged(), () -> state.colorPolicy.set(ColorManagementPolicy.MANAGED)),
+                new GalleryComponents.FilterChip(
+                        Signal.computed(() -> state.colorPolicy.get() == ColorManagementPolicy.EXACT_BYPASS),
+                        m.grHdrPolicyBypass(), () -> state.colorPolicy.set(ColorManagementPolicy.EXACT_BYPASS)));
+
+        var toneChips = Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                GalleryComponents.fieldLabel(m.grHdrTone()),
+                new GalleryComponents.FilterChip(
+                        Signal.computed(() -> state.toneMapping.get() == ToneMappingMode.BT2408),
+                        "BT.2408", () -> state.toneMapping.set(ToneMappingMode.BT2408)),
+                new GalleryComponents.FilterChip(
+                        Signal.computed(() -> state.toneMapping.get() == ToneMappingMode.ACES_FILMIC),
+                        "ACES", () -> state.toneMapping.set(ToneMappingMode.ACES_FILMIC)),
+                new GalleryComponents.FilterChip(
+                        Signal.computed(() -> state.toneMapping.get() == ToneMappingMode.CLIP),
+                        "CLIP", () -> state.toneMapping.set(ToneMappingMode.CLIP)));
+
+        var controls = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(policyChips, toneChips);
+
+        var gamutPairs = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                gamutSwatchPair(m.grHdrSrgb(), m.grHdrP3(),
+                        Color.srgb(1f, 0f, 0f), Color.of(ColorSpace.DISPLAY_P3, 1f, 0f, 0f, 1f)),
+                gamutSwatchPair(m.grHdrSrgb(), m.grHdrP3(),
+                        Color.srgb(0f, 1f, 0f), Color.of(ColorSpace.DISPLAY_P3, 0f, 1f, 0f, 1f)),
+                gamutSwatchPair(m.grHdrSrgb(), m.grHdrP3(),
+                        Color.srgb(0f, 1f, 1f), Color.of(ColorSpace.DISPLAY_P3, 0f, 1f, 1f, 1f)),
+                gamutSwatchPair(m.grHdrSrgb(), m.grHdrP3(),
+                        Color.srgb(1f, 0f, 1f), Color.of(ColorSpace.DISPLAY_P3, 1f, 0f, 1f, 1f)));
+
+        var gamutSection = Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                GalleryComponents.fieldLabel(m.grHdrGamutLabel()),
+                gamutPairs);
+
+        var rampStops = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                hdrRampSwatch(1.0f), hdrRampSwatch(1.5f), hdrRampSwatch(2.0f), hdrRampSwatch(3.0f), hdrRampSwatch(4.0f));
+        var rampSection = Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                GalleryComponents.fieldLabel(m.grHdrRampLabel()),
+                rampStops);
+
+        var gainMapPreview = Box.create().height(112f).clipContent(true).style(s -> s.rounded(8f)).child(
+                ImageWidget.of(imageStore.gainMapAsset(),
+                                new Size(DemoImageStore.ARTWORK_WIDTH, DemoImageStore.ARTWORK_HEIGHT))
+                        .fit(ImageFit.CONTAIN));
+        var gainMapSection = Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                GalleryComponents.fieldLabel(m.grHdrGainmapLabel()),
+                GalleryComponents.subtlePanel(gainMapPreview));
+
+        var bodyRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START).children(
+                FlexItem.grow(2).applyTo(Flex.create(FlexDirection.BLOCK).gap(12f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(gamutSection, rampSection)),
+                FlexItem.grow(1).applyTo(gainMapSection));
+
+        return GalleryComponents.surfaceCard(
+                Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        GalleryComponents.sectionHeader(m.grHdrTitle(), null, telemetryHost),
+                        controls,
+                        new EnvironmentProvider(
+                                Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
+                                bodyRow)));
+    }
+
+    /// Creates a side-by-side sRGB versus Display P3 swatch pair.
+    private static Widget gamutSwatchPair(String srgbLabel, String p3Label, Color srgbColor, Color p3Color) {
+        var left = Box.create().height(34f).style(s -> s.rounded(6f).bg(srgbColor));
+        var right = Box.create().height(34f).style(s -> s.rounded(6f).bg(p3Color));
+        var pair = Flex.create(FlexDirection.INLINE).gap(4f).children(
+                FlexItem.grow(1).applyTo(Flex.create(FlexDirection.BLOCK).gap(2f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                                left, GalleryComponents.text(srgbLabel, 10f, 500, true))),
+                FlexItem.grow(1).applyTo(Flex.create(FlexDirection.BLOCK).gap(2f)
+                        .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                                right, GalleryComponents.text(p3Label, 10f, 600, false))));
+        return FlexItem.grow(1).applyTo(pair);
+    }
+
+    /// Creates one extended-linear HDR luminance swatch (`1.0x`–`4.0x` diffuse white).
+    private static Widget hdrRampSwatch(float multiplier) {
+        var hdrWhite = Color.of(ColorSpace.EXTENDED_LINEAR_SRGB, multiplier, multiplier, multiplier, 1.0f);
+        var swatch = Box.create().height(34f);
+        swatch.style(s -> s
+                .rounded(6f)
+                .borderWidth(1f)
+                .bg(hdrWhite)
+                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(swatch.environment()).palette().borderSubtle()));
+        String label = multiplier == (int) multiplier ? ((int) multiplier) + ".0x" : multiplier + "x";
+        return FlexItem.grow(1).applyTo(Flex.create(FlexDirection.BLOCK).gap(2f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        swatch, GalleryComponents.text(label, 10.5f, 600, true)));
+    }
+
+    /// Tracks active display color space and HDR headroom reactively from the host environment.
+    @NotNullByDefault
+    private static final class DisplayColorObserver extends ContainerWidget {
+        /// Reactive target receiving the active display color space.
+        private final Signal<DisplayColorSpace> space;
+        /// Reactive target receiving the active display HDR headroom multiplier.
+        private final org.glavo.oruto.base.reactive.FloatSignal headroom;
+        /// Wrapped telemetry badge row.
+        private final Widget content;
+
+        /// Creates an environment observer wrapping {@code content}.
+        DisplayColorObserver(Signal<DisplayColorSpace> space,
+                             org.glavo.oruto.base.reactive.FloatSignal headroom, Widget content) {
+            this.space = space;
+            this.headroom = headroom;
+            this.content = content;
+            children(content);
+        }
+
+        /// Mirrors display color environment keys into local signals whenever they change.
+        @Override
+        protected void onMount() {
+            super.onMount();
+            mountScope().effect(() -> {
+                var env = environment();
+                var nextSpace = env.get(Environment.DISPLAY_COLOR_SPACE);
+                float nextHeadroom = env.get(Environment.HDR_HEADROOM);
+                if (nextSpace == space.peek() && Float.compare(nextHeadroom, headroom.peek()) == 0) return;
+                runtime().scheduleAfterCommit(() -> {
+                    if (isMounted()) {
+                        space.set(nextSpace);
+                        headroom.set(nextHeadroom);
+                    }
+                });
+            });
+        }
+
+        /// Measures and places {@link #content} unchanged.
+        @Override
+        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            var measured = cx.layout(content, limits, false);
+            cx.place(content, 0f, 0f);
+            return measured;
+        }
     }
 
     /// Card featuring an interactive hardware/software Z-buffered 3D viewport with intersecting geometry and picking.
