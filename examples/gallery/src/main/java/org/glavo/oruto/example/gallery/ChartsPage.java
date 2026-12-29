@@ -115,22 +115,36 @@ final class ChartsPage {
     /// Utility container only.
     private ChartsPage() {}
 
-    /// Builds the seven-tab Charts gallery room.
-    static Widget build(GalleryState state, Consumer<Scene> exportChartPdf) {
+    /// Builds the interactive charts deck embedded inside Data & Editing without nested Tabs.
+    static Widget embed(GalleryState state, Consumer<Scene> exportChartPdf) {
         var m = state.messages();
-        var tabs = Tabs.of(List.of(
-                TabItem.of(0, m.chTabTelemetry(), () -> telemetryTab(m, exportChartPdf)),
-                TabItem.of(1, m.chTabFinance(), () -> financeTab(m, exportChartPdf)),
-                TabItem.of(2, m.chTabStats(), () -> statsTab(m, exportChartPdf)),
-                TabItem.of(3, m.chTabLive(), () -> liveTab(m, exportChartPdf)),
-                TabItem.of(4, m.chTabPolar(), () -> polarTab(m, exportChartPdf)),
-                TabItem.of(5, m.chTabFlow(), () -> flowTab(m, exportChartPdf)),
-                TabItem.of(6, m.chTab3d(), () -> scientific3dTab(m, exportChartPdf))), 0);
+        var deck = Signal.of(0);
+        var switcher = SegmentedControl.controlled(List.of(
+                        SegmentOption.of(0, m.chTabTelemetry()),
+                        SegmentOption.of(1, m.chTabFinance()),
+                        SegmentOption.of(2, m.chTabStats()),
+                        SegmentOption.of(3, m.chTabLive()),
+                        SegmentOption.of(4, m.chTabPolar()),
+                        SegmentOption.of(5, m.chTabFlow()),
+                        SegmentOption.of(6, m.chTab3d())),
+                deck, deck::set).size(ControlSize.S);
+        switcher.testTag("charts.deck");
+
+        var content = Switch.of(deck, selected -> switch (selected) {
+            case 1 -> financeTab(m, exportChartPdf);
+            case 2 -> statsTab(m, exportChartPdf);
+            case 3 -> liveTab(m, exportChartPdf);
+            case 4 -> polarTab(m, exportChartPdf);
+            case 5 -> flowTab(m, exportChartPdf);
+            case 6 -> scientific3dTab(m, exportChartPdf);
+            default -> telemetryTab(m, exportChartPdf);
+        });
 
         return Column.create().gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                GalleryComponents.pageHeader(m.chTitle(), m.chSubtitle(),
+                GalleryComponents.sectionHeader(m.chTitle(), m.chSubtitle(),
                         GalleryComponents.badge(m::chEyebrow, GalleryComponents.Tone.ACCENT)),
-                tabs);
+                switcher,
+                content);
     }
 
     // -------------------------------------------------------------------------

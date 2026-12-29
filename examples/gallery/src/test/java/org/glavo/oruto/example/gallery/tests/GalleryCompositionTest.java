@@ -21,7 +21,7 @@ import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Verifies the interactive composition examples on the mounted Graphics & Motion page.
+/// Verifies the interactive composition examples on the mounted Graphics & 3D room.
 @NotNullByDefault
 final class GalleryCompositionTest {
     /// Locates the reveal aperture in the current committed scene.
@@ -41,7 +41,7 @@ final class GalleryCompositionTest {
     /// Exercises reflow, immediate removal, clipped expansion and a return trip before the flight settles.
     @Test void declarativeMotion() throws IOException {
         try (var host = new VirtualOutputHost(() -> 0, 1)) {
-            OrutoShowcase.runHeadless(host, 5, (runtime, resources) -> {
+            OrutoShowcase.runHeadless(host, 4, (runtime, resources) -> {
                 try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
                     platform.commit();
                     var card = tagged(runtime, "motion-card-1").mountId();
@@ -88,7 +88,7 @@ final class GalleryCompositionTest {
     /// Clicks a displaced button and reverses both decorators before they can settle.
     @Test void independentComposition() throws IOException {
         try (var host = new VirtualOutputHost(() -> 0, 1)) {
-            OrutoShowcase.runHeadless(host, 5, (runtime, resources) -> {
+            OrutoShowcase.runHeadless(host, 4, (runtime, resources) -> {
                 try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
                     platform.commit();
                     var scene = Objects.requireNonNull(runtime.lastScene());

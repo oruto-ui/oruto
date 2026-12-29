@@ -46,30 +46,56 @@ import org.jetbrains.annotations.Unmodifiable;
 /// Shared reactive state for Oruto Gallery surviving page switches, theme updates, locale changes, and hot remounts.
 @NotNullByDefault
 final class GalleryState {
-    /// Overview landing exhibition page.
+    /// Overview landing exhibition room.
     static final int PAGE_OVERVIEW = 0;
-    /// Controls, forms, tokens, menus, and feedback page.
-    static final int PAGE_CONTROLS = 1;
-    /// Variable typography, rich text, OpenType, and orthogonal writing modes page.
+    /// Design System room combining forms, components, overlays, and live tokens.
+    static final int PAGE_DESIGN = 1;
+    /// Variable typography, rich text, OpenType, and orthogonal writing modes room.
     static final int PAGE_TYPOGRAPHY = 2;
-    /// Virtualized 25,000-item explorer and live event stream page.
-    static final int PAGE_COLLECTIONS = 3;
-    /// Full-height PieceTable code and notes editor page.
-    static final int PAGE_EDITOR = 4;
-    /// Graphics, draggable optical glass, vector handles, stress benchmark, springs, and codecs page.
-    static final int PAGE_GRAPHICS = 5;
-    /// Native system WebView and offscreen OSR composition page.
-    static final int PAGE_WEBVIEW = 6;
-    /// Window backdrops, host telemetry, capture/pin, monitor topology, tray, and gamepad page.
-    static final int PAGE_DESKTOP = 7;
-    /// Interactive Plotly-style charts, 100k-point decimation, linked sync, and bubble scatter page.
-    static final int PAGE_CHARTS = 8;
-    /// Interactive media player and backend selection.
-    static final int PAGE_MEDIA = 9;
-    /// Portable terminal and optional desktop shell.
-    static final int PAGE_TERMINAL = 10;
-    /// Number of workspace pages.
-    static final int PAGE_COUNT = 11;
+    /// Data & Editing room hosting the 25k explorer, slivers, board/stream, editor, and charts.
+    static final int PAGE_DATA = 3;
+    /// Graphics & 3D room hosting motion, composition, 3D/SVG studios, glass/HDR, and codecs.
+    static final int PAGE_GRAPHICS = 4;
+    /// Hybrid & Platform room hosting WebView, Terminal, Media, and desktop integration.
+    static final int PAGE_PLATFORM = 5;
+    /// Number of top-level showcase rooms.
+    static final int PAGE_COUNT = 6;
+
+    /// Design System tab indices.
+    static final int DESIGN_TAB_FORM = 0;
+    /// Design System components and overlays tab index.
+    static final int DESIGN_TAB_COMPONENTS = 1;
+    /// Design System pickers and tokens tab index.
+    static final int DESIGN_TAB_TOKENS = 2;
+
+    /// Data & Editing tab indices.
+    static final int DATA_TAB_EXPLORER = 0;
+    /// Data & Editing sliver feed tab index.
+    static final int DATA_TAB_SLIVERS = 1;
+    /// Data & Editing board and live stream tab index.
+    static final int DATA_TAB_WORKSPACE = 2;
+    /// Data & Editing code editor tab index.
+    static final int DATA_TAB_EDITOR = 3;
+    /// Data & Editing interactive charts tab index.
+    static final int DATA_TAB_CHARTS = 4;
+
+    /// Graphics & 3D tab indices.
+    static final int GRAPHICS_TAB_MOTION = 0;
+    /// Graphics & 3D viewport, SVG, and vector lab tab index.
+    static final int GRAPHICS_TAB_STUDIO = 1;
+    /// Graphics & 3D optical glass and HDR tab index.
+    static final int GRAPHICS_TAB_GLASS = 2;
+    /// Graphics & 3D codecs and benchmark tab index.
+    static final int GRAPHICS_TAB_CODECS = 3;
+
+    /// Hybrid & Platform tab indices.
+    static final int PLATFORM_TAB_WEBVIEW = 0;
+    /// Hybrid & Platform terminal tab index.
+    static final int PLATFORM_TAB_TERMINAL = 1;
+    /// Hybrid & Platform media player tab index.
+    static final int PLATFORM_TAB_MEDIA = 2;
+    /// Hybrid & Platform desktop integration tab index.
+    static final int PLATFORM_TAB_DESKTOP = 3;
 
     /// Number of deterministically generated virtualized catalog entries.
     static final int CATALOG_SIZE = 25_000;
@@ -245,6 +271,18 @@ final class GalleryState {
     final Signal<Boolean> followSystem = Signal.of(true);
     /// Active navigation rail destination index.
     final Signal<Integer> page = Signal.of(PAGE_OVERVIEW);
+    /// Active tab index within the Design System room.
+    final Signal<Integer> designTab = Signal.of(DESIGN_TAB_FORM);
+    /// Active tab index within the Data & Editing room.
+    final Signal<Integer> dataTab = Signal.of(DATA_TAB_EXPLORER);
+    /// Active mode within the Board & Stream tab (0 = Kanban board, 1 = Live stream).
+    final Signal<Integer> dataWorkspaceMode = Signal.of(0);
+    /// Active tab index within the Graphics & 3D room.
+    final Signal<Integer> graphicsTab = Signal.of(GRAPHICS_TAB_MOTION);
+    /// Active tab index within the Hybrid & Platform room.
+    final Signal<Integer> platformTab = Signal.of(PLATFORM_TAB_WEBVIEW);
+    /// Whether the compact navigation drawer is currently open.
+    final BooleanSignal navDrawerOpen = Signal.ofBoolean(false);
     /// Effective renderer identifier reflecting active device or fallback.
     final Signal<String> backendId = Signal.of("cpu");
     /// Contextual message shown in the bottom status strip.
@@ -765,12 +803,29 @@ final class GalleryState {
     /// Registers persistent application state with the DevTools hot-reload coordinator.
     void registerReloadState(ReloadableStateRegistry registry, EffectScope scope) {
         registry.register(scope, "page", page::peek, page::set);
+        registry.register(scope, "designTab", designTab::peek, designTab::set);
+        registry.register(scope, "dataTab", dataTab::peek, dataTab::set);
+        registry.register(scope, "graphicsTab", graphicsTab::peek, graphicsTab::set);
+        registry.register(scope, "platformTab", platformTab::peek, platformTab::set);
         registry.register(scope, "typeHeadline", typeHeadline::peek, typeHeadline::set);
         registry.register(scope, "catalogSearch", catalogSearch::peek, catalogSearch::set);
         registry.register(scope, "projectName", projectName::peek, projectName::set);
         registry.register(scope, "uiFontFamily", uiFontFamily::peek, uiFontFamily::set);
         registry.register(scope, "specimenFontFamily", specimenFontFamily::peek, specimenFontFamily::set);
         registry.register(scope, "editorFontFamily", editorFontFamily::peek, editorFontFamily::set);
+    }
+
+    /// Switches to a showcase room and selects its requested sub-tab atomically.
+    void openRoomAndTab(int targetPage, int targetTab) {
+        int clampedPage = Math.clamp(targetPage, 0, PAGE_COUNT - 1);
+        page.set(clampedPage);
+        switch (clampedPage) {
+            case PAGE_DESIGN -> designTab.set(Math.clamp(targetTab, 0, 2));
+            case PAGE_DATA -> dataTab.set(Math.clamp(targetTab, 0, 4));
+            case PAGE_GRAPHICS -> graphicsTab.set(Math.clamp(targetTab, 0, 3));
+            case PAGE_PLATFORM -> platformTab.set(Math.clamp(targetTab, 0, 3));
+            default -> {}
+        }
     }
 
     /// Returns the localized label for the supplied backend option.

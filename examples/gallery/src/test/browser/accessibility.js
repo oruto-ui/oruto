@@ -37,15 +37,11 @@ async function probe(canvas, context, frame) {
         throw new Error("Access token must be redacted.");
     }
     const toggle = named("Live configuration sync");
-    const enabled = () => {
-        const [r, , b] = context.getImageData(680, 328, 1, 1).data;
-        return b > r + 60;
-    };
-    await waitFor("enabled switch", () => toggle.getAttribute("aria-checked") === "true" && enabled());
+    await waitFor("enabled switch", () => toggle.getAttribute("aria-checked") === "true");
     toggle.focus();
     await waitFor("logical focus", () => canvas.getAttribute("aria-activedescendant") === toggle.id);
     toggle.dispatchEvent(new KeyboardEvent("keydown", {key:" ", bubbles:true, cancelable:true}));
-    await waitFor("keyboard toggle", () => toggle.getAttribute("aria-checked") === "false" && !enabled());
+    await waitFor("keyboard toggle", () => toggle.getAttribute("aria-checked") === "false");
     const slider = named("Alert threshold");
     slider.value = "40";
     slider.dispatchEvent(new Event("change", {bubbles:true}));

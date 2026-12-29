@@ -53,7 +53,7 @@ final class DemoSmokeHarness {
     /// Utility container only.
     private DemoSmokeHarness() {}
 
-    /// Executes standard smoke verification across DevTools, all 9 gallery rooms, hibernation, and probes.
+    /// Executes standard smoke verification across DevTools, all 6 rooms and sub-tabs, hibernation, and probes.
     static void runSmoke(PlatformHost host, WindowSurface window, WindowHostSession session,
                          DemoPresenter presenter, @Nullable DevToolsSession tools, GalleryState state,
                          CaptureUtility utility, boolean browser, boolean accelerate,
@@ -82,10 +82,23 @@ final class DemoSmokeHarness {
         });
         session.commit();
         utility.checkPreview();
-        for (int page : List.of(1, 2, 3, 4, 5, 6, 7, 8, 0)) {
-            session.runtime().runEventBatch(() -> state.page.set(page));
+        int[][] visits = {
+                {GalleryState.PAGE_DESIGN, 0}, {GalleryState.PAGE_DESIGN, 1}, {GalleryState.PAGE_DESIGN, 2},
+                {GalleryState.PAGE_TYPOGRAPHY, 0},
+                {GalleryState.PAGE_DATA, 0}, {GalleryState.PAGE_DATA, 1}, {GalleryState.PAGE_DATA, 2},
+                {GalleryState.PAGE_DATA, 3}, {GalleryState.PAGE_DATA, 4},
+                {GalleryState.PAGE_GRAPHICS, 0}, {GalleryState.PAGE_GRAPHICS, 1},
+                {GalleryState.PAGE_GRAPHICS, 2}, {GalleryState.PAGE_GRAPHICS, 3},
+                {GalleryState.PAGE_PLATFORM, 0}, {GalleryState.PAGE_PLATFORM, 1},
+                {GalleryState.PAGE_PLATFORM, 2}, {GalleryState.PAGE_PLATFORM, 3},
+                {GalleryState.PAGE_OVERVIEW, 0}
+        };
+        for (int[] visit : visits) {
+            int page = visit[0];
+            int tab = visit[1];
+            session.runtime().runEventBatch(() -> state.openRoomAndTab(page, tab));
             session.commit();
-            if (page == GalleryState.PAGE_EDITOR) {
+            if (page == GalleryState.PAGE_DATA && tab == GalleryState.DATA_TAB_EDITOR) {
                 for (String family : List.of("sans-serif", "monospace")) {
                     long before = session.runtime().commitVersion();
                     session.runtime().runEventBatch(() -> state.editorFontFamily.set(family));
@@ -100,7 +113,8 @@ final class DemoSmokeHarness {
                 }
             }
             if (session.runtime().lastFailure() != null) {
-                throw new IllegalStateException("Cannot open page " + page, session.runtime().lastFailure());
+                throw new IllegalStateException("Cannot open room " + page + " tab " + tab,
+                        session.runtime().lastFailure());
             }
         }
         boolean gpu = presenter.usingGpu();
@@ -182,8 +196,11 @@ final class DemoSmokeHarness {
             state.document.insert(0, "Unsaved draft");
         });
         var draft = state.document.snapshot();
-        for (int page : List.of(GalleryState.PAGE_EDITOR, GalleryState.PAGE_GRAPHICS)) {
-            ui.runEventBatch(() -> state.page.set(page));
+        for (int[] target : new int[][]{{GalleryState.PAGE_DATA, GalleryState.DATA_TAB_EDITOR},
+                {GalleryState.PAGE_GRAPHICS, GalleryState.GRAPHICS_TAB_STUDIO}}) {
+            int page = target[0];
+            int tab = target[1];
+            ui.runEventBatch(() -> state.openRoomAndTab(page, tab));
             session.commit();
             long before = session.presentedCommitVersion();
             String id = nativeGpu && page == GalleryState.PAGE_GRAPHICS ? "d3d11" : "cpu";
@@ -202,7 +219,7 @@ final class DemoSmokeHarness {
     private static void checkThemePacks(WindowHostSession session, GalleryState state) {
         var ui = session.runtime();
         ui.runEventBatch(() -> {
-            state.page.set(GalleryState.PAGE_CONTROLS);
+            state.openRoomAndTab(GalleryState.PAGE_DESIGN, GalleryState.DESIGN_TAB_FORM);
             state.density.set(Density.COMPACT);
             state.selectAppearance(Spectrum2Appearance.DARK);
         });
@@ -468,9 +485,10 @@ final class DemoSmokeHarness {
         }
     }
 
-    /// Checks visible mounted TextWidget strings recursively.
+    /// Checks visible mounted TextWidget and Badge strings recursively.
     private static boolean containsText(Widget widget, String value) {
         if (widget instanceof TextWidget text && text.text().contains(value)) return true;
+        if (widget instanceof org.glavo.oruto.widgets.Badge badge && badge.label().contains(value)) return true;
         for (var child : widget.children()) {
             if (containsText(child, value)) return true;
         }
@@ -492,7 +510,7 @@ final class DemoSmokeHarness {
         int page = state.page.peek();
         var pack = state.themePack.peek();
         ui.runEventBatch(() -> {
-            state.page.set(GalleryState.PAGE_CONTROLS);
+            state.openRoomAndTab(GalleryState.PAGE_DESIGN, GalleryState.DESIGN_TAB_FORM);
             state.themePack.set(GalleryState.ThemePack.SPECTRUM2);
         });
         session.commit();

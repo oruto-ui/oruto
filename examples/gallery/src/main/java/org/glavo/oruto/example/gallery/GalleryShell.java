@@ -39,11 +39,11 @@ import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Accent;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
 import org.glavo.oruto.widgets.ComboBox;
-import org.glavo.oruto.widgets.IconButton;
-import org.glavo.oruto.widgets.CommandPalette;
 import org.glavo.oruto.widgets.CommandItem;
-import org.glavo.oruto.widgets.icon.StandardIcon;
-import org.glavo.oruto.widgets.theme.ControlSize;
+import org.glavo.oruto.widgets.CommandPalette;
+import org.glavo.oruto.widgets.Drawer;
+import org.glavo.oruto.widgets.DrawerSide;
+import org.glavo.oruto.widgets.IconButton;
 import org.glavo.oruto.widgets.MenuBar;
 import org.glavo.oruto.widgets.MenuBarMenu;
 import org.glavo.oruto.widgets.MenuItem;
@@ -51,8 +51,10 @@ import org.glavo.oruto.widgets.Titlebar;
 import org.glavo.oruto.widgets.ToastHost;
 import org.glavo.oruto.widgets.Tooltip;
 import org.glavo.oruto.widgets.TooltipPlacement;
-import org.glavo.oruto.widgets.theme.PlatformEtiquette;
+import org.glavo.oruto.widgets.icon.StandardIcon;
+import org.glavo.oruto.widgets.theme.ControlSize;
 import org.glavo.oruto.widgets.theme.Density;
+import org.glavo.oruto.widgets.theme.PlatformEtiquette;
 import org.glavo.oruto.widgets.theme.Theme;
 import org.glavo.oruto.widgets.theme.ThemeAppearance;
 import java.util.ArrayList;
@@ -67,12 +69,17 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Shared gallery layout, commands and room routing for a single window.
+/// Responsive gallery shell, commands, Appearance Studio, and six-room routing for a single window.
 @NotNullByDefault
 record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface window, DemoFonts fonts,
                     CaptureUtility utility, EditorPage.FileActions files, FontActions picker,
                     Renderers renderers, @Nullable DesktopActions desktop,
                     Supplier<Widget> graphics, Consumer<Scene> exportChart) {
+    /// Physical viewport width breakpoint collapsing the sidebar rail into a navigation drawer.
+    private static final float COMPACT_BREAKPOINT = 900f;
+    /// Maximum readable width for scrollable horizontal showcase pages.
+    private static final float STAGE_MAX_WIDTH = 1160f;
+
     /// Host font picker and loader for all three font selectors.
     @NotNullByDefault
     record FontActions(ReadableSignal<@Nullable Widget> active, FontPicker.Opener open,
@@ -256,97 +263,120 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     @NotNullByDefault
     private record Layout(Locale locale, WritingMode mode) {}
 
-    /// Builds the application chrome and current page.
+    /// Builds the responsive application chrome, navigation drawer, and active room router.
     private Widget localizedView(StudioMessages m) {
         @Nullable var tools = desktop == null ? null : desktop.tools();
-        var host = session.platformHost();
         var overlays = ControlsPage.overlays(state);
         var checks = Signal.computed(() -> new MenuChecks(state.isAutomatic(), state.uiFontFamily.get(),
                 state.backendId.get()));
-        var menus = Switch.of(checks, current -> buildMenuBar(m, current));
         var launcher = launcher(m, overlays.reset()::open);
-        var controls = headerControls(tools, m, launcher);
-        var header = buildHeader(state.vertical() ? Box.create() : menus,
-                state.vertical() ? Box.create() : controls, m);
-        var rail = buildRail(m);
+        var navDrawer = Drawer.controlled(m.appTitle(), state.navDrawerOpen, state.navDrawerOpen::set,
+                () -> buildRailContent(m, true)).side(DrawerSide.START).extent(268f);
 
-        var activeFontPicker = picker.active();
-        var fontOpener = picker.open();
-
-        var workspace = Switch.of(state.page, current -> {
-            var content = switch (current) {
-                case GalleryState.PAGE_CONTROLS -> ControlsPage.build(state, overlays,
-                        desktop == null ? null : () -> state.openSyncedInspector.run(),
-                        desktop == null ? owner -> overlays.preview().open() : desktop.summary());
-                case GalleryState.PAGE_TYPOGRAPHY -> TypographyPage.build(state, state::selectLanguage,
-                        state::isAutomatic, state::selectUiFont, activeFontPicker, fontOpener,
-                        () -> picker.load().accept(state.specimenFontFamily::set));
-                case GalleryState.PAGE_COLLECTIONS -> CollectionsPage.build(state);
-                case GalleryState.PAGE_EDITOR -> EditorPage.build(state, files, fonts, activeFontPicker, fontOpener);
-                case GalleryState.PAGE_GRAPHICS -> graphics.get();
-                case GalleryState.PAGE_WEBVIEW -> WebViewPage.build(state, host, session, fonts);
-                case GalleryState.PAGE_DESKTOP -> DesktopPage.build(state, utility, window);
-                case GalleryState.PAGE_MEDIA -> new MediaPage(state, host, window,
-                        desktop == null || "web".equals(host.name()) ? null : desktop.probe());
-                case GalleryState.PAGE_TERMINAL -> new TerminalPage(state,
-                        desktop == null ? null : desktop.terminal());
-                case GalleryState.PAGE_CHARTS -> ChartsPage.build(state, exportChart);
-                default -> OverviewPage.build(state, state::selectLanguage, activeFontPicker, fontOpener);
-            };
-            if (current == GalleryState.PAGE_COLLECTIONS || current == GalleryState.PAGE_EDITOR
-                    || current == GalleryState.PAGE_WEBVIEW || current == GalleryState.PAGE_TERMINAL) {
-                return content;
+        var responsiveBody = new GalleryLayout.ResponsiveViewport(COMPACT_BREAKPOINT, compact -> {
+            // Create menus per responsive branch so switching compact/wide never re-attaches a live child.
+            var menus = Switch.of(checks, current -> buildMenuBar(m, current));
+            var controls = headerControls(tools, m, launcher, compact);
+            var header = buildHeader(state.vertical() ? Box.create() : menus,
+                    state.vertical() ? Box.create() : controls, m, compact);
+            var workspace = buildWorkspace(m, overlays, compact);
+            var body = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH);
+            if (state.vertical()) {
+                var stripItems = new ArrayList<Widget>();
+                if (compact) stripItems.add(navToggle(m));
+                stripItems.add(menus);
+                stripItems.add(FlexItem.grow(1).applyTo(Box.create()));
+                stripItems.add(controls);
+                var strip = Box.create().child(Flex.create(FlexDirection.INLINE).gap(6f)
+                        .crossAxisAlignment(CrossAxisAlignment.CENTER).children(stripItems.toArray(Widget[]::new)));
+                strip.style(s -> s.paddingBlock(8f).paddingInline(4f)
+                        .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(strip.environment()).palette().surface())));
+                var center = Flex.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+                if (compact) {
+                    center.children(strip, GalleryComponents.divider(true),
+                            FlexItem.grow(1).applyTo(workspace),
+                            GalleryComponents.divider(true), buildStatusBar(m));
+                } else {
+                    center.children(strip, GalleryComponents.divider(true), buildRail(m),
+                            GalleryComponents.divider(true), FlexItem.grow(1).applyTo(workspace),
+                            GalleryComponents.divider(true), buildStatusBar(m));
+                }
+                var topTitle = new EnvironmentProvider(
+                        Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB), header);
+                body.children(topTitle, FlexItem.grow(1).applyTo(center), utility.promptBar());
+            } else {
+                var center = compact
+                        ? workspace
+                        : Flex.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                                buildRail(m), GalleryComponents.divider(true), FlexItem.grow(1).applyTo(workspace));
+                body.children(header, FlexItem.grow(1).applyTo(center),
+                        GalleryComponents.divider(false), buildStatusBar(m), utility.promptBar());
             }
-            var scroll = ScrollView.of(Box.create().style(s -> s.paddingInline(28f).paddingBlock(22f)).child(content));
-            scroll.testTag("gallery.workspaceScroll");
-            return state.vertical() ? scroll.fitHeight(true) : scroll.fitWidth(true);
+            body.onNavigation(cx -> {
+                if (cx.isDefaultPrevented()) return;
+                int step = switch (cx.event().action()) {
+                    case PAGE_PREV -> -1;
+                    case PAGE_NEXT -> 1;
+                    default -> 0;
+                };
+                if (step == 0) return;
+                state.page.set(Math.floorMod(state.page.peek() + step, GalleryState.PAGE_COUNT));
+                cx.preventDefault();
+                cx.stopPropagation();
+            });
+            return body;
         });
 
-        var body = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH);
-        if (state.vertical()) {
-            var strip = Box.create().child(Flex.create(FlexDirection.INLINE).gap(6f)
-                    .crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                            menus, FlexItem.grow(1).applyTo(Box.create()), controls));
-            strip.style(s -> s.paddingBlock(8f).paddingInline(4f)
-                    .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(strip.environment()).palette().surface())));
-            // The logical block axis puts the leading strip on the right in vertical Chinese.
-            var center = Flex.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                    strip, GalleryComponents.divider(true), rail, GalleryComponents.divider(true),
-                    FlexItem.grow(1).applyTo(workspace),
-                    GalleryComponents.divider(true), buildStatusBar(m));
-            var topTitle = new EnvironmentProvider(
-                    Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB), header);
-            body.children(topTitle, FlexItem.grow(1).applyTo(center), utility.promptBar());
-        } else {
-            var center = Flex.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                    rail, GalleryComponents.divider(true), FlexItem.grow(1).applyTo(workspace));
-            body.children(header, FlexItem.grow(1).applyTo(center),
-                    GalleryComponents.divider(false), buildStatusBar(m), utility.promptBar());
-        }
-
-        body.onNavigation(cx -> {
-            if (cx.isDefaultPrevented()) return;
-            int step = switch (cx.event().action()) {
-                case PAGE_PREV -> -1;
-                case PAGE_NEXT -> 1;
-                default -> 0;
-            };
-            if (step == 0) return;
-            state.page.set(Math.floorMod(state.page.peek() + step, GalleryState.PAGE_COUNT));
-            cx.preventDefault();
-            cx.stopPropagation();
-        });
-
-        var canvas = Box.create().child(body);
+        var canvas = Box.create().child(responsiveBody);
         canvas.style(s -> s
                 .textOrientation(state.verticalRl() ? TextOrientation.CJK_SMART : TextOrientation.MIXED)
                 .combineDigits(state.verticalRl() ? 2 : 0)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(canvas.environment()).palette().canvas()))
                 .bind(StyleKey.FONT_FAMILY, () -> DemoFonts.familyStack(state.uiFontFamily.get())));
-        var shell = Stack.create().children(canvas, overlays.reset(), overlays.apply(), overlays.drawer(),
+        var shell = Stack.create().children(canvas, navDrawer, overlays.reset(), overlays.apply(), overlays.drawer(),
                 overlays.preview(), launcher);
         launcher.registerShortcut(shell);
         return shell;
+    }
+
+    /// Routes the six showcase rooms, wrapping scrollable rooms in a centered ContentStage.
+    private Widget buildWorkspace(StudioMessages m, ControlsPage.Overlays overlays, boolean compact) {
+        var host = session.platformHost();
+        var activeFontPicker = picker.active();
+        var fontOpener = picker.open();
+        return Switch.of(state.page, current -> {
+            var content = switch (current) {
+                case GalleryState.PAGE_DESIGN -> ControlsPage.build(state, overlays,
+                        desktop == null ? null : () -> state.openSyncedInspector.run(),
+                        desktop == null ? owner -> overlays.preview().open() : desktop.summary());
+                case GalleryState.PAGE_TYPOGRAPHY -> TypographyPage.build(state, state::selectLanguage,
+                        state::isAutomatic, state::selectUiFont, activeFontPicker, fontOpener,
+                        () -> picker.load().accept(state.specimenFontFamily::set));
+                case GalleryState.PAGE_DATA -> CollectionsPage.build(state, files, fonts,
+                        activeFontPicker, fontOpener, exportChart);
+                case GalleryState.PAGE_GRAPHICS -> graphics.get();
+                case GalleryState.PAGE_PLATFORM -> PlatformWorkspacePage.build(state, host, session, window,
+                        fonts, utility, desktop);
+                default -> OverviewPage.build(state, state::selectLanguage, activeFontPicker, fontOpener);
+            };
+            if (current == GalleryState.PAGE_DATA
+                    || current == GalleryState.PAGE_GRAPHICS
+                    || current == GalleryState.PAGE_PLATFORM) {
+                return content;
+            }
+            var staged = new GalleryLayout.ContentStage(STAGE_MAX_WIDTH, compact, content);
+            var scroll = ScrollView.of(staged);
+            scroll.testTag("gallery.workspaceScroll");
+            return state.vertical() ? scroll.fitHeight(true) : scroll.fitWidth(true);
+        });
+    }
+
+    /// Builds the compact navigation drawer toggle button.
+    private IconButton navToggle(StudioMessages m) {
+        var button = headerButton(() -> GalleryIcons.Icon.MENU, m.navDrawerOpen(),
+                () -> state.navDrawerOpen.set(!state.navDrawerOpen.peek()));
+        button.testTag("gallery.navToggle");
+        return button;
     }
 
     /// Preferences that invalidate the immutable menu descriptors.
@@ -407,11 +437,12 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                         MenuItem.checkbox(state.backendLabel(option), "", option.id().equalsIgnoreCase(checks.backend()),
                                 () -> selectRenderer(option, () -> {}))).toList()),
                 new MenuBarMenu(m.menuHelp(), List.of(
-                        MenuItem.of(m.menuShortcuts(), () -> state.page.set(GalleryState.PAGE_CONTROLS))))));
+                        MenuItem.of(m.menuShortcuts(), () -> state.page.set(GalleryState.PAGE_DESIGN))))));
     }
 
     /// Quick actions share the menu bar's density and writing direction.
-    private Widget headerControls(@Nullable DevToolsSession tools, StudioMessages m, CommandPalette launcher) {
+    private Widget headerControls(@Nullable DevToolsSession tools, StudioMessages m, CommandPalette launcher,
+                                  boolean compact) {
         var placement = state.verticalRl() ? TooltipPlacement.LEFT
                 : state.vertical() ? TooltipPlacement.RIGHT : TooltipPlacement.BOTTOM;
         Supplier<GalleryIcons.Icon> themeIcon = () -> switch (state.theme.get().appearance()) {
@@ -436,28 +467,32 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                     writing.get(), () -> state.setChineseVertical(!state.verticalRl())).selected(state.verticalRl());
             items.add(Tooltip.of(toggle, writing).placement(placement));
         }
+        items.add(AppearanceStudio.build(state, this::followSystem, picker, placement));
         items.add(Tooltip.of(appearance, () -> {
             String mode = GalleryState.appearanceLabel(state.effectiveAppearance.get(), m);
             String detail = state.followSystem.get() ? m.followSystem() + " (" + mode + ")" : mode;
             return m.menuTheme() + " · " + detail;
         }).placement(placement));
 
-        Supplier<GalleryIcons.Icon> densityIcon = () -> switch (state.density.get()) {
-            case COMPACT -> GalleryIcons.Icon.DENSITY_COMPACT;
-            case COMFORTABLE -> GalleryIcons.Icon.DENSITY_COMFORTABLE;
-            case TOUCH -> GalleryIcons.Icon.DENSITY_TOUCH;
-        };
-        var density = headerButton(densityIcon, m.menuDensity(), () -> {
-            var next = switch (state.density.peek()) {
-                case COMPACT -> Density.COMFORTABLE;
-                case COMFORTABLE -> Density.TOUCH;
-                case TOUCH -> Density.COMPACT;
+        if (!compact) {
+            Supplier<GalleryIcons.Icon> densityIcon = () -> switch (state.density.get()) {
+                case COMPACT -> GalleryIcons.Icon.DENSITY_COMPACT;
+                case COMFORTABLE -> GalleryIcons.Icon.DENSITY_COMFORTABLE;
+                case TOUCH -> GalleryIcons.Icon.DENSITY_TOUCH;
             };
-            state.density.set(next);
-            state.statusMessage.set(m.menuDensity() + " · " + densityLabel(next, m));
-        });
-        items.add(Tooltip.of(density, () -> m.menuDensity() + " · " + densityLabel(state.density.get(), m))
-                .placement(placement));
+            var density = headerButton(densityIcon, m.menuDensity(), () -> {
+                var next = switch (state.density.peek()) {
+                    case COMPACT -> Density.COMFORTABLE;
+                    case COMFORTABLE -> Density.TOUCH;
+                    case TOUCH -> Density.COMPACT;
+                };
+                state.density.set(next);
+                state.statusMessage.set(m.menuDensity() + " · " + densityLabel(next, m));
+            });
+            density.testTag("gallery.density");
+            items.add(Tooltip.of(density, () -> m.menuDensity() + " · " + densityLabel(state.density.get(), m))
+                    .placement(placement));
+        }
         if (tools != null) {
             var inspector = headerButton(() -> GalleryIcons.Icon.INSPECTOR, m.inspector(), tools::toggle)
                     .selected(tools.state().open());
@@ -495,17 +530,25 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
         }
     }
 
-    /// Uses native caption integration when available.
-    private Widget buildHeader(Widget menus, Widget trailing, StudioMessages m) {
+    /// Uses native caption integration when available and shows a drawer toggle when compact.
+    private Widget buildHeader(Widget menus, Widget trailing, StudioMessages m, boolean compact) {
         var brand = Row.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 GalleryIcons.brandEmblem(24f),
                 GalleryComponents.text(m.appTitle(), 14f, 700, false).maxLines(1));
-        var leading = state.vertical() ? brand
-                : Row.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        Box.create().style(s -> s.paddingInline(6f)).child(brand),
-                        Box.create().size(1f, 18f).style(s -> s.bind(StyleKey.BACKGROUND,
-                                () -> Brush.solid(Theme.from(brand.environment()).palette().borderSubtle()))),
-                        menus);
+        Widget leading;
+        if (state.vertical()) {
+            leading = compact ? Row.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                    .children(navToggle(m), brand) : brand;
+        } else if (compact) {
+            leading = Row.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                    .children(navToggle(m), brand);
+        } else {
+            leading = Row.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                    Box.create().style(s -> s.paddingInline(6f)).child(brand),
+                    Box.create().size(1f, 18f).style(s -> s.bind(StyleKey.BACKGROUND,
+                            () -> Brush.solid(Theme.from(brand.environment()).palette().borderSubtle()))),
+                    menus);
+        }
 
         @Nullable var capability = window.queryCapability(TitlebarCapability.class);
         if (capability != null) {
@@ -523,55 +566,58 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 .children(bar, GalleryComponents.divider(false));
     }
 
-    /// Builds the clean Spectrum 2 sidebar navigation rail with grouped icon destinations.
+    /// Builds the persistent wide sidebar rail with six curated destinations.
     private Widget buildRail(StudioMessages m) {
-        var navContent = Flex.create(FlexDirection.BLOCK).gap(4f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                navGroup(m.navDiscover(), List.of(
-                        new NavSpec(GalleryState.PAGE_OVERVIEW, GalleryIcons.Icon.OVERVIEW, m.navOverview()))),
-                navGroup(m.navFoundations(), List.of(
-                        new NavSpec(GalleryState.PAGE_CONTROLS, GalleryIcons.Icon.CONTROLS, m.navControls()),
-                        new NavSpec(GalleryState.PAGE_TYPOGRAPHY, GalleryIcons.Icon.TYPOGRAPHY, m.navTypography()))),
-                navGroup(m.navWorkspaces(), List.of(
-                        new NavSpec(GalleryState.PAGE_COLLECTIONS, GalleryIcons.Icon.COLLECTIONS, m.navCollections()),
-                        new NavSpec(GalleryState.PAGE_EDITOR, GalleryIcons.Icon.EDITOR, m.navEditor()))),
-                navGroup(m.navEngine(), List.of(
-                        new NavSpec(GalleryState.PAGE_GRAPHICS, GalleryIcons.Icon.GRAPHICS, m.navGraphics()),
-                        new NavSpec(GalleryState.PAGE_WEBVIEW, GalleryIcons.Icon.WEBVIEW, m.navWebview()),
-                        new NavSpec(GalleryState.PAGE_DESKTOP, GalleryIcons.Icon.DESKTOP, m.navDesktop()),
-                        new NavSpec(GalleryState.PAGE_MEDIA, GalleryIcons.Icon.PLAY, m.navMedia()),
-                        new NavSpec(GalleryState.PAGE_CHARTS, GalleryIcons.Icon.CHARTS, m.navCharts()),
-                        new NavSpec(GalleryState.PAGE_TERMINAL, GalleryIcons.Icon.TERMINAL, m.navTerminal()))));
-
-        var navScroll = state.vertical()
-                ? ScrollView.of(navContent).fitHeight(true)
-                : ScrollView.of(navContent).fitWidth(true);
-
-        var footer = Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                GalleryComponents.divider(state.vertical()),
-                GalleryComponents.text(m.menuRenderer(), 10.5f, 700, true).maxLines(1),
-                backendControl());
-
         var rail = Box.create();
-        rail.width(state.vertical() ? 268f : 218f);
-        if (state.vertical()) {
-            rail.child(Row.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                    FlexItem.grow(1).applyTo(navScroll),
-                    footer));
-        } else {
-            rail.child(Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                    .children(FlexItem.grow(1).applyTo(navScroll), footer));
-        }
+        rail.width(state.vertical() ? 268f : 220f);
+        rail.child(buildRailContent(m, false));
         rail.style(s -> s.paddingInline(12f).paddingBlock(14f)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(rail.environment()).palette().surface())));
         return rail;
+    }
+
+    /// Builds the grouped navigation items and renderer selector shared by the rail and compact drawer.
+    private Widget buildRailContent(StudioMessages m, boolean inDrawer) {
+        var navContent = Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                navGroup(m.navDiscover(), List.of(
+                        new NavSpec(GalleryState.PAGE_OVERVIEW, GalleryIcons.Icon.OVERVIEW, m.navOverview()),
+                        new NavSpec(GalleryState.PAGE_DESIGN, GalleryIcons.Icon.CONTROLS, m.navControls()),
+                        new NavSpec(GalleryState.PAGE_TYPOGRAPHY, GalleryIcons.Icon.TYPOGRAPHY, m.navTypography())),
+                        inDrawer),
+                navGroup(m.navWorkspaces(), List.of(
+                        new NavSpec(GalleryState.PAGE_DATA, GalleryIcons.Icon.DATA, m.navData()),
+                        new NavSpec(GalleryState.PAGE_GRAPHICS, GalleryIcons.Icon.GRAPHICS, m.navGraphics()),
+                        new NavSpec(GalleryState.PAGE_PLATFORM, GalleryIcons.Icon.PLATFORM, m.navPlatform())),
+                        inDrawer));
+
+        var footer = Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                GalleryComponents.divider(state.vertical() && !inDrawer),
+                GalleryComponents.text(m.menuRenderer(), 10.5f, 700, true).maxLines(1),
+                backendControl());
+
+        if (inDrawer) {
+            // Drawer already wraps its body in a ScrollView; avoid nesting an unbounded inner ScrollView.
+            return Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                    .children(navContent, footer);
+        }
+        var navScroll = state.vertical()
+                ? ScrollView.of(navContent).fitHeight(true)
+                : ScrollView.of(navContent).fitWidth(true);
+        if (state.vertical()) {
+            return Row.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                    FlexItem.grow(1).applyTo(navScroll),
+                    footer);
+        }
+        return Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(FlexItem.grow(1).applyTo(navScroll), footer);
     }
 
     /// Descriptor for one sidebar navigation destination.
     @NotNullByDefault
     private record NavSpec(int page, GalleryIcons.Icon icon, String label) {}
 
-    /// Builds a static grouped sidebar navigation section.
-    private Widget navGroup(String caption, List<NavSpec> specs) {
+    /// Builds a grouped sidebar navigation section.
+    private Widget navGroup(String caption, List<NavSpec> specs, boolean closeDrawerOnClick) {
         var list = new ArrayList<Widget>(specs.size() + 1);
         list.add(Box.create().style(s -> s.paddingInline(10f).paddingBlock(6f))
                 .child(GalleryComponents.text(caption, 10f, 700, true).maxLines(1)));
@@ -579,6 +625,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             var selected = Signal.computed(() -> state.page.get() == spec.page());
             list.add(new GalleryComponents.NavItem(selected, spec.icon(), spec.label(), () -> {
                 state.page.set(spec.page());
+                if (closeDrawerOnClick) state.navDrawerOpen.set(false);
                 state.statusMessage.set(state.messages().opened(spec.label()));
             }, "gallery.page." + spec.page()));
         }
@@ -623,17 +670,58 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 GalleryIcons.paint(canvas, icon.get(), bounds, tint, stroke), name, action).size(ControlSize.S);
     }
 
-    /// Provides searchable commands for navigation, preferences and window actions.
+    /// Provides searchable commands for all six rooms, key sub-tabs, preferences, and window actions.
     private CommandPalette launcher(StudioMessages m, Runnable reset) {
         var commands = new ArrayList<CommandItem>();
-        var pages = List.of(m.navOverview(), m.navControls(), m.navTypography(), m.navCollections(),
-                m.navEditor(), m.navGraphics(), m.navWebview(), m.navDesktop(), m.navCharts(),
-                m.navMedia(), m.navTerminal());
-        for (int i = 0; i < pages.size(); i++) {
+        var rooms = List.of(m.navOverview(), m.navControls(), m.navTypography(),
+                m.navData(), m.navGraphics(), m.navPlatform());
+        for (int i = 0; i < rooms.size(); i++) {
             int page = i;
-            commands.add(CommandItem.of("page-" + page, pages.get(page), () -> state.page.set(page))
+            commands.add(CommandItem.of("page-" + page, rooms.get(page), () -> state.page.set(page))
                     .withGroup(m.cmdNavigate()).withIcon(StandardIcon.CHEVRON_RIGHT));
         }
+        // Direct sub-tab jumps keep deep destinations one keystroke away.
+        commands.add(CommandItem.of("tab-slivers", m.coTabSlivers(),
+                () -> state.openRoomAndTab(GalleryState.PAGE_DATA, GalleryState.DATA_TAB_SLIVERS))
+                .withGroup(m.navData()).withIcon(StandardIcon.CHEVRON_RIGHT));
+        commands.add(CommandItem.of("tab-board", m.coTabBoard(), () -> {
+            state.dataWorkspaceMode.set(0);
+            state.openRoomAndTab(GalleryState.PAGE_DATA, GalleryState.DATA_TAB_WORKSPACE);
+        }).withGroup(m.navData()).withIcon(StandardIcon.CHEVRON_RIGHT));
+        commands.add(CommandItem.of("tab-stream", m.coTabStream(), () -> {
+            state.dataWorkspaceMode.set(1);
+            state.openRoomAndTab(GalleryState.PAGE_DATA, GalleryState.DATA_TAB_WORKSPACE);
+        }).withGroup(m.navData()).withIcon(StandardIcon.CHEVRON_RIGHT));
+        commands.add(CommandItem.of("tab-editor", m.navEditor(),
+                () -> state.openRoomAndTab(GalleryState.PAGE_DATA, GalleryState.DATA_TAB_EDITOR))
+                .withGroup(m.navData()).withIcon(StandardIcon.CHEVRON_RIGHT));
+        commands.add(CommandItem.of("tab-charts", m.navCharts(),
+                () -> state.openRoomAndTab(GalleryState.PAGE_DATA, GalleryState.DATA_TAB_CHARTS))
+                .withGroup(m.navData()).withIcon(StandardIcon.CHEVRON_RIGHT));
+        commands.add(CommandItem.of("tab-3d", m.grTabStudio(),
+                () -> state.openRoomAndTab(GalleryState.PAGE_GRAPHICS, GalleryState.GRAPHICS_TAB_STUDIO))
+                .withGroup(m.navGraphics()).withIcon(StandardIcon.CHEVRON_RIGHT));
+        commands.add(CommandItem.of("tab-glass", m.grTabGlass(),
+                () -> state.openRoomAndTab(GalleryState.PAGE_GRAPHICS, GalleryState.GRAPHICS_TAB_GLASS))
+                .withGroup(m.navGraphics()).withIcon(StandardIcon.CHEVRON_RIGHT));
+        commands.add(CommandItem.of("tab-codecs", m.grTabCodecs(),
+                () -> state.openRoomAndTab(GalleryState.PAGE_GRAPHICS, GalleryState.GRAPHICS_TAB_CODECS))
+                .withGroup(m.navGraphics()).withIcon(StandardIcon.CHEVRON_RIGHT));
+        commands.add(CommandItem.of("tab-webview", m.navWebview(),
+                () -> state.openRoomAndTab(GalleryState.PAGE_PLATFORM, GalleryState.PLATFORM_TAB_WEBVIEW))
+                .withGroup(m.navPlatform()).withIcon(StandardIcon.CHEVRON_RIGHT));
+        commands.add(CommandItem.of("tab-terminal", m.navTerminal(),
+                () -> state.openRoomAndTab(GalleryState.PAGE_PLATFORM, GalleryState.PLATFORM_TAB_TERMINAL))
+                .withGroup(m.navPlatform()).withIcon(StandardIcon.CHEVRON_RIGHT));
+        commands.add(CommandItem.of("tab-media", m.navMedia(),
+                () -> state.openRoomAndTab(GalleryState.PAGE_PLATFORM, GalleryState.PLATFORM_TAB_MEDIA))
+                .withGroup(m.navPlatform()).withIcon(StandardIcon.CHEVRON_RIGHT));
+        if (desktop != null) {
+            commands.add(CommandItem.of("tab-desktop", m.navDesktop(),
+                    () -> state.openRoomAndTab(GalleryState.PAGE_PLATFORM, GalleryState.PLATFORM_TAB_DESKTOP))
+                    .withGroup(m.navPlatform()).withIcon(StandardIcon.CHEVRON_RIGHT));
+        }
+
         for (var pack : GalleryState.ThemePack.values()) {
             commands.add(CommandItem.of("pack-" + pack.name(), pack.label(m), () -> state.themePack.set(pack))
                     .withGroup(m.menuTheme()).withKeywords(pack.name()));

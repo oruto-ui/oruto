@@ -19,9 +19,23 @@
     window.addEventListener("error", event => report(event.error?.stack ?? event.message));
     window.addEventListener("unhandledrejection", event => report(event.reason?.stack ?? String(event.reason)));
     setTimeout(() => report("Gallery probe timed out."), 55000);
-    // Logical centers in the standard-density shared gallery shell.
-    probe.rooms = {overview: 102, controls: 166, typography: 202, collections: 266, editor: 302,
-        graphics: 366, webview: 402, desktop: 438, charts: 474};
+    // Six-room vertical centers for the standard-density wide rail (plus semantic helpers).
+    probe.rooms = {overview: 102, design: 140, typography: 178, data: 248, graphics: 286, platform: 324};
+    probe.semanticsHost = () => document.querySelector('[data-oruto-semantics="oruto"]');
+    probe.semanticNamed = label => probe.semanticsHost()?.querySelector(`[aria-label="${label}"]`) ?? null;
+    probe.clickSemantic = async (label, waitFor) => {
+        if (waitFor) await waitFor(label, () => probe.semanticNamed(label) !== null);
+        const node = probe.semanticNamed(label);
+        if (!node) throw new Error("Missing semantic control: " + label);
+        node.click();
+    };
+    probe.selectTab = async (index, waitFor) => {
+        const tabs = () => Array.from(probe.semanticsHost()?.querySelectorAll('[role="tab"]') ?? []);
+        if (waitFor) await waitFor("tab " + index, () => tabs().length > index);
+        const target = tabs()[index];
+        if (!target) throw new Error("Missing tab index: " + index);
+        target.click();
+    };
     // Hash only static letters, away from the rasterizer switches and the editable specimen.
     probe.headingPixels = (data, offset) => {
         let hash = 0;

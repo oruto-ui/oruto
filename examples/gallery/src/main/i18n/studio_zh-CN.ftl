@@ -721,3 +721,25 @@ term-clear = 清屏
 term-dark = 深色
 term-light = 浅色
 term-contrast = 高对比度
+
+## Redesign Additions
+nav-data = 数据与编辑
+nav-platform = 混合与平台
+nav-drawer-open = 打开导航菜单
+appearance-studio = 外观工作室
+ct-tab-form = 工作区表单
+ct-tab-components = 组件与浮层
+ct-tab-tokens = 选择器与令牌
+gr-tab-motion = 动效与合成
+gr-tab-studio = 3D 与矢量
+gr-tab-glass = 玻璃与 HDR
+gr-tab-codecs = 编解码与压测
+co-tab-workspace = 看板与事件流
+ov-lens-title = 光学玻璃透镜
+ov-lens-hint = 拖动透镜预览折射
+ov-card-data = 2.5 万条虚拟浏览、Sliver 滚动、看板拖拽、事件流、代码编辑器与交互图表。
+ov-card-platform = 原生/离屏 WebView 桥接、便携终端、媒体播放器与桌面系统集成。
+ty-hinting-title = 微调模式
+ty-hinting-none = 无
+ty-hinting-auto = 自动垂直
+ty-hinting-native = 原生 TrueType v40

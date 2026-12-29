@@ -286,7 +286,7 @@ async function probe(canvas, context, frame) {
 
     canvas.style.width = "1100px";
     canvas.style.height = "760px";
-    const {overview, controls} = probe.rooms;
+    const {overview, design} = probe.rooms;
     await waitFor("Overview", () => canvas.width === 1100 && canvas.height === 760 && selected(overview));
     const pages = new Set([workspace()]);
     // The active language chip and the writing-mode action move with the localized shell.
@@ -307,7 +307,7 @@ async function probe(canvas, context, frame) {
     await waitFor("dismissed font picker", () => document.activeElement === canvas);
     // The shared hero links to Controls as well as the navigation rail.
     click(124, 858);
-    await waitFor("Explore Controls", () => selected(controls));
+    await waitFor("Explore Controls", () => selected(design));
     pages.add(workspace());
 
     // Turn off live configuration sync, then check its state after leaving the form.
@@ -323,15 +323,17 @@ async function probe(canvas, context, frame) {
         click(y);
         await waitFor(page, () => selected(y));
         pages.add(workspace());
-        if (page === "charts") {
+        if (page === "data") {
+            await probe.selectTab(3, waitFor);
+            await editorFiles();
+            await probe.selectTab(4, waitFor);
             await exportChart();
-            click(143, 1010);
+            await probe.clickSemantic("3D Scientific", waitFor);
             await waitFor("software 3D surface", () => probe.hasSoftwareSurface(context));
         }
         if (page === "typography") await typography();
         if (page === "graphics") await graphics();
-        if (page === "editor") await editorFiles();
-        if (page === "webview") {
+        if (page === "platform") {
             await waitFor("round-trip Markdown task update", () => new Set(probe.preview).size === 2);
             await waitFor("WebView clipboard write", () => probe.code && probe.board.writes.includes(probe.code));
             const view = document.querySelector("iframe");
@@ -367,8 +369,8 @@ async function probe(canvas, context, frame) {
     click(22, canvas.clientWidth - 58);
     await waitFor("light theme", () => pixel(90, 550)[0] > 200);
     checkLogomark(false);
-    click(controls);
-    await waitFor("return to Controls", () => selected(controls));
+    click(design);
+    await waitFor("return to Controls", () => selected(design));
     if (syncEnabled()) throw new Error("Lost the form state while navigating.");
     click(328, 689);
     await waitFor("sync enabled", syncEnabled);

@@ -54,7 +54,7 @@ async function probe(_canvas, _context, frame) {
         }
     }
 
-    const {overview, controls, collections} = probe.rooms;
+    const {overview, design, data} = probe.rooms;
     original = await waitFor("initial CPU Overview", canvas => selected(canvas, overview));
     if (probe.requests !== 1) throw new Error("Expected one automatic adapter request.");
     click(original.clientHeight - 57);
@@ -67,15 +67,15 @@ async function probe(_canvas, _context, frame) {
     await frame();
     await frame();
     click(original.clientHeight - 162);
-    click(collections);
-    await waitFor("CPU navigation during negotiation", canvas => selected(canvas, collections));
+    click(data);
+    await waitFor("CPU navigation during negotiation", canvas => selected(canvas, data));
 
     // Release the adapter request only after a new CPU frame has been presented.
     probe.retry.resolve(null);
     await frame();
     await frame();
-    if (!selected(original, collections)) throw new Error("Failed retry reset the selected page.");
-    click(controls);
-    await waitFor("CPU navigation after failed retry", canvas => selected(canvas, controls));
+    if (!selected(original, data)) throw new Error("Failed retry reset the selected page.");
+    click(design);
+    await waitFor("CPU navigation after failed retry", canvas => selected(canvas, design));
     window.dispatchEvent(new PageTransitionEvent("pagehide"));
 }

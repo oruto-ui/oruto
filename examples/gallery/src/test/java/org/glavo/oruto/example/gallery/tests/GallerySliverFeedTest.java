@@ -17,16 +17,16 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Exercises the actual Collections tab, its pinned controls and both virtualized groups.
+/// Exercises the actual Data & Editing Slivers tab, its pinned controls and both virtualized groups.
 @NotNullByDefault
 final class GallerySliverFeedTest {
-    /// Opens the fourth tab through its visible semantic target in any display language.
+    /// Opens the second tab (Slivers) through its visible semantic target in any display language.
     static SliverViewport open(HeadlessTestPlatform platform) {
         platform.commit();
         var bar = platform.requireByTestTag("collection-tabs");
         var tabs = platform.findAll(node -> node.role() == SemanticRole.TAB && node.widgetNodeId() == bar.widgetNodeId());
-        assertEquals(4, tabs.size());
-        platform.click(tabs.getLast());
+        assertEquals(5, tabs.size());
+        platform.click(tabs.get(1));
         platform.advanceTime(Duration.ofMillis(250));
         var snapshot = Objects.requireNonNull(platform.runtime().lastHitTestSnapshot());
         return snapshot.entries().stream().map(entry -> entry.widget())

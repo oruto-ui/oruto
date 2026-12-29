@@ -36,22 +36,26 @@ import org.glavo.oruto.text.TextLayoutEngine;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.TextParagraph;
 import org.glavo.oruto.text.TextStyle;
+import org.glavo.oruto.widgets.Badge;
+import org.glavo.oruto.widgets.Divider;
+import org.glavo.oruto.widgets.Tag;
 import org.glavo.oruto.widgets.theme.ControlSize;
 import org.glavo.oruto.widgets.theme.Theme;
 import org.glavo.oruto.widgets.theme.ThemeAppearance;
 import org.glavo.oruto.widgets.theme.ThemePalette;
+import java.util.List;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Adobe Spectrum 2 design primitives shared across every Oruto Gallery page.
+/// Shared design primitives built on top of standard Oruto widgets across every gallery room.
 @NotNullByDefault
 final class GalleryComponents {
     /// Semantic color intent for pills, badges, and KPI readouts.
     enum Tone {
         /// Neutral muted gray.
         NEUTRAL,
-        /// Primary Spectrum accent blue.
+        /// Primary theme accent color.
         ACCENT,
         /// Informational blue.
         INFORMATIVE,
@@ -66,7 +70,19 @@ final class GalleryComponents {
     /// Utility container only.
     private GalleryComponents() {}
 
-    /// Builds an open-canvas Spectrum 2 page header with display title, optional subtitle, and optional trailing control.
+    /// Maps a gallery tone to the standard widget tone enumeration.
+    static org.glavo.oruto.widgets.Tone widgetTone(Tone tone) {
+        return switch (tone) {
+            case NEUTRAL -> org.glavo.oruto.widgets.Tone.NEUTRAL;
+            case ACCENT -> org.glavo.oruto.widgets.Tone.ACCENT;
+            case INFORMATIVE -> org.glavo.oruto.widgets.Tone.INFORMATIVE;
+            case POSITIVE -> org.glavo.oruto.widgets.Tone.POSITIVE;
+            case NOTICE -> org.glavo.oruto.widgets.Tone.WARNING;
+            case NEGATIVE -> org.glavo.oruto.widgets.Tone.NEGATIVE;
+        };
+    }
+
+    /// Builds a page header with display title, optional subtitle, and optional trailing control.
     static Widget pageHeader(String title, @Nullable String subtitle, @Nullable Widget trailing) {
         var heading = text(title, 22f, 700, false).maxLines(1);
         var textCol = Flex.create(FlexDirection.BLOCK).gap(3f).crossAxisAlignment(CrossAxisAlignment.START);
@@ -80,7 +96,7 @@ final class GalleryComponents {
                 .children(FlexItem.grow(1).applyTo(textCol), trailing);
     }
 
-    /// Creates a flat Spectrum 2 primary container card with 1px hairline border.
+    /// Creates a flat primary container card with a 1px hairline border.
     static Box surfaceCard(Widget content) {
         var box = Box.create().child(content);
         box.style(s -> s
@@ -121,14 +137,14 @@ final class GalleryComponents {
     /// Builds a section heading with title, optional subtitle, and optional trailing accessory.
     static Widget sectionHeader(String title, @Nullable String subtitle, @Nullable Widget trailing) {
         var heading = text(title, 15f, 600, false).maxLines(1);
-        var textCol = Flex.create(FlexDirection.BLOCK).gap(2).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        var textCol = Flex.create(FlexDirection.BLOCK).gap(2f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
         if (subtitle == null || subtitle.isEmpty()) {
             textCol.children(heading);
         } else {
             textCol.children(heading, text(subtitle, 12.5f, 400, true).maxLines(2));
         }
         if (trailing == null) return textCol;
-        return Flex.create(FlexDirection.INLINE).gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER)
+        return Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(FlexItem.grow(1).applyTo(textCol), trailing);
     }
 
@@ -157,46 +173,38 @@ final class GalleryComponents {
         return text(label, 12.5f, 600, true).maxLines(1);
     }
 
-    /// Creates a reactive pill badge tinted according to the requested semantic tone.
+    /// Creates a reactive pill badge delegating to standard {@link Badge}.
     static Widget badge(Supplier<String> content, Tone tone) {
-        var label = TextWidget.bind(content).maxLines(1);
-        var pill = Box.create().child(label);
-        pill.style(s -> s.rounded(999f).paddingInline(10f).paddingBlock(3f).borderWidth(1f)
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(toneBg(Theme.from(pill.environment()), tone)))
-                .bind(StyleKey.BORDER_COLOR, () -> toneBorder(Theme.from(pill.environment()), tone)));
-        label.style(s -> s.fontSize(11f).fontWeight(600)
-                .bind(StyleKey.FOREGROUND, () -> toneFg(Theme.from(label.environment()), tone)));
-        return pill;
+        return Badge.bind(content, widgetTone(tone));
     }
 
-    /// Creates a pill badge with static text.
+    /// Creates a static pill badge delegating to standard {@link Badge}.
     static Widget staticBadge(String content, Tone tone) {
-        return badge(() -> content, tone);
+        return Badge.of(content, widgetTone(tone));
     }
 
-    /// Creates a clean Spectrum 2 metric tile with secondary label and primary-ink readout.
+    /// Creates a clean metric tile with secondary label and primary-ink readout.
     static Widget kpiTile(String label, Supplier<String> value) {
         var caption = text(label, 11.5f, 500, true).maxLines(1);
         var readout = TextWidget.bind(value).maxLines(1);
         readout.style(s -> s.fontSize(16.5f).fontWeight(600)
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(readout.environment()).palette().textPrimary()));
-        return FlexItem.grow(1).applyTo(subtlePanel(
+        return subtlePanel(
                 Flex.create(FlexDirection.BLOCK).gap(4f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                        .children(caption, readout)));
+                        .children(caption, readout));
     }
 
-    /// Creates a 1px theme-aware horizontal or vertical hairline divider.
-    static Widget divider(boolean vertical) {
-        var line = vertical ? Box.create().width(1f) : Box.create().height(1f);
-        line.style(s -> s.bind(StyleKey.BACKGROUND, () -> {
-            var theme = Theme.from(line.environment());
-            return Brush.solid(theme.appearance() == ThemeAppearance.HIGH_CONTRAST
-                    ? theme.palette().border() : theme.palette().borderSubtle());
-        }));
-        return line;
+    /// Creates an explicit vertical or horizontal hairline divider using standard {@link Divider}.
+    static Widget divider(boolean verticalLine) {
+        return verticalLine ? Divider.vertical() : Divider.horizontal();
     }
 
-    /// Styles a TextInput with crisp Spectrum 2 surface, border, and focus accent ring.
+    /// Creates a selectable pill tag backed by standard {@link Tag}.
+    static Tag selectableTag(ReadableSignal<Boolean> selected, String label, Runnable action) {
+        return Tag.of(label).selectable(selected, ignored -> action.run()).size(ControlSize.S);
+    }
+
+    /// Styles a TextInput with theme-aware surface, border, and focus accent ring.
     static TextInput styledInput(TextInput input) {
         input.style(s -> s.rounded(8f).borderWidth(1f)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(input.environment()).palette().surface()))
@@ -249,7 +257,34 @@ final class GalleryComponents {
         return Color.of(color.space(), color.c0(), color.c1(), color.c2(), Math.clamp(alpha, 0f, 1f));
     }
 
-    /// Spectrum 2 left-rail navigation item with icon, tinted active pill, and inline-start accent bar.
+    /// Selectable filter chip wrapper delegating presentation and accessibility to standard {@link Tag}.
+    @NotNullByDefault
+    static final class FilterChip extends Component {
+        /// Reactive selected state.
+        private final ReadableSignal<Boolean> selected;
+        /// Localized label caption.
+        private final String label;
+        /// Click handler invoked when the chip is activated.
+        private final Runnable action;
+
+        /// Creates a selectable chip backed by {@link Tag}.
+        FilterChip(ReadableSignal<Boolean> selected, String label, Runnable action) {
+            this.selected = selected;
+            this.label = label;
+            this.action = action;
+        }
+
+        /// Builds the underlying selectable {@link Tag}, forwarding any assigned test tag.
+        @Override
+        protected Widget build(BuildContext cx) {
+            var tag = selectableTag(selected, label, action);
+            @Nullable String assigned = testTag();
+            if (assigned != null) tag.testTag(assigned);
+            return tag;
+        }
+    }
+
+    /// Left-rail navigation item with icon, active selection pill, and inline-start accent bar.
     @NotNullByDefault
     static final class NavItem extends Component {
         /// Reactive selected state.
@@ -258,15 +293,10 @@ final class GalleryComponents {
         private final GalleryIcons.Icon icon;
         /// Localized label text.
         private final String label;
-        /// Click handler.
+        /// Activation callback.
         private final Runnable action;
         /// Optional semantic test tag.
         private final @Nullable String tag;
-
-        /// Creates a persistent navigation item.
-        NavItem(ReadableSignal<Boolean> selected, GalleryIcons.Icon icon, String label, Runnable action) {
-            this(selected, icon, label, action, null);
-        }
 
         /// Creates a persistent navigation item with an optional test tag.
         NavItem(ReadableSignal<Boolean> selected, GalleryIcons.Icon icon, String label, Runnable action,
@@ -278,7 +308,7 @@ final class GalleryComponents {
             this.tag = tag;
         }
 
-        /// Builds a Button backed by a reactive Spectrum 2 navigation skin.
+        /// Builds a Button backed by a reactive sidebar navigation skin.
         @Override
         protected Widget build(BuildContext cx) {
             var button = Button.of(label, action);
@@ -299,7 +329,7 @@ final class GalleryComponents {
             return button;
         }
 
-        /// Spectrum 2 sidebar item skin preserving focus across selection changes.
+        /// Sidebar item skin preserving focus across selection changes and supporting vertical scripts.
         @NotNullByDefault
         private static final class Skin implements ControlSkin<Button> {
             /// Owning configuration.
@@ -324,7 +354,7 @@ final class GalleryComponents {
                 var chain = env.get(TextWidget.FONTS);
                 cachedFonts = chain;
                 var style = TextStyle.builder(chain, Theme.from(env).fontSize(ControlSize.M))
-                        .variations(java.util.List.of(VariationSetting.weight(weight))).build();
+                        .variations(List.of(VariationSetting.weight(weight))).build();
                 var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY,
                         env.get(Environment.WRITING_MODE), env.get(Environment.TEXT_DIRECTION),
                         TextAlign.START, 0, 64);
@@ -340,7 +370,7 @@ final class GalleryComponents {
                 boolean active = Boolean.TRUE.equals(owner.selected.peek());
                 var measured = shape(c, active ? 600f : 400f);
                 float textSpan = vertical ? measured.extent().height() : measured.extent().width();
-                float block = Math.max(32f, theme.height(ControlSize.M) + 2f);
+                float block = Math.max(34f, theme.height(ControlSize.M) + 2f);
                 float inline = 12f + 16f + 10f + textSpan + 12f;
                 return inlineKind ? inline : block;
             }
@@ -355,7 +385,7 @@ final class GalleryComponents {
                 layout = shape(c, weight);
                 cachedWeight = weight;
                 float textSpan = vertical ? layout.extent().height() : layout.extent().width();
-                float block = Math.max(32f, theme.height(ControlSize.M) + 2f);
+                float block = Math.max(34f, theme.height(ControlSize.M) + 2f);
                 float minInline = 12f + 16f + 10f + textSpan + 12f;
                 float inline = vertical
                         ? (Float.isFinite(limits.maxHeight()) ? Math.max(minInline, limits.maxHeight()) : minInline)
@@ -423,167 +453,6 @@ final class GalleryComponents {
                 if ((mask & PseudoState.FOCUS_VISIBLE.mask()) != 0 && !disabled) {
                     var inset = box.inset(1f, 1f);
                     canvas.strokeRoundedRect(RoundedRect.of(inset, CornerRadii.all(radius - 1f)),
-                            2f, Brush.solid(p.focusRing()));
-                }
-            }
-        }
-    }
-
-    /// Compact selectable Spectrum 2 filter or toggle chip preserving keyboard focus on toggle.
-    @NotNullByDefault
-    static final class FilterChip extends Component {
-        /// Reactive selected state.
-        private final ReadableSignal<Boolean> selected;
-        /// Display caption.
-        private final String label;
-        /// Activation handler.
-        private final Runnable action;
-        /// Optional leading icon.
-        private final @Nullable GalleryIcons.Icon icon;
-
-        /// Creates a text-only filter chip.
-        FilterChip(ReadableSignal<Boolean> selected, String label, Runnable action) {
-            this(selected, label, action, null);
-        }
-
-        /// Creates a filter chip with an optional leading icon.
-        FilterChip(ReadableSignal<Boolean> selected, String label, Runnable action, @Nullable GalleryIcons.Icon icon) {
-            this.selected = selected;
-            this.label = label;
-            this.action = action;
-            this.icon = icon;
-        }
-
-        /// Builds a Button rendered as a Spectrum 2 pill chip.
-        @Override
-        protected Widget build(BuildContext cx) {
-            var button = Button.of(label, action);
-            button.semanticName(label);
-            button.skin(new Skin(this));
-            button.style(s -> s
-                    .bind(StyleKey.BACKGROUND, () -> {
-                        boolean active = Boolean.TRUE.equals(selected.get());
-                        var p = Theme.from(button.environment()).palette();
-                        return Brush.solid(active ? p.accent() : p.surface());
-                    })
-                    .bind(StyleKey.FOREGROUND, () -> {
-                        boolean active = Boolean.TRUE.equals(selected.get());
-                        var p = Theme.from(button.environment()).palette();
-                        return active ? p.onAccent() : p.textPrimary();
-                    }));
-            return button;
-        }
-
-        /// Chip skin using solid accent when active and bordered surface when inactive.
-        @NotNullByDefault
-        private static final class Skin implements ControlSkin<Button> {
-            /// Owning chip definition.
-            private final FilterChip owner;
-            /// Latest shaped label.
-            private @Nullable TextLayoutResult layout;
-            /// Reused text layout engine.
-            private final TextLayoutEngine textEngine = new TextLayoutEngine();
-            /// Fallback font chain used when shaping the cached label.
-            private @Nullable FontFallbackChain cachedFonts;
-
-            /// Binds the skin to its chip descriptor.
-            Skin(FilterChip owner) {
-                this.owner = owner;
-            }
-
-            /// Shapes the label at compact size.
-            private TextLayoutResult shape(Button c) {
-                var env = c.environment();
-                var chain = env.get(TextWidget.FONTS);
-                cachedFonts = chain;
-                var style = TextStyle.builder(chain, Theme.from(env).fontSize(ControlSize.S))
-                        .variations(java.util.List.of(VariationSetting.weight(500f))).build();
-                var limits = new TextLayoutConstraints(Float.POSITIVE_INFINITY,
-                        env.get(Environment.WRITING_MODE), env.get(Environment.TEXT_DIRECTION),
-                        TextAlign.START, 0, 64);
-                return textEngine.layout(TextParagraph.of(owner.label, style), limits);
-            }
-
-            /// Reports intrinsic inline or block extent.
-            @Override
-            public float intrinsic(Button c, IntrinsicKind kind, float crossExtent) {
-                var theme = Theme.from(c.environment());
-                boolean vertical = c.environment().get(Environment.WRITING_MODE).isVertical();
-                boolean inlineKind = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
-                var measured = shape(c);
-                float textSpan = vertical ? measured.extent().height() : measured.extent().width();
-                float iconExtra = owner.icon == null ? 0f : 18f;
-                float block = Math.max(26f, theme.height(ControlSize.S));
-                float inline = Math.max(block, textSpan + iconExtra + 20f);
-                return inlineKind ? inline : block;
-            }
-
-            /// Measures compact pill bounds.
-            @Override
-            public LayoutMetrics measure(Button c, LayoutContext cx, BoxConstraints limits) {
-                var theme = Theme.from(c.environment());
-                boolean vertical = c.environment().get(Environment.WRITING_MODE).isVertical();
-                layout = shape(c);
-                float textSpan = vertical ? layout.extent().height() : layout.extent().width();
-                float iconExtra = owner.icon == null ? 0f : 18f;
-                float block = Math.max(26f, theme.height(ControlSize.S));
-                float inline = Math.max(block, textSpan + iconExtra + 20f);
-                var constrained = limits.constrain(vertical ? new Size(block, inline) : new Size(inline, block));
-                return LayoutMetrics.of(constrained.width(), constrained.height());
-            }
-
-            /// Paints fill, border, optional icon, label, and focus ring.
-            @Override
-            public void paint(Button c, Canvas canvas, Rect box, float scale) {
-                if (box.isEmpty()) return;
-                var env = c.environment();
-                var p = Theme.from(env).palette();
-                boolean active = Boolean.TRUE.equals(owner.selected.peek());
-                int mask = c.pseudoStateMask();
-                boolean hover = !c.isDisabled() && (mask & PseudoState.HOVERED.mask()) != 0;
-                boolean pressed = !c.isDisabled() && (mask & PseudoState.PRESSED.mask()) != 0;
-                float radius = Math.min(box.width(), box.height()) / 2f;
-                var pill = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), radius);
-                Color bg = active
-                        ? (pressed ? p.accentActive() : hover ? p.accentHover() : p.accent())
-                        : (pressed ? p.surfaceActive() : hover ? p.surfaceHover() : p.surface());
-                Color fg = active ? p.onAccent() : p.textPrimary();
-                canvas.fillRoundedRect(pill, Brush.solid(bg));
-                if (!active) {
-                    var inset = box.inset(0.5f, 0.5f);
-                    canvas.strokeRoundedRect(RoundedRect.of(inset, CornerRadii.all(Math.max(0f, radius - 0.5f))),
-                            1f, Brush.solid(hover ? p.borderStrong() : p.border()));
-                }
-                if (layout == null || cachedFonts != env.get(TextWidget.FONTS)) layout = shape(c);
-                var shaped = layout;
-                boolean vertical = env.get(Environment.WRITING_MODE).isVertical();
-                boolean rtl = !vertical && env.get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-                canvas.withClip(pill, clip -> {
-                    if (owner.icon != null) {
-                        if (vertical) {
-                            float total = 14f + 5f + shaped.extent().height();
-                            float start = box.centerY() - total / 2f;
-                            GalleryIcons.paint(clip, owner.icon, new Rect(box.centerX() - 7f, start, 14f, 14f), fg, 1.4f);
-                            clip.drawGlyphRuns(shaped.glyphRuns(),
-                                    box.centerX() - shaped.extent().width() / 2f, start + 19f, Brush.solid(fg));
-                        } else {
-                            float total = 14f + 5f + shaped.extent().width();
-                            float start = box.centerX() - total / 2f;
-                            float iconX = rtl ? start + shaped.extent().width() + 5f : start;
-                            float textX = rtl ? start : start + 19f;
-                            GalleryIcons.paint(clip, owner.icon, new Rect(iconX, box.centerY() - 7f, 14f, 14f), fg, 1.4f);
-                            clip.drawGlyphRuns(shaped.glyphRuns(),
-                                    textX, box.centerY() - shaped.extent().height() / 2f, Brush.solid(fg));
-                        }
-                    } else {
-                        clip.drawGlyphRuns(shaped.glyphRuns(),
-                                box.centerX() - shaped.extent().width() / 2f,
-                                box.centerY() - shaped.extent().height() / 2f, Brush.solid(fg));
-                    }
-                });
-                if ((mask & PseudoState.FOCUS_VISIBLE.mask()) != 0 && !c.isDisabled()) {
-                    var inset = box.inset(1f, 1f);
-                    canvas.strokeRoundedRect(RoundedRect.of(inset, CornerRadii.all(Math.max(0f, radius - 1f))),
                             2f, Brush.solid(p.focusRing()));
                 }
             }

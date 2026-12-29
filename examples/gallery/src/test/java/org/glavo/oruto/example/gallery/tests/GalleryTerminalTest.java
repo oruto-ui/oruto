@@ -3,6 +3,7 @@ package org.glavo.oruto.example.gallery.tests;
 import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.example.gallery.OrutoShowcase;
+import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.terminal.DemoTerminalShell;
 import org.glavo.oruto.terminal.TerminalSession;
 import org.glavo.oruto.terminal.TerminalView;
@@ -30,8 +31,15 @@ final class GalleryTerminalTest {
     @Test void offlineWorkspace() throws IOException {
         var clock = new AtomicLong();
         try (var host = new VirtualOutputHost(clock::get, 1)) {
-            OrutoShowcase.runHeadless(host, 10, (runtime, resources) -> {
+            OrutoShowcase.runHeadless(host, 5, (runtime, resources) -> {
                 try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
+                    host.drainPending();
+                    platform.commit();
+                    var bar = platform.requireByTestTag("gallery.platform.tabs");
+                    var tabs = platform.findAll(node -> node.role() == SemanticRole.TAB
+                            && node.widgetNodeId() == bar.widgetNodeId());
+                    assertTrue(tabs.size() >= 3);
+                    platform.click(tabs.get(1));
                     host.drainPending();
                     platform.commit();
                     assertNull(platform.findByTestTag("terminal-native"));

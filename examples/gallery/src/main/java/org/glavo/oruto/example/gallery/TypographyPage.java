@@ -1,13 +1,17 @@
 package org.glavo.oruto.example.gallery;
 
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.animation.Easing;
+import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.EnvironmentProvider;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.layout.BoxConstraints;
+import org.glavo.oruto.core.layout.LayoutContext;
+import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.TweenTransition;
 import org.glavo.oruto.core.widgets.Box;
@@ -30,12 +34,16 @@ import org.glavo.oruto.text.TextOverflow;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.FormField;
+import org.glavo.oruto.widgets.SegmentOption;
+import org.glavo.oruto.widgets.SegmentedControl;
 import org.glavo.oruto.widgets.Slider;
+import org.glavo.oruto.widgets.TextField;
 import org.glavo.oruto.widgets.ToggleSwitch;
 import org.glavo.oruto.widgets.theme.ControlSize;
 import org.glavo.oruto.widgets.theme.ControlStyle;
 import org.glavo.oruto.widgets.theme.ControlVariant;
 import org.glavo.oruto.widgets.theme.Theme;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -44,9 +52,12 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Dedicated typography laboratory showcasing variable axes, OpenType features, emoji, RTL, and vertical scripts.
+/// Dedicated typography laboratory showcasing variable axes, hinting, OpenType features, emoji, and 4 writing modes.
 @NotNullByDefault
 final class TypographyPage {
+    /// Utility container only.
+    private TypographyPage() {}
+
     /// Builds a labeled standard slider bound to a float signal with a live formatted readout.
     private static Widget sliderField(String label, Signal<Float> value, float min, float max, float step,
                                       Function<Float, String> format) {
@@ -55,30 +66,26 @@ final class TypographyPage {
         return FormField.of(label, slider)
                 .trailing(GalleryComponents.boundText(() -> format.apply(value.get()), 12, 600, true));
     }
-    /// Utility container only.
-    private TypographyPage() {}
 
-    /// Builds the Typography & i18n page.
+    /// Builds the Typography & i18n room.
     static Widget build(GalleryState state, Consumer<@Nullable Locale> selectLocale,
                         Supplier<Boolean> isAutoLocale, Consumer<String> selectUiFont,
                         ReadableSignal<@Nullable Widget> activeFontPicker, FontPicker.Opener openFontPicker,
                         Runnable onLoadFontFile) {
         var m = state.messages();
         return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                GalleryComponents.pageHeader(m.tyTitle(), null, null),
+                GalleryComponents.pageHeader(m.tyTitle(), m.tySubtitle(), null),
                 variableFontCard(state, activeFontPicker, openFontPicker, onLoadFontFile),
-                hintingCard(state),
                 richTextCard(state),
                 globalScriptsCard(state, selectLocale, isAutoLocale, selectUiFont, activeFontPicker, openFontPicker));
     }
 
-    /// Interactive variable font specimen with integrated font picker, local loader, axes, and rasterizer toggles.
+    /// Interactive variable font specimen integrated with localized hinting mode and rasterizer controls.
     private static Widget variableFontCard(GalleryState state, ReadableSignal<@Nullable Widget> activeFontPicker,
                                            FontPicker.Opener openFontPicker, Runnable onLoadFontFile) {
         var m = state.messages();
-        var input = GalleryComponents.styledInput(
-                TextInput.controlled(state.typeHeadline, state.typeHeadline::set));
-        input.testTag("typography.headline");
+        var field = TextField.controlled(state.typeHeadline, state.typeHeadline::set).clearable(true);
+        field.input().testTag("typography.headline");
 
         var specimenPicker = FontPicker.trigger(state, FontPicker.Mode.SPECIMEN, state.specimenFontFamily,
                 state::specimenFontDisplayLabel, activeFontPicker, state.specimenFontFamily::set, openFontPicker);
@@ -105,12 +112,12 @@ final class TypographyPage {
         var specimenBox = GalleryComponents.subtlePanel(specimen);
         if (!state.vertical()) specimenBox.height(92f);
 
-        var sliders = Flex.create(FlexDirection.INLINE).gap(18f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                FlexItem.grow(1).applyTo(sliderField(m.tyWeight(), state.typeWeight, 100f, 900f, 10f,
-                        v -> String.valueOf(Math.round(v)))),
-                FlexItem.grow(1).applyTo(sliderField(m.tySize(), state.typeSize, 14f, 44f, 1f,
-                        v -> Math.round(v) + " px")),
-                FlexItem.grow(1).applyTo(sliderField(m.tyStretch(), state.typeStretch, 75f, 125f, 1f,
+        var sliders = new GalleryLayout.ResponsiveGrid(200f, 16f, List.of(
+                sliderField(m.tyWeight(), state.typeWeight, 100f, 900f, 10f,
+                        v -> String.valueOf(Math.round(v))),
+                sliderField(m.tySize(), state.typeSize, 14f, 44f, 1f,
+                        v -> Math.round(v) + " px"),
+                sliderField(m.tyStretch(), state.typeStretch, 75f, 125f, 1f,
                         v -> Math.round(v) + "%")));
 
         var toggles = Flex.create(FlexDirection.INLINE).gap(18f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
@@ -121,41 +128,40 @@ final class TypographyPage {
                     state.refreshText.run();
                 }));
 
-        return GalleryComponents.surfaceCard(
-                Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.tyPlayTitle(), null, headerTrailing),
-                        specimenBox,
-                        GalleryComponents.fieldLabel(m.tySampleLabel()),
-                        state.vertical() ? Box.create().width(38f).child(input) : input,
-                        sliders, toggles));
-    }
+        var hinting = SegmentedControl.controlled(List.of(
+                        SegmentOption.of(GlyphHintingMode.NONE, m.tyHintingNone()),
+                        SegmentOption.of(GlyphHintingMode.AUTO_VERTICAL, m.tyHintingAuto()),
+                        SegmentOption.of(GlyphHintingMode.NATIVE, m.tyHintingNative())),
+                state.hinting, mode -> {
+                    state.hinting.set(mode);
+                    state.refreshText.run();
+                }).size(ControlSize.S);
+        hinting.testTag("typography.hinting");
+        hinting.semanticName(m.tyHintingTitle());
 
-    /// Shows the active session policy on the selected specimen family at small sizes.
-    private static Widget hintingCard(GalleryState state) {
-        var modes = Flex.create(FlexDirection.INLINE).gap(8f).children(
-                modeChip(state, GlyphHintingMode.NONE, "None"),
-                modeChip(state, GlyphHintingMode.AUTO_VERTICAL, "Auto Vertical"),
-                modeChip(state, GlyphHintingMode.NATIVE, "Native TrueType v40"));
         var samples = RichTextWidget.bind(() -> {
             var family = DemoFonts.specimenFamilyStack(state.specimenFontFamily.get());
-            var rows = new java.util.ArrayList<TextSpan>();
+            var rows = new ArrayList<TextSpan>();
             for (int size = 10; size <= 20; size += 2) {
                 rows.add(TextSpan.builder(size + " px    Hinted type   Aa Ee gyp   0123456789" + (size < 20 ? "\n" : ""))
                         .fontFamily(family).fontSize(size).build());
             }
             return List.copyOf(rows);
         });
-        return GalleryComponents.surfaceCard(Flex.create(FlexDirection.BLOCK).gap(12f)
-                .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.fieldLabel("Hinting Mode"), modes, GalleryComponents.subtlePanel(samples)));
-    }
 
-    /// Refreshes the presenter whenever the selected chip changes.
-    private static Widget modeChip(GalleryState state, GlyphHintingMode mode, String label) {
-        return new GalleryComponents.FilterChip(Signal.computed(() -> state.hinting.get() == mode), label, () -> {
-            state.hinting.set(mode);
-            state.refreshText.run();
-        });
+        var hintingHeader = new GalleryLayout.ResponsivePair(640f, 12f, 1f, 1.8f,
+                GalleryComponents.fieldLabel(m.tyHintingTitle()), hinting);
+
+        return GalleryComponents.surfaceCard(
+                Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        GalleryComponents.sectionHeader(m.tyPlayTitle(), m.tyPlayHelp(), headerTrailing),
+                        specimenBox,
+                        FormField.of(m.tySampleLabel(), state.vertical() ? Box.create().width(38f).child(field) : field),
+                        sliders,
+                        toggles,
+                        GalleryComponents.divider(state.vertical()),
+                        hintingHeader,
+                        GalleryComponents.subtlePanel(samples)));
     }
 
     /// Rich text paragraph demonstrating OpenType feature switches, inline clickable spans, decorations, and emoji.
@@ -194,7 +200,7 @@ final class TypographyPage {
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.tyRichTitle(), null, switches),
+                        GalleryComponents.sectionHeader(m.tyRichTitle(), m.tyRichHelp(), switches),
                         GalleryComponents.subtlePanel(rich),
                         decorations,
                         GalleryComponents.divider(state.vertical()),
@@ -252,40 +258,37 @@ final class TypographyPage {
                         sliderField(m.tyHyphenWidth(), state.hyphenColumnWidth, 130f, 300f, 5f,
                                 v -> Math.round(v) + " px")));
 
-        var grid = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                FlexItem.grow(1).applyTo(japanese),
-                FlexItem.grow(1).applyTo(mongolian),
-                FlexItem.grow(1).applyTo(arabic),
-                FlexItem.grow(1).applyTo(hyphenPanel));
+        var grid = new GalleryLayout.ResponsiveGrid(210f, 12f, List.of(japanese, mongolian, arabic, hyphenPanel));
 
         var uiFontPicker = FontPicker.trigger(state, FontPicker.Mode.UI, state.uiFontFamily,
                 state::uiFontDisplayLabel, activeFontPicker, selectUiFont, openFontPicker);
-        var langStrip = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var langTags = Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 GalleryComponents.fieldLabel(m.tyUiLang()),
-                new GalleryComponents.FilterChip(Signal.computed(isAutoLocale), m.menuAutomatic(),
+                GalleryComponents.selectableTag(Signal.computed(isAutoLocale), m.menuAutomatic(),
                         () -> selectLocale.accept(null)),
-                langChip(state, isAutoLocale, "en", "English", () -> selectLocale.accept(Locale.ENGLISH)),
-                langChip(state, isAutoLocale, "zh-CN", "简体中文", () -> selectLocale.accept(Locale.SIMPLIFIED_CHINESE)),
-                langChip(state, isAutoLocale, "ja", "日本語", () -> selectLocale.accept(Locale.JAPANESE)),
-                langChip(state, isAutoLocale, "ar", "العربية", () -> selectLocale.accept(Locale.forLanguageTag("ar"))),
-                langChip(state, isAutoLocale, "mn-Mong", "ᠮᠣᠩᠭᠣᠯ",
-                        () -> selectLocale.accept(Locale.forLanguageTag("mn-Mong"))),
-                FlexItem.grow(1).applyTo(Box.create()),
+                langTag(state, isAutoLocale, "en", "English", () -> selectLocale.accept(Locale.ENGLISH)),
+                langTag(state, isAutoLocale, "zh-CN", "简体中文", () -> selectLocale.accept(Locale.SIMPLIFIED_CHINESE)),
+                langTag(state, isAutoLocale, "ja", "日本語", () -> selectLocale.accept(Locale.JAPANESE)),
+                langTag(state, isAutoLocale, "ar", "العربية", () -> selectLocale.accept(Locale.forLanguageTag("ar"))),
+                langTag(state, isAutoLocale, "mn-Mong", "ᠮᠣᠩᠭᠣᠯ",
+                        () -> selectLocale.accept(Locale.forLanguageTag("mn-Mong"))));
+        var fontGroup = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 GalleryComponents.fieldLabel(m.tyUiFont()),
                 state.vertical() ? uiFontPicker : Box.create().width(196f).child(uiFontPicker));
+        var langStrip = new GalleryLayout.ResponsivePair(740f, 12f, 1.8f, 1f, langTags, fontGroup);
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.tyGlobalTitle(), null, null),
+                        GalleryComponents.sectionHeader(m.tyGlobalTitle(), m.tyGlobalHelp(), null),
                         grid,
                         GalleryComponents.divider(state.vertical()),
                         langStrip));
     }
 
-    /// Creates a language selector chip bound to explicit manual locale selection.
-    private static Widget langChip(GalleryState state, Supplier<Boolean> isAutoLocale, String tag, String label,
-                                   Runnable action) {
-        return new GalleryComponents.FilterChip(
+    /// Creates a language selector tag bound to explicit manual locale selection.
+    private static Widget langTag(GalleryState state, Supplier<Boolean> isAutoLocale, String tag, String label,
+                                  Runnable action) {
+        return GalleryComponents.selectableTag(
                 Signal.computed(() -> !isAutoLocale.get() && state.locale.get().toLanguageTag().equals(tag)),
                 label, action);
     }
@@ -297,7 +300,7 @@ final class TypographyPage {
 
     /// Wrapper constraining the hyphenation sample column width dynamically from the slider signal.
     @NotNullByDefault
-    private static final class ResizableColumn extends org.glavo.oruto.core.component.ContainerWidget {
+    private static final class ResizableColumn extends ContainerWidget {
         /// Shared typography playground state.
         private final GalleryState state;
         /// Hyphenated text child.
@@ -318,14 +321,13 @@ final class TypographyPage {
 
         /// Clamps the text block to the user-selected width.
         @Override
-        public org.glavo.oruto.core.layout.LayoutMetrics measure(org.glavo.oruto.core.layout.LayoutContext cx,
-                                                             org.glavo.oruto.core.layout.BoxConstraints limits) {
+        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
             float targetW = Math.min(limits.maxWidth(), state.hyphenColumnWidth.peek());
-            var m = cx.layout(child, new org.glavo.oruto.core.layout.BoxConstraints(
+            var m = cx.layout(child, new BoxConstraints(
                     0f, Math.max(40f, targetW), 0f, limits.maxHeight()), false);
             cx.place(child, 0f, 0f);
-            var size = limits.constrain(new org.glavo.oruto.base.geometry.Size(m.width(), m.height()));
-            return new org.glavo.oruto.core.layout.LayoutMetrics(size.width(), size.height(),
+            var size = limits.constrain(new Size(m.width(), m.height()));
+            return new LayoutMetrics(size.width(), size.height(),
                     m.alphabeticBaseline(), m.centralBaseline());
         }
     }

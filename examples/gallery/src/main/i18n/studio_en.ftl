@@ -724,3 +724,25 @@ term-clear = Clear
 term-dark = Dark
 term-light = Light
 term-contrast = High contrast
+
+## Redesign Additions
+nav-data = Data & Editing
+nav-platform = Hybrid & Platform
+nav-drawer-open = Open navigation
+appearance-studio = Appearance Studio
+ct-tab-form = Workspace Form
+ct-tab-components = Components & Overlays
+ct-tab-tokens = Pickers & Tokens
+gr-tab-motion = Motion & Composition
+gr-tab-studio = 3D & Vector
+gr-tab-glass = Glass & HDR
+gr-tab-codecs = Codecs & Bench
+co-tab-workspace = Board & Stream
+ov-lens-title = Optical Glass Lens
+ov-lens-hint = Drag across the aurora
+ov-card-data = 25k explorer, slivers, Kanban D&D, live stream, piece-table editor, and interactive charts.
+ov-card-platform = Native/OSR WebView bridge, portable terminal, media player, and desktop integration.
+ty-hinting-title = Hinting Mode
+ty-hinting-none = None
+ty-hinting-auto = Auto Vertical
+ty-hinting-native = Native TrueType v40

@@ -29,8 +29,10 @@ final class GalleryHelpTest {
             assertTrue(help.contains("--help"));
             assertTrue(help.contains("--platform="));
             assertTrue(help.contains("--export-frames="));
-            assertTrue(help.contains("Media 9"));
-            assertTrue(help.contains("Terminal 10"));
+            assertTrue(help.contains("--preview-tab="));
+            assertTrue(help.contains("--preview-size="));
+            assertTrue(help.contains("0 Overview"));
+            assertTrue(help.contains("5 Hybrid & Platform"));
             assertTrue(help.contains("--enable-local-terminal"));
         } finally {
             process.destroyForcibly();

@@ -56,7 +56,7 @@ async function probe(_canvas, _context, frame) {
     }
     const semantics = document.querySelector('[data-oruto-semantics="oruto"]');
     if (!semantics?.firstElementChild) throw new Error("Missing WebGPU semantics");
-    click(probe.rooms.webview);
+    await probe.clickSemantic("Hybrid & Platform", waitFor);
     await waitFor("preview", () => document.querySelector("iframe")?.getClientRects().length);
     const preview = document.querySelector("iframe");
     state.device.destroy();
@@ -78,7 +78,7 @@ async function probe(_canvas, _context, frame) {
             || canvas().getAttribute("aria-owns") !== semantics.firstElementChild?.id) {
         throw new Error("Renderer changes lost or duplicated the semantic tree");
     }
-    click(probe.rooms.controls);
+    await probe.clickSemantic("Controls & Forms", waitFor);
     await waitFor("software navigation", () => !preview.isConnected);
     window.dispatchEvent(new PageTransitionEvent("pagehide"));
 }

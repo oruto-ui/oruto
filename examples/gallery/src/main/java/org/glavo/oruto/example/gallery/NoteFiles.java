@@ -44,24 +44,17 @@ final class NoteFiles implements EditorPage.FileActions {
     private final @Nullable FileDownloadCapability downloads;
     /// Shared piece-table document.
     private final PieceTableDocument document;
-    /// Active page signal.
-    private final Signal<Integer> page;
-    /// Editor destination page revealed on file drop.
-    private final int editorPage;
     /// Latest localized transfer status function.
     private final Signal<Function<StudioMessages, String>> status = Signal.of(StudioMessages::dkDrop);
 
     /// Binds file operations to the given document and host session.
     NoteFiles(PlatformHost host, WindowSurface window, WindowHostSession session,
-              PieceTableDocument document, Signal<Integer> page, int editorPage,
-              ExecutorService jobs, GalleryState state) {
+              PieceTableDocument document, GalleryState state, ExecutorService jobs) {
         this.state = state;
         this.jobs = jobs;
         this.window = window;
         this.session = session;
         this.document = document;
-        this.page = page;
-        this.editorPage = editorPage;
         this.downloads = host.queryCapability(FileDownloadCapability.class);
     }
 
@@ -157,7 +150,7 @@ final class NoteFiles implements EditorPage.FileActions {
     DropEffect drop(HostDropEvent event) {
         if (event.action() == DropAction.LEAVE) return DropEffect.NONE;
         if (event.action() != DropAction.DROP) return DropEffect.COPY;
-        page.set(editorPage);
+        state.openRoomAndTab(GalleryState.PAGE_DATA, GalleryState.DATA_TAB_EDITOR);
         byte @Nullable [] paths = event.data().getBytes(DataTransfer.TEXT_URI_LIST);
         if (paths != null) {
             var file = new String(paths, StandardCharsets.UTF_8).lines()

@@ -1,0 +1,128 @@
+package org.glavo.oruto.example.gallery.tests;
+
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.core.host.VirtualOutputHost;
+import org.glavo.oruto.core.semantics.SemanticRole;
+import org.glavo.oruto.example.gallery.OrutoShowcase;
+import org.glavo.oruto.test.HeadlessTestPlatform;
+import java.io.IOException;
+import java.time.Duration;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicLong;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Verifies the six-room navigation architecture, sub-tabs, responsive drawer, and vertical wide-rail layout.
+@NotNullByDefault
+final class GalleryRedesignTest {
+    /// Exercises navigation across all six rooms and verifies sub-tab switching without failures.
+    @Test void navigatesAllRoomsAndTabs() throws IOException {
+        var clock = new AtomicLong();
+        try (var host = new VirtualOutputHost(clock::get, 1)) {
+            OrutoShowcase.runHeadless(host, 0, (runtime, resources) -> {
+                try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
+                    host.drainPending();
+                    platform.commit();
+                    for (int page = 0; page < 6; page++) {
+                        platform.click(platform.requireByTestTag("gallery.page." + page));
+                        host.drainPending();
+                        platform.commit();
+                        assertNull(runtime.lastFailure(), "Failure opening room " + page);
+                    }
+                    // Verify Design System tabs (Form, Components, Tokens).
+                    platform.click(platform.requireByTestTag("gallery.page.1"));
+                    host.drainPending();
+                    platform.commit();
+                    var designBar = platform.requireByTestTag("gallery.design.tabs");
+                    var designTabs = platform.findAll(n -> n.role() == SemanticRole.TAB
+                            && n.widgetNodeId() == designBar.widgetNodeId());
+                    assertEquals(3, designTabs.size());
+                    for (int i = 0; i < designTabs.size(); i++) {
+                        platform.click(designTabs.get(i));
+                        host.drainPending();
+                        platform.commit();
+                        assertNull(runtime.lastFailure(), "Failure on design tab " + i);
+                    }
+                    // Verify Graphics tabs (Motion, Studio, Glass, Codecs).
+                    platform.click(platform.requireByTestTag("gallery.page.4"));
+                    host.drainPending();
+                    platform.commit();
+                    var gfxBar = platform.requireByTestTag("gallery.graphics.tabs");
+                    var gfxTabs = platform.findAll(n -> n.role() == SemanticRole.TAB
+                            && n.widgetNodeId() == gfxBar.widgetNodeId());
+                    assertEquals(4, gfxTabs.size());
+                    for (int i = 0; i < gfxTabs.size(); i++) {
+                        platform.click(gfxTabs.get(i));
+                        host.drainPending();
+                        platform.commit();
+                        assertNull(runtime.lastFailure(), "Failure on graphics tab " + i);
+                    }
+                }
+            });
+        }
+    }
+
+    /// Collapses the persistent sidebar rail into a compact drawer below 900px physical width.
+    @Test void responsiveDrawerCollapsesAndNavigates() throws IOException {
+        var clock = new AtomicLong();
+        try (var host = new VirtualOutputHost(clock::get, 1)) {
+            OrutoShowcase.runHeadless(host, 0, (runtime, resources) -> {
+                try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
+                    host.drainPending();
+                    platform.commit();
+                    assertNull(platform.findByTestTag("gallery.navToggle"));
+                    assertNotNull(platform.findByTestTag("gallery.page.0"));
+
+                    platform.runtime().configureViewport(new Size(640f, 820f), 1f, Color.WHITE);
+                    platform.commit();
+                    host.drainPending();
+                    platform.commit();
+                    host.drainPending();
+                    platform.commit();
+
+                    var toggle = platform.requireByTestTag("gallery.navToggle");
+                    platform.click(toggle);
+                    host.drainPending();
+                    platform.commit();
+                    platform.advanceTime(Duration.ofMillis(400));
+
+                    var designLink = platform.requireByTestTag("gallery.page.1");
+                    platform.click(designLink);
+                    host.drainPending();
+                    platform.commit();
+                    platform.advanceTime(Duration.ofMillis(400));
+                    assertNull(runtime.lastFailure());
+                    assertNotNull(platform.findByTestTag("gallery.design.tabs"));
+                    // Drawer closes automatically after navigation.
+                    assertNull(platform.findByTestTag("gallery.page.0"));
+                }
+            });
+        }
+    }
+
+    /// Keeps wide-rail navigation active on 1240x820 desktop windows under Traditional Mongolian (VERTICAL_LR).
+    @Test void verticalMongolianStaysWideRail() throws IOException {
+        var previous = Locale.getDefault(Locale.Category.DISPLAY);
+        Locale.setDefault(Locale.Category.DISPLAY, Locale.forLanguageTag("mn-Mong"));
+        try {
+            var clock = new AtomicLong();
+            try (var host = new VirtualOutputHost(clock::get, 1)) {
+                OrutoShowcase.runHeadless(host, 0, (runtime, resources) -> {
+                    try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
+                        host.drainPending();
+                        platform.commit();
+                        host.drainPending();
+                        platform.commit();
+                        assertNull(platform.findByTestTag("gallery.navToggle"));
+                        assertNotNull(platform.findByTestTag("gallery.page.0"));
+                        assertNull(runtime.lastFailure());
+                    }
+                });
+            }
+        } finally {
+            Locale.setDefault(Locale.Category.DISPLAY, previous);
+        }
+    }
+}

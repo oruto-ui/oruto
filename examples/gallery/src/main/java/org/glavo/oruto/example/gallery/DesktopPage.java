@@ -48,17 +48,14 @@ final class DesktopPage {
     /// Utility container only.
     private DesktopPage() {}
 
-    /// Builds the Desktop & Input gallery page.
-    static Widget build(GalleryState state, CaptureUtility utility, WindowSurface window) {
-        var m = state.messages();
-        var header = GalleryComponents.pageHeader(m.dkTitle(), null, null);
+    /// Builds the embedded desktop integration panel inside Hybrid & Platform.
+    static Widget embed(GalleryState state, CaptureUtility utility, WindowSurface window) {
         var telemetryCard = backdropAndTelemetryCard(state, utility, window);
-        var bottomRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START).children(
-                FlexItem.grow(1).applyTo(captureCard(state, utility)),
-                FlexItem.grow(1).applyTo(displaysCard(state, utility)));
+        var bottomRow = new GalleryLayout.ResponsivePair(740f, 16f, 1f, 1f,
+                captureCard(state, utility), displaysCard(state, utility));
 
         return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(header, telemetryCard, bottomRow);
+                .children(telemetryCard, bottomRow);
     }
 
     /// Card combining OS WindowBackdrop material selection, live KPI telemetry, and shell/gamepad actions.
@@ -99,7 +96,7 @@ final class DesktopPage {
                         ? GalleryComponents.Tone.POSITIVE : GalleryComponents.Tone.NEUTRAL),
                 selector);
 
-        var kpis = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+        var kpis = new GalleryLayout.ResponsiveGrid(160f, 10f, List.of(
                 GalleryComponents.kpiTile(m.dkPower(), utility::describePower),
                 GalleryComponents.kpiTile(m.dkClipboard(), () -> String.valueOf(utility.clipboardCount().get())),
                 GalleryComponents.kpiTile(m.dkControllers(), () -> String.valueOf(utility.controllers().get().size())),
@@ -107,7 +104,7 @@ final class DesktopPage {
                     case MOUSE_KEYBOARD -> m.dkMouse();
                     case GAMEPAD -> m.dkPad();
                     case TOUCH -> m.dkTouch();
-                }));
+                })));
 
         var actions = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ActionButton.of(m.dkDocs(), utility::openDocs)

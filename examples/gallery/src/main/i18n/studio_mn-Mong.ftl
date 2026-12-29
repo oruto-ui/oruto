@@ -721,3 +721,25 @@ term-clear = ᠴᠡᠪᠡᠷᠯᠡᠬᠦ
 term-dark = ᠪᠠᠷᠠᠭᠠᠨ
 term-light = ᠭᠡᠭᠡᠨ
 term-contrast = ᠥᠨᠳᠦᠷ ᠶᠠᠯᠭᠠᠮᠵᠢ
+
+## Redesign Additions
+nav-data = ᠥᠭᠡᠭᠳᠡᠯ ᠪᠠ ᠨᠠᠶᠢᠷᠠᠭᠤᠯᠭ᠎ᠠ
+nav-platform = ᠬᠣᠯᠢᠮᠠᠭ ᠪᠠ ᠰᠢᠰᠲ᠋ᠧᠮ
+nav-drawer-open = ᠵᠠᠯᠠᠭᠤᠷ ᠨᠡᠭᠡᠭᠡᠬᠦ
+appearance-studio = ᠥᠩᠭᠡ ᠬᠡᠪ ᠦᠨ ᠰᠲ᠋ᠦ᠋ᠳ᠋ᠢᠣ᠋
+ct-tab-form = ᠠᠵᠢᠯ ᠤᠨ ᠬᠦᠰᠦᠨᠦᠭᠲᠦ
+ct-tab-components = ᠪᠦᠷᠢᠯᠳᠦᠬᠦᠨ ᠪᠠ ᠳᠠᠪᠬᠤᠷᠭ᠎ᠠ
+ct-tab-tokens = ᠰᠣᠩᠭᠣᠭᠴᠢ ᠪᠠ ᠲᠡᠮᠳᠡᠭ
+gr-tab-motion = ᠬᠥᠳᠡᠯᠦᠭᠡᠨ ᠪᠠ ᠨᠡᠭᠡᠳᠬᠡᠯ
+gr-tab-studio = 3D ᠪᠠ ᠸᠧᠺᠲᠣᠷ
+gr-tab-glass = ᠰᠢᠯᠢ ᠪᠠ HDR
+gr-tab-codecs = ᠵᠢᠷᠤᠭ ᠪᠠ ᠰᠣᠷᠢᠯᠲᠠ
+co-tab-workspace = ᠰᠠᠮᠪᠠᠷ᠎ᠠ ᠪᠠ ᠤᠷᠤᠰᠬᠠᠯ
+ov-lens-title = ᠭᠡᠷᠡᠯ ᠦᠨ ᠰᠢᠯᠢ
+ov-lens-hint = ᠴᠢᠷᠴᠦ ᠦᠵᠡᠭᠡᠷᠡᠢ
+ov-card-data = 25000 ᠵᠦᠢᠯ, Sliver, ᠰᠠᠮᠪᠠᠷ᠎ᠠ, ᠤᠷᠤᠰᠬᠠᠯ, ᠺᠣᠳ᠋ ᠨᠠᠶᠢᠷᠠᠭᠤᠯᠤᠭᠤᠷ, ᠵᠢᠷᠤᠭᠲᠤ ᠬᠦᠰᠦᠨᠦᠭᠲᠦ.
+ov-card-platform = WebView, ᠲᠧᠷᠮᠢᠨᠠᠯ, ᠮᠧᠳ᠋ᠢᠶ᠎ᠠ ᠪᠠ ᠰᠢᠷᠡᠭᠡᠨ ᠦ ᠬᠣᠯᠪᠣᠭ᠎ᠠ.
+ty-hinting-title = Hinting ᠬᠡᠪ
+ty-hinting-none = ᠦᠭᠡᠢ
+ty-hinting-auto = ᠠᠦ᠋ᠲ᠋ᠣ᠋ ᠪᠣᠰᠤᠭ᠎ᠠ
+ty-hinting-native = TrueType v40

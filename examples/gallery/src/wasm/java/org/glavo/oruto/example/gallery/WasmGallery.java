@@ -53,7 +53,8 @@ public final class WasmGallery {
         var descriptor = new WindowDescriptor(state.messages().appTitle(), window.metrics().logicalSize(), true, false);
         manager.adopt("gallery", true, descriptor, window, session, presenter, false, null);
         var utility = new CaptureUtility(host, window, fonts, tracker, false, state);
-        utility.attach(session, Runnable::run, () -> state.page.set(GalleryState.PAGE_DESKTOP));
+        utility.attach(session, Runnable::run, () -> state.openRoomAndTab(GalleryState.PAGE_PLATFORM,
+                GalleryState.PLATFORM_TAB_WEBVIEW));
         session.addCloseListener(utility::close);
         var picker = new WasmFontPicker(state, session, fonts, catalog);
         var choices = List.of(BackendOption.of("webgpu"), BackendOption.of("webgl2"), BackendOption.of("cpu"));
@@ -70,11 +71,20 @@ public final class WasmGallery {
                 if (session.runtime().isClosed()) return;
                 session.runtime().runEventBatch(() -> {
                     if (pasted) {
-                        if (state.page.peek() == GalleryState.PAGE_GRAPHICS) graphics.open(file);
+                        if (state.page.peek() == GalleryState.PAGE_GRAPHICS) {
+                            state.graphicsTab.set(GalleryState.GRAPHICS_TAB_CODECS);
+                            graphics.open(file);
+                        }
                     } else {
                         switch (state.page.peek()) {
-                            case GalleryState.PAGE_EDITOR -> notes.open(file);
-                            case GalleryState.PAGE_GRAPHICS -> graphics.open(file);
+                            case GalleryState.PAGE_DATA -> {
+                                state.dataTab.set(GalleryState.DATA_TAB_EDITOR);
+                                notes.open(file);
+                            }
+                            case GalleryState.PAGE_GRAPHICS -> {
+                                state.graphicsTab.set(GalleryState.GRAPHICS_TAB_CODECS);
+                                graphics.open(file);
+                            }
                         }
                     }
                 });
@@ -84,7 +94,7 @@ public final class WasmGallery {
                 if (session.runtime().isClosed()) return;
                 session.runtime().runEventBatch(() -> {
                     switch (state.page.peek()) {
-                        case GalleryState.PAGE_EDITOR -> notes.rejected(fileName);
+                        case GalleryState.PAGE_DATA -> notes.rejected(fileName);
                         case GalleryState.PAGE_GRAPHICS -> graphics.rejected(fileName);
                     }
                 });

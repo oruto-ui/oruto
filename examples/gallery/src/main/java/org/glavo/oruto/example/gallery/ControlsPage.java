@@ -12,22 +12,15 @@ import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.Flex;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.Row;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Accent;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
-import org.glavo.oruto.widgets.ActionButton;
-import org.glavo.oruto.widgets.TextArea;
-import org.glavo.oruto.widgets.Autocomplete;
-import org.glavo.oruto.widgets.AutocompleteOption;
-import org.glavo.oruto.widgets.TabItem;
-import org.glavo.oruto.widgets.Tabs;
-import java.util.ArrayList;
-import org.glavo.oruto.widgets.IconButton;
-import org.glavo.oruto.widgets.IconButtonShape;
 import org.glavo.oruto.widgets.Accordion;
 import org.glavo.oruto.widgets.AccordionItem;
+import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.Autocomplete;
+import org.glavo.oruto.widgets.AutocompleteOption;
 import org.glavo.oruto.widgets.Avatar;
 import org.glavo.oruto.widgets.AvatarGroup;
 import org.glavo.oruto.widgets.AvatarShape;
@@ -36,38 +29,42 @@ import org.glavo.oruto.widgets.Badge;
 import org.glavo.oruto.widgets.BadgeVariant;
 import org.glavo.oruto.widgets.Breadcrumb;
 import org.glavo.oruto.widgets.BreadcrumbItem;
-import org.glavo.oruto.widgets.ColorPicker;
-import org.glavo.oruto.widgets.DatePicker;
-import org.glavo.oruto.widgets.Divider;
-import org.glavo.oruto.widgets.Dialog;
-import org.glavo.oruto.widgets.Drawer;
-import org.glavo.oruto.widgets.Modal;
-import org.glavo.oruto.widgets.EmptyState;
-import org.glavo.oruto.widgets.InlineAlert;
-import org.glavo.oruto.widgets.Popover;
-import org.glavo.oruto.widgets.Skeleton;
-import org.glavo.oruto.widgets.Tag;
-import org.glavo.oruto.widgets.TagGroup;
-import org.glavo.oruto.widgets.Tone;
 import org.glavo.oruto.widgets.CheckState;
 import org.glavo.oruto.widgets.Checkbox;
+import org.glavo.oruto.widgets.ColorPicker;
 import org.glavo.oruto.widgets.ComboBox;
 import org.glavo.oruto.widgets.ContextMenu;
+import org.glavo.oruto.widgets.DatePicker;
+import org.glavo.oruto.widgets.Dialog;
 import org.glavo.oruto.widgets.Disclosure;
+import org.glavo.oruto.widgets.Drawer;
+import org.glavo.oruto.widgets.EmptyState;
+import org.glavo.oruto.widgets.FormField;
+import org.glavo.oruto.widgets.IconButton;
+import org.glavo.oruto.widgets.IconButtonShape;
+import org.glavo.oruto.widgets.InlineAlert;
 import org.glavo.oruto.widgets.Menu;
 import org.glavo.oruto.widgets.MenuItem;
-import org.glavo.oruto.widgets.ProgressBar;
-import org.glavo.oruto.widgets.FormField;
+import org.glavo.oruto.widgets.Modal;
 import org.glavo.oruto.widgets.NumberField;
 import org.glavo.oruto.widgets.PasswordField;
+import org.glavo.oruto.widgets.Popover;
+import org.glavo.oruto.widgets.ProgressBar;
 import org.glavo.oruto.widgets.SearchField;
 import org.glavo.oruto.widgets.SegmentOption;
 import org.glavo.oruto.widgets.SegmentedControl;
+import org.glavo.oruto.widgets.Skeleton;
 import org.glavo.oruto.widgets.Slider;
-import org.glavo.oruto.widgets.TextField;
 import org.glavo.oruto.widgets.Spinner;
+import org.glavo.oruto.widgets.TabItem;
+import org.glavo.oruto.widgets.Tabs;
+import org.glavo.oruto.widgets.Tag;
+import org.glavo.oruto.widgets.TagGroup;
+import org.glavo.oruto.widgets.TextArea;
+import org.glavo.oruto.widgets.TextField;
 import org.glavo.oruto.widgets.ToastRequest;
 import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.Tone;
 import org.glavo.oruto.widgets.Tooltip;
 import org.glavo.oruto.widgets.icon.IconWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
@@ -76,13 +73,14 @@ import org.glavo.oruto.widgets.theme.ControlStyle;
 import org.glavo.oruto.widgets.theme.ControlVariant;
 import org.glavo.oruto.widgets.theme.Theme;
 import org.glavo.oruto.widgets.theme.ThemePalette;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Spectrum 2 controls exhibition pairing a realistic settings form with variants, overlays, and palette tokens.
+/// Design System room pairing a live theme bar with tabbed forms, components, overlays, and palette tokens.
 @NotNullByDefault
 final class ControlsPage {
     /// Utility container only.
@@ -112,7 +110,7 @@ final class ControlsPage {
         return new Overlays(resetDialog, applyDialog, drawer, preview);
     }
 
-    /// Builds the Controls & Forms page, offering an inspector when the host supports extra windows.
+    /// Builds the Design System room with a persistent theme pack bar above three focused tabs.
     static Widget build(GalleryState state, Overlays overlays, @Nullable Runnable openInspector,
                         Consumer<Widget> openSummaryPopup) {
         var m = state.messages();
@@ -127,17 +125,77 @@ final class ControlsPage {
                     .children(liveBadge, popOutBtn);
         }
 
-        var header = GalleryComponents.pageHeader(m.ctTitle(), null, headerTrailing);
-        var formCard = settingsFormCard(state, overlays.reset()::open, overlays.apply()::open, openSummaryPopup);
-        var middleRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START)
-                .children(
-                        FlexItem.grow(1).applyTo(buttonsCard(state)),
-                        FlexItem.grow(1).applyTo(overlaysCard(state, overlays.drawer()::open, overlays.preview()::open)));
-        var paletteCard = paletteTokensCard(state);
+        var header = GalleryComponents.pageHeader(m.ctTitle(), m.ctSubtitle(), headerTrailing);
+        // Keep the live theme pack selector mounted above Tabs so projectName stays mounted during pack switches.
+        var themeBar = themeStudioBar(state);
+        var tabs = Tabs.controlled(List.of(
+                TabItem.of(GalleryState.DESIGN_TAB_FORM, m.ctTabForm(),
+                        () -> Box.create().style(s -> s.paddingBlock(12f)).child(
+                                settingsFormCard(state, overlays.reset()::open, overlays.apply()::open, openSummaryPopup))),
+                TabItem.of(GalleryState.DESIGN_TAB_COMPONENTS, m.ctTabComponents(),
+                        () -> Box.create().style(s -> s.paddingBlock(12f)).child(
+                                Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                                        .children(
+                                                new GalleryLayout.ResponsivePair(680f, 16f, 1f, 1f,
+                                                        buttonsCard(state),
+                                                        overlaysCard(state, overlays.drawer()::open, overlays.preview()::open)),
+                                                feedbackCard(state),
+                                                workspace(m)))),
+                TabItem.of(GalleryState.DESIGN_TAB_TOKENS, m.ctTabTokens(),
+                        () -> Box.create().style(s -> s.paddingBlock(12f)).child(
+                                Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                                        .children(pickersAndDisplayCard(state), paletteTokensCard(state))))),
+                state.designTab, state.designTab::set);
+        tabs.bar().testTag("gallery.design.tabs");
 
         return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(header, formCard, middleRow, workspace(m), pickersAndDisplayCard(state),
-                        feedbackCard(state), paletteCard);
+                .children(header, themeBar, tabs);
+    }
+
+    /// Persistent live theme-pack and Spectrum 2 preset strip mounted above the Design System tabs.
+    private static Widget themeStudioBar(GalleryState state) {
+        var m = state.messages();
+        var packs = SegmentedControl.controlled(List.of(
+                        SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),
+                        SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum())),
+                state.themePack, state.themePack::set).size(ControlSize.S);
+        packs.testTag("gallery.themePack");
+        packs.semanticName(m.menuTheme());
+        var presets = Switch.of(state.themePack, pack -> {
+            if (pack == GalleryState.ThemePack.ORUTO) {
+                var dots = Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                        .children(paletteDot(ThemePalette::accent), paletteDot(ThemePalette::informative),
+                                paletteDot(ThemePalette::positive), paletteDot(ThemePalette::notice),
+                                paletteDot(ThemePalette::negative));
+                return Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                        .children(FlexItem.grow(1).applyTo(Box.create()), dots,
+                                GalleryComponents.badge(() -> GalleryState.appearanceLabel(
+                                        state.effectiveAppearance.get(), m), GalleryComponents.Tone.NEUTRAL));
+            }
+            var appearance = ComboBox.controlled(List.of(Spectrum2Appearance.values()),
+                    value -> GalleryState.appearanceLabel(value, m), state.appearance, state::selectAppearance);
+            var accent = ComboBox.controlled(List.of(Spectrum2Accent.values()),
+                    value -> GalleryState.accentLabel(value, m), state.s2Accent, state::selectAccent);
+            appearance.semanticName(m.menuTheme());
+            accent.semanticName(m.ctColorPicker());
+            return Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                    .children(FlexItem.grow(1).applyTo(Box.create()),
+                            GalleryComponents.fieldLabel(m.menuTheme()), appearance,
+                            GalleryComponents.fieldLabel(m.ctColorPicker()), accent);
+        });
+        var row = new GalleryLayout.ResponsivePair(700f, 12f, 1f, 1.4f, packs, presets);
+        var card = GalleryComponents.surfaceCard(row);
+        card.style(s -> s.paddingBlock(10f));
+        return card;
+    }
+
+    /// Creates a compact circular live swatch dot for the theme studio strip.
+    private static Widget paletteDot(Function<ThemePalette, Color> extractor) {
+        var dot = Box.create().size(12f, 12f);
+        dot.style(s -> s.rounded(999f).borderWidth(1f)
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(extractor.apply(Theme.from(dot.environment()).palette())))
+                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(dot.environment()).palette().borderSubtle()));
+        return dot;
     }
 
     /// Records control interaction feedback into both the header badge and status bar.
@@ -147,7 +205,7 @@ final class ControlsPage {
         state.statusMessage.set(text);
     }
 
-    /// Builds the two-column Workspace Settings form showcasing validation, tri-state flags, ranges, and dialogs.
+    /// Builds the responsive two-column Workspace Settings form showcasing validation, tri-state flags, and ranges.
     private static Widget settingsFormCard(GalleryState state, Runnable openResetDialog, Runnable openApplyDialog,
                                            Consumer<Widget> openSummaryPopup) {
         var m = state.messages();
@@ -172,17 +230,16 @@ final class ControlsPage {
                 SegmentOption.of("perf", m.ctTierPerf()),
                 SegmentOption.of("edge", m.ctTierEdge())),
                 state.tier, state.tier::set).fullWidth(true);
-        var leftForm = FlexItem.grow(1).applyTo(
-                Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        FormField.of(m.ctProjectName(), projectInput).required(true)
-                                .error(Signal.computed(() -> blank.get() ? m.ctRequired() : null)),
-                        FormField.of(m.ctAccessKey(), keyInput)
-                                .description(() -> state.accessKey.get().length() >= 8 ? m.ctKeyReady() : m.ctKeyHint())
-                                .error(Signal.computed(() -> shortKey.get() ? m.ctKeyHint() : null)),
-                        keyStrength,
-                        notes(state),
-                        FormField.of(m.ctEnv(), envSelect),
-                        FormField.of(m.ctTier(), tiers)));
+        var leftForm = Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FormField.of(m.ctProjectName(), projectInput).required(true)
+                        .error(Signal.computed(() -> blank.get() ? m.ctRequired() : null)),
+                FormField.of(m.ctAccessKey(), keyInput)
+                        .description(() -> state.accessKey.get().length() >= 8 ? m.ctKeyReady() : m.ctKeyHint())
+                        .error(Signal.computed(() -> shortKey.get() ? m.ctKeyHint() : null)),
+                keyStrength,
+                notes(state),
+                FormField.of(m.ctEnv(), envSelect),
+                FormField.of(m.ctTier(), tiers));
         var parentCheck = Checkbox.controlled(m.ctFeatAll(), state.allFeaturesState, requested -> {
             boolean enable = requested == CheckState.CHECKED || state.allFeaturesState.peek() != CheckState.CHECKED;
             state.featTelemetry.set(enable);
@@ -207,27 +264,26 @@ final class ControlsPage {
                 .bind(StyleKey.BORDER_COLOR, () -> Theme.from(budgetSlider.environment()).palette().accent())
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(budgetSlider.environment()).palette().focusRing()));
 
-        var rightForm = FlexItem.grow(1).applyTo(
-                Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.fieldLabel(m.ctFeatures()),
-                        parentCheck, childChecks,
-                        GalleryComponents.divider(state.vertical()),
-                        ToggleSwitch.controlled(m.ctLiveSync(), state.liveSync, state.liveSync::set),
-                        ToggleSwitch.controlled(m.ctStrictMode(), state.strictMode, state.strictMode::set),
-                        FormField.of(m.ctWorkers(), NumberField.controlled(state.workers, state.workers::set)
-                                .range(1, 64).suffix(m.ctThreads())),
-                        FormField.of(m.ctSearch(), SearchField.controlled(state.filter, state.filter::set)
-                                .placeholder(m.ctSearch())),
-                        FormField.of(m.ctThreshold(), Slider.controlled(10, 100, 1,
-                                Signal.computed(() -> state.alertThreshold.get().doubleValue()),
-                                v -> state.alertThreshold.set(v.floatValue())).showValueBubble(true)
-                                .formatValue(v -> Math.round(v) + "%"))
-                                .trailing(GalleryComponents.boundText(() -> Math.round(state.alertThreshold.get())
-                                        + "%", 12, 600, true)),
-                        Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                                FlexItem.grow(1).applyTo(GalleryComponents.fieldLabel(m.ctBudget())),
-                                budgetReadout),
-                        state.vertical() ? Box.create().width(100f).child(budgetSlider) : budgetSlider));
+        var rightForm = Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                GalleryComponents.fieldLabel(m.ctFeatures()),
+                parentCheck, childChecks,
+                GalleryComponents.divider(state.vertical()),
+                ToggleSwitch.controlled(m.ctLiveSync(), state.liveSync, state.liveSync::set),
+                ToggleSwitch.controlled(m.ctStrictMode(), state.strictMode, state.strictMode::set),
+                FormField.of(m.ctWorkers(), NumberField.controlled(state.workers, state.workers::set)
+                        .range(1, 64).suffix(m.ctThreads())),
+                FormField.of(m.ctSearch(), SearchField.controlled(state.filter, state.filter::set)
+                        .placeholder(m.ctSearch())),
+                FormField.of(m.ctThreshold(), Slider.controlled(10, 100, 1,
+                        Signal.computed(() -> state.alertThreshold.get().doubleValue()),
+                        v -> state.alertThreshold.set(v.floatValue())).showValueBubble(true)
+                        .formatValue(v -> Math.round(v) + "%"))
+                        .trailing(GalleryComponents.boundText(() -> Math.round(state.alertThreshold.get())
+                                + "%", 12, 600, true)),
+                Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                        FlexItem.grow(1).applyTo(GalleryComponents.fieldLabel(m.ctBudget())),
+                        budgetReadout),
+                state.vertical() ? Box.create().width(100f).child(budgetSlider) : budgetSlider);
 
         var summaryBtn = ActionButton.of(m.ctSummary(), () -> {})
                 .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE).size(ControlSize.S)
@@ -245,9 +301,8 @@ final class ControlsPage {
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.ctFormTitle(), null, null),
-                        Flex.create(FlexDirection.INLINE).gap(24f).crossAxisAlignment(CrossAxisAlignment.START)
-                                .children(leftForm, rightForm),
+                        GalleryComponents.sectionHeader(m.ctFormTitle(), m.ctFormHelp(), null),
+                        new GalleryLayout.ResponsivePair(680f, 24f, 1f, 1f, leftForm, rightForm),
                         GalleryComponents.divider(state.vertical()),
                         footer));
     }
@@ -304,7 +359,7 @@ final class ControlsPage {
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.ctButtonsTitle(), null, null),
+                        GalleryComponents.sectionHeader(m.ctButtonsTitle(), m.ctButtonsHelp(), null),
                         fills, outlines, sizes,
                         GalleryComponents.divider(state.vertical()),
                         GalleryComponents.fieldLabel(m.ctIconsLabel()),
@@ -370,7 +425,7 @@ final class ControlsPage {
 
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(11f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.ctOverlaysTitle(), null, null),
+                        GalleryComponents.sectionHeader(m.ctOverlaysTitle(), m.ctOverlaysHelp(), null),
                         Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                                 .children(menu, quick, tipBtn),
                         Flex.create(FlexDirection.INLINE).gap(8).children(
@@ -416,31 +471,13 @@ final class ControlsPage {
                         m.ctStrictMode(), state.strictMode, state.strictMode::set)))).initiallyExpanded("modules");
         return GalleryComponents.surfaceCard(Flex.create(FlexDirection.BLOCK).gap(10)
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(path, notice, badges, Divider.auto().inset(4), sections));
+                .children(path, notice, badges, GalleryComponents.divider(state.vertical()), sections));
     }
 
-    /// Shows the active palette and switches skin families without replacing the form.
+    /// Shows the live semantic palette tokens adapting across themes and accents.
     private static Widget paletteTokensCard(GalleryState state) {
         var m = state.messages();
-        var packs = SegmentedControl.controlled(List.of(
-                        SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),
-                        SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum())),
-                state.themePack, state.themePack::set).size(ControlSize.S);
-        packs.testTag("gallery.themePack");
-        packs.semanticName(m.menuTheme());
-        var presets = Switch.of(state.themePack, pack -> {
-            if (pack == GalleryState.ThemePack.ORUTO) return Box.create();
-            var appearance = ComboBox.controlled(List.of(Spectrum2Appearance.values()),
-                    value -> GalleryState.appearanceLabel(value, m), state.appearance, state::selectAppearance);
-            var accent = ComboBox.controlled(List.of(Spectrum2Accent.values()),
-                    value -> GalleryState.accentLabel(value, m), state.s2Accent, state::selectAccent);
-            appearance.semanticName(m.menuTheme());
-            accent.semanticName(m.ctColorPicker());
-            return Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(GalleryComponents.fieldLabel(m.menuTheme()), appearance,
-                            GalleryComponents.fieldLabel(m.ctColorPicker()), accent);
-        });
-        var row = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+        var grid = new GalleryLayout.ResponsiveGrid(112f, 10f, List.of(
                 swatch(m.ctTokAccent(), ThemePalette::accent),
                 swatch(m.ctTokInfo(), ThemePalette::informative),
                 swatch(m.ctTokPos(), ThemePalette::positive),
@@ -448,23 +485,21 @@ final class ControlsPage {
                 swatch(m.ctTokNeg(), ThemePalette::negative),
                 swatch(m.ctTokSelect(), ThemePalette::selectionFill),
                 swatch(m.ctTokSurface(), ThemePalette::surface),
-                swatch(m.ctTokCanvas(), ThemePalette::canvas));
+                swatch(m.ctTokCanvas(), ThemePalette::canvas)));
         return GalleryComponents.surfaceCard(
                 Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.ctPaletteTitle(), null, packs),
-                        presets,
-                        row));
+                        GalleryComponents.sectionHeader(m.ctPaletteTitle(), m.ctPaletteHelp(), null),
+                        grid));
     }
 
     /// Builds a single reactive color swatch tile.
     private static Widget swatch(String label, Function<ThemePalette, Color> extractor) {
-        var chip = Box.create().height(34f);
+        var chip = Box.create().height(42f);
         chip.style(s -> s.rounded(8f).borderWidth(1f)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(extractor.apply(Theme.from(chip.environment()).palette())))
                 .bind(StyleKey.BORDER_COLOR, () -> Theme.from(chip.environment()).palette().borderSubtle()));
-        return FlexItem.grow(1).applyTo(
-                Flex.create(FlexDirection.BLOCK).gap(4f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                        .children(chip, GalleryComponents.text(label, 11f, 500, true).maxLines(1)));
+        return Flex.create(FlexDirection.BLOCK).gap(4f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(chip, GalleryComponents.text(label, 11f, 500, true).maxLines(1));
     }
 
     /// Edits the same notes in the workspace and side sheet.
@@ -474,20 +509,20 @@ final class ControlsPage {
                 .placeholder(m.ctNotesHint()).autoResize(2, 5).maxLength(240).showCharacterCount(true));
     }
 
-    /// Demonstrates shared option data and a fully controlled workspace.
+    /// Demonstrates shared option data and dynamic reorderable tabs.
     private static Widget workspace(StudioMessages m) {
         var options = List.of(
                 AutocompleteOption.grouped("overview", m.navOverview(), m.navDiscover()),
-                AutocompleteOption.grouped("controls", m.navControls(), m.navFoundations()),
-                AutocompleteOption.grouped("type", m.navTypography(), m.navFoundations()),
-                AutocompleteOption.grouped("collections", m.navCollections(), m.navWorkspaces()),
-                AutocompleteOption.grouped("editor", m.navEditor(), m.navWorkspaces()),
-                AutocompleteOption.grouped("graphics", m.navGraphics(), m.navEngine()));
+                AutocompleteOption.grouped("controls", m.navControls(), m.navDiscover()),
+                AutocompleteOption.grouped("type", m.navTypography(), m.navDiscover()),
+                AutocompleteOption.grouped("data", m.navData(), m.navWorkspaces()),
+                AutocompleteOption.grouped("graphics", m.navGraphics(), m.navWorkspaces()),
+                AutocompleteOption.grouped("platform", m.navPlatform(), m.navWorkspaces()));
         var single = Autocomplete.of(options, null).placeholder(m.ctSearch()).emptyText(m.cmdEmpty());
-        var multiple = Autocomplete.multi(options, List.of("editor")).placeholder(m.ctSearch()).emptyText(m.cmdEmpty());
-        var pickers = Flex.create(FlexDirection.INLINE).gap(16).crossAxisAlignment(CrossAxisAlignment.START)
-                .children(FlexItem.grow(1).applyTo(FormField.of(m.ctPicker(), single)),
-                        FlexItem.grow(1).applyTo(FormField.of(m.ctTagsPicker(), multiple)));
+        var multiple = Autocomplete.multi(options, List.of("data")).placeholder(m.ctSearch()).emptyText(m.cmdEmpty());
+        var pickers = new GalleryLayout.ResponsivePair(620f, 16f, 1f, 1f,
+                FormField.of(m.ctPicker(), single),
+                FormField.of(m.ctTagsPicker(), multiple));
         var next = Signal.ofInt(3);
         Function<Integer, TabItem<Integer>> tab = id -> TabItem.closable(id, m.ctTab() + " " + id,
                 () -> GalleryComponents.text(m.ctTabHelp(), 13, 400, true));
@@ -523,11 +558,10 @@ final class ControlsPage {
         var singleDate = DatePicker.controlled(state.releaseDate, state.releaseDate::set).clearable(true);
         var rangeDate = DatePicker.rangeControlled(state.sprintRange, state.sprintRange::set).clearable(true);
 
-        var pickerRow = Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.START)
-                .children(
-                        FlexItem.grow(1).applyTo(FormField.of(m.ctColorPicker(), colorPicker)),
-                        FlexItem.grow(1).applyTo(FormField.of(m.ctDatePicker(), singleDate)),
-                        FlexItem.grow(1).applyTo(FormField.of(m.ctDateRange(), rangeDate)));
+        var pickerRow = new GalleryLayout.ResponsiveGrid(210f, 16f, List.of(
+                FormField.of(m.ctColorPicker(), colorPicker),
+                FormField.of(m.ctDatePicker(), singleDate),
+                FormField.of(m.ctDateRange(), rangeDate)));
 
         var avatars = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 Avatar.of("Alice Chen").size(ControlSize.M).status(AvatarStatus.ONLINE),
@@ -560,13 +594,10 @@ final class ControlsPage {
                         GalleryComponents.sectionHeader(m.ctPickersTitle(), null, null),
                         pickerRow,
                         GalleryComponents.divider(state.vertical()),
-                        Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                                .children(
-                                        Flex.create(FlexDirection.BLOCK).gap(6f).children(
-                                                GalleryComponents.fieldLabel(m.ctAvatars()),
-                                                avatars),
-                                        FlexItem.grow(1).applyTo(Box.create()),
-                                        toggle),
+                        new GalleryLayout.ResponsivePair(620f, 12f, 1.5f, 1f,
+                                Flex.create(FlexDirection.BLOCK).gap(6f).children(
+                                        GalleryComponents.fieldLabel(m.ctAvatars()), avatars),
+                                toggle),
                         previewSlot));
     }
 }

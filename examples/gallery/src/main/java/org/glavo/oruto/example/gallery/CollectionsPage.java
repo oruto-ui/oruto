@@ -39,6 +39,9 @@ import org.glavo.oruto.widgets.DropZone;
 import org.glavo.oruto.widgets.MenuItem;
 import org.glavo.oruto.widgets.Popover;
 import org.glavo.oruto.widgets.PopoverPlacement;
+import org.glavo.oruto.widgets.SearchField;
+import org.glavo.oruto.widgets.SegmentOption;
+import org.glavo.oruto.widgets.SegmentedControl;
 import org.glavo.oruto.widgets.SplitOrientation;
 import org.glavo.oruto.widgets.SplitPane;
 import org.glavo.oruto.widgets.SplitPaneItem;
@@ -56,14 +59,16 @@ import org.glavo.oruto.widgets.theme.ControlSize;
 import org.glavo.oruto.widgets.theme.ControlStyle;
 import org.glavo.oruto.widgets.theme.ControlVariant;
 import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.scene.tree.Scene;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Full-height virtualized collections workspace with a 25,000-item explorer and live event stream.
+/// Unified Data & Editing room hosting the 25k explorer, slivers, board/stream, code editor, and charts.
 @NotNullByDefault
 final class CollectionsPage {
     /// Typed drag payload key shared by Kanban task cards and columns.
@@ -72,43 +77,73 @@ final class CollectionsPage {
     /// Utility container only.
     private CollectionsPage() {}
 
-    /// Builds the full-height Collections page (mounted without an outer ScrollView).
-    static Widget build(GalleryState state) {
+    /// Builds the full-height Data & Editing workspace (mounted without an outer ScrollView).
+    static Widget build(GalleryState state, EditorPage.FileActions files, DemoFonts fonts,
+                        ReadableSignal<@Nullable Widget> activeFontPicker, FontPicker.Opener openFontPicker,
+                        Consumer<Scene> exportChart) {
         var m = state.messages();
-        var countBadge = GalleryComponents.boundText(() -> {
-            int visible = state.filteredEntries.get().size();
-            int selected = state.catalogGridView.get()
-                    ? state.gridSelection.selectedKeys().get().size()
-                    : state.tableSelection.selectedKeys().get().size();
-            return m.coCount(visible, GalleryState.CATALOG_SIZE, selected);
+        var statusBadge = GalleryComponents.boundText(() -> switch (state.dataTab.get()) {
+            case GalleryState.DATA_TAB_EDITOR -> m.edRevBadge(state.documentRevision.get());
+            case GalleryState.DATA_TAB_CHARTS -> m.chEyebrow();
+            case GalleryState.DATA_TAB_WORKSPACE -> m.coStreamTotal(state.streamEvents.get().size());
+            default -> {
+                int visible = state.filteredEntries.get().size();
+                int selected = state.catalogGridView.get()
+                        ? state.gridSelection.selectedKeys().get().size()
+                        : state.tableSelection.selectedKeys().get().size();
+                yield m.coCount(visible, GalleryState.CATALOG_SIZE, selected);
+            }
         }, 12f, 500, true).maxLines(1);
 
-        var header = GalleryComponents.pageHeader(m.coTitle(), null, countBadge);
-        var tabs = Tabs.of(List.of(
-                TabItem.of(0, m.coTabExplorer(), () -> explorerTab(state)),
-                TabItem.of(1, m.coTabStream(), () -> streamTab(state)),
-                TabItem.of(2, m.coTabBoard(), () -> boardTab(state)),
-                TabItem.of(3, m.coTabSlivers(), () -> borderedSurface(SliverFeed.build(state)))), 0);
+        var header = GalleryComponents.pageHeader(m.navData(), null, statusBadge);
+        var tabs = Tabs.controlled(List.of(
+                TabItem.of(GalleryState.DATA_TAB_EXPLORER, m.coTabExplorer(), () -> explorerTab(state)),
+                TabItem.of(GalleryState.DATA_TAB_SLIVERS, m.coTabSlivers(), () -> borderedSurface(SliverFeed.build(state))),
+                TabItem.of(GalleryState.DATA_TAB_WORKSPACE, m.coTabWorkspace(), () -> workspaceTab(state)),
+                TabItem.of(GalleryState.DATA_TAB_EDITOR, m.navEditor(),
+                        () -> EditorPage.embed(state, files, fonts, activeFontPicker, openFontPicker)),
+                TabItem.of(GalleryState.DATA_TAB_CHARTS, m.navCharts(), () -> {
+                    var scroll = org.glavo.oruto.core.widgets.ScrollView.of(
+                            new GalleryLayout.ContentStage(1160f, false, ChartsPage.embed(state, exportChart)));
+                    return state.vertical() ? scroll.fitHeight(true) : scroll.fitWidth(true);
+                })),
+                state.dataTab, state.dataTab::set);
         tabs.bar().testTag("collection-tabs");
 
-        return Box.create().style(s -> s.paddingInline(24f).paddingBlock(18f)).child(
-                Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        return Box.create().style(s -> s.paddingInline(22f).paddingBlock(16f)).child(
+                Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(header, FlexItem.grow(1).applyTo(tabs)));
+    }
+
+    /// Hosts both the Kanban drag-and-drop board and the end-anchored live event stream behind one switcher.
+    private static Widget workspaceTab(GalleryState state) {
+        var m = state.messages();
+        var switcher = SegmentedControl.controlled(List.of(
+                        SegmentOption.of(0, m.coTabBoard()),
+                        SegmentOption.of(1, m.coTabStream())),
+                state.dataWorkspaceMode, state.dataWorkspaceMode::set).size(ControlSize.S);
+        switcher.testTag("data.workspaceMode");
+        var body = Switch.of(state.dataWorkspaceMode, mode -> mode == 0 ? boardTab(state) : streamTab(state));
+        return Box.create().style(s -> s.paddingBlock(10f)).child(
+                Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                        .children(Flex.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                                .children(switcher, FlexItem.grow(1).applyTo(Box.create())),
+                                FlexItem.grow(1).applyTo(body)));
     }
 
     /// Builds Tab 0: searchable 25,000-item catalog with Tree, Table/Grid switch, and Detail Inspector.
     private static Widget explorerTab(GalleryState state) {
         var m = state.messages();
         var panel = Box.create();
-        var search = GalleryComponents.styledInput(
-                TextInput.controlled(state.catalogSearch, state.catalogSearch::set));
-        search.semanticName(m.coSearch());
+        var search = SearchField.controlled(state.catalogSearch, state.catalogSearch::set)
+                .placeholder(m.coSearch());
+        search.input().semanticName(m.coSearch());
 
-        var viewSwitch = Row.create().gap(6f).children(
-                new GalleryComponents.FilterChip(Signal.computed(() -> !state.catalogGridView.get()),
-                        m.coViewTable(), () -> state.catalogGridView.set(false), GalleryIcons.Icon.TABLE),
-                new GalleryComponents.FilterChip(state.catalogGridView,
-                        m.coViewGrid(), () -> state.catalogGridView.set(true), GalleryIcons.Icon.GRID));
+        var viewSwitch = SegmentedControl.controlled(List.of(
+                        SegmentOption.of(false, m.coViewTable()),
+                        SegmentOption.of(true, m.coViewGrid())),
+                state.catalogGridView, state.catalogGridView::set).size(ControlSize.S);
+        viewSwitch.semanticName(m.coTabExplorer());
 
         var starBtn = ActionButton.of(m.coStar(), () -> {
             @Nullable var entry = selectedEntry(state);
@@ -196,9 +231,9 @@ final class CollectionsPage {
         var inspector = inspectorPane(state);
 
         var split = SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
-                new SplitPaneItem(GalleryComponents.subtlePanel(treePane), 178f, Float.POSITIVE_INFINITY, 0.21f, false),
-                new SplitPaneItem(borderedSurface(centerPane), 320f, Float.POSITIVE_INFINITY, 0.58f, false),
-                new SplitPaneItem(inspector, 186f, Float.POSITIVE_INFINITY, 0.21f, true)));
+                new SplitPaneItem(GalleryComponents.subtlePanel(treePane), 204f, Float.POSITIVE_INFINITY, 0.24f, false),
+                new SplitPaneItem(borderedSurface(centerPane), 320f, Float.POSITIVE_INFINITY, 0.54f, false),
+                new SplitPaneItem(inspector, 192f, Float.POSITIVE_INFINITY, 0.22f, true)));
 
         var body = new EnvironmentProvider(
                 Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB), split);

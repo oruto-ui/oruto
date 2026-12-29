@@ -116,7 +116,11 @@ public final class OrutoGalleryMain {
               --preview=<file>                 Save a PNG preview and exit.
               --export-pdf=<file>              Save a PDF and exit. Use --platform=headless
                                                to export without a display.
-              --preview-page=<index>           Zero-based gallery page (default 0, Media 9, Terminal 10).
+              --preview-page=<index>           Zero-based gallery room (0 Overview, 1 Design System,
+                                               2 Typography, 3 Data & Editing, 4 Graphics & 3D,
+                                               5 Hybrid & Platform).
+              --preview-tab=<index>            Zero-based sub-tab inside the preview room (default 0).
+              --preview-size=<width>x<height>  Window size in logical pixels for previews (default 1240x820).
               --preview-theme=<theme>          light, dark, or high-contrast.
               --preview-font=<family>          UI font family for the export.
 
@@ -232,6 +236,9 @@ public final class OrutoGalleryMain {
         @Nullable Path preview = null;
         @Nullable Path exportPdf = null;
         int previewPage = 0;
+        int previewTab = 0;
+        int previewWidth = 1240;
+        int previewHeight = 820;
         @Nullable org.glavo.oruto.widgets.theme.ThemeAppearance previewTheme = null;
         @Nullable String previewFont = null;
         boolean smoke = false, devtools = false, enableLocalTerminal = false;
@@ -247,6 +254,16 @@ public final class OrutoGalleryMain {
             else if (arg.startsWith("--preview=")) preview = Path.of(arg.substring(10));
             else if (arg.startsWith("--export-pdf=")) exportPdf = Path.of(arg.substring(13));
             else if (arg.startsWith("--preview-page=")) previewPage = Integer.parseInt(arg.substring(15));
+            else if (arg.startsWith("--preview-tab=")) previewTab = Integer.parseInt(arg.substring(14));
+            else if (arg.startsWith("--preview-size=")) {
+                String spec = arg.substring(15);
+                int sep = spec.indexOf('x');
+                if (sep <= 0 || sep >= spec.length() - 1) {
+                    throw new IllegalArgumentException("Expected --preview-size=<width>x<height>");
+                }
+                previewWidth = Integer.parseInt(spec.substring(0, sep));
+                previewHeight = Integer.parseInt(spec.substring(sep + 1));
+            }
             else if (arg.startsWith("--preview-font=")) previewFont = arg.substring(15);
             else if (arg.startsWith("--preview-theme=")) {
                 previewTheme = switch (arg.substring(16)) {
@@ -272,10 +289,10 @@ public final class OrutoGalleryMain {
             else if (arg.equals(LOCAL_TERMINAL)) enableLocalTerminal = true;
             else if (!arg.startsWith("--web-")) throw new IllegalArgumentException("Unknown option " + arg);
         }
-        if (platform.equals("headless") && exportPdf != null) {
+        if (platform.equals("headless") && (exportPdf != null || preview != null)) {
             try (var host = new org.glavo.oruto.core.host.VirtualOutputHost()) {
-                OrutoShowcase.show(host, preview, exportPdf, previewPage, previewTheme, previewFont,
-                        "cpu", webMode, false, false, null, false);
+                OrutoShowcase.show(host, preview, exportPdf, previewPage, previewTab, previewWidth, previewHeight,
+                        previewTheme, previewFont, "cpu", webMode, false, false, null, false);
             }
             return;
         }
@@ -318,8 +335,8 @@ public final class OrutoGalleryMain {
                 if (endpoint.endpointUri() != null) System.out.println("Open " + endpoint.endpointUri());
                 else System.out.println("Unix socket: " + endpoint.unixSocketPath());
             }
-            OrutoShowcase.show(host, preview, exportPdf, previewPage, previewTheme, previewFont, backend,
-                    webMode, smoke, devtools, mirrorConfig, enableLocalTerminal);
+            OrutoShowcase.show(host, preview, exportPdf, previewPage, previewTab, previewWidth, previewHeight,
+                    previewTheme, previewFont, backend, webMode, smoke, devtools, mirrorConfig, enableLocalTerminal);
         }
         if (smoke) System.out.println("Oruto demo smoke OK (" + provider.id() + ", " + backend + ")");
     }

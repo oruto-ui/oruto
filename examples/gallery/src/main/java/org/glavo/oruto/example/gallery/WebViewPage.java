@@ -67,7 +67,8 @@ final class WebViewPage {
                 .max(Comparator.comparingInt(WebViewEngineProvider::priority)).orElse(null);
     }
 
-    static Widget build(GalleryState state, PlatformHost host, WindowHostSession session, DemoFonts fonts) {
+    /// Builds the embedded WebView workbench inside Hybrid & Platform without a duplicate page header.
+    static Widget embed(GalleryState state, PlatformHost host, WindowHostSession session, DemoFonts fonts) {
         return new WebViewPage(state, host, session).workbench(fonts);
     }
 
@@ -92,10 +93,15 @@ final class WebViewPage {
                 new SplitPaneItem(viewport, 280, Float.POSITIVE_INFINITY, .56f, false)));
         var horizontal = new EnvironmentProvider(Environment.empty()
                 .with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB), split);
-        var body = Flex.create(FlexDirection.BLOCK).gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(GalleryComponents.pageHeader(m.wvTitle(), null, badges), toolbar(),
-                        FlexItem.grow(1).applyTo(horizontal));
-        var content = Box.create().child(body).style(s -> s.paddingInline(24).paddingBlock(18));
+        var modeRow = row().children(
+                new GalleryComponents.FilterChip(nativeMode, m.wvModeNative(), () -> selectMode(true)),
+                new GalleryComponents.FilterChip(Signal.computed(() -> !nativeMode.get()), m.wvModeOsr(),
+                        () -> selectMode(false)),
+                FlexItem.grow(1).applyTo(Box.create()),
+                badges);
+        var body = Flex.create(FlexDirection.BLOCK).gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(modeRow, actionRow(), FlexItem.grow(1).applyTo(horizontal));
+        var content = Box.create().child(body).style(s -> s.paddingBlock(10));
         return new LensOverlayStage(content, state.webViewLensVisible);
     }
 
@@ -129,7 +135,7 @@ final class WebViewPage {
         state.statusMessage.set(nativeMode.peek() ? m.wvLensNativeHint() : m.wvLensOsrHint());
     }
 
-    private Widget toolbar() {
+    private Widget actionRow() {
         var context = Switch.of(nativeMode, nativeView -> {
             var reload = action(m.wvReload(), () -> { if (preview != null) preview.reload(); });
             if (nativeView) return reload;
@@ -143,10 +149,8 @@ final class WebViewPage {
             if (on) lensHint();
             else state.statusMessage.set("");
         });
-        return row().children(new GalleryComponents.FilterChip(nativeMode, m.wvModeNative(), () -> selectMode(true)),
-                new GalleryComponents.FilterChip(Signal.computed(() -> !nativeMode.get()), m.wvModeOsr(),
-                        () -> selectMode(false)),
-                action(m.wvResetMd(), state::resetMarkdownSample), context, FlexItem.grow(1).applyTo(Box.create()), lens);
+        return row().children(action(m.wvResetMd(), state::resetMarkdownSample), context,
+                FlexItem.grow(1).applyTo(Box.create()), lens);
     }
 
     @NotNullByDefault
@@ -284,13 +288,13 @@ final class WebViewPage {
             } else if (ready && payload.startsWith("action:")) {
                 switch (payload.substring(7)) {
                     case "page/overview" -> state.page.set(GalleryState.PAGE_OVERVIEW);
-                    case "page/controls" -> state.page.set(GalleryState.PAGE_CONTROLS);
+                    case "page/controls", "page/design" -> state.openRoomAndTab(GalleryState.PAGE_DESIGN, GalleryState.DESIGN_TAB_FORM);
                     case "page/typography" -> state.page.set(GalleryState.PAGE_TYPOGRAPHY);
-                    case "page/collections" -> state.page.set(GalleryState.PAGE_COLLECTIONS);
-                    case "page/editor" -> state.page.set(GalleryState.PAGE_EDITOR);
+                    case "page/collections", "page/data" -> state.openRoomAndTab(GalleryState.PAGE_DATA, GalleryState.DATA_TAB_EXPLORER);
+                    case "page/editor" -> state.openRoomAndTab(GalleryState.PAGE_DATA, GalleryState.DATA_TAB_EDITOR);
                     case "page/graphics" -> state.page.set(GalleryState.PAGE_GRAPHICS);
-                    case "page/desktop" -> state.page.set(GalleryState.PAGE_DESKTOP);
-                    case "page/charts" -> state.page.set(GalleryState.PAGE_CHARTS);
+                    case "page/desktop" -> state.openRoomAndTab(GalleryState.PAGE_PLATFORM, GalleryState.PLATFORM_TAB_DESKTOP);
+                    case "page/charts" -> state.openRoomAndTab(GalleryState.PAGE_DATA, GalleryState.DATA_TAB_CHARTS);
                     case "toast" -> state.toasts.show(ToastRequest.info(m.wvBridgeToast()));
                 }
             }

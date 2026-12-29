@@ -34,9 +34,9 @@ final class GalleryMonkeyTest {
         }
     }
 
-    /// Starts on each interactive workspace with no native processes available.
+    /// Starts on each interactive room with no native processes available.
     @Test void pages() throws IOException {
-        for (int page : new int[]{1, 3, 9, 10}) {
+        for (int page : new int[]{1, 3, 4, 5}) {
             var clock = new AtomicLong();
             try (var host = new VirtualOutputHost(clock::get, 1)) {
                 OrutoShowcase.runHeadless(host, page, (runtime, resources) -> {

@@ -48,9 +48,10 @@ async function probe(canvas, context, frame) {
         await waitFor("light appearance", () => !dark());
     }
     await check("font picker", [965, 215, 140, 22]);
-    await open(probe.rooms.typography);
+    await probe.clickSemantic("Typography & i18n", waitFor);
     await check("rich text", [282, 557, 285, 27]);
-    await open(probe.rooms.collections);
+    await probe.clickSemantic("Data & Editing", waitFor);
+    await waitFor("explorer", () => probe.semanticNamed("Search modules…") !== null);
     await check("table body and pinned cells", [449, 263, 175, 24], [872, 263, 76, 24]);
     toggle();
     await waitFor("dark appearance", dark);

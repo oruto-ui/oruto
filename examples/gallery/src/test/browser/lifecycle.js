@@ -51,44 +51,44 @@ async function probe(canvas, context, frame) {
 
     canvas.style.width = "1000px";
     canvas.style.height = "620px";
-    const {overview, controls, collections} = probe.rooms;
+    const {overview, design, data, platform} = probe.rooms;
     await waitFor("initial frame", () => ready() && selected(overview));
     canvas.focus();
     press("KeyK", "k", 75, {ctrlKey: true});
     await waitFor("command palette", () => document.activeElement instanceof HTMLInputElement);
     press("ArrowDown", "ArrowDown", 40);
     press("Enter", "Enter", 13);
-    await waitFor("keyboard navigation before pointer input", () => selected(controls));
+    await waitFor("keyboard navigation before pointer input", () => selected(design));
     const label = context.getImageData(275 * scale, 180 * scale, 125 * scale, 19 * scale).data;
     let ink = 0;
     for (let i = 0; i < label.length; i += 4) if (label[i] < 120 && label[i + 3] === 255) ink++;
     if (ink < 30) throw new Error("Project name did not render.");
 
     canvas.blur();
-    pointer("pointerdown", collections);
-    pointer("pointermove", collections, -10);
-    pointer("pointerup", collections, -10);
+    pointer("pointerdown", data);
+    pointer("pointermove", data, -10);
+    pointer("pointerup", data, -10);
     await frame();
     await frame();
-    if (!selected(controls)) throw new Error("Releasing outside activated a page.");
+    if (!selected(design)) throw new Error("Releasing outside activated a page.");
 
-    click(collections);
-    await waitFor("pointer navigation", () => selected(collections));
+    click(data);
+    await waitFor("pointer navigation", () => selected(data));
     if (document.activeElement !== canvas) throw new Error("Pointer did not focus the canvas.");
     const { width, height } = canvas;
     canvas.style.width = "1062px";
     canvas.style.height = "700px";
     await waitFor("resized frame", () => canvas.width !== width && canvas.height !== height
-        && ready() && selected(collections));
+        && ready() && selected(data));
     click(22, canvas.clientWidth - 58);
     await waitFor("repaint across transfer bands", () => pixel(90, 610)[0] < 100);
     press("Space", " ", 32);
     await waitFor("Space activation after resize", () => pixel(90, 610)[0] > 200);
 
     window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
-    click(probe.rooms.webview);
+    click(platform);
     const preview = () => document.querySelector("iframe");
-    await waitFor("scaled WebView after page cache suspension", () => selected(probe.rooms.webview)
+    await waitFor("scaled WebView after page cache suspension", () => selected(platform)
         && preview()?.getBoundingClientRect().width > 300);
     const bounds = preview().getBoundingClientRect();
     if (bounds.left < 500 || bounds.right > canvas.clientWidth || bounds.bottom > canvas.clientHeight) {
@@ -98,10 +98,10 @@ async function probe(canvas, context, frame) {
     await waitFor("WebView follows canvas resize", () => preview().getBoundingClientRect().right < bounds.right - 40);
     window.dispatchEvent(new PageTransitionEvent("pagehide"));
     if (preview()) throw new Error("Embedded preview survived canvas teardown.");
-    click(collections);
+    click(data);
     await frame();
     await frame();
-    if (!selected(probe.rooms.webview)) throw new Error("Closed canvas still accepts input.");
+    if (!selected(platform)) throw new Error("Closed canvas still accepts input.");
 
     const app = document.createElement("iframe");
     app.src = "/unsupported.html?renderer=cpu";

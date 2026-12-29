@@ -92,10 +92,9 @@ final class TerminalPage extends Component {
         } else {
             controls.children(restart);
         }
-        var title = pageHeader(m.navTerminal(), null, controls);
         var panel = Switch.of(guest, this::workspace);
-        return Box.create().style(s -> s.paddingInline(28).paddingBlock(22))
-                .child(column().children(title, FlexItem.grow(1).applyTo(panel)));
+        return Box.create().style(s -> s.paddingBlock(10))
+                .child(column().children(controls, FlexItem.grow(1).applyTo(panel)));
     }
 
     /// Binds metadata and command buttons to the current guest only.

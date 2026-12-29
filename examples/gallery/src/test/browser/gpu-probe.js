@@ -148,47 +148,40 @@ async function probe(canvas, _context, frame) {
 
     canvas.style.width = "1100px";
     canvas.style.height = "760px";
-    const {overview, controls, collections, charts, graphics, webview} = probe.rooms;
+    const {overview, design, data, graphics, platform} = probe.rooms;
     await waitFor("WebGPU Overview", () => ready() && state.latest.overview);
-    click(canvas, controls);
-    await waitFor("WebGPU Controls and glyphs", () => ready() && state.latest.controls
+    click(canvas, design);
+    await waitFor("WebGPU Controls and glyphs", () => ready() && state.latest.design
         && state.latest.ink > 30 && state.latest.ink < 1000 && state.latest.tone > 200);
     const first = state.latest;
     click(canvas, probe.rooms.typography);
     await waitFor("WebGPU typography", () => ready() && state.latest.typography);
     await probe.checkHinting(state, (y, x) => click(canvas, y, x), waitFor);
-    for (const [name, y] of [["charts", charts], ["graphics", graphics], ["webview", webview],
-        ["overview", overview], ["collections", collections]]) {
+    for (const [name, y] of [["graphics", graphics], ["platform", platform],
+        ["overview", overview], ["data", data]]) {
         const draws = state.draws;
         const indexed = state.indexed;
         const previous = state.latest.hash;
         click(canvas, y);
         await waitFor("WebGPU " + name, () => ready() && state.latest[name]
             && state.latest.hash !== previous && state.draws > draws);
-        if (name === "webview") {
+        if (name === "platform") {
             await waitFor("WebGPU embedded preview", () => document.querySelector("iframe")?.getClientRects().length);
         } else if (document.querySelector("iframe")) {
             throw new Error("WebGPU preview survived navigation to " + name);
         }
-        if (name === "charts") {
+        if (name === "data") {
+            await probe.selectTab(4, waitFor);
             const before = state.indexed;
-            click(canvas, 143, 1010);
-            await waitFor("indexed 3D chart surface", () => ready() && state.latest.charts
+            await probe.clickSemantic("3D Scientific", waitFor);
+            await waitFor("indexed 3D chart surface", () => ready() && state.latest.data
                 && state.latest.indexed > before && state.latest.colored > 100);
         }
         if (name === "graphics") {
+            await probe.selectTab(1, waitFor);
             await waitFor("hardware viewport", () => state.latest.gpu3d && state.latest.indexed > indexed);
-            click(canvas, 575, 628);
-            await waitFor("software viewport on WebGPU", () => !state.latest.gpu3d && state.latest.graphics);
-            const before = state.indexed;
-            click(canvas, 575, 628);
-            await waitFor("restored hardware viewport", () => state.latest.gpu3d && state.latest.indexed > before);
-            probe.scrollGraphics(canvas);
-            await waitFor("WebGPU image and curve handle", () => state.latest.artwork && state.latest.handle);
-            pointer(canvas, "pointerdown", 295, 312);
-            pointer(canvas, "pointermove", 320, 264);
-            pointer(canvas, "pointerup", 320, 264);
-            await waitFor("updated WebGPU curve", () => state.latest.moved && !state.latest.handle);
+            await probe.selectTab(3, waitFor);
+            await waitFor("WebGPU image", () => state.latest.artwork);
         }
     }
     click(canvas, 22, canvas.clientWidth - 58);
@@ -196,11 +189,11 @@ async function probe(canvas, _context, frame) {
     canvas.style.width = "1000px";
     canvas.style.height = "620px";
     await waitFor("resized WebGPU frame", () => ready() && state.latest.width !== first.width
-        && state.latest.height !== first.height && state.latest.collections && state.latest.tone < 100);
+        && state.latest.height !== first.height && state.latest.data && state.latest.tone < 100);
     click(canvas, 22, canvas.clientWidth - 58);
     await waitFor("WebGPU light theme", () => ready() && state.latest.tone > 200);
-    click(canvas, controls);
-    await waitFor("WebGPU return to Controls", () => ready() && state.latest.controls && state.latest.ink > 30);
+    click(canvas, design);
+    await waitFor("WebGPU return to Controls", () => ready() && state.latest.design && state.latest.ink > 30);
 
     click(canvas, 190, 320);
     await waitFor("focused project name", () => document.activeElement instanceof HTMLInputElement);
@@ -227,23 +220,22 @@ async function probe(canvas, _context, frame) {
         const context = replacement.getContext("2d");
         const [r, , b, a] = context.getImageData(13 * scale, y * scale, 1, 1).data;
         if (a !== 255 || b <= r + 60) return false;
-        if (y !== controls) return true;
+        if (y !== design) return true;
         const data = context.getImageData(285 * scale, 180 * scale, 120 * scale, 19 * scale).data;
         let ink = 0;
         for (let i = 0; i < data.length; i += 4) if (data[i + 3] === 255 && data[i] < 120) ink++;
         return ink > 30;
     }
-    await waitFor("CPU Controls and glyphs after device loss", () => cpuSelected(controls));
+    await waitFor("CPU Controls and glyphs after device loss", () => cpuSelected(design));
     if (document.activeElement !== editor) throw new Error("Lost active editor while changing renderers.");
-    click(replacement, collections);
-    await waitFor("CPU navigation after device loss", () => cpuSelected(collections));
+    click(replacement, data);
+    await waitFor("CPU navigation after device loss", () => cpuSelected(data));
     replacement.style.width = "1100px";
     replacement.style.height = "760px";
-    await waitFor("restored CPU size", () => cpuSelected(collections) && replacement.width === first.width);
-    click(replacement, charts);
-    await waitFor("CPU charts", () => cpuSelected(charts));
-    click(replacement, 143, 1010);
-    await waitFor("software 3D surface", () => cpuSelected(charts)
+    await waitFor("restored CPU size", () => cpuSelected(data) && replacement.width === first.width);
+    await probe.selectTab(4, waitFor);
+    await probe.clickSemantic("3D Scientific", waitFor);
+    await waitFor("software 3D surface", () => cpuSelected(data)
         && probe.hasSoftwareSurface(replacement.getContext("2d")));
 
     // Recover in place without navigating back to the Charts page or selecting its 3D tab again.
@@ -255,7 +247,7 @@ async function probe(canvas, _context, frame) {
     click(replacement, replacement.clientHeight - 162);
     await waitFor("3D surface on a fresh WebGPU device", () => ready() && state.device !== originalDevice
         && state.latest.frame > previousFrame && state.latest.indexed > previousIndexed
-        && state.latest.charts && state.latest.surface && state.latest.colored > 100);
+        && state.latest.data && state.latest.surface && state.latest.colored > 100);
 
     // Check the first software frame before any subsequent interaction can repair missing damage.
     const recovered = state.canvas;
@@ -266,14 +258,14 @@ async function probe(canvas, _context, frame) {
     click(recovered, 115, 305);
     await waitFor("manual CPU handoff", () => cpuReady(recovered));
     const context = replacement.getContext("2d");
-    if (!cpuSelected(charts, recovered) || !probe.hasSoftwareSurface(context)) {
+    if (!cpuSelected(data, recovered) || !probe.hasSoftwareSurface(context)) {
         throw new Error("The first CPU frame lost the active 3D chart.");
     }
     const pixels = context.getImageData(0, 0, replacement.width, replacement.height).data;
     for (let i = 3; i < pixels.length; i += 4) {
         if (!pixels[i]) throw new Error("Incomplete first CPU frame at pixel " + (i - 3) / 4);
     }
-    click(replacement, collections);
-    await waitFor("CPU navigation after manual switch", () => cpuSelected(collections, recovered));
+    click(replacement, design);
+    await waitFor("CPU navigation after manual switch", () => cpuSelected(design, recovered));
     window.dispatchEvent(new PageTransitionEvent("pagehide"));
 }

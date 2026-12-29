@@ -721,3 +721,25 @@ term-clear = 消去
 term-dark = ダーク
 term-light = ライト
 term-contrast = ハイコントラスト
+
+## Redesign Additions
+nav-data = データと編集
+nav-platform = ハイブリッドと環境
+nav-drawer-open = ナビゲーションを開く
+appearance-studio = 外観スタジオ
+ct-tab-form = フォーム設定
+ct-tab-components = 部品とオーバーレイ
+ct-tab-tokens = ピッカーとトークン
+gr-tab-motion = モーションと合成
+gr-tab-studio = 3D とベクター
+gr-tab-glass = ガラスと HDR
+gr-tab-codecs = 画像とベンチマーク
+co-tab-workspace = ボードとストリーム
+ov-lens-title = 光学ガラスレンズ
+ov-lens-hint = オーロラ上をドラッグ
+ov-card-data = 2.5万件仮想一覧、Sliver、カンバン、ストリーム、コード編集、インタラクティブ図表。
+ov-card-platform = ネイティブ/OSR WebView、ターミナル、メディア再生、デスクトップ連携。
+ty-hinting-title = ヒンティング方式
+ty-hinting-none = なし
+ty-hinting-auto = 自動垂直
+ty-hinting-native = TrueType v40

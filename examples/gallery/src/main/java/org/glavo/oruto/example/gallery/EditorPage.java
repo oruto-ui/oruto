@@ -47,8 +47,8 @@ final class EditorPage {
         String status();
     }
 
-    /// Builds the full-height Code Editor page (mounted without an outer ScrollView).
-    static Widget build(GalleryState state, FileActions files, DemoFonts fonts,
+    /// Builds the full-height Code Editor tab embedded inside Data & Editing without a duplicate page header.
+    static Widget embed(GalleryState state, FileActions files, DemoFonts fonts,
                         ReadableSignal<@Nullable Widget> activeFontPicker, FontPicker.Opener openFontPicker) {
         var m = state.messages();
         var holder = new TextEditor[1];
@@ -59,10 +59,6 @@ final class EditorPage {
         });
         holder[0] = editor;
         editor.monospace(fonts.editorChain(state.locale.peek(), state.editorFontFamily.peek()));
-
-        var revText = GalleryComponents.boundText(() -> m.edRevBadge(state.documentRevision.get()),
-                12f, 500, true).maxLines(1);
-        var header = GalleryComponents.pageHeader(m.edTitle(), null, revText);
 
         var toolbar = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ActionButton.of(m.edOpen(), () -> files.choose(false)).size(ControlSize.S)
@@ -116,9 +112,9 @@ final class EditorPage {
                 new SplitPaneItem(editorSurface, state.vertical() ? 320f : 360f, Float.POSITIVE_INFINITY, 0.70f, false),
                 new SplitPaneItem(inspector, 220f, Float.POSITIVE_INFINITY, 0.30f, true)));
 
-        return Box.create().style(s -> s.paddingInline(24f).paddingBlock(18f)).child(
-                Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                        .children(header, toolbar, FlexItem.grow(1).applyTo(split)));
+        return Box.create().style(s -> s.paddingBlock(12f)).child(
+                Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                        .children(toolbar, FlexItem.grow(1).applyTo(split)));
     }
 
     /// Highlights one line of RFC 8259 JSON with ordered, non-overlapping spans.

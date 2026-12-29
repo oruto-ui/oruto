@@ -141,10 +141,21 @@ public final class OrutoShowcase {
                      @Nullable ThemeAppearance previewTheme, @Nullable String previewFont, String backend,
                      String webMode, boolean smoke, boolean devtools, @Nullable WebMirrorConfig mirrorConfig,
                      boolean enableLocalTerminal) throws IOException {
+        show(host, preview, exportPdf, previewPage, 0, 1240, 820, previewTheme, previewFont, backend,
+                webMode, smoke, devtools, mirrorConfig, enableLocalTerminal);
+    }
+
+    /// Launches one gallery window with full preview room, sub-tab, and logical size overrides.
+    static void show(PlatformHost host, @Nullable Path preview, @Nullable Path exportPdf, int previewPage,
+                     int previewTab, int previewWidth, int previewHeight,
+                     @Nullable ThemeAppearance previewTheme, @Nullable String previewFont, String backend,
+                     String webMode, boolean smoke, boolean devtools, @Nullable WebMirrorConfig mirrorConfig,
+                     boolean enableLocalTerminal) throws IOException {
         var tracker = new ResourceLifecycleTracker();
         try (var fonts = new DemoFonts(tracker, host.queryCapability(SystemFontProvider.class))) {
-            showWindow(host, preview, exportPdf, previewPage, previewTheme, previewFont, backend, webMode, smoke, devtools,
-                    mirrorConfig, tracker, fonts, null, enableLocalTerminal);
+            showWindow(host, preview, exportPdf, previewPage, previewTab, previewWidth, previewHeight,
+                    previewTheme, previewFont, backend, webMode, smoke, devtools, mirrorConfig, tracker, fonts,
+                    null, enableLocalTerminal);
         }
     }
 
@@ -153,20 +164,22 @@ public final class OrutoShowcase {
             throws IOException {
         var tracker = new ResourceLifecycleTracker();
         try (var fonts = new DemoFonts(tracker)) {
-            showWindow(host, null, null, page, null, null, "cpu", "raster", true, false,
+            showWindow(host, null, null, page, 0, 1240, 820, null, null, "cpu", "raster", true, false,
                     null, tracker, fonts, Objects.requireNonNull(driver), false);
         }
     }
 
     /// Keeps mapped fonts alive until all asynchronous presenters and sessions have stopped.
     private static void showWindow(PlatformHost host, @Nullable Path preview, @Nullable Path exportPdf, int previewPage,
+                                   int previewTab, int previewWidth, int previewHeight,
                                    @Nullable ThemeAppearance previewTheme, @Nullable String previewFont,
                                    String backend, String webMode, boolean smoke, boolean devtools,
                                    @Nullable WebMirrorConfig mirrorConfig,
                                    ResourceLifecycleTracker tracker, DemoFonts fonts,
                                    @Nullable BiConsumer<UiRuntime, RenderResources> driver,
                                    boolean enableLocalTerminal) throws IOException {
-        var galleryDescriptor = new WindowDescriptor("Oruto Gallery", new Size(1240, 820), true, true);
+        var windowSize = new Size(Math.max(320, previewWidth), Math.max(240, previewHeight));
+        var galleryDescriptor = new WindowDescriptor("Oruto Gallery", windowSize, true, true);
         var window = host.createWindow(galleryDescriptor);
         if (host instanceof WebPlatformHost web) web.setFavicon(GalleryIcons.favicon());
         else window.setWindowIcon(GalleryIcons.windowIcon());
@@ -182,7 +195,7 @@ public final class OrutoShowcase {
         var state = new GalleryState();
         state.interactive = !smoke && !headlessExport;
         if (headlessExport || driver != null) {
-            state.page.set(Math.clamp(previewPage, 0, GalleryState.PAGE_COUNT - 1));
+            state.openRoomAndTab(previewPage, previewTab);
             if (previewTheme != null) {
                 state.followSystem.set(false);
                 state.setAppearance(previewTheme);
@@ -239,7 +252,8 @@ public final class OrutoShowcase {
             presenter.session = session;
             if (mirror != null) mirror.attach(session);
             owner.set(session);
-            utility.attach(session, jobs, () -> app.state.page.set(GalleryState.PAGE_DESKTOP));
+            utility.attach(session, jobs, () -> app.state.openRoomAndTab(GalleryState.PAGE_PLATFORM,
+                    GalleryState.PLATFORM_TAB_DESKTOP));
             if (browser) {
                 System.out.println("Browser renderer: Raster PNG"
                         + (remote == null ? "" : " (awaiting browser GPU negotiation)"));
@@ -429,8 +443,7 @@ public final class OrutoShowcase {
     private Widget view(PlatformHost host, WindowHostSession session, WindowSurface window,
                         ExecutorService jobs, DemoFonts fonts, DemoImageStore imageStore,
                         @Nullable DevToolsSession tools) {
-        var files = new NoteFiles(host, window, session, state.document, state.page,
-                GalleryState.PAGE_EDITOR, jobs, state);
+        var files = new NoteFiles(host, window, session, state.document, state, jobs);
         session.setDropHandler(files::drop);
         var picker = new GalleryShell.FontActions(activeFontPicker, (owner, mode, selected, onSelect) ->
                 host.eventLoop().post(() -> showFontPopup(host, session, window, jobs, fonts, owner, mode, selected, onSelect)),

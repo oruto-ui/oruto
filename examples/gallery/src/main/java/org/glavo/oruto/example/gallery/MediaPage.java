@@ -194,6 +194,7 @@ final class MediaPage extends Component {
     }
 
     /// A successful probe refreshes backend discovery without resetting the player.
+    /// Wrapped in a collapsed Disclosure so the primary playback view remains uncluttered.
     private Widget diagnostics(StudioMessages m, Function<String, Probe> action) {
         var path = styledInput(TextInput.create().placeholder(m.mediaPath()));
         var status = Signal.of(new Probe(true, ""));
@@ -202,9 +203,11 @@ final class MediaPage extends Component {
             status.set(result);
             if (result.ok()) revision.set(revision.peek() + 1);
         });
-        return surfaceCard(Column.create().gap(8).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(fieldLabel("libmpv"), row().children(FlexItem.grow(1).applyTo(path), apply),
+        var body = Column.create().gap(8).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(row().children(FlexItem.grow(1).applyTo(path), apply),
                         Switch.of(status, result -> result.message().isEmpty() ? Box.create()
-                                : staticBadge(result.message(), result.ok() ? Tone.POSITIVE : Tone.NEGATIVE))));
+                                : staticBadge(result.message(), result.ok() ? Tone.POSITIVE : Tone.NEGATIVE)));
+        return surfaceCard(org.glavo.oruto.widgets.Disclosure.of("libmpv · " + m.mediaProbe(), body)
+                .keepMounted(true).initiallyExpanded(false));
     }
 }

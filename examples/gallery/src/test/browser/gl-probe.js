@@ -78,23 +78,25 @@ async function probe(original, _context, frame) {
         if (name === "overview") continue;
         click(y);
         await waitFor(name, () => ready() && state.latest[name]);
-        if (name === "controls" && state.latest.ink < 30) throw new Error("Missing WebGL2 text");
+        if (name === "design" && state.latest.ink < 30) throw new Error("Missing WebGL2 text");
         if (name === "typography") await probe.checkHinting(state, click, waitFor);
         if (name === "graphics") {
-            probe.scrollGraphics(canvas());
+            await probe.selectTab(3, waitFor);
             await waitFor("WebGL2 image", () => state.latest.artwork);
         }
-        if (name === "webview") await waitFor("iframe", () => document.querySelector("iframe")?.getClientRects().length);
+        if (name === "platform") await waitFor("iframe", () => document.querySelector("iframe")?.getClientRects().length);
     }
     const before = state.indexed;
-    click(143, 1010);
+    await probe.clickSemantic("Data & Editing", waitFor);
+    await probe.selectTab(4, waitFor);
+    await probe.clickSemantic("3D Scientific", waitFor);
     await waitFor("depth-tested 3D chart", () => state.indexed > before && state.latest.surface && state.latest.colored > 100);
-    click(probe.rooms.controls);
-    await waitFor("Controls", () => state.latest.controls);
+    click(probe.rooms.design);
+    await waitFor("Controls", () => state.latest.design);
     click(22, canvas().clientWidth - 58);
     await waitFor("dark theme", () => state.latest.tone < 100);
     canvas().style.width = "1000px";
-    await waitFor("resize", () => ready() && state.latest.controls && state.latest.tone < 100);
+    await waitFor("resize", () => ready() && state.latest.design && state.latest.tone < 100);
     click(22, canvas().clientWidth - 58);
     await waitFor("light theme", () => state.latest.tone > 200);
     click(190, 320);
@@ -114,7 +116,7 @@ async function probe(original, _context, frame) {
     } else {
         loss.restoreContext();
     }
-    await waitFor("WebGL2 retry", () => ready() && state.frames > frames && state.latest.controls);
+    await waitFor("WebGL2 retry", () => ready() && state.frames > frames && state.latest.design);
     if (canvas().getContext("webgl2") === gl) throw new Error("Reused a lost GL generation");
     if (!state.expectedRequests && document.activeElement !== editor) throw new Error("Lost editor on restoration");
     if (state.expectedRequests) {

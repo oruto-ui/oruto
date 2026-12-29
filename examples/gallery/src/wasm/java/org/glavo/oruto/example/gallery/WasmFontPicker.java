@@ -74,11 +74,11 @@ final class WasmFontPicker {
             state.fontCatalogRevision.get();
             var locale = state.locale.get();
             prefer(DemoFonts.familyStack(state.uiFontFamily.get()), locale);
-            switch (state.page.get()) {
-                case GalleryState.PAGE_TYPOGRAPHY ->
-                        prefer(DemoFonts.specimenFamilyStack(state.specimenFontFamily.get()), locale);
-                case GalleryState.PAGE_EDITOR ->
-                        prefer(DemoFonts.editorFamilyStack(state.editorFontFamily.get()), locale);
+            int page = state.page.get();
+            if (page == GalleryState.PAGE_TYPOGRAPHY) {
+                prefer(DemoFonts.specimenFamilyStack(state.specimenFontFamily.get()), locale);
+            } else if (page == GalleryState.PAGE_DATA && state.dataTab.get() == GalleryState.DATA_TAB_EDITOR) {
+                prefer(DemoFonts.editorFamilyStack(state.editorFontFamily.get()), locale);
             }
         });
     }

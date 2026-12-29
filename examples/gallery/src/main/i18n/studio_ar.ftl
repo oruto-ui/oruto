@@ -728,3 +728,25 @@ term-clear = مسح
 term-dark = داكن
 term-light = فاتح
 term-contrast = تباين عالٍ
+
+## Redesign Additions
+nav-data = البيانات والتحرير
+nav-platform = الهجين والمنصة
+nav-drawer-open = فتح القائمة
+appearance-studio = استوديو المظهر
+ct-tab-form = نموذج مساحة العمل
+ct-tab-components = المكونات والطبقات
+ct-tab-tokens = المنتقيات والرموز
+gr-tab-motion = الحركة والتركيب
+gr-tab-studio = ثلاثي الأبعاد والمتجهات
+gr-tab-glass = الزجاج و HDR
+gr-tab-codecs = الصور وقياس الأداء
+co-tab-workspace = اللوحة والتدفق
+ov-lens-title = عدسة زجاج بصري
+ov-lens-hint = اسحب عبر الشفق
+ov-card-data = مستكشف 25 ألف عنصر، تمرير Sliver، لوحة مهام، تدفق مباشر، محرر شفرة، ورسوم بيانية.
+ov-card-platform = جسر WebView الأصلي والمنفصل، طرفية محمولة، مشغل وسائط، وتكامل سطح المكتب.
+ty-hinting-title = وضع التحسين
+ty-hinting-none = بدون
+ty-hinting-auto = عمودي تلقائي
+ty-hinting-native = TrueType v40 أصلي

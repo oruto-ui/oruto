@@ -73,6 +73,14 @@ final class GalleryIcons {
         CHARTS,
         /// Command prompt and cursor.
         TERMINAL,
+        /// Hamburger drawer toggle for compact viewports.
+        MENU,
+        /// Palette icon for the unified Appearance Studio popover.
+        PALETTE,
+        /// Database and document icon for the Data & Editing room.
+        DATA,
+        /// Platform layers icon for the Hybrid & Platform room.
+        PLATFORM,
         /// Play triangle glyph.
         PLAY,
         /// Pause bars glyph.
@@ -185,6 +193,34 @@ final class GalleryIcons {
                     p.moveTo(8f, 10.5f);
                     p.lineTo(12f, 10.5f);
                     c.strokePath(p.build(), stroke, brush);
+                }
+                case MENU -> {
+                    var p = Path.builder();
+                    p.moveTo(2.5f, 4.2f); p.lineTo(13.5f, 4.2f);
+                    p.moveTo(2.5f, 8f); p.lineTo(13.5f, 8f);
+                    p.moveTo(2.5f, 11.8f); p.lineTo(13.5f, 11.8f);
+                    c.strokePath(p.build(), stroke, brush);
+                }
+                case PALETTE -> {
+                    c.strokeCircle(8f, 8f, 5.8f, strokeWidth, brush);
+                    c.fillCircle(5.6f, 6.2f, 1.0f, brush);
+                    c.fillCircle(8.4f, 5.0f, 1.0f, brush);
+                    c.fillCircle(10.8f, 7.2f, 1.0f, brush);
+                    c.fillCircle(10.0f, 10.4f, 1.15f, brush);
+                }
+                case DATA -> {
+                    c.strokeRoundedRect(RoundedRect.of(2.5f, 2.4f, 11f, 3.6f, 1.2f), strokeWidth, brush);
+                    var p = Path.builder();
+                    p.moveTo(2.5f, 6f); p.lineTo(2.5f, 11.8f);
+                    p.cubicTo(2.5f, 13.4f, 13.5f, 13.4f, 13.5f, 11.8f);
+                    p.lineTo(13.5f, 6f);
+                    p.moveTo(2.5f, 8.9f);
+                    p.cubicTo(2.5f, 10.4f, 13.5f, 10.4f, 13.5f, 8.9f);
+                    c.strokePath(p.build(), stroke, brush);
+                }
+                case PLATFORM -> {
+                    c.strokeRoundedRect(RoundedRect.of(2f, 2.5f, 8.8f, 7.2f, 1.4f), strokeWidth, brush);
+                    c.strokeRoundedRect(RoundedRect.of(5.2f, 6.3f, 8.8f, 7.2f, 1.4f), strokeWidth, brush);
                 }
                 case CHARTS -> {
                     var p = Path.builder();
