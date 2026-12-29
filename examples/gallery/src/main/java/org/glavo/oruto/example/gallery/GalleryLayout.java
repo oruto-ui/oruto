@@ -179,41 +179,6 @@ final class GalleryLayout {
         }
     }
 
-    /// Keeps two groups at their preferred widths, wrapping the second when they cannot share a row.
-    @NotNullByDefault
-    static final class WrappingPair extends ContainerWidget {
-        /// Minimum separation on either axis.
-        private final float gap;
-
-        /// Places the groups at opposite ends of a shared row or at the start of consecutive rows.
-        WrappingPair(float gap, Widget first, Widget second) {
-            this.gap = gap;
-            children(first, second);
-        }
-
-        /// Measures each group against the whole row so neither receives only the leftover space.
-        @Override
-        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            var first = children().getFirst();
-            var second = children().getLast();
-            var loose = limits.loosen();
-            var a = cx.layout(first, loose);
-            var b = cx.layout(second, loose);
-            float rowWidth = a.width() + gap + b.width();
-            boolean wrap = rowWidth > limits.maxWidth();
-            var size = limits.constrain(wrap
-                    ? new Size(Math.max(a.width(), b.width()), a.height() + gap + b.height())
-                    : new Size(rowWidth, Math.max(a.height(), b.height())));
-            boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-            cx.place(first, rtl ? size.width() - a.width() : 0f,
-                    wrap ? 0f : (size.height() - a.height()) / 2f);
-            // The second group moves from the trailing edge to the leading edge when wrapped.
-            cx.place(second, rtl == wrap ? size.width() - b.width() : 0f,
-                    wrap ? a.height() + gap : (size.height() - b.height()) / 2f);
-            return LayoutMetrics.of(size.width(), size.height());
-        }
-    }
-
     /// Single-pass O(N) two-pane container placing children side by side when wide or stacked when compact.
     @NotNullByDefault
     static final class ResponsivePair extends ContainerWidget {

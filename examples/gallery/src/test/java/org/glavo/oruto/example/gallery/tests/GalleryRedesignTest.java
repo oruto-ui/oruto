@@ -71,7 +71,7 @@ final class GalleryRedesignTest {
         try (var host = new VirtualOutputHost(new AtomicLong()::get, 1)) {
             OrutoShowcase.runHeadless(host, 0, (runtime, resources) -> {
                 try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
-                    for (int width : new int[]{1240, 1024, 480, 1440}) {
+                    for (int width : new int[]{1240, 1024, 480, 390, 1440}) {
                         runtime.configureViewport(new Size(width, 820f), 1.5f, Color.WHITE);
                         platform.commit();
                         host.drainPending();
@@ -79,13 +79,23 @@ final class GalleryRedesignTest {
                         assertNull(runtime.lastFailure());
                         var packs = platform.requireByTestTag("gallery.overview.themePack").bounds();
                         var font = platform.requireByTestTag("gallery.overview.font").bounds();
-                        assertEquals(188f, font.width(), 1f, "Font picker at " + width);
-                        assertTrue(font.x() + font.width() <= width);
-                        if (width == 480) {
-                            assertTrue(font.y() >= packs.y() + packs.height());
+                        var language = platform.requireByTestTag("gallery.overview.language").bounds();
+                        assertTrue(font.width() >= 187f, "Font picker at " + width);
+                        assertTrue(font.maxX() <= width);
+                        assertEquals(language.width(), font.width(), 1f);
+                        if (width == 390) {
+                            assertTrue(font.y() > language.maxY());
                         } else {
-                            assertTrue(font.x() >= packs.x() + packs.width());
-                            assertEquals(packs.y() + packs.height() / 2, font.y() + font.height() / 2, 1f);
+                            assertTrue(font.x() > language.maxX());
+                            assertEquals(language.y(), font.y(), 1f);
+                        }
+                        if (width <= 1024) {
+                            assertTrue(language.y() > packs.maxY());
+                            assertEquals(packs.x(), language.x(), 1f);
+                            assertEquals(packs.maxX(), font.maxX(), 1f);
+                        } else {
+                            assertTrue(language.x() > packs.maxX());
+                            assertEquals(packs.y(), font.y(), 1f);
                         }
                     }
                 }

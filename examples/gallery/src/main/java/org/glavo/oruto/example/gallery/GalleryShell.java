@@ -772,13 +772,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
         commands.add(CommandItem.of("automatic", m.menuAutomatic(), () -> state.selectLanguage(null))
                 .withGroup(m.menuLanguage()));
         for (var locale : StudioMessages.supportedLocales()) {
-            String label = switch (locale.getLanguage()) {
-                case "zh" -> "简体中文";
-                case "ja" -> "日本語";
-                case "ar" -> "العربية";
-                case "mn" -> "ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ";
-                default -> "English";
-            };
+            String label = GalleryState.languageLabel(locale);
             commands.add(CommandItem.of(locale.toLanguageTag(), label, () -> state.selectLanguage(locale))
                     .withKeywords(locale.toLanguageTag()).withGroup(m.menuLanguage()));
         }

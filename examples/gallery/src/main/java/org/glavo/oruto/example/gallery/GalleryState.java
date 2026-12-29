@@ -917,6 +917,17 @@ final class GalleryState {
         notifyUser(messages().fontUiSwitched(uiFontDisplayLabel()));
     }
 
+    /// Native language names shared by the overview selector and command palette.
+    static String languageLabel(Locale locale) {
+        return switch (locale.getLanguage()) {
+            case "zh" -> "简体中文";
+            case "ja" -> "日本語";
+            case "ar" -> "العربية";
+            case "mn" -> "ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ";
+            default -> "English";
+        };
+    }
+
     /// Uses the host's display language for automatic selection.
     void displayLocale(Supplier<Locale> source) {
         displayLocale = source;

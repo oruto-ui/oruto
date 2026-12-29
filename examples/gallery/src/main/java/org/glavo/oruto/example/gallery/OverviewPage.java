@@ -36,6 +36,7 @@ import org.glavo.oruto.scene.Gradient;
 import org.glavo.oruto.scene.OpticalGlassSpec;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ComboBox;
 import org.glavo.oruto.widgets.SegmentOption;
 import org.glavo.oruto.widgets.SegmentedControl;
 import org.glavo.oruto.widgets.theme.ControlSize;
@@ -121,43 +122,39 @@ final class OverviewPage {
                 .child(new HeroGlassStage(new HeroAuroraCanvas(state), foreground, lens));
     }
 
-    /// Builds the compact Live Studio bar pairing language tags, theme pack switcher, and UI font picker.
+    /// Groups live appearance and localization controls into labeled, responsive columns.
     private static Widget buildLiveStudioBar(GalleryState state, Consumer<@Nullable Locale> selectLocale,
                                              ReadableSignal<@Nullable Widget> activeFontPicker,
                                              FontPicker.Opener openFontPicker) {
         var m = state.messages();
-        var languages = Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                localeTag(state, "en", "English", () -> selectLocale.accept(Locale.ENGLISH)),
-                localeTag(state, "zh-CN", "简体中文", () -> selectLocale.accept(Locale.SIMPLIFIED_CHINESE)),
-                localeTag(state, "ja", "日本語", () -> selectLocale.accept(Locale.JAPANESE)),
-                localeTag(state, "ar", "العربية", () -> selectLocale.accept(Locale.forLanguageTag("ar"))),
-                localeTag(state, "mn-Mong", "ᠮᠣᠩᠭᠣᠯ",
-                        () -> selectLocale.accept(Locale.forLanguageTag("mn-Mong"))));
+        var languages = ComboBox.controlled(StudioMessages.supportedLocales(), GalleryState::languageLabel,
+                state.locale, selectLocale::accept);
+        languages.semanticName(m.menuLanguage());
+        languages.testTag("gallery.overview.language");
 
         var packs = SegmentedControl.controlled(List.of(
                         SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),
                         SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum()),
                         SegmentOption.of(GalleryState.ThemePack.MATERIAL3, m.themeMaterial3())),
-                state.themePack, state.themePack::set).size(ControlSize.S);
+                state.themePack, state.themePack::set).size(ControlSize.M).fullWidth(true);
         packs.semanticName(m.menuTheme());
         packs.testTag("gallery.overview.themePack");
 
         var fontPicker = FontPicker.trigger(state, FontPicker.Mode.UI, state.uiFontFamily,
                 state::uiFontDisplayLabel, activeFontPicker, state.uiFontFamily::set, openFontPicker);
         fontPicker.testTag("gallery.overview.font");
-        var fontSlot = state.vertical() ? fontPicker : Box.create().width(188f).child(fontPicker);
 
-        var rightControls = new GalleryLayout.WrappingPair(10f, packs, fontSlot);
-        var bar = new GalleryLayout.WrappingPair(12f, languages, rightControls);
-        var card = GalleryComponents.surfaceCard(bar);
-        card.style(s -> s.paddingBlock(10f));
-        return card;
+        var preferences = new GalleryLayout.ResponsivePair(388f, 12f, 1f, 1f,
+                studioField(m.menuLanguage(), languages), studioField(m.tyUiFont(), fontPicker));
+        var bar = new GalleryLayout.ResponsivePair(880f, 16f, 1.2f, 1f,
+                studioField(m.menuTheme(), packs), preferences);
+        return GalleryComponents.surfaceCard(bar);
     }
 
-    /// Creates a language quick-switch tag highlighting the active display locale.
-    private static Widget localeTag(GalleryState state, String tag, String caption, Runnable action) {
-        var selected = Signal.computed(() -> state.locale.get().toLanguageTag().equals(tag));
-        return GalleryComponents.selectableTag(selected, caption, action);
+    /// Aligns each control with the start of its label and fills the available column.
+    private static Widget studioField(String label, Widget control) {
+        return Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(GalleryComponents.fieldLabel(label), control);
     }
 
     /// Builds one clickable capability room card.
