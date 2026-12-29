@@ -1,6 +1,8 @@
 package org.glavo.oruto.platform.sdl3.internal;
 
 import java.lang.foreign.Arena;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.glavo.oruto.spi.ime.ImeInputCapability;
 import java.lang.foreign.MemorySegment;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.spi.surface.*;
@@ -22,6 +24,8 @@ abstract class Sdl3Surface implements Surface, CursorCapability, HibernationCapa
     final MemorySegment window;
     /// SDL window ID.
     private final int id;
+    /// Native composition state.
+    private final Sdl3Ime ime = new Sdl3Ime(this);
     /// Per-window pointer state.
     private final Sdl3InputMapper input = new Sdl3InputMapper();
     /// Software presentation resources.
@@ -35,7 +39,7 @@ abstract class Sdl3Surface implements Surface, CursorCapability, HibernationCapa
     /// Resource generation.
     private long generation = 1;
     /// Coalesces paint requests made from any thread.
-    private final java.util.concurrent.atomic.AtomicBoolean redraw = new java.util.concurrent.atomic.AtomicBoolean();
+    private final AtomicBoolean redraw = new AtomicBoolean();
     /// Preferred cursor.
     private CursorShape cursor = CursorShape.DEFAULT;
 
@@ -100,7 +104,12 @@ abstract class Sdl3Surface implements Surface, CursorCapability, HibernationCapa
             }
             case EVENT_WINDOW_MINIMIZED, EVENT_WINDOW_HIDDEN, EVENT_WINDOW_OCCLUDED ->
                     lifecycle(SurfaceLifecycleState.OCCLUDED);
-            case EVENT_WINDOW_MOUSE_ENTER -> host.cursor(cursor);
+            case EVENT_WINDOW_MOUSE_ENTER, EVENT_WINDOW_MOUSE_LEAVE -> {
+                if (type == EVENT_WINDOW_MOUSE_ENTER) host.cursor(cursor);
+                @Nullable HostPointerEvent pointer = input.pointer(event, metrics.logicalSize(),
+                        Sdl3InputMapper.modifiers(sdl.getModState()), time);
+                if (target != null && pointer != null) target.onPointerEvent(pointer);
+            }
             case EVENT_WINDOW_FOCUS_GAINED, EVENT_WINDOW_FOCUS_LOST -> {
                 if (target != null) target.onFocusChanged(type == EVENT_WINDOW_FOCUS_GAINED);
             }
@@ -114,8 +123,8 @@ abstract class Sdl3Surface implements Surface, CursorCapability, HibernationCapa
             case EVENT_KEY_DOWN, EVENT_KEY_UP -> {
                 if (target != null) target.onKeyEvent(Sdl3InputMapper.key(event, time));
             }
-            case EVENT_TEXT_INPUT -> {
-                if (target != null) target.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 0, 0,
+            case EVENT_TEXT_INPUT, EVENT_TEXT_EDITING -> {
+                if (!ime.dispatch(type, event) && type == EVENT_TEXT_INPUT && target != null) target.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 0, 0,
                         Sdl3Layouts.text(event), Sdl3InputMapper.modifiers(sdl.getModState()), time));
             }
             default -> {
@@ -132,7 +141,7 @@ abstract class Sdl3Surface implements Surface, CursorCapability, HibernationCapa
         checkOpen();
         if (show) {
             sdl.check(sdl.showWindow(window));
-            sdl.startTextInput(window);
+            ime.show();
             lifecycle(SurfaceLifecycleState.ACTIVE);
         } else {
             sdl.stopTextInput(window);
@@ -201,6 +210,7 @@ abstract class Sdl3Surface implements Surface, CursorCapability, HibernationCapa
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == SoftwarePresentCapability.class) return type.cast(presenter);
         if (type == HibernationCapability.class) return type.cast(this);
+        if (type == ImeInputCapability.class) return type.cast(ime);
         if (type == CursorCapability.class) return type.cast(this);
         return null;
     }

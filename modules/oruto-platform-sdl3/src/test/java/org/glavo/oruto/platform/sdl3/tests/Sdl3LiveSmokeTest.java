@@ -1,5 +1,8 @@
 package org.glavo.oruto.platform.sdl3.tests;
 
+import org.glavo.oruto.spi.clipboard.*;
+import org.glavo.oruto.spi.controller.ControllerCapability;
+import org.glavo.oruto.spi.ime.*;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -27,6 +30,14 @@ class Sdl3LiveSmokeTest {
             try (var host = provider.create(options);
                  var window = host.createWindow(new WindowDescriptor("Test", new Size(64, 48), true, true))) {
                 assertThrows(IllegalStateException.class, () -> provider.create(options));
+                assertFalse(host.queryCapability(DisplayTopologyCapability.class).displays().isEmpty());
+                assertNotNull(host.queryCapability(SystemAppearanceCapability.class).currentAppearance());
+                assertNotNull(host.queryCapability(SystemPowerCapability.class).currentPowerState());
+                assertNotNull(host.queryCapability(ControllerCapability.class).connectedControllers());
+                assertNotNull(window.queryCapability(DropTargetCapability.class));
+                var caption = window.queryCapability(TitlebarCapability.class);
+                caption.setTitlebarMode(TitlebarMode.MERGED);
+                caption.setTitlebarMode(TitlebarMode.SYSTEM);
                 var output = window.queryCapability(SoftwarePresentCapability.class);
                 assertFalse(window.supportsIndependentSoftwarePresentation());
                 try (var frame = output.acquireFrame(64, 48)) {
@@ -48,11 +59,24 @@ class Sdl3LiveSmokeTest {
                 assertEquals(generation, window.surfaceGeneration());
                 try (var frame = output.acquireFrame(64, 48)) { frame.present(); }
                 window.setVisible(true);
+                var ime = window.queryCapability(ImeInputCapability.class);
+                ime.setActive(true, ImeInputMode.PASSWORD);
+                ime.cancelComposition();
+                ime.setActive(false, ImeInputMode.TEXT);
                 var anchor = new PopupAnchor(new Rect(1, 1, 2, 3), new Point(0, 0), PopupFlipRule.NONE);
                 try (var popup = window.createPopup(anchor, new Size(12, 12))) {
                     assertEquals(anchor, popup.anchor());
+                    assertNotNull(popup.queryCapability(ImeInputCapability.class));
                     popup.reposition(anchor, new Size(14, 14));
                 }
+                assertEquals("dummy", ((Sdl3PlatformHost) host).videoDriver());
+                var clipboard = host.queryCapability(ClipboardCapability.class);
+                clipboard.write(DataTransfer.builder().putText("test").putHtml("<b>test</b>").build());
+                assertTrue(clipboard.hasFormat("text/plain;charset=utf-8"));
+                assertEquals("test", clipboard.readAsync().join().getText());
+                assertEquals("<b>test</b>", clipboard.readAsync().join().getHtml());
+                clipboard.write(DataTransfer.ofText("next"));
+                assertEquals("next", clipboard.readAsync().join().getText());
                 var loop = host.eventLoop();
                 var posted = new AtomicBoolean();
                 var painted = new AtomicBoolean();

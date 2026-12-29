@@ -125,6 +125,49 @@
         ]
       },
       {
+        "returnType": "char",
+        "parameterTypes": [
+          "void*",
+          "void*",
+          "void*",
+          "void*",
+          "int"
+        ]
+      },
+      {
+        "returnType": "char",
+        "parameterTypes": [
+          "void*",
+          "void*",
+          "void*",
+          "void*",
+          "long long"
+        ]
+      },
+      {
+        "returnType": "char",
+        "parameterTypes": [
+          "void*",
+          "short",
+          "short",
+          "int"
+        ]
+      },
+      {
+        "returnType": "float",
+        "parameterTypes": [
+          "int"
+        ]
+      },
+      {
+        "returnType": "float",
+        "parameterTypes": [
+          "int",
+          "void*",
+          "float"
+        ]
+      },
+      {
         "returnType": "float",
         "parameterTypes": [
           "void*"
@@ -156,6 +199,14 @@
       {
         "returnType": "long long",
         "parameterTypes": []
+      },
+      {
+        "returnType": "long long",
+        "parameterTypes": [
+          "int",
+          "void*",
+          "long long"
+        ]
       },
       {
         "returnType": "long long",
@@ -214,12 +265,27 @@
         "returnType": "void*",
         "parameterTypes": [
           "void*",
+          "int",
+          "void*",
+          "int"
+        ]
+      },
+      {
+        "returnType": "void*",
+        "parameterTypes": [
+          "void*",
           "void*"
         ]
       },
       {
         "returnType": "short",
         "parameterTypes": []
+      },
+      {
+        "returnType": "short",
+        "parameterTypes": [
+          "void*"
+        ]
       },
       {
         "returnType": "void",
@@ -234,6 +300,93 @@
       {
         "returnType": "void",
         "parameterTypes": [
+          "void*"
+        ]
+      },
+      {
+        "returnType": "void",
+        "parameterTypes": [
+          "void*",
+          "void*"
+        ]
+      },
+      {
+        "returnType": "void",
+        "parameterTypes": [
+          "void*",
+          "void*",
+          "void*"
+        ]
+      },
+      {
+        "returnType": "void",
+        "parameterTypes": [
+          "void*",
+          "void*",
+          "void*",
+          "void*",
+          "char"
+        ]
+      },
+      {
+        "returnType": "void",
+        "parameterTypes": [
+          "void*",
+          "void*",
+          "void*",
+          "void*",
+          "int",
+          "void*"
+        ]
+      },
+      {
+        "returnType": "void",
+        "parameterTypes": [
+          "void*",
+          "void*",
+          "void*",
+          "void*",
+          "int",
+          "void*",
+          "char"
+        ]
+      }
+    ],
+    "upcalls": [
+      {
+        "returnType": "void*",
+        "parameterTypes": [
+          "void*",
+          "void*",
+          "void*"
+        ]
+      },
+      {
+        "returnType": "void",
+        "parameterTypes": [
+          "void*"
+        ]
+      },
+      {
+        "returnType": "void",
+        "parameterTypes": [
+          "void*",
+          "void*",
+          "int"
+        ]
+      },
+      {
+        "returnType": "void",
+        "parameterTypes": [
+          "void*",
+          "void*"
+        ]
+      },
+      {
+        "returnType": "int",
+        "parameterTypes": [
+          "void*",
+          "void*",
           "void*"
         ]
       }

@@ -41,7 +41,7 @@
 ├───────────────────────────────────┬─────────────────────────────────────┤
 │  CPU Rasterizer (oruto-render-cpu)│ GPU Batcher (oruto-render-gpu)      │
 ├───────────────────────────────────┴─────────────────────────────────────┤
-│  Hosts & Backends: platform-{win32,macos,xdg,kms,android,web,wasm}      │
+│  Hosts & Backends: platform-{win32,macos,xdg,sdl3,kms,android,web,wasm} │
 │    gpu-{d3d11,vulkan,metal,gl,web} | tui-native | output-spout          │
 │    webview-system | media-{mpv,system} | terminal-pty | platform-swing  │
 ├─────────────────────────────────────────────────────────────────────────┤
@@ -100,6 +100,7 @@ Native FFM Backends (15 modules guarded by :oruto-arch-checks):
   platform-win32   ──► spi, win32-abi, font, image
   platform-macos   ──► spi
   platform-xdg     ──► spi, image
+  platform-sdl3    ──► spi
   platform-kms     ──► spi
   platform-android ──► spi
   gpu-d3d11        ──► spi, shader
@@ -128,6 +129,7 @@ Supporting & Internal Projects:
 | :--- | :--- | :--- | :--- |
 | **Windows (`x64`), Linux (`x64`/`AArch64`), macOS (`AArch64`)** | Java 25 JVM | Native FFM (`PlatformHost` × `GpuHal`) | **Tier 1** |
 | **Browser-Presented JVM (`platform-web`)** | Java 25 JVM | Pure-Java HTTP/WS (TCP/UDS; WebGPU / WebGL2 / Raster) | **Tier 1** |
+| **SDL3 desktop (`platform-sdl3`)** | Java 25 JVM on Haiku, Windows (including 32-bit JVMs with the default C ABI), Linux/BSD and macOS | SDL 3.2+ with CPU rendering | Optional native host |
 | **Linux/FreeBSD Console (`platform-kms`) & Terminals (`tui`)** | Java 25 JVM | DRM/KMS (`libdrm`/GBM/EGL) and ANSI/VT cell-diff (`tui-native`) | **Tier 1** |
 | **Standalone Native Binaries, BSD, Windows `ARM64`, macOS `x64`** | GraalVM 25 `native-image` / JVM | Zero-reflection FFM + `reachability-metadata.json` | **Tier 2** |
 | **32-Bit & Older Desktop Windows / macOS Fallbacks** | Java 25 JVM (`stdcall` FFM on Win32 x86) | `oruto-win32-abi` + classic OS API probes + `render-cpu` / OpenGL 3.3 WGL | **Tier 2** |
@@ -218,6 +220,10 @@ See [Software rasterizer performance](software-rasterizer-performance.md) for JM
 - **Capabilities & Fallbacks**: Optional capabilities expose merged titlebars, window and application icons, multi-monitor HiDPI/topology, screen capture, window placement and non-activating overlays, backdrops, system tray, global shortcuts, file dialogs, drag-and-drop, multi-MIME clipboard, desktop launch/reveal, appearance, power state, and read-only native handles. `platform-win32` (with `oruto-win32-abi`) supports 32-bit (`stdcall`) and 64-bit layouts with classic Win32 fallbacks; `platform-macos` probes optional AppKit/WebKit/Metal APIs and falls back to `CALayer` and `NSVisualEffectView`.
 
 The optional `oruto-platform-swing` adapter embeds an `OrutoPanel` in an existing Swing hierarchy. `OrutoSwingContext` shares an application lifetime across panels. The Swing event dispatch thread owns UI mutations, input and presentation callbacks.
+
+- **SDL3 desktop host** (`platform-sdl3`) uses the default C ABI on both 32-bit and 64-bit JVMs. Its priority of 70 places it below the dedicated desktop hosts and above KMS. It provides a Haiku desktop path and a fallback on 32-bit Windows without a stdcall extension. Select it with `--platform=sdl3 --backend=cpu`. Supply an SDL 3.2+ library through `sdl3.libraryPath`, `-Doruto.sdl3.library` or `ORUTO_SDL3_LIBRARY`, in that order, or use the platform loader.
+- SDL video, windows, popups and presentation share one platform thread. The event pump waits for native events, cross-thread work or the next deadline. CPU presentation retains BGRA pixels between updates and uses a streaming texture or a window surface. Host options include `sdl3.videoDriver`, `sdl3.rendererDriver` and `sdl3.presentMode` (`auto`, `renderer` or `surface`).
+- Driver support determines availability of text input, external drops, merged captions, multi-format clipboard, file dialogs and tray menus. SDL exposes display topology, HDR headroom, appearance, power snapshots and URL launch. File reveal opens the containing directory. The gamepad subsystem starts on first enumeration or listener attachment.
 
 ### 7.2 Direct Console and Terminal Hosts (`platform-kms`, `oruto-tui`, `oruto-tui-native`)
 

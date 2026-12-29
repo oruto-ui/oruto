@@ -17,6 +17,22 @@ import static org.glavo.oruto.platform.sdl3.internal.Sdl3Constants.*;
 /// An SDL top-level window with logical desktop placement.
 @NotNullByDefault
 final class Sdl3WindowSurface extends Sdl3Surface implements WindowSurface, WindowPlacementCapability {
+    /// Hit-test stubs outlive native window teardown.
+    final Arena callbacks = Arena.ofShared();
+    /// Client caption actions.
+    private final Sdl3Titlebar titlebar = new Sdl3Titlebar(this);
+    /// Pending external transfer.
+    private final Sdl3DropTarget drop = new Sdl3DropTarget();
+
+    /// Routes external drops to the top-level target.
+    @Override void dispatch(int type, MemorySegment event, long time) {
+        if (type >= EVENT_DROP_FILE && type <= EVENT_DROP_POSITION) {
+            drop.dispatch(type, event, Sdl3InputMapper.modifiers(sdl.getModState()));
+        } else {
+            super.dispatch(type, event, time);
+        }
+    }
+
     /// Creates the native window hidden.
     Sdl3WindowSurface(Sdl3PlatformHost host, WindowDescriptor descriptor) {
         super(host, create(host.sdl, descriptor, false));
@@ -105,6 +121,8 @@ final class Sdl3WindowSurface extends Sdl3Surface implements WindowSurface, Wind
 
     /// Adds desktop placement to the common surface services.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == TitlebarCapability.class) return type.cast(titlebar);
+        if (type == DropTargetCapability.class) return type.cast(drop);
         if (type == WindowPlacementCapability.class) return type.cast(this);
         return super.queryCapability(type);
     }
@@ -112,9 +130,12 @@ final class Sdl3WindowSurface extends Sdl3Surface implements WindowSurface, Wind
     /// Closes owned popups before SDL can destroy their windows.
     @Override public void close() {
         host.loop.checkThread();
+        if (lifecycleState() == SurfaceLifecycleState.CLOSED) return;
         for (var surface : List.copyOf(host.windows.values())) {
             if (surface instanceof Sdl3PopupSurface popup && popup.parent == this) popup.close();
         }
-        super.close();
+        titlebar.detach();
+        try { super.close(); }
+        finally { callbacks.close(); }
     }
 }

@@ -1,6 +1,13 @@
 package org.glavo.oruto.platform.sdl3.internal;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
+import org.glavo.oruto.spi.clipboard.ClipboardCapability;
+import org.glavo.oruto.spi.controller.ControllerCapability;
+import org.glavo.oruto.spi.dialog.FileDialogCapability;
+import org.glavo.oruto.spi.tray.TrayCapability;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.glavo.oruto.spi.host.*;
@@ -32,8 +39,28 @@ public final class Sdl3PlatformHost implements PlatformHost {
     final Map<Integer, Sdl3Surface> windows = new LinkedHashMap<>();
     /// Lazily created native cursors.
     private final Map<CursorShape, MemorySegment> cursors = new EnumMap<>(CursorShape.class);
+    /// SDL-owned callbacks live through SDL_Quit.
+    final Arena callbacks;
+    /// Clipboard ownership and external changes.
+    private final Sdl3Clipboard clipboard;
+    /// Native file selections.
+    private final Sdl3FileDialogs dialogs;
+    /// System tray resources.
+    private final Sdl3Tray tray;
+    /// Display queries.
+    private final Sdl3Displays displays;
+    /// Native appearance.
+    private final Sdl3Appearance appearance;
+    /// Power snapshots.
+    private final Sdl3Power power;
+    /// External URL handlers.
+    private final Sdl3DesktopLaunch launch;
+    /// Lazily initialized gamepads.
+    private final Sdl3Controllers controllers;
+    /// Requests posted but not yet serviced.
+    private final Set<CompletableFuture<?>> posted = ConcurrentHashMap.newKeySet();
     /// Guards idempotent shutdown.
-    private boolean closed;
+    private volatile boolean closed;
 
     /// Delays probing until the provider passes environment checks.
     @NotNullByDefault
@@ -61,17 +88,34 @@ public final class Sdl3PlatformHost implements PlatformHost {
         if (!ACTIVE_HOST.compareAndSet(false, true)) throw new IllegalStateException("SDL host already active");
         try {
             sdl = Sdl3Bindings.open(options.get("sdl3.libraryPath"));
+            callbacks = Arena.ofShared();
             try {
                 @Nullable String driver = options.get("sdl3.videoDriver");
                 if (driver != null) {
                     try (var arena = Arena.ofConfined()) {
-                        sdl.check(sdl.setHint(arena.allocateFrom("SDL_VIDEO_DRIVER"), arena.allocateFrom(driver)));
+                        var key = arena.allocateFrom("SDL_VIDEO_DRIVER");
+                        var value = arena.allocateFrom(driver);
+                        if (!sdl.setHint(key, value)) sdl.check(sdl.setHintWithPriority(key, value, 2));
                     }
                 }
                 sdl.check(sdl.init(INIT_VIDEO | INIT_EVENTS));
                 loop = new Sdl3EventLoop(this);
+                try {
+                    clipboard = new Sdl3Clipboard(this);
+                    dialogs = new Sdl3FileDialogs(this);
+                    tray = new Sdl3Tray(this);
+                    displays = new Sdl3Displays(this);
+                    appearance = new Sdl3Appearance(this);
+                    power = new Sdl3Power(this);
+                    launch = new Sdl3DesktopLaunch(this);
+                    controllers = new Sdl3Controllers(this);
+                } catch (Throwable failure) {
+                    loop.close();
+                    throw failure;
+                }
             } catch (Throwable error) {
                 sdl.quit();
+                callbacks.close();
                 sdl.close();
                 throw error;
             }
@@ -79,6 +123,49 @@ public final class Sdl3PlatformHost implements PlatformHost {
             ACTIVE_HOST.set(false);
             throw error;
         }
+    }
+
+    /// Rejects video calls after teardown or from worker threads.
+    void checkOpen() {
+        loop.checkThread();
+        if (closed) throw new IllegalStateException("SDL host closed");
+    }
+
+    /// Completes asynchronous host queries on the video thread.
+    <T> CompletableFuture<T> submit(Supplier<T> operation) {
+        var future = new CompletableFuture<T>();
+        posted.add(future);
+        Runnable run = () -> {
+            if (!posted.remove(future)) return;
+            try {
+                checkOpen();
+                future.complete(operation.get());
+            } catch (Throwable failure) {
+                future.completeExceptionally(failure);
+            }
+        };
+        if (closed || loop.isPlatformThread()) run.run();
+        else loop.post(run);
+        return future;
+    }
+
+    /// Returns host-scoped desktop capabilities.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == ClipboardCapability.class) return type.cast(clipboard);
+        if (type == FileDialogCapability.class) return type.cast(dialogs);
+        if (type == TrayCapability.class) return type.cast(tray);
+        if (type == DisplayTopologyCapability.class) return type.cast(displays);
+        if (type == SystemAppearanceCapability.class) return type.cast(appearance);
+        if (type == SystemPowerCapability.class) return type.cast(power);
+        if (type == DesktopLaunchCapability.class) return type.cast(launch);
+        if (type == ControllerCapability.class) return type.cast(controllers);
+        return null;
+    }
+
+    /// Returns the driver actually selected by SDL.
+    public String videoDriver() {
+        checkOpen();
+        return Sdl3Bindings.string(sdl.getCurrentVideoDriver());
     }
 
     /// Backend identifier.
@@ -106,11 +193,29 @@ public final class Sdl3PlatformHost implements PlatformHost {
             }
             return;
         }
+        if (type == EVENT_SYSTEM_THEME_CHANGED) {
+            appearance.changed();
+            return;
+        }
+        if (type == EVENT_CLIPBOARD_UPDATE) {
+            clipboard.changed();
+            return;
+        }
+        if ((type >= EVENT_DISPLAY_FIRST && type <= EVENT_DISPLAY_LAST) || type == EVENT_WINDOW_HDR_STATE_CHANGED) {
+            displays.changed();
+            return;
+        }
+        if (type == EVENT_WINDOW_FOCUS_GAINED) power.refresh();
+        if (closed) return;
+        long stamp = event.get(JAVA_LONG, 8);
+        long time = nanoTime() - (stamp == 0 ? 0 : sdl.getTicksNS() - stamp);
+        if (type >= EVENT_GAMEPAD_AXIS_MOTION && type <= EVENT_GAMEPAD_REMOVED) {
+            controllers.dispatch(type, event, time);
+            return;
+        }
         int id = event.get(JAVA_INT, type >= EVENT_FINGER_DOWN && type <= EVENT_FINGER_CANCELED ? 52 : 16);
         @Nullable Sdl3Surface surface = windows.get(id);
         if (surface == null) return;
-        long stamp = event.get(JAVA_LONG, 8);
-        long time = nanoTime() - (stamp == 0 ? 0 : sdl.getTicksNS() - stamp);
         surface.dispatch(type, event, time);
     }
 
@@ -155,11 +260,19 @@ public final class Sdl3PlatformHost implements PlatformHost {
         closed = true;
         try (sdl) {
             try {
+                dialogs.close();
+                for (var future : posted) future.cancel(false);
+                posted.clear();
+                controllers.close();
+                tray.close();
+                clipboard.close();
                 loop.close();
                 List.copyOf(windows.values()).reversed().forEach(Sdl3Surface::close);
                 for (var cursor : cursors.values()) if (cursor.address() != 0) sdl.destroyCursor(cursor);
             } finally {
                 sdl.quit();
+                clipboard.dispose();
+                callbacks.close();
             }
         } finally {
             ACTIVE_HOST.set(false);
