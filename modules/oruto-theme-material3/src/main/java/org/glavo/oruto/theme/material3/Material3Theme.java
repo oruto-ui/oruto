@@ -1,5 +1,6 @@
 package org.glavo.oruto.theme.material3;
 
+import org.glavo.oruto.widgets.theme.AdaptivePolicy;
 import java.util.List;
 import java.util.Objects;
 import org.glavo.oruto.base.color.Color;
@@ -198,6 +199,7 @@ public final class Material3Theme {
                 : new ThemeMotion(motion.defaultSpatial(),
                         new TweenTransition(200_000_000L, Material3MotionScheme.EASING_STANDARD));
         Theme theme = new Theme(appearance, scheme.toThemePalette(isDark), density, METRICS, themeMotion, SKINS)
+                .withExtension(AdaptivePolicy.class, AdaptivePolicy.MATERIAL_3)
                 .withExtension(Material3Tokens.class, tokens);
         return theme.withAppearanceResolver(next -> buildTheme(
                 next,

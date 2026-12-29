@@ -91,6 +91,7 @@ public final class Spectrum2Theme {
         };
         var dark = appearance == Spectrum2Appearance.DARKEST ? appearance : Spectrum2Appearance.DARK;
         return new Theme(mode, Spectrum2Palettes.resolve(appearance, accent), density, METRICS, ThemeMotion.DEFAULT, SKINS)
+                .withExtension(AdaptivePolicy.class, AdaptivePolicy.SPECTRUM_2)
                 .withPaletteResolver(next -> Spectrum2Palettes.resolve(switch (next) {
                     case LIGHT -> Spectrum2Appearance.LIGHT;
                     case DARK -> dark;

@@ -253,4 +253,11 @@ final class Spectrum2ThemeTest {
             assertEquals(1f, toggle.thumbPosition());
         }
     }
+
+    /// Appearance changes retain adaptive defaults.
+    @Test void adaptivePolicy() {
+        var theme = Spectrum2Theme.light();
+        assertSame(AdaptivePolicy.SPECTRUM_2, theme.extension(AdaptivePolicy.class));
+        assertSame(AdaptivePolicy.SPECTRUM_2, theme.withAppearance(ThemeAppearance.DARK).extension(AdaptivePolicy.class));
+    }
 }

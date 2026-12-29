@@ -1,5 +1,6 @@
 package org.glavo.oruto.theme.material3.tests;
 
+import org.glavo.oruto.widgets.theme.AdaptivePolicy;
 import java.time.Duration;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.CornerRadii;
@@ -163,5 +164,12 @@ final class Material3ThemeTest {
     private static void assertDampingRatio(double expected, SpringSpec spec) {
         double actual = spec.damping() / (2.0 * Math.sqrt(spec.stiffness() * spec.mass()));
         assertEquals(expected, actual, 0.001);
+    }
+
+    /// Appearance changes retain adaptive defaults.
+    @Test void adaptivePolicy() {
+        var theme = Material3Theme.light();
+        assertSame(AdaptivePolicy.MATERIAL_3, theme.extension(AdaptivePolicy.class));
+        assertSame(AdaptivePolicy.MATERIAL_3, theme.withAppearance(ThemeAppearance.DARK).extension(AdaptivePolicy.class));
     }
 }

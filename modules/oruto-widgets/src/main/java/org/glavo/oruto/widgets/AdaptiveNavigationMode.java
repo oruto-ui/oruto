@@ -10,5 +10,9 @@ public enum AdaptiveNavigationMode {
     /// Narrow permanent icon and label strip.
     RAIL,
     /// Permanent leading navigation panel.
-    SIDEBAR
+    SIDEBAR,
+    /// Horizontal destinations below the content.
+    BOTTOM_BAR,
+    /// Horizontal destinations alongside an optional header.
+    TOP_BAR
 }
