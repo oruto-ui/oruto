@@ -25,7 +25,7 @@ includeIn(
     "oruto-render-gpu", "oruto-core", "oruto-widgets", "oruto-theme-spectrum2", "oruto-theme-material3",
     "oruto-charts", "oruto-3d", "oruto-devtools", "oruto-media", "oruto-media-mpv", "oruto-media-system", "oruto-webview", "oruto-webview-system",
     "oruto-test", "oruto-app", "oruto-app-wasm", "oruto-bom", "oruto-win32-abi",
-    "oruto-platform-macos", "oruto-platform-xdg", "oruto-platform-kms",
+    "oruto-platform-macos", "oruto-platform-xdg", "oruto-platform-sdl3", "oruto-platform-kms",
     "oruto-platform-win32", "oruto-platform-android", "oruto-android-entry", "oruto-platform-swing", "oruto-platform-web", "oruto-platform-wasm", "oruto-gpu-web",
     "oruto-gpu-d3d11", "oruto-gpu-vulkan", "oruto-gpu-metal", "oruto-gpu-gl",
     "oruto-terminal", "oruto-terminal-pty",

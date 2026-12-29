@@ -1,0 +1,120 @@
+package org.glavo.oruto.platform.sdl3.internal;
+
+import java.util.List;
+import org.glavo.oruto.spi.host.*;
+import org.glavo.oruto.spi.tray.TrayIconImage;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+import org.glavo.oruto.base.geometry.*;
+import org.glavo.oruto.spi.surface.*;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+import static java.lang.foreign.MemorySegment.NULL;
+import static java.lang.foreign.ValueLayout.*;
+import static org.glavo.oruto.platform.sdl3.internal.Sdl3Constants.*;
+
+/// An SDL top-level window with logical desktop placement.
+@NotNullByDefault
+final class Sdl3WindowSurface extends Sdl3Surface implements WindowSurface, WindowPlacementCapability {
+    /// Creates the native window hidden.
+    Sdl3WindowSurface(Sdl3PlatformHost host, WindowDescriptor descriptor) {
+        super(host, create(host.sdl, descriptor, false));
+    }
+
+    /// Creates a top-level or fallback utility window from properties.
+    static MemorySegment create(Sdl3Bindings sdl, WindowDescriptor descriptor, boolean utility) {
+        int props = sdl.createProperties();
+        sdl.check(props != 0);
+        try (var a = Arena.ofConfined()) {
+            String key = "SDL.window.create.";
+            var size = descriptor.initialLogicalSize();
+            int x, y;
+            if (descriptor.initialPlacement() instanceof WindowInitialPlacement.Explicit at) {
+                x = Math.round(at.logicalOrigin().x());
+                y = Math.round(at.logicalOrigin().y());
+            } else {
+                var standard = (WindowInitialPlacement.Standard) descriptor.initialPlacement();
+                x = y = switch (standard.kind()) {
+                    case SYSTEM_DEFAULT -> undefined(0);
+                    case CENTER_PRIMARY -> centered(sdl.getPrimaryDisplay());
+                    case CENTER_CURSOR_DISPLAY -> {
+                        var mouse = a.allocate(Sdl3Layouts.NATIVE.point);
+                        sdl.getGlobalMouseState(mouse, mouse.asSlice(4));
+                        mouse.set(JAVA_INT, 0, Math.round(mouse.get(JAVA_FLOAT, 0)));
+                        mouse.set(JAVA_INT, 4, Math.round(mouse.get(JAVA_FLOAT, 4)));
+                        int display = sdl.getDisplayForPoint(mouse);
+                        yield centered(display == 0 ? sdl.getPrimaryDisplay() : display);
+                    }
+                };
+            }
+            sdl.check(sdl.setStringProperty(props, a.allocateFrom(key + "title"), a.allocateFrom(descriptor.title())));
+            sdl.check(sdl.setNumberProperty(props, a.allocateFrom(key + "width"), Math.max(1, Math.round(size.width()))));
+            sdl.check(sdl.setNumberProperty(props, a.allocateFrom(key + "height"), Math.max(1, Math.round(size.height()))));
+            sdl.check(sdl.setNumberProperty(props, a.allocateFrom(key + "x"), x));
+            sdl.check(sdl.setNumberProperty(props, a.allocateFrom(key + "y"), y));
+            sdl.check(sdl.setBooleanProperty(props, a.allocateFrom(key + "resizable"), descriptor.resizable()));
+            sdl.check(sdl.setBooleanProperty(props, a.allocateFrom(key + "borderless"), !descriptor.decorated()));
+            sdl.check(sdl.setBooleanProperty(props, a.allocateFrom(key + "hidden"), true));
+            sdl.check(sdl.setBooleanProperty(props, a.allocateFrom(key + "high_pixel_density"), true));
+            if (utility) sdl.check(sdl.setBooleanProperty(props, a.allocateFrom(key + "utility"), true));
+            return sdl.createWindowWithProperties(props);
+        } finally {
+            sdl.destroyProperties(props);
+        }
+    }
+
+    /// Changes the native window title.
+    @Override public void setTitle(String title) {
+        checkOpen();
+        try (var a = Arena.ofConfined()) { sdl.check(sdl.setWindowTitle(window, a.allocateFrom(title))); }
+    }
+
+    /// Copies a window icon into SDL.
+    @Override public void setWindowIcon(TrayIconImage image) {
+        checkOpen();
+        host.withIcon(image, icon -> sdl.setWindowIcon(window, icon));
+    }
+
+    /// Shows or hides the window.
+    @Override public void setVisible(boolean show) { visible(show); }
+
+    /// Opens a popup with parent-relative coordinates.
+    @Override public PopupSurface createPopup(PopupAnchor anchor, Size size) {
+        checkOpen();
+        return Sdl3PopupSurface.open(this, anchor, size);
+    }
+
+    /// Queries the client rectangle in screen coordinates.
+    @Override public Rect screenBounds() {
+        checkOpen();
+        try (var a = Arena.ofConfined()) {
+            var r = a.allocate(Sdl3Layouts.NATIVE.rect);
+            sdl.check(sdl.getWindowPosition(window, r, r.asSlice(4)));
+            sdl.check(sdl.getWindowSize(window, r.asSlice(8), r.asSlice(12)));
+            return new Rect(r.get(JAVA_INT, 0), r.get(JAVA_INT, 4), r.get(JAVA_INT, 8), r.get(JAVA_INT, 12));
+        }
+    }
+
+    /// Requests new screen bounds.
+    @Override public void setScreenBounds(Rect bounds) {
+        checkOpen();
+        sdl.check(sdl.setWindowPosition(window, Math.round(bounds.x()), Math.round(bounds.y())));
+        sdl.check(sdl.setWindowSize(window, Math.max(1, Math.round(bounds.width())), Math.max(1, Math.round(bounds.height()))));
+    }
+
+    /// Adds desktop placement to the common surface services.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == WindowPlacementCapability.class) return type.cast(this);
+        return super.queryCapability(type);
+    }
+
+    /// Closes owned popups before SDL can destroy their windows.
+    @Override public void close() {
+        host.loop.checkThread();
+        for (var surface : List.copyOf(host.windows.values())) {
+            if (surface instanceof Sdl3PopupSurface popup && popup.parent == this) popup.close();
+        }
+        super.close();
+    }
+}

@@ -87,7 +87,7 @@ public final class OrutoGalleryMain {
             General:
               --help                           Print this help and exit.
               --platform=<name>                auto (default), native-only, win32, macos,
-                                               xdg, kms, web, or headless (for PDF export).
+                                               xdg, sdl3, kms, web, or headless (for PDF export).
               --xdg-backend=<name>             auto (default), wayland, or x11.
               --backend=<name>                 auto (default), cpu, d3d11, vulkan, metal,
                                                opengl, or gles.

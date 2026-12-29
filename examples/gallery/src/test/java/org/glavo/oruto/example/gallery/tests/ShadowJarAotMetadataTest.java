@@ -22,7 +22,7 @@ class ShadowJarAotMetadataTest {
                 "oruto-platform-web",
                 "oruto-platform-win32",
                 "oruto-platform-macos",
-                "oruto-platform-xdg",
+                "oruto-platform-xdg", "oruto-platform-sdl3",
                 "oruto-platform-kms",
                 "oruto-gpu-d3d11",
                 "oruto-gpu-vulkan",

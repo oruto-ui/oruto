@@ -49,7 +49,7 @@ val i18nCompiler = configurations.create("i18nCompiler") {
 dependencies {
     i18nCompiler(project(":oruto-i18n"))
     implementation(project(":examples:common"))
-    for (backend in listOf("platform-macos", "platform-xdg", "platform-win32", "platform-web",
+    for (backend in listOf("platform-macos", "platform-xdg", "platform-sdl3", "platform-win32", "platform-web",
         "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl")) {
         runtimeOnly(project(":oruto-$backend"))
     }
@@ -74,7 +74,7 @@ if (i18nDir.asFile.isDirectory) {
 
 val appClasspath = files(tasks.jar, configurations.runtimeClasspath)
 val isMacOs = System.getProperty("os.name").lowercase().contains("mac")
-val nativeAccessArg = "--enable-native-access=org.glavo.oruto.platform.macos,org.glavo.oruto.platform.xdg," +
+val nativeAccessArg = "--enable-native-access=org.glavo.oruto.platform.macos,org.glavo.oruto.platform.xdg,org.glavo.oruto.platform.sdl3," +
     "org.glavo.oruto.platform.win32,org.glavo.oruto.gpu.d3d11,org.glavo.oruto.gpu.vulkan,org.glavo.oruto.gpu.metal,org.glavo.oruto.gpu.gl"
 
 val shadowJar = tasks.register<ShadowJar>("shadowJar") {

@@ -35,7 +35,7 @@ val abiClasses = configurations.create("abiClasses") {
 dependencies {
     desktopBridgeClasses(project(path = ":oruto-platform-swing", configuration = "architectureClasses"))
     abiClasses(project(path = ":oruto-win32-abi", configuration = "architectureClasses"))
-    for (module in listOf("platform-macos", "platform-xdg", "platform-kms", "platform-win32", "platform-android",
+    for (module in listOf("platform-macos", "platform-xdg", "platform-sdl3", "platform-kms", "platform-win32", "platform-android",
             "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system", "media-mpv", "media-system", "tui-native", "terminal-pty")) {
         platformClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
