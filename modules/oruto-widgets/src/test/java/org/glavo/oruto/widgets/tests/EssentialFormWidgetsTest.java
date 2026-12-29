@@ -9,7 +9,7 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.core.widgets.*;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.text.TextDirection;

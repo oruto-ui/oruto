@@ -20,7 +20,7 @@ import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.Dialog;
 import org.glavo.oruto.widgets.Titlebar;
-import org.glavo.oruto.widgets.theme.PlatformEtiquette;
+import org.glavo.oruto.theme.PlatformEtiquette;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -163,7 +163,7 @@ class DialogAndTitlebarTest {
             h.mount(Column.create().children(bar));
             var closeNode = requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "Close"));
             assertTrue(closeNode.bounds().height() >= 40f);
-            assertEquals(org.glavo.oruto.widgets.theme.ControlVariant.PRIMARY,
+            assertEquals(org.glavo.oruto.theme.ControlVariant.PRIMARY,
                     findCloseButton(bar).variant());
         }
     }
@@ -206,7 +206,7 @@ class DialogAndTitlebarTest {
 
     /// Titlebar and open Dialog observe live Environment.HIGH_CONTRAST changes, and Dialog preserves subpart focus ring.
     @Test void liveHighContrastAndSubpartFocusRing() {
-        var env = Environment.empty().with(org.glavo.oruto.widgets.theme.Theme.KEY, org.glavo.oruto.widgets.theme.Themes.light())
+        var env = Environment.empty().with(org.glavo.oruto.theme.Theme.KEY, org.glavo.oruto.theme.Themes.light())
                 .with(Environment.HIGH_CONTRAST, false);
         var provider = new org.glavo.oruto.core.component.EnvironmentProvider(
                 Environment.empty().with(Environment.HIGH_CONTRAST, false),
@@ -214,7 +214,7 @@ class DialogAndTitlebarTest {
         try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
             h.mount(Column.create().children(provider), env);
             var barRoot = provider.children().getFirst().children().getFirst();
-            assertEquals(org.glavo.oruto.scene.Brush.solid(org.glavo.oruto.widgets.theme.Themes.light().palette().surface()),
+            assertEquals(org.glavo.oruto.scene.Brush.solid(org.glavo.oruto.theme.Themes.light().palette().surface()),
                     barRoot.presented(org.glavo.oruto.core.style.StyleKey.BACKGROUND));
             h.runtime().runEventBatch(() -> provider.setOverrides(Environment.empty().with(Environment.HIGH_CONTRAST, true)));
             h.commit();

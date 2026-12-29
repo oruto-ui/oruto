@@ -16,7 +16,7 @@ import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.*;
 import org.glavo.oruto.widgets.icon.*;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import java.lang.foreign.MemorySegment;
 import java.util.Arrays;
 import java.util.List;

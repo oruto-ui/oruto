@@ -9,7 +9,7 @@ import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.widgets.icon.*;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import org.glavo.oruto.base.reactive.*;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.text.TextDirection;

@@ -9,7 +9,7 @@ import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.collection.*;
-import org.glavo.oruto.widgets.theme.PlatformEtiquette;
+import org.glavo.oruto.theme.PlatformEtiquette;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;

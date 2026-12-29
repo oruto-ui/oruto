@@ -9,7 +9,7 @@ import org.glavo.oruto.core.style.*;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.spi.ime.ImeInputMode;
 import org.glavo.oruto.widgets.icon.*;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import org.jetbrains.annotations.*;
 
 import java.util.function.*;

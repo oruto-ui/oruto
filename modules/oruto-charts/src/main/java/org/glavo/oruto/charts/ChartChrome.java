@@ -13,7 +13,7 @@ import org.glavo.oruto.scene.Path;
 import org.glavo.oruto.scene.Shadow;
 import org.glavo.oruto.scene.Stroke;
 import org.glavo.oruto.text.TextLayoutEngine;
-import org.glavo.oruto.widgets.theme.ThemePalette;
+import org.glavo.oruto.theme.ThemePalette;
 import java.time.Duration;
 import java.util.LinkedHashSet;
 import java.util.Set;

@@ -11,7 +11,7 @@ import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.text.TextLayoutResult;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import java.util.*;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;

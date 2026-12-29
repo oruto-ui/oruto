@@ -10,7 +10,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.widgets.*;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.widgets.theme.AdaptivePolicy;
+import org.glavo.oruto.theme.AdaptivePolicy;
 
 /// A supporting pane that docks beside the primary content or opens over it.
 /// Builders supply fresh widgets when the structure changes. Keep shared state outside the builders.

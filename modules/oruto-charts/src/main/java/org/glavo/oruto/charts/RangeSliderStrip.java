@@ -30,7 +30,7 @@ import org.glavo.oruto.scene.FillRule;
 import org.glavo.oruto.scene.Path;
 import org.glavo.oruto.scene.Stroke;
 import org.glavo.oruto.spi.surface.CursorShape;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.Theme;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;

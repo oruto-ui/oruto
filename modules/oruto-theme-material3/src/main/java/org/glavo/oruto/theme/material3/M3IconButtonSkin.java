@@ -12,9 +12,9 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.IconButton;
 import org.glavo.oruto.widgets.IconButtonShape;
-import org.glavo.oruto.widgets.theme.ControlStyle;
-import org.glavo.oruto.widgets.theme.ControlVariant;
-import org.glavo.oruto.widgets.theme.ThemeAppearance;
+import org.glavo.oruto.theme.ControlStyle;
+import org.glavo.oruto.theme.ControlVariant;
+import org.glavo.oruto.theme.ThemeAppearance;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 

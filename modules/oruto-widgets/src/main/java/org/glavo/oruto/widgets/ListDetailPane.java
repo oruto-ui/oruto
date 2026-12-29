@@ -1,6 +1,6 @@
 package org.glavo.oruto.widgets;
 
-import org.glavo.oruto.widgets.theme.AdaptivePolicy;
+import org.glavo.oruto.theme.AdaptivePolicy;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.*;

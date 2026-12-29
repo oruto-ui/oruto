@@ -2,7 +2,7 @@ package org.glavo.oruto.theme.material3;
 
 import java.util.Objects;
 import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.widgets.theme.ThemePalette;
+import org.glavo.oruto.theme.ThemePalette;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Immutable Material Design 3 color scheme holding all 46 official semantic color roles.

@@ -3,6 +3,7 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":oruto-widgets"))
     testImplementation(project(":oruto-test"))
 }
 

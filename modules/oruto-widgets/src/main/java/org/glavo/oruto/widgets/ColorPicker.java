@@ -16,7 +16,7 @@ import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.Flex;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.widgets.theme.ControlSize;
+import org.glavo.oruto.theme.ControlSize;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;

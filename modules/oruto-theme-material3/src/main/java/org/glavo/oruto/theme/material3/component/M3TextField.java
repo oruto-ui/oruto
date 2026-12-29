@@ -40,7 +40,7 @@ import org.glavo.oruto.theme.material3.internal.M3SpringValue;
 import org.glavo.oruto.widgets.IconButton;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.icon.VectorIcons;
-import org.glavo.oruto.widgets.theme.ControlStyle;
+import org.glavo.oruto.theme.ControlStyle;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 

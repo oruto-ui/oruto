@@ -1,4 +1,6 @@
 package org.glavo.oruto.widgets;
+import org.glavo.oruto.core.toast.ToastController;
+import org.glavo.oruto.core.toast.ToastEntry;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.geometry.*;
@@ -14,7 +16,7 @@ import org.glavo.oruto.core.style.*;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.widgets.icon.*;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import java.util.Objects;
 
 /// Non-modal overlay. Only visible cards consume their countdown.

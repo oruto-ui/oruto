@@ -43,7 +43,7 @@ import org.glavo.oruto.scene3d.math.Vec4;
 import org.glavo.oruto.text.FontFallbackChain;
 import org.glavo.oruto.text.TextLayoutEngine;
 import org.glavo.oruto.text.TextLayoutResult;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.Theme;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;

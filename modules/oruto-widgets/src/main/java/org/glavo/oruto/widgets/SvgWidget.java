@@ -17,7 +17,7 @@ import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.svg.SvgAspectFit;
 import org.glavo.oruto.svg.SvgDocument;
 import org.glavo.oruto.svg.SvgRenderOptions;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.Theme;
 import java.util.Objects;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;

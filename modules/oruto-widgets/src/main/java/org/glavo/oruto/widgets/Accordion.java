@@ -10,7 +10,7 @@ import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.text.*;
 import org.glavo.oruto.widgets.icon.StandardIcon;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import java.util.*;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.*;

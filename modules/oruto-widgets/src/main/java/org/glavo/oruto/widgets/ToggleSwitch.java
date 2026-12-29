@@ -15,7 +15,7 @@ import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.text.TextLayoutResult;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;

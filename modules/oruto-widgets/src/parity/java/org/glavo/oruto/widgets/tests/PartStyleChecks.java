@@ -11,7 +11,7 @@ import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.*;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.Theme;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 import org.junit.jupiter.api.Test;

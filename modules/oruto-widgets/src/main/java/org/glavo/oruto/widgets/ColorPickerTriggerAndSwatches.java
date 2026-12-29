@@ -34,7 +34,7 @@ import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.icon.VectorIcons;
-import org.glavo.oruto.widgets.theme.ThemeAppearance;
+import org.glavo.oruto.theme.ThemeAppearance;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;

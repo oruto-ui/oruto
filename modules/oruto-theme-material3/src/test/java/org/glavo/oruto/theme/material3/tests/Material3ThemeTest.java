@@ -1,6 +1,6 @@
 package org.glavo.oruto.theme.material3.tests;
 
-import org.glavo.oruto.widgets.theme.AdaptivePolicy;
+import org.glavo.oruto.theme.AdaptivePolicy;
 import java.time.Duration;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.CornerRadii;
@@ -24,10 +24,10 @@ import org.glavo.oruto.theme.material3.Material3Theme;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.Material3TypeScale;
 import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
-import org.glavo.oruto.widgets.theme.Density;
-import org.glavo.oruto.widgets.theme.Theme;
-import org.glavo.oruto.widgets.theme.ThemeAppearance;
-import org.glavo.oruto.widgets.theme.Themes;
+import org.glavo.oruto.theme.Density;
+import org.glavo.oruto.theme.Theme;
+import org.glavo.oruto.theme.ThemeAppearance;
+import org.glavo.oruto.theme.Themes;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 

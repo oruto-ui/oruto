@@ -19,7 +19,7 @@ import org.glavo.oruto.widgets.*;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.*;
 import org.junit.jupiter.api.Test;
-import static org.glavo.oruto.widgets.AdaptiveNavigationMode.*;
+import static org.glavo.oruto.theme.AdaptiveNavigationMode.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /// Adaptive navigation across a real host session and synthetic pointer input.

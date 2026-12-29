@@ -13,10 +13,10 @@ import org.glavo.oruto.widgets.*;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.*;
 import org.junit.jupiter.api.Test;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import org.glavo.oruto.core.widgets.AdaptiveContext;
 import java.util.concurrent.atomic.AtomicReference;
-import static org.glavo.oruto.widgets.AdaptiveNavigationMode.*;
+import static org.glavo.oruto.theme.AdaptiveNavigationMode.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /// Policy boundaries and live navigation behavior.

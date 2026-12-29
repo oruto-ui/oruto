@@ -10,7 +10,7 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.widgets.SegmentedControl;
-import org.glavo.oruto.widgets.theme.ThemeAppearance;
+import org.glavo.oruto.theme.ThemeAppearance;
 import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;

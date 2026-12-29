@@ -20,9 +20,9 @@ import org.glavo.oruto.spi.surface.NonClientHitRegion;
 import org.glavo.oruto.spi.surface.TitlebarCapability;
 import org.glavo.oruto.spi.surface.TitlebarMode;
 import org.glavo.oruto.widgets.icon.StandardIcon;
-import org.glavo.oruto.widgets.theme.ControlStyle;
-import org.glavo.oruto.widgets.theme.PlatformEtiquette;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.ControlStyle;
+import org.glavo.oruto.theme.PlatformEtiquette;
+import org.glavo.oruto.theme.Theme;
 import java.util.ArrayList;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -146,9 +146,9 @@ public final class Titlebar extends Component {
     /// Makes the native button independently keyboard accessible with neutral theme ink.
     private static Widget button(StandardIcon icon, String name, Runnable action, float width, float height) {
         return ActionButton.of("", action).leadingIcon(icon)
-                .variant(org.glavo.oruto.widgets.theme.ControlVariant.PRIMARY)
+                .variant(org.glavo.oruto.theme.ControlVariant.PRIMARY)
                 .controlStyle(ControlStyle.QUIET)
-                .size(org.glavo.oruto.widgets.theme.ControlSize.S)
+                .size(org.glavo.oruto.theme.ControlSize.S)
                 .semanticName(name).fixedSize(width, height);
     }
 
@@ -177,7 +177,7 @@ public final class Titlebar extends Component {
         var activeTheme = Theme.from(env);
         float w = Math.max(44, reserved.width() / 3);
         float h = Math.max(40, Math.max(reserved.height(),
-                activeTheme.height(org.glavo.oruto.widgets.theme.ControlSize.M) + 8));
+                activeTheme.height(org.glavo.oruto.theme.ControlSize.M) + 8));
         minimizeButton = button(StandardIcon.WINDOW_MINIMIZE, "Minimize", () -> minimize.run(), w, h);
         var maximizeSlot = Switch.of(maximized, isMax -> {
             var current = button(isMax ? StandardIcon.WINDOW_RESTORE : StandardIcon.WINDOW_MAXIMIZE,
@@ -206,7 +206,7 @@ public final class Titlebar extends Component {
         var divider = Box.create().height(1);
         divider.style(s -> s.bind(StyleKey.BACKGROUND, () -> {
             var current = Theme.from(divider.environment());
-            return Brush.solid(current.appearance() == org.glavo.oruto.widgets.theme.ThemeAppearance.HIGH_CONTRAST
+            return Brush.solid(current.appearance() == org.glavo.oruto.theme.ThemeAppearance.HIGH_CONTRAST
                     ? current.palette().border() : current.palette().borderSubtle());
         }));
         var bar = Row.create().gap(4).crossAxisAlignment(CrossAxisAlignment.CENTER)

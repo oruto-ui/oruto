@@ -1,4 +1,5 @@
 package org.glavo.oruto.widgets;
+import org.glavo.oruto.theme.AdaptiveNavigationMode;
 
 import org.glavo.oruto.core.host.WindowHostSession;
 import java.util.List;
@@ -14,7 +15,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 
 /// A controlled application shell that adapts navigation to local constraints and theme defaults.
 @NotNullByDefault

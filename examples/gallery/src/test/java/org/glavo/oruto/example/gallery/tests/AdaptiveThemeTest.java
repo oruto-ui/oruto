@@ -1,4 +1,5 @@
 package org.glavo.oruto.example.gallery.tests;
+import org.glavo.oruto.theme.AdaptiveNavigationMode;
 
 import java.util.List;
 import org.glavo.oruto.base.color.Color;
@@ -9,7 +10,7 @@ import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.theme.material3.Material3Theme;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Theme;
 import org.glavo.oruto.widgets.*;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.Theme;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;

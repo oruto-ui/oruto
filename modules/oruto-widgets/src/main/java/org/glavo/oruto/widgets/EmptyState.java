@@ -18,7 +18,7 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.text.TextAlign;
 import org.glavo.oruto.widgets.icon.IconWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.Theme;
 import java.util.ArrayList;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;

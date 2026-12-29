@@ -3,7 +3,7 @@ package org.glavo.oruto.widgets.tests;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.widgets.theme.ThemeAppearance;
+import org.glavo.oruto.theme.ThemeAppearance;
 import org.glavo.oruto.core.control.RangeSlider;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.host.RenderThreadingMode;

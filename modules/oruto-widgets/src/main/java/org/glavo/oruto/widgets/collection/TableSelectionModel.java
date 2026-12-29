@@ -13,7 +13,7 @@ import org.glavo.oruto.core.focus.FocusKey;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PointerEvent;
-import org.glavo.oruto.widgets.theme.PlatformEtiquette;
+import org.glavo.oruto.theme.PlatformEtiquette;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;

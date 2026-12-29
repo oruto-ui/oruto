@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.core.layout.BorderWidth;
 import org.glavo.oruto.scene.Shadow;
 import org.glavo.oruto.widgets.*;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 

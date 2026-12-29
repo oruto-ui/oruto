@@ -66,12 +66,42 @@ class ArchitectureGuardrailsTest {
         }
         assertEquals(Set.of("org.glavo.oruto.base", "org.glavo.oruto.spi", "org.glavo.oruto.font", "org.glavo.oruto.text",
                 "org.glavo.oruto.image", "org.glavo.oruto.scene", "org.glavo.oruto.svg", "org.glavo.oruto.shader", "org.glavo.oruto.print", "org.glavo.oruto.render.cpu", "org.glavo.oruto.core",
-                "org.glavo.oruto.render.gpu", "org.glavo.oruto.widgets", "org.glavo.oruto.charts", "org.glavo.oruto.scene3d", "org.glavo.oruto.devtools", "org.glavo.oruto.media", "org.glavo.oruto.webview", "org.glavo.oruto.i18n", "org.glavo.oruto.test",
-                "org.glavo.oruto.app", "org.glavo.oruto.app.wasm", "org.glavo.oruto.android.entry", "org.glavo.oruto.tui",
+                "org.glavo.oruto.theme", "org.glavo.oruto.render.gpu", "org.glavo.oruto.widgets", "org.glavo.oruto.charts", "org.glavo.oruto.scene3d", "org.glavo.oruto.devtools", "org.glavo.oruto.media", "org.glavo.oruto.webview", "org.glavo.oruto.i18n", "org.glavo.oruto.test",
+                "org.glavo.oruto.app", "org.glavo.oruto.app.wasm", "org.glavo.oruto.android.entry", "org.glavo.oruto.tui", "org.glavo.oruto.tui.widgets",
                 "org.glavo.oruto.terminal", "org.glavo.oruto.theme.spectrum2", "org.glavo.oruto.theme.material3",
                 "org.glavo.oruto.platform.web", "org.glavo.oruto.platform.wasm", "org.glavo.oruto.gpu.web", "org.glavo.oruto.example.gallery",
                 "org.glavo.oruto.example.common", "org.glavo.oruto.example.chat", "org.glavo.oruto.example.android"), modules);
         assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
+    }
+
+    /// Enforces Slice 91B JPMS boundaries for theme, app, charts, and core tui.
+    @Test
+    void checksThemeAndWidgetDecoupling() throws IOException {
+        var descriptors = new HashMap<String, ModuleDescriptor>();
+        for (String directory : System.getProperty("oruto.classes").split(File.pathSeparator)) {
+            var root = Path.of(directory);
+            try (var input = Files.newInputStream(root.resolve("module-info.class"))) {
+                var descriptor = ModuleDescriptor.read(input);
+                descriptors.put(descriptor.name(), descriptor);
+            }
+        }
+        var theme = descriptors.get("org.glavo.oruto.theme");
+        assertNotNull(theme);
+        var themeDeps = theme.requires().stream()
+                .filter(r -> !r.modifiers().contains(ModuleDescriptor.Requires.Modifier.STATIC))
+                .map(ModuleDescriptor.Requires::name)
+                .collect(java.util.stream.Collectors.toSet());
+        assertEquals(Set.of("java.base", "org.glavo.oruto.core"), themeDeps);
+        for (String moduleName : List.of("org.glavo.oruto.app", "org.glavo.oruto.charts", "org.glavo.oruto.tui")) {
+            var descriptor = descriptors.get(moduleName);
+            assertNotNull(descriptor, moduleName);
+            assertFalse(descriptor.requires().stream().anyMatch(r -> r.name().equals("org.glavo.oruto.widgets")),
+                    moduleName + " must not require org.glavo.oruto.widgets");
+        }
+        var tui = descriptors.get("org.glavo.oruto.tui");
+        assertNotNull(tui);
+        assertFalse(tui.requires().stream().anyMatch(r -> r.name().equals("org.glavo.oruto.render.cpu")),
+                "org.glavo.oruto.tui must not require org.glavo.oruto.render.cpu");
     }
 
     /// Core must remain free of a hard compile-time dependency on the CPU rasterizer.

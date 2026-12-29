@@ -1,7 +1,7 @@
 package org.glavo.oruto.theme.material3.tests;
 
 import org.glavo.oruto.theme.material3.Material3Theme;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.widgets.tests.PartStyleChecks;
 import org.jetbrains.annotations.NotNullByDefault;
 

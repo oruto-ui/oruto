@@ -34,7 +34,7 @@ import org.glavo.oruto.charts.trace.WaterfallTrace;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.test.HeadlessTestPlatform;
-import org.glavo.oruto.widgets.theme.Themes;
+import org.glavo.oruto.theme.Themes;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;

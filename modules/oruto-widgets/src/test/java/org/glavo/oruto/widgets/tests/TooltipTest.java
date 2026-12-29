@@ -20,7 +20,7 @@ import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.*;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.Theme;
 import java.lang.foreign.ValueLayout;
 import java.time.Duration;
 import java.util.List;

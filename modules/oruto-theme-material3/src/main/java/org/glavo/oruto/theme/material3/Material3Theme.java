@@ -1,6 +1,6 @@
 package org.glavo.oruto.theme.material3;
 
-import org.glavo.oruto.widgets.theme.AdaptivePolicy;
+import org.glavo.oruto.theme.AdaptivePolicy;
 import java.util.List;
 import java.util.Objects;
 import org.glavo.oruto.base.color.Color;
@@ -32,13 +32,13 @@ import org.glavo.oruto.widgets.Tabs;
 import org.glavo.oruto.widgets.Tag;
 import org.glavo.oruto.widgets.ToggleSwitch;
 import org.glavo.oruto.widgets.editor.TextEditor;
-import org.glavo.oruto.widgets.theme.ControlSize;
-import org.glavo.oruto.widgets.theme.Density;
-import org.glavo.oruto.widgets.theme.SkinRegistry;
-import org.glavo.oruto.widgets.theme.Theme;
-import org.glavo.oruto.widgets.theme.ThemeAppearance;
-import org.glavo.oruto.widgets.theme.ThemeMetrics;
-import org.glavo.oruto.widgets.theme.ThemeMotion;
+import org.glavo.oruto.theme.ControlSize;
+import org.glavo.oruto.theme.Density;
+import org.glavo.oruto.theme.SkinRegistry;
+import org.glavo.oruto.theme.Theme;
+import org.glavo.oruto.theme.ThemeAppearance;
+import org.glavo.oruto.theme.ThemeMetrics;
+import org.glavo.oruto.theme.ThemeMotion;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Material Design 3 theme factories with HCT dynamic color tokens and appearance resolution.

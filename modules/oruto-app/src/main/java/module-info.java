@@ -8,7 +8,7 @@ module org.glavo.oruto.app {
     requires transitive org.glavo.oruto.image;
     requires transitive org.glavo.oruto.scene;
     requires transitive org.glavo.oruto.core;
-    requires transitive org.glavo.oruto.widgets;
+    requires transitive org.glavo.oruto.theme;
     requires transitive org.glavo.oruto.svg;
     requires transitive org.glavo.oruto.render.cpu;
     requires transitive org.glavo.oruto.render.gpu;

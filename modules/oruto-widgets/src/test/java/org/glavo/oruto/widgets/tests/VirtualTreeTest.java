@@ -69,11 +69,11 @@ final class VirtualTreeTest {
 
     /// Collapsing clears hidden selected descendants and switching themes triggers a fresh repaint.
     @Test void collapseClearsHiddenSelectionAndThemeRepaints() {
-        var theme = org.glavo.oruto.base.reactive.Signal.of(org.glavo.oruto.widgets.theme.Themes.light());
+        var theme = org.glavo.oruto.base.reactive.Signal.of(org.glavo.oruto.theme.Themes.light());
         try (var host = HeadlessTestPlatform.create(new Size(240, 160), 1, Color.WHITE)) {
             var tree = new VirtualTree<>(new Chain());
             host.mount(tree, org.glavo.oruto.core.environment.Environment.empty()
-                    .with(org.glavo.oruto.widgets.theme.Theme.KEY, org.glavo.oruto.widgets.theme.Theme.dynamic(theme)));
+                    .with(org.glavo.oruto.theme.Theme.KEY, org.glavo.oruto.theme.Theme.dynamic(theme)));
             tree.setExpanded(0, true);
             host.commit();
             tree.selection().selectSingle(1);
@@ -82,7 +82,7 @@ final class VirtualTreeTest {
             host.commit();
             assertFalse(tree.selection().selectedKeys().peek().contains(1));
             long version = host.runtime().commitVersion();
-            theme.set(org.glavo.oruto.widgets.theme.Themes.dark());
+            theme.set(org.glavo.oruto.theme.Themes.dark());
             host.commit();
             assertTrue(host.runtime().commitVersion() > version);
         }

@@ -12,7 +12,7 @@ import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.widgets.Badge;
 import org.glavo.oruto.widgets.BadgeVariant;
 import org.glavo.oruto.widgets.Tone;
-import org.glavo.oruto.widgets.theme.ThemeAppearance;
+import org.glavo.oruto.theme.ThemeAppearance;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 

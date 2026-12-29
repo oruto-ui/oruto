@@ -12,7 +12,7 @@ import org.glavo.oruto.platform.swing.internal.SwingPixelStore;
 import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.spi.surface.*;
-import org.glavo.oruto.widgets.theme.ThemeAppearance;
+import org.glavo.oruto.theme.ThemeAppearance;
 import java.awt.GraphicsEnvironment;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;

@@ -1,7 +1,7 @@
 package org.glavo.oruto.theme.spectrum2;
 
 import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.widgets.theme.ThemePalette;
+import org.glavo.oruto.theme.ThemePalette;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Spectrum 2 sRGB swatches. Semantic status colors stay independent of the accent.

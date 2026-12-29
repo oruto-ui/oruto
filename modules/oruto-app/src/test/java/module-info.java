@@ -8,6 +8,7 @@ module org.glavo.oruto.app.tests {
     requires org.glavo.oruto.platform.web;
     requires java.net.http;
     requires org.glavo.oruto.app;
+    requires org.glavo.oruto.widgets;
 
     provides org.glavo.oruto.spi.gpu.GpuHalProvider with
             org.glavo.oruto.app.tests.BackendSelectionTest.Adapters;

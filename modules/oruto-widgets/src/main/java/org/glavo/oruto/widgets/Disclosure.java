@@ -5,7 +5,7 @@ import org.glavo.oruto.base.reactive.*;
 import org.glavo.oruto.core.component.*;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.widgets.*;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import java.util.function.*;
 
 /// Expandable section with optional retained content.

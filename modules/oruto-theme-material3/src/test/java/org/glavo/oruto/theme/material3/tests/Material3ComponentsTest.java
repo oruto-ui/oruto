@@ -408,7 +408,7 @@ final class Material3ComponentsTest {
             collectActionButtons(dialog, buttons);
             assertEquals(2, buttons.size());
             for (var btn : buttons) {
-                assertEquals(org.glavo.oruto.widgets.theme.ControlStyle.QUIET, btn.controlStyle());
+                assertEquals(org.glavo.oruto.theme.ControlStyle.QUIET, btn.controlStyle());
             }
         }
 

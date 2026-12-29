@@ -17,7 +17,7 @@ import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.theme.spectrum2.*;
 import org.glavo.oruto.widgets.*;
 import org.glavo.oruto.widgets.icon.StandardIcon;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import java.util.HashSet;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;

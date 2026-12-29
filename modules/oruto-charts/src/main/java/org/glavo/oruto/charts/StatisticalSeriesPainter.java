@@ -27,7 +27,7 @@ import org.glavo.oruto.scene.Stroke;
 import org.glavo.oruto.text.FontFallbackChain;
 import org.glavo.oruto.text.TextLayoutEngine;
 import org.glavo.oruto.text.TextLayoutResult;
-import org.glavo.oruto.widgets.theme.ThemePalette;
+import org.glavo.oruto.theme.ThemePalette;
 import java.util.Locale;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;

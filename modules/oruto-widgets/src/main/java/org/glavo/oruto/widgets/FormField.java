@@ -7,7 +7,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.widgets.icon.*;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.Theme;
 import org.jetbrains.annotations.*;
 
 import java.util.function.Supplier;

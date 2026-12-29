@@ -9,7 +9,7 @@ import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.widgets.ScrollBarPolicy;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
-import org.glavo.oruto.widgets.theme.ThemePalette;
+import org.glavo.oruto.theme.ThemePalette;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Manages dual-axis overlay scrollbar visibility, geometry, painting, and drag/paging input.

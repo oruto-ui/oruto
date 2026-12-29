@@ -30,7 +30,7 @@ import org.glavo.oruto.scene.FillRule;
 import org.glavo.oruto.scene.Gradient;
 import org.glavo.oruto.scene.Path;
 import org.glavo.oruto.scene.Stroke;
-import org.glavo.oruto.widgets.theme.ThemePalette;
+import org.glavo.oruto.theme.ThemePalette;
 import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;

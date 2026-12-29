@@ -1,4 +1,5 @@
 package org.glavo.oruto.example.gallery;
+import org.glavo.oruto.core.toast.ToastRequest;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
@@ -28,7 +29,7 @@ import org.glavo.oruto.widgets.*;
 import org.glavo.oruto.widgets.editor.DocumentSnapshot;
 import org.glavo.oruto.widgets.editor.HighlightSpan;
 import org.glavo.oruto.widgets.editor.TextEditor;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import java.util.*;
 import java.util.regex.Pattern;
 import org.jetbrains.annotations.NotNullByDefault;

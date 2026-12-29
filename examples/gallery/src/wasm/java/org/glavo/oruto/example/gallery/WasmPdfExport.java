@@ -13,7 +13,7 @@ import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.dialog.FileFilter;
 import org.glavo.oruto.spi.dialog.FileSaveRequest;
 import org.glavo.oruto.spi.dialog.FileTransferCapability;
-import org.glavo.oruto.widgets.ToastRequest;
+import org.glavo.oruto.core.toast.ToastRequest;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 

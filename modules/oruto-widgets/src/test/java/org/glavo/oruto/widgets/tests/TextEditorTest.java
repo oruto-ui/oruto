@@ -15,7 +15,7 @@ import org.glavo.oruto.spi.ime.ImeEventKind;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.editor.HighlightSpan;
 import org.glavo.oruto.widgets.editor.TextEditor;
-import org.glavo.oruto.widgets.theme.PlatformEtiquette;
+import org.glavo.oruto.theme.PlatformEtiquette;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;

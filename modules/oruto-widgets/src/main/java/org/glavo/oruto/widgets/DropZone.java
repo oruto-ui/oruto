@@ -28,7 +28,7 @@ import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextDirection;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.Theme;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Function;

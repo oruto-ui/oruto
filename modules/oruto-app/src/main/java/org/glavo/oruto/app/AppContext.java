@@ -25,10 +25,10 @@ import org.glavo.oruto.spi.surface.NativeHandleCapability;
 import org.glavo.oruto.spi.surface.RemoteGpuCapability;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.ToastController;
-import org.glavo.oruto.widgets.theme.Theme;
-import org.glavo.oruto.widgets.theme.ThemeAppearance;
-import org.glavo.oruto.widgets.theme.Themes;
+import org.glavo.oruto.core.toast.ToastController;
+import org.glavo.oruto.theme.Theme;
+import org.glavo.oruto.theme.ThemeAppearance;
+import org.glavo.oruto.theme.Themes;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -361,7 +361,7 @@ public final class AppContext {
         }
         if (displayMedium != DisplayMedium.E_PAPER
                 && current.palette().equals(Themes.ePaper().palette())
-                && current.motion() == org.glavo.oruto.widgets.theme.ThemeMotion.REDUCED) {
+                && current.motion() == org.glavo.oruto.theme.ThemeMotion.REDUCED) {
             Theme preset = switch (target) {
                 case LIGHT -> Themes.light();
                 case DARK -> Themes.dark();

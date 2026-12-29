@@ -22,7 +22,7 @@ import org.glavo.oruto.scene.Gradient;
 import org.glavo.oruto.scene.ImageSampling;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.theme.ControlSize;
+import org.glavo.oruto.theme.ControlSize;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Supplier;

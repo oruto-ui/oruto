@@ -27,10 +27,10 @@ import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.core.widgets.Stack;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
-import org.glavo.oruto.widgets.theme.ControlStyle;
-import org.glavo.oruto.widgets.theme.ControlVariant;
-import org.glavo.oruto.widgets.theme.PlatformEtiquette;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.ControlStyle;
+import org.glavo.oruto.theme.ControlVariant;
+import org.glavo.oruto.theme.PlatformEtiquette;
+import org.glavo.oruto.theme.Theme;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -210,7 +210,7 @@ public final class Dialog extends Component {
                 .children(first ? primary : secondary, first ? secondary : primary);
         Widget heading = env.containsLocal(TextWidget.FONTS)
                 ? TextWidget.of(title).style(s -> s.bind(StyleKey.FONT_SIZE,
-                        () -> Theme.from(environment()).fontSize(org.glavo.oruto.widgets.theme.ControlSize.XL))
+                        () -> Theme.from(environment()).fontSize(org.glavo.oruto.theme.ControlSize.XL))
                     .bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().textPrimary()))
                 : Box.create();
         var extent = Box.create();
@@ -222,7 +222,7 @@ public final class Dialog extends Component {
                         .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().surfaceElevated()))
                         .bind(StyleKey.BORDER_COLOR, () -> {
                             var current = Theme.from(environment());
-                            return current.appearance() == org.glavo.oruto.widgets.theme.ThemeAppearance.HIGH_CONTRAST
+                            return current.appearance() == org.glavo.oruto.theme.ThemeAppearance.HIGH_CONTRAST
                                     ? current.palette().border() : current.palette().borderSubtle();
                         })
                         .bind(StyleKey.SHADOW, () -> Theme.from(environment()).metrics().elevationLg()))

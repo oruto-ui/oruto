@@ -2,10 +2,10 @@ package org.glavo.oruto.widgets.tests;
 import org.glavo.oruto.core.widgets.Row;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.text.TextDirection;
-import org.glavo.oruto.widgets.theme.ControlSize;
-import org.glavo.oruto.widgets.theme.Density;
-import org.glavo.oruto.widgets.theme.Theme;
-import org.glavo.oruto.widgets.theme.Themes;
+import org.glavo.oruto.theme.ControlSize;
+import org.glavo.oruto.theme.Density;
+import org.glavo.oruto.theme.Theme;
+import org.glavo.oruto.theme.Themes;
 import org.glavo.oruto.spi.host.AppMenu;
 import org.glavo.oruto.spi.host.AppMenuCapability;
 

@@ -17,7 +17,7 @@ import org.glavo.oruto.text.CaretAffinity;
 import org.glavo.oruto.text.TextPosition;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.editor.SelectionRegion;
-import org.glavo.oruto.widgets.theme.PlatformEtiquette;
+import org.glavo.oruto.theme.PlatformEtiquette;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import org.jetbrains.annotations.NotNullByDefault;

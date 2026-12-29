@@ -31,8 +31,8 @@ import org.glavo.oruto.scene.FillRule;
 import org.glavo.oruto.scene.Gradient;
 import org.glavo.oruto.scene.Path;
 import org.glavo.oruto.widgets.ActionButton;
-import org.glavo.oruto.widgets.theme.ControlVariant;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.ControlVariant;
+import org.glavo.oruto.theme.Theme;
 import org.jetbrains.annotations.NotNullByDefault;
 
 import java.util.ArrayList;

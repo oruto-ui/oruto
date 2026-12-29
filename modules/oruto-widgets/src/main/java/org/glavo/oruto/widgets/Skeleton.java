@@ -32,7 +32,7 @@ import org.glavo.oruto.scene.composition.CompositionSlot;
 import org.glavo.oruto.scene.composition.MotionClipTrack;
 import org.glavo.oruto.scene.composition.ScalarMotion;
 import org.glavo.oruto.scene.composition.TranslationTrack;
-import org.glavo.oruto.widgets.theme.ThemeMotion;
+import org.glavo.oruto.theme.ThemeMotion;
 import org.glavo.oruto.base.geometry.Point;
 import java.util.List;
 import java.util.Objects;
@@ -182,7 +182,7 @@ public final class Skeleton extends ThemedControl<Skeleton> implements FrameTick
                 && isMounted()
                 && !isEffectivelyDisabled()
                 && !environment().get(Environment.REDUCED_MOTION)
-                && org.glavo.oruto.widgets.theme.Theme.from(environment()).motion() != ThemeMotion.REDUCED;
+                && org.glavo.oruto.theme.Theme.from(environment()).motion() != ThemeMotion.REDUCED;
     }
 
     /// Whether the active skin drives the shimmer sweep via {@code compositionSubLayers}.

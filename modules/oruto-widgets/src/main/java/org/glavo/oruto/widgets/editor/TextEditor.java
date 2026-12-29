@@ -50,8 +50,8 @@ import org.glavo.oruto.text.FontFallbackChain;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.TextPosition;
 import org.glavo.oruto.text.unicode.GraphemeBreaker;
-import org.glavo.oruto.widgets.theme.PlatformEtiquette;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.PlatformEtiquette;
+import org.glavo.oruto.theme.Theme;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -1086,7 +1086,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
 
         /// Paints columns or horizontal lines, line-number gutter, and scrollbar thumb inside `clip`.
         private static void paintBody(TextEditor c, Canvas clip, Rect box, float scale,
-                                      org.glavo.oruto.widgets.theme.ThemePalette palette, boolean focused,
+                                      org.glavo.oruto.theme.ThemePalette palette, boolean focused,
                                       @Nullable org.glavo.oruto.base.color.Color caretColor,
                                       @Nullable org.glavo.oruto.base.color.Color placeholderColor) {
             if (c.prompt != null) {

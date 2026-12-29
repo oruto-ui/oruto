@@ -13,7 +13,7 @@ import org.glavo.oruto.spi.dialog.FileTransferPayload;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.WindowSurface;
-import org.glavo.oruto.widgets.ToastRequest;
+import org.glavo.oruto.core.toast.ToastRequest;
 import org.graalvm.webimage.api.JS;
 import org.jetbrains.annotations.NotNullByDefault;
 

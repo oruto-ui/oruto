@@ -37,7 +37,7 @@ import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.surface.CursorShape;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.Theme;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Objects;

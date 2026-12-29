@@ -9,7 +9,7 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.widgets.IndependentCompositionSkin;
 import org.glavo.oruto.widgets.ToggleSwitch;
-import org.glavo.oruto.widgets.theme.ControlSize;
+import org.glavo.oruto.theme.ControlSize;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;

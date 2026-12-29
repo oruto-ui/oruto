@@ -4,7 +4,7 @@ import org.glavo.oruto.base.reactive.*;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.spi.ime.ImeInputMode;
 import org.glavo.oruto.widgets.icon.StandardIcon;
-import org.glavo.oruto.widgets.theme.ControlSize;
+import org.glavo.oruto.theme.ControlSize;
 import org.jetbrains.annotations.*;
 
 import java.util.function.Consumer;

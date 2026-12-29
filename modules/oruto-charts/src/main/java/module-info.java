@@ -5,7 +5,7 @@ module org.glavo.oruto.charts {
     requires transitive org.glavo.oruto.scene;
     requires transitive org.glavo.oruto.text;
     requires transitive org.glavo.oruto.core;
-    requires transitive org.glavo.oruto.widgets;
+    requires transitive org.glavo.oruto.theme;
     requires transitive org.glavo.oruto.scene3d;
 
     exports org.glavo.oruto.charts;

@@ -22,7 +22,7 @@ import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.scene.Brush;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.Theme;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.glavo.oruto.base.color.Color;

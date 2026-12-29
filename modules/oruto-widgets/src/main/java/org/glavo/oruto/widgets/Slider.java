@@ -13,7 +13,7 @@ import org.glavo.oruto.core.style.*;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.text.*;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import org.jetbrains.annotations.*;
 
 import java.math.BigDecimal;

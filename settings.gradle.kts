@@ -22,14 +22,14 @@ includeIn(
     "modules",
     "oruto-i18n", "oruto-base", "oruto-spi", "oruto-font", "oruto-text", "oruto-image",
     "oruto-scene", "oruto-svg", "oruto-shader", "oruto-print", "oruto-render-cpu",
-    "oruto-render-gpu", "oruto-core", "oruto-widgets", "oruto-theme-spectrum2", "oruto-theme-material3",
+    "oruto-render-gpu", "oruto-core", "oruto-theme", "oruto-widgets", "oruto-theme-spectrum2", "oruto-theme-material3",
     "oruto-charts", "oruto-3d", "oruto-devtools", "oruto-media", "oruto-media-mpv", "oruto-media-system", "oruto-webview", "oruto-webview-system",
     "oruto-test", "oruto-app", "oruto-app-wasm", "oruto-bom", "oruto-win32-abi",
     "oruto-platform-macos", "oruto-platform-xdg", "oruto-platform-sdl3", "oruto-platform-kms",
     "oruto-platform-win32", "oruto-platform-android", "oruto-android-entry", "oruto-platform-swing", "oruto-platform-web", "oruto-platform-wasm", "oruto-gpu-web",
     "oruto-gpu-d3d11", "oruto-gpu-vulkan", "oruto-gpu-metal", "oruto-gpu-gl",
     "oruto-terminal", "oruto-terminal-pty",
-    "oruto-tui", "oruto-tui-native", "oruto-output-spout"
+    "oruto-tui", "oruto-tui-widgets", "oruto-tui-native", "oruto-output-spout"
 )
 includeIn("internal", "oruto-arch-checks", "oruto-benchmarks", "oruto-wasm-smoke", "oruto-font-conformance")
 include(":examples:common", ":examples:gallery", ":examples:chat", ":examples:android-demo")

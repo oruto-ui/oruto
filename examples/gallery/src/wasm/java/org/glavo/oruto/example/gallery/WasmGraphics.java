@@ -9,7 +9,7 @@ import org.glavo.oruto.platform.wasm.WasmImages;
 import org.glavo.oruto.spi.dialog.FileOpenRequest;
 import org.glavo.oruto.spi.dialog.FileTransferCapability;
 import org.glavo.oruto.spi.dialog.FileTransferPayload;
-import org.glavo.oruto.widgets.ToastRequest;
+import org.glavo.oruto.core.toast.ToastRequest;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 

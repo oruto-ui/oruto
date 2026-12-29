@@ -9,7 +9,7 @@ import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Theme;
 import org.glavo.oruto.widgets.Spinner;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.Theme;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 import java.lang.foreign.ValueLayout;

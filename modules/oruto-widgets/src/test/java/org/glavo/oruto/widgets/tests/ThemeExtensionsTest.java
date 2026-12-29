@@ -2,11 +2,11 @@ package org.glavo.oruto.widgets.tests;
 
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.widgets.theme.Density;
-import org.glavo.oruto.widgets.theme.Theme;
-import org.glavo.oruto.widgets.theme.ThemeAppearance;
-import org.glavo.oruto.widgets.theme.ThemeMotion;
-import org.glavo.oruto.widgets.theme.Themes;
+import org.glavo.oruto.theme.Density;
+import org.glavo.oruto.theme.Theme;
+import org.glavo.oruto.theme.ThemeAppearance;
+import org.glavo.oruto.theme.ThemeMotion;
+import org.glavo.oruto.theme.Themes;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;

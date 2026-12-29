@@ -30,9 +30,9 @@ import org.glavo.oruto.scene.composition.MotionTransformTrack;
 import org.glavo.oruto.scene.composition.ScalarMotion;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.Spinner;
-import org.glavo.oruto.widgets.theme.ControlSize;
-import org.glavo.oruto.widgets.theme.ControlVariant;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.ControlSize;
+import org.glavo.oruto.theme.ControlVariant;
+import org.glavo.oruto.theme.Theme;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 

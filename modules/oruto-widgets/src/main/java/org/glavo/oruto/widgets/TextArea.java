@@ -13,7 +13,7 @@ import org.glavo.oruto.core.style.*;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.widgets.icon.*;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import org.glavo.oruto.widgets.editor.*;
 import java.util.function.Consumer;
 

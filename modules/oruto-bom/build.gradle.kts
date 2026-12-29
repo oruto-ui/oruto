@@ -9,11 +9,11 @@ dependencies {
     constraints {
         for (module in listOf(
             "i18n", "base", "spi", "font", "text", "image", "scene", "svg", "shader", "print",
-            "render-cpu", "render-gpu", "core", "widgets", "theme-spectrum2", "theme-material3", "charts", "3d", "devtools",
+            "render-cpu", "render-gpu", "core", "theme", "widgets", "theme-spectrum2", "theme-material3", "charts", "3d", "devtools",
             "media", "media-mpv", "media-system", "webview", "webview-system", "test", "app", "app-wasm",
             "platform-macos", "platform-xdg", "platform-sdl3", "platform-kms", "platform-win32", "platform-android", "android-entry", "platform-swing", "platform-web", "platform-wasm", "gpu-web",
             "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl",
-            "terminal", "terminal-pty", "tui", "tui-native", "win32-abi", "output-spout"
+            "terminal", "terminal-pty", "tui", "tui-widgets", "tui-native", "win32-abi", "output-spout"
         )) {
             api(project(":oruto-$module"))
         }

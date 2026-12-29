@@ -8,7 +8,7 @@ import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.text.*;
 import org.glavo.oruto.widgets.icon.*;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import org.glavo.oruto.base.reactive.ReadableIntSignal;
 import java.util.function.*;
 import org.jetbrains.annotations.*;

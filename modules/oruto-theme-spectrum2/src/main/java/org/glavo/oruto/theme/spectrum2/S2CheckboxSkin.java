@@ -10,7 +10,7 @@ import org.glavo.oruto.widgets.CheckState;
 import org.glavo.oruto.widgets.Checkbox;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.icon.VectorIcons;
-import org.glavo.oruto.widgets.theme.ControlSize;
+import org.glavo.oruto.theme.ControlSize;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;

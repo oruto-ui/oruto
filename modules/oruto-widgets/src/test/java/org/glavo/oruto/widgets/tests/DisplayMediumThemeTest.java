@@ -2,9 +2,9 @@ package org.glavo.oruto.widgets.tests;
 
 import java.util.List;
 import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.widgets.theme.ThemeAppearance;
-import org.glavo.oruto.widgets.theme.ThemeMotion;
-import org.glavo.oruto.widgets.theme.Themes;
+import org.glavo.oruto.theme.ThemeAppearance;
+import org.glavo.oruto.theme.ThemeMotion;
+import org.glavo.oruto.theme.Themes;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 

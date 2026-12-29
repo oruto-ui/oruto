@@ -1,4 +1,6 @@
 package org.glavo.oruto.widgets.tests;
+import org.glavo.oruto.core.toast.ToastController;
+import org.glavo.oruto.core.toast.ToastRequest;
 
 import org.jetbrains.annotations.*;
 import static org.glavo.oruto.core.input.PhysicalKey.*;
@@ -71,20 +73,20 @@ final class ToastHostTest {
 
     /// TOP_END mirrors to the left edge under RTL and updates card background on live theme switch.
     @Test void rtlPlacementAndLiveThemeSwitch() {
-        var theme = org.glavo.oruto.base.reactive.Signal.of(org.glavo.oruto.widgets.theme.Themes.light());
+        var theme = org.glavo.oruto.base.reactive.Signal.of(org.glavo.oruto.theme.Themes.light());
         var queue = new ToastController();
         queue.show(ToastRequest.info("Notice").durationMillis(0));
         var hostWidget = ToastHost.of(queue, Box.create()).position(ToastPosition.TOP_END);
         var root = new org.glavo.oruto.core.component.EnvironmentProvider(
                 Environment.empty()
-                        .with(org.glavo.oruto.widgets.theme.Theme.KEY, org.glavo.oruto.widgets.theme.Theme.dynamic(theme))
+                        .with(org.glavo.oruto.theme.Theme.KEY, org.glavo.oruto.theme.Theme.dynamic(theme))
                         .with(Environment.TEXT_DIRECTION, org.glavo.oruto.text.TextDirection.RTL),
                 hostWidget);
         try (var app = host()) {
             app.mount(root);
             var card = requireNonNull(app.findByRoleAndName(SemanticRole.STATUS, "Notice"));
             assertTrue(card.bounds().centerX() < 210f, "Expected TOP_END mirrored left in RTL: " + card.bounds());
-            app.runtime().runEventBatch(() -> theme.set(org.glavo.oruto.widgets.theme.Themes.dark()));
+            app.runtime().runEventBatch(() -> theme.set(org.glavo.oruto.theme.Themes.dark()));
             app.commit();
             assertNull(app.runtime().lastFailure());
             assertNotNull(app.findByRoleAndName(SemanticRole.STATUS, "Notice"));

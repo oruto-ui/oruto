@@ -17,7 +17,7 @@ import org.glavo.oruto.terminal.TerminalSession;
 import org.glavo.oruto.terminal.TerminalView;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.ProgressBar;
-import org.glavo.oruto.widgets.theme.ControlVariant;
+import org.glavo.oruto.theme.ControlVariant;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 

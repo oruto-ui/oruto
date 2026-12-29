@@ -28,8 +28,8 @@ import org.glavo.oruto.theme.material3.Material3TypeScale;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.IconButton;
 import org.glavo.oruto.widgets.icon.StandardIcon;
-import org.glavo.oruto.widgets.theme.ControlSize;
-import org.glavo.oruto.widgets.theme.ControlStyle;
+import org.glavo.oruto.theme.ControlSize;
+import org.glavo.oruto.theme.ControlStyle;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 

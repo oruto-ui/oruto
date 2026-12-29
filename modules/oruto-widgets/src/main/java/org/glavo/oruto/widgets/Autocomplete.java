@@ -6,7 +6,7 @@ import org.glavo.oruto.core.component.*;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.widgets.icon.*;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import java.util.*;
 import java.util.function.*;
 import org.glavo.oruto.core.control.TextInput;

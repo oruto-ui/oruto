@@ -6,9 +6,9 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.theme.material3.color.DynamicSchemeResolver;
 import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
-import org.glavo.oruto.widgets.theme.Theme;
-import org.glavo.oruto.widgets.theme.ThemeAppearance;
-import org.glavo.oruto.widgets.theme.ThemeMotion;
+import org.glavo.oruto.theme.Theme;
+import org.glavo.oruto.theme.ThemeAppearance;
+import org.glavo.oruto.theme.ThemeMotion;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 

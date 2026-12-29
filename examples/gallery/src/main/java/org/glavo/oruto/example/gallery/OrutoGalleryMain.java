@@ -239,7 +239,7 @@ public final class OrutoGalleryMain {
         int previewTab = 0;
         int previewWidth = 1240;
         int previewHeight = 820;
-        @Nullable org.glavo.oruto.widgets.theme.ThemeAppearance previewTheme = null;
+        @Nullable org.glavo.oruto.theme.ThemeAppearance previewTheme = null;
         @Nullable String previewFont = null;
         boolean smoke = false, devtools = false, enableLocalTerminal = false;
         boolean mirror = false, interactive = false;
@@ -267,9 +267,9 @@ public final class OrutoGalleryMain {
             else if (arg.startsWith("--preview-font=")) previewFont = arg.substring(15);
             else if (arg.startsWith("--preview-theme=")) {
                 previewTheme = switch (arg.substring(16)) {
-                    case "light" -> org.glavo.oruto.widgets.theme.ThemeAppearance.LIGHT;
-                    case "dark" -> org.glavo.oruto.widgets.theme.ThemeAppearance.DARK;
-                    case "high-contrast" -> org.glavo.oruto.widgets.theme.ThemeAppearance.HIGH_CONTRAST;
+                    case "light" -> org.glavo.oruto.theme.ThemeAppearance.LIGHT;
+                    case "dark" -> org.glavo.oruto.theme.ThemeAppearance.DARK;
+                    case "high-contrast" -> org.glavo.oruto.theme.ThemeAppearance.HIGH_CONTRAST;
                     default -> throw new IllegalArgumentException("Expected --preview-theme=light|dark|high-contrast");
                 };
             }

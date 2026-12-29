@@ -12,7 +12,7 @@ import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.core.style.*;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.text.*;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import java.util.function.Consumer;
 
 /// Controlled physical scrollbar. Track clicks page by 90 percent of the viewport.

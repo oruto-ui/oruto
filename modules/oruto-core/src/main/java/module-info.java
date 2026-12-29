@@ -24,4 +24,5 @@ module org.glavo.oruto.core {
     exports org.glavo.oruto.core.font;
     exports org.glavo.oruto.core.control;
     exports org.glavo.oruto.core.semantics;
+    exports org.glavo.oruto.core.toast;
 }

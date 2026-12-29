@@ -12,7 +12,7 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.Slider;
 import org.glavo.oruto.widgets.editor.TextEditor;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;

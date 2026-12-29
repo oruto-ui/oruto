@@ -36,7 +36,7 @@ import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.icon.VectorIcons;
-import org.glavo.oruto.widgets.theme.ControlSize;
+import org.glavo.oruto.theme.ControlSize;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;

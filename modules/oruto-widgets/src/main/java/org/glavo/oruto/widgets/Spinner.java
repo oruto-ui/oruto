@@ -9,7 +9,7 @@ import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.scene.*;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Indeterminate circular activity indicator.

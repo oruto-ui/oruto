@@ -7,8 +7,8 @@ import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.base.geometry.Affine;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.widgets.Spinner;
-import org.glavo.oruto.widgets.theme.ControlSize;
-import org.glavo.oruto.widgets.theme.ThemeAppearance;
+import org.glavo.oruto.theme.ControlSize;
+import org.glavo.oruto.theme.ThemeAppearance;
 import org.jetbrains.annotations.NotNullByDefault;
 import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
 

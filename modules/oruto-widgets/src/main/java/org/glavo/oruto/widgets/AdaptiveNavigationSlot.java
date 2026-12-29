@@ -1,4 +1,5 @@
 package org.glavo.oruto.widgets;
+import org.glavo.oruto.theme.AdaptiveNavigationMode;
 
 import java.util.List;
 import java.util.Objects;

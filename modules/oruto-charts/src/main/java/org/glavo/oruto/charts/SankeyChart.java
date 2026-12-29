@@ -29,7 +29,7 @@ import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.text.FontFallbackChain;
 import org.glavo.oruto.text.TextLayoutEngine;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.Theme;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -230,7 +230,7 @@ public final class SankeyChart extends Widget implements OverlayPainter {
 
     private static void paintTooltip(Canvas canvas, TextLayoutEngine engine, FontFallbackChain fonts,
                                      String text, float ax, float ay, float w, float h,
-                                     org.glavo.oruto.widgets.theme.ThemePalette palette) {
+                                     org.glavo.oruto.theme.ThemePalette palette) {
         var tl = ChartRenderer.shapeText(engine, fonts, text, 10.5f, palette.textPrimary());
         float cw = tl.extent().width() + 20f;
         float ch = tl.extent().height() + 12f;

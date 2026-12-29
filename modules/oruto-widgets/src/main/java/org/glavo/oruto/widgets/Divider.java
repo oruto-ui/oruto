@@ -8,7 +8,7 @@ import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.text.*;
 import org.glavo.oruto.widgets.icon.*;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import org.jetbrains.annotations.*;
 
 /// A hairline separator along the inline axis or a fixed physical axis.

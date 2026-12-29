@@ -37,7 +37,7 @@ import org.glavo.oruto.text.FontFallbackChain;
 import org.glavo.oruto.text.FontSlant;
 import org.glavo.oruto.text.FontSynthesis;
 import org.glavo.oruto.text.TextLayoutEngine;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.Theme;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;

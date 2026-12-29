@@ -17,9 +17,9 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.ActionButton;
-import org.glavo.oruto.widgets.theme.ControlSize;
-import org.glavo.oruto.widgets.theme.ControlStyle;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.ControlSize;
+import org.glavo.oruto.theme.ControlStyle;
+import org.glavo.oruto.theme.Theme;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A single scrolling catalog with a floating toolbar and two sticky groups.

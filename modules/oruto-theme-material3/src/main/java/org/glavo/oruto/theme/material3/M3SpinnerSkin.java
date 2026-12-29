@@ -22,7 +22,7 @@ import org.glavo.oruto.scene.composition.MotionTransformTrack;
 import org.glavo.oruto.scene.composition.ScalarMotion;
 import org.glavo.oruto.widgets.Spinner;
 import org.glavo.oruto.widgets.WholeControlRotationSkin;
-import org.glavo.oruto.widgets.theme.ThemeMotion;
+import org.glavo.oruto.theme.ThemeMotion;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 

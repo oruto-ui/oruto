@@ -70,10 +70,10 @@ import org.glavo.oruto.widgets.ToggleSwitch;
 import org.glavo.oruto.widgets.Tone;
 import org.glavo.oruto.widgets.icon.IconWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
-import org.glavo.oruto.widgets.theme.ControlSize;
-import org.glavo.oruto.widgets.theme.ControlStyle;
-import org.glavo.oruto.widgets.theme.ControlVariant;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.ControlSize;
+import org.glavo.oruto.theme.ControlStyle;
+import org.glavo.oruto.theme.ControlVariant;
+import org.glavo.oruto.theme.Theme;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 

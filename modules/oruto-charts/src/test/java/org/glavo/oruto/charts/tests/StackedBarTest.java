@@ -13,7 +13,7 @@ import org.glavo.oruto.charts.scale.YAxisSlot;
 import org.glavo.oruto.charts.trace.BarMode;
 import org.glavo.oruto.charts.trace.BarTrace;
 import org.glavo.oruto.scene.*;
-import org.glavo.oruto.widgets.theme.Themes;
+import org.glavo.oruto.theme.Themes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;

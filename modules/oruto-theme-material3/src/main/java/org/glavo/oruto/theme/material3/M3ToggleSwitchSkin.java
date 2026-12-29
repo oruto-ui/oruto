@@ -14,7 +14,7 @@ import org.glavo.oruto.scene.composition.MotionTransformTrack;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.widgets.IndependentCompositionSkin;
 import org.glavo.oruto.widgets.ToggleSwitch;
-import org.glavo.oruto.widgets.theme.Density;
+import org.glavo.oruto.theme.Density;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;

@@ -2,7 +2,7 @@ package org.glavo.oruto.widgets;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.widgets.icon.StandardIcon;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import org.jetbrains.annotations.*;
 
 /// Palette-relative colors for status content.

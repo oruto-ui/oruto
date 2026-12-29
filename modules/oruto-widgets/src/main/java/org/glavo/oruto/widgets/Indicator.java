@@ -57,7 +57,7 @@ abstract class Indicator<C extends Indicator<C>> extends ThemedControl<C> implem
     final boolean motionEnabled() {
         return cycles && isMounted() && !isEffectivelyDisabled()
                 && !environment().get(Environment.REDUCED_MOTION)
-                && theme().motion() != org.glavo.oruto.widgets.theme.ThemeMotion.REDUCED;
+                && theme().motion() != org.glavo.oruto.theme.ThemeMotion.REDUCED;
     }
 
     /// Current cycle progress for replacement skins.

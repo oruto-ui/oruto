@@ -1,4 +1,6 @@
 package org.glavo.oruto.widgets.tests;
+import org.glavo.oruto.core.toast.ToastController;
+import org.glavo.oruto.core.toast.ToastRequest;
 
 import static org.glavo.oruto.core.input.PhysicalKey.*;
 import static java.util.Objects.requireNonNull;

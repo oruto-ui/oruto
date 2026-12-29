@@ -11,7 +11,7 @@ import org.glavo.oruto.core.scroll.FixedGridLayout;
 import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.scene.*;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.Theme;
 import java.util.*;
 import java.util.function.*;
 import org.jetbrains.annotations.NotNullByDefault;

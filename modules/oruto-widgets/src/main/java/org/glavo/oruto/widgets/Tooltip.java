@@ -12,7 +12,7 @@ import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.scene.Brush;
-import org.glavo.oruto.widgets.theme.*;
+import org.glavo.oruto.theme.*;
 import java.util.Objects;
 import java.util.function.*;
 

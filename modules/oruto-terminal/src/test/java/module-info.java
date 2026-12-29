@@ -5,5 +5,5 @@ open module org.glavo.oruto.terminal.tests {
     requires org.glavo.oruto.terminal;
     requires org.glavo.oruto.render.cpu;
     requires org.glavo.oruto.test;
-    requires org.glavo.oruto.tui;
+    requires org.glavo.oruto.tui.widgets;
 }

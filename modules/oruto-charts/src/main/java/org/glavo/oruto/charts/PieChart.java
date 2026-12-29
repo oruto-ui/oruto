@@ -22,7 +22,7 @@ import org.glavo.oruto.scene.Path;
 import org.glavo.oruto.scene.tree.DisplayListNode;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.surface.CursorShape;
-import org.glavo.oruto.widgets.theme.Theme;
+import org.glavo.oruto.theme.Theme;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;

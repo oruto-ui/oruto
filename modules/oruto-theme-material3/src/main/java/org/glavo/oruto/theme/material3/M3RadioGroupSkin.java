@@ -15,7 +15,7 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.RadioGroup;
-import org.glavo.oruto.widgets.theme.Density;
+import org.glavo.oruto.theme.Density;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;

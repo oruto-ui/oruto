@@ -12,7 +12,7 @@ import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.RadioGroup;
-import org.glavo.oruto.widgets.theme.ControlSize;
+import org.glavo.oruto.theme.ControlSize;
 import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
