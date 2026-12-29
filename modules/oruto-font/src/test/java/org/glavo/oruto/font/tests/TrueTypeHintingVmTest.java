@@ -166,15 +166,41 @@ final class TrueTypeHintingVmTest {
         for (int i = 0; i < 40; i++) assertEquals(1, probe(face, 0, 10 + i % 19, SMOOTH).y);
     }
 
-    /// Verifies compatibility mode, the three instruction controls and gasp ranges.
+    /// Version 0 uses legacy grid fitting. Version 1 has an independent symmetric grid-fit flag.
+    @Test void gaspGridFitFlags() {
+        for (int flags = 0; flags < 16; flags++) {
+            var face = FontFace.parse(new TestFontBuilder().put(GASP, words(1, 1, 65535, flags)).build());
+            assertEquals((flags & 0x04) != 0, face.shouldGridFit(21), "version 1 flags " + flags);
+        }
+        var legacy = FontFace.parse(new TestFontBuilder().put(GASP, words(0, 3, 8, 2, 16, 1, 65535, 3)).build());
+        assertFalse(legacy.shouldGridFit(8));
+        assertTrue(legacy.shouldGridFit(9));
+        assertTrue(legacy.shouldGridFit(21));
+    }
+
+    /// The last Microsoft YaHei Bold range requests symmetric smoothing without grid fitting.
+    @Test void gaspSizeBoundaries() {
+        var ranges = words(1, 3, 8, 0x0e, 16, 0x07, 65535, 0x0b);
+        var face = FontFace.parse(new TestFontBuilder().put(GASP, ranges).build());
+        assertTrue(face.shouldGridFit(8));
+        assertTrue(face.shouldGridFit(16.49f));
+        assertFalse(face.shouldGridFit(16.5f));
+        assertFalse(face.shouldGridFit(21));
+    }
+
+    /// Missing, unsupported and truncated tables leave grid fitting available.
+    @Test void unusableGasp() {
+        assertTrue(FontFace.parse(new TestFontBuilder().build()).shouldGridFit(21));
+        var builder = new TestFontBuilder();
+        assertTrue(FontFace.parse(builder.put(GASP, words(2, 1, 65535, 0)).build()).shouldGridFit(21));
+        assertTrue(FontFace.parse(builder.put(GASP, words(1, 2, 65535, 0)).build()).shouldGridFit(21));
+    }
+
+    /// Verifies compatibility mode and the three instruction controls.
     @Test void controls() {
-        var b = font(bytes(0xb1, 0, 64, 0x48, 0, 0xb0, 2, 0x2f, 0x30))
-                .put(GASP, words(1, 3, 10, 2, 18, 1, 65535, 8));
+        var b = font(bytes(0xb1, 0, 64, 0x48, 0, 0xb0, 2, 0x2f, 0x30));
         var face = FontFace.parse(b.build());
         assertTrue(face.hasTrueTypeInstructions());
-        assertFalse(face.shouldGridFit(10));
-        assertTrue(face.shouldGridFit(11));
-        assertTrue(face.shouldGridFit(22));
         assertEquals(0, probe(face, 0, 13, SMOOTH).x);
         assertEquals(5, probe(face, 0, 13, SMOOTH).top);
         assertEquals(1, probe(face, 0, 13, STRONG).x);

@@ -796,13 +796,20 @@ public final class FontFace {
         return origin.instructionStatus > 0;
     }
 
-    /// Whether the gasp range allows grid fitting. Absent or unusable ranges allow it.
+    /// Uses legacy grid fitting for gasp v0 and symmetric grid fitting for v1.
+    /// Missing or unusable ranges leave grid fitting available.
     public boolean shouldGridFit(float ppem) {
-        if (gasp == null || gasp.byteSize() < 4 || u16(gasp, 0) > 1) return true;
-        int n = u16(gasp, 2);
-        if (gasp.byteSize() < 4L + 4L * n) return true;
-        for (int i = 0; i < n; i++) {
-            if (Math.round(ppem) <= u16(gasp, 4 + 4 * i)) return (u16(gasp, 6 + 4 * i) & 9) != 0;
+        if (gasp == null || gasp.byteSize() < 4) return true;
+        int version = u16(gasp, 0);
+        int count = u16(gasp, 2);
+        if (version > 1 || gasp.byteSize() < 4L + 4L * count) return true;
+
+        int gridFitMask = version == 0 ? 0x01 : 0x04;
+        int size = Math.round(ppem);
+        for (int i = 0; i < count; i++) {
+            if (size <= u16(gasp, 4 + 4 * i)) {
+                return (u16(gasp, 6 + 4 * i) & gridFitMask) != 0;
+            }
         }
         return true;
     }
