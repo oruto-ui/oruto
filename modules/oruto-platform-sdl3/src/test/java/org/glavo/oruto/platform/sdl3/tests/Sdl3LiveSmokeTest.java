@@ -38,6 +38,15 @@ class Sdl3LiveSmokeTest {
                 var caption = window.queryCapability(TitlebarCapability.class);
                 caption.setTitlebarMode(TitlebarMode.MERGED);
                 caption.setTitlebarMode(TitlebarMode.SYSTEM);
+                var locks = host.queryCapability(WakeLockCapability.class);
+                try (var lease = locks.acquire(WakeLockKind.DISPLAY, "Test")) {
+                    assertTrue(lease.isActive());
+                }
+                var states = window.queryCapability(WindowStateCapability.class);
+                states.setSizeConstraints(WindowSizeConstraints.min(new Size(10, 10)));
+                states.setSizeConstraints(WindowSizeConstraints.UNCONSTRAINED);
+                states.cancelAttention();
+                assertTrue(window.queryCapability(PointerLockCapability.class).setPointerLocked(false));
                 var output = window.queryCapability(SoftwarePresentCapability.class);
                 assertFalse(window.supportsIndependentSoftwarePresentation());
                 try (var frame = output.acquireFrame(64, 48)) {

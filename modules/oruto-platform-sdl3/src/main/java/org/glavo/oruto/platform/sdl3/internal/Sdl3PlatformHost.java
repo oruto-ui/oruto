@@ -99,7 +99,14 @@ public final class Sdl3PlatformHost implements PlatformHost {
                     }
                 }
                 sdl.check(sdl.init(INIT_VIDEO | INIT_EVENTS));
+                boolean enabled = sdl.screenSaverEnabled();
                 loop = new Sdl3EventLoop(this);
+                wakeLocks = new WakeLockTracker(loop, (display, system) -> {
+                    if (enabled) {
+                        if (system) sdl.disableScreenSaver();
+                        else sdl.enableScreenSaver();
+                    }
+                });
                 try {
                     clipboard = new Sdl3Clipboard(this);
                     dialogs = new Sdl3FileDialogs(this);
@@ -151,6 +158,7 @@ public final class Sdl3PlatformHost implements PlatformHost {
 
     /// Returns host-scoped desktop capabilities.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == WakeLockCapability.class) return type.cast(wakeLocks);
         if (type == ClipboardCapability.class) return type.cast(clipboard);
         if (type == FileDialogCapability.class) return type.cast(dialogs);
         if (type == TrayCapability.class) return type.cast(tray);
@@ -260,6 +268,7 @@ public final class Sdl3PlatformHost implements PlatformHost {
         closed = true;
         try (sdl) {
             try {
+                wakeLocks.releaseAll();
                 dialogs.close();
                 for (var future : posted) future.cancel(false);
                 posted.clear();
@@ -278,4 +287,7 @@ public final class Sdl3PlatformHost implements PlatformHost {
             ACTIVE_HOST.set(false);
         }
     }
+
+    /// SDL exposes one screen saver switch for both inhibition levels.
+    private final WakeLockTracker wakeLocks;
 }

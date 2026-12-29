@@ -62,4 +62,36 @@ class Sdl3InputMapperTest {
             assertTrue(pen.pointerId() >= 1000);
         }
     }
+
+    /// Verifies C offsets, per-device axis retention and relative mouse deltas.
+    @Test void axes() {
+        for (int p : new int[]{4, 8}) {
+            var axis = Sdl3Layouts.forPointerSize(p).penAxis;
+            assertEquals(40, Sdl3Layouts.offset(axis, "value"));
+            assertEquals(48, axis.byteSize());
+        }
+        assertEquals(2, Sdl3WindowPolicy.flash(AttentionUrgency.CRITICAL));
+        assertEquals(1, Sdl3WindowPolicy.flash(AttentionUrgency.INFORMATIONAL));
+        assertEquals(0, Sdl3WindowPolicy.flash(null));
+        assertEquals(WindowState.FULLSCREEN, Sdl3WindowPolicy.state(WINDOW_FULLSCREEN | WINDOW_MAXIMIZED));
+        var mapper = new Sdl3InputMapper();
+        try (var arena = Arena.ofConfined()) {
+            var e = arena.allocate(Sdl3Layouts.EVENT);
+            e.set(JAVA_INT, 0, EVENT_PEN_AXIS);
+            e.set(JAVA_INT, 24, 1 << 30);
+            e.set(JAVA_FLOAT, 40, .42f);
+            mapper.pointer(e, Size.ZERO, 0, 0);
+            e.set(JAVA_INT, 36, 1);
+            e.set(JAVA_FLOAT, 40, 45);
+            var sample = mapper.pointer(e, Size.ZERO, 0, 0);
+            assertEquals(.42f, sample.pressure());
+            assertEquals(HostStylusTool.ERASER, sample.stylusTool());
+            assertEquals(Math.PI / 4, sample.tiltXRadians(), .0001);
+            e.set(JAVA_INT, 0, EVENT_MOUSE_MOTION);
+            e.set(JAVA_FLOAT, 36, -4);
+            var motion = mapper.pointer(e, Size.ZERO, 0, 0);
+            assertEquals(-4, motion.relativeDeltaX());
+            assertEquals(45, motion.relativeDeltaY());
+        }
+    }
 }

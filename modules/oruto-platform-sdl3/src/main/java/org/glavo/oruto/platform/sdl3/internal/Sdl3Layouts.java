@@ -41,6 +41,8 @@ public final class Sdl3Layouts {
         public final StructLayout penProximity;
         /// Native penMotion fields in declaration order.
         public final StructLayout penMotion;
+        /// SDL_PenAxisEvent.
+        public final StructLayout penAxis;
         /// Native penTouch fields in declaration order.
         public final StructLayout penTouch;
         /// Native penButton fields in declaration order.
@@ -113,6 +115,9 @@ public final class Sdl3Layouts {
                     JAVA_INT.withName("type"), JAVA_INT.withName("reserved"), wide.withName("timestamp"),
                     JAVA_INT.withName("windowID"), JAVA_INT.withName("which"), JAVA_INT.withName("pen_state"),
                     JAVA_FLOAT.withName("x"), JAVA_FLOAT.withName("y"));
+            penAxis = struct(JAVA_INT.withName("type"), JAVA_INT.withName("reserved"), wide.withName("timestamp"),
+                    JAVA_INT.withName("windowID"), JAVA_INT.withName("which"), JAVA_INT.withName("pen_state"),
+                    JAVA_FLOAT.withName("x"), JAVA_FLOAT.withName("y"), JAVA_INT.withName("axis"), JAVA_FLOAT.withName("value"));
             penTouch = struct(
                     JAVA_INT.withName("type"), JAVA_INT.withName("reserved"), wide.withName("timestamp"),
                     JAVA_INT.withName("windowID"), JAVA_INT.withName("which"), JAVA_INT.withName("pen_state"),

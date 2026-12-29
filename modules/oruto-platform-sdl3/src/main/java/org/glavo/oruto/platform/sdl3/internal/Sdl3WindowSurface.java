@@ -26,6 +26,15 @@ final class Sdl3WindowSurface extends Sdl3Surface implements WindowSurface, Wind
 
     /// Routes external drops to the top-level target.
     @Override void dispatch(int type, MemorySegment event, long time) {
+        switch (type) {
+            case EVENT_WINDOW_FOCUS_LOST -> lock(false);
+            case EVENT_WINDOW_MINIMIZED, EVENT_WINDOW_MAXIMIZED, EVENT_WINDOW_RESTORED,
+                    EVENT_WINDOW_ENTER_FULLSCREEN, EVENT_WINDOW_LEAVE_FULLSCREEN ->
+                    states.update(Sdl3WindowPolicy.state(sdl.getWindowFlags(window)));
+            case EVENT_KEY_DOWN -> {
+                if (event.get(JAVA_INT, 24) == 41) lock(false);
+            }
+        }
         if (type >= EVENT_DROP_FILE && type <= EVENT_DROP_POSITION) {
             drop.dispatch(type, event, Sdl3InputMapper.modifiers(sdl.getModState()));
         } else {
@@ -121,6 +130,8 @@ final class Sdl3WindowSurface extends Sdl3Surface implements WindowSurface, Wind
 
     /// Adds desktop placement to the common surface services.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == PointerLockCapability.class) return type.cast(pointer);
+        if (type == WindowStateCapability.class) return type.cast(states);
         if (type == TitlebarCapability.class) return type.cast(titlebar);
         if (type == DropTargetCapability.class) return type.cast(drop);
         if (type == WindowPlacementCapability.class) return type.cast(this);
@@ -134,8 +145,55 @@ final class Sdl3WindowSurface extends Sdl3Surface implements WindowSurface, Wind
         for (var surface : List.copyOf(host.windows.values())) {
             if (surface instanceof Sdl3PopupSurface popup && popup.parent == this) popup.close();
         }
+        lock(false);
         titlebar.detach();
         try { super.close(); }
         finally { callbacks.close(); }
+    }
+
+    /// State confirmed by SDL flags and window events.
+    private final WindowStateTracker states = new WindowStateTracker(this::request, this::limits, this::flash);
+    /// Window-local relative motion.
+    private final PointerLockTracker pointer = new PointerLockTracker(this::lock);
+
+    /// Switches fullscreen independently from restored, minimized and maximized flags.
+    private void request(WindowState target) {
+        checkOpen();
+        boolean full = (sdl.getWindowFlags(window) & WINDOW_FULLSCREEN) != 0;
+        if (full != (target == WindowState.FULLSCREEN)) sdl.setWindowFullscreen(window, !full);
+        switch (target) {
+            case NORMAL -> sdl.restoreWindow(window);
+            case MINIMIZED -> sdl.minimizeWindow(window);
+            case MAXIMIZED -> sdl.maximizeWindow(window);
+            case FULLSCREEN -> {}
+        }
+        states.update(Sdl3WindowPolicy.state(sdl.getWindowFlags(window)));
+    }
+
+    /// Clears stale upper bounds before applying a new minimum.
+    private void limits(WindowSizeConstraints bounds) {
+        checkOpen();
+        var low = bounds.minimum();
+        var high = bounds.maximum();
+        sdl.setWindowMaximumSize(window, 0, 0);
+        sdl.setWindowMinimumSize(window, Math.round(low.width()), Math.round(low.height()));
+        sdl.setWindowMaximumSize(window, Math.round(high.width()), Math.round(high.height()));
+    }
+
+    /// Requests or cancels platform attention.
+    private void flash(@Nullable AttentionUrgency urgency) {
+        checkOpen();
+        sdl.flashWindow(window, Sdl3WindowPolicy.flash(urgency));
+    }
+
+    /// Only the focused window may enter relative mode.
+    private boolean lock(boolean locked) {
+        checkOpen();
+        if (locked && (sdl.getWindowFlags(window) & 0x200L) == 0) return false;
+        if (locked == pointer.isPointerLocked()) return true;
+        sdl.setWindowRelativeMouseMode(window, locked);
+        boolean actual = sdl.getWindowRelativeMouseMode(window);
+        pointer.update(actual);
+        return locked == actual;
     }
 }

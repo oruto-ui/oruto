@@ -211,6 +211,24 @@ final class Sdl3Bindings implements AutoCloseable {
     private final MethodHandle setWindowBordered;
     /// SDL_SetWindowHitTest.
     private final MethodHandle setWindowHitTest;
+    /// SDL_SetWindowFullscreen.
+    private final MethodHandle setWindowFullscreen;
+    /// SDL_SetWindowMinimumSize.
+    private final MethodHandle setWindowMinimumSize;
+    /// SDL_SetWindowMaximumSize.
+    private final MethodHandle setWindowMaximumSize;
+    /// SDL_FlashWindow.
+    private final MethodHandle flashWindow;
+    /// SDL_DisableScreenSaver.
+    private final MethodHandle disableScreenSaver;
+    /// SDL_EnableScreenSaver.
+    private final MethodHandle enableScreenSaver;
+    /// SDL_ScreenSaverEnabled.
+    private final MethodHandle screenSaverEnabled;
+    /// SDL_SetWindowRelativeMouseMode.
+    private final MethodHandle setWindowRelativeMouseMode;
+    /// SDL_GetWindowRelativeMouseMode.
+    private final MethodHandle getWindowRelativeMouseMode;
     /// SDL_MinimizeWindow.
     private final MethodHandle minimizeWindow;
     /// SDL_MaximizeWindow.
@@ -369,6 +387,15 @@ final class Sdl3Bindings implements AutoCloseable {
         destroyTray = bind(symbols, "SDL_DestroyTray", FunctionDescriptor.ofVoid(ADDRESS));
         setWindowBordered = bind(symbols, "SDL_SetWindowBordered", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, JAVA_BYTE));
         setWindowHitTest = bind(symbols, "SDL_SetWindowHitTest", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, ADDRESS, ADDRESS));
+        setWindowFullscreen = bind(symbols, "SDL_SetWindowFullscreen", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, JAVA_BYTE));
+        setWindowMinimumSize = bind(symbols, "SDL_SetWindowMinimumSize", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, JAVA_INT, JAVA_INT));
+        setWindowMaximumSize = bind(symbols, "SDL_SetWindowMaximumSize", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, JAVA_INT, JAVA_INT));
+        flashWindow = bind(symbols, "SDL_FlashWindow", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, JAVA_INT));
+        disableScreenSaver = bind(symbols, "SDL_DisableScreenSaver", FunctionDescriptor.of(JAVA_BYTE));
+        enableScreenSaver = bind(symbols, "SDL_EnableScreenSaver", FunctionDescriptor.of(JAVA_BYTE));
+        screenSaverEnabled = bind(symbols, "SDL_ScreenSaverEnabled", FunctionDescriptor.of(JAVA_BYTE));
+        setWindowRelativeMouseMode = bind(symbols, "SDL_SetWindowRelativeMouseMode", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, JAVA_BYTE));
+        getWindowRelativeMouseMode = bind(symbols, "SDL_GetWindowRelativeMouseMode", FunctionDescriptor.of(JAVA_BYTE, ADDRESS));
         minimizeWindow = bind(symbols, "SDL_MinimizeWindow", FunctionDescriptor.of(JAVA_BYTE, ADDRESS));
         maximizeWindow = bind(symbols, "SDL_MaximizeWindow", FunctionDescriptor.of(JAVA_BYTE, ADDRESS));
         restoreWindow = bind(symbols, "SDL_RestoreWindow", FunctionDescriptor.of(JAVA_BYTE, ADDRESS));
@@ -1572,6 +1599,87 @@ final class Sdl3Bindings implements AutoCloseable {
             return (MemorySegment) getCurrentVideoDriver.invokeExact();
         } catch (Throwable failure) {
             throw failed("SDL_GetCurrentVideoDriver", failure);
+        }
+    }
+
+    /// Calls SDL_SetWindowFullscreen.
+    boolean setWindowFullscreen(MemorySegment window, boolean value) {
+        try {
+            return (byte) setWindowFullscreen.invokeExact(window, (byte) (value ? 1 : 0)) != 0;
+        } catch (Throwable failure) {
+            throw failed("SDL_SetWindowFullscreen", failure);
+        }
+    }
+
+    /// Calls SDL_SetWindowMinimumSize.
+    boolean setWindowMinimumSize(MemorySegment window, int value, int height) {
+        try {
+            return (byte) setWindowMinimumSize.invokeExact(window, value, height) != 0;
+        } catch (Throwable failure) {
+            throw failed("SDL_SetWindowMinimumSize", failure);
+        }
+    }
+
+    /// Calls SDL_SetWindowMaximumSize.
+    boolean setWindowMaximumSize(MemorySegment window, int value, int height) {
+        try {
+            return (byte) setWindowMaximumSize.invokeExact(window, value, height) != 0;
+        } catch (Throwable failure) {
+            throw failed("SDL_SetWindowMaximumSize", failure);
+        }
+    }
+
+    /// Calls SDL_FlashWindow.
+    boolean flashWindow(MemorySegment window, int value) {
+        try {
+            return (byte) flashWindow.invokeExact(window, value) != 0;
+        } catch (Throwable failure) {
+            throw failed("SDL_FlashWindow", failure);
+        }
+    }
+
+    /// Calls SDL_DisableScreenSaver.
+    boolean disableScreenSaver() {
+        try {
+            return (byte) disableScreenSaver.invokeExact() != 0;
+        } catch (Throwable failure) {
+            throw failed("SDL_DisableScreenSaver", failure);
+        }
+    }
+
+    /// Calls SDL_EnableScreenSaver.
+    boolean enableScreenSaver() {
+        try {
+            return (byte) enableScreenSaver.invokeExact() != 0;
+        } catch (Throwable failure) {
+            throw failed("SDL_EnableScreenSaver", failure);
+        }
+    }
+
+    /// Calls SDL_ScreenSaverEnabled.
+    boolean screenSaverEnabled() {
+        try {
+            return (byte) screenSaverEnabled.invokeExact() != 0;
+        } catch (Throwable failure) {
+            throw failed("SDL_ScreenSaverEnabled", failure);
+        }
+    }
+
+    /// Calls SDL_SetWindowRelativeMouseMode.
+    boolean setWindowRelativeMouseMode(MemorySegment window, boolean value) {
+        try {
+            return (byte) setWindowRelativeMouseMode.invokeExact(window, (byte) (value ? 1 : 0)) != 0;
+        } catch (Throwable failure) {
+            throw failed("SDL_SetWindowRelativeMouseMode", failure);
+        }
+    }
+
+    /// Calls SDL_GetWindowRelativeMouseMode.
+    boolean getWindowRelativeMouseMode(MemorySegment window) {
+        try {
+            return (byte) getWindowRelativeMouseMode.invokeExact(window) != 0;
+        } catch (Throwable failure) {
+            throw failed("SDL_GetWindowRelativeMouseMode", failure);
         }
     }
 }

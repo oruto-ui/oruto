@@ -21,7 +21,7 @@ public final class Sdl3InputMapper {
     /// Live touches for this window.
     private final Map<Contact, Integer> fingers = new HashMap<>();
     /// Proximate pens for this window.
-    private final Map<Integer, Integer> pens = new HashMap<>();
+    private final Map<Integer, Pen> pens = new HashMap<>();
     /// Next stable pen identity.
     private int nextPen = 1000;
     /// Currently depressed mouse buttons.
@@ -153,9 +153,11 @@ public final class Sdl3InputMapper {
             return new HostPointerEvent(id, HostPointerKind.TOUCH, action, e.get(JAVA_FLOAT, 32) * size.width(),
                     e.get(JAVA_FLOAT, 36) * size.height(), 0, 0, action == MOVE ? 0 : 1, ended ? 0 : 1, mods, time);
         }
-        if (type >= EVENT_PEN_PROXIMITY_IN && type <= EVENT_PEN_MOTION) {
+        if (type >= EVENT_PEN_PROXIMITY_IN && type <= EVENT_PEN_AXIS) {
             int pen = e.get(JAVA_INT, 20);
-            int id = pens.computeIfAbsent(pen, ignored -> nextPen++);
+            var axes = pens.computeIfAbsent(pen, ignored -> new Pen(nextPen++));
+            int id = axes.id;
+            if (type == EVENT_PEN_AXIS) axes.update(e.get(JAVA_INT, 36), e.get(JAVA_FLOAT, 40));
             var action = switch (type) {
                 case EVENT_PEN_DOWN, EVENT_PEN_BUTTON_DOWN -> DOWN;
                 case EVENT_PEN_UP, EVENT_PEN_BUTTON_UP -> UP;
@@ -168,7 +170,10 @@ public final class Sdl3InputMapper {
             int changed = type == EVENT_PEN_BUTTON_DOWN || type == EVENT_PEN_BUTTON_UP
                     ? button(e.get(JAVA_BYTE, 36) + 1) : action == UP || action == DOWN ? 1 : 0;
             return new HostPointerEvent(id, HostPointerKind.PEN, action, proximity ? 0 : e.get(JAVA_FLOAT, 28),
-                    proximity ? 0 : e.get(JAVA_FLOAT, 32), 0, 0, changed, proximity ? 0 : e.get(JAVA_INT, 24) & 31, mods, time);
+                    proximity ? 0 : e.get(JAVA_FLOAT, 32), 0, 0, changed, proximity ? 0 : e.get(JAVA_INT, 24) & 31, mods, time)
+                    .withStylusAxes(!proximity && (e.get(JAVA_INT, 24) & (1 << 30)) != 0
+                            ? HostStylusTool.ERASER : HostStylusTool.TIP,
+                            axes.pressure, axes.tiltX, axes.tiltY, axes.rotation);
         }
         if (type == EVENT_WINDOW_MOUSE_ENTER || type == EVENT_WINDOW_MOUSE_LEAVE) {
             return new HostPointerEvent(1, HostPointerKind.MOUSE, type == EVENT_WINDOW_MOUSE_ENTER ? ENTER : LEAVE,
@@ -197,6 +202,30 @@ public final class Sdl3InputMapper {
             action = type == EVENT_MOUSE_BUTTON_DOWN ? DOWN : UP;
             buttons = action == DOWN ? buttons | changed : buttons & ~changed;
         }
-        return new HostPointerEvent(1, HostPointerKind.MOUSE, action, mouseX, mouseY, 0, 0, changed, buttons, mods, time);
+        return new HostPointerEvent(1, HostPointerKind.MOUSE, action, mouseX, mouseY, 0, 0, changed, buttons,
+                mods, time, HostScrollSource.UNKNOWN, HostScrollPhase.NONE, false, false, 1, 0, HostStylusTool.NONE,
+                buttons == 0 ? 0 : 1, 0, 0, 0, type == EVENT_MOUSE_MOTION ? e.get(JAVA_FLOAT, 36) : 0,
+                type == EVENT_MOUSE_MOTION ? e.get(JAVA_FLOAT, 40) : 0);
+    }
+
+    /// SDL sends independent axis changes between pen motion events.
+    @NotNullByDefault
+    private static final class Pen {
+        /// Stable pointer identity until proximity out.
+        private final int id;
+        /// Last normalized measurements.
+        private float pressure, tiltX, tiltY, rotation;
+        /// Starts a fresh proximity interval.
+        Pen(int id) { this.id = id; }
+        /// Converts signed degree axes to radians.
+        void update(int axis, float value) {
+            if (!Float.isFinite(value)) return;
+            switch (axis) {
+                case 0 -> pressure = Math.clamp(value, 0f, 1f);
+                case 1 -> tiltX = (float) Math.toRadians(Math.clamp(value, -90f, 90f));
+                case 2 -> tiltY = (float) Math.toRadians(Math.clamp(value, -90f, 90f));
+                case 4 -> rotation = (float) Math.toRadians(value);
+            }
+        }
     }
 }
