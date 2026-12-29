@@ -367,6 +367,85 @@ final class Material3ComponentsTest {
         }
     }
 
+    /// Verifies FAB sizes, tones, flat mode, text-only and RTL extended FAB, card hover/disabled, and list item states.
+    @Test
+    void cardFabExtendedFabAndListItemSpec() {
+        var mediumFab = M3Fab.of(Box.create().size(24, 24), "Medium", () -> {})
+                .size(M3Fab.FabSize.MEDIUM)
+                .tone(M3Fab.ColorTone.SECONDARY)
+                .elevationMode(M3Fab.ElevationMode.FLAT);
+        var stdFab = M3Fab.of(Box.create().size(24, 24), "Standard", () -> {})
+                .tone(M3Fab.ColorTone.TERTIARY);
+        try (var platform = HeadlessTestPlatform.create(new Size(120, 120), 1f, Color.WHITE)) {
+            platform.mount(Stack.create().children(mediumFab), env());
+            var mediumBounds = Objects.requireNonNull(mediumFab.layoutGeometry()).logicalBounds();
+            assertEquals(80f, mediumBounds.width());
+            assertEquals(80f, mediumBounds.height());
+            assertEquals(0xFFFFFFFF, pixel(platform, 40, 82));
+        }
+        try (var platform = HeadlessTestPlatform.create(new Size(120, 120), 1f, Color.WHITE)) {
+            platform.mount(Stack.create().children(stdFab), env());
+            var stdBounds = Objects.requireNonNull(stdFab.layoutGeometry()).logicalBounds();
+            assertEquals(56f, stdBounds.width());
+            assertEquals(56f, stdBounds.height());
+            assertNotEquals(0xFFFFFFFF, pixel(platform, 28, 58));
+        }
+
+        var textOnlyFab = M3ExtendedFab.of("New", () -> {});
+        try (var platform = HeadlessTestPlatform.create(new Size(240, 80), 1f, Color.WHITE)) {
+            platform.mount(Stack.create().children(textOnlyFab), env());
+            var b = Objects.requireNonNull(textOnlyFab.layoutGeometry()).logicalBounds();
+            assertTrue(b.width() >= 80f);
+            assertEquals(56f, b.height());
+        }
+
+        var rtlIcon = Box.create().size(24, 24);
+        var rtlFab = M3ExtendedFab.of(rtlIcon, "Compose", () -> {});
+        try (var platform = HeadlessTestPlatform.create(new Size(240, 80), 1f, Color.WHITE)) {
+            platform.mount(Stack.create().children(rtlFab),
+                    env().with(Environment.TEXT_DIRECTION, org.glavo.oruto.text.TextDirection.RTL));
+            var fabRect = Objects.requireNonNull(rtlFab.layoutGeometry()).logicalBounds();
+            var iconRect = Objects.requireNonNull(rtlIcon.layoutGeometry()).logicalBounds();
+            assertEquals(fabRect.maxX() - 16f, iconRect.maxX(), 1f);
+        }
+
+        var cardClicks = Signal.ofInt(0);
+        var card = M3Card.elevated(Box.create().size(100, 40)).onClick(cardClicks::inc);
+        try (var platform = HeadlessTestPlatform.create(new Size(200, 120), 1f, Color.WHITE)) {
+            platform.mount(Stack.create().children(card), env());
+            int restShadow = pixel(platform, 50, 74);
+            platform.movePointer(50f, 36f, org.glavo.oruto.core.input.PointerKind.MOUSE);
+            settle(platform);
+            assertNotEquals(restShadow, pixel(platform, 50, 74));
+            card.disabled(true);
+            platform.commit();
+            platform.click(50f, 36f);
+            platform.commit();
+            assertEquals(0, cardClicks.peek());
+        }
+
+        var listClicks = Signal.ofInt(0);
+        var item = M3ListItem.of("Primary").supporting("Line 1\nLine 2").selected(true)
+                .insetDivider(true).divider(true).onClick(listClicks::inc);
+        try (var platform = HeadlessTestPlatform.create(new Size(320, 120), 1f, Color.WHITE)) {
+            platform.mount(item, env());
+            var bounds = Objects.requireNonNull(item.layoutGeometry()).logicalBounds();
+            assertTrue(bounds.height() >= 88f);
+            assertEquals(SemanticFlag.SELECTED.mask(), item.semanticFlags(null));
+            int selectedBg = pixel(platform, 4, 40);
+            assertEquals(selectedBg, pixel(platform, 8, (int) bounds.maxY() - 1));
+            assertNotEquals(selectedBg, pixel(platform, 160, (int) bounds.maxY() - 1));
+            item.selected(false);
+            platform.commit();
+            assertNotEquals(selectedBg, pixel(platform, 4, 40));
+            item.disabled(true);
+            platform.commit();
+            platform.click(40f, 40f);
+            platform.commit();
+            assertEquals(0, listClicks.peek());
+        }
+    }
+
     /// Reads an unconverted CPU pixel.
     private static int pixel(HeadlessTestPlatform platform, int x, int y) {
         try (var pixels = platform.renderPixels(RESOURCES)) {

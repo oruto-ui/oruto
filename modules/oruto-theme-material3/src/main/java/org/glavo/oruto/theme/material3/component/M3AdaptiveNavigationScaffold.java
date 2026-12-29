@@ -151,7 +151,13 @@ public final class M3AdaptiveNavigationScaffold extends ContainerWidget {
             case MEDIUM -> {
                 var rail = M3NavigationRail.controlled(items, selectedId, onSelect);
                 if (fabFactory != null) {
-                    rail.header(fabFactory.get());
+                    var fab = fabFactory.get();
+                    if (fab instanceof M3Fab m3Fab) {
+                        m3Fab.elevationMode(M3Fab.ElevationMode.FLAT);
+                    } else if (fab instanceof M3ExtendedFab m3ExtFab) {
+                        m3ExtFab.elevationMode(M3Fab.ElevationMode.FLAT);
+                    }
+                    rail.header(fab);
                 }
                 var row = Row.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(rail, mainArea);

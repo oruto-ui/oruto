@@ -86,8 +86,16 @@ public final class M3NavigationRail extends Component implements OverlayPainter 
         return new M3NavigationRail(items, selectedId, onSelect);
     }
 
-    /// Sets an optional header widget (such as a menu button or `M3Fab`).
-    public M3NavigationRail header(@Nullable Widget widget) { header = widget; return this; }
+    /// Sets an optional header widget (such as a menu button or `M3Fab`, flattened inside the rail).
+    public M3NavigationRail header(@Nullable Widget widget) {
+        if (widget instanceof M3Fab fab) {
+            fab.elevationMode(M3Fab.ElevationMode.FLAT);
+        } else if (widget instanceof M3ExtendedFab extFab) {
+            extFab.elevationMode(M3Fab.ElevationMode.FLAT);
+        }
+        header = widget;
+        return this;
+    }
 
     /// Sets the label visibility behavior.
     public M3NavigationRail labelBehavior(LabelBehavior value) {

@@ -14,6 +14,7 @@ import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.input.EventPhase;
+import org.glavo.oruto.core.input.HoverBoundary;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.layout.BoxConstraints;
@@ -36,10 +37,8 @@ import org.jetbrains.annotations.Nullable;
 
 /// Material Design 3 surface card supporting Elevated, Filled, and Outlined styles with optional interactive ripple.
 @NotNullByDefault
-public final class M3Card extends Component implements OverlayPainter, UnderlayPainter {
-    /// Press-driven shape transition.
-    private final M3SpringValue corner = new M3SpringValue();
-    /// Fractional hover elevation.
+public final class M3Card extends Component implements OverlayPainter, UnderlayPainter, HoverBoundary {
+    /// Fractional hover elevation in logical dp.
     private final M3SpringValue lift = new M3SpringValue();
     /// Visual emphasis variants defined by Material Design 3.
     @NotNullByDefault
@@ -81,18 +80,32 @@ public final class M3Card extends Component implements OverlayPainter, UnderlayP
                 .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(resolveRadius()))
                 .bind(StyleKey.BACKGROUND, () -> {
                     var colors = Material3Tokens.from(environment()).colors();
+                    boolean disabled = M3Typography.isEffectivelyDisabled(this);
                     return Brush.solid(switch (this.variant) {
-                        case ELEVATED -> colors.surfaceContainerLow();
-                        case FILLED -> colors.surfaceContainerHighest();
+                        case ELEVATED -> disabled
+                                ? M3StateLayer.overlayColor(colors.surface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
+                                : colors.surfaceContainerLow();
+                        case FILLED -> disabled
+                                ? M3StateLayer.overlayColor(
+                                        colors.surfaceContainerHighest(), M3StateLayer.DISABLED_CONTENT_ALPHA)
+                                : colors.surfaceContainerHighest();
                         case OUTLINED -> colors.surface();
                     });
                 })
                 .bind(StyleKey.BORDER_WIDTH, () -> this.variant == Variant.OUTLINED ? 1f : 0f)
-                .bind(StyleKey.BORDER_COLOR, () -> this.variant == Variant.OUTLINED
-                        ? Material3Tokens.from(environment()).colors().outlineVariant()
-                        : Color.TRANSPARENT));
+                .bind(StyleKey.BORDER_COLOR, () -> {
+                    if (this.variant != Variant.OUTLINED) return Color.TRANSPARENT;
+                    var colors = Material3Tokens.from(environment()).colors();
+                    if (M3Typography.isEffectivelyDisabled(this)) {
+                        return M3StateLayer.overlayColor(colors.outline(), M3StateLayer.DISABLED_CONTAINER_ALPHA);
+                    }
+                    if (onClick != null && (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0) {
+                        return colors.onSurface();
+                    }
+                    return colors.outlineVariant();
+                }));
         onPointer(EventPhase.AT_TARGET, cx -> {
-            if (onClick == null || isDisabled()) return;
+            if (onClick == null || M3Typography.isEffectivelyDisabled(this)) return;
             var event = cx.event();
             switch (event.action()) {
                 case ENTER -> {
@@ -109,6 +122,7 @@ public final class M3Card extends Component implements OverlayPainter, UnderlayP
                     if (event.button() <= 1) {
                         pressed.set(true);
                         ripple.trigger(this, cx.localX(), cx.localY());
+                        markDirty(DirtyDomain.PAINT);
                         cx.stopPropagation();
                     }
                 }
@@ -116,6 +130,7 @@ public final class M3Card extends Component implements OverlayPainter, UnderlayP
                     if (pressed.peek() && event.button() <= 1) {
                         pressed.set(false);
                         ripple.release();
+                        markDirty(DirtyDomain.PAINT);
                         onClick.run();
                         cx.stopPropagation();
                     }
@@ -123,12 +138,13 @@ public final class M3Card extends Component implements OverlayPainter, UnderlayP
                 case CANCEL -> {
                     pressed.set(false);
                     ripple.cancel();
+                    markDirty(DirtyDomain.PAINT);
                 }
                 default -> {}
             }
         });
         onKey(EventPhase.AT_TARGET, cx -> {
-            if (onClick == null || isDisabled()) return;
+            if (onClick == null || M3Typography.isEffectivelyDisabled(this)) return;
             var event = cx.event();
             if (event.action() == KeyAction.DOWN
                     && (event.physicalKey() == PhysicalKey.ENTER || event.physicalKey() == PhysicalKey.SPACE)) {
@@ -178,10 +194,17 @@ public final class M3Card extends Component implements OverlayPainter, UnderlayP
 
     /// Resolves the active corner radius before clamping to half the box extent.
     private float resolveRadius() {
-        var tokens = Material3Tokens.from(environment());
-        float base = cornerRadius >= 0f ? cornerRadius : tokens.shapes().medium();
-        return corner.bind(this, pressed.get() && tokens.motion().expressive() ? base * .8f : base,
-                tokens.motion().fastSpatial());
+        return cornerRadius >= 0f ? cornerRadius : Material3Tokens.from(environment()).shapes().medium();
+    }
+
+    /// Tracks pointer hover across the card and its descendants for MD3 elevation and state layers.
+    @Override
+    public void onHoverWithin(boolean inside) {
+        boolean next = inside && onClick != null && !M3Typography.isEffectivelyDisabled(this);
+        if (hovered.peek() != next) {
+            hovered.set(next);
+            markDirty(DirtyDomain.PAINT);
+        }
     }
 
     /// Exposes `BUTTON` role only when clickable, else `GROUP`.
@@ -190,18 +213,52 @@ public final class M3Card extends Component implements OverlayPainter, UnderlayP
         return onClick != null ? SemanticRole.BUTTON : SemanticRole.GROUP;
     }
 
-    /// Draws both shadow layers behind the current component silhouette.
-    @Override public void paintUnderlay(Canvas canvas, Rect bounds) {
-        if (variant != Variant.ELEVATED) return;
-        var tokens = Material3Tokens.from(environment());
-        float depth = lift.animateTo(this, hovered.peek() ? 2f : 1f, tokens.motion().fastEffects());
-        Material3Elevation.drawElevation(canvas, RoundedRect.of(bounds, presented(StyleKey.CORNER_RADII)),
-                tokens.colors(), 2, depth / 2f);
-    }
-
-    /// Opts into background decoration painting by `SceneProjector`.
+    /// Draws shadow, container fill, state layer, ripple, and border behind children.
     @Override
-    public boolean paintsDecoration() { return true; }
+    public void paintUnderlay(Canvas canvas, Rect bounds) {
+        if (bounds.isEmpty()) return;
+        var tokens = Material3Tokens.from(environment());
+        var colors = tokens.colors();
+        boolean disabled = M3Typography.isEffectivelyDisabled(this);
+        var radii = M3Fab.clampRadii(bounds, presented(StyleKey.CORNER_RADII));
+        var shape = RoundedRect.of(bounds, radii);
+        if (variant == Variant.ELEVATED) {
+            if (disabled || onClick == null) {
+                Material3Elevation.drawElevation(canvas, shape, colors, Material3Elevation.LEVEL_1, 1f);
+            } else {
+                float maxDp = Material3Elevation.dp(Material3Elevation.LEVEL_2);
+                float targetDp = hovered.peek() && !pressed.peek()
+                        ? maxDp : Material3Elevation.dp(Material3Elevation.LEVEL_1);
+                float depth = lift.animateTo(this, targetDp, tokens.motion().fastEffects());
+                Material3Elevation.drawElevation(canvas, shape, colors, Material3Elevation.LEVEL_2, depth / maxDp);
+            }
+        } else if (!disabled && onClick != null) {
+            float maxDp = Material3Elevation.dp(Material3Elevation.LEVEL_1);
+            float targetDp = hovered.peek() && !pressed.peek() ? maxDp : 0f;
+            float depth = lift.animateTo(this, targetDp, tokens.motion().fastEffects());
+            Material3Elevation.drawElevation(canvas, shape, colors, Material3Elevation.LEVEL_1, depth / maxDp);
+        }
+        canvas.fillRoundedRect(shape, presented(StyleKey.BACKGROUND));
+        if (onClick != null && !disabled) {
+            boolean focused = (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
+            M3Fab.paintStateAndRipple(this, canvas, bounds, shape, colors.onSurface(),
+                    hovered.peek(), focused, pressed.peek(), stateAlpha, ripple, tokens);
+        }
+        float borderWidth = presented(StyleKey.BORDER_WIDTH);
+        Color borderColor = presented(StyleKey.BORDER_COLOR);
+        if (borderWidth > 0f && borderColor.alpha() > 0f) {
+            float half = borderWidth / 2f;
+            var inset = bounds.inset(half, half);
+            if (!inset.isEmpty()) {
+                var innerRadii = new CornerRadii(
+                        Math.max(0f, radii.topLeft() - half),
+                        Math.max(0f, radii.topRight() - half),
+                        Math.max(0f, radii.bottomRight() - half),
+                        Math.max(0f, radii.bottomLeft() - half));
+                canvas.strokeRoundedRect(RoundedRect.of(inset, innerRadii), borderWidth, Brush.solid(borderColor));
+            }
+        }
+    }
 
     /// Builds a single padded wrapper around the card content.
     @Override
@@ -213,27 +270,12 @@ public final class M3Card extends Component implements OverlayPainter, UnderlayP
         return padded;
     }
 
-    /// Paints interactive state layer, bounded ripple, and keyboard focus ring above children.
+    /// Paints the MD3 outer keyboard focus ring above children when interactive and focus-visible.
     @Override
     public void paintOverlay(Canvas canvas, Rect bounds) {
-        if (bounds.isEmpty() || onClick == null || isDisabled()) return;
-        var colors = Material3Tokens.from(environment()).colors();
-        float r = Math.min(presented(StyleKey.CORNER_RADII).topLeft(), Math.min(bounds.width(), bounds.height()) / 2f);
-        var shape = RoundedRect.of(bounds, CornerRadii.all(r));
-        boolean focused = (pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0;
-        float alpha = stateAlpha.animateTo(this, M3StateLayer.alpha(hovered.peek(), focused, pressed.peek() && !ripple.isVisible(), false),
-                    Material3Tokens.from(environment()).motion().fastEffects());
-        if (alpha > 0f) {
-            canvas.fillRoundedRect(shape, Brush.solid(M3StateLayer.overlayColor(colors.onSurface(), alpha)));
-        }
-        if (ripple.isVisible()) {
-            ripple.paint(canvas, bounds, shape, colors.onSurface());
-        }
-        if ((pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0) {
-            var ring = bounds.inset(1.5f, 1.5f);
-            canvas.strokeRoundedRect(RoundedRect.of(ring, CornerRadii.all(Math.max(0f, r - 1.5f))),
-                    3f, Brush.solid(colors.secondary()));
-        }
+        if (bounds.isEmpty() || onClick == null || M3Typography.isEffectivelyDisabled(this)) return;
+        var radii = M3Fab.clampRadii(bounds, presented(StyleKey.CORNER_RADII));
+        M3Typography.outerFocusRing(this, canvas, bounds.outset(5f, 5f), bounds, radii);
     }
 
     /// Applies mutable horizontal and vertical card padding around the optional content widget.
