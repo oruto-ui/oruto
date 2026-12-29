@@ -7,8 +7,7 @@ import java.util.function.LongSupplier;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ToneMappingMode;
-import org.glavo.oruto.render.gpu.GpuColorConfig;
-import org.glavo.oruto.render.gpu.GpuRenderer;
+import org.glavo.oruto.scene.resource.SceneColorConfig;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.gpu.GpuBackendKind;
 import org.glavo.oruto.spi.gpu.GpuDevice;
@@ -119,17 +118,17 @@ public final class SwapchainColorController {
         publishMode(SwapchainColorMode.SDR_SRGB);
     }
 
-    /// Negotiates swapchain mode and synchronizes {@link GpuRenderer#configureColor(GpuColorConfig)}.
+    /// Negotiates swapchain mode using the host's OS policy and delivers the matching {@link SceneColorConfig}.
     /// Returns {@code true} when the swapchain mode changed and the caller must invalidate retained damage.
-    public boolean prepareFrame(GpuDevice device, GpuSwapchain swapchain, GpuRenderer renderer, Scene scene) {
-        return prepareFrame(device.capabilities().backendKind(), IS_WINDOWS, swapchain,
-                renderer::configureColor, scene);
+    public boolean prepareFrame(GpuDevice device, GpuSwapchain swapchain,
+                                Consumer<SceneColorConfig> configSink, Scene scene) {
+        return prepareFrame(device.capabilities().backendKind(), IS_WINDOWS, swapchain, configSink, scene);
     }
 
-    /// Negotiates swapchain mode for an explicit backend kind and delivers the matching {@link GpuColorConfig}.
+    /// Negotiates swapchain mode for an explicit backend kind and delivers the matching {@link SceneColorConfig}.
     /// Returns {@code true} when the swapchain mode changed and the caller must invalidate retained damage.
     public boolean prepareFrame(GpuBackendKind backendKind, boolean windowsHost, GpuSwapchain swapchain,
-                                Consumer<GpuColorConfig> configSink, Scene scene) {
+                                Consumer<SceneColorConfig> configSink, Scene scene) {
         Objects.requireNonNull(backendKind, "backendKind");
         Objects.requireNonNull(swapchain, "swapchain");
         Objects.requireNonNull(configSink, "configSink");
@@ -199,15 +198,15 @@ public final class SwapchainColorController {
 
         boolean windowsScrgb = windowsHost
                 && (backendKind == GpuBackendKind.D3D11 || backendKind == GpuBackendKind.VULKAN);
-        GpuColorConfig config = switch (current) {
-            case SDR_SRGB -> new GpuColorConfig(DisplayColorSpace.SRGB, 1.0f, 1.0f, tm, pol, wn, false);
-            case WIDE_GAMUT_P3 -> new GpuColorConfig(DisplayColorSpace.DISPLAY_P3, 1.0f, 1.0f, tm, pol, wn, false);
-            case HDR_SCRGB_LINEAR -> new GpuColorConfig(
+        SceneColorConfig config = switch (current) {
+            case SDR_SRGB -> new SceneColorConfig(DisplayColorSpace.SRGB, 1.0f, 1.0f, tm, pol, wn, false);
+            case WIDE_GAMUT_P3 -> new SceneColorConfig(DisplayColorSpace.DISPLAY_P3, 1.0f, 1.0f, tm, pol, wn, false);
+            case HDR_SCRGB_LINEAR -> new SceneColorConfig(
                     DisplayColorSpace.EXTENDED_LINEAR_SRGB,
                     displayHdr ? dh : 1.0f,
                     windowsScrgb ? (wn / 80.0f) : 1.0f,
                     tm, pol, wn, false);
-            case HDR_PQ10 -> new GpuColorConfig(
+            case HDR_PQ10 -> new SceneColorConfig(
                     DisplayColorSpace.REC_2020,
                     displayHdr ? dh : 1.0f,
                     1.0f, tm, pol, wn, true);

@@ -1,11 +1,11 @@
-package org.glavo.oruto.app.tests;
+package org.glavo.oruto.font.svg.tests;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import org.glavo.oruto.app.OpenTypeSvgGlyphRenderer;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.resource.FontResourceId;
 import org.glavo.oruto.font.color.SvgGlyphDocument;
+import org.glavo.oruto.font.svg.OpenTypeSvgGlyphRenderer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -13,8 +13,9 @@ import static org.junit.jupiter.api.Assertions.*;
 /// Checks resource-local SVG range selection.
 @NotNullByDefault
 final class OpenTypeRendererTest {
-    /// Revisit one range with different sizes and IDs.
-    @Test void sharedDocument() {
+    /// Revisits one range with different sizes and IDs.
+    @Test
+    void sharedDocument() {
         var renderer = new OpenTypeSvgGlyphRenderer();
         var font = new FontResourceId(42);
         var xml = "<svg><rect id='glyph1' width='20' height='20'/><circle id='glyph2' r='20'/></svg>";

@@ -8,7 +8,7 @@ version = "0.1.0-SNAPSHOT"
 dependencies {
     constraints {
         for (module in listOf(
-            "i18n", "base", "spi", "font", "text", "image", "scene", "svg", "shader", "print",
+            "i18n", "base", "spi", "font", "text", "image", "scene", "svg", "font-svg", "shader", "print",
             "render-cpu", "render-gpu", "core", "theme", "widgets", "widgets-svg", "widgets-collection", "widgets-editor",
             "theme-spectrum2", "theme-material3", "charts", "charts-3d", "3d", "devtools",
             "media", "media-mpv", "media-system", "webview", "webview-system", "test", "app", "app-wasm",

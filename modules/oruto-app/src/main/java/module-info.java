@@ -1,4 +1,4 @@
-/// High-level application bootstrap, asset management, and presentation layer for Oruto.
+/// High-level application bootstrap, asset management, and pluggable presentation layer for Oruto.
 module org.glavo.oruto.app {
     requires static org.jetbrains.annotations;
     requires transitive org.glavo.oruto.base;
@@ -9,10 +9,12 @@ module org.glavo.oruto.app {
     requires transitive org.glavo.oruto.scene;
     requires transitive org.glavo.oruto.core;
     requires transitive org.glavo.oruto.theme;
-    requires transitive org.glavo.oruto.svg;
-    requires transitive org.glavo.oruto.render.cpu;
-    requires transitive org.glavo.oruto.render.gpu;
+
     uses org.glavo.oruto.spi.host.PlatformHostProvider;
     uses org.glavo.oruto.spi.gpu.GpuHalProvider;
+    uses org.glavo.oruto.core.font.SvgGlyphRendererProvider;
+    uses org.glavo.oruto.scene.SoftwareRendererProvider;
+    uses org.glavo.oruto.scene.GpuSceneRendererProvider;
+
     exports org.glavo.oruto.app;
 }

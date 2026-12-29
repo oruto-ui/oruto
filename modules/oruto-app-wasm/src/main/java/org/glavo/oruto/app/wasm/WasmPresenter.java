@@ -16,8 +16,11 @@ import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.platform.wasm.WasmCanvas;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
+import org.glavo.oruto.render.gpu.GpuColorConfig;
+import org.glavo.oruto.render.gpu.GpuExternalSurface;
 import org.glavo.oruto.render.gpu.GpuRenderer;
 import org.glavo.oruto.render.gpu.GpuRenderResources;
+import org.glavo.oruto.scene.resource.SceneExternalSurface;
 import org.glavo.oruto.scene.GlyphHintingMode;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.tree.Scene;
@@ -99,7 +102,14 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         this.colorController = new SwapchainColorController(this::scheduleDemotion, swapchainColorMode::set);
         software = new SceneRenderResources(fonts.images(), fonts.glyphs(), fonts.colors(),
                 id -> AppRenderResources.image(session, id));
-        resources = AppRenderResources.gpu(fonts, id -> AppRenderResources.texture(session, id, true));
+        resources = new GpuRenderResources(fonts.images(), fonts.glyphs(), fonts.colors(), id ->
+                switch (AppRenderResources.externalSurface(session, id, true)) {
+                    case null -> null;
+                    case SceneExternalSurface.PixelSurface px -> new GpuExternalSurface.PixelSurface(px.frame());
+                    case SceneExternalSurface.SharedSurface sh -> new GpuExternalSurface.SharedSurface(sh.frame());
+                    case SceneExternalSurface.Rendered3d r3d -> new GpuExternalSurface.Rendered3d(
+                            r3d.width(), r3d.height(), r3d.revision(), r3d.producer()::render);
+                });
     }
 
     /// Current backend or pending negotiation.
@@ -276,7 +286,9 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
             } else if (chain.width() != size.width() || chain.height() != size.height()) {
                 chain.resize(size.width(), size.height());
             }
-            boolean modeSwitched = colorController.prepareFrame(device, chain, renderer, scene);
+            boolean modeSwitched = colorController.prepareFrame(device, chain, cfg -> renderer.configureColor(
+                    new GpuColorConfig(cfg.targetColorSpace(), cfg.targetHeadroom(), cfg.sdrWhiteScale(),
+                            cfg.toneMapping(), cfg.policy(), cfg.sdrWhiteNits(), cfg.pqOutput())), scene);
             if (!modeSwitched && damage != null && damage.isEmpty()) {
                 return true;
             }

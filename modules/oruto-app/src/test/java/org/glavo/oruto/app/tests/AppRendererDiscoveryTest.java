@@ -1,0 +1,207 @@
+package org.glavo.oruto.app.tests;
+
+import org.glavo.oruto.app.AppPresenter;
+
+import java.lang.foreign.MemorySegment;
+import java.util.List;
+import java.util.ServiceLoader;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Point;
+import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.core.font.SvgGlyphRendererProvider;
+import org.glavo.oruto.core.host.VirtualOutputHost;
+import org.glavo.oruto.gpu.web.WebGpuDevice;
+import org.glavo.oruto.gpu.web.WebGpuTransport;
+import org.glavo.oruto.scene.DisplayList;
+import org.glavo.oruto.scene.GlyphHintingMode;
+import org.glavo.oruto.scene.GpuSceneRendererProvider;
+import org.glavo.oruto.scene.GpuSceneSession;
+import org.glavo.oruto.scene.SceneSurfacePresenter;
+import org.glavo.oruto.scene.SoftwareRendererProvider;
+import org.glavo.oruto.scene.SubpixelLayout;
+import org.glavo.oruto.scene.composition.EvaluatedPose;
+import org.glavo.oruto.scene.resource.SceneColorConfig;
+import org.glavo.oruto.scene.resource.SceneExternalSurfaceResolver;
+import org.glavo.oruto.scene.resource.SceneRenderResources;
+import org.glavo.oruto.scene.tree.DisplayListNode;
+import org.glavo.oruto.scene.tree.Scene;
+import org.glavo.oruto.spi.gpu.GpuDevice;
+import org.glavo.oruto.spi.gpu.GpuDeviceLostException;
+import org.glavo.oruto.spi.gpu.GpuHal;
+import org.glavo.oruto.spi.gpu.GpuSwapchain;
+import org.glavo.oruto.spi.gpu.GpuTexture;
+import org.glavo.oruto.spi.gpu.GpuTextureFormat;
+import org.glavo.oruto.spi.host.WindowDescriptor;
+import org.glavo.oruto.spi.surface.PresentationFeedback;
+import org.glavo.oruto.spi.surface.Surface;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Verifies ServiceLoader discovery and all renderer-availability modes for {@link AppPresenter}.
+@NotNullByDefault
+public final class AppRendererDiscoveryTest {
+    /// Shared synthetic viewport.
+    private static final Size SIZE = new Size(32, 24);
+
+    /// Builds a minimal blank scene.
+    private static Scene blankScene() {
+        return Scene.of(1L, SIZE, 1f, Color.BLACK, new DisplayListNode(1L, Point.ZERO, DisplayList.EMPTY));
+    }
+
+    /// Missing both GPU and software providers fails fast with a clear diagnostic message.
+    @Test
+    void missingBothProvidersFailsClearly() {
+        try (var host = new VirtualOutputHost();
+             var window = host.createWindow(new WindowDescriptor("None", SIZE, true, true))) {
+            var error = assertThrows(IllegalStateException.class,
+                    () -> new AppPresenter(window, SceneRenderResources.EMPTY, null, 0, List.of(), null, null));
+            assertTrue(error.getMessage().contains("oruto-render-cpu"));
+            assertTrue(error.getMessage().contains("oruto-render-gpu"));
+        }
+    }
+
+    /// CPU-only deployment presents cleanly even when GPU candidates are supplied.
+    @Test
+    void cpuOnlyModeIgnoresGpuCandidates() {
+        var cpuCalls = new AtomicInteger();
+        SoftwareRendererProvider cpuProvider = stubCpu(cpuCalls);
+        GpuHal unusedGpu = new StubHal("unused");
+        try (var host = new VirtualOutputHost();
+             var window = host.createWindow(new WindowDescriptor("CpuOnly", SIZE, true, true));
+             var presenter = new AppPresenter(window, SceneRenderResources.EMPTY, null, 0,
+                     List.of(unusedGpu), null, cpuProvider)) {
+            assertTrue(presenter.present(window, blankScene(), (Rect) null));
+            assertEquals("cpu", presenter.currentBackendId());
+            assertFalse(presenter.isUsingGpu());
+            assertEquals(1, cpuCalls.get());
+        }
+    }
+
+    /// GPU-only deployment presents through the GPU provider without any software rasterizer.
+    @Test
+    void gpuOnlyModePresentsWithoutCpuRenderer() {
+        var gpuFrames = new AtomicInteger();
+        GpuSceneRendererProvider gpuProvider = stubGpu(gpuFrames, false);
+        try (var host = new VirtualOutputHost();
+             var window = host.createWindow(new WindowDescriptor("GpuOnly", SIZE, true, true));
+             var presenter = new AppPresenter(window, SceneRenderResources.EMPTY, null, 0,
+                     List.of(new StubHal("webgpu")), gpuProvider, null)) {
+            assertTrue(presenter.present(window, blankScene(), (Rect) null));
+            assertTrue(presenter.isUsingGpu());
+            assertEquals("webgpu", presenter.currentBackendId());
+            assertEquals(1, gpuFrames.get());
+        }
+    }
+
+    /// Dual-provider deployment falls back cleanly to CPU when GPU submission fails.
+    @Test
+    void dualProviderFallsBackToCpuOnGpuFailure() {
+        var gpuFrames = new AtomicInteger();
+        var cpuFrames = new AtomicInteger();
+        GpuSceneRendererProvider failingGpu = stubGpu(gpuFrames, true);
+        SoftwareRendererProvider cpuProvider = stubCpu(cpuFrames);
+        try (var host = new VirtualOutputHost();
+             var window = host.createWindow(new WindowDescriptor("Fallback", SIZE, true, true));
+             var presenter = new AppPresenter(window, SceneRenderResources.EMPTY, null, 0,
+                     List.of(new StubHal("webgpu")), failingGpu, cpuProvider)) {
+            assertTrue(presenter.present(window, blankScene(), (Rect) null));
+            assertEquals("cpu", presenter.currentBackendId());
+            assertFalse(presenter.isUsingGpu());
+            assertEquals(1, gpuFrames.get());
+            assertEquals(1, cpuFrames.get());
+        }
+    }
+
+    /// Confirms optional OpenType SVG glyph provider discovery succeeds via ServiceLoader.
+    @Test
+    void discoversOptionalSvgGlyphProvider() {
+        var provider = ServiceLoader.load(SvgGlyphRendererProvider.class).findFirst();
+        assertTrue(provider.isPresent(), "Expected oruto-font-svg provider on test module path");
+        assertNotNull(provider.get().create());
+    }
+
+    /// Builds a minimal software renderer provider counting presented frames.
+    private static SoftwareRendererProvider stubCpu(AtomicInteger calls) {
+        return new SoftwareRendererProvider() {
+            @Override
+            public SceneSurfacePresenter createSurfacePresenter(SceneRenderResources resources) {
+                return (surface, scene, pose, damage) -> {
+                    calls.incrementAndGet();
+                    return true;
+                };
+            }
+
+            @Override
+            public void renderToBuffer(Scene scene, SceneRenderResources resources,
+                                       MemorySegment rgbaBuffer, int width, int height, int strideBytes) {
+                calls.incrementAndGet();
+            }
+        };
+    }
+
+    /// Builds a stub GPU scene renderer provider using an in-memory WebGPU device double.
+    private static GpuSceneRendererProvider stubGpu(AtomicInteger frames, boolean throwLost) {
+        return (window, factory, atlasBudgetBytes, subpixel, hinting) -> {
+            var transport = new StubTransport(window);
+            var device = new WebGpuDevice(transport, 1024, GpuTextureFormat.BGRA8_UNORM, 0);
+            var swapchain = new StubSwapchain();
+            var closed = new AtomicBoolean();
+            return new GpuSceneSession() {
+                @Override public GpuDevice device() { return device; }
+                @Override public GpuSwapchain swapchain() { return swapchain; }
+                @Override public void configureText(SubpixelLayout layout, GlyphHintingMode h) {}
+                @Override public void configureColor(SceneColorConfig config) {}
+                @Override
+                public boolean renderToSwapchain(Scene scene, @Nullable EvaluatedPose pose,
+                                                 @Nullable Rect logicalDamage, long presentationId,
+                                                 SceneRenderResources resources,
+                                                 SceneExternalSurfaceResolver externals) {
+                    frames.incrementAndGet();
+                    if (throwLost) throw new GpuDeviceLostException("Simulated GPU loss");
+                    return true;
+                }
+                @Override
+                public void close() {
+                    if (closed.compareAndSet(false, true)) device.close();
+                }
+            };
+        };
+    }
+
+    /// Minimal HAL double that never touches native APIs.
+    @NotNullByDefault
+    private record StubHal(String backendId) implements GpuHal {
+        @Override public GpuDevice createDevice() { throw new UnsupportedOperationException(); }
+    }
+
+    /// Minimal in-memory WebGPU transport satisfying {@link WebGpuDevice}.
+    @NotNullByDefault
+    private record StubTransport(Surface surface) implements WebGpuTransport {
+        @Override public boolean acquire(WebGpuDevice device) { return true; }
+        @Override public void send(WebGpuDevice device, long fence, byte @Unmodifiable [] packet) {
+            device.complete(fence);
+        }
+        @Override public void release(WebGpuDevice device) {}
+    }
+
+    /// Minimal swapchain double sized to {@link #SIZE}.
+    @NotNullByDefault
+    private static final class StubSwapchain implements GpuSwapchain {
+        @Override public int width() { return (int) SIZE.width(); }
+        @Override public int height() { return (int) SIZE.height(); }
+        @Override public GpuTextureFormat format() { return GpuTextureFormat.BGRA8_UNORM; }
+        @Override public void resize(int width, int height) {}
+        @Override public @Nullable GpuTexture acquireNextBackbuffer() { return null; }
+        @Override public PresentationFeedback present(long commitVersion) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public void close() {}
+    }
+}

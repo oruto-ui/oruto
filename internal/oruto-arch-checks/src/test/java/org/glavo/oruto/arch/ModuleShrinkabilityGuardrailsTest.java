@@ -1,0 +1,91 @@
+package org.glavo.oruto.arch;
+
+import java.io.File;
+import java.io.IOException;
+import java.lang.module.ModuleDescriptor;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Enforces transitive JPMS deployment-profile shrinkability closures across all core modules.
+@NotNullByDefault
+final class ModuleShrinkabilityGuardrailsTest {
+    /// Reads compiled module descriptors and computes exact non-static transitive requires closures.
+    private static Map<String, Set<String>> closures() throws IOException {
+        var descriptors = new HashMap<String, ModuleDescriptor>();
+        for (String property : new String[]{"oruto.classes", "oruto.desktopBridges", "oruto.backends", "oruto.abi"}) {
+            for (String entry : System.getProperty(property).split(File.pathSeparator)) {
+                var root = Path.of(entry);
+                try (var input = Files.newInputStream(root.resolve("module-info.class"))) {
+                    var descriptor = ModuleDescriptor.read(input);
+                    descriptors.put(descriptor.name(), descriptor);
+                }
+            }
+        }
+        var result = new HashMap<String, Set<String>>();
+        for (String name : descriptors.keySet()) {
+            var visited = new HashSet<String>();
+            var queue = new ArrayDeque<String>();
+            queue.add(name);
+            while (!queue.isEmpty()) {
+                String current = queue.poll();
+                if (!visited.add(current)) continue;
+                var desc = descriptors.get(current);
+                if (desc == null) continue;
+                for (var req : desc.requires()) {
+                    if (!req.modifiers().contains(ModuleDescriptor.Requires.Modifier.STATIC)) {
+                        queue.add(req.name());
+                    }
+                }
+            }
+            result.put(name, visited);
+        }
+        return result;
+    }
+
+    /// Asserts that {@code moduleName}'s transitive runtime/API closure excludes every forbidden module.
+    private static void assertExcludes(Map<String, Set<String>> closures, String moduleName, String... forbidden) {
+        var closure = closures.get(moduleName);
+        assertNotNull(closure, "Missing module descriptor for " + moduleName);
+        for (String disallowed : forbidden) {
+            assertFalse(closure.contains(disallowed),
+                    moduleName + " must not transitively require " + disallowed + " (closure: " + closure + ")");
+        }
+    }
+
+    /// Verifies all 7 Slice 91D deployment-profile shrinkability invariants.
+    @Test
+    void enforcesDeploymentProfileClosures() throws IOException {
+        var closures = closures();
+        assertExcludes(closures, "org.glavo.oruto.core",
+                "org.glavo.oruto.render.cpu", "org.glavo.oruto.render.gpu",
+                "org.glavo.oruto.widgets", "org.glavo.oruto.svg",
+                "org.glavo.oruto.shader", "org.glavo.oruto.scene3d");
+        assertExcludes(closures, "org.glavo.oruto.theme",
+                "org.glavo.oruto.widgets", "org.glavo.oruto.svg",
+                "org.glavo.oruto.render.cpu", "org.glavo.oruto.render.gpu");
+        assertExcludes(closures, "org.glavo.oruto.app",
+                "org.glavo.oruto.widgets", "org.glavo.oruto.svg",
+                "org.glavo.oruto.render.cpu", "org.glavo.oruto.render.gpu",
+                "org.glavo.oruto.shader", "org.glavo.oruto.scene3d");
+        assertExcludes(closures, "org.glavo.oruto.widgets",
+                "org.glavo.oruto.svg", "org.glavo.oruto.widgets.editor",
+                "org.glavo.oruto.widgets.collection", "org.glavo.oruto.scene3d",
+                "org.glavo.oruto.render.cpu", "org.glavo.oruto.render.gpu");
+        assertExcludes(closures, "org.glavo.oruto.charts",
+                "org.glavo.oruto.scene3d", "org.glavo.oruto.widgets", "org.glavo.oruto.svg");
+        assertExcludes(closures, "org.glavo.oruto.tui",
+                "org.glavo.oruto.render.cpu", "org.glavo.oruto.render.gpu",
+                "org.glavo.oruto.widgets", "org.glavo.oruto.svg", "org.glavo.oruto.scene3d");
+        assertExcludes(closures, "org.glavo.oruto.svg",
+                "org.glavo.oruto.font", "org.glavo.oruto.core", "org.glavo.oruto.widgets");
+    }
+}

@@ -4,6 +4,7 @@ import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.resource.FontResourceId;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.font.FontManager;
+import org.glavo.oruto.core.font.SvgGlyphRendererProvider;
 import org.glavo.oruto.core.host.DirectorySystemFontProvider;
 import org.glavo.oruto.font.FontFace;
 import org.glavo.oruto.font.TableTag;
@@ -21,7 +22,6 @@ import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.spi.font.SystemFontProvider;
 import org.glavo.oruto.spi.resource.ResourceKey;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
-import org.glavo.oruto.svg.SvgDocument;
 import org.glavo.oruto.text.FontFallbackChain;
 import org.glavo.oruto.text.FontSlant;
 import org.glavo.oruto.text.FontSynthesis;
@@ -37,6 +37,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.ServiceLoader;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -109,7 +110,8 @@ public final class AppAssets implements AutoCloseable {
         this.codecs = Objects.requireNonNull(codecs, "codecs");
         var provider = systemFonts == null ? DirectorySystemFontProvider.systemDefault() : systemFonts;
         this.fontManager = new FontManager(provider, tracker);
-        fontManager.setSvgGlyphRenderer(new org.glavo.oruto.app.OpenTypeSvgGlyphRenderer());
+        ServiceLoader.load(SvgGlyphRendererProvider.class).findFirst()
+                .ifPresent(svgProvider -> fontManager.setSvgGlyphRenderer(svgProvider.create()));
         try {
             ensurePrimaryFace();
             this.defaultChain = fontManager.resolveChain(UI_STACK, 400,
@@ -284,16 +286,6 @@ public final class AppAssets implements AutoCloseable {
     /// Looks up a local or shared image.
     public @Nullable SceneImageView image(ImageResourceId id) {
         return resolveImage(id);
-    }
-
-    /// Parses an SVG XML string into an immutable {@link SvgDocument}.
-    public SvgDocument loadSvg(String xml) {
-        return SvgDocument.parse(Objects.requireNonNull(xml, "xml"));
-    }
-
-    /// Parses an SVG or `.svgz` input stream into an immutable {@link SvgDocument}.
-    public SvgDocument loadSvg(InputStream in) throws IOException {
-        return SvgDocument.parse(Objects.requireNonNull(in, "in"));
     }
 
     /// Builds {@link SceneRenderResources} combining registered fonts, color glyphs, images, and external surfaces.

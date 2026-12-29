@@ -5,6 +5,7 @@ import org.glavo.oruto.font.UnicodeRangeSet;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 
+import org.glavo.oruto.core.font.SvgGlyphRendererProvider;
 import org.glavo.oruto.core.font.FontManager;
 import org.glavo.oruto.core.host.DirectorySystemFontProvider;
 import org.glavo.oruto.font.FontCollection;
@@ -152,7 +153,8 @@ public final class DemoFonts implements AutoCloseable {
     DemoFonts(ResourceLifecycleTracker tracker, @Nullable SystemFontProvider provider) {
         this.provider = provider == null ? DirectorySystemFontProvider.systemDefault() : provider;
         manager = new FontManager(this.provider, tracker);
-        manager.setSvgGlyphRenderer(new org.glavo.oruto.app.OpenTypeSvgGlyphRenderer());
+        java.util.ServiceLoader.load(SvgGlyphRendererProvider.class).findFirst()
+                .ifPresent(svgProvider -> manager.setSvgGlyphRenderer(svgProvider.create()));
         try {
             ensurePrimaryFace();
             manager.registerWebFont(new WebFontFaceSource("Noto Sans Mongolian",
@@ -186,7 +188,8 @@ public final class DemoFonts implements AutoCloseable {
                       ResourceLifecycleTracker tracker) {
         provider = new MemoryFonts(names);
         manager = new FontManager(provider, tracker);
-        manager.setSvgGlyphRenderer(new org.glavo.oruto.app.OpenTypeSvgGlyphRenderer());
+        java.util.ServiceLoader.load(SvgGlyphRendererProvider.class).findFirst()
+                .ifPresent(svgProvider -> manager.setSvgGlyphRenderer(svgProvider.create()));
         try {
             for (int i = 0; i < faces.size(); i++) manager.registerFace(names.get(i), faces.get(i));
             chain = manager.resolveChain(List.of("system-ui"), 400, FontSlant.NORMAL, FontSynthesis.ALL, Locale.ROOT);

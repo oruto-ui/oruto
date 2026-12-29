@@ -22,6 +22,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.host.FallbackSurfacePresenter;
 import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.render.cpu.*;
+import org.glavo.oruto.scene.resource.SceneExternalSurface;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.render.gpu.*;
 import org.glavo.oruto.scene.tree.Scene;
@@ -50,7 +51,14 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         @Nullable var attached = session;
         if (attached == null) return null;
         if (device != null) attached.drainRetiredExternal3d(device.deviceGeneration());
-        return AppRenderResources.texture(attached, id, device != null && device.capabilities().supports3dDepthPass());
+        return switch (AppRenderResources.externalSurface(attached, id,
+                device != null && device.capabilities().supports3dDepthPass())) {
+            case null -> null;
+            case SceneExternalSurface.PixelSurface px -> new GpuExternalSurface.PixelSurface(px.frame());
+            case SceneExternalSurface.SharedSurface sh -> new GpuExternalSurface.SharedSurface(sh.frame());
+            case SceneExternalSurface.Rendered3d r3d -> new GpuExternalSurface.Rendered3d(
+                    r3d.width(), r3d.height(), r3d.revision(), r3d.producer()::render);
+        };
     }
 
     /// Primary surface, shared with the UI session.
@@ -94,7 +102,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
             cpus.add(presenter);
             return presenter;
         });
-        resources = AppRenderResources.gpu(data, this::externalTexture);
+        resources = new GpuRenderResources(data.images(), data.glyphs(), data.colors(), this::externalTexture);
         fallback = hal != null ? new FallbackSurfacePresenter((SurfacePresenter.Sampled) this::gpu, (SurfacePresenter.Sampled) this::recover) : null;
     }
 
@@ -389,7 +397,9 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
         }
         // Negotiate color mode before retained-damage skipping so expired demotion deadlines take effect.
         if (colorController.prepareFrame(Objects.requireNonNull(device), Objects.requireNonNull(chain),
-                Objects.requireNonNull(renderer), scene)) {
+                cfg -> Objects.requireNonNull(renderer).configureColor(new GpuColorConfig(
+                        cfg.targetColorSpace(), cfg.targetHeadroom(), cfg.sdrWhiteScale(),
+                        cfg.toneMapping(), cfg.policy(), cfg.sdrWhiteNits(), cfg.pqOutput())), scene)) {
             damage = null;
         }
         // An unchanged retained surface is already current. Skipping it is not a device failure.

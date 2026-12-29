@@ -4,12 +4,16 @@ plugins {
 
 dependencies {
     testImplementation(project(":oruto-widgets"))
+    testImplementation(project(":oruto-svg"))
+    testImplementation(project(":oruto-font-svg"))
+    testImplementation(project(":oruto-render-cpu"))
+    testImplementation(project(":oruto-render-gpu"))
     testImplementation(project(":oruto-gpu-web"))
     testImplementation(project(":oruto-gpu-d3d11"))
     testImplementation(project(":oruto-platform-win32"))
     testImplementation(project(":oruto-platform-web"))
     for (module in listOf(
-        "base", "spi", "font", "text", "image", "scene", "core", "theme", "svg", "render-cpu", "render-gpu"
+        "base", "spi", "font", "text", "image", "scene", "core", "theme"
     )) {
         api(project(":oruto-$module"))
     }

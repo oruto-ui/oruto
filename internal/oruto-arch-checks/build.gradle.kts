@@ -39,7 +39,7 @@ dependencies {
             "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system", "media-mpv", "media-system", "tui-native", "terminal-pty")) {
         platformClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
-    for (module in listOf("base", "spi", "font", "text", "image", "scene", "svg", "shader", "print", "render-cpu", "render-gpu",
+    for (module in listOf("base", "spi", "font", "text", "image", "scene", "svg", "font-svg", "shader", "print", "render-cpu", "render-gpu",
             "core", "theme", "widgets", "widgets-svg", "widgets-collection", "widgets-editor", "theme-spectrum2", "theme-material3",
             "charts", "charts-3d", "3d", "devtools", "media", "webview", "i18n", "test", "app", "app-wasm", "android-entry", "tui", "tui-widgets", "terminal", "platform-web", "platform-wasm", "gpu-web")) {
         coreClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))

@@ -11,10 +11,8 @@ import org.glavo.oruto.image.EncodeOptions;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
-import org.glavo.oruto.scene.resource.SceneAlphaMode;
-import org.glavo.oruto.scene.resource.ScenePixelFormat;
-import org.glavo.oruto.render.cpu.CpuRenderTarget;
-import org.glavo.oruto.render.cpu.CpuRenderer;
+import org.glavo.oruto.scene.GpuSceneRendererProvider;
+import org.glavo.oruto.scene.SoftwareRendererProvider;
 import org.glavo.oruto.spi.font.SystemFontProvider;
 import org.glavo.oruto.spi.gpu.GpuAdapterInfo;
 import org.glavo.oruto.spi.gpu.GpuHal;
@@ -161,6 +159,13 @@ public final class OrutoApp {
                                                             boolean firstOnly) {
         if (backend.equals("cpu")) return List.of();
         boolean auto = backend.equals("auto") || selector != null;
+        if (ServiceLoader.load(GpuSceneRendererProvider.class).findFirst().isEmpty()) {
+            if (!auto) {
+                throw new IllegalStateException(
+                        "No GPU scene renderer module (oruto-render-gpu) on module path");
+            }
+            return List.of();
+        }
         if (kind != null) {
             String os = env.osName().toLowerCase(Locale.ROOT);
             var providers = ServiceLoader.load(GpuHalProvider.class).stream()
@@ -206,9 +211,10 @@ public final class OrutoApp {
             int stride = w * 4;
             byte[] pixels = new byte[stride * h];
             var segment = MemorySegment.ofArray(pixels);
-            var target = CpuRenderTarget.of(segment, w, h, stride,
-                    ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
-            new CpuRenderer().render(scene, target, assets.renderResources());
+            var renderer = ServiceLoader.load(SoftwareRendererProvider.class).findFirst()
+                    .orElseThrow(() -> new IllegalStateException(
+                            "No software scene renderer module (oruto-render-cpu) on module path"));
+            renderer.renderToBuffer(scene, assets.renderResources(), segment, w, h, stride);
             try (var buffer = PixelBuffer.wrapBorrowed(segment, w, h, stride,
                     PixelFormat.RGBA8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB);
                  var out = Files.newOutputStream(path)) {

@@ -51,46 +51,54 @@
 
 ### 2.2 Module Graph and Repository Layout
 
-Published modules live under `modules/` and internal verification/benchmark projects under `internal/`, both using flat Gradle paths (for example, `:oruto-core` and `:oruto-arch-checks`). Examples live under `:examples:common`, `:examples:gallery`, `:examples:chat`, and `:examples:android-demo`. Run `./gradlew :examples:gallery:runGallery`, `./gradlew :examples:chat:run`, `./gradlew :examples:android-demo:run`, or `./gradlew :oruto-tui:runTuiDemo`.
+Published modules live under `modules/` and internal verification/benchmark projects under `internal/`, both using flat Gradle paths (for example, `:oruto-core` and `:oruto-arch-checks`). Examples live under `:examples:common`, `:examples:gallery`, `:examples:chat`, and `:examples:android-demo`. Run `./gradlew :examples:gallery:runGallery`, `./gradlew :examples:chat:run`, `./gradlew :examples:android-demo:run`, or `./gradlew :oruto-tui-widgets:runTuiDemo`.
 
 ```text
-Core & Linker-Free (34 modules and the gallery Wasm source set guarded by :oruto-arch-checks):
+Core & Linker-Free (41 modules and the gallery Wasm source set guarded by :oruto-arch-checks):
   base
   i18n             (standalone; build-time MF2/Fluent codegen + CLDR 48 plurals)
   spi              ──► base
   font             ──► base
   image            ──► base
   text             ──► base, font
-  scene            ──► base, spi
+  scene            ──► base, spi                       (shared resource, stats & renderer provider SPIs)
   svg              ──► base, scene
   shader           ──► base
   print            ──► base, font, scene, spi
-  render-cpu       ──► scene
-  render-gpu       ──► scene, spi
-  core             ──► base, font, text, image, scene, render-cpu
-  widgets          ──► core, svg
+  render-cpu       ──► scene                           (provides SoftwareRendererProvider)
+  render-gpu       ──► scene, spi                      (provides GpuSceneRendererProvider)
+  core             ──► base, font, text, image, scene
+  font-svg         ──► core, svg                       (provides SvgGlyphRendererProvider)
+  theme            ──► core                            (design-system-neutral tokens, skins & adaptive policies)
+  widgets          ──► core, theme
+  widgets-svg      ──► widgets, svg
+  widgets-collection ──► widgets
+  widgets-editor   ──► widgets
   theme-spectrum2  ──► widgets
   theme-material3  ──► widgets (transitive image via core)
   3d               ──► base, spi, scene, core            (JPMS: org.glavo.oruto.scene3d)
-  charts           ──► base, scene, text, core, widgets, 3d
+  charts           ──► base, scene, text, core, theme
+  charts-3d        ──► charts, 3d                        (JPMS: org.glavo.oruto.charts.scene3d)
   devtools         ──► core, widgets
   media            ──► core, spi
   terminal         ──► core
   webview          ──► core, spi
   test             ──► core, render-cpu, image
-  app              ──► base, spi, font, text, image, scene, core, widgets, svg, render-cpu, render-gpu
-  app-wasm         ──► app, platform-wasm (compile-only Web Image API)
+  app              ──► base, spi, font, text, image, scene, core, theme (discovers renderers & OT-SVG via ServiceLoader)
+  app-wasm         ──► app, render-cpu, render-gpu, platform-wasm (compile-only Web Image API)
   android-entry    ──► platform-android (compile-only GraalVM nativeimage)
-  tui              ──► base, spi, font, text, scene, core, widgets
+  tui              ──► base, spi, font, text, scene, core, theme
+  tui-widgets      ──► tui, widgets                      (TUI widget skins & interactive showcase)
   gpu-web          ──► spi
   platform-web     ──► spi, image, shader, gpu-web
   platform-wasm    ──► spi, gpu-web (compile-only Web Image API)
   examples/common  ──► i18n, app
-  examples/chat    ──► examples/common
-  examples/android-demo ──► examples/common, widgets, theme-material3, platform-android
-  examples/gallery ──► app, core, i18n, widgets, theme-spectrum2, theme-material3, charts, 3d, print,
+  examples/chat    ──► examples/common, widgets, widgets-editor (+ runtime render-cpu, render-gpu, font-svg)
+  examples/android-demo ──► examples/common, widgets, widgets-editor, theme-material3, platform-android
+  examples/gallery ──► app, core, i18n, widgets, widgets-svg, widgets-collection, widgets-editor,
+                       theme-spectrum2, theme-material3, charts, charts-3d, 3d, print,
                        devtools, media, terminal, webview, render-cpu, render-gpu, platform-web,
-                       font, text, image, spi
+                       font, text, image, spi (+ runtime font-svg)
   gallery (wasm)   ──► gallery classes, app-wasm (compile-only Web Image API)
 
 Optional Desktop Bridge:
@@ -123,7 +131,19 @@ Supporting & Internal Projects:
 - **Closed Seams**: `scene`, `render-*`, and `print` consume positioned `GlyphRun`s and `FontResourceId`s without depending on `oruto-text` or `oruto-core`. Optional host and surface extensions are exposed via type-safe `queryCapability(Class<C>)` lookups so base SPIs stay minimal.
 - **JPMS Naming Exceptions**: Two modules intentionally deviate from their Gradle artifact leaf names due to Java identifier syntax rules: `oruto-3d` publishes `org.glavo.oruto.scene3d` (identifiers cannot start with a digit) and `oruto-tui-native` publishes `org.glavo.oruto.tui.nativeio` (`native` is a reserved keyword).
 
-### 2.3 Platform Support Tiers
+### 2.3 Deployment & Shrinkability Profiles
+
+`ModuleShrinkabilityGuardrailsTest` enforces transitive JPMS closure boundaries so applications only ship the modules they need:
+
+| Profile | Gradle Dependencies | Omitted Heavy Subsystems |
+| :--- | :--- | :--- |
+| **Minimal Core / Custom Canvas / Embedded HUD** | `oruto-app`, `oruto-core`, `oruto-theme`, plus `runtimeOnly(oruto-render-cpu)` or `runtimeOnly(oruto-render-gpu)` | `oruto-widgets*`, `oruto-svg`, `oruto-font-svg`, unused renderer, `oruto-charts*`, `oruto-3d` |
+| **Pure Terminal TUI** | `oruto-core`, `oruto-theme`, `oruto-tui`, `runtimeOnly(oruto-tui-native)` | `oruto-render-cpu`, `oruto-render-gpu`, `oruto-widgets*`, `oruto-svg`, `oruto-3d` |
+| **Lightweight CPU-Only Desktop (Haiku / 32-bit Windows / Headless)** | `oruto-app`, `oruto-widgets` (optional), `runtimeOnly(oruto-render-cpu)`, `runtimeOnly(oruto-platform-sdl3)` | `oruto-render-gpu`, `oruto-shader`, `oruto-gpu-*`, `oruto-svg`, `oruto-charts-3d`, `oruto-3d` |
+| **Lean Wasm / Android Mobile** | `oruto-app-wasm` (or `oruto-app` + `oruto-platform-android`), selected renderer (`oruto-render-gpu` or `oruto-render-cpu`), core `oruto-widgets` | Unused renderer, `oruto-svg`, `oruto-widgets-editor`, `oruto-widgets-collection`, `oruto-charts*` |
+| **Full Desktop Studio (Gallery)** | Full suite (`oruto-app`, `oruto-widgets*`, `oruto-charts*`, `oruto-3d`, `oruto-render-cpu`, `oruto-render-gpu`, `oruto-font-svg`, themes, media, webview, terminal, devtools) | None |
+
+### 2.4 Platform Support Tiers
 
 | Target Environment | Runtime Baseline | Backend Mechanism | Tier |
 | :--- | :--- | :--- | :--- |
@@ -174,7 +194,7 @@ For a one-, two- or three-pane layout, build a `ListDetailPane` inside the scaff
 ### 4.1 Fonts, Web Formats, and Subsetting (`oruto-font`, `oruto-core`)
 
 - **Zero-Copy Font Engine**: Lock-free readers over immutable `MemorySegment` views handle `TTF`/`OTF`/`TTC`/`OTC`, `glyf`, `CFF`/`CFF2`, variable fonts, color fonts (`COLRv0`/`COLRv1`, `CPAL`, `CBDT`/`CBLC`, `sbix`), and `OS/2.fsType` checks. `FontManager` maps files on demand, caches directory metadata, matches width/slant/weight (`FONT_STRETCH`, `FONT_OPTICAL_SIZING`, `FONT_SYNTHESIS`), and builds grapheme-cluster fallback chains with system font links.
-- **OpenType SVG artwork** uses a bounded `SVG ` range directory with optional gzip compression (16 MiB decoded limit per document). `FontManager` tries COLR, then the installed `SvgGlyphRenderer`, then a bitmap strike. Application catalogs and `WasmApplication.createFontManager` install `OpenTypeSvgGlyphRenderer` explicitly. Headless callers can use `setSvgGlyphRenderer`. The renderer shares parsed XML across glyphs, selects `#glyphN` and resolves `var(--colorN, fallback)` against CPAL and `currentColor` against the foreground. Supplying the color resolver in `PdfResources` keeps SVG paths vector-based in PDF.
+- **OpenType SVG artwork** uses a bounded `SVG ` range directory with optional gzip compression (16 MiB decoded limit per document). `FontManager` tries COLR, then the installed `SvgGlyphRenderer`, then a bitmap strike. `AppAssets`, `WasmApplication.createFontManager`, and `DemoFonts` discover `SvgGlyphRendererProvider` via `ServiceLoader` when the optional `:oruto-font-svg` module is present on the module path. Headless callers can also call `setSvgGlyphRenderer`. The renderer shares parsed XML across glyphs, selects `#glyphN` and resolves `var(--colorN, fallback)` against CPAL and `currentColor` against the foreground. Supplying the color resolver in `PdfResources` keeps SVG paths vector-based in PDF.
 - **Baseline coordinates** come from horizontal and vertical OpenType `BASE` 1.0 or 1.1 script records, with `DFLT` fallback and instance-specific variation deltas. `FontFace` returns unhinted design units.
 - **Web Fonts (`WOFF`/`WOFF2`)**: Pure-Java `WOFF` and `WOFF2` decoding (internal RFC 7932 Brotli decoder adapted from Google Brotli Java 0.1.2, MIT; lazy dictionary load; 128 MiB decoded cap) supports CSS `unicode-range` lazy loading via `FontManager.registerWebFont`.
 - **Static Subsetting**: Produces `OS/2.fsType`-compliant subsets at default variation coordinates for PDF export (`oruto-print`) and remote streaming (dense or retained glyph IDs for TrueType; retained slots with `endchar` replacement for CFF1; rejects bitmap-only and no-subsetting fonts).

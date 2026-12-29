@@ -13,7 +13,7 @@ import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.render.gpu.GpuColorConfig;
+import org.glavo.oruto.scene.resource.SceneColorConfig;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.tree.DisplayListNode;
 import org.glavo.oruto.scene.tree.Scene;
@@ -43,7 +43,7 @@ final class SwapchainColorPromotionTest {
     @Test
     void sdrSceneNeverPromotesOnHdrDisplay() {
         var swapchain = new MockSwapchain(EnumSet.allOf(SwapchainColorMode.class));
-        var config = new AtomicReference<@Nullable GpuColorConfig>();
+        var config = new AtomicReference<@Nullable SceneColorConfig>();
         var controller = new SwapchainColorController(100L, () -> 0L, null, null);
         controller.configure(DisplayColorSpace.DISPLAY_P3, 3.0f, 240f,
                 ColorManagementPolicy.MANAGED, ToneMappingMode.BT2408);
@@ -63,7 +63,7 @@ final class SwapchainColorPromotionTest {
     @Test
     void wideGamutSceneUsesP3OrWindowsScRgb() {
         Scene p3Scene = scene(Color.of(ColorSpace.DISPLAY_P3, 1f, 0f, 0f, 1f));
-        var config = new AtomicReference<@Nullable GpuColorConfig>();
+        var config = new AtomicReference<@Nullable SceneColorConfig>();
 
         var metalSwapchain = new MockSwapchain(EnumSet.of(
                 SwapchainColorMode.SDR_SRGB, SwapchainColorMode.WIDE_GAMUT_P3, SwapchainColorMode.HDR_SCRGB_LINEAR));
@@ -94,7 +94,7 @@ final class SwapchainColorPromotionTest {
     @Test
     void hdrSceneAppliesPlatformWhiteScale() {
         Scene hdrScene = scene(Color.of(ColorSpace.EXTENDED_LINEAR_SRGB, 2.5f, 2.5f, 2.5f, 1f));
-        var config = new AtomicReference<@Nullable GpuColorConfig>();
+        var config = new AtomicReference<@Nullable SceneColorConfig>();
 
         var winVkSwapchain = new MockSwapchain(EnumSet.of(
                 SwapchainColorMode.SDR_SRGB, SwapchainColorMode.HDR_SCRGB_LINEAR));
@@ -128,7 +128,7 @@ final class SwapchainColorPromotionTest {
                 SwapchainColorController.DEFAULT_DEMOTION_DELAY_NANOS, now::get, scheduled::add, modes::add);
         controller.configure(DisplayColorSpace.EXTENDED_LINEAR_SRGB, 2.5f, 203f,
                 ColorManagementPolicy.MANAGED, ToneMappingMode.BT2408);
-        var config = new AtomicReference<@Nullable GpuColorConfig>();
+        var config = new AtomicReference<@Nullable SceneColorConfig>();
         Scene hdrScene = scene(Color.of(ColorSpace.EXTENDED_LINEAR_SRGB, 2.0f, 1.5f, 1.0f, 1f));
         Scene sdrScene = scene(Color.WHITE);
 
@@ -163,7 +163,7 @@ final class SwapchainColorPromotionTest {
     @Test
     void failedPromotionFallsBackAndCachesRejections() {
         Scene hdrScene = scene(Color.of(ColorSpace.EXTENDED_LINEAR_SRGB, 2.5f, 2.5f, 2.5f, 1f));
-        var config = new AtomicReference<@Nullable GpuColorConfig>();
+        var config = new AtomicReference<@Nullable SceneColorConfig>();
 
         var pqSwapchain = new MockSwapchain(EnumSet.of(
                 SwapchainColorMode.SDR_SRGB, SwapchainColorMode.HDR_SCRGB_LINEAR, SwapchainColorMode.HDR_PQ10));
