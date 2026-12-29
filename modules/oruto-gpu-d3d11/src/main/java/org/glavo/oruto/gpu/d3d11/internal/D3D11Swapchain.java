@@ -12,9 +12,20 @@ import static org.glavo.oruto.gpu.d3d11.internal.D3D11SwapchainDesc.*;
 import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.*;
 
-/// Adaptive DXGI swapchain for a borrowed HWND.
+/// Adaptive DXGI swapchain for a borrowed HWND with optional scRGB HDR promotion.
 @NotNullByDefault
-final class D3D11Swapchain implements GpuSwapchain {
+final class D3D11Swapchain implements GpuSwapchain, SwapchainColorCapability {
+    /// DXGI_FORMAT_B8G8R8A8_UNORM.
+    private static final int DXGI_FORMAT_BGRA8_UNORM = 87;
+    /// DXGI_FORMAT_R16G16B16A16_FLOAT.
+    private static final int DXGI_FORMAT_R16G16B16A16_FLOAT = 10;
+    /// DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709 (sRGB).
+    private static final int DXGI_COLOR_SPACE_SRGB = 0;
+    /// DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709 (linear scRGB).
+    private static final int DXGI_COLOR_SPACE_SCRGB = 10;
+    /// DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT.
+    private static final int COLOR_SPACE_SUPPORT_PRESENT = 0x1;
+
     /// Becomes valid only after the first complete presentation of this size.
     private boolean retained;
     /// Reused empty dirty-rectangle descriptor.
@@ -29,6 +40,14 @@ final class D3D11Swapchain implements GpuSwapchain {
     private final Surface surface;
     /// DXGI queue.
     private final Com chain;
+    /// Optional IDXGISwapChain3 interface for wide-gamut and scRGB color-space negotiation.
+    private final @Nullable Com chain3;
+    /// Whether the active flip swapchain advertises scRGB presentation support.
+    private final boolean scRgbSupported;
+    /// Active presentation color mode.
+    private SwapchainColorMode colorMode = SwapchainColorMode.SDR_SRGB;
+    /// Active backbuffer texture format.
+    private GpuTextureFormat activeFormat = GpuTextureFormat.BGRA8_UNORM;
     /// Controls the resize count and compatible presentation method.
     private final D3D11SwapchainDesc mode;
     /// VSync interval.
@@ -49,11 +68,22 @@ final class D3D11Swapchain implements GpuSwapchain {
         long hwnd = handle == null ? 0 : handle.nativeHandle();
         if (hwnd == 0) throw new IllegalArgumentException("Missing HWND");
         validate(width, height);
+        @Nullable Com queriedChain3 = null;
+        boolean supportsScRgb = false;
         try (var arena = Arena.ofConfined()) {
             @Nullable var flip = createFlip(arena, device.ptr(), hwnd, width, height);
             if (flip != null) {
                 chain = flip.chain();
                 mode = flip.mode();
+                var out = arena.allocate(ADDRESS);
+                var iid3 = ints(arena, 0x94d99bdb, 0x4ab0f1f8, 0xa07d36b2, 0xb1da0e17);
+                if (QueryInterface.accepted(QueryInterface.result(chain.ptr(), iid3, out))) {
+                    queriedChain3 = new Com(out.get(ADDRESS, 0));
+                    var flags = arena.allocate(JAVA_INT);
+                    int hr = CheckColorSpaceSupport.result(queriedChain3.ptr(), DXGI_COLOR_SPACE_SCRGB, flags);
+                    supportsScRgb = CheckColorSpaceSupport.accepted(hr)
+                            && (flags.get(JAVA_INT, 0) & COLOR_SPACE_SUPPORT_PRESENT) != 0;
+                }
             } else {
                 mode = DISCARD;
                 try (var factory = create(CreateDXGIFactory1, mode.factoryId(arena))) {
@@ -62,10 +92,13 @@ final class D3D11Swapchain implements GpuSwapchain {
                 }
             }
         }
+        chain3 = queriedChain3;
+        scRgbSupported = supportsScRgb;
         try {
             buffer(width, height);
             device.live.add(this);
         } catch (RuntimeException | Error failure) {
+            if (chain3 != null) chain3.close();
             chain.close();
             throw failure;
         }
@@ -116,12 +149,70 @@ final class D3D11Swapchain implements GpuSwapchain {
         }
     }
 
+    /// Exposes optional swapchain color-space promotion on flip-model swapchains.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        return type == SwapchainColorCapability.class ? type.cast(this) : null;
+    }
+
     /// Physical width.
     @Override public int width() { return Objects.requireNonNull(back).width(); }
     /// Physical height.
     @Override public int height() { return Objects.requireNonNull(back).height(); }
-    /// BGRA8 storage with an sRGB attachment.
-    @Override public GpuTextureFormat format() { return GpuTextureFormat.BGRA8_UNORM; }
+    /// Active backbuffer format.
+    @Override public GpuTextureFormat format() { return activeFormat; }
+
+    /// Reports whether this swapchain supports {@code targetMode}.
+    @Override public boolean supportsMode(SwapchainColorMode targetMode) {
+        return switch (targetMode) {
+            case SDR_SRGB -> true;
+            case HDR_SCRGB_LINEAR -> scRgbSupported;
+            case WIDE_GAMUT_P3, HDR_PQ10 -> false;
+        };
+    }
+
+    /// Returns the currently active swapchain color mode.
+    @Override public SwapchainColorMode activeMode() { return colorMode; }
+
+    /// Switches between SDR BGRA8 sRGB and HDR/wide-gamut R16G16B16A16_FLOAT scRGB presentation.
+    @Override public boolean setMode(SwapchainColorMode targetMode) {
+        if (acquired) throw new IllegalStateException("Backbuffer in use");
+        if (targetMode == colorMode) return true;
+        if (!supportsMode(targetMode) || chain3 == null) return false;
+        int w = width(), h = height();
+        SwapchainColorMode prevMode = colorMode;
+        GpuTextureFormat prevFormat = activeFormat;
+        int prevDxgiFormat = prevFormat == GpuTextureFormat.RGBA16_FLOAT
+                ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_BGRA8_UNORM;
+        int prevColorSpace = prevFormat == GpuTextureFormat.RGBA16_FLOAT
+                ? DXGI_COLOR_SPACE_SCRGB : DXGI_COLOR_SPACE_SRGB;
+        boolean nextHdr = targetMode == SwapchainColorMode.HDR_SCRGB_LINEAR;
+        int nextDxgiFormat = nextHdr ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_BGRA8_UNORM;
+        int nextColorSpace = nextHdr ? DXGI_COLOR_SPACE_SCRGB : DXGI_COLOR_SPACE_SRGB;
+        GpuTextureFormat nextFormat = nextHdr ? GpuTextureFormat.RGBA16_FLOAT : GpuTextureFormat.BGRA8_UNORM;
+        detach();
+        try {
+            int hr = ResizeBuffers.result(chain.ptr(), mode.bufferCount, w, h, nextDxgiFormat, 0);
+            if (ResizeBuffers.accepted(hr)) {
+                int csHr = SetColorSpace1.result(chain3.ptr(), nextColorSpace);
+                if (SetColorSpace1.accepted(csHr)) {
+                    activeFormat = nextFormat;
+                    colorMode = targetMode;
+                    buffer(w, h);
+                    return true;
+                }
+            }
+            // Restore the previous valid format and color space after a non-fatal rejection.
+            ResizeBuffers.check(chain.ptr(), mode.bufferCount, w, h, prevDxgiFormat, 0);
+            SetColorSpace1.result(chain3.ptr(), prevColorSpace);
+            activeFormat = prevFormat;
+            colorMode = prevMode;
+            buffer(w, h);
+            return false;
+        } catch (GpuDeviceLostException lost) {
+            device.removed();
+            throw lost;
+        }
+    }
 
     /// Unbinds all direct and indirect references before ResizeBuffers.
     @Override public void resize(int width, int height) {
@@ -129,8 +220,13 @@ final class D3D11Swapchain implements GpuSwapchain {
         if (acquired) throw new IllegalStateException("Backbuffer in use");
         if (back != null && width == width() && height == height()) return;
         detach();
+        int dxgiFormat = activeFormat == GpuTextureFormat.RGBA16_FLOAT
+                ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_BGRA8_UNORM;
         try {
-            ResizeBuffers.check(chain.ptr(), mode.bufferCount, width, height, 87, 0);
+            ResizeBuffers.check(chain.ptr(), mode.bufferCount, width, height, dxgiFormat, 0);
+            if (activeFormat == GpuTextureFormat.RGBA16_FLOAT && chain3 != null) {
+                SetColorSpace1.result(chain3.ptr(), DXGI_COLOR_SPACE_SCRGB);
+            }
             buffer(width, height);
         } catch (GpuDeviceLostException lost) {
             device.removed();
@@ -177,6 +273,7 @@ final class D3D11Swapchain implements GpuSwapchain {
     /// Closes the queue without destroying the HWND.
     @Override public void close() {
         detach();
+        if (chain3 != null) chain3.close();
         chain.close();
         device.live.remove(this);
     }

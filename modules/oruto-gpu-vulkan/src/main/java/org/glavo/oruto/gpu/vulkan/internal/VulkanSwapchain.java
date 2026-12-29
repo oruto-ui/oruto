@@ -12,13 +12,30 @@ import static org.glavo.oruto.gpu.vulkan.internal.VkCall.*;
 import static org.glavo.oruto.gpu.vulkan.internal.VkUtil.*;
 import static java.lang.foreign.ValueLayout.*;
 
-/// Single-queue presentation with separate acquisition and presentation semaphore lifetimes.
+/// Single-queue presentation with separate acquisition, presentation semaphore lifetimes, and color-space negotiation.
 @NotNullByDefault
-final class VulkanSwapchain implements GpuSwapchain {
+final class VulkanSwapchain implements GpuSwapchain, SwapchainColorCapability {
     /// A surface change requires new images.
     private static final int OUT_OF_DATE = -1000001004;
     /// The image remains usable through presentation.
     private static final int SUBOPTIMAL = 1000001003;
+    /// VK_COLOR_SPACE_SRGB_NONLINEAR_KHR.
+    private static final int CS_SRGB = 0;
+    /// VK_COLOR_SPACE_DISPLAY_P3_NONLINEAR_EXT.
+    private static final int CS_DISPLAY_P3 = 1000104001;
+    /// VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT.
+    private static final int CS_EXTENDED_LINEAR_SRGB = 1000104002;
+    /// VK_COLOR_SPACE_HDR10_ST2084_EXT.
+    private static final int CS_HDR10_ST2084 = 1000104008;
+
+    /// Matched Vulkan format and color-space pair for one swapchain mode.
+    @NotNullByDefault
+    private record SurfaceFormatPair(int vkFormat, int vkColorSpace) {}
+
+    /// Cached surface formats indexed by {@link SwapchainColorMode#ordinal()}.
+    private final @Nullable SurfaceFormatPair[] modeFormats = new SurfaceFormatPair[SwapchainColorMode.values().length];
+    /// Currently active presentation color mode.
+    private SwapchainColorMode activeColorMode = SwapchainColorMode.SDR_SRGB;
     /// Queue and dispatch owner.
     private final VulkanDevice d;
     /// Borrowed platform window.
@@ -63,29 +80,90 @@ final class VulkanSwapchain implements GpuSwapchain {
         }
     }
 
+    /// Exposes optional VK_EXT_swapchain_colorspace promotion.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        return type == SwapchainColorCapability.class ? type.cast(this) : null;
+    }
+
     /// Physical image width.
     @Override public int width() { return images.getFirst().width(); }
 
     /// Physical image height.
     @Override public int height() { return images.getFirst().height(); }
 
-    /// Byte order of the selected sRGB format.
+    /// Byte order or HDR storage format of the active swapchain mode.
     @Override public GpuTextureFormat format() { return images.getFirst().format(); }
 
-    /// Selects a nonlinear sRGB color space backed by an sRGB attachment.
-    private int selectFormat(Arena arena) {
+    /// Reports whether the surface advertises a matching format and color space for {@code mode}.
+    @Override public boolean supportsMode(SwapchainColorMode mode) {
+        return modeFormats[mode.ordinal()] != null;
+    }
+
+    /// Returns the currently active presentation color mode.
+    @Override public SwapchainColorMode activeMode() { return activeColorMode; }
+
+    /// Recreates the swapchain for {@code mode} using {@code oldSwapchain} handoff.
+    @Override public boolean setMode(SwapchainColorMode mode) {
+        d.ensureOpen();
+        if (surface == 0 || index >= 0) throw new IllegalStateException("Swapchain closed or acquired");
+        if (mode == activeColorMode) return true;
+        if (!supportsMode(mode)) return false;
+        int w = width(), h = height();
+        SwapchainColorMode previous = activeColorMode;
+        try {
+            if (recreate(w, h, mode) && modeFormats[mode.ordinal()] != null) {
+                activeColorMode = mode;
+                return true;
+            }
+            return false;
+        } catch (GpuDeviceLostException lost) {
+            throw lost;
+        } catch (RuntimeException failure) {
+            recreate(w, h, previous);
+            return false;
+        }
+    }
+
+    /// Probes all supported SDR, Display P3, scRGB linear, and HDR10 PQ surface format pairs.
+    private void probeSurfaceFormats(Arena arena) {
+        java.util.Arrays.fill(modeFormats, null);
         var count = arena.allocate(JAVA_INT);
         d.check(d.vk.call(GET_SURFACE_FORMATS, d.physical, surface, count, 0L));
-        var formats = arena.allocate(8L * count.get(JAVA_INT, 0), 4);
+        int n = count.get(JAVA_INT, 0);
+        var formats = arena.allocate(8L * n, 4);
         d.check(d.vk.call(GET_SURFACE_FORMATS, d.physical, surface, count, formats));
-        boolean rgba = false;
-        for (int n = 0; n < count.get(JAVA_INT, 0); n++) {
-            if (formats.get(JAVA_INT, 8L * n + 4) != 0) continue;
-            int format = formats.get(JAVA_INT, 8L * n);
-            if (format == 50 || format == 0) return 50;
-            rgba |= format == 43;
+        boolean sdrBgra = false, sdrRgba = false, p3Bgra = false, p3Rgba = false;
+        boolean scRgb = false, pq10 = false;
+        for (int i = 0; i < n; i++) {
+            int fmt = formats.get(JAVA_INT, 8L * i);
+            int cs = formats.get(JAVA_INT, 8L * i + 4);
+            if (cs == CS_SRGB) {
+                if (fmt == 50 || fmt == 0) sdrBgra = true;
+                if (fmt == 43) sdrRgba = true;
+            } else if (cs == CS_DISPLAY_P3) {
+                if (fmt == 50) p3Bgra = true;
+                if (fmt == 43) p3Rgba = true;
+            } else if (cs == CS_EXTENDED_LINEAR_SRGB && fmt == 97) {
+                scRgb = true;
+            } else if (cs == CS_HDR10_ST2084 && fmt == 64) {
+                pq10 = true;
+            }
         }
-        if (rgba) return 43;
+        if (sdrBgra) modeFormats[SwapchainColorMode.SDR_SRGB.ordinal()] = new SurfaceFormatPair(50, CS_SRGB);
+        else if (sdrRgba) modeFormats[SwapchainColorMode.SDR_SRGB.ordinal()] = new SurfaceFormatPair(43, CS_SRGB);
+        if (p3Bgra) modeFormats[SwapchainColorMode.WIDE_GAMUT_P3.ordinal()] = new SurfaceFormatPair(50, CS_DISPLAY_P3);
+        else if (p3Rgba) modeFormats[SwapchainColorMode.WIDE_GAMUT_P3.ordinal()] = new SurfaceFormatPair(43, CS_DISPLAY_P3);
+        if (scRgb) modeFormats[SwapchainColorMode.HDR_SCRGB_LINEAR.ordinal()] = new SurfaceFormatPair(97, CS_EXTENDED_LINEAR_SRGB);
+        if (pq10) modeFormats[SwapchainColorMode.HDR_PQ10.ordinal()] = new SurfaceFormatPair(64, CS_HDR10_ST2084);
+    }
+
+    /// Selects the cached format and color-space pair for {@code targetMode}.
+    private SurfaceFormatPair selectFormat(Arena arena, SwapchainColorMode targetMode) {
+        probeSurfaceFormats(arena);
+        @Nullable var pair = modeFormats[targetMode.ordinal()];
+        if (pair != null) return pair;
+        @Nullable var fallback = modeFormats[SwapchainColorMode.SDR_SRGB.ordinal()];
+        if (fallback != null) return fallback;
         throw new IllegalStateException("Surface lacks an sRGB format");
     }
 
@@ -112,6 +190,11 @@ final class VulkanSwapchain implements GpuSwapchain {
 
     /// Rebuilds the swapchain, returning false when the surface extent clamps to zero (minimized).
     private boolean recreate(int width, int height) {
+        return recreate(width, height, activeColorMode);
+    }
+
+    /// Rebuilds the swapchain for {@code targetMode}, returning false when minimized.
+    private boolean recreate(int width, int height, SwapchainColorMode targetMode) {
         d.ensureOpen();
         if (surface == 0 || index >= 0) throw new IllegalStateException("Swapchain closed or acquired");
         if (width <= 0 || height <= 0) throw new IllegalArgumentException("Invalid image extent");
@@ -121,7 +204,12 @@ final class VulkanSwapchain implements GpuSwapchain {
             d.check(d.vk.call(GET_SURFACE_CAPABILITIES, d.physical, surface, caps));
             int max = caps.get(JAVA_INT, 4);
             int desired = caps.get(JAVA_INT, 0) + 1;
-            int format = selectFormat(arena);
+            var selected = selectFormat(arena, targetMode);
+            if (modeFormats[targetMode.ordinal()] == null) {
+                activeColorMode = SwapchainColorMode.SDR_SRGB;
+            }
+            int format = selected.vkFormat();
+            int colorSpace = selected.vkColorSpace();
             int supported = caps.get(JAVA_INT, 48);
             int usage = 0x11; // Color attachment and transfer source for backdrop copies.
             if ((supported & usage) != usage) throw new IllegalStateException("Unsupported image usage");
@@ -134,6 +222,7 @@ final class VulkanSwapchain implements GpuSwapchain {
             put(info, 24, surface);
             i(info, 32, max == 0 ? desired : Math.min(max, desired));
             i(info, 36, format);
+            i(info, 40, colorSpace);
             i(info, 44, width);
             i(info, 48, height);
             i(info, 52, 1);
@@ -152,9 +241,14 @@ final class VulkanSwapchain implements GpuSwapchain {
             var handles = arena.allocate(JAVA_LONG, count.get(JAVA_INT, 0));
             d.check(d.vk.call(GET_SWAPCHAIN_IMAGES, d.handle, chain, count, handles));
             ready = new long[count.get(JAVA_INT, 0)];
+            var gpuFormat = switch (format) {
+                case 50 -> GpuTextureFormat.BGRA8_UNORM;
+                case 97 -> GpuTextureFormat.RGBA16_FLOAT;
+                case 64 -> GpuTextureFormat.RGB10A2_UNORM;
+                default -> GpuTextureFormat.RGBA8_UNORM;
+            };
             for (int n = 0; n < ready.length; n++) {
-                images.add(new VulkanTexture(d, handles.getAtIndex(JAVA_LONG, n), width, height,
-                        format == 50 ? GpuTextureFormat.BGRA8_UNORM : GpuTextureFormat.RGBA8_UNORM, sampled));
+                images.add(new VulkanTexture(d, handles.getAtIndex(JAVA_LONG, n), width, height, gpuFormat, sampled));
                 ready[n] = semaphore(arena);
             }
             for (int n = 0; n < acquire.length; n++) {

@@ -562,6 +562,9 @@ export class WebGl2Renderer {
                     gl.depthMask(true);
                     gl.frontFace(gl.CCW);
                     break;
+                case 17:
+                    reader.byte();
+                    break;
                 default: throw new Error("Unknown GPU command");
             }
         }

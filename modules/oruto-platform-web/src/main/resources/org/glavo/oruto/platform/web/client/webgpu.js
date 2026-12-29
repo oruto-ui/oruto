@@ -38,7 +38,9 @@ export class WebGpuRenderer {
     constructor({device, preferredFormat}, canvas, init) {
         this.device = device;
         this.canvas = canvas;
+        this.preferredFormat = preferredFormat;
         this.format = preferredFormat;
+        this.colorMode = 0;
         this.buffers = new Map();
         this.textures = new Map();
         this.pipelines = new Map();
@@ -67,9 +69,39 @@ export class WebGpuRenderer {
         this.empty = this.dummy.createView();
         this.context = canvas.getContext("webgpu");
         if (!this.context) throw new Error("WebGPU canvas unavailable");
-        this.context.configure({device, format: preferredFormat, viewFormats: [preferredFormat + "-srgb"],
-            usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING,
-            alphaMode: "opaque"});
+        this.configureCanvas(0);
+    }
+
+    configureCanvas(mode) {
+        const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING;
+        if (mode === 2) {
+            try {
+                this.context.configure({device: this.device, format: "rgba16float", colorSpace: "srgb",
+                    toneMapping: {mode: "extended"}, usage, alphaMode: "opaque"});
+                this.format = "rgba16float";
+                this.colorMode = 2;
+                return;
+            } catch {
+                this.configureCanvas(1);
+                return;
+            }
+        }
+        if (mode === 1) {
+            try {
+                this.context.configure({device: this.device, format: this.preferredFormat,
+                    viewFormats: [this.preferredFormat + "-srgb"], colorSpace: "display-p3", usage, alphaMode: "opaque"});
+                this.format = this.preferredFormat;
+                this.colorMode = 1;
+                return;
+            } catch {
+                this.configureCanvas(0);
+                return;
+            }
+        }
+        this.context.configure({device: this.device, format: this.preferredFormat,
+            viewFormats: [this.preferredFormat + "-srgb"], colorSpace: "srgb", usage, alphaMode: "opaque"});
+        this.format = this.preferredFormat;
+        this.colorMode = 0;
     }
 
     pipeline(kind, blend, format) {
@@ -171,8 +203,9 @@ export class WebGpuRenderer {
         const backbuffer = () => {
             if (!screen) {
                 const texture = this.context.getCurrentTexture();
-                const format = this.format + "-srgb";
-                screen = {texture, format, view: texture.createView({format})};
+                const isFloat = this.format === "rgba16float";
+                const format = isFloat ? "rgba16float" : this.format + "-srgb";
+                screen = {texture, format, view: isFloat ? texture.createView() : texture.createView({format})};
             }
             return screen;
         };
@@ -361,6 +394,12 @@ export class WebGpuRenderer {
                     break;
                 }
                 case 16: pass.end(); break;
+                case 17: {
+                    const mode = reader.byte();
+                    this.configureCanvas(mode);
+                    screen = null;
+                    break;
+                }
                 default: throw new Error("Unknown GPU command");
             }
         }

@@ -204,3 +204,85 @@ test("batches bind the current uniform buffer after growth", async () => {
     renderer.close();
     assert.equal(buffers.size, 0);
 });
+
+test("opcode 17 negotiates Display P3, extended rgba16float HDR, fallback, and SDR demotion", async () => {
+    const configs = [];
+    let rejectHdr = false;
+    const context = {
+        configure(spec) {
+            if (rejectHdr && spec.format === "rgba16float") {
+                throw new TypeError("toneMapping unsupported");
+            }
+            configs.push(spec);
+            this.image = {
+                width: extent[0], height: extent[1], usage: spec.usage, format: spec.format,
+                createView: (options = {}) => ({image: this.image, format: options.format ?? spec.format}),
+                destroy() {}
+            };
+        },
+        getCurrentTexture() { return this.image; },
+        unconfigure() {}
+    };
+    const views = [];
+    const device = {
+        limits: {minUniformBufferOffsetAlignment: 256},
+        createShaderModule() {}, createBindGroupLayout() {}, createPipelineLayout() {},
+        createSampler: ({magFilter}) => magFilter,
+        createRenderPipeline(desc) { views.push(desc.fragment.targets[0].format); },
+        createBindGroup(group) { return group; },
+        createCommandEncoder() {
+            return {
+                beginRenderPass({colorAttachments}) {
+                    views.push("pass:" + colorAttachments[0].view.format);
+                    return {setViewport() {}, setScissorRect() {}, setPipeline() {}, setVertexBuffer() {},
+                        setBindGroup() {}, draw() {}, end() {}};
+                },
+                copyTextureToTexture() {}, finish() {}
+            };
+        },
+        createBuffer({size}) { return {size, destroy() {}}; },
+        createTexture(spec) {
+            return {width: spec.size[0], height: spec.size[1], usage: spec.usage, format: spec.format,
+                createView: (options = {}) => ({format: options.format ?? spec.format}), destroy() {}};
+        },
+        queue: {writeBuffer() {}, writeTexture() {}, submit() {}, async onSubmittedWorkDone() {}}
+    };
+    const renderer = new WebGpuRenderer({device, preferredFormat: "bgra8unorm"},
+        {getContext: () => context}, {entryNames: ["vs", "ps"]});
+    assert.equal(configs.at(-1).colorSpace, "srgb");
+
+    const modePacket = (mode, drawBackbuffer = false) => {
+        const bytes = Buffer.alloc(128);
+        let at = 21, count = 0;
+        bytes[at++] = 17; bytes[at++] = mode; count++;
+        if (drawBackbuffer) {
+            bytes[at++] = 7; bytes.writeUInt32BE(0, at); at += 4; at += 17;
+            bytes.writeUInt32BE(0, at); at += 4; bytes.writeUInt32BE(0, at); at += 4;
+            bytes.writeUInt32BE(extent[0], at); at += 4; bytes.writeUInt32BE(extent[1], at); at += 4;
+            count++;
+            bytes[at++] = 10; count++;
+        }
+        bytes[0] = 2;
+        bytes.writeUInt32BE(count, 17);
+        return new DataView(bytes.buffer, bytes.byteOffset, at);
+    };
+
+    await renderer.batch(modePacket(1));
+    assert.equal(configs.at(-1).colorSpace, "display-p3");
+    assert.equal(configs.at(-1).format, "bgra8unorm");
+
+    await renderer.batch(modePacket(2, true));
+    assert.equal(configs.at(-1).format, "rgba16float");
+    assert.deepEqual(configs.at(-1).toneMapping, {mode: "extended"});
+    assert.equal(views.at(-1), "pass:rgba16float");
+
+    rejectHdr = true;
+    await renderer.batch(modePacket(2));
+    assert.equal(configs.at(-1).colorSpace, "display-p3");
+    assert.equal(configs.at(-1).format, "bgra8unorm");
+
+    await renderer.batch(modePacket(0));
+    assert.equal(configs.at(-1).colorSpace, "srgb");
+    assert.equal(configs.at(-1).format, "bgra8unorm");
+    renderer.close();
+});

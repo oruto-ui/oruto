@@ -135,7 +135,11 @@ public enum Call {
     /// COM slot 13.
     ResizeBuffers(13, JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT),
     /// COM slot 22.
-    Present1(22, JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS);
+    Present1(22, JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS),
+    /// IDXGISwapChain3::CheckColorSpaceSupport (slot 29).
+    CheckColorSpaceSupport(29, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS),
+    /// IDXGISwapChain3::SetColorSpace1 (slot 30).
+    SetColorSpace1(30, JAVA_INT, ADDRESS, JAVA_INT);
 
     /// DLL name for exports, or interface slot for COM.
     private final Object binding;
@@ -574,6 +578,15 @@ public enum Call {
             throw new IllegalStateException(name(), failure);
         }
         return checked(hr);
+    }
+
+    /// Typed dispatch for SetColorSpace1.
+    int result(MemorySegment a0, int a1) {
+        try {
+            return (int) Native.handles[ordinal()].invokeExact(fn(a0), a0, a1);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
+        }
     }
 
     /// Typed dispatch for Present1.

@@ -25,7 +25,9 @@ public final class MetalObjc {
             Map.entry("IOSurfaceCreate", "pp"),
             Map.entry("IOSurfaceGetID", "ip"),
             Map.entry("IOSurfaceGetBytesPerRow", "lp"),
-            Map.entry("CFRelease", "vp"));
+            Map.entry("CFRelease", "vp"),
+            Map.entry("CGColorSpaceCreateWithName", "pp"),
+            Map.entry("CGColorSpaceRelease", "vp"));
     /// Message signatures omit the implicit receiver and selector.
     private static final @Unmodifiable List<String> MESSAGES = List.of(
             "p", "pp", "ppp", "pppp", "pl", "pll", "l", "ll", "b", "bp", "bpp",
@@ -102,6 +104,8 @@ public final class MetalObjc {
         static final Map<String, MemorySegment> SELECTORS = new ConcurrentHashMap<>();
         /// Exact handles for fixed message overloads.
         static final java.util.Map<String, java.lang.invoke.MethodHandle> EXACT = new java.util.HashMap<>();
+        /// CoreGraphics symbol lookup used to resolve named CGColorSpace constants.
+        static @Nullable SymbolLookup CORE_GRAPHICS;
         /// Cached only after the dispatch tables are ready.
         static final boolean AVAILABLE = probe();
 
@@ -127,9 +131,11 @@ public final class MetalObjc {
             var linker = Linker.nativeLinker();
             var objc = SymbolLookup.libraryLookup("/usr/lib/libobjc.A.dylib", Arena.global());
             var lookup = objc;
-            for (String name : List.of("Foundation", "QuartzCore", "Metal", "IOSurface", "CoreFoundation")) {
-                lookup = lookup.or(SymbolLookup.libraryLookup("/System/Library/Frameworks/" + name
-                        + ".framework/" + name, Arena.global()));
+            for (String name : List.of("Foundation", "QuartzCore", "Metal", "IOSurface", "CoreFoundation", "CoreGraphics")) {
+                var fw = SymbolLookup.libraryLookup("/System/Library/Frameworks/" + name
+                        + ".framework/" + name, Arena.global());
+                if (name.equals("CoreGraphics")) CORE_GRAPHICS = fw;
+                lookup = lookup.or(fw);
             }
             for (var entry : FUNCTIONS.entrySet()) {
                 var address = lookup.find(entry.getKey());
@@ -231,6 +237,20 @@ public final class MetalObjc {
     static long ioSurfaceGetBytesPerRow(MemorySegment surface) { return (long) call("IOSurfaceGetBytesPerRow", surface); }
     /// Balances a CoreFoundation create operation.
     static void cfRelease(MemorySegment ref) { call("CFRelease", ref); }
+    /// Creates an owned CGColorSpace from a CoreGraphics symbol name such as {@code kCGColorSpaceDisplayP3}.
+    static MemorySegment createCgColorSpace(String symbolName) {
+        @Nullable var cg = Native.CORE_GRAPHICS;
+        if (cg == null) return MemorySegment.NULL;
+        var sym = cg.find(symbolName);
+        if (sym.isEmpty()) return MemorySegment.NULL;
+        var cfName = sym.orElseThrow().reinterpret(8).get(ADDRESS, 0);
+        if (cfName.address() == 0) return MemorySegment.NULL;
+        return (MemorySegment) call("CGColorSpaceCreateWithName", cfName);
+    }
+    /// Releases a CGColorSpace created by {@link #createCgColorSpace(String)}.
+    static void releaseCgColorSpace(MemorySegment colorSpace) {
+        if (colorSpace.address() != 0) call("CGColorSpaceRelease", colorSpace);
+    }
 
     /// Pointer-valued method.
     static MemorySegment ptr(MemorySegment receiver, String name, Object... args) {

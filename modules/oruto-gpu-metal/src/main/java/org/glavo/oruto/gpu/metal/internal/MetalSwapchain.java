@@ -7,16 +7,24 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.gpu.metal.internal.MetalObjc.*;
 
-/// Presentation queue borrowing its CAMetalLayer from the host.
+/// Presentation queue borrowing its CAMetalLayer from the host with P3 and EDR HDR support.
 @NotNullByDefault
 @SuppressWarnings("try")
-final class MetalSwapchain implements GpuSwapchain {
+final class MetalSwapchain implements GpuSwapchain, SwapchainColorCapability {
     /// Device and command queue.
     private final MetalDevice device;
     /// Layer owned by the window.
     private final MemorySegment layer;
     /// Generation provider.
     private final Surface surface;
+    /// Whether {@code setColorspace:} is available on the layer.
+    private final boolean p3Supported;
+    /// Whether {@code setWantsExtendedDynamicRangeContent:} and {@code setColorspace:} are available.
+    private final boolean edrSupported;
+    /// Active presentation color mode.
+    private SwapchainColorMode colorMode = SwapchainColorMode.SDR_SRGB;
+    /// Active drawable texture format.
+    private GpuTextureFormat activeFormat = GpuTextureFormat.BGRA8_UNORM;
     /// Configured physical extent.
     private int width, height;
     /// Retained only between acquire and present.
@@ -34,6 +42,8 @@ final class MetalSwapchain implements GpuSwapchain {
         this.device = device;
         this.surface = surface;
         layer = MemorySegment.ofAddress(cap.nativeHandle());
+        p3Supported = responds(layer, "setColorspace:");
+        edrSupported = p3Supported && responds(layer, "setWantsExtendedDynamicRangeContent:");
         try (var pool = pool()) {
             resize(width, height);
             send(layer, "setDevice:", device.device);
@@ -45,12 +55,61 @@ final class MetalSwapchain implements GpuSwapchain {
         device.live.add(this);
     }
 
+    /// Exposes optional Display P3 and EDR swapchain promotion.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        return type == SwapchainColorCapability.class ? type.cast(this) : null;
+    }
+
     /// Physical drawable width.
     @Override public int width() { return width; }
     /// Physical drawable height.
     @Override public int height() { return height; }
-    /// BGRA with an sRGB view.
-    @Override public GpuTextureFormat format() { return GpuTextureFormat.BGRA8_UNORM; }
+    /// Active drawable format.
+    @Override public GpuTextureFormat format() { return activeFormat; }
+
+    /// Reports whether the Metal layer supports {@code mode}.
+    @Override public boolean supportsMode(SwapchainColorMode mode) {
+        return switch (mode) {
+            case SDR_SRGB -> true;
+            case WIDE_GAMUT_P3 -> p3Supported;
+            case HDR_SCRGB_LINEAR -> edrSupported;
+            case HDR_PQ10 -> false;
+        };
+    }
+
+    /// Returns the currently active presentation color mode.
+    @Override public SwapchainColorMode activeMode() { return colorMode; }
+
+    /// Updates CAMetalLayer pixel format, color space, and EDR flag safely.
+    @Override public boolean setMode(SwapchainColorMode mode) {
+        device.checkLive();
+        if (closed || image != null) throw new IllegalStateException("Cannot change color mode while acquired");
+        if (mode == colorMode) return true;
+        if (!supportsMode(mode)) return false;
+        String symbol = switch (mode) {
+            case SDR_SRGB -> "kCGColorSpaceSRGB";
+            case WIDE_GAMUT_P3 -> "kCGColorSpaceDisplayP3";
+            case HDR_SCRGB_LINEAR -> "kCGColorSpaceExtendedLinearSRGB";
+            case HDR_PQ10 -> "";
+        };
+        try (var pool = pool()) {
+            var cs = createCgColorSpace(symbol);
+            if (cs.address() == 0 && mode != SwapchainColorMode.SDR_SRGB) return false;
+            boolean hdr = mode == SwapchainColorMode.HDR_SCRGB_LINEAR;
+            try {
+                send(layer, "setPixelFormat:", hdr ? 115L : 81L);
+                if (responds(layer, "setWantsExtendedDynamicRangeContent:")) {
+                    send(layer, "setWantsExtendedDynamicRangeContent:", (byte) (hdr ? 1 : 0));
+                }
+                if (cs.address() != 0) send(layer, "setColorspace:", cs);
+            } finally {
+                releaseCgColorSpace(cs);
+            }
+            activeFormat = hdr ? GpuTextureFormat.RGBA16_FLOAT : GpuTextureFormat.BGRA8_UNORM;
+            colorMode = mode;
+            return true;
+        }
+    }
 
     /// Applies the new physical size to subsequent acquisitions.
     @Override public void resize(int w, int h) {

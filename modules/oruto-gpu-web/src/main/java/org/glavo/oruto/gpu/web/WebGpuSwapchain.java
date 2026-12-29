@@ -7,9 +7,13 @@ import org.jetbrains.annotations.Nullable;
 
 /// Logical browser canvas, redrawn in full after every presentation.
 @NotNullByDefault
-final class WebGpuSwapchain implements GpuSwapchain {
+final class WebGpuSwapchain implements GpuSwapchain, SwapchainColorCapability {
     /// Negotiated browser endpoint.
     private final WebGpuDevice device;
+    /// Active presentation color mode.
+    private SwapchainColorMode colorMode = SwapchainColorMode.SDR_SRGB;
+    /// Active canvas storage format.
+    private GpuTextureFormat activeFormat;
     /// Extent of the next canvas.
     private WebGpuTexture target;
     /// Rejects further acquisitions.
@@ -18,12 +22,18 @@ final class WebGpuSwapchain implements GpuSwapchain {
     /// Installs a borrowed backbuffer.
     WebGpuSwapchain(WebGpuDevice device, int width, int height) {
         this.device = device;
+        activeFormat = device.format;
         target = canvas(width, height);
+    }
+
+    /// Exposes optional Display P3 and extended HDR WebGPU canvas configuration.
+    @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        return type == SwapchainColorCapability.class ? type.cast(this) : null;
     }
 
     /// Describes the browser-owned presentation texture.
     private WebGpuTexture canvas(int width, int height) {
-        return new WebGpuTexture(device, 0, new GpuTextureDescriptor(width, height, device.format,
+        return new WebGpuTexture(device, 0, new GpuTextureDescriptor(width, height, activeFormat,
                 GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.COPY_SRC.mask()
                         | GpuTextureUsage.SAMPLED.mask(), "Canvas"));
     }
@@ -32,8 +42,37 @@ final class WebGpuSwapchain implements GpuSwapchain {
     @Override public int width() { return target.width(); }
     /// Physical height.
     @Override public int height() { return target.height(); }
-    /// Negotiated channel order.
-    @Override public GpuTextureFormat format() { return device.format; }
+    /// Active canvas channel format.
+    @Override public GpuTextureFormat format() { return activeFormat; }
+
+    /// WebGPU supports Display P3 and extended rgba16float; WebGL2 remains SDR.
+    @Override public boolean supportsMode(SwapchainColorMode mode) {
+        if (device.capabilities().backendKind() != GpuBackendKind.WEBGPU) {
+            return mode == SwapchainColorMode.SDR_SRGB;
+        }
+        return mode == SwapchainColorMode.SDR_SRGB
+                || mode == SwapchainColorMode.WIDE_GAMUT_P3
+                || mode == SwapchainColorMode.HDR_SCRGB_LINEAR;
+    }
+
+    /// Returns the currently active canvas color mode.
+    @Override public SwapchainColorMode activeMode() { return colorMode; }
+
+    /// Streams opcode 17 (CONFIGURE_COLOR_MODE) to reconfigure the browser canvas cleanly.
+    @Override public boolean setMode(SwapchainColorMode mode) {
+        device.check();
+        if (closed) throw new IllegalStateException("Closed canvas");
+        if (mode == colorMode) return true;
+        if (!supportsMode(mode)) return false;
+        device.commands.op(17).octet(mode.ordinal());
+        colorMode = mode;
+        activeFormat = mode == SwapchainColorMode.HDR_SCRGB_LINEAR
+                ? GpuTextureFormat.RGBA16_FLOAT : device.format;
+        var replacement = canvas(target.width(), target.height());
+        target.close();
+        target = replacement;
+        return true;
+    }
 
     /// Replaces the extent before the next acquire.
     @Override public void resize(int width, int height) {
