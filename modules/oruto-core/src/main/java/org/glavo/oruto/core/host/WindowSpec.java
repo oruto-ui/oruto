@@ -1,5 +1,8 @@
 package org.glavo.oruto.core.host;
 
+import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.spi.surface.WindowSizeConstraints;
+import org.glavo.oruto.spi.surface.WindowState;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
@@ -169,4 +172,29 @@ public final class WindowSpec {
     @Nullable BooleanSupplier closeGuard() { return closeGuard; }
     /// Optional pre-mount setup hook.
     @Nullable Consumer<ManagedWindow> createdHook() { return createdHook; }
+
+    /// State to request when opening.
+    private WindowState initialState = WindowState.NORMAL;
+    /// Logical client bounds.
+    private WindowSizeConstraints constraints = WindowSizeConstraints.UNCONSTRAINED;
+
+    /// Initial state request.
+    public WindowState initialState() { return initialState; }
+    /// Requests an initial presentation state.
+    public WindowSpec initialState(WindowState value) { initialState = Objects.requireNonNull(value); return this; }
+    /// Initial client bounds.
+    public WindowSizeConstraints sizeConstraints() { return constraints; }
+    /// Sets both bounds.
+    public WindowSpec sizeConstraints(WindowSizeConstraints value) {
+        constraints = Objects.requireNonNull(value);
+        return this;
+    }
+    /// Changes or clears the lower bound.
+    public WindowSpec minSize(@Nullable Size value) {
+        return sizeConstraints(new WindowSizeConstraints(value, constraints.maxLogicalSize()));
+    }
+    /// Changes or clears the upper bound.
+    public WindowSpec maxSize(@Nullable Size value) {
+        return sizeConstraints(new WindowSizeConstraints(constraints.minLogicalSize(), value));
+    }
 }

@@ -1,5 +1,7 @@
 package org.glavo.oruto.core.host;
 
+import org.glavo.oruto.spi.surface.WindowState;
+import org.glavo.oruto.spi.surface.WindowSizeConstraints;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.UiRuntime;
@@ -197,7 +199,15 @@ public final class WindowManager implements AutoCloseable {
         }
 
         return registerManaged(key, isPrimary, owner, spec.descriptor(), surface, session, presenter,
-                ownsPresenter, spec.environment(), spec.closeGuard(), spec.background(), spec.createdHook(),
+                ownsPresenter, spec.environment(), spec.closeGuard(), spec.background(), managed -> {
+                    if (!spec.sizeConstraints().equals(WindowSizeConstraints.UNCONSTRAINED)) {
+                        managed.setSizeConstraints(spec.sizeConstraints());
+                    }
+                    if (spec.initialState() != WindowState.NORMAL) {
+                        managed.setWindowState(spec.initialState());
+                    }
+                    if (spec.createdHook() != null) spec.createdHook().accept(managed);
+                },
                 spec.rootBuilder());
     }
 

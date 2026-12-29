@@ -102,6 +102,32 @@ public final class PointerEvent {
                         int button, int buttonsMask, int modifiersMask, long timestampNanos, long surfaceGeneration,
                         long presentedCommitVersion, long predictedScrollEpoch, long scrollEpoch,
                         float gestureScale, float gestureRotationRadians) {
+        this(pointerId, kind, tool, action, x, y, pressure, scrollDeltaX, scrollDeltaY,
+                scrollSource, scrollPhase, preciseScroll, momentumScroll, button, buttonsMask, modifiersMask,
+                timestampNanos, surfaceGeneration, presentedCommitVersion, predictedScrollEpoch, scrollEpoch,
+                gestureScale, gestureRotationRadians, 0, 0, 0, 0, 0);
+    }
+
+    /// Creates a complete sample with device axes and relative motion.
+    public PointerEvent(int pointerId, PointerKind kind, StylusTool tool, PointerAction action,
+                        float x, float y, float pressure, float scrollDeltaX, float scrollDeltaY,
+                        ScrollSource scrollSource, ScrollPhase scrollPhase, boolean preciseScroll, boolean momentumScroll,
+                        int button, int buttonsMask, int modifiersMask, long timestampNanos, long surfaceGeneration,
+                        long presentedCommitVersion, long predictedScrollEpoch, long scrollEpoch,
+                        float gestureScale, float gestureRotationRadians,
+                        float tiltXRadians, float tiltYRadians, float twistRadians,
+                               float relativeDeltaX, float relativeDeltaY) {
+        float limit = (float) (Math.PI / 2);
+        if (!Float.isFinite(pressure) || pressure < 0 || pressure > 1
+                || !(Math.abs(tiltXRadians) <= limit) || !(Math.abs(tiltYRadians) <= limit)
+                || !Float.isFinite(twistRadians) || !Float.isFinite(relativeDeltaX) || !Float.isFinite(relativeDeltaY)) {
+            throw new IllegalArgumentException("Invalid pointer axes");
+        }
+        this.tiltXRadians = tiltXRadians;
+        this.tiltYRadians = tiltYRadians;
+        this.twistRadians = twistRadians;
+        this.relativeDeltaX = relativeDeltaX;
+        this.relativeDeltaY = relativeDeltaY;
         if (!Float.isFinite(gestureScale) || gestureScale <= 0 || !Float.isFinite(gestureRotationRadians)) {
             throw new IllegalArgumentException("Invalid gesture transform");
         }
@@ -253,7 +279,8 @@ public final class PointerEvent {
         return new PointerEvent(pointerId, kind, tool, action, x, y, pressure, scrollDeltaX, scrollDeltaY,
                 scrollSource, scrollPhase, preciseScroll, momentumScroll, button, buttonsMask, modifiersMask,
                 timestampNanos, surfaceGeneration, presentedCommitVersion, predictedScrollEpoch, scrollEpoch,
-                gestureScale, gestureRotationRadians);
+                gestureScale, gestureRotationRadians,
+                tiltXRadians, tiltYRadians, twistRadians, relativeDeltaX, relativeDeltaY);
     }
 
     /// Copies this sample with new native scroll metadata.
@@ -261,18 +288,60 @@ public final class PointerEvent {
         return new PointerEvent(pointerId, kind, tool, action, x, y, pressure, scrollDeltaX, scrollDeltaY,
                 source, phase, precise, momentum, button, buttonsMask, modifiersMask, timestampNanos,
                 surfaceGeneration, presentedCommitVersion, predictedScrollEpoch, scrollEpoch,
-                gestureScale, gestureRotationRadians);
+                gestureScale, gestureRotationRadians,
+                tiltXRadians, tiltYRadians, twistRadians, relativeDeltaX, relativeDeltaY);
     }
 
     /// Copies this sample with the given prediction, retaining all device and presentation fields.
     public PointerEvent withPredictedScrollEpoch(long epoch) {
         return new PointerEvent(pointerId, kind, tool, action, x, y, pressure, scrollDeltaX, scrollDeltaY,
                 scrollSource, scrollPhase, preciseScroll, momentumScroll, button, buttonsMask, modifiersMask, timestampNanos,
-                surfaceGeneration, presentedCommitVersion, epoch, scrollEpoch, gestureScale, gestureRotationRadians);
+                surfaceGeneration, presentedCommitVersion, epoch, scrollEpoch, gestureScale, gestureRotationRadians,
+                tiltXRadians, tiltYRadians, twistRadians, relativeDeltaX, relativeDeltaY);
     }
 
     /// Explicitly copies this sample for a deferred consumer.
     public PointerEvent snapshot() {
         return withPredictedScrollEpoch(predictedScrollEpoch);
+    }
+
+    /// Horizontal tilt in radians.
+    private final float tiltXRadians;
+    /// Horizontal tilt in radians.
+    public float tiltXRadians() { return tiltXRadians; }
+
+    /// Vertical tilt in radians.
+    private final float tiltYRadians;
+    /// Vertical tilt in radians.
+    public float tiltYRadians() { return tiltYRadians; }
+
+    /// Barrel rotation in radians.
+    private final float twistRadians;
+    /// Barrel rotation in radians.
+    public float twistRadians() { return twistRadians; }
+
+    /// Relative horizontal motion in logical pixels.
+    private final float relativeDeltaX;
+    /// Relative horizontal motion in logical pixels.
+    public float relativeDeltaX() { return relativeDeltaX; }
+
+    /// Relative vertical motion in logical pixels.
+    private final float relativeDeltaY;
+    /// Relative vertical motion in logical pixels.
+    public float relativeDeltaY() { return relativeDeltaY; }
+
+    /// Replaces stylus measurements.
+    public PointerEvent withStylusAxes(StylusTool tool, float pressure, float tiltX, float tiltY, float twist) {
+        return new PointerEvent(pointerId, kind, tool, action, x, y, pressure, scrollDeltaX, scrollDeltaY,
+                scrollSource, scrollPhase, preciseScroll, momentumScroll, button, buttonsMask, modifiersMask,
+                timestampNanos, surfaceGeneration, presentedCommitVersion, predictedScrollEpoch, scrollEpoch,
+                gestureScale, gestureRotationRadians, tiltX, tiltY, twist, relativeDeltaX, relativeDeltaY);
+    }
+    /// Replaces relative motion.
+    public PointerEvent withRelativeDelta(float dx, float dy) {
+        return new PointerEvent(pointerId, kind, tool, action, x, y, pressure, scrollDeltaX, scrollDeltaY,
+                scrollSource, scrollPhase, preciseScroll, momentumScroll, button, buttonsMask, modifiersMask,
+                timestampNanos, surfaceGeneration, presentedCommitVersion, predictedScrollEpoch, scrollEpoch,
+                gestureScale, gestureRotationRadians, tiltXRadians, tiltYRadians, twistRadians, dx, dy);
     }
 }

@@ -17,6 +17,7 @@ public final class VirtualOutputHost implements PlatformHost, HostEventLoop {
     private final VirtualControllerCapability controllers = new VirtualControllerCapability(this::nanoTime);
     /// Exposes deterministic controller injection.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (type == WakeLockCapability.class) return type.cast(wakeLocks);
         return type == org.glavo.oruto.spi.controller.ControllerCapability.class || type == VirtualControllerCapability.class
                 ? type.cast(controllers) : null;
     }
@@ -130,10 +131,18 @@ public final class VirtualOutputHost implements PlatformHost, HostEventLoop {
         check();
         if (closed) return;
         closed = true;
+        wakeLocks.releaseAll();
         controllers.setListener(null);
         requestExit();
         work.clear();
         alarms.clear();
         for (var window : List.copyOf(windows)) window.close();
     }
+
+    /// Simulated idle policy shared by all windows.
+    private final WakeLockTracker wakeLocks = new WakeLockTracker((display, system) -> {});
+    /// Whether display sleep is inhibited.
+    public boolean isDisplayAwakeInhibited() { return wakeLocks.isDisplayAwakeInhibited(); }
+    /// Whether idle suspend is inhibited.
+    public boolean isSystemSleepInhibited() { return wakeLocks.isSystemSleepInhibited(); }
 }

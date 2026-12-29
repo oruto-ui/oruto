@@ -1,12 +1,13 @@
 package org.glavo.oruto.core.host;
 
+import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.spi.surface.*;
 import org.glavo.oruto.base.reactive.BooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.spi.host.WindowDescriptor;
-import org.glavo.oruto.spi.surface.WindowSurface;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -66,6 +67,9 @@ public final class ManagedWindow implements AutoCloseable {
         this.presenter = presenter;
         this.ownsPresenter = ownsPresenter;
         this.environmentOverrides = environmentOverrides;
+        stateControl = surface.queryCapability(WindowStateCapability.class);
+        state = Signal.of(stateControl == null ? WindowState.NORMAL : stateControl.windowState());
+        if (stateControl != null) stateControl.setStateListener(this::stateChanged);
         this.focused = Signal.ofBoolean(session.isWindowFocused());
         this.closeGuard = closeGuard == null ? () -> true : closeGuard;
     }
@@ -136,6 +140,7 @@ public final class ManagedWindow implements AutoCloseable {
     /// Marks teardown complete and closes an owned presenter after the session pump has drained.
     void markClosedAndReleasePresenter() {
         closed = true;
+        if (stateControl != null) stateControl.setStateListener(null);
         focused.set(false);
         if (owner != null) owner.removeOwnedChild(this);
         if (ownsPresenter && presenter instanceof AutoCloseable closeable) {
@@ -170,4 +175,56 @@ public final class ManagedWindow implements AutoCloseable {
         if (failure instanceof RuntimeException ex) throw ex;
         if (failure instanceof Error ex) throw ex;
     }
+
+    /// Optional platform controls.
+    private final @Nullable WindowStateCapability stateControl;
+    /// Last confirmed presentation mode.
+    private final Signal<WindowState> state;
+    /// Restore target when leaving fullscreen.
+    private WindowState restore = WindowState.NORMAL;
+
+    /// Remembers the last normal or maximized mode, including OS-driven transitions.
+    private void stateChanged(WindowState value) {
+        if (closed || state.peek() == value) return;
+        if (value == WindowState.FULLSCREEN) {
+            restore = state.peek() == WindowState.MAXIMIZED ? WindowState.MAXIMIZED : WindowState.NORMAL;
+        }
+        state.set(value);
+    }
+
+    /// Current confirmed presentation mode.
+    public ReadableSignal<WindowState> windowState() { return state; }
+    /// Requests a presentation mode if supported.
+    public void setWindowState(WindowState value) {
+        Objects.requireNonNull(value);
+        if (!closed && stateControl != null) {
+            stateControl.setWindowState(value);
+            stateChanged(stateControl.windowState());
+        }
+    }
+    /// Restores the previous maximized or normal state on exit.
+    public void setFullscreen(boolean fullscreen) {
+        if (fullscreen) setWindowState(WindowState.FULLSCREEN);
+        else if (state.peek() == WindowState.FULLSCREEN) setWindowState(restore);
+    }
+    /// Current logical client bounds.
+    public WindowSizeConstraints sizeConstraints() {
+        return stateControl == null ? WindowSizeConstraints.UNCONSTRAINED : stateControl.sizeConstraints();
+    }
+    /// Changes logical client bounds.
+    public void setSizeConstraints(WindowSizeConstraints value) {
+        Objects.requireNonNull(value);
+        if (!closed && stateControl != null) stateControl.setSizeConstraints(value);
+    }
+    /// Asks for attention without activating the window.
+    public void requestAttention(AttentionUrgency urgency) {
+        Objects.requireNonNull(urgency);
+        if (!closed && stateControl != null) stateControl.requestAttention(urgency);
+    }
+    /// Cancels outstanding attention.
+    public void cancelAttention() { if (!closed && stateControl != null) stateControl.cancelAttention(); }
+    /// Whether relative mouse input is active.
+    public boolean isPointerLocked() { return session.isPointerLocked(); }
+    /// Requests or releases relative mouse input.
+    public boolean setPointerLocked(boolean locked) { return session.setPointerLocked(locked); }
 }

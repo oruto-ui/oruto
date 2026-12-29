@@ -154,6 +154,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         this.ownerWindow = Objects.requireNonNull(ownerWindow);
         this.surface = Objects.requireNonNull(surface);
         cursor = surface.queryCapability(CursorCapability.class);
+        pointerLock = surface.queryCapability(PointerLockCapability.class);
         this.ui = Objects.requireNonNull(runtime);
         this.presenter = Objects.requireNonNull(presenter);
         this.tracker = Objects.requireNonNull(tracker);
@@ -180,6 +181,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             ui.setDeadlineWakeupListener(this::syncDeadlineAlarm);
             ui.setWorkPendingListener(this::scheduleWakeup);
             if (controllerPolicy != ControllerSelectionPolicy.disabled()) ui.addTicker(controllerScope, router);
+            if (pointerLock != null) pointerLock.setPointerLockListener(this::pointerLockChanged);
             surface.setEventListener(this);
             listenerInstalled = true;
             createdAccessibility = bridge == null ? null : new HostAccessibility(this, bridge);
@@ -195,6 +197,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             envCoordinator.unsubscribeAppearance();
             envCoordinator.unsubscribePower();
             imeCoordinator.detachFocusListener();
+            if (pointerLock != null) pointerLock.setPointerLockListener(null);
             if (createdAccessibility != null) createdAccessibility.close();
             if (listenerInstalled && surface.lifecycleState() != SurfaceLifecycleState.CLOSED) {
                 surface.setEventListener(null);
@@ -424,13 +427,15 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         var kind = PointerKind.valueOf(event.kind().name());
         var action = PointerAction.valueOf(event.action().name());
         var sample = new PointerEvent(event.pointerId(), kind,
-                kind == PointerKind.PEN ? StylusTool.TIP : StylusTool.NONE, action,
-                event.logicalX(), event.logicalY(), event.buttonsMask() == 0 ? 0 : 1,
+                StylusTool.valueOf(event.stylusTool().name()), action,
+                event.logicalX(), event.logicalY(), event.pressure(),
                 event.scrollDeltaX(), event.scrollDeltaY(), ScrollSource.valueOf(event.scrollSource().name()),
                 ScrollPhase.valueOf(event.scrollPhase().name()), event.preciseScroll(), event.momentumScroll(),
                 event.button(), event.buttonsMask(),
                 event.modifiersMask(), event.timestampNanos(), surface.surfaceGeneration(), version,
-                0, hits == null ? 0 : hits.scrollEpoch(), event.gestureScale(), event.gestureRotationRadians());
+                0, hits == null ? 0 : hits.scrollEpoch(), event.gestureScale(), event.gestureRotationRadians(),
+                event.tiltXRadians(), event.tiltYRadians(), event.twistRadians(),
+                event.relativeDeltaX(), event.relativeDeltaY());
         input(() -> {
             if (action == PointerAction.DOWN && !popups.isEmpty()) {
                 for (var child : List.copyOf(popups)) child.close();
@@ -455,7 +460,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
 
     /// Capture wins over geometry until release, even when the pointer crosses another control.
     private void syncCursor(PresentedVisualPose visual) {
-        if (cursor == null) return;
+        if (cursor == null || isPointerLocked()) return;
         var next = CursorShape.DEFAULT;
         var drag = ui.dragManager();
         if (drag.isDragging().peek()) {
@@ -515,6 +520,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
 
     /// Saves the active mount across deactivation and cancels pointer gestures.
     @Override public void onFocusChanged(boolean focused) {
+        if (!focused && pointerLock != null) pointerLock.setPointerLocked(false);
         if (windowFocused == focused) return;
         windowFocused = focused;
         router.focused = focused;
@@ -628,6 +634,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             boolean surfaceClosed = surface.lifecycleState() == SurfaceLifecycleState.CLOSED;
             mirrorCoordinator.detachDropTargets(surfaceClosed);
             imeCoordinator.close(surfaceClosed);
+            if (pointerLock != null) {
+                pointerLock.setPointerLockListener(null);
+                if (!surfaceClosed) pointerLock.setPointerLocked(false);
+            }
             if (!surfaceClosed) surface.setEventListener(null);
         } catch (RuntimeException | Error ex) {
             failure = ex;
@@ -734,4 +744,24 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     }
     /// Overlays updated base environment bindings while preserving host-owned surface bindings.
     void updateBaseEnvironment(Environment overrides) { envCoordinator.updateBaseEnvironment(overrides); }
+
+    /// Optional relative mouse input.
+    private final @Nullable PointerLockCapability pointerLock;
+
+    /// Whether the platform has confirmed pointer lock.
+    public boolean isPointerLocked() { return !closed && pointerLock != null && pointerLock.isPointerLocked(); }
+
+    /// Requests relative mouse input while focused or releases it.
+    public boolean setPointerLocked(boolean locked) {
+        return !closed && pointerLock != null && (!locked || windowFocused) && pointerLock.setPointerLocked(locked);
+    }
+
+    /// Reapplies the hovered cursor when the native cursor becomes visible.
+    private void pointerLockChanged(boolean locked) {
+        if (!closed && !locked && cursor != null) {
+            lastCursor = CursorShape.DEFAULT;
+            cursor.setCursor(lastCursor);
+            syncCursor(pump.presentedVisualPose());
+        }
+    }
 }

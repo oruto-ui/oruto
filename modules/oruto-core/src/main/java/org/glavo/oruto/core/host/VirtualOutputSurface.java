@@ -95,8 +95,10 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
     @Override public void setVisible(boolean visible) {
         setLifecycleState(visible ? SurfaceLifecycleState.ACTIVE : SurfaceLifecycleState.OCCLUDED);
     }
-    /// Exposes software rendering only.
+    /// Exposes virtual window controls and software rendering.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
+        if (parent == null && type == WindowStateCapability.class) return type.cast(states);
+        if (parent == null && type == PointerLockCapability.class) return type.cast(pointer);
         if (type == NativeViewHostCapability.class) return type.cast(slots);
         return type == SoftwarePresentCapability.class ? type.cast(this) : null;
     }
@@ -120,7 +122,7 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
     public void resize(Size logicalSize, float scaleFactor) {
         host.check();
         if (state == SurfaceLifecycleState.CLOSED) throw new IllegalStateException("Surface closed");
-        metrics = dimensions(logicalSize, scaleFactor);
+        metrics = dimensions(states.sizeConstraints().constrain(logicalSize), scaleFactor);
         if (listener != null) listener.onMetricsChanged(metrics);
     }
 
@@ -144,6 +146,9 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
     public void setFocused(boolean focused) {
         host.check();
         if (state == SurfaceLifecycleState.CLOSED) throw new IllegalStateException("Surface closed");
+        this.focused = focused;
+        if (!focused) pointer.update(false);
+        else attention = null;
         if (listener != null) listener.onFocusChanged(focused);
     }
 
@@ -273,6 +278,8 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
         host.check();
         if (state == SurfaceLifecycleState.CLOSED) return;
         state = SurfaceLifecycleState.CLOSED;
+        attention = null;
+        pointer.update(false);
         if (parent != null) parent.children.remove(this);
         else host.remove(this);
         try {
@@ -285,5 +292,34 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
                 if (!leased) release();
             }
         }
+    }
+
+    /// Simulated keyboard focus.
+    private boolean focused = true;
+    /// Most recent uncancelled attention request.
+    private @Nullable AttentionUrgency attention;
+    /// State simulator.
+    private final WindowStateTracker states = new WindowStateTracker(this::setWindowState, this::applyBounds,
+            value -> attention = value);
+    /// Relative pointer simulator.
+    private final PointerLockTracker pointer = new PointerLockTracker(this::lock);
+
+    /// Reports outstanding attention.
+    public @Nullable AttentionUrgency attentionUrgency() { return attention; }
+    /// Simulates an external window manager transition.
+    public void setWindowState(WindowState value) {
+        host.check();
+        if (state != SurfaceLifecycleState.CLOSED) states.update(value);
+    }
+    /// Applies logical bounds immediately.
+    private void applyBounds(WindowSizeConstraints constraints) {
+        var next = constraints.constrain(metrics.logicalSize());
+        if (!next.equals(metrics.logicalSize())) resize(next, metrics.scaleFactor());
+    }
+    /// Rejects acquisition when unfocused or closed.
+    private boolean lock(boolean locked) {
+        host.check();
+        if (locked && (!focused || state == SurfaceLifecycleState.CLOSED)) return false;
+        return pointer.update(locked);
     }
 }
