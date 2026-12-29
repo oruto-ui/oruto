@@ -302,6 +302,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
     /// Unregisters the external surface channel before closing it so render-thread retirement stays race-free.
     @Override
     protected void onUnmount() {
+        releaseOrbitLock();
         clicks.reset();
         if (dragPointer >= 0) {
             runtime().inputDispatcher().releasePointerCapture(dragPointer);
@@ -463,13 +464,24 @@ public final class Viewport3D extends Widget implements OverlayPainter {
                 lastY = ev.y();
                 dispatcher.setPointerCapture(dragPointer, this, null,
                         ev.kind() == PointerKind.TOUCH ? PointerCaptureMode.INTERRUPTIBLE : PointerCaptureMode.EXCLUSIVE);
+                if (lockOnOrbit && ev.kind() == PointerKind.MOUSE && orbitController != null
+                        && (dragPan || orbitEnabled)) {
+                    @Nullable var session = environment().get(WindowHostSession.CURRENT);
+                    if (session != null && !session.isPointerLocked() && session.setPointerLocked(true)) {
+                        lockedSession = session;
+                    }
+                }
                 cx.preventDefault();
                 cx.stopPropagation();
             }
             case MOVE -> {
                 if (ev.pointerId() != dragPointer) return;
-                float dx = ev.x() - lastX;
-                float dy = ev.y() - lastY;
+                boolean relative = lockOnOrbit && ev.kind() == PointerKind.MOUSE
+                        && ((lockedSession != null && lockedSession.isPointerLocked())
+                        || ev.relativeDeltaX() != 0 || ev.relativeDeltaY() != 0);
+                float dx = relative ? ev.relativeDeltaX() : ev.x() - lastX;
+                float dy = relative ? ev.relativeDeltaY() : ev.y() - lastY;
+                if (relative && (dx != 0 || dy != 0)) dragMoved = true;
                 lastX = ev.x();
                 lastY = ev.y();
                 if (!dragMoved && Math.hypot(ev.x() - downX, ev.y() - downY) >= CLICK_THRESHOLD_DP) {
@@ -489,6 +501,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
             }
             case UP -> {
                 if (ev.pointerId() != dragPointer) return;
+                releaseOrbitLock();
                 dispatcher.releasePointerCapture(dragPointer);
                 boolean wasDrag = dragMoved;
                 int btn = ev.button();
@@ -507,6 +520,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
             case CANCEL -> {
                 if (ev.pointerId() != dragPointer) return;
                 clicks.reset();
+                releaseOrbitLock();
                 dispatcher.releasePointerCapture(dragPointer);
                 dragPointer = -1;
                 dragMoved = false;
@@ -619,5 +633,24 @@ public final class Viewport3D extends Widget implements OverlayPainter {
                 gpuRenderer = null;
             }
         }
+    }
+
+    /// Opt-in unbounded mouse navigation.
+    private boolean lockOnOrbit;
+    /// Only release a lock requested by this viewport.
+    private @Nullable WindowHostSession lockedSession;
+
+    /// Enables relative orbit and pan while dragging with a mouse.
+    public Viewport3D pointerLockOnOrbit(boolean enabled) {
+        lockOnOrbit = enabled;
+        if (!enabled) releaseOrbitLock();
+        return this;
+    }
+
+    /// Cancels a pending request as well as an active lock.
+    private void releaseOrbitLock() {
+        @Nullable var session = lockedSession;
+        lockedSession = null;
+        if (session != null) session.setPointerLocked(false);
     }
 }
