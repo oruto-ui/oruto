@@ -51,6 +51,13 @@ public final class M3NavigationBar extends Component {
         return new M3NavigationBar(items, selectedId, onSelect);
     }
 
+    /// Returns the bar height (`64dp` expressive, `80dp` standard) plus bottom safe inset.
+    float totalHeight() {
+        float barHeight = Material3Tokens.from(environment()).motion().expressive() ? 64f : 80f;
+        float bottomInset = Math.max(0f, environment().get(Environment.SAFE_INSETS).height());
+        return barHeight + bottomInset;
+    }
+
     /// Exposes `TAB_LIST` semantic role for the navigation destination strip.
     @Override
     public SemanticRole semanticRole() { return SemanticRole.TAB_LIST; }
@@ -74,10 +81,7 @@ public final class M3NavigationBar extends Component {
             tabs.add(tab);
         }
         row.children(tabs.toArray(Widget[]::new));
-        var container = Box.create();
-        container.height(80f).style(s -> s.paddingInline(8f));
-        container.children(row);
-        return new SafeBottomBar(container);
+        return new SafeBottomBar(row);
     }
 
     /// Moves keyboard focus cyclically across navigation bar items on Left/Right arrows.
@@ -88,10 +92,10 @@ public final class M3NavigationBar extends Component {
                 FocusOrigin.KEYBOARD, true);
     }
 
-    /// Adds bottom `Environment.SAFE_INSETS` padding beneath the `80dp` bar strip.
+    /// Adds bottom `Environment.SAFE_INSETS` padding beneath the `80dp` (`64dp` expressive) bar strip.
     @NotNullByDefault
     private static final class SafeBottomBar extends ContainerWidget {
-        /// Wraps the `80dp` navigation strip.
+        /// Wraps the navigation strip.
         SafeBottomBar(Widget bar) { children(bar); }
 
         /// Expands height by bottom safe-area inset in one layout pass.
@@ -100,8 +104,11 @@ public final class M3NavigationBar extends Component {
                 org.glavo.oruto.core.layout.LayoutContext cx,
                 org.glavo.oruto.core.layout.BoxConstraints limits) {
             float bottomInset = Math.max(0f, environment().get(Environment.SAFE_INSETS).height());
+            float barHeight = Material3Tokens.from(environment()).motion().expressive() ? 64f : 80f;
+            float maxW = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : limits.minWidth();
             var child = children().getFirst();
-            var m = cx.layout(child, limits.deflate(0f, bottomInset), false);
+            var m = cx.layout(child, new org.glavo.oruto.core.layout.BoxConstraints(
+                    limits.minWidth(), maxW, barHeight, barHeight), false);
             cx.place(child, 0f, 0f);
             var size = limits.constrain(new org.glavo.oruto.base.geometry.Size(m.width(), m.height() + bottomInset));
             return org.glavo.oruto.core.layout.LayoutMetrics.of(size.width(), size.height());

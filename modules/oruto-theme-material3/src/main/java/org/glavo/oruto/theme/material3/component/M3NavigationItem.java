@@ -10,23 +10,22 @@ import org.jetbrains.annotations.Nullable;
 public record M3NavigationItem(
         String id,
         String label,
-        Widget icon,
+        @Nullable Widget icon,
         @Nullable Widget selectedIcon,
         @Nullable String badge) {
     /// Rejects null required destination fields.
     public M3NavigationItem {
         Objects.requireNonNull(id);
         Objects.requireNonNull(label);
-        Objects.requireNonNull(icon);
     }
 
     /// Creates a navigation destination without a separate selected icon or badge.
-    public static M3NavigationItem of(String id, String label, Widget icon) {
+    public static M3NavigationItem of(String id, String label, @Nullable Widget icon) {
         return new M3NavigationItem(id, label, icon, null, null);
     }
 
     /// Creates a navigation destination with an optional badge string.
-    public static M3NavigationItem of(String id, String label, Widget icon, @Nullable String badge) {
+    public static M3NavigationItem of(String id, String label, @Nullable Widget icon, @Nullable String badge) {
         return new M3NavigationItem(id, label, icon, null, badge);
     }
 }

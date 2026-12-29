@@ -3,18 +3,16 @@ package org.glavo.oruto.theme.material3.component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
-import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
@@ -22,19 +20,19 @@ import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.MainAxisAlignment;
 import org.glavo.oruto.core.widgets.Row;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
-import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.theme.material3.Material3TypeScale;
 import org.glavo.oruto.theme.material3.internal.M3SpringValue;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Material Design 3 top app bar (`SMALL`, `CENTER_ALIGNED`, `MEDIUM`, `LARGE`) with scroll-linked tonal tint.
 @NotNullByDefault
-public final class M3TopAppBar extends Component implements OverlayPainter {
+public final class M3TopAppBar extends Component {
     /// Canonical MD3 top app bar layout variants.
     @NotNullByDefault
     public enum Style {
@@ -56,6 +54,8 @@ public final class M3TopAppBar extends Component implements OverlayPainter {
 
     /// Bar title text.
     private final String title;
+    /// Optional subtitle text displayed beneath the title.
+    private @Nullable String subtitle;
     /// Scroll-triggered surface tint.
     private final M3SpringValue tint = new M3SpringValue();
     /// Layout style.
@@ -88,6 +88,13 @@ public final class M3TopAppBar extends Component implements OverlayPainter {
     /// Selects the top app bar style.
     public M3TopAppBar style(Style value) {
         style = Objects.requireNonNull(value);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Sets an optional subtitle rendered beneath the title in `bodyMedium`.
+    public M3TopAppBar subtitle(@Nullable String text) {
+        subtitle = text;
         markDirty(DirtyDomain.LAYOUT);
         return this;
     }
@@ -142,64 +149,218 @@ public final class M3TopAppBar extends Component implements OverlayPainter {
                 }
             });
         }
-        var topRow = Row.create().gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER);
-        var slots = new ArrayList<Widget>();
-        if (navigationIcon != null) {
-            slots.add(navigationIcon);
-        }
-        var titleText = TextWidget.of(title).maxLines(1);
         var tokens = Material3Tokens.from(environment());
-        titleText.style(s -> s.fontSize(tokens.typography().titleLarge().fontSize())
-                .fontWeight(tokens.typography().titleLarge().fontWeight())
-                .bind(StyleKey.FOREGROUND, () -> Material3Tokens.from(environment()).colors().onSurface()));
-        if (style == Style.SMALL) {
-            FlexItem.grow(1f).applyTo(titleText);
-            slots.add(titleText);
-        } else if (style == Style.CENTER_ALIGNED) {
-            topRow.mainAxisAlignment(MainAxisAlignment.SPACE_BETWEEN);
-            slots.add(titleText);
-            if (actions.isEmpty()) {
-                slots.add(Box.create().size(40f, 1f));
-            }
-        } else {
-            var spacer = Box.create();
-            FlexItem.grow(1f).applyTo(spacer);
-            slots.add(spacer);
+        boolean expressive = tokens.motion().expressive();
+        if (navigationIcon != null) {
+            navigationIcon.style(s -> s.bind(StyleKey.FOREGROUND,
+                    () -> Material3Tokens.from(environment()).colors().onSurface()));
         }
-        slots.addAll(actions);
-        topRow.children(slots.toArray(Widget[]::new));
+        var actionsRow = Row.create().gap(0f).crossAxisAlignment(CrossAxisAlignment.CENTER);
+        if (!actions.isEmpty()) {
+            for (var action : actions) {
+                action.style(s -> s.bind(StyleKey.FOREGROUND,
+                        () -> Material3Tokens.from(environment()).colors().onSurfaceVariant()));
+            }
+            actionsRow.children(actions.toArray(Widget[]::new));
+        }
 
-        var container = Box.create();
+        var smallTitle = titleBlock(title, subtitle, Material3TypeScale::titleLarge, 1,
+                style == Style.CENTER_ALIGNED);
         if (style == Style.MEDIUM || style == Style.LARGE) {
-            var bigTitle = TextWidget.of(title).maxLines(1);
-            var role = style == Style.LARGE ? tokens.typography().headlineMedium() : tokens.typography().headlineSmall();
-            bigTitle.style(s -> s.fontSize(role.fontSize()).fontWeight(role.fontWeight())
-                    .bind(StyleKey.FOREGROUND, () -> Material3Tokens.from(environment()).colors().onSurface()));
-            var col = Column.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.START)
-                    .children(topRow, bigTitle);
-            container.style(s -> s.paddingInline(16f).paddingBlock(8f));
-            container.children(col);
-            var collapsing = new CollapsingFrame();
-            collapsing.children(container);
-            return collapsing;
+            smallTitle.style(s -> s.bind(StyleKey.OPACITY, () -> {
+                if (scrollController != null && scrollController.isAttached()) {
+                    scrollController.metricsSignal().get();
+                }
+                return Math.clamp((scrolledFraction() - 0.5f) / 0.5f, 0f, 1f);
+            }));
+        }
+
+        Widget topRow;
+        float leadPad = navigationIcon != null ? 4f : 16f;
+        float trailPad = 4f;
+        if (style == Style.CENTER_ALIGNED) {
+            topRow = new CenteredTopRow(navigationIcon, smallTitle, actions.isEmpty() ? null : actionsRow,
+                    leadPad, trailPad);
         } else {
-            container.height(64f).style(s -> s.paddingInline(16f));
-            container.children(topRow);
-            return container;
+            var row = Row.create().gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER);
+            var slots = new ArrayList<Widget>();
+            if (navigationIcon != null) slots.add(navigationIcon);
+            FlexItem.grow(1f).applyTo(smallTitle);
+            slots.add(smallTitle);
+            if (!actions.isEmpty()) slots.add(actionsRow);
+            row.children(slots.toArray(Widget[]::new));
+            topRow = Box.create().height(64f)
+                    .style(s -> s.set(StyleKey.PADDING_INLINE, 0f))
+                    .child(new AsymmetricInlinePadding(row, leadPad, trailPad));
+        }
+
+        if (style == Style.MEDIUM || style == Style.LARGE) {
+            java.util.function.Function<Material3TypeScale, Material3TypeScale.TypeRole> bigRole =
+                    style == Style.LARGE ? Material3TypeScale::headlineMedium : Material3TypeScale::headlineSmall;
+            var bigTitle = titleBlock(title, subtitle, bigRole, 2, false);
+            bigTitle.style(s -> s.bind(StyleKey.OPACITY, () -> {
+                if (scrollController != null && scrollController.isAttached()) {
+                    scrollController.metricsSignal().get();
+                }
+                return Math.clamp(1f - scrolledFraction() * 2f, 0f, 1f);
+            }));
+            float bottomPad = expressive ? 12f : (style == Style.LARGE ? 28f : 24f);
+            var paddedBig = new AsymmetricPadding(bigTitle, 16f, 16f, 0f, bottomPad);
+            var col = Column.create().gap(0f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                    .children(topRow, paddedBig);
+            var collapsing = new CollapsingFrame();
+            collapsing.children(col);
+            return collapsing;
+        }
+        return topRow;
+    }
+
+    /// Builds a title text node paired with an optional `bodyMedium` subtitle.
+    private static Widget titleBlock(String title, @Nullable String subtitle,
+                                     java.util.function.Function<Material3TypeScale, Material3TypeScale.TypeRole> role,
+                                     int maxLines, boolean centered) {
+        var titleText = TextWidget.of(title).maxLines(maxLines);
+        M3Typography.apply(titleText, role);
+        titleText.style(s -> s.bind(StyleKey.FOREGROUND,
+                () -> Material3Tokens.from(titleText.environment()).colors().onSurface()));
+        if (subtitle == null || subtitle.isEmpty()) {
+            return titleText;
+        }
+        var subText = TextWidget.of(subtitle).maxLines(1);
+        M3Typography.apply(subText, Material3TypeScale::bodyMedium);
+        subText.style(s -> s.bind(StyleKey.FOREGROUND,
+                () -> Material3Tokens.from(subText.environment()).colors().onSurfaceVariant()));
+        return Column.create().gap(0f)
+                .crossAxisAlignment(centered ? CrossAxisAlignment.CENTER : CrossAxisAlignment.START)
+                .children(titleText, subText);
+    }
+
+    /// Geometrically centers the title across the full bar width while clamping between leading/trailing slots.
+    @NotNullByDefault
+    private static final class CenteredTopRow extends ContainerWidget {
+        /// Optional leading navigation icon.
+        private final @Nullable Widget leading;
+        /// Centered title widget.
+        private final Widget title;
+        /// Optional trailing actions row.
+        private final @Nullable Widget trailing;
+        /// Leading inline padding.
+        private final float leadPad;
+        /// Trailing inline padding.
+        private final float trailPad;
+
+        /// Stores row slots and edge padding.
+        CenteredTopRow(@Nullable Widget leading, Widget title, @Nullable Widget trailing,
+                       float leadPad, float trailPad) {
+            this.leading = leading;
+            this.title = title;
+            this.trailing = trailing;
+            this.leadPad = leadPad;
+            this.trailPad = trailPad;
+            var list = new ArrayList<Widget>();
+            if (leading != null) list.add(leading);
+            list.add(title);
+            if (trailing != null) list.add(trailing);
+            children(list.toArray(Widget[]::new));
+        }
+
+        /// Lays out leading/trailing slots and clamps the centered title between them (RTL aware).
+        @Override
+        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : limits.minWidth();
+            float h = Math.clamp(64f, limits.minHeight(), limits.maxHeight());
+            boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+            float leadW = 0f;
+            float trailW = 0f;
+            if (leading != null) {
+                var m = cx.layout(leading, new BoxConstraints(0f, w, 0f, h), false);
+                leadW = m.width();
+                float lx = rtl ? w - leadPad - leadW : leadPad;
+                cx.place(leading, lx, (h - m.height()) / 2f);
+            }
+            if (trailing != null) {
+                var m = cx.layout(trailing, new BoxConstraints(0f, w, 0f, h), false);
+                trailW = m.width();
+                float tx = rtl ? trailPad : w - trailPad - trailW;
+                cx.place(trailing, tx, (h - m.height()) / 2f);
+            }
+            float minX = (rtl ? trailPad + trailW : leadPad + leadW) + 4f;
+            float maxX = w - (rtl ? leadPad + leadW : trailPad + trailW) - 4f;
+            float avail = Math.max(0f, maxX - minX);
+            var tm = cx.layout(title, new BoxConstraints(0f, avail, 0f, h), false);
+            float centeredX = (w - tm.width()) / 2f;
+            float x = Math.clamp(centeredX, minX, Math.max(minX, maxX - tm.width()));
+            cx.place(title, x, (h - tm.height()) / 2f);
+            return LayoutMetrics.of(w, h);
         }
     }
 
-    /// Paints the scroll-faded bottom hairline divider above children.
-    @Override
-    public void paintOverlay(Canvas canvas, Rect bounds) {
-        if (bounds.isEmpty()) return;
-        float t = scrolledFraction();
-        if (t > 0.01f) {
-            var colors = Material3Tokens.from(environment()).colors();
-            canvas.fillRect(new Rect(bounds.x(), bounds.maxY() - 1f, bounds.width(), 1f),
-                    Brush.solid(Color.of(colors.outlineVariant().space(),
-                            colors.outlineVariant().c0(), colors.outlineVariant().c1(),
-                            colors.outlineVariant().c2(), t)));
+    /// Applies asymmetric inline padding mirroring automatically in RTL.
+    @NotNullByDefault
+    private static final class AsymmetricInlinePadding extends ContainerWidget {
+        /// Wrapped child widget.
+        private final Widget child;
+        /// Leading inline padding.
+        private final float start;
+        /// Trailing inline padding.
+        private final float end;
+
+        /// Wraps `child` with start/end inline padding.
+        AsymmetricInlinePadding(Widget child, float start, float end) {
+            this.child = child;
+            this.start = start;
+            this.end = end;
+            children(child);
+        }
+
+        /// Measures and places `child` within asymmetric inline padding.
+        @Override
+        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+            float left = rtl ? end : start;
+            float right = rtl ? start : end;
+            var m = cx.layout(child, limits.deflate(left + right, 0f), false);
+            float w = Math.clamp(m.width() + left + right, limits.minWidth(), limits.maxWidth());
+            float h = Math.clamp(m.height(), limits.minHeight(), limits.maxHeight());
+            cx.place(child, left, (h - m.height()) / 2f);
+            return LayoutMetrics.of(w, h);
+        }
+    }
+
+    /// Applies asymmetric four-side padding mirroring inline edges in RTL.
+    @NotNullByDefault
+    private static final class AsymmetricPadding extends ContainerWidget {
+        /// Wrapped child widget.
+        private final Widget child;
+        /// Leading inline padding.
+        private final float start;
+        /// Trailing inline padding.
+        private final float end;
+        /// Top padding.
+        private final float top;
+        /// Bottom padding.
+        private final float bottom;
+
+        /// Wraps `child` with explicit four-side padding.
+        AsymmetricPadding(Widget child, float start, float end, float top, float bottom) {
+            this.child = child;
+            this.start = start;
+            this.end = end;
+            this.top = top;
+            this.bottom = bottom;
+            children(child);
+        }
+
+        /// Measures and places `child` within the padding frame.
+        @Override
+        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+            float left = rtl ? end : start;
+            float right = rtl ? start : end;
+            var m = cx.layout(child, limits.deflate(left + right, top + bottom), false);
+            cx.place(child, left, top);
+            var size = limits.constrain(new Size(m.width() + left + right, m.height() + top + bottom));
+            return LayoutMetrics.of(size.width(), size.height());
         }
     }
 

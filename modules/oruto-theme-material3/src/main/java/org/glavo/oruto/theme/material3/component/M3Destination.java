@@ -14,6 +14,7 @@ import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Switch;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.PhysicalKey;
@@ -32,9 +33,11 @@ import org.glavo.oruto.core.widgets.MainAxisAlignment;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.theme.material3.Material3TypeScale;
 import org.glavo.oruto.theme.material3.internal.M3SpringValue;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -126,55 +129,105 @@ final class M3Destination extends Component {
         return selected.peek() ? SemanticFlag.SELECTED.mask() : 0;
     }
 
-    /// Applies the selected tint directly to the icon, including alternate glyphs.
+    /// Applies the selected or hovered/focused/pressed tint directly to the icon.
     private void tint(Widget icon) {
         icon.style(s -> s.bind(StyleKey.FOREGROUND, () -> {
             var colors = Material3Tokens.from(environment()).colors();
-            return selected.get() ? colors.onSecondaryContainer() : colors.onSurfaceVariant();
+            if (selected.get()) return colors.onSecondaryContainer();
+            boolean engaged = hovered || pressed || (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
+            return engaged ? colors.onSurface() : colors.onSurfaceVariant();
         }));
     }
 
     /// Builds icon slot and label caption.
     @Override
     protected Widget build(BuildContext cx) {
-        var icon = item.selectedIcon() == null || item.selectedIcon() == item.icon() ? item.icon()
-                : Switch.of(selected, active -> active ? Objects.requireNonNull(item.selectedIcon()) : item.icon());
-        tint(item.icon());
-        if (item.selectedIcon() != null && item.selectedIcon() != item.icon()) tint(item.selectedIcon());
-        if (item.badge() == null) {
-            pill.children(icon);
+        var pillChildren = new java.util.ArrayList<Widget>();
+        @Nullable Widget baseIcon = item.icon();
+        @Nullable Widget selIcon = item.selectedIcon();
+        if (baseIcon != null) {
+            Widget icon = selIcon == null || selIcon == baseIcon ? baseIcon
+                    : Switch.of(selected, active -> active ? Objects.requireNonNull(selIcon) : baseIcon);
+            tint(baseIcon);
+            if (selIcon != null && selIcon != baseIcon) tint(selIcon);
+            pillChildren.add(icon);
         } else {
+            pillChildren.add(Box.create().size(24f, 24f));
+        }
+        if (item.badge() != null) {
             var badge = Box.create();
             if (item.badge().isEmpty()) {
                 badge.size(6f, 6f);
             } else {
                 var text = TextWidget.of(item.badge()).maxLines(1);
-                text.style(s -> s.fontSize(10f).fontWeight(600).bind(StyleKey.FOREGROUND,
+                M3Typography.apply(text, Material3TypeScale::labelSmall);
+                text.style(s -> s.bind(StyleKey.FOREGROUND,
                         () -> Material3Tokens.from(environment()).colors().onError()));
-                badge.height(16f).child(text).style(s -> s.paddingInline(4f).paddingBlock(1f));
+                badge.height(16f).child(text).style(s -> s.paddingInline(4f));
             }
             badge.style(s -> s.rounded(999f).bind(StyleKey.BACKGROUND,
                     () -> Brush.solid(Material3Tokens.from(environment()).colors().error())));
-            pill.children(icon, badge);
+            pillChildren.add(badge);
         }
+        pill.children(pillChildren.toArray(Widget[]::new));
+
         var col = Column.create().gap(4f).mainAxisAlignment(MainAxisAlignment.CENTER)
                 .crossAxisAlignment(CrossAxisAlignment.CENTER);
         if (behavior != M3NavigationRail.LabelBehavior.NONE) {
             var label = TextWidget.of(item.label()).maxLines(1);
             var weight = new M3SpringValue();
-            label.style(s -> s.fontSize(Material3Tokens.from(environment()).typography().labelMedium().fontSize())
-                    .bind(StyleKey.FONT_WEIGHT, () -> weight.bind(this, selected.get() ? 600f : 500f,
+            M3Typography.apply(label, Material3TypeScale::labelMedium);
+            label.style(s -> s
+                    .bind(StyleKey.FONT_WEIGHT, () -> 500f + 200f * weight.bind(this, selected.get() ? 1f : 0f,
                             Material3Tokens.from(environment()).motion().fastEffects()))
                     .bind(StyleKey.OPACITY, () -> behavior == M3NavigationRail.LabelBehavior.ALL || selected.get() ? 1f : 0f)
                     .bind(StyleKey.FOREGROUND, () -> {
-                        var colors = Material3Tokens.from(environment()).colors();
-                        return selected.get() ? colors.onSurface() : colors.onSurfaceVariant();
+                        var tokens = Material3Tokens.from(environment());
+                        var colors = tokens.colors();
+                        if (selected.get()) {
+                            return !rail && tokens.motion().expressive() ? colors.secondary() : colors.onSurface();
+                        }
+                        boolean engaged = hovered || pressed
+                                || (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
+                        return engaged ? colors.onSurface() : colors.onSurfaceVariant();
                     }));
             col.children(pill, label);
         } else {
             col.children(pill);
         }
-        return col;
+        return new DestinationFrame(col);
+    }
+
+    /// Enforces `56dp` minimum height on rail destinations and MD3 top/bottom padding on bottom bar items.
+    @NotNullByDefault
+    private final class DestinationFrame extends ContainerWidget {
+        /// Wrapped pill+label column.
+        private final Widget content;
+
+        /// Stores destination column content.
+        DestinationFrame(Widget content) {
+            this.content = content;
+            children(content);
+        }
+
+        /// Applies standard (`12/16`) vs expressive (`6/6`) bottom bar padding and `56dp` rail floor.
+        @Override
+        public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
+            float top = 0f;
+            float bottom = 0f;
+            float minH = rail ? 56f : 0f;
+            if (!rail) {
+                boolean expressive = Material3Tokens.from(environment()).motion().expressive();
+                top = expressive ? 6f : 12f;
+                bottom = expressive ? 6f : 16f;
+            }
+            var m = cx.layout(content, limits.deflate(0f, top + bottom), false);
+            float w = Math.clamp(m.width(), limits.minWidth(), limits.maxWidth());
+            float h = Math.clamp(Math.max(minH, m.height() + top + bottom), limits.minHeight(), limits.maxHeight());
+            float y = rail ? (h - m.height()) / 2f : top + Math.max(0f, (h - top - bottom - m.height()) / 2f);
+            cx.place(content, (w - m.width()) / 2f, y);
+            return LayoutMetrics.of(w, h);
+        }
     }
 
     /// The badge never contributes to the icon slot's preferred width.
@@ -191,16 +244,25 @@ final class M3Destination extends Component {
             watchPaint(selected::get);
         }
 
-        /// Centers the icon first, then offsets the badge from the same center.
+        /// Centers the icon first, then offsets the badge from the same center (RTL mirrored).
         @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            var size = limits.constrain(new Size(rail ? 56f : 64f, 32f));
+            boolean expressive = Material3Tokens.from(environment()).motion().expressive();
+            boolean circularRail = rail && behavior == M3NavigationRail.LabelBehavior.NONE;
+            float pillW = circularRail ? 56f : rail ? 56f : (expressive ? 56f : 64f);
+            float pillH = circularRail ? 56f : 32f;
+            var size = limits.constrain(new Size(pillW, pillH));
             var icon = children().getFirst();
             var m = cx.layout(icon, new BoxConstraints(0, 24, 0, 24), false);
             cx.place(icon, (size.width() - m.width()) / 2f, (size.height() - m.height()) / 2f);
             if (children().size() > 1) {
                 var badge = children().getLast();
-                cx.layout(badge, new BoxConstraints(0, 48, 0, 16), false);
-                cx.place(badge, size.width() / 2f + 6f, 2f);
+                boolean isDot = item.badge() != null && item.badge().isEmpty();
+                var bm = cx.layout(badge, new BoxConstraints(isDot ? 6f : 16f, isDot ? 6f : 34f,
+                        isDot ? 6f : 16f, isDot ? 6f : 16f), false);
+                boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+                float bx = rtl ? size.width() / 2f - 6f - bm.width() : size.width() / 2f + 6f;
+                float by = circularRail ? size.height() / 2f - 14f : 2f;
+                cx.place(badge, Math.clamp(bx, 0f, Math.max(0f, size.width() - bm.width())), by);
             }
             return LayoutMetrics.of(size.width(), size.height());
         }
@@ -211,23 +273,21 @@ final class M3Destination extends Component {
             var tokens = Material3Tokens.from(environment());
             var colors = tokens.colors();
             boolean active = selected.peek();
+            float r = bounds.height() / 2f;
             float factor = indicator.animateTo(this, active ? 1f : 0f, tokens.motion().fastSpatial());
-            var shape = RoundedRect.of(bounds, CornerRadii.all(16f));
+            var shape = RoundedRect.of(bounds, CornerRadii.all(r));
             if (factor > 0f) {
                 var fill = bounds.inset(bounds.width() * (1f - Math.min(1f, factor)) / 2f, 0f);
-                canvas.fillRoundedRect(RoundedRect.of(fill, CornerRadii.all(16f)), Brush.solid(colors.secondaryContainer()));
+                canvas.fillRoundedRect(RoundedRect.of(fill, CornerRadii.all(r)), Brush.solid(colors.secondaryContainer()));
             }
             int mask = M3Destination.this.pseudoStateMask();
-            boolean focused = (mask & PseudoState.FOCUSED.mask()) != 0;
+            boolean focused = (mask & PseudoState.FOCUS_VISIBLE.mask()) != 0;
             float alpha = layer.animateTo(this, M3StateLayer.alpha(hovered, focused, pressed && !ripple.isVisible(), false),
                     tokens.motion().fastEffects());
-            var ink = active ? colors.onSecondaryContainer() : colors.onSurfaceVariant();
+            var ink = tokens.motion().expressive() ? colors.onSecondaryContainer() : colors.onSurface();
             if (alpha > 0f) canvas.fillRoundedRect(shape, Brush.solid(M3StateLayer.overlayColor(ink, alpha)));
             ripple.paint(canvas, bounds, shape, ink);
-            if ((mask & PseudoState.FOCUS_VISIBLE.mask()) != 0) {
-                canvas.strokeRoundedRect(RoundedRect.of(bounds.inset(1.5f, 1.5f), CornerRadii.all(15f)),
-                        3f, Brush.solid(colors.secondary()));
-            }
+            M3Typography.innerFocusRing(M3Destination.this, canvas, bounds, CornerRadii.all(r));
         }
     }
 }

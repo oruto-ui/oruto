@@ -19,11 +19,12 @@ import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexItem;
 import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.text.TextDirection;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Adaptive Material Design 3 navigation scaffold switching across Compact (`< 600dp`), Medium (`600..839dp`),
-/// and Expanded (`>= 840dp`) window size classes without re-attaching mounted children.
+/// Adaptive Material Design 3 navigation scaffold switching across all 5 MD3 window size classes
+/// (`< 600dp`, `600..839dp`, `840..1199dp`, `1200..1599dp`, `>= 1600dp`) without re-attaching mounted children.
 @NotNullByDefault
 public final class M3AdaptiveNavigationScaffold extends ContainerWidget {
     /// Canonical Material Design 3 Window Size Class breakpoints.
@@ -33,14 +34,20 @@ public final class M3AdaptiveNavigationScaffold extends ContainerWidget {
         COMPACT,
         /// Tablet portrait / foldable (`600..839dp`): navigation rail hosting optional FAB.
         MEDIUM,
-        /// Desktop / tablet landscape (`>= 840dp`): permanent navigation drawer.
-        EXPANDED;
+        /// Tablet landscape / small desktop (`840..1199dp`): permanent navigation drawer.
+        EXPANDED,
+        /// Standard desktop (`1200..1599dp`): permanent navigation drawer.
+        LARGE,
+        /// Wide desktop (`>= 1600dp`): permanent navigation drawer.
+        EXTRA_LARGE;
 
         /// Resolves the window size class for the given physical logical width.
         public static WindowSizeClass forWidth(float widthDp) {
             if (widthDp < 600f) return COMPACT;
             if (widthDp < 840f) return MEDIUM;
-            return EXPANDED;
+            if (widthDp < 1200f) return EXPANDED;
+            if (widthDp < 1600f) return LARGE;
+            return EXTRA_LARGE;
         }
     }
 
@@ -139,7 +146,7 @@ public final class M3AdaptiveNavigationScaffold extends ContainerWidget {
                 if (fabFactory == null) {
                     yield new SafeInsetFrame(stacked, true, false);
                 }
-                yield new SafeInsetFrame(new FloatingFabLayer(stacked, fabFactory.get()), true, false);
+                yield new SafeInsetFrame(new FloatingFabLayer(stacked, navBar, fabFactory.get()), true, false);
             }
             case MEDIUM -> {
                 var rail = M3NavigationRail.controlled(items, selectedId, onSelect);
@@ -150,7 +157,7 @@ public final class M3AdaptiveNavigationScaffold extends ContainerWidget {
                         .children(rail, mainArea);
                 yield new SafeInsetFrame(row, true, true);
             }
-            case EXPANDED -> {
+            case EXPANDED, LARGE, EXTRA_LARGE -> {
                 var drawer = M3NavigationDrawer.standard(items, selectedId, onSelect);
                 if (fabFactory != null) {
                     drawer.header(Box.create().style(s -> s.paddingBlock(8f)).child(fabFactory.get()));
@@ -198,25 +205,29 @@ public final class M3AdaptiveNavigationScaffold extends ContainerWidget {
     private static final class FloatingFabLayer extends ContainerWidget {
         /// Main scaffold column.
         private final Widget base;
+        /// Bottom navigation bar whose height determines FAB clearance.
+        private final M3NavigationBar navBar;
         /// Floating action button.
         private final Widget fab;
 
         /// Constructs the overlay container.
-        FloatingFabLayer(Widget base, Widget fab) {
+        FloatingFabLayer(Widget base, M3NavigationBar navBar, Widget fab) {
             this.base = base;
+            this.navBar = navBar;
             this.fab = fab;
             children(base, fab);
         }
 
-        /// Places the base column full-bleed and floats the FAB at bottom-end above the `80dp` nav bar.
+        /// Places the base column full-bleed and floats the FAB `16dp` above the nav bar (RTL aware).
         @Override
         public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
             var size = cx.layout(base, limits, false);
             cx.place(base, 0f, 0f);
             var fm = cx.layout(fab, new BoxConstraints(0f, size.width(), 0f, size.height()), false);
-            float bottomInset = Math.max(0f, environment().get(Environment.SAFE_INSETS).height());
-            float fx = Math.max(16f, size.width() - fm.width() - 16f);
-            float fy = Math.max(16f, size.height() - bottomInset - 80f - fm.height() - 16f);
+            float navHeight = navBar.totalHeight();
+            boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+            float fx = rtl ? 16f : Math.max(16f, size.width() - fm.width() - 16f);
+            float fy = Math.max(16f, size.height() - navHeight - fm.height() - 16f);
             cx.place(fab, fx, fy);
             return size;
         }

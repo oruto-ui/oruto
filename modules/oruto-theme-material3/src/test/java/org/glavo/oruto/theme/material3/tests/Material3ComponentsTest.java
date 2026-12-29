@@ -166,6 +166,10 @@ final class Material3ComponentsTest {
             platform.commit();
             platform.commit();
             assertEquals(M3AdaptiveNavigationScaffold.WindowSizeClass.EXPANDED, scaffold.activeSizeClass());
+            assertEquals(M3AdaptiveNavigationScaffold.WindowSizeClass.LARGE,
+                    M3AdaptiveNavigationScaffold.WindowSizeClass.forWidth(1200f));
+            assertEquals(M3AdaptiveNavigationScaffold.WindowSizeClass.EXTRA_LARGE,
+                    M3AdaptiveNavigationScaffold.WindowSizeClass.forWidth(1600f));
             try (var pixels = platform.renderPixels(RESOURCES)) {
                 assertTrue(pixels.byteSize() > 0);
             }
@@ -282,7 +286,7 @@ final class Material3ComponentsTest {
                 var pill = Objects.requireNonNull(icon.parent());
                 var rect = Objects.requireNonNull(pill.layoutGeometry()).logicalBounds();
                 assertEquals(rail ? 56f : 64f, rect.width());
-                assertEquals(rail ? 40f : 108f, rect.centerX(), 1f);
+                assertEquals(rail ? 40f : 104f, rect.centerX(), 1f);
                 assertEquals(rect.centerX(), Objects.requireNonNull(icon.layoutGeometry()).logicalBounds().centerX());
                 selected.set("two");
                 platform.commit();

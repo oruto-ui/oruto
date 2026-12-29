@@ -1,8 +1,12 @@
 package org.glavo.oruto.theme.material3.component;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.CornerRadii;
@@ -18,6 +22,7 @@ import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Switch;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusScopeConfig;
 import org.glavo.oruto.core.focus.FocusTarget;
@@ -38,13 +43,16 @@ import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexItem;
 import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.ScrollView;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.theme.material3.Material3TypeScale;
 import org.glavo.oruto.theme.material3.internal.M3SpringValue;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -76,8 +84,12 @@ public final class M3NavigationDrawer extends Component {
     private final Runnable onDismiss;
     /// Optional header widget (for example app brand title).
     private @Nullable Widget header;
-    /// Drawer width in logical units.
-    private float width = 300f;
+    /// Optional section header titles keyed by destination index.
+    private final Map<Integer, String> sectionHeaders = new HashMap<>();
+    /// Destination indices preceded by a hairline section divider.
+    private final Set<Integer> dividers = new HashSet<>();
+    /// Drawer width in logical units (default `360dp` per MD3 spec).
+    private float width = 360f;
     /// Retained destination rows for Up/Down arrow navigation.
     private final List<DrawerRow> rows = new ArrayList<>();
 
@@ -115,10 +127,22 @@ public final class M3NavigationDrawer extends Component {
     /// Sets an optional drawer header widget.
     public M3NavigationDrawer header(@Nullable Widget widget) { header = widget; return this; }
 
-    /// Overrides the drawer width (default `300dp`; canonical max `360dp`).
+    /// Overrides the drawer width (default `360dp`).
     public M3NavigationDrawer width(float value) {
         width = Math.max(220f, value);
         markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Inserts a `titleSmall` section header immediately before destination `beforeIndex`.
+    public M3NavigationDrawer sectionHeader(int beforeIndex, String title) {
+        sectionHeaders.put(beforeIndex, Objects.requireNonNull(title));
+        return this;
+    }
+
+    /// Inserts a horizontal hairline divider immediately before destination `beforeIndex`.
+    public M3NavigationDrawer dividerBefore(int beforeIndex) {
+        dividers.add(beforeIndex);
         return this;
     }
 
@@ -166,7 +190,9 @@ public final class M3NavigationDrawer extends Component {
             });
             panel.addGestureRecognizer(DirectionalDragGestureRecognizer.horizontal()
                     .onEnd(end -> {
-                        if (!end.cancelled() && end.velocityX() < -250f) {
+                        boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+                        boolean dismiss = rtl ? end.velocityX() > 250f : end.velocityX() < -250f;
+                        if (!end.cancelled() && dismiss) {
                             onDismiss.run();
                         }
                     }).build());
@@ -193,8 +219,9 @@ public final class M3NavigationDrawer extends Component {
                             availableW, availableW, availableH, availableH), false);
                     lcx.place(scrim, 0f, 0f);
                     float w = Math.min(width, size.width());
+                    boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
                     lcx.layout(panel, new org.glavo.oruto.core.layout.BoxConstraints(w, w, size.height(), size.height()), false);
-                    lcx.place(panel, 0f, 0f);
+                    lcx.place(panel, rtl ? size.width() - w : 0f, 0f);
                     return size;
                 }
             };
@@ -204,15 +231,29 @@ public final class M3NavigationDrawer extends Component {
         });
     }
 
-    /// Builds the `surfaceContainerLow` drawer sheet populated with `56dp` pill destination rows.
+    /// Builds the drawer sheet populated with scrollable `56dp` pill destination rows.
     private DrawerPanel buildPanel(boolean modal) {
         rows.clear();
         var entries = new ArrayList<Widget>();
-        var col = Column.create().gap(4f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        var col = Column.create().gap(0f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
         if (header != null) {
             entries.add(new M3Slot(header));
         }
         for (int i = 0; i < items.size(); i++) {
+            if (dividers.contains(i)) {
+                var div = Box.create().height(1f).style(s -> s
+                        .bind(StyleKey.BACKGROUND, () -> Brush.solid(
+                                Material3Tokens.from(environment()).colors().outlineVariant())));
+                entries.add(Box.create().style(s -> s.paddingInline(16f).paddingBlock(8f)).child(div));
+            }
+            @Nullable String secTitle = sectionHeaders.get(i);
+            if (secTitle != null) {
+                var heading = TextWidget.of(secTitle).maxLines(1);
+                M3Typography.apply(heading, Material3TypeScale::titleSmall);
+                heading.style(s -> s.bind(StyleKey.FOREGROUND,
+                        () -> Material3Tokens.from(environment()).colors().onSurfaceVariant()));
+                entries.add(Box.create().style(s -> s.paddingInline(16f).paddingBlock(12f)).child(heading));
+            }
             var item = items.get(i);
             int idx = i;
             var row = new DrawerRow(item, Signal.computed(() -> selectedId.get().equals(item.id())),
@@ -224,7 +265,7 @@ public final class M3NavigationDrawer extends Component {
             entries.add(row);
         }
         col.children(entries.toArray(Widget[]::new));
-        return new DrawerPanel(width, modal, col);
+        return new DrawerPanel(width, modal, ScrollView.of(col));
     }
 
     /// Moves keyboard focus cyclically along drawer rows on Up/Down arrows.
@@ -250,17 +291,23 @@ public final class M3NavigationDrawer extends Component {
             this.modal = modal;
             this.content = content;
             style(s -> s
-                    .bind(StyleKey.CORNER_RADII, () -> modal
-                            ? new CornerRadii(0f, 28f, 28f, 0f) : CornerRadii.ZERO)
-                    .bind(StyleKey.BACKGROUND, () -> Brush.solid(
-                            Material3Tokens.from(environment()).colors().surfaceContainerLow())));
+                    .bind(StyleKey.CORNER_RADII, () -> {
+                        if (!modal) return CornerRadii.ZERO;
+                        float r = Material3Tokens.from(environment()).shapes().large();
+                        boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+                        return rtl ? new CornerRadii(r, 0f, 0f, r) : new CornerRadii(0f, r, r, 0f);
+                    })
+                    .bind(StyleKey.BACKGROUND, () -> {
+                        var colors = Material3Tokens.from(environment()).colors();
+                        return Brush.solid(modal ? colors.surfaceContainerLow() : colors.surface());
+                    }));
         }
 
         /// Paints the shadow outside the panel, below its surface and children.
         @Override public void paintUnderlay(Canvas canvas, Rect bounds) {
             if (!modal) return;
             Material3Elevation.drawElevation(canvas, RoundedRect.of(bounds, presented(StyleKey.CORNER_RADII)),
-                    Material3Tokens.from(environment()).colors(), 1, 1f);
+                    Material3Tokens.from(environment()).colors(), Material3Elevation.LEVEL_1, 1f);
         }
 
         /// Opts into tonal container painting by `SceneProjector`.
@@ -273,12 +320,13 @@ public final class M3NavigationDrawer extends Component {
             return Box.create().width(width).style(s -> s.paddingInline(12f).paddingBlock(12f)).child(content);
         }
 
-        /// Paints a trailing hairline border in standard permanent mode.
+        /// Paints a trailing hairline border in standard permanent mode (mirrored in RTL).
         @Override
         public void paintOverlay(Canvas canvas, Rect bounds) {
             if (bounds.isEmpty() || modal) return;
+            boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
             var colors = Material3Tokens.from(environment()).colors();
-            canvas.fillRect(new Rect(bounds.maxX() - 1f, bounds.y(), 1f, bounds.height()),
+            canvas.fillRect(new Rect(rtl ? bounds.x() : bounds.maxX() - 1f, bounds.y(), 1f, bounds.height()),
                     Brush.solid(colors.outlineVariant()));
         }
     }
@@ -367,53 +415,111 @@ public final class M3NavigationDrawer extends Component {
         @Override
         public boolean paintsDecoration() { return true; }
 
-        /// Builds leading icon, label, and optional badge text.
+        /// Builds leading `24x24` icon, `labelLarge` label, and optional `labelLarge` badge text.
         @Override
         protected Widget build(BuildContext cx) {
             var label = TextWidget.of(item.label()).maxLines(1);
-            label.style(s -> s.fontSize(14f).fontWeight(500).bind(StyleKey.FOREGROUND, () -> {
-                var colors = Material3Tokens.from(environment()).colors();
-                return selected.get() ? colors.onSecondaryContainer() : colors.onSurfaceVariant();
-            }));
+            M3Typography.apply(label, Material3TypeScale::labelLarge);
+            label.style(s -> s
+                    .bind(StyleKey.FONT_WEIGHT, () -> selected.get() ? 700f : 500f)
+                    .bind(StyleKey.FOREGROUND, () -> {
+                        var colors = Material3Tokens.from(environment()).colors();
+                        if (selected.get()) return colors.onSecondaryContainer();
+                        boolean engaged = hovered || pressed
+                                || (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
+                        return engaged ? colors.onSurface() : colors.onSurfaceVariant();
+                    }));
             FlexItem.grow(1f).applyTo(label);
-            var icon = Switch.of(selected, active ->
-                    active && item.selectedIcon() != null ? item.selectedIcon() : item.icon());
             var row = Row.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER);
+            var rowSlots = new ArrayList<Widget>();
+            if (item.icon() != null) {
+                var baseIcon = item.icon();
+                var selIcon = item.selectedIcon();
+                baseIcon.style(s -> s.bind(StyleKey.FOREGROUND, () -> {
+                    var colors = Material3Tokens.from(environment()).colors();
+                    if (selected.get()) return colors.onSecondaryContainer();
+                    boolean engaged = hovered || pressed
+                            || (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
+                    return engaged ? colors.onSurface() : colors.onSurfaceVariant();
+                }));
+                if (selIcon != null && selIcon != baseIcon) {
+                    selIcon.style(s -> s.bind(StyleKey.FOREGROUND, () -> {
+                        var colors = Material3Tokens.from(environment()).colors();
+                        return selected.get() ? colors.onSecondaryContainer() : colors.onSurfaceVariant();
+                    }));
+                }
+                Widget iconNode = selIcon == null || selIcon == baseIcon ? baseIcon
+                        : Switch.of(selected, active -> active ? selIcon : baseIcon);
+                rowSlots.add(Box.create().size(24f, 24f).child(iconNode));
+            }
+            rowSlots.add(label);
             if (item.badge() != null && !item.badge().isEmpty()) {
                 var badge = TextWidget.of(item.badge()).maxLines(1);
-                badge.style(s -> s.fontSize(12f).fontWeight(500).bind(StyleKey.FOREGROUND,
-                        () -> Material3Tokens.from(environment()).colors().onSurfaceVariant()));
-                row.children(icon, label, badge);
-            } else {
-                row.children(icon, label);
+                M3Typography.apply(badge, Material3TypeScale::labelLarge);
+                badge.style(s -> s.bind(StyleKey.FOREGROUND, () -> {
+                    var colors = Material3Tokens.from(environment()).colors();
+                    return selected.get() ? colors.onSecondaryContainer() : colors.onSurfaceVariant();
+                }));
+                rowSlots.add(badge);
             }
-            var box = Box.create().height(56f).style(s -> s.paddingInline(16f));
-            box.children(row);
-            return box;
+            row.children(rowSlots.toArray(Widget[]::new));
+            return new AsymmetricRowPadding(row, 16f, 24f);
         }
 
-        /// Paints hover/press state layer, ripple, and focus ring above the full-pill row.
+        /// Paints hover/press state layer, ripple, and inner focus ring above the full-pill row.
         @Override
         public void paintOverlay(Canvas canvas, Rect bounds) {
             if (bounds.isEmpty()) return;
             var colors = Material3Tokens.from(environment()).colors();
             boolean active = selected.peek();
             var shape = RoundedRect.of(bounds, CornerRadii.all(bounds.height() / 2f));
-            boolean focused = (pseudoStateMask() & PseudoState.FOCUSED.mask()) != 0;
-            float alpha = stateAlpha.animateTo(this, M3StateLayer.alpha(hovered, focused, pressed && !ripple.isVisible(), false),
+            boolean focused = (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
+            float alpha = stateAlpha.animateTo(this,
+                    M3StateLayer.alpha(hovered, focused, pressed && !ripple.isVisible(), false),
                     Material3Tokens.from(environment()).motion().fastEffects());
-            var tint = active ? colors.onSecondaryContainer() : colors.onSurface();
+            var stateTint = active ? colors.onSecondaryContainer() : colors.onSurface();
+            var pressTint = colors.onSecondaryContainer();
             if (alpha > 0f) {
-                canvas.fillRoundedRect(shape, Brush.solid(M3StateLayer.overlayColor(tint, alpha)));
+                canvas.fillRoundedRect(shape, Brush.solid(M3StateLayer.overlayColor(stateTint, alpha)));
             }
             if (ripple.isVisible()) {
-                ripple.paint(canvas, bounds, shape, tint);
+                ripple.paint(canvas, bounds, shape, pressTint);
             }
-            if ((pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0) {
-                canvas.strokeRoundedRect(RoundedRect.of(bounds.inset(1.5f, 1.5f),
-                        CornerRadii.all(Math.max(0f, bounds.height() / 2f - 1.5f))),
-                        3f, Brush.solid(colors.secondary()));
-            }
+            M3Typography.innerFocusRing(this, canvas, bounds, CornerRadii.all(bounds.height() / 2f));
+        }
+    }
+
+    /// Places drawer row content at `56dp` height with `16dp` leading and `24dp` trailing padding (RTL mirrored).
+    @NotNullByDefault
+    private static final class AsymmetricRowPadding extends ContainerWidget {
+        /// Wrapped row content.
+        private final Widget child;
+        /// Leading inline padding.
+        private final float start;
+        /// Trailing inline padding.
+        private final float end;
+
+        /// Wraps `child` with asymmetric inline padding.
+        AsymmetricRowPadding(Widget child, float start, float end) {
+            this.child = child;
+            this.start = start;
+            this.end = end;
+            children(child);
+        }
+
+        /// Measures `child` centered vertically inside a `56dp` pill row.
+        @Override
+        public org.glavo.oruto.core.layout.LayoutMetrics measure(
+                org.glavo.oruto.core.layout.LayoutContext cx,
+                org.glavo.oruto.core.layout.BoxConstraints limits) {
+            boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
+            float left = rtl ? end : start;
+            float right = rtl ? start : end;
+            var m = cx.layout(child, limits.deflate(left + right, 0f), false);
+            float w = Math.clamp(m.width() + left + right, limits.minWidth(), limits.maxWidth());
+            float h = Math.clamp(56f, limits.minHeight(), limits.maxHeight());
+            cx.place(child, left, (h - m.height()) / 2f);
+            return org.glavo.oruto.core.layout.LayoutMetrics.of(w, h);
         }
     }
 }

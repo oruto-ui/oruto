@@ -10,6 +10,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.scene.OverlayPainter;
@@ -18,8 +19,11 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
+import org.glavo.oruto.core.widgets.FlexItem;
+import org.glavo.oruto.core.widgets.MainAxisAlignment;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -39,6 +43,15 @@ public final class M3NavigationRail extends Component implements OverlayPainter 
         NONE
     }
 
+    /// Vertical alignment of the destination group inside the rail.
+    @NotNullByDefault
+    public enum GroupAlignment {
+        /// Anchors destinations near the top below the optional header.
+        TOP,
+        /// Centers destinations vertically in the remaining rail height.
+        CENTER
+    }
+
     /// Ordered destinations.
     private final @Unmodifiable List<M3NavigationItem> items;
     /// Active destination ID signal.
@@ -49,6 +62,10 @@ public final class M3NavigationRail extends Component implements OverlayPainter 
     private @Nullable Widget header;
     /// Label visibility policy.
     private LabelBehavior labelBehavior = LabelBehavior.ALL;
+    /// Destination group vertical alignment.
+    private GroupAlignment groupAlignment = GroupAlignment.TOP;
+    /// Whether to draw the trailing hairline divider (defaults to `false` per MD3 spec).
+    private boolean showDivider;
     /// Destination tab references for Up/Down arrow navigation.
     private final List<M3Destination> tabs = new ArrayList<>();
 
@@ -78,6 +95,18 @@ public final class M3NavigationRail extends Component implements OverlayPainter 
         return this;
     }
 
+    /// Sets vertical alignment of the destination group.
+    public M3NavigationRail groupAlignment(GroupAlignment value) {
+        groupAlignment = Objects.requireNonNull(value);
+        return this;
+    }
+
+    /// Enables or disables the optional trailing hairline divider (default `false`).
+    public M3NavigationRail showDivider(boolean value) {
+        showDivider = value;
+        return this;
+    }
+
     /// Exposes `TAB_LIST` semantic role.
     @Override
     public SemanticRole semanticRole() { return SemanticRole.TAB_LIST; }
@@ -86,13 +115,15 @@ public final class M3NavigationRail extends Component implements OverlayPainter 
     @Override
     public boolean paintsDecoration() { return true; }
 
-    /// Builds the `80dp` vertical column of rail header and destinations.
+    /// Builds the `80dp` vertical column separating header (`40dp` gap) from the destination group.
     @Override
     protected Widget build(BuildContext cx) {
         tabs.clear();
-        var col = Column.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER);
+        var group = Column.create().gap(12f)
+                .crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .mainAxisAlignment(groupAlignment == GroupAlignment.CENTER
+                        ? MainAxisAlignment.CENTER : MainAxisAlignment.START);
         var entries = new ArrayList<Widget>();
-        if (header != null) entries.add(header);
         for (int i = 0; i < items.size(); i++) {
             var item = items.get(i);
             int idx = i;
@@ -102,9 +133,19 @@ public final class M3NavigationRail extends Component implements OverlayPainter 
             tabs.add(tab);
             entries.add(tab);
         }
-        col.children(entries.toArray(Widget[]::new));
+        group.children(entries.toArray(Widget[]::new));
+        FlexItem.grow(1f).applyTo(group);
+
+        var outer = Column.create().gap(0f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        if (header != null) {
+            var headerWrap = Box.create().style(s -> s.paddingBlock(0f)).child(header);
+            var spacer = Box.create().height(40f);
+            outer.children(headerWrap, spacer, group);
+        } else {
+            outer.children(group);
+        }
         var box = Box.create().width(80f).style(s -> s.paddingBlock(12f));
-        box.children(col);
+        box.children(outer);
         return box;
     }
 
@@ -115,12 +156,13 @@ public final class M3NavigationRail extends Component implements OverlayPainter 
         focusManager().requestFocus(new FocusTarget(tabs.get(next), null), FocusOrigin.KEYBOARD, true);
     }
 
-    /// Paints the trailing hairline divider above children.
+    /// Paints the optional trailing hairline divider above children (mirrored in RTL).
     @Override
     public void paintOverlay(Canvas canvas, Rect bounds) {
-        if (bounds.isEmpty()) return;
+        if (!showDivider || bounds.isEmpty()) return;
+        boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
         var colors = Material3Tokens.from(environment()).colors();
-        canvas.fillRect(new Rect(bounds.maxX() - 1f, bounds.y(), 1f, bounds.height()),
+        canvas.fillRect(new Rect(rtl ? bounds.x() : bounds.maxX() - 1f, bounds.y(), 1f, bounds.height()),
                 Brush.solid(colors.outlineVariant()));
     }
 }
