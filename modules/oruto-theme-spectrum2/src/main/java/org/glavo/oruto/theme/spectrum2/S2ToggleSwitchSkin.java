@@ -19,9 +19,12 @@ import static org.glavo.oruto.widgets.ToggleSwitch.*;
 
 /// Binary switch with a bordered off state and an animated round thumb.
 @NotNullByDefault
-final class S2ToggleSwitchSkin implements ControlSkin<ToggleSwitch>, IndependentCompositionSkin {
+final class S2ToggleSwitchSkin implements ControlSkin<ToggleSwitch>, IndependentCompositionSkin, ToggleSwitch.TrackGeometry {
     /// Label retained until the next measure.
     private @Nullable TextLayoutResult caption;
+
+    /// Exact thumb travel between unchecked and checked positions.
+    @Override public float thumbTravel(ToggleSwitch control) { return 16f; }
 
     /// Reserves the entire track and focus halo before the caption.
     @Override public LayoutMetrics measure(ToggleSwitch c, LayoutContext cx, BoxConstraints limits) {
@@ -35,17 +38,18 @@ final class S2ToggleSwitchSkin implements ControlSkin<ToggleSwitch>, Independent
         if (box.isEmpty()) return;
         var p = c.theme().palette();
         boolean disabled = c.isEffectivelyDisabled();
+        boolean on = c.visualChecked();
         var off = disabled ? p.textDisabled() : c.hasPseudoState(PseudoState.HOVERED) ? p.textPrimary() : p.borderStrong();
         var track = slot(c, box, 4, 34, 18);
         var shape = c.partShape(TRACK, rounded(track, 9));
-        canvas.fillRoundedRect(shape, c.partBrush(TRACK, c.checked() ? accent(c) : p.surfaceSubtle()));
-        c.paintPartBorder(TRACK, canvas, shape, c.checked() ? 0 : 2, off);
+        canvas.fillRoundedRect(shape, c.partBrush(TRACK, on ? accent(c) : p.surfaceSubtle()));
+        c.paintPartBorder(TRACK, canvas, shape, on ? 0 : 2, off);
         if (!c.usesIndependentComposition()) {
             float position = c.thumbPosition();
             float radius = 6 + position;
             var thumb = slot(c, track, 9 - radius + position * 16, 2 * radius, 2 * radius);
             c.paintPartCircle(THUMB, canvas, thumb,
-                    c.checked() ? disabled ? p.surface() : p.onAccent() : off, 0, p.border(), null);
+                    on ? disabled ? p.surface() : p.onAccent() : off, 0, p.border(), null);
         }
         var labelInk = c.partInk(LABEL, disabled ? p.textDisabled() : p.textPrimary());
         canvas.withClip(box, clip -> text(c, clip, box, 46, caption, labelInk));
@@ -65,7 +69,7 @@ final class S2ToggleSwitchSkin implements ControlSkin<ToggleSwitch>, Independent
         var endThumb = slot(c, track, 18, 14, 14);
         float pivotX = bounds.x() + startThumb.centerX();
         float pivotY = bounds.y() + startThumb.centerY();
-        var fill = c.checked() ? (disabled ? p.surface() : p.onAccent()) : off;
+        var fill = c.visualChecked() ? (disabled ? p.surface() : p.onAccent()) : off;
         var border = p.border();
         return List.of(new CompositionSubLayer(1,
                 canvas -> c.paintPartCircle(THUMB, canvas, startThumb, fill, 0, border, null),

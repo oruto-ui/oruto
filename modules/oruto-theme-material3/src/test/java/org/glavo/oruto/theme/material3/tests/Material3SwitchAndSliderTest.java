@@ -1,13 +1,23 @@
 package org.glavo.oruto.theme.material3.tests;
 
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.control.RangeSlider;
+import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.PointerKind;
+import org.glavo.oruto.core.input.StylusTool;
 import org.glavo.oruto.core.style.PseudoState;
+import org.glavo.oruto.render.cpu.CpuAlphaMode;
+import org.glavo.oruto.render.cpu.CpuPixelFormat;
+import org.glavo.oruto.render.cpu.CpuRenderTarget;
+import org.glavo.oruto.render.cpu.CpuRenderer;
 import org.glavo.oruto.render.cpu.ImageResourceResolver;
 import org.glavo.oruto.render.cpu.RenderResources;
+import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.theme.material3.Material3Theme;
 import org.glavo.oruto.widgets.Slider;
@@ -15,10 +25,12 @@ import org.glavo.oruto.widgets.ToggleSwitch;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
+import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.ByteOrder;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -47,6 +59,60 @@ final class Material3SwitchAndSliderTest {
             platform.commit();
             byte[] pressedPixels = capture(platform);
             assertFalse(Arrays.equals(onPixels, pressedPixels));
+        }
+    }
+
+    /// Dragging an MD3 `ToggleSwitch` updates pixels live, previews `visualChecked()`, and springs back below 50%.
+    @Test
+    void toggleSwitchDragUpdatesPixelsAndSpringsBack() {
+        var sw = ToggleSwitch.of("Sync", false);
+        try (var platform = HeadlessTestPlatform.create(new Size(160, 60), 1f, Color.WHITE)) {
+            platform.mount(sw, Material3Theme.light().environment());
+            byte[] rest = captureComposed(platform);
+            var ui = platform.runtime();
+
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.DOWN,
+                    20f, 24f, 0, 0, 0, false, 1, 1, 0, platform.nowNanos(),
+                    ui.surfaceGeneration(), ui.commitVersion()));
+            platform.commit();
+            platform.advanceTime(Duration.ofMillis(16));
+            // MD3 thumb travel is 20dp; +6dp = 30%.
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.MOVE,
+                    26f, 24f, 0, 0, 0, false, 0, 1, 0, platform.nowNanos(),
+                    ui.surfaceGeneration(), ui.commitVersion()));
+            platform.commit();
+            byte[] partial = captureComposed(platform);
+            assertTrue(sw.isDragging());
+            assertFalse(sw.visualChecked());
+            assertFalse(Arrays.equals(rest, partial));
+
+            // Crossing 50% (+12dp = 60%) flips visualChecked() live.
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.MOVE,
+                    32f, 24f, 0, 0, 0, false, 0, 1, 0, platform.nowNanos(),
+                    ui.surfaceGeneration(), ui.commitVersion()));
+            platform.commit();
+            byte[] crossed = captureComposed(platform);
+            assertTrue(sw.visualChecked());
+            assertFalse(Arrays.equals(partial, crossed));
+
+            // Drag back to 30% and release: bounces back to unchecked.
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.MOVE,
+                    26f, 24f, 0, 0, 0, false, 0, 1, 0, platform.nowNanos(),
+                    ui.surfaceGeneration(), ui.commitVersion()));
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.UP,
+                    26f, 24f, 0, 0, 0, false, 1, 0, 0, platform.nowNanos(),
+                    ui.surfaceGeneration(), ui.commitVersion()));
+            // Leave the root viewport so hover halo and engaged thumb tint clear before comparing against rest pixels.
+            ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.LEAVE,
+                    -1f, -1f, 0, 0, 0, false, 0, 0, 0, platform.nowNanos(),
+                    ui.surfaceGeneration(), ui.commitVersion()));
+            platform.commit();
+            assertFalse(sw.checked());
+            // Step frame-by-frame so M3Ripple and M3SpringValue (which cap their first tick dt to ~16ms) fully settle.
+            for (int i = 0; i < 40; i++) platform.advanceTime(Duration.ofMillis(16));
+            platform.commit();
+            assertEquals(0f, sw.thumbPosition(), 0.002f);
+            assertArrayEquals(rest, captureComposed(platform));
         }
     }
 
@@ -96,6 +162,19 @@ final class Material3SwitchAndSliderTest {
         try (var pixels = platform.renderPixels(RESOURCES)) {
             return pixels.segment().toArray(ValueLayout.JAVA_BYTE);
         }
+    }
+
+    /// Renders the latest scene with its composition tracks sampled at the platform clock.
+    private static byte[] captureComposed(HeadlessTestPlatform platform) {
+        var scene = Objects.requireNonNull(platform.runtime().lastScene());
+        int w = Math.round(scene.viewportSize().width() * scene.scaleFactor());
+        int h = Math.round(scene.viewportSize().height() * scene.scaleFactor());
+        byte[] bytes = new byte[w * h * 4];
+        var target = CpuRenderTarget.of(MemorySegment.ofArray(bytes), w, h, w * 4,
+                CpuPixelFormat.RGBA8_UNORM, CpuAlphaMode.STRAIGHT, ColorSpace.SRGB);
+        var pose = EvaluatedPose.sample(scene.compositionTracks(), platform.nowNanos());
+        new CpuRenderer().render(scene, pose, target, RESOURCES, null);
+        return bytes;
     }
 
     /// Asserts that an opaque interior pixel matching `rgb` exists inside `image`.

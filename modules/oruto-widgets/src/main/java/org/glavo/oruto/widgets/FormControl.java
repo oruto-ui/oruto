@@ -2,6 +2,7 @@ package org.glavo.oruto.widgets;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
+import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusTarget;
@@ -22,6 +23,11 @@ abstract class FormControl<C extends FormControl<C>> extends ThemedControl<C> {
     /// Binds the press behavior to a replaceable skin.
     FormControl(ControlSkin<C> skin) {
         super(new Press<>(), skin);
+    }
+
+    /// Binds a custom interaction behavior to a replaceable skin.
+    FormControl(ControlBehavior<C> behavior, ControlSkin<C> skin) {
+        super(behavior, skin);
     }
 
     /// Applies a validated action to a specific part or the entire control.
@@ -88,7 +94,19 @@ abstract class FormControl<C extends FormControl<C>> extends ThemedControl<C> {
     /// Reset the captured press when a description is remounted.
     @Override protected void onUnmount() {
         super.onUnmount();
-        ((Press<?>) behavior()).armed = false;
+        if (behavior() instanceof Press<?> press) press.armed = false;
+    }
+
+    /// Checks whether the pointer sample lies over the armed control or subpart.
+    static boolean isOverTarget(HitTestSnapshot hits, PointerEvent event, Widget c, @Nullable PartId part) {
+        int i = hits.entries().size();
+        var pose = c.runtime().visualPose();
+        while ((i = hits.hitIndex(event.x(), event.y(), event.kind(), i, pose)) >= 0) {
+            var hit = hits.entries().get(i);
+            if (hit.widget() == c && hit.partId() == part) return !hit.disabled();
+            if (hit.policy() != HitTestPolicy.TRANSLUCENT) return false;
+        }
+        return false;
     }
 
     /// Captures a single press and activates only on release over the same live part.
@@ -129,19 +147,6 @@ abstract class FormControl<C extends FormControl<C>> extends ThemedControl<C> {
                 var hits = Objects.requireNonNull(c.runtime().lastHitTestSnapshot());
                 if (isOverTarget(hits, event, c, part)) c.activate(part);
             }
-        }
-
-        /// Checks whether the pointer sample lies over the armed control or subpart.
-        private static <C extends FormControl<C>> boolean isOverTarget(HitTestSnapshot hits, PointerEvent event,
-                                                                        C c, @Nullable PartId part) {
-            int i = hits.entries().size();
-            var pose = c.runtime().visualPose();
-            while ((i = hits.hitIndex(event.x(), event.y(), event.kind(), i, pose)) >= 0) {
-                var hit = hits.entries().get(i);
-                if (hit.widget() == c && hit.partId() == part) return !hit.disabled();
-                if (hit.policy() != HitTestPolicy.TRANSLUCENT) return false;
-            }
-            return false;
         }
 
         /// Leaves unclaimed keys and modified activation keys to default navigation.

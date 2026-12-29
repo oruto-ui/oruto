@@ -24,12 +24,16 @@ import static org.glavo.oruto.widgets.ToggleSwitch.*;
 
 /// Material Design 3 `52x32dp` switch with compositor-offloaded thumb slide and checked vector icon.
 @NotNullByDefault
-final class M3ToggleSwitchSkin extends M3InteractiveSkin<ToggleSwitch> implements IndependentCompositionSkin {
+final class M3ToggleSwitchSkin extends M3InteractiveSkin<ToggleSwitch> implements IndependentCompositionSkin, ToggleSwitch.TrackGeometry {
     /// The halo follows thumb translation without inheriting its scale.
     private final CompositionSlot haloSlot = CompositionSlot.allocate();
 
     /// Cached label layout for the latest measure pass.
     private @Nullable TextLayoutResult caption;
+
+    /// Exact thumb travel between unchecked and checked positions.
+    @Override
+    public float thumbTravel(ToggleSwitch control) { return 20f; }
 
     /// Reserves the `52x32dp` track, touch halo padding, and optional `bodyLarge` label.
     @Override
@@ -47,7 +51,7 @@ final class M3ToggleSwitchSkin extends M3InteractiveSkin<ToggleSwitch> implement
         var tokens = tokens(c);
         var colors = tokens.colors();
         boolean disabled = c.isEffectivelyDisabled();
-        boolean checked = c.checked();
+        boolean checked = c.visualChecked();
         boolean pressed = !disabled && c.hasPseudoState(PseudoState.PRESSED);
 
         var track = slot(c, box, 4f, 52f, 32f);
@@ -79,7 +83,7 @@ final class M3ToggleSwitchSkin extends M3InteractiveSkin<ToggleSwitch> implement
         if (c.isEffectivelyDisabled()) return;
         var colors = tokens(c).colors();
         var halo = new Rect(thumb.centerX() - 20f, thumb.centerY() - 20f, 40f, 40f);
-        feedback.halo(c, canvas, halo, c.checked() ? colors.primary() : colors.onSurface(),
+        feedback.halo(c, canvas, halo, c.visualChecked() ? colors.primary() : colors.onSurface(),
                 c.hasPseudoState(PseudoState.HOVERED), c.hasPseudoState(PseudoState.FOCUS_VISIBLE),
                 c.hasPseudoState(PseudoState.PRESSED), null);
     }
@@ -88,13 +92,14 @@ final class M3ToggleSwitchSkin extends M3InteractiveSkin<ToggleSwitch> implement
     private static void paintThumb(ToggleSwitch c, Canvas canvas, Rect thumb) {
         var colors = tokens(c).colors();
         boolean disabled = c.isEffectivelyDisabled();
+        boolean on = c.visualChecked();
         boolean engaged = c.hasPseudoState(PseudoState.HOVERED) || c.hasPseudoState(PseudoState.FOCUS_VISIBLE)
                 || c.hasPseudoState(PseudoState.PRESSED);
-        var fill = c.checked()
+        var fill = on
                 ? (disabled ? colors.surface() : engaged ? colors.primaryContainer() : colors.onPrimary())
                 : (disabled ? withAlpha(colors.onSurface(), 0.38f) : engaged ? colors.onSurfaceVariant() : colors.outline());
         c.paintPartCircle(THUMB, canvas, thumb, fill, 0f, colors.outline(), null);
-        if (c.checked()) {
+        if (on) {
             var icon = disabled ? withAlpha(colors.onSurface(), M3StateLayer.DISABLED_CONTENT_ALPHA)
                     : colors.primary();
             var iconBox = new Rect(thumb.centerX() - 8f, thumb.centerY() - 8f, 16f, 16f);
