@@ -207,12 +207,20 @@ See [Software rasterizer performance](software-rasterizer-performance.md) for JM
 
 ## 6. Input, Controllers, and Focus
 
+Pen samples retain tip or eraser identity, normalized pressure, tilt on each axis and twist in radians through hit testing and pointer capture. Relative motion uses logical pixels and remains independent of the absolute position. Older event constructors supply neutral axes and infer pressure from the button mask.
+
+A focused window can request unbounded mouse motion through `PointerLockCapability`. `WindowHostSession` tracks confirmation and revocation, suppresses cursor changes while locked and releases the constraint on focus loss or teardown. `Viewport3D.pointerLockOnOrbit(true)` opts into relative orbit and pan during mouse drags. Ordinary position-based dragging remains available when locking is unavailable or denied.
+
 - **Pointers, Keyboards, & Controllers**: Unified `PointerEvent` and `KeyEvent` streams route against versioned `HitTestSnapshot`s. `ControllerRouter` normalizes positional gamepad buttons, axes, deadzones, stick repeaters, and SDL `GameControllerDb` mappings across zero-bundle, zero-idle-poll Win32 (`XInput`/`RawInput`/`GameInput`), macOS (`GameController`), Linux/BSD (`evdev`/`inotify`), and Web drivers. Reactive `Environment.INPUT_MODALITY` updates focus rings and glyph hints; `ServiceLoader` `ControllerProvider`s allow external plugins to override OS drivers.
 - **Focus Architecture**: A single-writer `FocusManager` per window validates `FocusTarget(Widget, @Nullable PartId)` against `HitTestSnapshot`, maintaining `FOCUSED`, `FOCUS_VISIBLE`, `FOCUS_WITHIN`, and `EDITED` states. It supports sequential `Tab` order, 2D spatial traversal, explicit `FocusNeighbors`, `FocusBoundaryPolicy` (`WRAP`/`CLAMP`/`EXIT_TO_PARENT`), `VirtualFocusHost`, automatic scroll reveal, `FocusScope` traps/memory/inertness, `MountGuard` restoration, `OverlayCapability` non-activating overlays, and IME sync.
 
 ---
 
 ## 7. Platform Hosts, Embedded Browsers, and Tooling
+
+`WindowSpec` supplies initial window state and logical client size constraints. `ManagedWindow.windowState()` reports the last state confirmed through `WindowStateCapability`. Leaving fullscreen restores the previous normal or maximized state. Attention requests and per-axis bounds depend on the window manager. Wayland does not acknowledge minimization. Browser windows support only normal and fullscreen transitions, subject to browser permission and user activation.
+
+`WakeLockCapability` issues independent, closeable `DISPLAY` and `SYSTEM` leases. A display lease also inhibits idle system sleep. Releasing the last display lease preserves any remaining system request, and host shutdown revokes all leases. Win32 and macOS distinguish the two levels. SDL3, XDG and browser hosts use their available idle or screen inhibition mechanisms for both levels. A lease records application intent even when system policy denies the request. Video playback requests a display lease by default and releases it when playback stops or the view unmounts. Use `keepScreenAwakeWhilePlaying(false)` to opt out.
 
 ### 7.1 Native Desktop Hosts (`platform-win32`, `platform-macos`, `platform-xdg`)
 
