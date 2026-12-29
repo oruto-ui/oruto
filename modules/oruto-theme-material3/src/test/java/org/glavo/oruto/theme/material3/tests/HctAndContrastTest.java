@@ -106,9 +106,38 @@ final class HctAndContrastTest {
 
                     Material3ColorScheme high = DynamicSchemeResolver.resolve(seed, variant, isDark, 1.0);
                     assertSchemeContrast(high, 7.0, variant + " dark=" + isDark + " high");
+                    Color highestSurface = isDark ? high.surfaceBright() : high.surfaceDim();
+                    assertPair(high.primaryContainer(), highestSurface, 4.5, variant + " dark=" + isDark + " high primaryContainer/surface");
+                    assertPair(high.secondaryContainer(), highestSurface, 4.5, variant + " dark=" + isDark + " high secondaryContainer/surface");
+                    assertPair(high.tertiaryContainer(), highestSurface, 4.5, variant + " dark=" + isDark + " high tertiaryContainer/surface");
+                    assertPair(high.errorContainer(), highestSurface, 4.5, variant + " dark=" + isDark + " high errorContainer/surface");
+                    assertPair(high.primary(), highestSurface, 7.0, variant + " dark=" + isDark + " high primary/surface");
+                    assertPair(high.secondary(), highestSurface, 7.0, variant + " dark=" + isDark + " high secondary/surface");
+                    assertPair(high.tertiary(), highestSurface, 7.0, variant + " dark=" + isDark + " high tertiary/surface");
+                    assertPair(high.error(), highestSurface, 7.0, variant + " dark=" + isDark + " high error/surface");
+                    assertPair(high.outline(), highestSurface, 7.0, variant + " dark=" + isDark + " high outline/surface");
+                    assertPair(high.outlineVariant(), highestSurface, 4.5, variant + " dark=" + isDark + " high outlineVariant/surface");
+                    assertPair(high.inversePrimary(), high.inverseSurface(), 7.0, variant + " dark=" + isDark + " high inversePrimary");
                 }
             }
         }
+    }
+
+    /// Ensures Monochrome keeps chromatic error palettes and distinct Vibrant/Expressive hue rotations.
+    @Test
+    void monochromeErrorAndVariantHueTablesMatchSpec() {
+        Material3ColorScheme monoLight = DynamicSchemeResolver.resolve(
+                Color.argb8(0xFF6750A4), Material3SchemeVariant.MONOCHROME, false, 0.0);
+        assertTrue(Hct.fromColor(monoLight.error()).chroma() > 20.0);
+        assertEquals(0.0, Hct.fromColor(monoLight.primary()).chroma(), 0.5);
+        assertEquals(monoLight.surface(), monoLight.background());
+        assertEquals(monoLight.onSurface(), monoLight.onBackground());
+
+        Material3ColorScheme vibrant = DynamicSchemeResolver.resolve(
+                Color.argb8(0xFFCC4400), Material3SchemeVariant.VIBRANT, false, 0.0);
+        Material3ColorScheme expressive = DynamicSchemeResolver.resolve(
+                Color.argb8(0xFFCC4400), Material3SchemeVariant.EXPRESSIVE, false, 0.0);
+        assertNotEquals(vibrant.secondary(), expressive.secondary());
     }
 
     /// Verifies every foreground/background pair meets `minRatio`.

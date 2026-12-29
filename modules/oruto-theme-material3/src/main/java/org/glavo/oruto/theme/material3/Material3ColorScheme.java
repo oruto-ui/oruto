@@ -6,6 +6,9 @@ import org.glavo.oruto.widgets.theme.ThemePalette;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Immutable Material Design 3 color scheme holding all 46 official semantic color roles.
+///
+/// `surfaceTint` is retained for compatibility with older MD3 definitions and is superseded
+/// by tonal `surfaceContainer*` roles.
 @NotNullByDefault
 public record Material3ColorScheme(
         Color primary, Color onPrimary, Color primaryContainer, Color onPrimaryContainer,
@@ -72,6 +75,12 @@ public record Material3ColorScheme(
         Objects.requireNonNull(shadow);
     }
 
+    /// Alias for `surface()`, matching the legacy MD3 `background` semantic role.
+    public Color background() { return surface; }
+
+    /// Alias for `onSurface()`, matching the legacy MD3 `onBackground` semantic role.
+    public Color onBackground() { return onSurface; }
+
     /// Projects this Material 3 scheme into Oruto's generic 25-color `ThemePalette`.
     public ThemePalette toThemePalette(boolean isDark) {
         Color hoverSurface = M3StateLayer.composite(surfaceContainerLow, onSurface, M3StateLayer.HOVER_ALPHA);
@@ -81,8 +90,11 @@ public record Material3ColorScheme(
         Color negativeHover = M3StateLayer.composite(error, onError, M3StateLayer.HOVER_ALPHA);
         Color disabledText = M3StateLayer.overlayColor(onSurface, 0.38f);
         Color scrimOverlay = M3StateLayer.overlayColor(scrim, 0.32f);
-        Color positive = isDark ? Color.argb8(0xFF81C784) : Color.argb8(0xFF146C2E);
-        Color notice = isDark ? Color.argb8(0xFFFFB74D) : Color.argb8(0xFF8A5000);
+        Color refSurface = isDark ? surfaceBright : surfaceDim;
+        Color positive = ensureSemanticContrast(
+                isDark ? Color.argb8(0xFF81C784) : Color.argb8(0xFF146C2E), refSurface, isDark);
+        Color notice = ensureSemanticContrast(
+                isDark ? Color.argb8(0xFFFFB74D) : Color.argb8(0xFF8A5000), refSurface, isDark);
         return new ThemePalette(
                 isDark ? surface : surfaceContainerLow,
                 isDark ? surfaceContainerLow : surfaceContainerLowest,
@@ -109,5 +121,41 @@ public record Material3ColorScheme(
                 onError,
                 secondary,
                 primaryContainer);
+    }
+
+    /// Shifts a semantic status color's lightness slightly if needed to keep >= 4.5:1 against `background`.
+    private static Color ensureSemanticContrast(Color candidate, Color background, boolean isDark) {
+        double bgY = relativeLuminance(background);
+        if (contrastRatio(relativeLuminance(candidate), bgY) >= 4.5) {
+            return candidate;
+        }
+        Color pole = isDark ? Color.WHITE : Color.BLACK;
+        var src = candidate.toSrgb();
+        var dst = pole.toSrgb();
+        for (int step = 1; step <= 20; step++) {
+            float t = step / 20f;
+            Color mixed = Color.srgb(
+                    src.c0() + (dst.c0() - src.c0()) * t,
+                    src.c1() + (dst.c1() - src.c1()) * t,
+                    src.c2() + (dst.c2() - src.c2()) * t,
+                    1f);
+            if (contrastRatio(relativeLuminance(mixed), bgY) >= 4.5) {
+                return mixed;
+            }
+        }
+        return pole;
+    }
+
+    /// Computes relative luminance `Y` (`0..100`) from an sRGB color.
+    private static double relativeLuminance(Color c) {
+        var l = c.toLinearSrgb();
+        return (0.2126 * l.c0() + 0.7152 * l.c1() + 0.0722 * l.c2()) * 100.0;
+    }
+
+    /// Computes WCAG contrast ratio between two relative luminances in `0..100`.
+    private static double contrastRatio(double y1, double y2) {
+        double lighter = Math.max(y1, y2);
+        double darker = Math.min(y1, y2);
+        return (lighter + 5.0) / (darker + 5.0);
     }
 }

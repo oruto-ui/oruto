@@ -50,7 +50,7 @@ public final class Material3Theme {
     /// Shared Material 3 logical dimensions and elevations.
     private static final ThemeMetrics METRICS = new ThemeMetrics(
             4f, 8f, 12f, 16f, 999f,
-            BorderWidth.physicalPixels(1f), BorderWidth.dp(2f), 3f, 2f,
+            BorderWidth.dp(1f), BorderWidth.dp(2f), 3f, 2f,
             Shadow.outer(0f, 1f, 3f, Color.argb8(0x24000000)),
             Shadow.outer(0f, 2f, 6f, Color.argb8(0x2E000000)),
             Shadow.outer(0f, 4f, 12f, Color.argb8(0x38000000)),
@@ -99,35 +99,46 @@ public final class Material3Theme {
         return M3Drawing.height(theme, size);
     }
 
-    /// Baseline MD3 light theme.
+    /// Dynamic `TONAL_SPOT` MD3 light theme derived from `DEFAULT_SEED`.
     public static Theme light() { return light(DEFAULT_SEED); }
 
-    /// MD3 light theme derived from `seed`.
+    /// Dynamic `TONAL_SPOT` MD3 light theme derived from `seed`.
     public static Theme light(Color seed) {
         return of(ThemeAppearance.LIGHT, seed, Material3SchemeVariant.TONAL_SPOT,
                 0.0, Material3MotionScheme.STANDARD, Density.COMFORTABLE);
     }
 
-    /// Baseline MD3 dark theme.
+    /// Dynamic `TONAL_SPOT` MD3 dark theme derived from `DEFAULT_SEED`.
     public static Theme dark() { return dark(DEFAULT_SEED); }
 
-    /// MD3 dark theme derived from `seed`.
+    /// Dynamic `TONAL_SPOT` MD3 dark theme derived from `seed`.
     public static Theme dark(Color seed) {
         return of(ThemeAppearance.DARK, seed, Material3SchemeVariant.TONAL_SPOT,
                 0.0, Material3MotionScheme.STANDARD, Density.COMFORTABLE);
     }
 
-    /// Baseline MD3 high-contrast theme (`contrastLevel = 1.0`).
+    /// Dynamic `TONAL_SPOT` MD3 light high-contrast theme (`contrastLevel = 1.0`).
     public static Theme highContrast() {
-        return of(ThemeAppearance.HIGH_CONTRAST, DEFAULT_SEED, Material3SchemeVariant.TONAL_SPOT,
-                1.0, Material3MotionScheme.STANDARD, Density.COMFORTABLE);
+        return highContrast(false);
+    }
+
+    /// Dynamic `TONAL_SPOT` MD3 dark high-contrast theme (`contrastLevel = 1.0`).
+    public static Theme highContrastDark() {
+        return highContrast(true);
+    }
+
+    /// Dynamic `TONAL_SPOT` MD3 high-contrast theme (`contrastLevel = 1.0`) with explicit polarity.
+    public static Theme highContrast(boolean isDark) {
+        return buildTheme(ThemeAppearance.HIGH_CONTRAST, isDark, DEFAULT_SEED, Material3SchemeVariant.TONAL_SPOT,
+                1.0, Material3MotionScheme.STANDARD, Density.COMFORTABLE,
+                Material3ShapeScale.DEFAULT, Material3TypeScale.DEFAULT);
     }
 
     /// Builds a Material 3 theme preserving its seed, variant, contrast, and motion across host appearance changes.
     public static Theme of(ThemeAppearance appearance, Color seed, Material3SchemeVariant variant,
                            double contrastLevel, Material3MotionScheme motion, Density density) {
-        return buildTheme(appearance, seed, variant, contrastLevel, motion, density,
-                Material3ShapeScale.DEFAULT, Material3TypeScale.DEFAULT);
+        return buildTheme(appearance, appearance == ThemeAppearance.DARK, seed, variant, contrastLevel,
+                motion, density, Material3ShapeScale.DEFAULT, Material3TypeScale.DEFAULT);
     }
 
     /// Extracts the primary vibrant seed color from `image` and generates a Material 3 theme.
@@ -168,8 +179,9 @@ public final class Material3Theme {
     }
 
     /// Constructs the immutable `Theme` carrying `Material3Tokens` and an appearance resolver.
-    private static Theme buildTheme(ThemeAppearance appearance, Color seed, Material3SchemeVariant variant,
-                                    double contrastLevel, Material3MotionScheme motion, Density density,
+    private static Theme buildTheme(ThemeAppearance appearance, boolean isDark, Color seed,
+                                    Material3SchemeVariant variant, double contrastLevel,
+                                    Material3MotionScheme motion, Density density,
                                     Material3ShapeScale shapes, Material3TypeScale typography) {
         Objects.requireNonNull(appearance);
         Objects.requireNonNull(seed);
@@ -178,7 +190,6 @@ public final class Material3Theme {
         Objects.requireNonNull(density);
         Objects.requireNonNull(shapes);
         Objects.requireNonNull(typography);
-        boolean isDark = appearance == ThemeAppearance.DARK;
         double effectiveContrast = appearance == ThemeAppearance.HIGH_CONTRAST
                 ? 1.0 : Math.clamp(contrastLevel, -1.0, 1.0);
         Material3ColorScheme scheme = DynamicSchemeResolver.resolve(seed, variant, isDark, effectiveContrast);
@@ -188,7 +199,10 @@ public final class Material3Theme {
                 : new ThemeMotion(motion.defaultSpatial(), new TweenTransition(200_000_000L, Easing.EASE_OUT));
         Theme theme = new Theme(appearance, scheme.toThemePalette(isDark), density, METRICS, themeMotion, SKINS)
                 .withExtension(Material3Tokens.class, tokens);
-        return theme.withAppearanceResolver(next -> buildTheme(next, seed, variant,
+        return theme.withAppearanceResolver(next -> buildTheme(
+                next,
+                next == ThemeAppearance.HIGH_CONTRAST ? isDark : next == ThemeAppearance.DARK,
+                seed, variant,
                 next == ThemeAppearance.HIGH_CONTRAST ? 1.0 : contrastLevel,
                 motion, density, shapes, typography));
     }
@@ -198,6 +212,8 @@ public final class Material3Theme {
     public static final class Builder {
         /// Theme appearance polarity.
         private ThemeAppearance appearance = ThemeAppearance.LIGHT;
+        /// Explicit dark/light polarity (preserved when `appearance` is `HIGH_CONTRAST`).
+        private boolean dark;
         /// Seed color fed into HCT tonal generation.
         private Color seed = DEFAULT_SEED;
         /// Dynamic scheme variant.
@@ -217,8 +233,20 @@ public final class Material3Theme {
         private Builder() {}
 
         /// Sets the theme appearance polarity.
+        ///
+        /// Updating `appearance` to `LIGHT` or `DARK` also sets the explicit polarity flag;
+        /// call `dark(boolean)` afterwards to select dark high contrast.
         public Builder appearance(ThemeAppearance value) {
             appearance = Objects.requireNonNull(value);
+            if (value != ThemeAppearance.HIGH_CONTRAST) {
+                dark = value == ThemeAppearance.DARK;
+            }
+            return this;
+        }
+
+        /// Sets the explicit dark/light polarity used when generating color roles, including `HIGH_CONTRAST`.
+        public Builder dark(boolean value) {
+            dark = value;
             return this;
         }
 
@@ -266,7 +294,7 @@ public final class Material3Theme {
 
         /// Produces the immutable Material 3 `Theme`.
         public Theme build() {
-            return buildTheme(appearance, seed, variant, contrastLevel, motion, density, shapes, typography);
+            return buildTheme(appearance, dark, seed, variant, contrastLevel, motion, density, shapes, typography);
         }
     }
 }

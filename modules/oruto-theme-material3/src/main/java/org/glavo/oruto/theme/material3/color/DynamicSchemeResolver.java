@@ -7,8 +7,10 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// Generates all 46 Material Design 3 color roles from a seed color, variant, polarity, and contrast level.
 @NotNullByDefault
 public final class DynamicSchemeResolver {
-    /// Hue rotation breakpoints shared by Material Color Utilities dynamic schemes.
-    private static final double[] HUES = {0, 21, 51, 121, 151, 191, 271, 321, 360};
+    /// Hue rotation breakpoints for the Expressive variant.
+    private static final double[] EXPRESSIVE_HUES = {0, 21, 51, 121, 151, 191, 271, 321, 360};
+    /// Hue rotation breakpoints for the Vibrant variant.
+    private static final double[] VIBRANT_HUES = {0, 41, 61, 101, 131, 181, 251, 301, 360};
     /// Secondary hue rotations for the Expressive variant.
     private static final double[] EXPRESSIVE_SECONDARY_ROTATIONS = {45, 95, 45, 20, 45, 90, 45, 45, 45};
     /// Tertiary hue rotations for the Expressive variant.
@@ -49,17 +51,17 @@ public final class DynamicSchemeResolver {
             case EXPRESSIVE -> new Palettes(
                     TonalPalette.fromHueAndChroma(sourceHue + 240.0, 40.0),
                     TonalPalette.fromHueAndChroma(
-                            getRotatedHue(sourceHue, HUES, EXPRESSIVE_SECONDARY_ROTATIONS), 24.0),
+                            getRotatedHue(sourceHue, EXPRESSIVE_HUES, EXPRESSIVE_SECONDARY_ROTATIONS), 24.0),
                     TonalPalette.fromHueAndChroma(
-                            getRotatedHue(sourceHue, HUES, EXPRESSIVE_TERTIARY_ROTATIONS), 32.0),
+                            getRotatedHue(sourceHue, EXPRESSIVE_HUES, EXPRESSIVE_TERTIARY_ROTATIONS), 32.0),
                     TonalPalette.fromHueAndChroma(sourceHue + 15.0, 8.0),
                     TonalPalette.fromHueAndChroma(sourceHue + 15.0, 12.0));
             case VIBRANT -> new Palettes(
                     TonalPalette.fromHueAndChroma(sourceHue, 200.0),
                     TonalPalette.fromHueAndChroma(
-                            getRotatedHue(sourceHue, HUES, VIBRANT_SECONDARY_ROTATIONS), 24.0),
+                            getRotatedHue(sourceHue, VIBRANT_HUES, VIBRANT_SECONDARY_ROTATIONS), 24.0),
                     TonalPalette.fromHueAndChroma(
-                            getRotatedHue(sourceHue, HUES, VIBRANT_TERTIARY_ROTATIONS), 32.0),
+                            getRotatedHue(sourceHue, VIBRANT_HUES, VIBRANT_TERTIARY_ROTATIONS), 32.0),
                     TonalPalette.fromHueAndChroma(sourceHue, 10.0),
                     TonalPalette.fromHueAndChroma(sourceHue, 12.0));
             case NEUTRAL -> new Palettes(
@@ -75,17 +77,16 @@ public final class DynamicSchemeResolver {
                     TonalPalette.fromHueAndChroma(sourceHue, 0.0),
                     TonalPalette.fromHueAndChroma(sourceHue, 0.0));
             case FIDELITY -> {
-                Hct complement = Hct.fixIfDisliked(Hct.from(sourceHue + 180.0, sourceChroma, source.tone()));
+                Hct complement = Hct.fixIfDisliked(new TemperatureCache(source).getComplement());
                 yield new Palettes(
                         TonalPalette.fromHueAndChroma(sourceHue, sourceChroma),
                         TonalPalette.fromHueAndChroma(sourceHue, Math.max(sourceChroma - 32.0, sourceChroma * 0.5)),
-                        TonalPalette.fromHueAndChroma(complement.hue(), Math.max(complement.chroma(), 24.0)),
+                        TonalPalette.fromHct(complement),
                         TonalPalette.fromHueAndChroma(sourceHue, sourceChroma / 8.0),
                         TonalPalette.fromHueAndChroma(sourceHue, sourceChroma / 8.0 + 4.0));
             }
             case CONTENT -> {
-                Hct analogous = Hct.fixIfDisliked(Hct.from(sourceHue + 35.0,
-                        Math.max(sourceChroma * 0.75, 16.0), source.tone()));
+                Hct analogous = Hct.fixIfDisliked(new TemperatureCache(source).getAnalogousColors(3, 6).get(2));
                 yield new Palettes(
                         TonalPalette.fromHueAndChroma(sourceHue, sourceChroma),
                         TonalPalette.fromHueAndChroma(sourceHue, Math.max(sourceChroma - 32.0, sourceChroma * 0.5)),
@@ -111,21 +112,29 @@ public final class DynamicSchemeResolver {
         TonalPalette tertiary = palettes.tertiary();
         TonalPalette neutral = palettes.neutral();
         TonalPalette neutralVariant = palettes.neutralVariant();
-        TonalPalette error = TonalPalette.fromHueAndChroma(25.0, variant == Material3SchemeVariant.MONOCHROME ? 0.0 : 84.0);
+        // Error remains statically chromatic even in Monochrome per MD3 spec.
+        TonalPalette error = TonalPalette.fromHueAndChroma(25.0, 84.0);
 
         boolean mono = variant == Material3SchemeVariant.MONOCHROME;
+        boolean fidelity = variant == Material3SchemeVariant.FIDELITY
+                || variant == Material3SchemeVariant.CONTENT;
         double bodyMinContrast = contrast >= 0.99 ? 7.0 : contrast >= 0.49 ? 5.5 : 4.5;
         double variantMinContrast = contrast >= 0.99 ? 7.0 : contrast >= 0.49 ? 5.0 : 4.5;
+        double accentBgContrast = contrast >= 0.99 ? 7.0 : contrast >= 0.49 ? 4.5 : 3.0;
+        double containerBgContrast = contrast >= 0.99 ? 4.5 : contrast >= 0.49 ? 3.0 : 1.0;
+        double outlineBgContrast = contrast >= 0.99 ? 7.0 : contrast >= 0.49 ? 4.5 : 3.0;
+        double outlineVarBgContrast = contrast >= 0.99 ? 4.5 : contrast >= 0.49 ? 3.0 : 1.0;
+        double inversePrimaryContrast = contrast >= 0.99 ? 7.0 : contrast >= 0.49 ? 4.5 : 3.0;
 
-        // Surface container tones follow the official MD3 tonal elevation ladder.
-        int surfaceDimTone = isDark ? 6 : curve(contrast, 87, 87, 80, 72);
+        // Surface container tones follow the official MD3 tonal elevation and contrast curves.
+        int surfaceDimTone = isDark ? 6 : curve(contrast, 87, 87, 80, 75);
         int surfaceTone = isDark ? 6 : 98;
         int surfaceBrightTone = isDark ? curve(contrast, 24, 24, 29, 34) : 98;
-        int lowestTone = isDark ? (contrast >= 0.5 ? 0 : 4) : 100;
-        int lowTone = isDark ? curve(contrast, 12, 10, 11, 12) : curve(contrast, 98, 96, 95, 94);
-        int containerTone = isDark ? curve(contrast, 14, 12, 14, 16) : curve(contrast, 96, 94, 92, 90);
-        int highTone = isDark ? curve(contrast, 19, 17, 19, 22) : curve(contrast, 94, 92, 88, 86);
-        int highestTone = isDark ? curve(contrast, 24, 22, 24, 28) : curve(contrast, 92, 90, 84, 82);
+        int lowestTone = isDark ? curve(contrast, 4, 4, 2, 0) : 100;
+        int lowTone = isDark ? curve(contrast, 10, 10, 11, 12) : curve(contrast, 96, 96, 96, 95);
+        int containerTone = isDark ? curve(contrast, 12, 12, 16, 20) : curve(contrast, 94, 94, 92, 90);
+        int highTone = isDark ? curve(contrast, 17, 17, 21, 26) : curve(contrast, 92, 92, 88, 85);
+        int highestTone = isDark ? curve(contrast, 22, 22, 26, 32) : curve(contrast, 90, 90, 84, 80);
 
         Color surfaceDim = neutral.colorAtTone(surfaceDimTone);
         Color surface = neutral.colorAtTone(surfaceTone);
@@ -135,6 +144,8 @@ public final class DynamicSchemeResolver {
         Color surfaceContainer = neutral.colorAtTone(containerTone);
         Color surfaceContainerHigh = neutral.colorAtTone(highTone);
         Color surfaceContainerHighest = neutral.colorAtTone(highestTone);
+        // Extremum surface used to guarantee contrast across the entire tonal ladder.
+        Color highestSurface = isDark ? surfaceBright : surfaceDim;
 
         // Enforce WCAG text contrast across the entire surface container ladder.
         int onSurfaceTone = isDark ? curve(contrast, 84, 90, 95, 100) : curve(contrast, 20, 10, 5, 0);
@@ -144,79 +155,117 @@ public final class DynamicSchemeResolver {
         Color onSurfaceVariant = ensureContrastAgainstAll(neutralVariant, onSurfaceVarTone,
                 variantMinContrast, isDark, surfaceDim, surface, surfaceBright, surfaceContainerHighest);
 
-        // Accent roles adapt cleanly across polarity, monochrome, and continuous contrast.
+        // Accent roles satisfy contrast curves against highestSurface while preserving variant identity.
         int primaryTone = mono
                 ? (isDark ? curve(contrast, 90, 100, 100, 100) : curve(contrast, 10, 0, 0, 0))
                 : (isDark ? curve(contrast, 70, 80, 85, 92) : curve(contrast, 50, 40, 30, 20));
-        Color primaryColor = primary.colorAtTone(primaryTone);
-        Color onPrimary = ensureContrast(primary, mono ? (isDark ? 10 : 100) : (isDark ? 20 : 100),
+        Color primaryColor = ensureContrastAgainstAll(primary, primaryTone,
+                accentBgContrast, isDark, highestSurface);
+        Color onPrimary = ensureContrast(primary, mono ? (isDark ? 10 : 90) : (isDark ? 20 : 100),
                 primaryColor, bodyMinContrast, !isDark);
 
         int primaryContainerTone = mono
                 ? (isDark ? 85 : 25)
-                : (isDark ? curve(contrast, 25, 30, 36, 20) : curve(contrast, 94, 90, 85, 92));
-        if (variant == Material3SchemeVariant.FIDELITY || variant == Material3SchemeVariant.CONTENT) {
-            primaryContainerTone = (int) Math.round(source.tone());
-            if (isDark && primaryContainerTone > 60) primaryContainerTone = 30;
-            if (!isDark && primaryContainerTone < 40) primaryContainerTone = 85;
-            if (contrast >= 0.99) {
-                primaryContainerTone = isDark ? 20 : 92;
-            }
+                : (isDark ? curve(contrast, 25, 30, 36, 78) : curve(contrast, 94, 90, 85, 32));
+        if (fidelity && contrast < 0.49) {
+            primaryContainerTone = (int) Math.round(performAlbers(source, isDark).tone());
         }
-        Color primaryContainer = primary.colorAtTone(primaryContainerTone);
-        Color onPrimaryContainer = ensureContrast(primary,
-                isDark ? (mono ? 10 : 90) : (mono ? 95 : 10),
-                primaryContainer, bodyMinContrast, primaryContainerTone < 50);
+        Color primaryContainer = ensureContainerContrast(primary, primaryContainerTone,
+                containerBgContrast, isDark, highestSurface);
+        boolean primaryContainerIsDark = ColorMath.lstarFromArgb(primaryContainer.toArgb8()) < 50.0;
+        int onPrimaryContainerPreferred = mono
+                ? (primaryContainerIsDark ? 100 : 0)
+                : (primaryContainerIsDark ? 90 : (contrast >= 0.99 ? 10 : 30));
+        Color onPrimaryContainer = ensureContrast(primary, onPrimaryContainerPreferred,
+                primaryContainer, bodyMinContrast, primaryContainerIsDark);
 
         int secondaryTone = mono
                 ? (isDark ? curve(contrast, 70, 70, 82, 92) : curve(contrast, 40, 40, 28, 20))
                 : (isDark ? curve(contrast, 70, 80, 85, 92) : curve(contrast, 50, 40, 30, 20));
-        Color secondaryColor = secondary.colorAtTone(secondaryTone);
-        Color onSecondary = ensureContrast(secondary, isDark ? 20 : 100,
+        Color secondaryColor = ensureContrastAgainstAll(secondary, secondaryTone,
+                accentBgContrast, isDark, highestSurface);
+        Color onSecondary = ensureContrast(secondary, mono ? (isDark ? 10 : 100) : (isDark ? 20 : 100),
                 secondaryColor, bodyMinContrast, !isDark);
-        int secondaryContainerTone = isDark ? curve(contrast, 25, 30, 35, 20) : curve(contrast, 94, 90, 84, 92);
-        Color secondaryContainer = secondary.colorAtTone(secondaryContainerTone);
-        Color onSecondaryContainer = ensureContrast(secondary, isDark ? 90 : 10,
-                secondaryContainer, bodyMinContrast, secondaryContainerTone < 50);
+
+        int secondaryContainerTone = mono
+                ? (isDark ? 30 : 85)
+                : (isDark ? curve(contrast, 25, 30, 35, 78) : curve(contrast, 94, 90, 84, 32));
+        Color secondaryContainer;
+        if (fidelity && contrast < 0.49) {
+            double fidelityTone = findDesiredChromaByTone(
+                    secondary.hue(), secondary.chroma(), secondaryContainerTone, !isDark);
+            secondaryContainer = ensureContainerContrast(secondary, (int) Math.round(fidelityTone),
+                    containerBgContrast, isDark, highestSurface);
+        } else {
+            secondaryContainer = ensureContainerContrast(secondary, secondaryContainerTone,
+                    containerBgContrast, isDark, highestSurface);
+        }
+        boolean secondaryContainerIsDark = ColorMath.lstarFromArgb(secondaryContainer.toArgb8()) < 50.0;
+        int onSecondaryContainerPreferred = mono
+                ? (secondaryContainerIsDark ? 90 : 10)
+                : (secondaryContainerIsDark ? 90 : (contrast >= 0.99 ? 10 : 30));
+        Color onSecondaryContainer = ensureContrast(secondary, onSecondaryContainerPreferred,
+                secondaryContainer, bodyMinContrast, secondaryContainerIsDark);
 
         int tertiaryTone = mono
-                ? (isDark ? curve(contrast, 60, 60, 78, 90) : curve(contrast, 30, 30, 24, 18))
+                ? (isDark ? curve(contrast, 90, 90, 95, 100) : curve(contrast, 25, 25, 18, 12))
                 : (isDark ? curve(contrast, 70, 80, 85, 92) : curve(contrast, 50, 40, 30, 20));
-        Color tertiaryColor = tertiary.colorAtTone(tertiaryTone);
-        Color onTertiary = ensureContrast(tertiary, isDark ? 20 : 100,
+        Color tertiaryColor = ensureContrastAgainstAll(tertiary, tertiaryTone,
+                accentBgContrast, isDark, highestSurface);
+        Color onTertiary = ensureContrast(tertiary, mono ? (isDark ? 10 : 90) : (isDark ? 20 : 100),
                 tertiaryColor, bodyMinContrast, !isDark);
-        int tertiaryContainerTone = isDark ? curve(contrast, 25, 30, 35, 20) : curve(contrast, 94, 90, 84, 92);
-        Color tertiaryContainer = tertiary.colorAtTone(tertiaryContainerTone);
-        Color onTertiaryContainer = ensureContrast(tertiary, isDark ? 90 : 10,
-                tertiaryContainer, bodyMinContrast, tertiaryContainerTone < 50);
+
+        int tertiaryContainerTone = mono
+                ? (isDark ? 60 : 49)
+                : (isDark ? curve(contrast, 25, 30, 35, 78) : curve(contrast, 94, 90, 84, 32));
+        if (fidelity && contrast < 0.49) {
+            Hct proposed = Hct.fixIfDisliked(performAlbers(tertiary.hctAtTone(source.tone()), isDark));
+            tertiaryContainerTone = (int) Math.round(proposed.tone());
+        }
+        Color tertiaryContainer = ensureContainerContrast(tertiary, tertiaryContainerTone,
+                containerBgContrast, isDark, highestSurface);
+        boolean tertiaryContainerIsDark = ColorMath.lstarFromArgb(tertiaryContainer.toArgb8()) < 50.0;
+        int onTertiaryContainerPreferred = mono
+                ? (tertiaryContainerIsDark ? 100 : 0)
+                : (tertiaryContainerIsDark ? 90 : (contrast >= 0.99 ? 10 : 30));
+        Color onTertiaryContainer = ensureContrast(tertiary, onTertiaryContainerPreferred,
+                tertiaryContainer, bodyMinContrast, tertiaryContainerIsDark);
 
         int errorTone = isDark ? curve(contrast, 70, 80, 85, 92) : curve(contrast, 50, 40, 30, 20);
-        Color errorColor = error.colorAtTone(errorTone);
+        Color errorColor = ensureContrastAgainstAll(error, errorTone,
+                accentBgContrast, isDark, highestSurface);
         Color onError = ensureContrast(error, isDark ? 20 : 100, errorColor, bodyMinContrast, !isDark);
-        int errorContainerTone = isDark ? curve(contrast, 25, 30, 35, 20) : curve(contrast, 94, 90, 84, 92);
-        Color errorContainer = error.colorAtTone(errorContainerTone);
-        Color onErrorContainer = ensureContrast(error, isDark ? 90 : 10,
-                errorContainer, bodyMinContrast, errorContainerTone < 50);
+        int errorContainerTone = isDark ? curve(contrast, 25, 30, 35, 78) : curve(contrast, 94, 90, 84, 32);
+        Color errorContainer = ensureContainerContrast(error, errorContainerTone,
+                containerBgContrast, isDark, highestSurface);
+        boolean errorContainerIsDark = ColorMath.lstarFromArgb(errorContainer.toArgb8()) < 50.0;
+        int onErrorContainerPreferred = errorContainerIsDark ? 90 : (contrast >= 0.99 ? 10 : 30);
+        Color onErrorContainer = ensureContrast(error, onErrorContainerPreferred,
+                errorContainer, bodyMinContrast, errorContainerIsDark);
 
         // Fixed accent roles keep consistent lightness regardless of Light/Dark polarity.
-        int fixedTone = mono ? (contrast >= 0.99 ? 25 : 40) : (contrast >= 0.99 ? 94 : 90);
-        int fixedDimTone = mono ? (contrast >= 0.99 ? 15 : 30) : (contrast >= 0.99 ? 84 : 80);
-        Color primaryFixed = primary.colorAtTone(fixedTone);
-        Color primaryFixedDim = primary.colorAtTone(fixedDimTone);
+        int primaryFixedTone = mono ? (contrast >= 0.99 ? 25 : 40) : (contrast >= 0.99 ? 94 : 90);
+        int primaryFixedDimTone = mono ? (contrast >= 0.99 ? 15 : 30) : (contrast >= 0.99 ? 84 : 80);
+        Color primaryFixed = primary.colorAtTone(primaryFixedTone);
+        Color primaryFixedDim = primary.colorAtTone(primaryFixedDimTone);
         Color onPrimaryFixed = ensureContrastAgainstAll(primary, mono ? 100 : 10,
                 bodyMinContrast, mono, primaryFixed, primaryFixedDim);
         Color onPrimaryFixedVariant = ensureContrastAgainstAll(primary, mono ? 90 : 30,
                 variantMinContrast, mono, primaryFixed, primaryFixedDim);
 
-        Color secondaryFixed = secondary.colorAtTone(fixedTone);
-        Color secondaryFixedDim = secondary.colorAtTone(fixedDimTone);
-        Color onSecondaryFixed = ensureContrastAgainstAll(secondary, mono ? 100 : 10,
-                bodyMinContrast, mono, secondaryFixed, secondaryFixedDim);
-        Color onSecondaryFixedVariant = ensureContrastAgainstAll(secondary, mono ? 90 : 30,
-                variantMinContrast, mono, secondaryFixed, secondaryFixedDim);
+        int secondaryFixedTone = mono ? (contrast >= 0.99 ? 85 : 80) : (contrast >= 0.99 ? 94 : 90);
+        int secondaryFixedDimTone = mono ? (contrast >= 0.99 ? 75 : 70) : (contrast >= 0.99 ? 84 : 80);
+        Color secondaryFixed = secondary.colorAtTone(secondaryFixedTone);
+        Color secondaryFixedDim = secondary.colorAtTone(secondaryFixedDimTone);
+        Color onSecondaryFixed = ensureContrastAgainstAll(secondary, 10,
+                bodyMinContrast, false, secondaryFixed, secondaryFixedDim);
+        Color onSecondaryFixedVariant = ensureContrastAgainstAll(secondary, mono ? 25 : 30,
+                variantMinContrast, false, secondaryFixed, secondaryFixedDim);
 
-        Color tertiaryFixed = tertiary.colorAtTone(fixedTone);
-        Color tertiaryFixedDim = tertiary.colorAtTone(fixedDimTone);
+        int tertiaryFixedTone = mono ? (contrast >= 0.99 ? 25 : 40) : (contrast >= 0.99 ? 94 : 90);
+        int tertiaryFixedDimTone = mono ? (contrast >= 0.99 ? 15 : 30) : (contrast >= 0.99 ? 84 : 80);
+        Color tertiaryFixed = tertiary.colorAtTone(tertiaryFixedTone);
+        Color tertiaryFixedDim = tertiary.colorAtTone(tertiaryFixedDimTone);
         Color onTertiaryFixed = ensureContrastAgainstAll(tertiary, mono ? 100 : 10,
                 bodyMinContrast, mono, tertiaryFixed, tertiaryFixedDim);
         Color onTertiaryFixedVariant = ensureContrastAgainstAll(tertiary, mono ? 90 : 30,
@@ -226,12 +275,14 @@ public final class DynamicSchemeResolver {
         Color inverseOnSurface = ensureContrast(neutral, isDark ? 20 : 95,
                 inverseSurface, bodyMinContrast, !isDark);
         Color inversePrimary = ensureContrast(primary, isDark ? 40 : 80,
-                inverseSurface, 3.0, !isDark);
+                inverseSurface, inversePrimaryContrast, !isDark);
 
-        Color outline = neutralVariant.colorAtTone(
-                isDark ? curve(contrast, 50, 60, 70, 82) : curve(contrast, 60, 50, 35, 22));
-        Color outlineVariant = neutralVariant.colorAtTone(
-                isDark ? curve(contrast, 25, 30, 42, 55) : curve(contrast, 85, 80, 68, 55));
+        int outlineTone = isDark ? curve(contrast, 50, 60, 70, 82) : curve(contrast, 60, 50, 35, 22);
+        Color outline = ensureContrastAgainstAll(neutralVariant, outlineTone,
+                outlineBgContrast, isDark, highestSurface);
+        int outlineVariantTone = isDark ? curve(contrast, 25, 30, 42, 55) : curve(contrast, 85, 80, 68, 55);
+        Color outlineVariant = ensureContrastAgainstAll(neutralVariant, outlineVariantTone,
+                outlineVarBgContrast, isDark, highestSurface);
 
         return new Material3ColorScheme(
                 primaryColor, onPrimary, primaryContainer, onPrimaryContainer,
@@ -264,6 +315,47 @@ public final class DynamicSchemeResolver {
             value = high;
         }
         return Math.clamp((int) Math.round(value), 0, 100);
+    }
+
+    /// Applies Albers background adaptation for `FIDELITY`/`CONTENT` container colors.
+    private static Hct performAlbers(Hct preCondition, boolean isDark) {
+        return preCondition.inViewingConditions(ViewingConditions.defaultWithBackgroundLstar(isDark ? 30.0 : 80.0));
+    }
+
+    /// Searches toward higher chroma when the sRGB gamut caps chroma at `tone`.
+    private static double findDesiredChromaByTone(double hue, double chroma, double tone, boolean byDecreasingTone) {
+        double answer = tone;
+        Hct closestToChroma = Hct.from(hue, chroma, tone);
+        if (closestToChroma.chroma() < chroma) {
+            double chromaPeak = closestToChroma.chroma();
+            while (closestToChroma.chroma() < chroma) {
+                double next = answer + (byDecreasingTone ? -1.0 : 1.0);
+                if (next < 0.0 || next > 100.0) {
+                    return answer;
+                }
+                answer = next;
+                Hct potentialSolution = Hct.from(hue, chroma, answer);
+                if (chromaPeak > potentialSolution.chroma()) {
+                    return answer;
+                }
+                if (Math.abs(potentialSolution.chroma() - chroma) < 0.4) {
+                    return answer;
+                }
+                chromaPeak = potentialSolution.chroma();
+                closestToChroma = potentialSolution;
+            }
+        }
+        return answer;
+    }
+
+    /// Adjusts a container tone toward the contrasting pole (`lighter` in dark mode, `darker` in light mode)
+    /// when `minRatio > 1.0` so containers stand out clearly against `highestSurface`.
+    private static Color ensureContainerContrast(TonalPalette palette, int preferredTone, double minRatio,
+                                                 boolean isDark, Color highestSurface) {
+        if (minRatio <= 1.0) {
+            return palette.colorAtTone(preferredTone);
+        }
+        return ensureContrastAgainstAll(palette, preferredTone, minRatio, isDark, highestSurface);
     }
 
     /// Picks a rotated hue from piecewise breakpoints matching Material Color Utilities.

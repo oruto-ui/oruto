@@ -8,6 +8,8 @@ import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.spi.host.ColorScheme;
+import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.render.cpu.ImageResourceResolver;
 import org.glavo.oruto.render.cpu.RenderResources;
@@ -50,6 +52,22 @@ final class Material3ThemeTest {
         var hcEnv = env.with(Environment.HIGH_CONTRAST, true);
         assertEquals(1.0, Material3Tokens.from(hcEnv).contrastLevel(), 1e-6);
         assertEquals(ThemeAppearance.HIGH_CONTRAST, Theme.from(hcEnv).appearance());
+        assertTrue(Material3Tokens.from(hcEnv).colors().surface().toLinearSrgb().c0() < 0.05,
+                "Switching from dark to high contrast must preserve dark surface polarity");
+
+        var hcDark = Material3Theme.highContrastDark();
+        assertEquals(ThemeAppearance.HIGH_CONTRAST, hcDark.appearance());
+        assertTrue(Material3Tokens.from(hcDark.environment()).colors().surface().toLinearSrgb().c0() < 0.05);
+
+        var hcBuilderDark = Material3Theme.builder()
+                .appearance(ThemeAppearance.HIGH_CONTRAST)
+                .dark(true)
+                .build();
+        assertTrue(Material3Tokens.from(hcBuilderDark.environment()).colors().surface().toLinearSrgb().c0() < 0.05);
+
+        var fallbackDarkHcEnv = Themes.highContrast().environment()
+                .with(Environment.SYSTEM_APPEARANCE, new SystemAppearance(ColorScheme.DARK, true, false));
+        assertTrue(Material3Tokens.from(fallbackDarkHcEnv).colors().surface().toLinearSrgb().c0() < 0.05);
 
         var reducedEnv = env.with(Environment.REDUCED_MOTION, true);
         assertSame(Material3MotionScheme.REDUCED, Material3Tokens.from(reducedEnv).motion());

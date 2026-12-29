@@ -3,6 +3,7 @@ package org.glavo.oruto.theme.material3;
 import java.util.Objects;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.theme.material3.color.DynamicSchemeResolver;
 import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
 import org.glavo.oruto.widgets.theme.Theme;
@@ -31,9 +32,14 @@ public record Material3Tokens(
             DynamicSchemeResolver.resolve(Material3Theme.DEFAULT_SEED, Material3SchemeVariant.TONAL_SPOT, true, 0.0),
             Material3ShapeScale.DEFAULT, Material3TypeScale.DEFAULT, Material3MotionScheme.STANDARD,
             Material3SchemeVariant.TONAL_SPOT, 0.0, Material3Theme.DEFAULT_SEED);
-    /// Cached baseline high-contrast fallback.
+    /// Cached baseline light high-contrast fallback.
     private static final Material3Tokens FALLBACK_HIGH_CONTRAST = new Material3Tokens(
             DynamicSchemeResolver.resolve(Material3Theme.DEFAULT_SEED, Material3SchemeVariant.TONAL_SPOT, false, 1.0),
+            Material3ShapeScale.DEFAULT, Material3TypeScale.DEFAULT, Material3MotionScheme.STANDARD,
+            Material3SchemeVariant.TONAL_SPOT, 1.0, Material3Theme.DEFAULT_SEED);
+    /// Cached baseline dark high-contrast fallback.
+    private static final Material3Tokens FALLBACK_HIGH_CONTRAST_DARK = new Material3Tokens(
+            DynamicSchemeResolver.resolve(Material3Theme.DEFAULT_SEED, Material3SchemeVariant.TONAL_SPOT, true, 1.0),
             Material3ShapeScale.DEFAULT, Material3TypeScale.DEFAULT, Material3MotionScheme.STANDARD,
             Material3SchemeVariant.TONAL_SPOT, 1.0, Material3Theme.DEFAULT_SEED);
 
@@ -56,7 +62,8 @@ public record Material3Tokens(
             tokens = switch (theme.appearance()) {
                 case LIGHT -> FALLBACK_LIGHT;
                 case DARK -> FALLBACK_DARK;
-                case HIGH_CONTRAST -> FALLBACK_HIGH_CONTRAST;
+                case HIGH_CONTRAST -> env.get(Environment.SYSTEM_APPEARANCE).colorScheme() == ColorScheme.DARK
+                        ? FALLBACK_HIGH_CONTRAST_DARK : FALLBACK_HIGH_CONTRAST;
             };
         }
         if ((env.get(Environment.REDUCED_MOTION) || theme.motion() == ThemeMotion.REDUCED)
