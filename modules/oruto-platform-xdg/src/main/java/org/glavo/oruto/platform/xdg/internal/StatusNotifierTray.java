@@ -91,7 +91,7 @@ public final class StatusNotifierTray implements TrayCapability, AutoCloseable {
             primary=spec.onPrimaryClick();
             tip=spec.tooltip();
             image=pixmap(spec.icon());
-            menu=spec.menu();
+            menu=TrayMenuItem.flattened(spec.menu());
             remove=bus.registerObjectHandler(path,call -> CompletableFuture.completedFuture(invoke(call)));
             accepted=bus.call("org.kde.StatusNotifierWatcher","/StatusNotifierWatcher",
                     "org.kde.StatusNotifierWatcher","RegisterStatusNotifierItem",s(path))
@@ -180,7 +180,7 @@ public final class StatusNotifierTray implements TrayCapability, AutoCloseable {
         /// Invalidates the menu layout.
         @Override public void setMenu(@Unmodifiable List<TrayMenuItem> items) {
             if (disposed) return;
-            menu=List.copyOf(items);
+            menu=TrayMenuItem.flattened(items);
             bus.signal(path+"/Menu",MENU,"LayoutUpdated",u(++revision),i(0));
         }
         /// Retires the item before removing its path.

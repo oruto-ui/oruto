@@ -130,6 +130,7 @@ final class MacosTray implements TrayCapability, AutoCloseable {
 
         /// Rebuilds the menu, retaining enabled and checked states.
         @Override public void setMenu(@Unmodifiable List<TrayMenuItem> entries) {
+            entries = TrayMenuItem.flattened(entries);
             if (!items.contains(this)) return;
             try (var scope=pool()) {
                 senders.forEach(actions::remove);

@@ -231,6 +231,14 @@ public final class WindowFrame implements TitlebarCapability, OverlayCapability,
             return switch (handler.apply(x / scale, y / scale)) {
                 case CLIENT -> 1;
                 case DRAG_AREA -> 2;
+                case RESIZE_TOP_LEFT -> 13;
+                case RESIZE_TOP -> 12;
+                case RESIZE_TOP_RIGHT -> 14;
+                case RESIZE_RIGHT -> 11;
+                case RESIZE_BOTTOM_RIGHT -> 17;
+                case RESIZE_BOTTOM -> 15;
+                case RESIZE_BOTTOM_LEFT -> 16;
+                case RESIZE_LEFT -> 10;
                 case MINIMIZE_BUTTON -> 8;
                 case MAXIMIZE_BUTTON -> 9;
                 case CLOSE_BUTTON -> 20;

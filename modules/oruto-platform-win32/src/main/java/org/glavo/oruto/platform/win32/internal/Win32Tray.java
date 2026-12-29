@@ -145,7 +145,7 @@ final class Win32Tray implements TrayCapability, AutoCloseable {
         Icon(int id, TrayIconSpec spec) {
             this.id = id;
             primary = spec.onPrimaryClick();
-            items = spec.menu();
+            items = TrayMenuItem.flattened(spec.menu());
             tip = spec.tooltip();
             handle = createIcon(spec.icon());
             try {
@@ -198,7 +198,7 @@ final class Win32Tray implements TrayCapability, AutoCloseable {
         /// Updates the next popup.
         @Override
         public void setMenu(@Unmodifiable List<TrayMenuItem> menu) {
-            items = List.copyOf(menu);
+            items = TrayMenuItem.flattened(menu);
         }
 
         /// Releases native state once.
