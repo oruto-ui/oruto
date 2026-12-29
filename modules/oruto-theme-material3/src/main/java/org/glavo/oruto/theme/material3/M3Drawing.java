@@ -5,6 +5,7 @@ import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
@@ -71,11 +72,12 @@ final class M3Drawing {
                 b.centerY() - block / 2f, span, block);
     }
 
-    /// Shapes a single line label using an MD3 typography role.
+    /// Shapes a single line label using an MD3 typography role including line-height multiplier and letter spacing.
     static @Nullable TextLayoutResult label(ThemedControl<?> c, String text,
                                             Material3TypeScale.TypeRole role) {
         return text.isEmpty() ? null
-                : c.shapeText(text, role.fontWeight(), c.environment().get(Environment.WRITING_MODE), role.fontSize());
+                : c.shapeText(text, role.fontWeight(), c.environment().get(Environment.WRITING_MODE),
+                        role.fontSize(), role.lineHeight() / role.fontSize(), role.letterSpacing());
     }
 
     /// Shapes a single line label matching control density and weight.
@@ -134,13 +136,24 @@ final class M3Drawing {
         return RoundedRect.of(b, CornerRadii.all(Math.max(0f, Math.min(radius, Math.min(b.width(), b.height()) / 2f))));
     }
 
-    /// Strokes entirely inside the silhouette bounds.
+    /// Strokes entirely inside the silhouette bounds with uniform corner radius.
     static void border(Canvas canvas, Rect b, float radius, float width, Color color) {
+        border(canvas, b, CornerRadii.all(radius), width, color);
+    }
+
+    /// Strokes entirely inside the silhouette bounds while preserving per-corner radii.
+    static void border(Canvas canvas, Rect b, CornerRadii radii, float width, Color color) {
         if (width <= 0f) return;
         var inset = b.inset(width / 2f, width / 2f);
         if (!inset.isEmpty()) {
-            canvas.strokeRoundedRect(rounded(inset, Math.max(0f, radius - width / 2f)),
-                    width, Brush.solid(color));
+            float half = width / 2f;
+            float maxR = Math.min(inset.width(), inset.height()) / 2f;
+            var inner = new CornerRadii(
+                    Math.min(maxR, Math.max(0f, radii.topLeft() - half)),
+                    Math.min(maxR, Math.max(0f, radii.topRight() - half)),
+                    Math.min(maxR, Math.max(0f, radii.bottomRight() - half)),
+                    Math.min(maxR, Math.max(0f, radii.bottomLeft() - half)));
+            canvas.strokeRoundedRect(RoundedRect.of(inset, inner), width, Brush.solid(color));
         }
     }
 
@@ -149,9 +162,30 @@ final class M3Drawing {
         return M3StateLayer.overlayColor(color, alpha);
     }
 
+    /// Checks whether `c` or any ancestor widget is disabled.
+    private static boolean isEffectivelyDisabled(Control<?, ?> c) {
+        for (@Nullable Widget node = c; node != null; node = node.parent()) {
+            if (node.isDisabled()) return true;
+        }
+        return false;
+    }
+
     /// Paints a 3dp MD3 outer focus indicator ring on `FOCUS_VISIBLE`, constrained inside `clip`.
     static void focusRing(Control<?, ?> c, Canvas canvas, Rect clip, Rect box, float radius,
                           @Nullable PartId part, Material3Tokens tokens) {
+        outerFocusRing(c, canvas, clip, box, radius, part, tokens);
+    }
+
+    /// Paints a 3dp MD3 outer focus indicator ring with a 2dp offset on `FOCUS_VISIBLE` when enabled.
+    static void outerFocusRing(Control<?, ?> c, Canvas canvas, Rect clip, Rect box, float radius,
+                               @Nullable PartId part, Material3Tokens tokens) {
+        outerFocusRing(c, canvas, clip, box, CornerRadii.all(radius), part, tokens);
+    }
+
+    /// Paints a 3dp MD3 outer focus indicator ring preserving sharp `0f` corners and per-corner radii.
+    static void outerFocusRing(Control<?, ?> c, Canvas canvas, Rect clip, Rect box, CornerRadii radii,
+                               @Nullable PartId part, Material3Tokens tokens) {
+        if (isEffectivelyDisabled(c) || (part != null && c.isPartDisabled(part))) return;
         int mask = part == null ? c.pseudoStateMask() : c.partPseudoStateMask(part);
         if ((mask & PseudoState.FOCUS_VISIBLE.mask()) == 0) return;
         float ringWidth = 3f;
@@ -161,8 +195,28 @@ final class M3Drawing {
         float expansion = Math.clamp(room, 0f, ringWidth + gap);
         var outer = box.outset(expansion, expansion).intersect(clip);
         if (outer.isEmpty()) return;
-        float r = Math.min(radius + expansion, Math.min(outer.width(), outer.height()) / 2f);
-        border(canvas, outer, r, ringWidth, tokens.colors().secondary());
+        float maxR = Math.min(outer.width(), outer.height()) / 2f;
+        var outerRadii = new CornerRadii(
+                radii.topLeft() > 0f ? Math.min(maxR, radii.topLeft() + expansion) : 0f,
+                radii.topRight() > 0f ? Math.min(maxR, radii.topRight() + expansion) : 0f,
+                radii.bottomRight() > 0f ? Math.min(maxR, radii.bottomRight() + expansion) : 0f,
+                radii.bottomLeft() > 0f ? Math.min(maxR, radii.bottomLeft() + expansion) : 0f);
+        border(canvas, outer, outerRadii, ringWidth, tokens.colors().secondary());
+    }
+
+    /// Paints a 3dp MD3 inner focus indicator ring inside `box` on `FOCUS_VISIBLE` when enabled.
+    static void innerFocusRing(Control<?, ?> c, Canvas canvas, Rect box, float radius,
+                               @Nullable PartId part, Material3Tokens tokens) {
+        innerFocusRing(c, canvas, box, CornerRadii.all(radius), part, tokens);
+    }
+
+    /// Paints a 3dp MD3 inner focus indicator ring preserving per-corner radii inside `box`.
+    static void innerFocusRing(Control<?, ?> c, Canvas canvas, Rect box, CornerRadii radii,
+                               @Nullable PartId part, Material3Tokens tokens) {
+        if (isEffectivelyDisabled(c) || (part != null && c.isPartDisabled(part))) return;
+        int mask = part == null ? c.pseudoStateMask() : c.partPseudoStateMask(part);
+        if ((mask & PseudoState.FOCUS_VISIBLE.mask()) == 0) return;
+        border(canvas, box, radii, 3f, tokens.colors().secondary());
     }
 
     /// Maps semantic widget tone onto MD3 palette colors.

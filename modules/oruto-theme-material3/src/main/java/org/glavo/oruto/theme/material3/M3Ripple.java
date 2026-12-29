@@ -46,6 +46,8 @@ public final class M3Ripple implements FrameTicker {
     private boolean reduced;
     /// Whether the ticker still needs frames.
     private boolean active;
+    /// Ink color latched when the current press began so fade-out keeps a consistent tint.
+    private @Nullable Color latchedInk;
     /// Last sampled frame timestamp in nanoseconds, or `Long.MIN_VALUE` before the first tick.
     private long lastTimeNanos = Long.MIN_VALUE;
 
@@ -82,6 +84,7 @@ public final class M3Ripple implements FrameTicker {
         owner = null;
         active = pressed = false;
         fadeAlpha = 0f;
+        latchedInk = null;
         lastTimeNanos = Long.MIN_VALUE;
     }
 
@@ -92,6 +95,7 @@ public final class M3Ripple implements FrameTicker {
         originX = localX;
         originY = localY;
         pressed = true;
+        latchedInk = null;
         reduced = Material3Tokens.from(widget.environment()).motion() == Material3MotionScheme.REDUCED;
         if (reduced || !widget.isMounted()) {
             progress = 1f;
@@ -140,6 +144,7 @@ public final class M3Ripple implements FrameTicker {
         progress = 0f;
         fadeAlpha = 0f;
         active = false;
+        latchedInk = null;
         lastTimeNanos = Long.MIN_VALUE;
         if (owner != null && owner.isMounted()) {
             owner.markDirty(DirtyDomain.PAINT);
@@ -156,6 +161,21 @@ public final class M3Ripple implements FrameTicker {
     /// Whether the ripple currently has visible ink to paint.
     public boolean isVisible() {
         return fadeAlpha > 0f;
+    }
+
+    /// Current release fade multiplier in `[0, 1]`.
+    public float fadeAlpha() {
+        return fadeAlpha;
+    }
+
+    /// Whether the pointer driving this ripple is still pressed down.
+    public boolean isPressed() {
+        return pressed;
+    }
+
+    /// Pins the ripple ink color for the remainder of the current press and fade-out.
+    public void latchInk(Color ink) {
+        latchedInk = ink;
     }
 
     /// Advances radial expansion and post-release fade-out from presentation timestamps.
@@ -182,6 +202,7 @@ public final class M3Ripple implements FrameTicker {
         if (!pressed && fadeAlpha <= 0f) {
             active = false;
             progress = 0f;
+            latchedInk = null;
             lastTimeNanos = Long.MIN_VALUE;
         }
         // FrameTicker runs during REACTIVE_PROPAGATION; defer paint invalidation until after commit.
@@ -208,17 +229,21 @@ public final class M3Ripple implements FrameTicker {
 
     /// Draws the current splash at the resolved physical origin.
     private void paint(Canvas canvas, Rect box, RoundedRect clipShape, Color contentColor, float cx, float cy) {
-        if (box.isEmpty()) return;
+        Rect clipBounds = clipShape.bounds();
+        if (clipBounds.isEmpty()) return;
+        Color effectiveInk = latchedInk != null ? latchedInk : contentColor;
         if (reduced) {
             if (pressed) {
+                latchedInk = effectiveInk;
                 canvas.fillRoundedRect(clipShape, Brush.solid(
-                        M3StateLayer.overlayColor(contentColor, M3StateLayer.PRESS_ALPHA)));
+                        M3StateLayer.overlayColor(effectiveInk, M3StateLayer.PRESS_ALPHA)));
             }
             return;
         }
         if (fadeAlpha <= 0f) return;
-        float dx = Math.max(Math.abs(cx - box.x()), Math.abs(box.maxX() - cx));
-        float dy = Math.max(Math.abs(cy - box.y()), Math.abs(box.maxY() - cy));
+        latchedInk = effectiveInk;
+        float dx = Math.max(Math.abs(cx - clipBounds.x()), Math.abs(clipBounds.maxX() - cx));
+        float dy = Math.max(Math.abs(cy - clipBounds.y()), Math.abs(clipBounds.maxY() - cy));
         float maxRadius = (float) Math.hypot(dx, dy);
         // Cubic ease-out expansion curve matching MD3 touch splash feel.
         float inv = 1f - progress;
@@ -226,10 +251,10 @@ public final class M3Ripple implements FrameTicker {
         float radius = maxRadius * eased;
         float alpha = M3StateLayer.PRESS_ALPHA * fadeAlpha;
         if (radius <= 0f || alpha <= 0f) return;
-        var ink = M3StateLayer.overlayColor(contentColor, alpha);
+        var ink = M3StateLayer.overlayColor(effectiveInk, alpha);
         var brush = new RadialGradient(new Point(cx, cy), radius,
                 List.of(new ColorStop(0f, ink), new ColorStop(0.75f, ink),
-                        new ColorStop(1f, M3StateLayer.overlayColor(contentColor, 0f))),
+                        new ColorStop(1f, M3StateLayer.overlayColor(effectiveInk, 0f))),
                 GradientSpread.CLAMP, GradientInterpolation.SRGB);
         canvas.withClip(clipShape, clip -> clip.fillCircle(cx, cy, radius, brush));
     }

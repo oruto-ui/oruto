@@ -7,6 +7,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.spi.host.SystemAppearance;
@@ -15,9 +16,12 @@ import org.glavo.oruto.render.cpu.ImageResourceResolver;
 import org.glavo.oruto.render.cpu.RenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.theme.material3.M3Ripple;
+import org.glavo.oruto.theme.material3.M3StateLayer;
+import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.glavo.oruto.theme.material3.Material3Theme;
 import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.theme.material3.Material3TypeScale;
 import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
 import org.glavo.oruto.widgets.theme.Density;
 import org.glavo.oruto.widgets.theme.Theme;
@@ -119,5 +123,45 @@ final class Material3ThemeTest {
             assertFalse(ripple.isVisible());
             assertEquals(0, platform.runtime().activeTickers());
         }
+    }
+
+    /// Checks MD3 motion spring damping ratios, emphasized type weights, translucent state-layer compositing,
+    /// and elevation shadow parity.
+    @Test
+    void motionTypographyStateLayerAndElevationMatchSpec() {
+        assertDampingRatio(0.9, Material3MotionScheme.STANDARD.fastSpatial());
+        assertDampingRatio(0.9, Material3MotionScheme.STANDARD.defaultSpatial());
+        assertDampingRatio(0.9, Material3MotionScheme.STANDARD.slowSpatial());
+        assertDampingRatio(1.0, Material3MotionScheme.STANDARD.fastEffects());
+        assertDampingRatio(1.0, Material3MotionScheme.STANDARD.defaultEffects());
+        assertDampingRatio(1.0, Material3MotionScheme.STANDARD.slowEffects());
+
+        assertDampingRatio(0.6, Material3MotionScheme.EXPRESSIVE.fastSpatial());
+        assertDampingRatio(0.8, Material3MotionScheme.EXPRESSIVE.defaultSpatial());
+        assertDampingRatio(0.8, Material3MotionScheme.EXPRESSIVE.slowSpatial());
+        assertDampingRatio(1.0, Material3MotionScheme.EXPRESSIVE.fastEffects());
+        assertDampingRatio(1.0, Material3MotionScheme.EXPRESSIVE.defaultEffects());
+        assertDampingRatio(1.0, Material3MotionScheme.EXPRESSIVE.slowEffects());
+
+        assertEquals(500, Material3TypeScale.EMPHASIZED.bodyLarge().fontWeight());
+        assertEquals(700, Material3TypeScale.EMPHASIZED.labelLarge().fontWeight());
+
+        Color translucentBg = Color.srgb(0f, 0f, 1f, 0.5f);
+        Color mixed = M3StateLayer.composite(translucentBg, Color.srgb(1f, 0f, 0f, 1f), 0.5f);
+        assertEquals(0.75f, mixed.alpha(), 0.001f);
+        assertEquals(0.5f / 0.75f, mixed.toSrgb().c0(), 0.001f);
+        assertEquals(0.25f / 0.75f, mixed.toSrgb().c2(), 0.001f);
+
+        var colors = Material3Tokens.from(Material3Theme.light().environment()).colors();
+        assertEquals(0f, Material3Elevation.shadow(colors, 0).color().alpha(), 0.001f);
+        assertEquals(0.30f, Material3Elevation.shadow(colors, 1).color().alpha(), 0.001f);
+        assertEquals(0.30f, Material3Elevation.shadow(colors, 3).color().alpha(), 0.001f);
+        assertEquals(4f, Material3Elevation.shadow(colors, 5).offsetY(), 0.001f);
+    }
+
+    /// Asserts the damping ratio `c / (2 * sqrt(k * m))` of a spring spec.
+    private static void assertDampingRatio(double expected, SpringSpec spec) {
+        double actual = spec.damping() / (2.0 * Math.sqrt(spec.stiffness() * spec.mass()));
+        assertEquals(expected, actual, 0.001);
     }
 }

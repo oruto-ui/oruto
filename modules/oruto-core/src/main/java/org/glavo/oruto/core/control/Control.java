@@ -183,12 +183,22 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     /// Shapes an individual label when a control uses multiple weights.
     protected final @Nullable TextLayoutResult shape(String text, long revision, WritingMode mode, float fontSize,
                                                       float inlineExtent, float weight) {
+        return shape(text, revision, mode, fontSize, inlineExtent, weight, 1.2f, 0f);
+    }
+
+    /// Shapes an individual label with explicit weight, line-height multiplier, and letter spacing.
+    protected final @Nullable TextLayoutResult shape(String text, long revision, WritingMode mode, float fontSize,
+                                                      float inlineExtent, float weight,
+                                                      float lineHeightMultiplier, float letterSpacing) {
         @Nullable FontFallbackChain chain = fonts;
         if (chain == null) {
             if (!environment().containsLocal(TextWidget.FONTS)) return null;
             chain = environment().get(TextWidget.FONTS);
         }
-        var style = TextStyle.builder(chain, fontSize).features(presented(StyleKey.FONT_FEATURES))
+        var style = TextStyle.builder(chain, fontSize)
+                .lineHeightMultiplier(lineHeightMultiplier)
+                .letterSpacing(letterSpacing)
+                .features(presented(StyleKey.FONT_FEATURES))
                 .language(language(environment().get(Environment.LOCALE)))
                 .textOrientation(presented(StyleKey.TEXT_ORIENTATION))
                 .combineDigits(this instanceof TextInputClient ? 0 : presented(StyleKey.COMBINE_DIGITS)).build();
@@ -196,6 +206,13 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         var limits = new TextLayoutConstraints(inlineExtent, mode,
                 environment().get(Environment.TEXT_DIRECTION), TextAlign.START, revision, 64);
         return runtime().textLayoutEngine().layout(TextParagraph.of(text, style), limits);
+    }
+
+    /// Shapes one unwrapped control label using explicit font metrics and inherited writing mode.
+    public final @Nullable TextLayoutResult shapeControlText(String text, float fontSize, float weight,
+                                                             float lineHeightMultiplier, float letterSpacing) {
+        return shape(text, 0, environment().get(Environment.WRITING_MODE), fontSize,
+                Float.POSITIVE_INFINITY, weight, lineHeightMultiplier, letterSpacing);
     }
 
     /// Maps common locale-specific OpenType language systems.

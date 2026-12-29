@@ -105,6 +105,12 @@ public abstract class ThemedControl<C extends ThemedControl<C>> extends Control<
         return shape(text, 0, mode, fontSize, Float.POSITIVE_INFINITY, weight);
     }
 
+    /// Shapes an unwrapped label with explicit weight, writing mode, line-height multiplier, and letter spacing.
+    public final @Nullable TextLayoutResult shapeText(String text, int weight, WritingMode mode, float fontSize,
+                                                      float lineHeightMultiplier, float letterSpacing) {
+        return shape(text, 0, mode, fontSize, Float.POSITIVE_INFINITY, weight, lineHeightMultiplier, letterSpacing);
+    }
+
     /// Draws the default keyboard focus indicator for a part or, with a null part, the entire control.
     public final void paintFocusRing(Canvas canvas, Rect bounds, float radius, @Nullable PartId part) {
         ring(canvas, bounds, radius, part);

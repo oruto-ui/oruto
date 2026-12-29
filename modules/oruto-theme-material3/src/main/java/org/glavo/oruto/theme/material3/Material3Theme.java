@@ -3,7 +3,6 @@ package org.glavo.oruto.theme.material3;
 import java.util.List;
 import java.util.Objects;
 import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.core.animation.Easing;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.RangeSlider;
@@ -196,7 +195,8 @@ public final class Material3Theme {
         Material3Tokens tokens = new Material3Tokens(scheme, shapes, typography, motion, variant, effectiveContrast, seed);
         ThemeMotion themeMotion = motion == Material3MotionScheme.REDUCED
                 ? ThemeMotion.REDUCED
-                : new ThemeMotion(motion.defaultSpatial(), new TweenTransition(200_000_000L, Easing.EASE_OUT));
+                : new ThemeMotion(motion.defaultSpatial(),
+                        new TweenTransition(200_000_000L, Material3MotionScheme.EASING_STANDARD));
         Theme theme = new Theme(appearance, scheme.toThemePalette(isDark), density, METRICS, themeMotion, SKINS)
                 .withExtension(Material3Tokens.class, tokens);
         return theme.withAppearanceResolver(next -> buildTheme(

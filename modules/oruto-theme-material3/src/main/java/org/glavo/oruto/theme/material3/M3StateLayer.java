@@ -14,6 +14,12 @@ public final class M3StateLayer {
     public static final float PRESS_ALPHA = 0.10f;
     /// Dragged overlay opacity (16%).
     public static final float DRAG_ALPHA = 0.16f;
+    /// Disabled content/icon/outline opacity (38%).
+    public static final float DISABLED_CONTENT_ALPHA = 0.38f;
+    /// Disabled container opacity in standard MD3 (12%).
+    public static final float DISABLED_CONTAINER_ALPHA = 0.12f;
+    /// Disabled container opacity in MD3 Expressive (10%).
+    public static final float EXPRESSIVE_DISABLED_CONTAINER_ALPHA = 0.10f;
 
     /// Static helpers only.
     private M3StateLayer() {}
@@ -33,15 +39,19 @@ public final class M3StateLayer {
                 Math.clamp(alpha, 0f, 1f));
     }
 
-    /// Alpha-composites a state layer tinted with `contentColor` over `container` in sRGB.
+    /// Alpha-composites a state layer tinted with `contentColor` over `container` using Porter-Duff source-over in sRGB.
     public static Color composite(Color container, Color contentColor, float alpha) {
-        float a = Math.clamp(alpha, 0f, 1f);
-        if (a <= 0f) return container;
+        float srcA = Math.clamp(alpha, 0f, 1f);
+        if (srcA <= 0f) return container;
         var bg = container.toSrgb();
         var fg = contentColor.toSrgb();
-        float r = fg.c0() * a + bg.c0() * (1f - a);
-        float g = fg.c1() * a + bg.c1() * (1f - a);
-        float b = fg.c2() * a + bg.c2() * (1f - a);
-        return Color.srgb(Math.clamp(r, 0f, 1f), Math.clamp(g, 0f, 1f), Math.clamp(b, 0f, 1f), bg.alpha());
+        float dstA = bg.alpha();
+        float outA = srcA + dstA * (1f - srcA);
+        if (outA <= 0f) return Color.TRANSPARENT;
+        float r = (fg.c0() * srcA + bg.c0() * dstA * (1f - srcA)) / outA;
+        float g = (fg.c1() * srcA + bg.c1() * dstA * (1f - srcA)) / outA;
+        float b = (fg.c2() * srcA + bg.c2() * dstA * (1f - srcA)) / outA;
+        return Color.srgb(Math.clamp(r, 0f, 1f), Math.clamp(g, 0f, 1f), Math.clamp(b, 0f, 1f),
+                Math.clamp(outA, 0f, 1f));
     }
 }

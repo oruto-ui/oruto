@@ -25,6 +25,8 @@ public final class M3SpringValue implements FrameTicker {
     private float position = Float.NaN;
     /// Integration state during a transition.
     private @Nullable SpringState spring;
+    /// Last spring specification used to start or retarget the oscillator.
+    private @Nullable SpringSpec lastSpec;
     /// Ticker lifetime, shorter than the owning mount.
     private @Nullable EffectScope scope;
     /// Invalidation target.
@@ -45,12 +47,14 @@ public final class M3SpringValue implements FrameTicker {
         return animateTo(widget, target, spec);
     }
 
-    /// Retargets without losing velocity and returns the current sample.
+    /// Retargets without losing velocity (including mid-flight spring spec changes) and returns the current sample.
     public float animateTo(Widget widget, float target, SpringSpec spec) {
         if (Float.isNaN(position) || !widget.isMounted() || reduced(widget)) {
             snap(target);
-        } else if (spring == null ? position != target : spring.target() != target) {
+            lastSpec = spec;
+        } else if (spring == null ? position != target : (spring.target() != target || !spec.equals(lastSpec))) {
             spring = new SpringState(spec, position, spring == null ? 0f : spring.velocity(), target);
+            lastSpec = spec;
             if (spring.isAtRest()) {
                 snap(target);
             } else if (scope == null) {
@@ -90,6 +94,7 @@ public final class M3SpringValue implements FrameTicker {
         scope = null;
         owner = null;
         spring = null;
+        lastSpec = null;
         last = Long.MIN_VALUE;
     }
 
