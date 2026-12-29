@@ -1,5 +1,8 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.core.scene.UnderlayPainter;
+import org.glavo.oruto.theme.material3.Material3Tokens;
+import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
@@ -96,24 +99,55 @@ final class GalleryComponents {
                 .children(FlexItem.grow(1).applyTo(textCol), trailing);
     }
 
+    /// Returns the opt-in Material extension without synthesizing fallback tokens.
+    static @Nullable Material3Tokens m3Tokens(Environment env) {
+        return Theme.from(env).extension(Material3Tokens.class);
+    }
+
+    /// Draws the optional shadow outside the padded card.
+    @NotNullByDefault
+    private static final class CardSurface extends Component implements UnderlayPainter {
+        /// Styled content shared by all theme packs.
+        private final Box box;
+
+        /// Retains a single padded child.
+        CardSurface(Box box) { this.box = box; }
+
+        /// Delegates layout to the original card.
+        @Override protected Widget build(BuildContext cx) { return box; }
+
+        /// Adds elevation only when Material tokens are installed.
+        @Override public void paintUnderlay(Canvas canvas, Rect bounds) {
+            @Nullable var tokens = m3Tokens(environment());
+            if (tokens != null) Material3Elevation.drawElevation(canvas,
+                    RoundedRect.of(bounds, CornerRadii.all(tokens.shapes().large())), tokens.colors(), 1, 1f);
+        }
+    }
+
+    /// Uses tonal separation except in high contrast and on keyboard focus.
+    private static float panelBorder(Box box) {
+        return m3Tokens(box.environment()) == null
+                || Theme.from(box.environment()).appearance() == ThemeAppearance.HIGH_CONTRAST ? 1f : 0f;
+    }
+
     /// Creates a flat primary container card with a 1px hairline border.
-    static Box surfaceCard(Widget content) {
+    static Widget surfaceCard(Widget content) {
         var box = Box.create().child(content);
         box.style(s -> s
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(box.environment()).palette().surface()))
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(box.environment()).palette().textPrimary())
-                .borderWidth(1f)
+                .bind(StyleKey.BORDER_WIDTH, () -> panelBorder(box))
                 .bind(StyleKey.BORDER_COLOR, () -> {
                     var theme = Theme.from(box.environment());
                     return theme.appearance() == ThemeAppearance.HIGH_CONTRAST
                             ? theme.palette().border() : theme.palette().borderSubtle();
                 })
-                .pseudo(PseudoState.FOCUS_WITHIN, focused -> focused.bind(StyleKey.BORDER_COLOR,
+                .pseudo(PseudoState.FOCUS_WITHIN, focused -> focused.borderWidth(1f).bind(StyleKey.BORDER_COLOR,
                         () -> Theme.from(box.environment()).palette().accent()))
-                .rounded(12f)
-                .paddingInline(18f)
-                .paddingBlock(14f));
-        return box;
+                .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(m3Tokens(box.environment()) != null ? 16f : 12f))
+                .bind(StyleKey.PADDING_INLINE, () -> m3Tokens(box.environment()) != null ? 20f : 18f)
+                .bind(StyleKey.PADDING_BLOCK, () -> m3Tokens(box.environment()) != null ? 18f : 14f));
+        return new CardSurface(box);
     }
 
     /// Creates a recessed tonal panel for previews, code strips, and grouped settings.
@@ -122,13 +156,13 @@ final class GalleryComponents {
         box.style(s -> s
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(box.environment()).palette().surfaceSubtle()))
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(box.environment()).palette().textPrimary())
-                .borderWidth(1f)
+                .bind(StyleKey.BORDER_WIDTH, () -> panelBorder(box))
                 .bind(StyleKey.BORDER_COLOR, () -> {
                     var theme = Theme.from(box.environment());
                     return theme.appearance() == ThemeAppearance.HIGH_CONTRAST
                             ? theme.palette().border() : theme.palette().borderSubtle();
                 })
-                .rounded(10f)
+                .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(m3Tokens(box.environment()) != null ? 12f : 10f))
                 .paddingInline(14f)
                 .paddingBlock(12f));
         return box;
@@ -408,9 +442,15 @@ final class GalleryComponents {
                 boolean pressed = !disabled && (mask & PseudoState.PRESSED.mask()) != 0;
                 boolean vertical = env.get(Environment.WRITING_MODE).isVertical();
                 boolean rtl = !vertical && env.get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-                float radius = 8f;
+                @Nullable var tokens = m3Tokens(env);
+                float radius = tokens == null ? 8f : Math.min(box.width(), box.height()) / 2f;
                 var pill = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), radius);
-                if (active) {
+                if (active && tokens != null) {
+                    canvas.fillRoundedRect(pill, Brush.solid(tokens.colors().secondaryContainer()));
+                    if (theme.appearance() == ThemeAppearance.HIGH_CONTRAST) {
+                        canvas.strokeRoundedRect(pill, 1f, Brush.solid(tokens.colors().outline()));
+                    }
+                } else if (active) {
                     canvas.fillRoundedRect(pill, Brush.solid(p.selectionFill()));
                     if (theme.appearance() == ThemeAppearance.HIGH_CONTRAST) {
                         canvas.strokeRoundedRect(pill, 1f, Brush.solid(p.accent()));
@@ -432,8 +472,10 @@ final class GalleryComponents {
                     cachedWeight = desiredWeight;
                 }
                 var shaped = layout;
-                var iconColor = disabled ? p.textDisabled() : active ? p.accent() : p.textSecondary();
-                var textColor = disabled ? p.textDisabled() : active ? p.textPrimary() : p.textSecondary();
+                var iconColor = active && tokens != null && !disabled ? tokens.colors().onSecondaryContainer()
+                        : disabled ? p.textDisabled() : active ? p.accent() : p.textSecondary();
+                var textColor = active && tokens != null && !disabled ? tokens.colors().onSecondaryContainer()
+                        : disabled ? p.textDisabled() : active ? p.textPrimary() : p.textSecondary();
                 canvas.withClip(pill, clip -> {
                     if (vertical) {
                         var iconRect = new Rect(box.centerX() - 8f, box.y() + 10f, 16f, 16f);

@@ -1,5 +1,6 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.theme.material3.component.M3BottomSheet;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.environment.Environment;
@@ -262,6 +263,35 @@ final class DemoSmokeHarness {
                 throw new AssertionError("Theme pack switch failed: " + pack, ui.lastFailure());
             }
         }
+        checkMaterialCatalog(session, state);
+    }
+
+    /// Mounts the live Material catalog and exercises the window overlay hosts.
+    private static void checkMaterialCatalog(WindowHostSession session, GalleryState state) {
+        var ui = session.runtime();
+        ui.runEventBatch(() -> {
+            state.themePack.set(GalleryState.ThemePack.MATERIAL3);
+            state.openRoomAndTab(GalleryState.PAGE_DESIGN, GalleryState.DESIGN_TAB_MATERIAL3);
+        });
+        session.commit();
+        session.commit();
+        if (ui.lastFailure() != null || tagged(Objects.requireNonNull(ui.root()), "gallery.material3.hero") == null) {
+            throw new AssertionError("Material catalog failed to mount", ui.lastFailure());
+        }
+        ui.runEventBatch(() -> state.m3DialogOpen.set(true));
+        session.commit();
+        ui.runEventBatch(() -> {
+            state.m3DialogOpen.set(false);
+            state.m3SheetDetent.set(M3BottomSheet.Detent.PARTIAL);
+        });
+        session.commit();
+        session.commit();
+        ui.runEventBatch(() -> {
+            state.m3SheetDetent.set(M3BottomSheet.Detent.HIDDEN);
+            state.m3SnackbarMessage.set("Saved");
+        });
+        session.commit();
+        if (ui.lastFailure() != null) throw new AssertionError("Material overlay failure", ui.lastFailure());
     }
 
     /// Finds a mounted control even when it is outside the current scroll viewport.

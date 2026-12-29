@@ -1,5 +1,6 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.theme.material3.component.M3BottomSheet;
 import org.glavo.oruto.scene.GlyphHintingMode;
 
 import org.glavo.oruto.base.color.Color;
@@ -275,6 +276,13 @@ final class GalleryState {
                     ? Spectrum2Appearance.DARK : appearance.get());
     /// Remember the Spectrum accent while another theme pack is in use.
     final Signal<Spectrum2Accent> s2Accent = Signal.of(Spectrum2Accent.BLUE);
+    /// Window-modal catalog confirmation.
+    final BooleanSignal m3DialogOpen = Signal.ofBoolean(false);
+    /// Requested position of the catalog's modal sheet.
+    final Signal<M3BottomSheet.Detent> m3SheetDetent = Signal.of(M3BottomSheet.Detent.HIDDEN);
+    /// Current floating notification, empty while hidden.
+    final Signal<String> m3SnackbarMessage = Signal.of("");
+
     /// Active Material 3 seed color when not following the OS accent.
     final Signal<Color> m3Seed = Signal.of(Material3Theme.DEFAULT_SEED);
     /// Whether Material 3 uses the reported OS/wallpaper accent color.

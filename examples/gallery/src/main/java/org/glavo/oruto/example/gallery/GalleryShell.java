@@ -1,5 +1,6 @@
 package org.glavo.oruto.example.gallery;
 
+import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ToneMappingMode;
@@ -291,16 +292,16 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 var strip = Box.create().child(Flex.create(FlexDirection.INLINE).gap(6f)
                         .crossAxisAlignment(CrossAxisAlignment.CENTER).children(stripItems.toArray(Widget[]::new)));
                 strip.style(s -> s.paddingBlock(8f).paddingInline(4f)
-                        .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(strip.environment()).palette().surface())));
+                        .bind(StyleKey.BACKGROUND, () -> Brush.solid(chrome(strip, false))));
                 var center = Flex.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH);
                 if (compact) {
-                    center.children(strip, GalleryComponents.divider(true),
+                    center.children(strip, chromeDivider(true),
                             FlexItem.grow(1).applyTo(workspace),
-                            GalleryComponents.divider(true), buildStatusBar(m));
+                            chromeDivider(true), buildStatusBar(m));
                 } else {
-                    center.children(strip, GalleryComponents.divider(true), buildRail(m),
-                            GalleryComponents.divider(true), FlexItem.grow(1).applyTo(workspace),
-                            GalleryComponents.divider(true), buildStatusBar(m));
+                    center.children(strip, chromeDivider(true), buildRail(m),
+                            chromeDivider(true), FlexItem.grow(1).applyTo(workspace),
+                            chromeDivider(true), buildStatusBar(m));
                 }
                 var topTitle = new EnvironmentProvider(
                         Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB), header);
@@ -309,9 +310,9 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 var center = compact
                         ? workspace
                         : Flex.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                                buildRail(m), GalleryComponents.divider(true), FlexItem.grow(1).applyTo(workspace));
+                                buildRail(m), chromeDivider(true), FlexItem.grow(1).applyTo(workspace));
                 body.children(header, FlexItem.grow(1).applyTo(center),
-                        GalleryComponents.divider(false), buildStatusBar(m), utility.promptBar());
+                        chromeDivider(false), buildStatusBar(m), utility.promptBar());
             }
             body.onNavigation(cx -> {
                 if (cx.isDefaultPrevented()) return;
@@ -332,12 +333,30 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
         canvas.style(s -> s
                 .textOrientation(state.verticalRl() ? TextOrientation.CJK_SMART : TextOrientation.MIXED)
                 .combineDigits(state.verticalRl() ? 2 : 0)
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(canvas.environment()).palette().canvas()))
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(chrome(canvas, true)))
                 .bind(StyleKey.FONT_FAMILY, () -> DemoFonts.familyStack(state.uiFontFamily.get())));
         var shell = Stack.create().children(canvas, navDrawer, overlays.reset(), overlays.apply(), overlays.drawer(),
-                overlays.preview(), launcher);
+                overlays.preview(), launcher, Material3Page.snackbar(state), Material3Page.sheet(state),
+                Material3Page.dialog(state));
         launcher.registerShortcut(shell);
         return shell;
+    }
+
+    /// Reserves divider space only for themes using wireframe separation.
+    private Widget chromeDivider(boolean vertical) {
+        return Switch.of(Signal.computed(() -> state.theme.get().extension(Material3Tokens.class) != null),
+                tonal -> tonal ? Box.create().size(0f, 0f) : GalleryComponents.divider(vertical));
+    }
+
+    /// Selects the window canvas or a recessed navigation surface.
+    private static Color chrome(Widget widget, boolean canvas) {
+        var theme = Theme.from(widget.environment());
+        @Nullable var tokens = GalleryComponents.m3Tokens(widget.environment());
+        if (tokens == null) return canvas ? theme.palette().canvas() : theme.palette().surface();
+        var colors = tokens.colors();
+        boolean dark = theme.appearance() == ThemeAppearance.DARK;
+        if (canvas) return dark ? colors.surface() : colors.surfaceContainer();
+        return dark ? colors.surfaceContainerLowest() : colors.surfaceContainerLow();
     }
 
     /// Routes the six showcase rooms, wrapping scrollable rooms in a centered ContentStage.
@@ -526,7 +545,8 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             if (!cx.environment().get(PlatformEtiquette.KEY).windowControlsOnRight()) return controls;
             var separator = Box.create().size(1f, 16f);
             separator.style(s -> s.bind(StyleKey.BACKGROUND,
-                    () -> Brush.solid(Theme.from(separator.environment()).palette().borderSubtle())));
+                    () -> Brush.solid(GalleryComponents.m3Tokens(separator.environment()) == null
+                            ? Theme.from(separator.environment()).palette().borderSubtle() : Color.TRANSPARENT)));
             return Row.create().gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(controls, separator);
         }
     }
@@ -547,7 +567,8 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             leading = Row.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                     Box.create().style(s -> s.paddingInline(6f)).child(brand),
                     Box.create().size(1f, 18f).style(s -> s.bind(StyleKey.BACKGROUND,
-                            () -> Brush.solid(Theme.from(brand.environment()).palette().borderSubtle()))),
+                            () -> Brush.solid(GalleryComponents.m3Tokens(brand.environment()) == null
+                            ? Theme.from(brand.environment()).palette().borderSubtle() : Color.TRANSPARENT))),
                     menus);
         }
 
@@ -562,9 +583,9 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 Row.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                         leading, FlexItem.grow(1).applyTo(Box.create()), trailing));
         bar.style(s -> s.paddingInline(14f).paddingBlock(8f)
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(bar.environment()).palette().surface())));
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(chrome(bar, false))));
         return Flex.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(bar, GalleryComponents.divider(false));
+                .children(bar, chromeDivider(false));
     }
 
     /// Builds the persistent wide sidebar rail with six curated destinations.
@@ -573,7 +594,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
         rail.width(state.vertical() ? 268f : 220f);
         rail.child(buildRailContent(m, false));
         rail.style(s -> s.paddingInline(12f).paddingBlock(14f)
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(rail.environment()).palette().surface())));
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(chrome(rail, false))));
         return rail;
     }
 
@@ -592,7 +613,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                         inDrawer));
 
         var footer = Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                GalleryComponents.divider(state.vertical() && !inDrawer),
+                chromeDivider(state.vertical() && !inDrawer),
                 GalleryComponents.text(m.menuRenderer(), 10.5f, 700, true).maxLines(1),
                 backendControl());
 
@@ -661,7 +682,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                         Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                                 .children(rightItems.toArray(Widget[]::new))));
         bar.style(s -> s.paddingInline(16f).paddingBlock(6f)
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(bar.environment()).palette().surface())));
+                .bind(StyleKey.BACKGROUND, () -> Brush.solid(chrome(bar, false))));
         return bar;
     }
 
