@@ -204,8 +204,13 @@ final class PaintAtlas {
         var format = hdr ? GpuTextureFormat.RGBA16_FLOAT : GpuTextureFormat.RGBA8_UNORM;
         String label = hdr ? "Gradient LUT FP16" : "Gradient LUT";
         while (index / ROWS >= list.size()) {
-            list.add(device.createTexture(new GpuTextureDescriptor(256, ROWS, format,
-                    GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_DST.mask(), label)));
+            var page = device.createTexture(new GpuTextureDescriptor(256, ROWS, format,
+                    GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_DST.mask(), label));
+            if (hdr) {
+                // Zero-initialize unused rows so linear filtering on row 0 cannot bleed FP16 NaN/Inf.
+                page.uploadRegion(0, 0, 256, ROWS, MemorySegment.ofArray(new byte[256 * ROWS * 8]), 256 * 8);
+            }
+            list.add(page);
         }
     }
 
