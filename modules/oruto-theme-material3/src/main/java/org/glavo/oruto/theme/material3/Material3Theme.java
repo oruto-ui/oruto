@@ -32,6 +32,7 @@ import org.glavo.oruto.widgets.Tabs;
 import org.glavo.oruto.widgets.Tag;
 import org.glavo.oruto.widgets.ToggleSwitch;
 import org.glavo.oruto.widgets.editor.TextEditor;
+import org.glavo.oruto.widgets.theme.ControlSize;
 import org.glavo.oruto.widgets.theme.Density;
 import org.glavo.oruto.widgets.theme.SkinRegistry;
 import org.glavo.oruto.widgets.theme.Theme;
@@ -92,6 +93,11 @@ public final class Material3Theme {
 
     /// Shared Material 3 dimensions and elevations.
     public static ThemeMetrics metrics() { return METRICS; }
+
+    /// Preferred block extent shared by Material buttons and picker triggers at the current density.
+    public static float controlHeight(Theme theme, ControlSize size) {
+        return M3Drawing.height(theme, size);
+    }
 
     /// Baseline MD3 light theme.
     public static Theme light() { return light(DEFAULT_SEED); }

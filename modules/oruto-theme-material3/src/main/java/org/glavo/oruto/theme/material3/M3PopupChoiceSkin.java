@@ -4,6 +4,9 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
+import org.glavo.oruto.core.layout.BoxConstraints;
+import org.glavo.oruto.core.layout.LayoutContext;
+import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -28,6 +31,16 @@ final class M3PopupChoiceSkin<C extends PopupChoice<C>> extends PopupChoice.Skin
 
     /// Releases unfinished transitions on replacement.
     @Override public void uninstall(C c) { feedback.detach(); }
+
+    /// Aligns picker triggers with Material buttons while preserving compact menu-bar items.
+    @Override
+    public LayoutMetrics measure(C c, LayoutContext cx, BoxConstraints limits) {
+        if (c.isMenuBarItem()) return super.measure(c, cx, limits);
+        var mode = cx.writingMode();
+        float block = Math.clamp(height(c.theme(), c.size()), limits.minBlock(mode), limits.maxBlock(mode));
+        return super.measure(c, cx, BoxConstraints.fromLogical(mode, limits.minInline(mode), limits.maxInline(mode),
+                block, block));
+    }
 
     /// Renders an MD3 Outlined picker field or a quiet tonal menu-bar trigger with trailing vector chevron.
     @Override

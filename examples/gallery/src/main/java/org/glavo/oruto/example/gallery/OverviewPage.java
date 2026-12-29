@@ -132,13 +132,18 @@ final class OverviewPage {
         languages.semanticName(m.menuLanguage());
         languages.testTag("gallery.overview.language");
 
-        var packs = SegmentedControl.controlled(List.of(
-                        SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),
-                        SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum()),
-                        SegmentOption.of(GalleryState.ThemePack.MATERIAL3, m.themeMaterial3())),
-                state.themePack, state.themePack::set).size(ControlSize.M).fullWidth(true);
-        packs.semanticName(m.menuTheme());
-        packs.testTag("gallery.overview.themePack");
+        var packs = new GalleryLayout.ResponsiveViewport(464f, compact -> {
+            Widget selector = compact
+                    ? ComboBox.controlled(List.of(GalleryState.ThemePack.values()), pack -> pack.label(m),
+                            state.themePack, state.themePack::set)
+                    : SegmentedControl.controlled(List.of(
+                            SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),
+                            SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum()),
+                            SegmentOption.of(GalleryState.ThemePack.MATERIAL3, m.themeMaterial3())),
+                            state.themePack, state.themePack::set).size(ControlSize.M).fullWidth(true);
+            selector.semanticName(m.menuTheme());
+            return selector.testTag("gallery.overview.themePack");
+        });
 
         var fontPicker = FontPicker.trigger(state, FontPicker.Mode.UI, state.uiFontFamily,
                 state::uiFontDisplayLabel, activeFontPicker, state.uiFontFamily::set, openFontPicker);

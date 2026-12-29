@@ -22,6 +22,8 @@ import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
@@ -51,6 +53,10 @@ import org.glavo.oruto.text.TextOverflow;
 import org.glavo.oruto.text.TextParagraph;
 import org.glavo.oruto.text.TextStyle;
 import org.glavo.oruto.text.WritingMode;
+import org.glavo.oruto.theme.material3.M3Ripple;
+import org.glavo.oruto.theme.material3.M3StateLayer;
+import org.glavo.oruto.theme.material3.Material3Theme;
+import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.icon.VectorIcons;
@@ -561,9 +567,27 @@ final class FontPicker {
         }
     }
 
-    /// Spectrum 2 ComboBox-style skin shaping the selected font name in its own typeface.
+    /// Picker trigger shaping the selected font name in its own typeface.
     @NotNullByDefault
     private static final class TriggerSkin implements ControlSkin<Button> {
+        /// Material ink remains inside the outlined field.
+        private final M3Ripple ripple = new M3Ripple();
+
+        /// Tracks contacts while the Material theme is active.
+        @Override public void onPointer(Button c, RoutedEventContext<PointerEvent> cx) {
+            if (GalleryComponents.m3Tokens(c.environment()) != null && !c.isDisabled()) ripple.handlePointer(c, cx);
+            else ripple.detach();
+        }
+
+        /// Stops any unfinished splash on removal.
+        @Override public void uninstall(Button c) { ripple.detach(); }
+
+        /// Matches other picker triggers across density changes.
+        private static float triggerHeight(Theme theme) {
+            return theme.extension(Material3Tokens.class) == null ? theme.height(ControlSize.M)
+                    : Material3Theme.controlHeight(theme, ControlSize.M);
+        }
+
         /// Target font role.
         private final Mode mode;
         /// Selected family value.
@@ -624,7 +648,7 @@ final class FontPicker {
             var theme = Theme.from(c.environment());
             boolean vertical = c.environment().get(Environment.WRITING_MODE).isVertical();
             boolean inlineKind = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
-            float block = theme.height(ControlSize.M);
+            float block = triggerHeight(theme);
             if (!inlineKind) return block;
             return vertical ? 160f : kind == IntrinsicKind.MIN_INLINE ? 168f : 224f;
         }
@@ -635,7 +659,7 @@ final class FontPicker {
             var theme = Theme.from(c.environment());
             boolean vertical = c.environment().get(Environment.WRITING_MODE).isVertical();
             layout = shape(c);
-            float block = theme.height(ControlSize.M);
+            float block = triggerHeight(theme);
             if (vertical) {
                 float targetH = Float.isFinite(limits.maxHeight()) ? Math.min(limits.maxHeight(), 180f) : 160f;
                 var size = limits.constrain(new Size(block, Math.max(96f, targetH)));
@@ -657,13 +681,33 @@ final class FontPicker {
             int mask = c.pseudoStateMask();
             boolean pressed = !disabled && (mask & PseudoState.PRESSED.mask()) != 0;
             boolean hover = !disabled && (mask & PseudoState.HOVERED.mask()) != 0;
-            var fill = disabled ? p.surfaceSubtle() : pressed ? p.surfaceActive()
-                    : hover ? p.surfaceHover() : p.surface();
-            var border = open ? p.accent() : disabled ? p.borderSubtle()
-                    : hover ? p.borderStrong() : p.border();
-            var shape = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 6f);
-            canvas.fillRoundedRect(shape, Brush.solid(fill));
-            canvas.strokeRoundedRect(shape, 1f, Brush.solid(border));
+            @Nullable var tokens = GalleryComponents.m3Tokens(env);
+            if (tokens != null) {
+                var colors = tokens.colors();
+                boolean focused = (mask & PseudoState.FOCUSED.mask()) != 0;
+                boolean active = !disabled && (open || pressed || focused);
+                float stroke = active ? 2f : 1f;
+                float radius = tokens.shapes().extraSmall();
+                var shape = RoundedRect.of(box, CornerRadii.all(radius));
+                canvas.fillRoundedRect(shape, Brush.solid(colors.surface()));
+                var edge = disabled ? M3StateLayer.overlayColor(colors.onSurface(), 0.12f)
+                        : active ? colors.primary() : hover ? colors.onSurface() : colors.outline();
+                canvas.strokeRoundedRect(RoundedRect.of(box.inset(stroke / 2f, stroke / 2f),
+                        CornerRadii.all(radius - stroke / 2f)), stroke, Brush.solid(edge));
+                if (!disabled) {
+                    float alpha = M3StateLayer.alpha(hover, focused, (pressed || open) && !ripple.isVisible(), false);
+                    if (alpha > 0f) canvas.fillRoundedRect(shape, Brush.solid(M3StateLayer.overlayColor(colors.onSurface(), alpha)));
+                    ripple.paint(canvas, box, shape, colors.onSurface());
+                }
+            } else {
+                var fill = disabled ? p.surfaceSubtle() : pressed ? p.surfaceActive()
+                        : hover ? p.surfaceHover() : p.surface();
+                var border = open ? p.accent() : disabled ? p.borderSubtle()
+                        : hover ? p.borderStrong() : p.border();
+                var shape = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), 6f);
+                canvas.fillRoundedRect(shape, Brush.solid(fill));
+                canvas.strokeRoundedRect(shape, 1f, Brush.solid(border));
+            }
 
             var value = selected.peek();
             var label = labelRef[0];
@@ -672,7 +716,7 @@ final class FontPicker {
                 layout = shape(c);
             }
             var shaped = layout;
-            var ink = disabled ? p.textDisabled() : p.textPrimary();
+            var ink = disabled ? p.textDisabled() : tokens != null ? tokens.colors().onSurface() : p.textPrimary();
             boolean vertical = env.get(Environment.WRITING_MODE).isVertical();
             boolean rtl = !vertical && env.get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
             var iconRect = vertical

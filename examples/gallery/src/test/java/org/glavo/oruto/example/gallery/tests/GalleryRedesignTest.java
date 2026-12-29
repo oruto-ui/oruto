@@ -74,18 +74,30 @@ final class GalleryRedesignTest {
         try (var host = new VirtualOutputHost(new AtomicLong()::get, 1)) {
             OrutoShowcase.runHeadless(host, 0, (runtime, resources) -> {
                 try (var platform = HeadlessTestPlatform.attach(runtime, resources)) {
+                    platform.commit();
+                    var theme = platform.requireByTestTag("gallery.overview.themePack");
+                    var options = platform.findAll(n -> n.role() == SemanticRole.RADIO
+                            && n.widgetNodeId() == theme.widgetNodeId());
+                    platform.click(options.getLast());
                     for (int width : new int[]{1240, 1024, 480, 390, 1440}) {
                         runtime.configureViewport(new Size(width, 820f), 1.5f, Color.WHITE);
                         platform.commit();
                         host.drainPending();
                         platform.commit();
+                        host.drainPending();
+                        platform.commit();
                         assertNull(runtime.lastFailure());
-                        var packs = platform.requireByTestTag("gallery.overview.themePack").bounds();
+                        var selector = platform.requireByTestTag("gallery.overview.themePack");
+                        var packs = selector.bounds();
+                        assertEquals(width <= 480 ? 0 : 3, platform.findAll(n -> n.role() == SemanticRole.RADIO
+                                && n.widgetNodeId() == selector.widgetNodeId()).size());
                         var font = platform.requireByTestTag("gallery.overview.font").bounds();
                         var language = platform.requireByTestTag("gallery.overview.language").bounds();
                         assertTrue(font.width() >= 187f, "Font picker at " + width);
                         assertTrue(font.maxX() <= width);
                         assertEquals(language.width(), font.width(), 1f);
+                        assertEquals(packs.height(), font.height(), 1f);
+                        assertEquals(packs.height(), language.height(), 1f);
                         if (width == 390) {
                             assertTrue(font.y() > language.maxY());
                         } else {
