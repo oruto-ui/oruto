@@ -11,8 +11,16 @@ import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.control.Button;
+import org.glavo.oruto.core.control.TextInput;
+import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
+import org.glavo.oruto.spi.ime.ImeAnchor;
+import org.glavo.oruto.spi.ime.ImeEvent;
+import org.glavo.oruto.spi.ime.ImeInputCapability;
+import org.glavo.oruto.spi.ime.ImeInputMode;
+import org.glavo.oruto.spi.surface.HostKeyAction;
+import org.glavo.oruto.spi.surface.HostKeyEvent;
 import org.glavo.oruto.core.widgets.ImageWidget;
 import org.glavo.oruto.core.widgets.Stack;
 import org.glavo.oruto.spi.host.HostEventLoop;
@@ -45,6 +53,7 @@ import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -329,6 +338,65 @@ final class WindowHostSessionTest {
         while (!posted.isEmpty()) posted.removeFirst().run();
         assertTrue(((Host) popup.surface()).closed);
         session.close();
+    }
+
+    /// Owner keystrokes route to the frontmost popup while owner IME suspends and resumes on popup close.
+    @Test
+    void ownerKeysRouteToPopupAndSuspendOwnerIme() {
+        var posted = new java.util.ArrayDeque<Runnable>();
+        var ownerImeActive = new boolean[1];
+        var ownerImeTransitions = new ArrayList<Boolean>();
+        var host = new Host() {
+            @Override public void post(Runnable task) { posted.addLast(task); }
+            @Override public <C> @Nullable C queryCapability(Class<C> type) {
+                if (type == ImeInputCapability.class) {
+                    ImeInputCapability ime = new ImeInputCapability() {
+                        @Override public void setActive(boolean active, ImeInputMode mode) {
+                            ownerImeActive[0] = active;
+                            ownerImeTransitions.add(active);
+                        }
+                        @Override public void updateAnchor(ImeAnchor anchor) {}
+                        @Override public void cancelComposition() {}
+                        @Override public void setListener(@Nullable Consumer<ImeEvent> listener) {}
+                    };
+                    return type.cast(ime);
+                }
+                return null;
+            }
+        };
+        var ownerField = TextInput.create();
+        var popupField = TextInput.create();
+        var anchor = new PopupAnchor(new Rect(0, 0, 10, 10), Point.ZERO, PopupFlipRule.NONE);
+        try (var session = new WindowHostSession(host, host, new UiRuntime(), (surface, scene, damage) -> true,
+                new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+            session.mount(ownerField);
+            session.runtime().runEventBatch(() ->
+                    assertTrue(session.runtime().focusManager().requestFocus(new FocusTarget(ownerField), true)));
+            session.commit();
+            assertTrue(ownerImeActive[0]);
+
+            var popup = session.openPopup(anchor, new Size(80, 40), popupField);
+            assertFalse(ownerImeActive[0]);
+            popup.runtime().runEventBatch(() ->
+                    assertTrue(popup.runtime().focusManager().requestFocus(new FocusTarget(popupField), true)));
+            popup.commit();
+
+            long now = host.nanoTime();
+            host.listener().onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 0, 0, "a", 0, now));
+            host.listener().onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 0, 0, "b", 0, now));
+            host.listener().onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 8, 14, null, 0, now));
+            assertEquals("a", popupField.text());
+            assertEquals("", ownerField.text());
+
+            host.listener().onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 27, 1, null, 0, now));
+            while (!posted.isEmpty()) posted.removeFirst().run();
+            assertTrue(((Host) popup.surface()).closed);
+            assertTrue(ownerImeActive[0]);
+
+            host.listener().onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 0, 0, "z", 0, now));
+            assertEquals("z", ownerField.text());
+            assertEquals("a", popupField.text());
+        }
     }
 
     /// Bounds the artificial stall so a test failure cannot strand the worker.

@@ -13,6 +13,7 @@ import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
+import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.widgets.Box;
@@ -27,8 +28,10 @@ import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
 import org.glavo.oruto.platform.win32.PopupPositioner;
 import org.glavo.oruto.platform.win32.Win32PlatformHost;
+import org.glavo.oruto.platform.win32.internal.Win32Ime;
 import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
 import org.glavo.oruto.spi.host.WindowDescriptor;
+import org.glavo.oruto.spi.ime.ImeInputCapability;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.NativeHandleCapability;
 import org.glavo.oruto.spi.surface.PopupAnchor;
@@ -155,6 +158,50 @@ class Win32RenderingAndPopupTest {
         assertEquals(new IntRect(680, 496, 100, 64), PopupPositioner.position(edge, size, 1, IntPoint.ZERO, work));
         var small = new IntRect(-100, -32, 80, 30);
         assertEquals(small, PopupPositioner.position(edge, size, 1, IntPoint.ZERO, small));
+    }
+
+    /// Closing an owner retires its remaining child windows.
+    @Test
+    void popupReceivesOwnerKeyboardAndIme() {
+        assumeTrue(System.getProperty("os.name").startsWith("Windows"));
+        var errors = new ArrayList<Throwable>();
+        try (var host = new Win32PlatformHost()) {
+            host.setUncaughtUpcallHandler(errors::add);
+            var window = host.createWindow(WINDOW);
+            long ownerHwnd = Objects.requireNonNull(window.queryCapability(NativeHandleCapability.class)).nativeHandle();
+            var ownerIme = (Win32Ime) Objects.requireNonNull(window.queryCapability(ImeInputCapability.class));
+            var ui = new UiRuntime();
+            try (var session = new WindowHostSession(host, window, ui, new CpuSurfacePresenter()::present,
+                    new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+                var ownerButton = Button.of("Open");
+                session.mount(ownerButton);
+                var popupField = TextInput.create();
+                var anchor = new PopupAnchor(new Rect(10, 10, 60, 24), Point.ZERO, PopupFlipRule.FLIP_VERTICAL);
+                var popup = session.openPopup(anchor, new Size(160, 48), popupField);
+                popup.runtime().runEventBatch(() ->
+                        assertTrue(popup.runtime().focusManager().requestFocus(new FocusTarget(popupField), true)));
+                popup.commit();
+
+                host.sendMessage(ownerHwnd, 0x102, 'm', 1);
+                host.sendMessage(ownerHwnd, 0x102, 'o', 1);
+                host.sendMessage(ownerHwnd, 0x102, 'n', 1);
+                host.sendMessage(ownerHwnd, 0x102, 'o', 1);
+                assertEquals("mono", popupField.text());
+
+                host.sendMessage(ownerHwnd, 0x10D, 0, 0);
+                ownerIme.updatePreedit("\u4E2D", new byte[]{1}, 1);
+                assertTrue(popupField.hasPreedit());
+                host.sendMessage(ownerHwnd, 0x100, 13, 1); // VK_RETURN commits active preedit
+                host.sendMessage(ownerHwnd, 0x10E, 0, 0);
+                assertEquals("mono\u4E2D", popupField.text());
+
+                host.sendMessage(ownerHwnd, 0x100, 0x1B, 1); // VK_ESCAPE
+                host.eventLoop().post(host.eventLoop()::requestExit);
+                host.eventLoop().runLoop();
+                assertEquals(SurfaceLifecycleState.CLOSED, popup.surface().lifecycleState());
+            }
+        }
+        assertTrue(errors.isEmpty(), errors::toString);
     }
 
     /// Closing an owner retires its remaining child windows.

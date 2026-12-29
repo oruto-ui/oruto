@@ -58,6 +58,8 @@ final class SessionImeCoordinator {
     private @Nullable ImeInputOptions imeOptions;
     /// Session identity held by active IME callbacks.
     private long imeSession;
+    /// Suppresses owner IME binding while an owned non-activating popup is open.
+    private boolean suspended;
 
     /// Creates an IME and text-shortcut coordinator for a single window or popup session.
     SessionImeCoordinator(PlatformHost host, UiRuntime ui, @Nullable ImeInputCapability ime,
@@ -136,10 +138,17 @@ final class SessionImeCoordinator {
                 && field.isMounted() && !hits.isBlocked(target.widget(), null, ui.visualPose()) ? field : null;
     }
 
+    /// Suspends or resumes IME binding on this session without changing focused widget state.
+    void setSuspended(boolean value) {
+        if (suspended == value) return;
+        suspended = value;
+        syncEditor();
+    }
+
     /// Disconnects the old listener before cancellation can send synchronous messages.
     void syncEditor() {
         if (ime == null && remoteIme == null) return;
-        @Nullable TextInputClient next = isClosed.getAsBoolean() ? null : focusedEditor();
+        @Nullable TextInputClient next = isClosed.getAsBoolean() || suspended ? null : focusedEditor();
         @Nullable var options = next == null ? null : next.imeInputOptions();
         if (editor == next && (next == null || Objects.equals(options, imeOptions) && next.sessionId() == imeSession)) {
             return;

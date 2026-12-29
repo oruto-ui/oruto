@@ -521,11 +521,12 @@ public final class OrutoShowcase {
         var opened = session.openPopup(anchor, new Size(360, 408), view.root());
         popup = opened;
         activeFontPicker.set(owner);
-        opened.runtime().scheduleAfterCommit(() -> {
+        opened.runtime().runEventBatch(() -> {
             if (view.searchInput().isMounted()) {
                 opened.runtime().focusManager().requestFocus(new FocusTarget(view.searchInput()), true);
             }
         });
+        opened.commit();
     }
 
     /// Closes the active summary popover or font picker popup if open.

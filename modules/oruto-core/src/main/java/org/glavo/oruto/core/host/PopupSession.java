@@ -2,6 +2,7 @@ package org.glavo.oruto.core.host;
 
 import org.glavo.oruto.core.CommitSnapshot;
 import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.spi.surface.HostKeyEvent;
 import org.glavo.oruto.spi.surface.PopupSurface;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -10,6 +11,8 @@ import org.jetbrains.annotations.Nullable;
 /// An anchored child with its own widget tree, frame queue and resource pins.
 @NotNullByDefault
 public final class PopupSession implements AutoCloseable {
+    /// Owning window or parent popup session that opened this popup.
+    private final WindowHostSession parent;
     /// Owner of the popup UI and renderer.
     private final WindowHostSession session;
     /// Surface for repositioning.
@@ -18,7 +21,8 @@ public final class PopupSession implements AutoCloseable {
     private final List<PopupSession> siblings;
 
     /// Created through the owner window's popup factory.
-    PopupSession(WindowHostSession session, PopupSurface surface, List<PopupSession> siblings) {
+    PopupSession(WindowHostSession parent, WindowHostSession session, PopupSurface surface, List<PopupSession> siblings) {
+        this.parent = parent;
         this.session = session;
         this.surface = surface;
         this.siblings = siblings;
@@ -42,6 +46,16 @@ public final class PopupSession implements AutoCloseable {
     /// Dismisses the innermost open popup first.
     void dismissTopmost() {
         if (!session.dismissPopup()) close();
+    }
+
+    /// Forwards keyboard input captured by the activated owner window to this popup.
+    void deliverKeyEvent(HostKeyEvent event) {
+        session.onKeyEvent(event);
+    }
+
+    /// Restores parent IME binding once the last owned popup finishes closing.
+    void resumeParentIme() {
+        parent.resumeImeIfIdle();
     }
 
     /// Releases popup resources without affecting the owner window.

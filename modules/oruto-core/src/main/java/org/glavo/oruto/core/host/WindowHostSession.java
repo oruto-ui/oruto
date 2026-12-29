@@ -366,9 +366,11 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         } catch (RuntimeException | Error ex) {
             try (popup) { throw ex; }
         }
-        var session = new PopupSession(child, popup, popups);
+        var session = new PopupSession(this, child, popup, popups);
         router.reset();
         popups.add(session);
+        // Disconnect owner IME before the popup attaches so shared native IME state is never clobbered.
+        imeCoordinator.setSuspended(true);
         child.registration = session;
         child.mirrorCoordinator.borrowRemotePads(mirrorCoordinator.remotePads());
         child.modality = modality;
@@ -476,8 +478,18 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         }
     }
 
+    /// Resumes owner IME binding once no owned popup remains open.
+    void resumeImeIfIdle() {
+        if (!closed && popups.isEmpty()) imeCoordinator.setSuspended(false);
+    }
+
     /// Printable text may arrive separately from its physical transition.
     @Override public void onKeyEvent(HostKeyEvent event) {
+        if (closed) return;
+        if (!popups.isEmpty()) {
+            popups.getLast().deliverKeyEvent(event);
+            return;
+        }
         var key = new KeyEvent(KeyAction.valueOf(event.action().name()),
                 SessionImeCoordinator.physicalKey(event.virtualKeyCode()),
                 event.text(), event.modifiersMask(), event.timestampNanos());
@@ -620,6 +632,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         } catch (RuntimeException | Error ex) {
             failure = ex;
         } finally {
+            if (registration != null) registration.resumeParentIme();
             envCoordinator.clearBackHandler();
             focusListeners.clear();
             var listeners = List.copyOf(closeListeners);

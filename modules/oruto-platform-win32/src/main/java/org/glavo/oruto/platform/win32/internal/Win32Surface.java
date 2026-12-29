@@ -324,10 +324,15 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
         }
     }
 
+    /// Whether this surface is neither closing nor closed.
+    final boolean isLive() {
+        return !closing && state != SurfaceLifecycleState.CLOSED;
+    }
+
     /// Checks native thread and window lifetime.
     final void requireLive() {
         loop.checkOwner();
-        if (closing || state == SurfaceLifecycleState.CLOSED) throw new IllegalStateException("Closed surface");
+        if (!isLive()) throw new IllegalStateException("Closed surface");
     }
 
     /// Notifies once per lifecycle change.
@@ -454,6 +459,11 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
         }
     }
 
+    /// Returns the IME capability associated with this surface.
+    ImeInputCapability imeCapability() {
+        return ime;
+    }
+
     /// Exposes optional services independently of the core surface contract.
     @Override
     public final <C> @Nullable C queryCapability(Class<C> capabilityType) {
@@ -465,7 +475,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
         if (capabilityType == DropTargetCapability.class || capabilityType == CursorCapability.class) {
             return capabilityType.cast(desktop);
         }
-        if (capabilityType == ImeInputCapability.class) return capabilityType.cast(ime);
+        if (capabilityType == ImeInputCapability.class) return capabilityType.cast(imeCapability());
         if (capabilityType == AccessibilityCapability.class) return capabilityType.cast(uia);
         if (capabilityType == WindowBackdropCapability.class && this instanceof WindowSurface
                 || capabilityType == OverlayCapability.class
