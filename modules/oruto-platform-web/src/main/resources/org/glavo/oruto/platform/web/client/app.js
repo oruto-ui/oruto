@@ -235,6 +235,12 @@ function appearance() {
 }
 for (const pref of preferences) pref.addEventListener("change", appearance);
 
+window.addEventListener("popstate", () => {
+    if (primary != null) {
+        send("history_pop", {location: (location.pathname || "/") + (location.search || "") + (location.hash || "")});
+    }
+});
+
 const displayQueries = ["(color-gamut: rec2020)", "(color-gamut: p3)", "(dynamic-range: high)"]
     .map(query => matchMedia(query));
 
@@ -938,6 +944,7 @@ function message(m) {
             } else negotiate(socket, id, serverAllowGpu, serverAllowGl2);
             appearance();
             displayCaps();
+            send("history_state", {location: (location.pathname || "/") + (location.search || "") + (location.hash || "")});
             document.title = m.title || "Oruto";
             metrics();
             send("visibility", {visible: !document.hidden});
@@ -956,6 +963,16 @@ function message(m) {
             break;
         case "window_title":
             document.title = m.title;
+            break;
+        case "history_push":
+            if (typeof m.location === "string" && ((m.location.startsWith("/") && !m.location.startsWith("//")) || m.location.startsWith("#"))) {
+                history.pushState(null, "", m.location);
+            }
+            break;
+        case "history_replace":
+            if (typeof m.location === "string" && ((m.location.startsWith("/") && !m.location.startsWith("//")) || m.location.startsWith("#"))) {
+                history.replaceState(null, "", m.location);
+            }
             break;
         case "popup_open": {
             const canvas = document.createElement("canvas");

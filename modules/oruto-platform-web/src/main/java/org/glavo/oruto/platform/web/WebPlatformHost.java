@@ -259,6 +259,7 @@ public final class WebPlatformHost extends WebSurfaceOwner implements RemoteEndp
     /// Exposes endpoint discovery and the current session clipboard.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == WakeLockCapability.class) return type.cast(services.wake);
+        if (type == NavigationHistoryCapability.class && handler != null) return type.cast(services.history);
         if (type == MultiSessionHostCapability.class && config.isolatedSessions()) return type.cast(this);
         if (type == FileDialogCapability.class || type == FileDownloadCapability.class) return type.cast(services.files);
         if (type == DesktopLaunchCapability.class) return type.cast(this);

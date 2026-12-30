@@ -14,6 +14,8 @@ final class WebHostServices {
     final WebServer server;
     /// Host-local file dialog and download state.
     final WebFiles files;
+    /// Optional browser URL history bridge.
+    final WebNavigationHistory history;
     /// Latest browser preferences.
     SystemAppearance appearance = SystemAppearance.DEFAULT;
     /// Application preference subscription.
@@ -26,6 +28,9 @@ final class WebHostServices {
         wake = new WakeLockTracker(host.eventLoop(), (_, enabled) -> {
             for (var peer : interactive) peer.text(Wire.message("wake_lock", 0, "enabled", enabled));
         });
+        history = new WebNavigationHistory(message -> {
+            for (var peer : interactive) peer.text(message);
+        });
     }
 
     /// Dispatches parsed input and replies on the owning loop.
@@ -33,6 +38,8 @@ final class WebHostServices {
         if (wire.type().startsWith("controller_")) tab.pads.receive(peer, wire);
         else switch (wire.type()) {
             case "appearance" -> appearance(wire);
+            case "history_state" -> history.receive(wire.text("location", "/"), false);
+            case "history_pop" -> history.receive(wire.text("location", "/"), true);
             case "file_dialog_result" -> files.result(peer, wire);
             case "clipboard_changed" -> tab.clipboard.changed();
             case "clipboard_data" -> tab.clipboard.receive(wire);

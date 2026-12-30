@@ -5,6 +5,7 @@ import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.spi.host.AppMenuCapability;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
+import org.glavo.oruto.spi.host.NavigationHistoryCapability;
 
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.GlyphHintingMode;
@@ -188,6 +189,9 @@ public final class Environment {
 
     /// Optional system-wide application menu on the platform thread.
     public static final EnvironmentKey<@Nullable AppMenuCapability> APP_MENU =
+            EnvironmentKey.of(() -> null);
+    /// Optional host browser URL history capability for navigation stacks.
+    public static final EnvironmentKey<@Nullable NavigationHistoryCapability> NAVIGATION_HISTORY =
             EnvironmentKey.of(() -> null);
 
     /// Owner window width class. Defaults to an 800-pixel viewport without a session.

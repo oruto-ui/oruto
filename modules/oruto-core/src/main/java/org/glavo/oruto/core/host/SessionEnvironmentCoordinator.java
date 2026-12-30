@@ -412,6 +412,8 @@ final class SessionEnvironmentCoordinator {
                 .with(Environment.CONTROLLER_GLYPH_STYLE, glyphs.get());
         @Nullable var menu = host.queryCapability(AppMenuCapability.class);
         if (menu != null) environment = environment.with(Environment.APP_MENU, menu);
+        @Nullable var history = host.queryCapability(org.glavo.oruto.spi.host.NavigationHistoryCapability.class);
+        if (history != null) environment = environment.with(Environment.NAVIGATION_HISTORY, history);
         if (desktop != null) environment = environment.with(Environment.DESKTOP_LAUNCH, desktop);
         environment = environment.with(Environment.SYSTEM_POWER, powerState);
         if (clipboard != null) environment = environment.with(Environment.CLIPBOARD, clipboard);

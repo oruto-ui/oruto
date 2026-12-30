@@ -6,12 +6,14 @@ import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.platform.wasm.internal.WasmAppearanceBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmDisplayBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmFileTransferBinding;
+import org.glavo.oruto.platform.wasm.internal.WasmNavigationHistory;
 import org.glavo.oruto.platform.wasm.internal.WasmPWABinding;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.dialog.FileTransferCapability;
 import org.glavo.oruto.spi.host.DesktopLaunchCapability;
 import org.glavo.oruto.spi.host.DisplayTopologyCapability;
 import org.glavo.oruto.spi.host.HostEventLoop;
+import org.glavo.oruto.spi.host.NavigationHistoryCapability;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.SystemAppearanceCapability;
 import org.glavo.oruto.spi.host.WindowDescriptor;
@@ -42,6 +44,8 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
     private final @Nullable TimerScheduler timerScheduler;
     /// Active browser timeouts indexed by stable callback identity.
     private final IdentityHashMap<Timeout, Runnable> timers = new IdentityHashMap<>();
+    /// Browser URL history adapter.
+    private final WasmNavigationHistory history = new WasmNavigationHistory();
 
     /// One cancellable alarm, including waits beyond the browser's signed millisecond limit.
     @NotNullByDefault
@@ -207,6 +211,7 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
         if (type == DisplayTopologyCapability.class) return type.cast(displays);
         if (type == DesktopLaunchCapability.class) return type.cast(desktopLaunch);
         if (type == FileTransferCapability.class) return type.cast(fileTransfer);
+        if (type == NavigationHistoryCapability.class) return type.cast(history);
         return null;
     }
 
