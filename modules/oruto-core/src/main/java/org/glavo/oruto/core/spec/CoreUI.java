@@ -20,6 +20,8 @@ import org.glavo.oruto.core.widgets.FloatingItem;
 import org.glavo.oruto.core.widgets.FlowTableRow;
 import org.glavo.oruto.core.widgets.GridPlacement;
 import org.glavo.oruto.core.widgets.GridTrack;
+import org.glavo.oruto.core.widgets.InlineAlignment;
+import org.glavo.oruto.core.widgets.InlineItem;
 import org.glavo.oruto.core.widgets.TextSpan;
 import org.glavo.oruto.scene.MeshGradient;
 import org.glavo.oruto.scene.NinePatch;
@@ -115,6 +117,41 @@ public final class CoreUI {
     /// Creates a reactive {@link RichTextSpec}.
     public static RichTextSpec richText(ReadableSignal<@Unmodifiable List<TextSpan>> signal) {
         return RichTextSpec.of(signal);
+    }
+
+    /// Creates a static {@link TextFlowSpec}.
+    public static TextFlowSpec textFlow(InlineItem... items) {
+        return TextFlowSpec.of(items);
+    }
+
+    /// Creates a static {@link TextFlowSpec} from a list of items.
+    public static TextFlowSpec textFlow(List<InlineItem> items) {
+        return TextFlowSpec.of(items);
+    }
+
+    /// Creates a reactive {@link TextFlowSpec}.
+    public static TextFlowSpec textFlow(ReadableSignal<@Unmodifiable List<InlineItem>> signal) {
+        return TextFlowSpec.of(signal);
+    }
+
+    /// Creates a plain text {@link InlineItem}.
+    public static InlineItem.Text inlineText(String text) {
+        return InlineItem.text(text);
+    }
+
+    /// Creates a styled span {@link InlineItem}.
+    public static InlineItem.Text inlineText(TextSpan span) {
+        return InlineItem.text(span);
+    }
+
+    /// Creates a baseline-aligned inline widget {@link InlineItem}.
+    public static InlineItem.Embed inlineEmbed(WidgetSpec widget) {
+        return InlineItem.embed(widget);
+    }
+
+    /// Creates an aligned inline widget {@link InlineItem} with explicit clipboard copy text.
+    public static InlineItem.Embed inlineEmbed(WidgetSpec widget, InlineAlignment alignment, String copyText) {
+        return InlineItem.embed(widget, alignment, copyText);
     }
 
     /// Creates an {@link ImageSpec}.

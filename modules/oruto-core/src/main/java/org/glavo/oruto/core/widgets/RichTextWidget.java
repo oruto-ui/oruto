@@ -53,6 +53,10 @@ public final class RichTextWidget extends TextBlock {
     private record Layout(Key key, TextLayoutResult result, @Unmodifiable List<Highlight> highlights,
                           @Unmodifiable List<SpanBox> spanBoxes, @Unmodifiable List<Link> links) {}
 
+    /// Optional clipboard replacement strings keyed by inline embed id.
+    private @Nullable Map<Integer, String> embedCopyTexts;
+    /// Ordered embed ids matching each {@code U+FFFC} occurrence in {@link #plain}.
+    private int[] embedIds = new int[0];
     /// Optional reactive source.
     private final @Nullable Supplier<? extends List<TextSpan>> binding;
     /// Flattened source text.
@@ -122,18 +126,59 @@ public final class RichTextWidget extends TextBlock {
         hovering = false;
         spans = List.copyOf(values);
         var text = new StringBuilder();
-        for (var span : spans) appendText(text, span);
+        var ids = new ArrayList<Integer>();
+        for (var span : spans) appendText(text, span, ids);
         plain = text.toString();
+        embedIds = ids.stream().mapToInt(Integer::intValue).toArray();
         layout = null;
         revision++;
         return true;
     }
 
+    /// Updates spans and embed copy texts during a parent {@link TextFlow} layout pass without dirtying.
+    void setMeasureSpans(List<TextSpan> values, @Nullable Map<Integer, String> copyTexts) {
+        embedCopyTexts = copyTexts;
+        spans = List.copyOf(values);
+        var text = new StringBuilder();
+        var ids = new ArrayList<Integer>();
+        for (var span : spans) appendText(text, span, ids);
+        plain = text.toString();
+        embedIds = ids.stream().mapToInt(Integer::intValue).toArray();
+        layout = null;
+        revision++;
+    }
+
     /// Mirrors paragraph builder offsets exactly.
-    private static void appendText(StringBuilder text, TextSpan span) {
+    private static void appendText(StringBuilder text, TextSpan span, List<Integer> ids) {
         text.append(span.text());
-        if (span.embed() != null) text.append('￼');
-        for (var child : span.children()) appendText(text, child);
+        if (span.embed() != null) {
+            text.append('\uFFFC');
+            ids.add(span.embed().id());
+        }
+        for (var child : span.children()) appendText(text, child, ids);
+    }
+
+    @Override public String copyText(int start, int end) {
+        int safeStart = Math.clamp(start, 0, plain.length());
+        int safeEnd = Math.clamp(end, safeStart, plain.length());
+        if (embedCopyTexts == null || embedCopyTexts.isEmpty() || embedIds.length == 0) {
+            return plain.substring(safeStart, safeEnd);
+        }
+        var out = new StringBuilder(safeEnd - safeStart);
+        int embedOrdinal = 0;
+        for (int i = 0; i < safeEnd; i++) {
+            char ch = plain.charAt(i);
+            if (ch == '\uFFFC') {
+                int id = embedOrdinal < embedIds.length ? embedIds[embedOrdinal] : -1;
+                embedOrdinal++;
+                if (i >= safeStart) {
+                    out.append(embedCopyTexts.getOrDefault(id, ""));
+                }
+            } else if (i >= safeStart) {
+                out.append(ch);
+            }
+        }
+        return out.toString();
     }
 
     @Override public String text() { return plain; }

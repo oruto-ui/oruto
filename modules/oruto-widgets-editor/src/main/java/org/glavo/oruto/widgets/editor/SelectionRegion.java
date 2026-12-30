@@ -168,7 +168,7 @@ public final class SelectionRegion extends ContainerWidget implements OverlayPai
     /// Plain text with exactly one separator between selected paragraphs.
     public String selectedText() {
         var result = new StringJoiner("\n");
-        for (var s : segments()) result.add(s.paragraph.text.text().substring(s.start, s.end));
+        for (var s : segments()) result.add(s.paragraph.text.copyText(s.start, s.end));
         return result.toString();
     }
 

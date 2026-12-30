@@ -37,6 +37,7 @@ import org.glavo.oruto.core.spec.ScrollViewSpec;
 import org.glavo.oruto.core.spec.ShowSpec;
 import org.glavo.oruto.core.spec.StackSpec;
 import org.glavo.oruto.core.spec.SwitchSpec;
+import org.glavo.oruto.core.spec.TextFlowSpec;
 import org.glavo.oruto.core.spec.TextSpec;
 import org.glavo.oruto.core.spec.ViewThatFitsSpec;
 import org.glavo.oruto.core.spec.WrapSpec;
@@ -44,6 +45,8 @@ import org.glavo.oruto.core.widgets.FloatingItem;
 import org.glavo.oruto.core.widgets.FlowTableRow;
 import org.glavo.oruto.core.widgets.GridPlacement;
 import org.glavo.oruto.core.widgets.GridTrack;
+import org.glavo.oruto.core.widgets.InlineAlignment;
+import org.glavo.oruto.core.widgets.InlineItem;
 import org.glavo.oruto.core.widgets.TextSpan;
 import org.glavo.oruto.scene.MeshGradient;
 import org.glavo.oruto.scene.NinePatch;
@@ -159,6 +162,31 @@ public final class UI {
 
     /// Creates a static {@link TextSpec}.
     public static TextSpec text(String value) { return CoreUI.text(value); }
+
+    /// Creates a static {@link TextFlowSpec}.
+    public static TextFlowSpec textFlow(InlineItem... items) { return CoreUI.textFlow(items); }
+
+    /// Creates a static {@link TextFlowSpec} from a list of items.
+    public static TextFlowSpec textFlow(List<InlineItem> items) { return CoreUI.textFlow(items); }
+
+    /// Creates a reactive {@link TextFlowSpec}.
+    public static TextFlowSpec textFlow(ReadableSignal<@Unmodifiable List<InlineItem>> signal) {
+        return CoreUI.textFlow(signal);
+    }
+
+    /// Creates a plain text {@link InlineItem}.
+    public static InlineItem.Text inlineText(String text) { return CoreUI.inlineText(text); }
+
+    /// Creates a styled span {@link InlineItem}.
+    public static InlineItem.Text inlineText(TextSpan span) { return CoreUI.inlineText(span); }
+
+    /// Creates a baseline-aligned inline widget {@link InlineItem}.
+    public static InlineItem.Embed inlineEmbed(WidgetSpec widget) { return CoreUI.inlineEmbed(widget); }
+
+    /// Creates an aligned inline widget {@link InlineItem} with explicit clipboard copy text.
+    public static InlineItem.Embed inlineEmbed(WidgetSpec widget, InlineAlignment alignment, String copyText) {
+        return CoreUI.inlineEmbed(widget, alignment, copyText);
+    }
 
     /// Creates a reactive {@link TextSpec} bound directly to {@code signal}.
     public static TextSpec text(ReadableSignal<String> signal) { return CoreUI.text(signal); }
