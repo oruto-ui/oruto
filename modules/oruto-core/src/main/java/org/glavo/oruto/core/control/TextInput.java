@@ -64,6 +64,10 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     private @Nullable TextLayoutResult hint;
     /// Optional three-state validator guarding committed edits and blur-time fixup.
     private @Nullable TextValidator validator;
+    /// Optional edit filter accepting, rejecting, or atomically rewriting committed edits (bypassed during IME preedit).
+    private @Nullable TextEditFilter editFilter;
+    /// Optional listener invoked when focus leaves this editor.
+    private @Nullable Runnable onBlurListener;
     /// Observable validation state for the committed document.
     private final Signal<ValidationState> validationState = Signal.of(ValidationState.ACCEPTABLE);
 
@@ -77,6 +81,23 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
 
     /// Returns the installed {@link TextValidator}, if any.
     public @Nullable TextValidator validator() { return validator; }
+
+    /// Installs or clears a {@link TextEditFilter} applied strictly to committed edits (never IME preedit).
+    public TextInput editFilter(@Nullable TextEditFilter filter) {
+        checkMutation();
+        this.editFilter = filter;
+        return this;
+    }
+
+    /// Returns the installed {@link TextEditFilter}, if any.
+    public @Nullable TextEditFilter editFilter() { return editFilter; }
+
+    /// Registers an optional focus-loss callback.
+    public TextInput onBlur(@Nullable Runnable listener) {
+        checkMutation();
+        this.onBlurListener = listener;
+        return this;
+    }
 
     /// Convenience helper installing an {@link InputMask} as this input's validator.
     public TextInput inputMask(@Nullable InputMask mask) {
@@ -650,6 +671,9 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                 }
             }
         }
+        if (onBlurListener != null) {
+            onBlurListener.run();
+        }
     }
 
     /// Sends a complete replacement and composition transaction to the session.
@@ -677,12 +701,27 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         }
         String committed = singleLine(tx.commitText());
         String overlay = singleLine(tx.preeditText());
-        var value = document.substring(0, first) + committed + document.substring(last);
-        if ((long) tx.newSelectionEnd() > (long) value.length() + overlay.length()) {
+        int rawLen = first + committed.length() + (document.length() - last);
+        if ((long) tx.newSelectionEnd() > (long) rawLen + overlay.length()) {
             throw new IllegalArgumentException("Invalid post-edit selection");
         }
-        commit(value, Math.min(tx.newSelectionStart(), value.length()), Math.min(tx.newSelectionEnd(), value.length()),
-                first + committed.length(), overlay);
+        int selStart = Math.min(tx.newSelectionStart(), rawLen);
+        int selEnd = Math.min(tx.newSelectionEnd(), rawLen);
+        if (overlay.isEmpty() && editFilter != null) {
+            var proposed = new TextEditChange(document, first, last, committed, selStart, selEnd);
+            @Nullable var filtered = editFilter.filter(proposed);
+            if (filtered == null) {
+                return;
+            }
+            String nextText = singleLine(filtered.newText());
+            int nStart = Math.clamp(filtered.newSelectionStart(), 0, nextText.length());
+            int nEnd = Math.clamp(filtered.newSelectionEnd(), nStart, nextText.length());
+            int ins = Math.clamp(filtered.replaceStartUTF16() + filtered.insertedText().length(), 0, nextText.length());
+            commit(nextText, nStart, nEnd, ins, "");
+            return;
+        }
+        var value = document.substring(0, first) + committed + document.substring(last);
+        commit(value, selStart, selEnd, first + committed.length(), overlay);
     }
 
     /// Publishes one coherent value, committed selection and preedit.
@@ -739,6 +778,19 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         if (readOnly) return;
         String clean = singleLine(value);
         int next = first + clean.length();
+        if (editFilter != null) {
+            var proposed = new TextEditChange(document, first, last, clean, next, next);
+            @Nullable var filtered = editFilter.filter(proposed);
+            if (filtered == null) {
+                return;
+            }
+            String nextText = singleLine(filtered.newText());
+            int nStart = Math.clamp(filtered.newSelectionStart(), 0, nextText.length());
+            int nEnd = Math.clamp(filtered.newSelectionEnd(), nStart, nextText.length());
+            int ins = Math.clamp(filtered.replaceStartUTF16() + filtered.insertedText().length(), 0, nextText.length());
+            commit(nextText, nStart, nEnd, ins, "");
+            return;
+        }
         commit(document.substring(0, first) + clean + document.substring(last), next, next, next, "");
     }
 

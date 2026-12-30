@@ -17,6 +17,7 @@ import org.glavo.oruto.core.component.WidgetSource;
 import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.environment.EnvironmentKey;
 import org.glavo.oruto.core.environment.RedactionReasons;
+import org.glavo.oruto.core.control.TextFormatter;
 import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.spec.BoxSpec;
 import org.glavo.oruto.core.spec.CoreUI;
@@ -55,6 +56,7 @@ import org.glavo.oruto.widgets.spec.ComboBoxSpec;
 import org.glavo.oruto.widgets.spec.DialogSpec;
 import org.glavo.oruto.widgets.spec.DisclosureSpec;
 import org.glavo.oruto.widgets.spec.DividerSpec;
+import org.glavo.oruto.widgets.spec.FormattedTextFieldSpec;
 import org.glavo.oruto.widgets.spec.IconButtonSpec;
 import org.glavo.oruto.widgets.spec.NumberFieldSpec;
 import org.glavo.oruto.widgets.spec.NumericTextSpec;
@@ -443,6 +445,23 @@ public final class UI {
     /// Creates a static {@link NumericTextSpec}.
     public static NumericTextSpec numericText(String text) {
         return NumericTextSpec.of(text);
+    }
+
+    /// Creates a typed {@link FormattedTextFieldSpec} bound to {@code controller} and {@code formatter}.
+    public static <T extends @Nullable Object> FormattedTextFieldSpec<T> formattedTextField(
+            FormattedTextController<T> controller,
+            TextFormatter<T> formatter
+    ) {
+        return FormattedTextFieldSpec.of(controller, formatter);
+    }
+
+    /// Creates a controlled typed {@link FormattedTextFieldSpec} bound to {@code value}.
+    public static <T extends @Nullable Object> FormattedTextFieldSpec<T> formattedTextField(
+            TextFormatter<T> formatter,
+            ReadableSignal<@Nullable T> value,
+            Consumer<@Nullable T> onValueChange
+    ) {
+        return FormattedTextFieldSpec.controlled(formatter, value, onValueChange);
     }
 
     /// Creates a reactive {@link NumericTextSpec}.

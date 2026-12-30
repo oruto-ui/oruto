@@ -105,6 +105,18 @@ public sealed class TextField extends Component implements FormInputContainer pe
         return this;
     }
 
+    /// Installs or clears a {@link TextEditFilter} applied strictly to committed edits (never IME preedit).
+    public TextField editFilter(@Nullable TextEditFilter filter) {
+        input.editFilter(filter);
+        return this;
+    }
+
+    /// Registers a focus-loss callback on the inner {@link TextInput}.
+    public TextField onBlur(@Nullable Runnable listener) {
+        input.onBlur(listener);
+        return this;
+    }
+
     /// Installs or clears a fixed-template {@link InputMask} on the inner {@link TextInput}.
     public TextField inputMask(@Nullable InputMask mask) {
         input.inputMask(mask);

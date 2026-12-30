@@ -6,6 +6,7 @@ import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.InputMask;
+import org.glavo.oruto.core.control.TextEditFilter;
 import org.glavo.oruto.core.control.TextValidator;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
@@ -29,6 +30,8 @@ public final class TextFieldSpec extends AbstractWidgetSpec<TextFieldSpec> {
     private final @Nullable String placeholder;
     /// Optional validator.
     private final @Nullable TextValidator validator;
+    /// Optional committed-edit filter.
+    private final @Nullable TextEditFilter editFilter;
     /// Optional fixed input mask.
     private final @Nullable InputMask inputMask;
     /// Optional read-only flag.
@@ -52,6 +55,7 @@ public final class TextFieldSpec extends AbstractWidgetSpec<TextFieldSpec> {
             Consumer<String> onChange,
             @Nullable String placeholder,
             @Nullable TextValidator validator,
+            @Nullable TextEditFilter editFilter,
             @Nullable InputMask inputMask,
             @Nullable Boolean readOnly,
             @Nullable ReadableBooleanSignal invalid,
@@ -67,6 +71,7 @@ public final class TextFieldSpec extends AbstractWidgetSpec<TextFieldSpec> {
         this.onChange = Objects.requireNonNull(onChange, "onChange");
         this.placeholder = placeholder;
         this.validator = validator;
+        this.editFilter = editFilter;
         this.inputMask = inputMask;
         this.readOnly = readOnly;
         this.invalid = invalid;
@@ -81,81 +86,87 @@ public final class TextFieldSpec extends AbstractWidgetSpec<TextFieldSpec> {
     public static TextFieldSpec of(TextInputController controller) {
         Objects.requireNonNull(controller, "controller");
         return new TextFieldSpec(WidgetModifiers.EMPTY, controller, controller.textSignal(),
-                controller::setText, null, null, null, null, null, null, null, null, null, null);
+                controller::setText, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /// Creates a controlled text field spec.
     public static TextFieldSpec controlled(ReadableSignal<String> source, Consumer<String> onChange) {
         return new TextFieldSpec(WidgetModifiers.EMPTY, null, source, onChange,
-                null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null);
     }
 
     @Override
     protected TextFieldSpec withModifiers(WidgetModifiers next) {
-        return new TextFieldSpec(next, controller, source, onChange, placeholder, validator, inputMask,
-                readOnly, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit);
+        return new TextFieldSpec(next, controller, source, onChange, placeholder, validator, editFilter,
+                inputMask, readOnly, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit);
     }
 
     /// Returns a copy with placeholder text.
     public TextFieldSpec placeholder(String text) {
         return new TextFieldSpec(modifiers, controller, source, onChange,
-                Objects.requireNonNull(text, "text"), validator, inputMask, readOnly, invalid, size,
+                Objects.requireNonNull(text, "text"), validator, editFilter, inputMask, readOnly, invalid, size,
                 leadingIcon, trailingIcon, clearable, onSubmit);
     }
 
     /// Returns a copy with a {@link TextValidator}.
     public TextFieldSpec validator(@Nullable TextValidator validator) {
-        return new TextFieldSpec(modifiers, controller, source, onChange, placeholder, validator,
+        return new TextFieldSpec(modifiers, controller, source, onChange, placeholder, validator, editFilter,
+                inputMask, readOnly, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit);
+    }
+
+    /// Returns a copy with a {@link TextEditFilter}.
+    public TextFieldSpec editFilter(@Nullable TextEditFilter filter) {
+        return new TextFieldSpec(modifiers, controller, source, onChange, placeholder, validator, filter,
                 inputMask, readOnly, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit);
     }
 
     /// Returns a copy with an {@link InputMask}.
     public TextFieldSpec inputMask(@Nullable InputMask mask) {
-        return new TextFieldSpec(modifiers, controller, source, onChange, placeholder, validator,
+        return new TextFieldSpec(modifiers, controller, source, onChange, placeholder, validator, editFilter,
                 mask, readOnly, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit);
     }
 
     /// Returns a copy setting read-only mode.
     public TextFieldSpec readOnly(boolean enabled) {
-        return new TextFieldSpec(modifiers, controller, source, onChange, placeholder, validator,
+        return new TextFieldSpec(modifiers, controller, source, onChange, placeholder, validator, editFilter,
                 inputMask, enabled, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit);
     }
 
     /// Returns a copy binding reactive invalid state.
     public TextFieldSpec invalid(ReadableBooleanSignal signal) {
-        return new TextFieldSpec(modifiers, controller, source, onChange, placeholder, validator,
+        return new TextFieldSpec(modifiers, controller, source, onChange, placeholder, validator, editFilter,
                 inputMask, readOnly, Objects.requireNonNull(signal, "signal"), size,
                 leadingIcon, trailingIcon, clearable, onSubmit);
     }
 
     /// Returns a copy setting control size.
     public TextFieldSpec size(ControlSize size) {
-        return new TextFieldSpec(modifiers, controller, source, onChange, placeholder, validator,
+        return new TextFieldSpec(modifiers, controller, source, onChange, placeholder, validator, editFilter,
                 inputMask, readOnly, invalid, Objects.requireNonNull(size, "size"),
                 leadingIcon, trailingIcon, clearable, onSubmit);
     }
 
     /// Returns a copy setting leading icon.
     public TextFieldSpec leadingIcon(@Nullable StandardIcon icon) {
-        return new TextFieldSpec(modifiers, controller, source, onChange, placeholder, validator,
+        return new TextFieldSpec(modifiers, controller, source, onChange, placeholder, validator, editFilter,
                 inputMask, readOnly, invalid, size, icon, trailingIcon, clearable, onSubmit);
     }
 
     /// Returns a copy setting trailing icon.
     public TextFieldSpec trailingIcon(@Nullable StandardIcon icon) {
-        return new TextFieldSpec(modifiers, controller, source, onChange, placeholder, validator,
+        return new TextFieldSpec(modifiers, controller, source, onChange, placeholder, validator, editFilter,
                 inputMask, readOnly, invalid, size, leadingIcon, icon, clearable, onSubmit);
     }
 
     /// Returns a copy enabling or disabling the clear button.
     public TextFieldSpec clearable(boolean enabled) {
-        return new TextFieldSpec(modifiers, controller, source, onChange, placeholder, validator,
+        return new TextFieldSpec(modifiers, controller, source, onChange, placeholder, validator, editFilter,
                 inputMask, readOnly, invalid, size, leadingIcon, trailingIcon, enabled, onSubmit);
     }
 
     /// Returns a copy registering a submit action.
     public TextFieldSpec onSubmit(Runnable action) {
-        return new TextFieldSpec(modifiers, controller, source, onChange, placeholder, validator,
+        return new TextFieldSpec(modifiers, controller, source, onChange, placeholder, validator, editFilter,
                 inputMask, readOnly, invalid, size, leadingIcon, trailingIcon, clearable,
                 Objects.requireNonNull(action, "action"));
     }
@@ -165,6 +176,7 @@ public final class TextFieldSpec extends AbstractWidgetSpec<TextFieldSpec> {
         var field = TextField.controlled(source, onChange);
         if (placeholder != null) field.placeholder(placeholder);
         if (validator != null) field.validator(validator);
+        if (editFilter != null) field.editFilter(editFilter);
         if (inputMask != null) field.inputMask(inputMask);
         if (readOnly != null) field.readOnly(readOnly);
         if (invalid != null) {
