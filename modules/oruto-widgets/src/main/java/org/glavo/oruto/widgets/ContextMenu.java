@@ -1,54 +1,41 @@
 package org.glavo.oruto.widgets;
 
-import org.glavo.oruto.base.geometry.Point;
-import org.glavo.oruto.core.component.*;
-import org.glavo.oruto.core.focus.FocusScopeConfig;
-import org.glavo.oruto.core.input.EventPhase;
-import org.glavo.oruto.core.input.PointerAction;
-import org.glavo.oruto.core.widgets.StackWidget;
 import java.util.List;
 import java.util.Objects;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Unmodifiable;
 
-/// Attaches a secondary-click command menu to a widget subtree.
+/// Immutable declarative description for {@link ContextMenuWidget}.
 @NotNullByDefault
-public final class ContextMenu extends Component {
-    /// Contextual trigger region.
-    private final StackWidget stack;
-    /// Popup with replaceable command presentation.
-    private final Menu menu;
+public final class ContextMenu extends AbstractWidgetSpec<ContextMenu> {
+    /// Wrapped target widget description.
+    private final WidgetSpec content;
+    /// Ordered context menu items.
+    private final @Unmodifiable List<MenuItem> items;
 
-    /// Wraps a subtree with a context command list.
-    public ContextMenu(Widget content, List<MenuItem> items) {
-        menu = Menu.of("Context menu", items);
-        menu.fixedSize(0, 0);
-        // Keep the popup programmatically focusable while excluding it from sequential Tab order.
-        menu.focusScope(new FocusScopeConfig(false, -1));
-        menu.touchSlopEnabled(false);
-        stack = StackWidget.create().children(content, menu);
-        stack.onPointer(EventPhase.CAPTURING, event -> {
-            if (isDisabled() || event.target() == menu
-                    || event.event().action() != PointerAction.DOWN || event.event().button() != 2) return;
-            var snapshot = runtime().lastHitTestSnapshot();
-            if (snapshot == null) return;
-            var entry = snapshot.entry(menu, null);
-            if (entry == null) entry = snapshot.entry(stack, null);
-            if (entry == null) return;
-            var box = entry.worldBounds();
-            event.preventDefault();
-            event.stopPropagation();
-            var position = new Point(event.logicalX() - box.x(), event.logicalY() - box.y());
-            if (menu.isExpanded()) menu.reshowAt(position);
-            else menu.showAt(position);
-            menu.retainRow(event.target());
-        });
+    /// Full immutable constructor.
+    private ContextMenu(WidgetModifiers modifiers, WidgetSpec content, List<MenuItem> items) {
+        super(modifiers);
+        this.content = Objects.requireNonNull(content, "content");
+        this.items = List.copyOf(Objects.requireNonNull(items, "items"));
     }
 
-    /// Exposes the command controller.
-    public Menu menu() { return menu; }
+    /// Creates a context menu wrapping {@code content} with {@code items}.
+    public static ContextMenu of(WidgetSpec content, List<MenuItem> items) {
+        return new ContextMenu(WidgetModifiers.EMPTY, content, items);
+    }
 
-    /// Secondary press anchors commands at the current logical point.
-    @Override protected Widget build(BuildContext cx) {
-        return stack;
+    @Override
+    protected ContextMenu withModifiers(WidgetModifiers next) {
+        return new ContextMenu(next, content, items);
+    }
+
+    @Override
+    protected Widget createWidget() {
+        return new ContextMenuWidget(content.materialize(), items);
     }
 }

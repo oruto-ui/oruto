@@ -19,9 +19,9 @@ import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.text.TextDirection;
-import org.glavo.oruto.widgets.Draggable;
+import org.glavo.oruto.widgets.DraggableWidget;
 import org.glavo.oruto.widgets.DropIndicator;
-import org.glavo.oruto.widgets.DropZone;
+import org.glavo.oruto.widgets.DropZoneWidget;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.Themes;
 import java.time.Duration;
@@ -33,7 +33,7 @@ import org.junit.jupiter.api.Test;
 import static java.util.Objects.requireNonNull;
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Headless widget tests for {@link Draggable}, {@link DropZone}, and composite widget remount safety.
+/// Headless widget tests for {@link DraggableWidget}, {@link DropZoneWidget}, and composite widget remount safety.
 @NotNullByDefault
 final class DragDropWidgetsTest {
     /// Typed card payload key.
@@ -57,7 +57,7 @@ final class DragDropWidgetsTest {
     /// The wrapper forwards stationary activation to its retained drag source.
     @Test void longPressActivation() {
         try (var app = HeadlessTestPlatform.create(new Size(200, 100), 1f, Color.WHITE)) {
-            var draggable = Draggable.of(BoxWidget.create().fixedSize(80, 48), CARD, "Task")
+            var draggable = DraggableWidget.of(BoxWidget.create().fixedSize(80, 48), CARD, "Task")
                     .activation(DragActivation.LONG_PRESS);
             app.mount(draggable);
             var source = draggable.children().getFirst();
@@ -79,9 +79,9 @@ final class DragDropWidgetsTest {
             for (TextDirection dir : new TextDirection[]{TextDirection.LTR, TextDirection.RTL}) {
                 try (var app = HeadlessTestPlatform.create(new Size(480, 240), 1f, Color.WHITE)) {
                     var dropped = new AtomicReference<@Nullable String>();
-                    var draggable = Draggable.of(BoxWidget.create().fixedSize(80, 48), CARD, "Task 1")
+                    var draggable = DraggableWidget.of(BoxWidget.create().fixedSize(80, 48), CARD, "Task 1")
                             .preview(DragPreview.label("Task 1"));
-                    var zone = DropZone.of(BoxWidget.create().fixedSize(120, 64), CARD)
+                    var zone = DropZoneWidget.of(BoxWidget.create().fixedSize(120, 64), CARD)
                             .orientation(FlexDirection.BLOCK)
                             .indicator(DropIndicator.AFTER)
                             .onDrop((value, event) -> dropped.set(value));
@@ -102,7 +102,7 @@ final class DragDropWidgetsTest {
                     app.commit();
 
                     assertTrue(zone.isDragOver().peek());
-                    assertEquals(Draggable.DRAGGING_OPACITY, host.presented(StyleKey.OPACITY), 0.01f);
+                    assertEquals(DraggableWidget.DRAGGING_OPACITY, host.presented(StyleKey.OPACITY), 0.01f);
                     assertNotNull(app.runtime().lastScene());
 
                     pointer(app, PointerAction.UP, z.centerX(), z.centerY());
@@ -120,16 +120,16 @@ final class DragDropWidgetsTest {
     /// Composite widgets holding caller-supplied children survive mount -> unmount -> remount cycles.
     @Test void compositeWidgetsRemountCleanly() {
         var widgets = java.util.List.<Widget>of(
-                Draggable.of(BoxWidget.create().fixedSize(40, 24), CARD, "d"),
-                DropZone.of(BoxWidget.create().fixedSize(40, 24), CARD),
+                DraggableWidget.of(BoxWidget.create().fixedSize(40, 24), CARD, "d"),
+                DropZoneWidget.of(BoxWidget.create().fixedSize(40, 24), CARD),
                 org.glavo.oruto.widgets.TextFieldWidget.of("hello").clearable(true),
-                org.glavo.oruto.widgets.FormField.of("Name", BoxWidget.create().fixedSize(40, 20)),
+                org.glavo.oruto.widgets.FormFieldWidget.of("Name", BoxWidget.create().fixedSize(40, 20)),
                 org.glavo.oruto.widgets.DisclosureWidget.of("More", BoxWidget.create().fixedSize(40, 20)),
-                org.glavo.oruto.widgets.Accordion.of(java.util.List.of(
+                org.glavo.oruto.widgets.AccordionWidget.of(java.util.List.of(
                         org.glavo.oruto.widgets.AccordionItem.of("a", "One", BoxWidget.create().fixedSize(40, 20)))),
-                org.glavo.oruto.widgets.EmptyState.of("Empty", "None")
+                org.glavo.oruto.widgets.EmptyStateWidget.of("Empty", "None")
                         .primaryAction(org.glavo.oruto.widgets.ActionButtonWidget.of("Retry")),
-                org.glavo.oruto.widgets.InlineAlert.of(org.glavo.oruto.widgets.Tone.INFORMATIVE, "Notice")
+                org.glavo.oruto.widgets.InlineAlertWidget.of(org.glavo.oruto.widgets.Tone.INFORMATIVE, "Notice")
                         .action("Fix", () -> {}));
         for (var widget : widgets) {
             for (int i = 0; i < 2; i++) {

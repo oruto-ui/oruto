@@ -40,7 +40,7 @@ final class MenuBarTest {
         try (var app = host()) {
             var calls = new AtomicInteger();
             var leaf = MenuItem.checkbox("Enabled", "Cmd+E", true, calls::incrementAndGet);
-            app.mount(ColumnWidget.create().children(MenuBar.of(List.of(
+            app.mount(ColumnWidget.create().children(MenuBarWidget.of(List.of(
                     new MenuBarMenu("File", List.of(MenuItem.of("Save", calls::incrementAndGet))),
                     new MenuBarMenu("View", List.of(MenuItem.submenu("More", List.of(leaf))))))));
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "File")));
@@ -73,7 +73,7 @@ final class MenuBarTest {
             @Override public void clearApplicationMenu() { cleared.incrementAndGet(); }
         };
         try (var app = host()) {
-            var bar = MenuBar.of(List.of(new MenuBarMenu("File", List.of(MenuItem.of("Save", calls::incrementAndGet)))));
+            var bar = MenuBarWidget.of(List.of(new MenuBarMenu("File", List.of(MenuItem.of("Save", calls::incrementAndGet)))));
             app.mount(ColumnWidget.create().children(bar), Environment.empty().with(Environment.APP_MENU, bridge));
             assertEquals(1, calls.get());
             assertEquals(0, requireNonNull(bar.layoutGeometry()).snappedLogicalBounds().height());
@@ -85,7 +85,7 @@ final class MenuBarTest {
     @Test void verticalSubmenu() {
         try (var app = host()) {
             var calls = new AtomicInteger();
-            var bar = MenuBar.of(List.of(new MenuBarMenu("View", List.of(MenuItem.submenu("Language", List.of(
+            var bar = MenuBarWidget.of(List.of(new MenuBarMenu("View", List.of(MenuItem.submenu("Language", List.of(
                     MenuItem.of("Auto", () -> {}), MenuItem.of("English", calls::incrementAndGet)))))));
             app.mount(org.glavo.oruto.core.widgets.RowWidget.create().children(bar),
                     Environment.empty().with(Environment.WRITING_MODE, org.glavo.oruto.text.WritingMode.VERTICAL_LR));
@@ -101,15 +101,15 @@ final class MenuBarTest {
         }
     }
 
-    private static MenuBar viewBar(String command) {
-        return MenuBar.of(List.of(new MenuBarMenu("View", List.of(
+    private static MenuBarWidget viewBar(String command) {
+        return MenuBarWidget.of(List.of(new MenuBarMenu("View", List.of(
                 MenuItem.submenu("More", List.of(MenuItem.of(command, () -> {})))))));
     }
 
     @Test void menuBarTriggerSizingIsCompactAndSymmetric() {
         for (var density : Density.values()) try (var app = host()) {
             var theme = Themes.light().withDensity(density);
-            var standalone = Menu.of("View", List.of(MenuItem.of("Save", () -> {})));
+            var standalone = MenuWidget.of("View", List.of(MenuItem.of("Save", () -> {})));
             app.mount(ColumnWidget.create().children(viewBar("Save"), standalone), Environment.empty().with(Theme.KEY, theme));
             var trigger = requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "View")).bounds();
             assertEquals(theme.height(ControlSize.S), trigger.height());
@@ -136,7 +136,7 @@ final class MenuBarTest {
 
     @Test void adaptiveLeadingGutterAndPanelPadding() {
         try (var app = host()) {
-            var menu = Menu.of("File", List.of(MenuItem.of("New", () -> {}), MenuItem.separator(),
+            var menu = MenuWidget.of("File", List.of(MenuItem.of("New", () -> {}), MenuItem.separator(),
                     MenuItem.checkbox("Visible", "", true, () -> {})));
             app.mount(ColumnWidget.create().children(menu));
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "File")));
@@ -157,7 +157,7 @@ final class MenuBarTest {
         try (var app = HeadlessTestPlatform.create(new Size(720, 320), 1, Color.WHITE)) {
             var leaf = MenuItem.checkbox(command, "", checked, () -> {});
             var branch = MenuItem.submenu("More", List.of(leaf));
-            app.mount(ColumnWidget.create().children(MenuBar.of(List.of(new MenuBarMenu("View", List.of(branch))))));
+            app.mount(ColumnWidget.create().children(MenuBarWidget.of(List.of(new MenuBarMenu("View", List.of(branch))))));
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "View")));
             app.pressKey(RIGHT, 0, null);
             return requireNonNull(app.findByRoleAndName(SemanticRole.MENU_ITEM, command)).bounds().width();

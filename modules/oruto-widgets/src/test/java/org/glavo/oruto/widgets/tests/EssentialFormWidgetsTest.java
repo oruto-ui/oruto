@@ -36,7 +36,7 @@ final class EssentialFormWidgetsTest {
             for (var density : Density.values()) {
                 var theme = preset.withDensity(density);
                 for (var mode : WritingMode.values()) try (var app = host()) {
-                    var field = SearchField.of("query").size(ControlSize.S);
+                    var field = SearchFieldWidget.of("query").size(ControlSize.S);
                     field.input().testTag("query");
                     var env = Environment.empty().with(Theme.KEY, theme).with(Environment.WRITING_MODE, mode);
                     app.mount(FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.START)
@@ -55,8 +55,8 @@ final class EssentialFormWidgetsTest {
     @Test void editors() {
         try (var app = host()) {
             var text = TextFieldWidget.create().clearable(true).invalid(true);
-            var password = PasswordField.of("secret");
-            var search = SearchField.create();
+            var password = PasswordFieldWidget.of("secret");
+            var search = SearchFieldWidget.create();
             var escapes = new AtomicInteger();
             var root = ColumnWidget.create().children(text, password, search);
             root.onKey(EventPhase.BUBBLING, cx -> {
@@ -151,7 +151,7 @@ final class EssentialFormWidgetsTest {
     @Test void logicalAxesAndRovingSelection() {
         for (var mode : WritingMode.values()) {
             try (var app = host()) {
-                var segments = SegmentedControl.of(List.of(SegmentOption.of(1, "One"),
+                var segments = SegmentedControlWidget.of(List.of(SegmentOption.of(1, "One"),
                         new SegmentOption<>(2, "Two", null, true), SegmentOption.of(3, "Three")), 1);
                 var slider = SliderWidget.of(0, 10, 1, 5);
                 app.mount(ColumnWidget.create().children(segments, slider), Environment.empty()
@@ -173,7 +173,7 @@ final class EssentialFormWidgetsTest {
     @Test void feedback() {
         try (var app = host()) {
             Signal<@Nullable String> error = Signal.of(null);
-            app.mount(FormField.of("Name", TextFieldWidget.create()).required(true).description("Hint").error(error));
+            app.mount(FormFieldWidget.of("Name", TextFieldWidget.create()).required(true).description("Hint").error(error));
             assertNotNull(app.findByRoleAndName(SemanticRole.TEXT, "Hint"));
             assertNotNull(app.findByRoleAndName(SemanticRole.TEXT, "*"));
             error.set("Required");

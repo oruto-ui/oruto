@@ -1,101 +1,47 @@
 package org.glavo.oruto.widgets;
 
-import org.glavo.oruto.base.geometry.CornerRadii;
-import org.glavo.oruto.core.component.*;
-import org.glavo.oruto.core.widgets.*;
-import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.semantics.*;
-import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.scene.Brush;
-import org.glavo.oruto.text.*;
-import org.glavo.oruto.theme.*;
-import org.glavo.oruto.widgets.icon.*;
-import java.util.*;
-import org.glavo.oruto.core.layout.*;
-import org.jetbrains.annotations.*;
+import java.util.Objects;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
-/// Persistent in-flow notification with optional action and dismissal.
+/// Immutable declarative description for {@link InlineAlertWidget}.
 @NotNullByDefault
-public final class InlineAlert extends Component {
+public final class InlineAlert extends AbstractWidgetSpec<InlineAlert> {
+    /// Semantic severity tone.
     private final Tone tone;
+    /// Alert heading text.
     private final String title;
-    private final String message;
-    private @Nullable StandardIcon icon;
-    private @Nullable ActionButtonWidget action;
-    private @Nullable Runnable dismiss;
+    /// Optional body message.
+    private final @Nullable String message;
 
-    private InlineAlert(Tone tone, String title, String message) {
-        this.tone = tone;
-        this.title = title;
+    /// Full immutable constructor.
+    private InlineAlert(WidgetModifiers modifiers, Tone tone, String title, @Nullable String message) {
+        super(modifiers);
+        this.tone = Objects.requireNonNull(tone, "tone");
+        this.title = Objects.requireNonNull(title, "title");
         this.message = message;
-        icon = ToneColors.defaultIcon(tone);
-        semanticName(title);
     }
 
-    public static InlineAlert of(Tone tone, String title) { return of(tone, title, ""); }
-    public static InlineAlert of(Tone tone, String title, String message) { return new InlineAlert(tone, title, message); }
-    public InlineAlert icon(@Nullable StandardIcon value) { icon = value; return this; }
-    public InlineAlert action(String label, Runnable onClick) {
-        action = ActionButtonWidget.of(label, onClick).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE);
-        return this;
-    }
-    public InlineAlert dismissible(Runnable onDismiss) { dismiss = onDismiss; return this; }
-
-    @Override public SemanticRole semanticRole() {
-        return tone == Tone.WARNING || tone == Tone.NEGATIVE ? SemanticRole.ALERT : SemanticRole.STATUS;
+    /// Creates an inline alert with {@code tone} and {@code title}.
+    public static InlineAlert of(Tone tone, String title) {
+        return new InlineAlert(WidgetModifiers.EMPTY, tone, title, null);
     }
 
-    private Theme theme() { return Theme.from(environment()); }
-
-    @Override protected Widget build(BuildContext cx) {
-        var items = new ArrayList<Widget>();
-        if (icon != null) items.add(IconWidget.of(icon).size(16).style(s -> s.bind(StyleKey.FOREGROUND,
-                () -> ToneColors.accentColor(tone, theme().palette()))));
-        var heading = FormField.caption(environment(), () -> title);
-        heading.style(s -> s.fontSize(13).fontWeight(600).bind(StyleKey.FOREGROUND, () -> theme().palette().textPrimary()));
-        var copy = FlexWidget.create(FlexDirection.BLOCK).gap(3);
-        if (message.isEmpty()) copy.children(heading);
-        else {
-            var body = FormField.caption(environment(), () -> message);
-            body.style(s -> s.fontSize(12.5f).bind(StyleKey.FOREGROUND, () -> theme().palette().textSecondary()));
-            copy.children(heading, body);
-        }
-        items.add(FlexItemWidget.grow(1).applyTo(copy));
-        if (action != null) items.add(new ContentSlot(action));
-        if (dismiss != null) items.add(ActionButtonWidget.of("", dismiss).size(ControlSize.S)
-                .controlStyle(ControlStyle.QUIET).leadingIcon(StandardIcon.CLOSE).semanticName("Dismiss"));
-        var row = FlexWidget.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(items.toArray(Widget[]::new));
-        var card = BoxWidget.create().child(row).style(s -> s.paddingInline(12).paddingBlock(10).borderWidth(1)
-                .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(theme().metrics().radiusMd()))
-                .bind(StyleKey.SHADOW, () -> theme().metrics().alertShadow())
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(ToneColors.softFill(tone, theme())))
-                .bind(StyleKey.BORDER_COLOR, () -> ToneColors.softBorder(tone, theme())));
-        var bar = BoxWidget.create().style(s -> s.rounded(1.5f).bind(StyleKey.BACKGROUND,
-                () -> Brush.solid(ToneColors.accentColor(tone, theme().palette()))));
-        return new Banner(card, bar);
+    /// Creates an inline alert with {@code tone}, {@code title}, and {@code message}.
+    public static InlineAlert of(Tone tone, String title, String message) {
+        return new InlineAlert(WidgetModifiers.EMPTY, tone, title, Objects.requireNonNull(message, "message"));
     }
 
-    @NotNullByDefault
-    private static final class Banner extends ContainerWidget {
-        Banner(Widget card, Widget bar) { children(card, bar); }
+    @Override
+    protected InlineAlert withModifiers(WidgetModifiers next) {
+        return new InlineAlert(next, tone, title, message);
+    }
 
-        @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            var card = children().getFirst();
-            var bar = children().getLast();
-            var result = cx.layout(card, limits);
-            cx.place(card, 0, 0);
-            boolean vertical = cx.writingMode().isVertical();
-            boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-            float length = Math.max(0, result.blockSize(cx.writingMode()) - 12);
-            cx.layout(bar, BoxConstraints.tightFor(vertical ? length : 3, vertical ? 3 : length));
-            cx.place(bar, vertical ? 6 : rtl ? result.width() - 3 : 0, vertical ? 0 : 6);
-            return result;
-        }
-
-        /// Delegates intrinsic sizing to the banner card.
-        @Override public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
-            return cx.intrinsic(children().getFirst());
-        }
+    @Override
+    protected Widget createWidget() {
+        return message != null ? InlineAlertWidget.of(tone, title, message) : InlineAlertWidget.of(tone, title);
     }
 }

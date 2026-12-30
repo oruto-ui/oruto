@@ -28,13 +28,13 @@ public final class Spectrum2Theme {
             .with(SliderWidget.class, S2SliderSkin::new)
             .with(ProgressBarWidget.class, S2ProgressBarSkin::new)
             .with(SpinnerWidget.class, S2SpinnerSkin::new)
-            .with(Spectrum2Theme.<SegmentedControl<Object>>typed(SegmentedControl.class), S2SegmentedControlSkin::new)
+            .with(Spectrum2Theme.<SegmentedControlWidget<Object>>typed(SegmentedControlWidget.class), S2SegmentedControlSkin::new)
             .with(Spectrum2Theme.<TabsWidget.Bar<Object>>typed(TabsWidget.Bar.class), S2TabsBarSkin::new)
             .with(BadgeWidget.class, S2BadgeSkin::new)
-            .with(Tag.class, S2TagSkin::new)
+            .with(TagWidget.class, S2TagSkin::new)
             .with(Spectrum2Theme.<ComboBoxWidget<Object>>typed(ComboBoxWidget.class), S2PopupChoiceSkin::new)
-            .with(Menu.class, S2PopupChoiceSkin<Menu>::new)
-            .with(ScrollBar.class, S2ScrollBarSkin::new);
+            .with(MenuWidget.class, S2PopupChoiceSkin<MenuWidget>::new)
+            .with(ScrollBarWidget.class, S2ScrollBarSkin::new);
 
     /// Factories only.
     private Spectrum2Theme() {}

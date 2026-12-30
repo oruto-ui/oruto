@@ -1,121 +1,65 @@
 package org.glavo.oruto.widgets;
 
-import org.glavo.oruto.base.reactive.*;
-import org.glavo.oruto.core.component.*;
-import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.focus.*;
-import org.glavo.oruto.core.input.*;
-import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.*;
-import org.glavo.oruto.scene.Brush;
-import org.glavo.oruto.text.*;
-import org.glavo.oruto.widgets.icon.StandardIcon;
-import org.glavo.oruto.theme.*;
-import java.util.*;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
-import org.jetbrains.annotations.*;
+import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
-/// Expandable sections with cyclic keyboard navigation among enabled headers.
+/// Immutable declarative description for {@link AccordionWidget}.
 @NotNullByDefault
-public final class Accordion extends Component {
+public final class Accordion extends AbstractWidgetSpec<Accordion> {
+    /// Accordion section items.
     private final @Unmodifiable List<AccordionItem> items;
-    private final List<ActionButtonWidget> headers = new ArrayList<>();
-    private final Signal<@Unmodifiable Set<String>> local = Signal.of(Set.of());
-    private ReadableSignal<@Unmodifiable Set<String>> expanded = local;
-    private Consumer<@Unmodifiable Set<String>> change = local::set;
-    private boolean multiple, keep;
-    private boolean collapseAll = true;
+    /// Optional controlled expanded section IDs signal.
+    private final @Nullable ReadableSignal<@Unmodifiable Set<String>> expandedIds;
+    /// Optional expansion change callback.
+    private final @Nullable Consumer<@Unmodifiable Set<String>> onChange;
 
-    private Accordion(List<AccordionItem> items) {
-        this.items = List.copyOf(items);
-        if (items.stream().map(AccordionItem::id).distinct().count() != items.size())
-            throw new IllegalArgumentException("Duplicate accordion id");
+    /// Full immutable constructor.
+    private Accordion(
+            WidgetModifiers modifiers,
+            List<AccordionItem> items,
+            @Nullable ReadableSignal<@Unmodifiable Set<String>> expandedIds,
+            @Nullable Consumer<@Unmodifiable Set<String>> onChange
+    ) {
+        super(modifiers);
+        this.items = List.copyOf(Objects.requireNonNull(items, "items"));
+        this.expandedIds = expandedIds;
+        this.onChange = onChange;
     }
 
-    public static Accordion of(List<AccordionItem> items) { return new Accordion(items); }
-    public static Accordion controlled(List<AccordionItem> items, ReadableSignal<@Unmodifiable Set<String>> expandedIds,
-                                       Consumer<@Unmodifiable Set<String>> onChange) {
-        var result = of(items);
-        result.expanded = expandedIds;
-        result.change = onChange;
-        return result;
-    }
-    public Accordion allowMultiple(boolean value) { checkBeforeMount(); multiple = value; return this; }
-    public Accordion allowCollapseAll(boolean value) { checkBeforeMount(); collapseAll = value; return this; }
-    public Accordion keepMounted(boolean value) { checkBeforeMount(); keep = value; return this; }
-    public Accordion initiallyExpanded(String... ids) {
-        if (!isMounted() && expanded == local) {
-            local.set(Set.of(ids));
-        }
-        return this;
+    /// Creates an uncontrolled accordion.
+    public static Accordion of(List<AccordionItem> items) {
+        return new Accordion(WidgetModifiers.EMPTY, items, null, null);
     }
 
-    private void toggle(String id) {
-        var current = expanded.peek();
-        var next = new HashSet<>(current);
-        if (next.remove(id)) {
-            if (!collapseAll && next.isEmpty()) return;
-        } else {
-            if (!multiple) next.clear();
-            next.add(id);
-        }
-        change.accept(Set.copyOf(next));
+    /// Creates a controlled accordion synchronized with {@code expandedIds}.
+    public static Accordion controlled(
+            List<AccordionItem> items,
+            ReadableSignal<@Unmodifiable Set<String>> expandedIds,
+            Consumer<@Unmodifiable Set<String>> onChange
+    ) {
+        return new Accordion(WidgetModifiers.EMPTY, items,
+                Objects.requireNonNull(expandedIds, "expandedIds"),
+                Objects.requireNonNull(onChange, "onChange"));
     }
 
-    private void navigate(int index, RoutedEventContext<KeyEvent> cx) {
-        if (cx.event().action() == KeyAction.UP) return;
-        var mode = environment().get(Environment.WRITING_MODE);
-        int direction = switch (cx.event().physicalKey()) {
-            case HOME -> { index = -1; yield 1; }
-            case END -> { index = 0; yield -1; }
-            case UP -> mode.isVertical() ? 0 : -1;
-            case DOWN -> mode.isVertical() ? 0 : 1;
-            case LEFT -> !mode.isVertical() ? 0 : mode == WritingMode.VERTICAL_RL ? 1 : -1;
-            case RIGHT -> !mode.isVertical() ? 0 : mode == WritingMode.VERTICAL_RL ? -1 : 1;
-            default -> 0;
-        };
-        if (direction == 0) return;
-        for (int n = 0; n < headers.size(); n++) {
-            index = Math.floorMod(index + direction, headers.size());
-            var button = headers.get(index);
-            if (button.isDisabled()) continue;
-            focusManager().requestFocus(new FocusTarget(button), FocusOrigin.KEYBOARD);
-            cx.preventDefault();
-            cx.stopPropagation();
-            return;
-        }
+    @Override
+    protected Accordion withModifiers(WidgetModifiers next) {
+        return new Accordion(next, items, expandedIds, onChange);
     }
 
-    @Override protected Widget build(BuildContext cx) {
-        headers.clear();
-        var nodes = new ArrayList<Widget>();
-        boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-        for (var item : items) {
-            if (!nodes.isEmpty()) nodes.add(DividerWidget.auto());
-            var open = Signal.computed(() -> expanded.get().contains(item.id()));
-            int index = headers.size();
-            var button = ActionButtonWidget.of(item.title(), () -> toggle(item.id()))
-                    .controlStyle(ControlStyle.QUIET).variant(ControlVariant.PRIMARY).expansion(open::get)
-                    .leadingIcon(rtl ? StandardIcon.CHEVRON_LEFT : StandardIcon.CHEVRON_RIGHT);
-            button.disabled(item.disabled());
-            button.onKey(EventPhase.AT_TARGET, event -> navigate(index, event));
-            headers.add(button);
-            nodes.add(item.trailing() == null ? button : FlexWidget.create(FlexDirection.INLINE).gap(8)
-                    .crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(FlexItemWidget.grow(1).applyTo(button), new ContentSlot(item.trailing())));
-            nodes.add(keep ? BoxWidget.create().clipContent(true).child(new DisclosureWidget.Retained(item.content().get(), open, () -> {
-                        if (!expanded.peek().contains(item.id())) toggle(item.id());
-                    }))
-                    : ShowWidget.when(open::get, item.content()));
-        }
-        var body = FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(nodes.toArray(Widget[]::new));
-        return BoxWidget.create().child(body).style(s -> s.rounded(10).borderWidth(1)
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().surface()))
-                .bind(StyleKey.BORDER_COLOR, () -> {
-                    var t = Theme.from(environment());
-                    return t.appearance() == ThemeAppearance.HIGH_CONTRAST
-                            ? t.palette().border() : t.palette().borderSubtle();
-                }));
+    @Override
+    protected Widget createWidget() {
+        return expandedIds != null
+                ? AccordionWidget.controlled(items, expandedIds, Objects.requireNonNull(onChange))
+                : AccordionWidget.of(items);
     }
 }

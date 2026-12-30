@@ -259,7 +259,7 @@ public final class NumberFieldWidget extends Component {
                 .onSubmit(() -> commit(0));
         field = editor;
         if (semanticName() != null) editor.input().semanticName(semanticName());
-        var suffix = FormField.caption(environment(), () -> unit);
+        var suffix = FormFieldWidget.caption(environment(), () -> unit);
         suffix.style(s -> s.fontSize(12).bind(StyleKey.FOREGROUND,
                 () -> Theme.from(environment()).palette().textSecondary()));
         editor.accessory(FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER)

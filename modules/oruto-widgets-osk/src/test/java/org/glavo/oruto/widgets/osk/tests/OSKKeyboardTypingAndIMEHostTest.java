@@ -18,7 +18,7 @@ import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.spi.ime.IMEInputMode;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.NumberFieldWidget;
-import org.glavo.oruto.widgets.PasswordField;
+import org.glavo.oruto.widgets.PasswordFieldWidget;
 import org.glavo.oruto.widgets.TextFieldWidget;
 import org.glavo.oruto.widgets.editor.TextEditorWidget;
 import org.glavo.oruto.widgets.osk.OSKHost;
@@ -43,7 +43,7 @@ final class OSKKeyboardTypingAndIMEHostTest {
     @Test void typingShiftAndAutoRepeat() {
         try (var host = HeadlessTestPlatform.create(new Size(800, 600), 1f, Color.WHITE)) {
             var field = TextFieldWidget.of("");
-            var password = PasswordField.of("");
+            var password = PasswordFieldWidget.of("");
             var editor = TextEditorWidget.of("").fonts(TestFonts.chain());
             var oskHost = OSKHost.of(FlexWidget.create(FlexDirection.BLOCK).gap(8).children(field, password, editor))
                     .triggerPolicy(OSKTriggerPolicy.ALWAYS);
@@ -130,7 +130,7 @@ final class OSKKeyboardTypingAndIMEHostTest {
 
         try (var host = HeadlessTestPlatform.create(new Size(800, 600), 1f, Color.WHITE)) {
             var number = NumberFieldWidget.of(0);
-            var password = PasswordField.of("");
+            var password = PasswordFieldWidget.of("");
             var oskHost = OSKHost.of(FlexWidget.create(FlexDirection.BLOCK).gap(8).children(number, password))
                     .triggerPolicy(OSKTriggerPolicy.ALWAYS)
                     .inputMethods(List.of(spyingEngine));

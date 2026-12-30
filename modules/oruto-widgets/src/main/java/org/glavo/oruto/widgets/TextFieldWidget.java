@@ -22,7 +22,7 @@ import java.util.function.*;
 
 /// Single-line editor with shared field chrome and inline accessories.
 @NotNullByDefault
-public sealed class TextFieldWidget extends Component implements FormInputContainer permits SearchField, PasswordField {
+public sealed class TextFieldWidget extends Component implements FormInputContainer permits SearchFieldWidget, PasswordFieldWidget {
     private final TextInput input;
     private final ReadableSignal<String> source;
     private Consumer<String> listener = ignored -> {};
@@ -76,7 +76,7 @@ public sealed class TextFieldWidget extends Component implements FormInputContai
     }
 
     public TextInput input() { return input; }
-    /// Exposes the inner text input for semantic labeling inside {@link FormField}.
+    /// Exposes the inner text input for semantic labeling inside {@link FormFieldWidget}.
     @Override public Widget formInputTarget() { return input; }
     public String text() { return source.peek(); }
     public TextFieldWidget placeholder(String text) { input.placeholder(text); return this; }
@@ -179,16 +179,16 @@ public sealed class TextFieldWidget extends Component implements FormInputContai
     @Override protected Widget build(BuildContext cx) {
         var items = new ArrayList<Widget>();
         if (leading != null) items.add(decoration(leading));
-        items.add(FlexItemWidget.grow(1).applyTo(new ContentSlot(input)));
+        items.add(FlexItemWidget.grow(1).applyTo(new ContentSlotWidget(input)));
         if (trailing != null) items.add(decoration(trailing));
         items.add(SwitchWidget.of(Signal.computed(() -> clear.get() && !locked.get() && !source.get().isEmpty()),
                 show -> show ? button(StandardIcon.CLOSE, "Clear", clearAction) : BoxWidget.create()));
-        if (accessory != null) items.add(new ContentSlot(accessory));
+        if (accessory != null) items.add(new ContentSlotWidget(accessory));
         var row = FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(items.toArray(Widget[]::new));
         row.onPointer(EventPhase.AT_TARGET, this::focusPadding);
         if (tokens == null) return row;
-        return new TokenRows(new ContentSlot(tokens), row);
+        return new TokenRows(new ContentSlotWidget(tokens), row);
     }
 
     /// Keeps the editing row at control height as wrapped selections grow.

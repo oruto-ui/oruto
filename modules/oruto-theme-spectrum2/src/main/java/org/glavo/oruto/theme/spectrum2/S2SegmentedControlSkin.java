@@ -9,7 +9,7 @@ import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
-import org.glavo.oruto.widgets.SegmentedControl;
+import org.glavo.oruto.widgets.SegmentedControlWidget;
 import org.glavo.oruto.theme.ThemeAppearance;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,12 +20,12 @@ import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
 
 /// Recessed tray with an elevated selected segment.
 @NotNullByDefault
-final class S2SegmentedControlSkin<T> implements ControlSkin<SegmentedControl<T>> {
+final class S2SegmentedControlSkin<T> implements ControlSkin<SegmentedControlWidget<T>> {
     /// Measured labels, including null slots for icon-only segments.
     private final List<@Nullable TextLayoutResult> captions = new ArrayList<>();
 
     /// Makes all segments as wide as the longest label unless filling a finite viewport.
-    @Override public LayoutMetrics measure(SegmentedControl<T> c, LayoutContext cx, BoxConstraints limits) {
+    @Override public LayoutMetrics measure(SegmentedControlWidget<T> c, LayoutContext cx, BoxConstraints limits) {
         captions.clear();
         float longest = 0;
         for (var option : c.options()) {
@@ -40,14 +40,14 @@ final class S2SegmentedControlSkin<T> implements ControlSkin<SegmentedControl<T>
     }
 
     /// Computes a segment inside the tray's two-unit padding.
-    private Rect cell(SegmentedControl<T> c, Rect box, int i) {
+    private Rect cell(SegmentedControlWidget<T> c, Rect box, int i) {
         var inner = box.inset(2, 2);
         float width = length(c, inner) / c.options().size();
         return slot(c, inner, width * i, width, thickness(c, inner));
     }
 
     /// Projects the same cells used for painting as independent input targets.
-    @Override public @Unmodifiable List<SubPart> subParts(SegmentedControl<T> c, Rect box) {
+    @Override public @Unmodifiable List<SubPart> subParts(SegmentedControlWidget<T> c, Rect box) {
         var parts = new ArrayList<SubPart>();
         for (int i = 0; i < c.options().size(); i++) {
             var item = c.options().get(i);
@@ -58,7 +58,7 @@ final class S2SegmentedControlSkin<T> implements ControlSkin<SegmentedControl<T>
     }
 
     /// Distinguishes the current value from the focused or hovered segment.
-    @Override public void paint(SegmentedControl<T> c, Canvas canvas, Rect box, float scale) {
+    @Override public void paint(SegmentedControlWidget<T> c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty()) return;
         var p = c.theme().palette();
         boolean contrast = c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST;

@@ -16,7 +16,7 @@ import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.*;
 import org.glavo.oruto.widgets.ProgressBarWidget;
-import org.glavo.oruto.widgets.Skeleton;
+import org.glavo.oruto.widgets.SkeletonWidget;
 import org.glavo.oruto.widgets.SpinnerWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -215,7 +215,7 @@ final class IndependentCompositionTest {
                 var checked = Signal.ofBoolean(false);
                 var toggle = ToggleSwitchWidget.controlled("Sync", checked, checked::set);
                 var progress = ProgressBarWidget.indeterminate();
-                var skeleton = Skeleton.rounded(120f, 16f, 6f);
+                var skeleton = SkeletonWidget.rounded(120f, 16f, 6f);
                 session.mount(ColumnWidget.create().gap(8).children(toggle, progress, skeleton));
                 checked.set(true);
                 session.commit();
@@ -276,13 +276,13 @@ final class IndependentCompositionTest {
                         progressBase.paint(c, canvas, box, scale);
                     }
                 });
-                var skeleton = Skeleton.rounded(80f, 16f, 4f);
+                var skeleton = SkeletonWidget.rounded(80f, 16f, 4f);
                 var skeletonBase = skeleton.skin();
                 skeleton.skin(new ControlSkin<>() {
-                    @Override public LayoutMetrics measure(Skeleton c, LayoutContext cx, BoxConstraints limits) {
+                    @Override public LayoutMetrics measure(SkeletonWidget c, LayoutContext cx, BoxConstraints limits) {
                         return skeletonBase.measure(c, cx, limits);
                     }
-                    @Override public void paint(Skeleton c, Canvas canvas, Rect box, float scale) {
+                    @Override public void paint(SkeletonWidget c, Canvas canvas, Rect box, float scale) {
                         skeletonBase.paint(c, canvas, box, scale);
                     }
                 });

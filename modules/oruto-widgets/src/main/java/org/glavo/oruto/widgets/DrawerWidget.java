@@ -1,0 +1,128 @@
+package org.glavo.oruto.widgets;
+
+import org.jetbrains.annotations.*;
+import org.glavo.oruto.base.reactive.*;
+import org.glavo.oruto.core.component.*;
+import org.glavo.oruto.core.input.HitTestPolicy;
+import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.widgets.*;
+import org.glavo.oruto.scene.*;
+import org.glavo.oruto.widgets.icon.StandardIcon;
+import org.glavo.oruto.theme.*;
+import java.util.ArrayList;
+import java.util.function.*;
+
+/// Edge sheet with a scrolling body and optional pinned header and footer.
+@NotNullByDefault
+public final class DrawerWidget extends Component {
+    /// Shared presentation and dismissal lifecycle.
+    private final ModalWidget surface;
+    /// Accessible and visible heading.
+    private final String title;
+    /// Lazily built body.
+    private final Supplier<Widget> content;
+    /// Docking edge.
+    private DrawerSide edge = DrawerSide.END;
+    /// Requested extent, or zero for the edge default.
+    private float extent;
+    /// Focus trapping and heading visibility.
+    private boolean blocking = true, header = true;
+    /// Optional actions outside the scroller.
+    private @Nullable Widget footer;
+    /// Optional translucent material.
+    private @Nullable OpticalGlassSpec glass;
+
+    /// Shares the modal lifetime with both controlled and local visibility.
+    private DrawerWidget(String title, ReadableBooleanSignal open, Consumer<Boolean> change, Supplier<Widget> content) {
+        this.title = title;
+        this.content = content;
+        surface = ModalWidget.controlled(open, change, this::panel).title(title);
+        hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+    }
+
+    /// Presents an existing body.
+    public static DrawerWidget of(String title, Widget content) { return of(title, () -> content); }
+    /// Creates the body on demand.
+    public static DrawerWidget of(String title, Supplier<Widget> content) {
+        var open = Signal.ofBoolean(false);
+        return controlled(title, open, open::set, content);
+    }
+    /// Binds externally controlled visibility.
+    public static DrawerWidget controlled(String title, ReadableBooleanSignal open, Consumer<Boolean> change,
+                                    Supplier<Widget> content) {
+        return new DrawerWidget(title, open, change, content);
+    }
+
+    /// Requests presentation.
+    public void open() { surface.open(); }
+    /// Requests dismissal unless vetoed.
+    public boolean close() { return surface.close(); }
+    /// Authoritative visibility.
+    public boolean isOpen() { return surface.isOpen(); }
+    /// Chooses the docking edge.
+    public DrawerWidget side(DrawerSide value) { checkBeforeMount(); edge = value; return this; }
+    /// Requests a positive size, capped at 90 percent of the viewport.
+    public DrawerWidget extent(float value) {
+        checkBeforeMount();
+        if (!(value > 0) || !Float.isFinite(value)) throw new IllegalArgumentException("Invalid drawer extent");
+        extent = value;
+        return this;
+    }
+    /// Enables a scrim and trapped focus.
+    public DrawerWidget modal(boolean value) { checkBeforeMount(); blocking = value; return this; }
+    /// Enables the title and close action.
+    public DrawerWidget showHeader(boolean value) { checkBeforeMount(); header = value; return this; }
+    /// Pins actions after the scrolling body.
+    public DrawerWidget footer(@Nullable Widget value) { checkBeforeMount(); footer = value; return this; }
+    /// Replaces the opaque surface with glass.
+    public DrawerWidget opticalGlass(@Nullable OpticalGlassSpec value) { checkBeforeMount(); glass = value; return this; }
+    /// Enables dismissal outside the sheet.
+    public DrawerWidget dismissOnBackdropClick(boolean value) { surface.dismissOnBackdropClick(value); return this; }
+    /// Enables unhandled Escape dismissal.
+    public DrawerWidget dismissOnEscape(boolean value) { surface.dismissOnEscape(value); return this; }
+    /// Registers a close guard.
+    public DrawerWidget onCloseRequest(BooleanSupplier value) { surface.onCloseRequest(value); return this; }
+
+    /// Configures the edge before mounting the presentation.
+    @Override protected Widget build(BuildContext cx) {
+        boolean side = edge == DrawerSide.START || edge == DrawerSide.END;
+        surface.dock(edge, extent > 0 ? extent : side ? 360 : 280, blocking);
+        return surface;
+    }
+
+    /// Keeps the controls independent of the body scroll offset.
+    private Widget panel() {
+        var children = new ArrayList<Widget>();
+        if (header) {
+            var heading = FormFieldWidget.caption(environment(), () -> title);
+            heading.style(s -> s.fontWeight(600).fontSize(15));
+            var row = FlexWidget.create(FlexDirection.ROW).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                    .children(FlexItemWidget.grow(1).applyTo(heading),
+                            IconButtonWidget.of(StandardIcon.CLOSE, "Close", this::close).size(ControlSize.S));
+            children.add(BoxWidget.create().style(s -> s.paddingInline(12).paddingBlock(8)).child(row));
+            children.add(DividerWidget.horizontal());
+        }
+        var body = BoxWidget.create().style(s -> s.paddingInline(16).paddingBlock(16)).child(new ContentSlotWidget(content.get()));
+        children.add(FlexItemWidget.grow(1).applyTo(ScrollViewWidget.of(body).fitWidth(true)));
+        if (footer != null) {
+            children.add(DividerWidget.horizontal());
+            children.add(BoxWidget.create().style(s -> s.paddingInline(12).paddingBlock(10)).child(new ContentSlotWidget(footer)));
+        }
+        var column = FlexWidget.create(FlexDirection.COLUMN).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(children.toArray(Widget[]::new));
+        var card = BoxWidget.create().child(column).style(s -> {
+            s.borderWidth(1).bind(StyleKey.BORDER_COLOR, () -> Theme.from(environment()).palette().borderSubtle())
+                    .bind(StyleKey.SHADOW, () -> Theme.from(environment()).metrics().elevationLg());
+            if (glass == null) s.bind(StyleKey.BACKGROUND,
+                    () -> Brush.solid(Theme.from(environment()).palette().surfaceElevated()));
+            else s.set(StyleKey.OPTICAL_GLASS, java.util.Optional.of(glass));
+        });
+        return card;
+    }
+
+    /// Delegates system Back to the owning navigation container.
+    DrawerWidget useBackStack() {
+        surface.useBackStack();
+        return this;
+    }
+}

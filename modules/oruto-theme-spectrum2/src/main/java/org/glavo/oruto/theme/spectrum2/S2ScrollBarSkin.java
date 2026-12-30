@@ -8,15 +8,15 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
-import org.glavo.oruto.widgets.ScrollBar;
+import org.glavo.oruto.widgets.ScrollBarWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
 
 /// Overlay scrollbar expanding on pointer interaction.
 @NotNullByDefault
-final class S2ScrollBarSkin implements ControlSkin<ScrollBar> {
+final class S2ScrollBarSkin implements ControlSkin<ScrollBarWidget> {
     /// Keeps the full hit region independent of the visible thumb thickness.
-    @Override public LayoutMetrics measure(ScrollBar c, LayoutContext cx, BoxConstraints limits) {
+    @Override public LayoutMetrics measure(ScrollBarWidget c, LayoutContext cx, BoxConstraints limits) {
         float span = c.isVertical() ? limits.maxHeight() : limits.maxWidth();
         if (!Float.isFinite(span)) span = 160;
         var size = limits.constrain(c.isVertical() ? new Size(10, span) : new Size(span, 10));
@@ -24,7 +24,7 @@ final class S2ScrollBarSkin implements ControlSkin<ScrollBar> {
     }
 
     /// Matches the physical scroll axis and minimum drag length of the behavior.
-    @Override public void paint(ScrollBar c, Canvas canvas, Rect b, float scale) {
+    @Override public void paint(ScrollBarWidget c, Canvas canvas, Rect b, float scale) {
         if (b.isEmpty()) return;
         var p = c.theme().palette();
         boolean active = !c.isEffectivelyDisabled() && (c.isDragging() || c.hasPseudoState(PseudoState.HOVERED));

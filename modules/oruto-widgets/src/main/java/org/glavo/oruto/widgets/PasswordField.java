@@ -1,51 +1,74 @@
 package org.glavo.oruto.widgets;
 
-import org.glavo.oruto.base.reactive.*;
-import org.glavo.oruto.core.component.SwitchWidget;
-import org.glavo.oruto.core.widgets.BoxWidget;
-import org.glavo.oruto.widgets.icon.StandardIcon;
-import org.glavo.oruto.theme.ControlSize;
-import org.jetbrains.annotations.*;
-
+import java.util.Objects;
 import java.util.function.Consumer;
+import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
-/// Masked input with an optional reveal button.
+/// Immutable declarative description for {@link PasswordFieldWidget}.
 @NotNullByDefault
-public final class PasswordField extends TextFieldWidget {
-    private final Signal<Boolean> revealable = Signal.of(true);
-    private final Signal<Boolean> revealed = Signal.of(false);
+public final class PasswordField extends AbstractWidgetSpec<PasswordField> {
+    /// Initial value when uncontrolled.
+    private final String initialText;
+    /// Optional authoritative text signal when controlled.
+    private final @Nullable ReadableSignal<String> source;
+    /// Change callback when controlled.
+    private final @Nullable Consumer<String> onChange;
+    /// Optional placeholder text.
+    private final @Nullable String placeholder;
 
-    private PasswordField(String initial, @Nullable ReadableSignal<String> source, Consumer<String> change) {
-        super(initial, source, change);
-        input().passwordMode(true).sensitive(true);
-        accessory(SwitchWidget.of(Signal.computed(() -> revealable.get()), enabled -> enabled ? SwitchWidget.of(revealed, visible ->
-                button(visible ? StandardIcon.EYE_OFF : StandardIcon.EYE,
-                        visible ? "Hide password" : "Show password", () -> {
-                            input().passwordMode(visible);
-                            revealed.set(!visible);
-                        })) : BoxWidget.create()));
+    /// Full immutable constructor.
+    private PasswordField(
+            WidgetModifiers modifiers,
+            String initialText,
+            @Nullable ReadableSignal<String> source,
+            @Nullable Consumer<String> onChange,
+            @Nullable String placeholder
+    ) {
+        super(modifiers);
+        this.initialText = Objects.requireNonNull(initialText, "initialText");
+        this.source = source;
+        this.onChange = onChange;
+        this.placeholder = placeholder;
     }
 
-    public PasswordField revealable(boolean enabled) {
-        revealable.set(enabled);
-        if (!enabled) {
-            input().passwordMode(true);
-            if (revealed.peek()) revealed.set(false);
-        }
-        return this;
+    /// Creates an empty uncontrolled password field.
+    public static PasswordField create() {
+        return of("");
     }
 
-    public static PasswordField create() { return of(""); }
-    public static PasswordField of(String initial) { return new PasswordField(initial, null, ignored -> {}); }
+    /// Creates an uncontrolled password field seeded with {@code initial}.
+    public static PasswordField of(String initial) {
+        return new PasswordField(WidgetModifiers.EMPTY, initial, null, null, null);
+    }
+
+    /// Creates a controlled password field synchronized with {@code source}.
     public static PasswordField controlled(ReadableSignal<String> source, Consumer<String> onChange) {
-        return new PasswordField(source.peek(), source, onChange);
+        return new PasswordField(WidgetModifiers.EMPTY, "",
+                Objects.requireNonNull(source, "source"),
+                Objects.requireNonNull(onChange, "onChange"), null);
     }
 
-    @Override public PasswordField placeholder(String text) { super.placeholder(text); return this; }
-    @Override public PasswordField size(ControlSize value) { super.size(value); return this; }
-    @Override public PasswordField readOnly(boolean enabled) { super.readOnly(enabled); return this; }
-    @Override public PasswordField invalid(boolean value) { super.invalid(value); return this; }
-    @Override public PasswordField invalid(ReadableSignal<Boolean> signal) { super.invalid(signal); return this; }
-    @Override public PasswordField onChange(Consumer<String> change) { super.onChange(change); return this; }
-    @Override public PasswordField onSubmit(Runnable action) { super.onSubmit(action); return this; }
+    @Override
+    protected PasswordField withModifiers(WidgetModifiers next) {
+        return new PasswordField(next, initialText, source, onChange, placeholder);
+    }
+
+    /// Returns a copy setting placeholder text.
+    public PasswordField placeholder(@Nullable String placeholder) {
+        return new PasswordField(modifiers, initialText, source, onChange, placeholder);
+    }
+
+    @Override
+    protected Widget createWidget() {
+        var field = source != null
+                ? PasswordFieldWidget.controlled(source, Objects.requireNonNull(onChange))
+                : PasswordFieldWidget.of(initialText);
+        if (placeholder != null) field.placeholder(placeholder);
+        return field;
+    }
 }

@@ -33,16 +33,16 @@ import org.glavo.oruto.widgets.BadgeWidget;
 import org.glavo.oruto.widgets.BadgeVariant;
 import org.glavo.oruto.widgets.CheckState;
 import org.glavo.oruto.widgets.CheckboxWidget;
-import org.glavo.oruto.widgets.ContextMenu;
-import org.glavo.oruto.widgets.Draggable;
+import org.glavo.oruto.widgets.ContextMenuWidget;
+import org.glavo.oruto.widgets.DraggableWidget;
 import org.glavo.oruto.widgets.DropIndicator;
-import org.glavo.oruto.widgets.DropZone;
+import org.glavo.oruto.widgets.DropZoneWidget;
 import org.glavo.oruto.widgets.MenuItem;
 import org.glavo.oruto.widgets.PopoverWidget;
 import org.glavo.oruto.widgets.PopoverPlacement;
-import org.glavo.oruto.widgets.SearchField;
+import org.glavo.oruto.widgets.SearchFieldWidget;
 import org.glavo.oruto.widgets.SegmentOption;
-import org.glavo.oruto.widgets.SegmentedControl;
+import org.glavo.oruto.widgets.SegmentedControlWidget;
 import org.glavo.oruto.widgets.SplitOrientation;
 import org.glavo.oruto.widgets.SplitPaneWidget;
 import org.glavo.oruto.widgets.SplitPaneItem;
@@ -119,7 +119,7 @@ final class CollectionsPage {
     /// Hosts both the Kanban drag-and-drop board and the end-anchored live event stream behind one switcher.
     private static Widget workspaceTab(GalleryState state) {
         var m = state.messages();
-        var switcher = SegmentedControl.controlled(List.of(
+        var switcher = SegmentedControlWidget.controlled(List.of(
                         SegmentOption.of(0, m.coTabBoard()),
                         SegmentOption.of(1, m.coTabStream())),
                 state.dataWorkspaceMode, state.dataWorkspaceMode::set).size(ControlSize.S);
@@ -136,11 +136,11 @@ final class CollectionsPage {
     private static Widget explorerTab(GalleryState state) {
         var m = state.messages();
         var panel = BoxWidget.create();
-        var search = SearchField.controlled(state.catalogSearch, state.catalogSearch::set)
+        var search = SearchFieldWidget.controlled(state.catalogSearch, state.catalogSearch::set)
                 .placeholder(m.coSearch());
         search.input().semanticName(m.coSearch());
 
-        var viewSwitch = SegmentedControl.controlled(List.of(
+        var viewSwitch = SegmentedControlWidget.controlled(List.of(
                         SegmentOption.of(false, m.coViewTable()),
                         SegmentOption.of(true, m.coViewGrid())),
                 state.catalogGridView, state.catalogGridView::set).size(ControlSize.S);
@@ -213,7 +213,7 @@ final class CollectionsPage {
                 var grid = new VirtualGridWidget<>(state.filteredEntries, GalleryState.CatalogEntry::id,
                         (item, index) -> gridTile(state, item),
                         172f, 74f, 10f, 10f, 0, 0f, 48, state.gridSelection);
-                return new ContextMenu(BoxWidget.create().style(s -> s.paddingInline(10f).paddingBlock(10f)).child(grid), List.of(
+                return new ContextMenuWidget(BoxWidget.create().style(s -> s.paddingInline(10f).paddingBlock(10f)).child(grid), List.of(
                         new MenuItem(m.coStar(), "", false, () -> {
                             @Nullable var entry = selectedEntry(state);
                             if (entry != null) state.toggleStar(entry.id());
@@ -221,7 +221,7 @@ final class CollectionsPage {
                         MenuItem.separator(),
                         new MenuItem(m.coClearSel(), "", false, state.gridSelection::clear)));
             }
-            return new ContextMenu(table, List.of(
+            return new ContextMenuWidget(table, List.of(
                     new MenuItem(m.coStar(), "", false, () -> {
                         @Nullable var entry = selectedEntry(state);
                         if (entry != null) state.toggleStar(entry.id());
@@ -348,7 +348,7 @@ final class CollectionsPage {
                 FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(header, FlexItemWidget.grow(1).applyTo(cardsView)));
 
-        var dropColumn = DropZone.of(inner, TASK_CARD_KEY)
+        var dropColumn = DropZoneWidget.of(inner, TASK_CARD_KEY)
                 .cornerRadius(10f)
                 .indicator(DropIndicator.INSIDE)
                 .onDrop((card, event) -> state.moveTask(card.id(), columnIndex, null));
@@ -370,10 +370,10 @@ final class CollectionsPage {
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(content.environment()).palette().surface()))
                 .bind(StyleKey.BORDER_COLOR, () -> Theme.from(content.environment()).palette().borderSubtle()));
 
-        var draggable = Draggable.of(content, TASK_CARD_KEY, card)
+        var draggable = DraggableWidget.of(content, TASK_CARD_KEY, card)
                 .preview(DragPreview.label(card.title()));
 
-        return DropZone.of(draggable, TASK_CARD_KEY)
+        return DropZoneWidget.of(draggable, TASK_CARD_KEY)
                 .cornerRadius(8f)
                 .highlightWhileOver(false)
                 .accept(event -> {

@@ -61,7 +61,7 @@ final class PickerResults<T> {
         for (int i = 0; i < rows.size(); i++) {
             var item = rows.get(i);
             if (item.group() != null && !item.group().equals(group)) {
-                var heading = FormField.caption(env, item::group);
+                var heading = FormFieldWidget.caption(env, item::group);
                 heading.style(s -> s.fontSize(11).fontWeight(600).bind(StyleKey.FOREGROUND,
                         () -> Theme.from(heading.environment()).palette().textSecondary()));
                 children.add(BoxWidget.create().height(24).style(s -> s.paddingInline(8)).child(heading));
@@ -74,7 +74,7 @@ final class PickerResults<T> {
             y += 36;
         }
         if (children.isEmpty()) {
-            children.add(FormField.caption(env, () -> empty));
+            children.add(FormFieldWidget.caption(env, () -> empty));
             y = 36;
         }
         var column = FlexWidget.create(FlexDirection.COLUMN).crossAxisAlignment(CrossAxisAlignment.STRETCH)
@@ -136,19 +136,19 @@ final class PickerResults<T> {
         if (row.icon() != null) parts.add(IconWidget.of(row.icon()).size(16));
         Widget text = row.match().indices().length == 0 || row.disabled()
                 || !env.containsLocal(TextWidget.FONTS) && env.get(Environment.FONT_MANAGER) == null
-                ? FormField.caption(env, row::label)
+                ? FormFieldWidget.caption(env, row::label)
                 : RichTextWidget.bind(() -> highlights(row, Theme.from(env))).maxLines(1);
         if (text instanceof TextWidget label) label.maxLines(1);
         parts.add(FlexItemWidget.grow(1).applyTo(text));
         if (row.description() != null) {
-            var detail = FormField.caption(env, row::description);
+            var detail = FormFieldWidget.caption(env, row::description);
             if (detail instanceof TextWidget label) label.maxLines(1);
             detail.style(s -> s.fontSize(11).bind(StyleKey.FOREGROUND,
                     () -> Theme.from(detail.environment()).palette().textSecondary()));
             parts.add(FlexItemWidget.grow(1).applyTo(detail));
         }
         if (row.shortcut() != null && !row.shortcut().isBlank()) {
-            var hint = FormField.caption(env, row::shortcut);
+            var hint = FormFieldWidget.caption(env, row::shortcut);
             hint.style(s -> s.fontSize(11));
             parts.add(BoxWidget.create().style(s -> s.rounded(4).borderWidth(1).paddingInline(5).paddingBlock(2)
                     .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(hint.environment()).palette().surfaceSubtle()))

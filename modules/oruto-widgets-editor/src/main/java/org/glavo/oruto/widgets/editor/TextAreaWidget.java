@@ -14,8 +14,8 @@ import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.widgets.icon.*;
 import org.glavo.oruto.theme.*;
-import org.glavo.oruto.widgets.ContentSlot;
-import org.glavo.oruto.widgets.FormField;
+import org.glavo.oruto.widgets.ContentSlotWidget;
+import org.glavo.oruto.widgets.FormFieldWidget;
 import org.glavo.oruto.widgets.FormInputContainer;
 import org.glavo.oruto.widgets.icon.*;
 import java.util.function.Consumer;
@@ -92,7 +92,7 @@ public final class TextAreaWidget extends Component implements FormInputContaine
     }
     /// Editing and selection target.
     public TextEditorWidget editor() { return editor; }
-    /// Exposes the inner editor for semantic labeling inside {@link org.glavo.oruto.widgets.FormField}.
+    /// Exposes the inner editor for semantic labeling inside {@link org.glavo.oruto.widgets.FormFieldWidget}.
     @Override public Widget formInputTarget() { return editor; }
     /// Sets the empty-state prompt.
     public TextAreaWidget placeholder(String text) { editor.placeholder(text); return this; }
@@ -158,7 +158,7 @@ public final class TextAreaWidget extends Component implements FormInputContaine
             });
         });
         if (!counter) return editor;
-        var label = FormField.caption(environment(), () -> length.get() + (editor.maxLength() == 0 ? "" : " / " + editor.maxLength()));
+        var label = FormFieldWidget.caption(environment(), () -> length.get() + (editor.maxLength() == 0 ? "" : " / " + editor.maxLength()));
         label.style(s -> s.fontSize(11).bind(StyleKey.FOREGROUND, () -> {
             int limit = editor.maxLength(), n = length.get();
             return limit == 0 || n < limit * .9 ? palette().textSecondary()
@@ -166,7 +166,7 @@ public final class TextAreaWidget extends Component implements FormInputContaine
         }));
         var row = FlexWidget.create(FlexDirection.INLINE).mainAxisAlignment(MainAxisAlignment.END).children(label);
         return FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(FlexItemWidget.grow(1).applyTo(new ContentSlot(editor)), row);
+                .children(FlexItemWidget.grow(1).applyTo(new ContentSlotWidget(editor)), row);
     }
 
     /// Reserves padding outside the editor's own inline text inset.

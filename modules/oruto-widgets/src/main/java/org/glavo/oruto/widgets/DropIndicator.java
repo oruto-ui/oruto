@@ -2,7 +2,7 @@ package org.glavo.oruto.widgets;
 
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Visual insertion cue rendered by {@link DropZone} while a compatible drag hovers over it.
+/// Visual insertion cue rendered by {@link DropZoneWidget} while a compatible drag hovers over it.
 @NotNullByDefault
 public enum DropIndicator {
     /// No insertion line (only optional highlight fill and border).

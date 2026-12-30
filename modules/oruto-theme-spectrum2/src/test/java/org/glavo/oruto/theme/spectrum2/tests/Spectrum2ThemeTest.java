@@ -117,15 +117,15 @@ final class Spectrum2ThemeTest {
         var slider = SliderWidget.of(0, 10, 1, 4).showTicks(true).showValueBubble(true);
         var progress = ProgressBarWidget.of(.6f);
         var spinner = SpinnerWidget.create();
-        var segments = SegmentedControl.of(List.of(SegmentOption.of(1, "One"), SegmentOption.of(2, "Two")), 1);
+        var segments = SegmentedControlWidget.of(List.of(SegmentOption.of(1, "One"), SegmentOption.of(2, "Two")), 1);
         var tabs = TabsWidget.of(List.of(TabItem.of(1, "First", () -> BadgeWidget.of("Page")),
                 TabItem.of(2, "Next", SpinnerWidget::create)), 1);
         var combo = ComboBoxWidget.of(List.of("One", "Two"), "Two");
-        var menu = Menu.of("Edit", List.of(MenuItem.of("Save", () -> {})));
+        var menu = MenuWidget.of("Edit", List.of(MenuItem.of("Save", () -> {})));
         var badge = BadgeWidget.of("Ready", Tone.POSITIVE).icon(StandardIcon.CHECK);
-        var tag = Tag.of("Draft").removable(() -> {});
+        var tag = TagWidget.of("Draft").removable(() -> {});
         var offset = Signal.of(40d);
-        var scroll = ScrollBar.horizontal(500, 100, offset, offset::set);
+        var scroll = ScrollBarWidget.horizontal(500, 100, offset, offset::set);
         var field = TextFieldWidget.create();
         var anchor = ActionButtonWidget.of("Details");
         var content = CheckboxWidget.of("Pinned", CheckState.INDETERMINATE);

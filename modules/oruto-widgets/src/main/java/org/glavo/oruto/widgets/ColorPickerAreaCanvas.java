@@ -26,7 +26,7 @@ import org.glavo.oruto.scene.LinearGradient;
 import org.jetbrains.annotations.Nullable;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.jetbrains.annotations.NotNullByDefault;
-import static org.glavo.oruto.widgets.ColorPicker.PANEL_WIDTH;
+import static org.glavo.oruto.widgets.ColorPickerWidget.PANEL_WIDTH;
 import static org.glavo.oruto.widgets.ColorPickerFormatCodec.*;
 
 /// Saturation and brightness input surface.
@@ -42,12 +42,12 @@ final class ColorPickerAreaCanvas {
     @NotNullByDefault
     static final class SvCanvas extends ThemedControl<SvCanvas> {
         /// Owning picker state.
-        private final ColorPicker owner;
+        private final ColorPickerWidget owner;
         /// Active pointer capture identifier or -1 when idle.
         private int pointer = -1;
 
         /// Creates the 2D SV spectrum canvas.
-        SvCanvas(ColorPicker owner) {
+        SvCanvas(ColorPickerWidget owner) {
             super(new SvBehavior(), new SvSkin());
             this.owner = owner;
             semanticName("Saturation and brightness");

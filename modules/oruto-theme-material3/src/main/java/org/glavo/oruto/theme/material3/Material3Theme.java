@@ -21,15 +21,15 @@ import org.glavo.oruto.widgets.BadgeWidget;
 import org.glavo.oruto.widgets.CheckboxWidget;
 import org.glavo.oruto.widgets.ComboBoxWidget;
 import org.glavo.oruto.widgets.IconButtonWidget;
-import org.glavo.oruto.widgets.Menu;
+import org.glavo.oruto.widgets.MenuWidget;
 import org.glavo.oruto.widgets.ProgressBarWidget;
 import org.glavo.oruto.widgets.RadioGroupWidget;
-import org.glavo.oruto.widgets.ScrollBar;
-import org.glavo.oruto.widgets.SegmentedControl;
+import org.glavo.oruto.widgets.ScrollBarWidget;
+import org.glavo.oruto.widgets.SegmentedControlWidget;
 import org.glavo.oruto.widgets.SliderWidget;
 import org.glavo.oruto.widgets.SpinnerWidget;
 import org.glavo.oruto.widgets.TabsWidget;
-import org.glavo.oruto.widgets.Tag;
+import org.glavo.oruto.widgets.TagWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.widgets.MultilineEditorControl;
 import org.glavo.oruto.theme.ControlSize;
@@ -65,7 +65,7 @@ public final class Material3Theme {
             .with(CheckboxWidget.class, M3CheckboxSkin::new)
             .with(Material3Theme.<RadioGroupWidget<Object>>typed(RadioGroupWidget.class), M3RadioGroupSkin::new)
             .with(ToggleSwitchWidget.class, M3ToggleSwitchSkin::new)
-            .with(Material3Theme.<SegmentedControl<Object>>typed(SegmentedControl.class), M3SegmentedButtonSkin::new)
+            .with(Material3Theme.<SegmentedControlWidget<Object>>typed(SegmentedControlWidget.class), M3SegmentedButtonSkin::new)
             .with(SliderWidget.class, M3SliderSkin::new)
             .with(RangeSlider.class, M3RangeSliderSkin::new)
             .with(ProgressBarWidget.class, M3ProgressBarSkin::new)
@@ -74,10 +74,10 @@ public final class Material3Theme {
             .withBase(MultilineEditorControl.class, M3TextEditorSkin::new)
             .with(Material3Theme.<TabsWidget.Bar<Object>>typed(TabsWidget.Bar.class), M3TabsBarSkin::new)
             .with(BadgeWidget.class, M3BadgeSkin::new)
-            .with(Tag.class, M3ChipSkin::new)
+            .with(TagWidget.class, M3ChipSkin::new)
             .with(Material3Theme.<ComboBoxWidget<Object>>typed(ComboBoxWidget.class), M3PopupChoiceSkin::new)
-            .with(Menu.class, M3PopupChoiceSkin<Menu>::new)
-            .with(ScrollBar.class, M3ScrollBarSkin::new);
+            .with(MenuWidget.class, M3PopupChoiceSkin<MenuWidget>::new)
+            .with(ScrollBarWidget.class, M3ScrollBarSkin::new);
 
     /// Restores erased type arguments for generic controls whose skins are value-type agnostic.
     @SuppressWarnings("unchecked")

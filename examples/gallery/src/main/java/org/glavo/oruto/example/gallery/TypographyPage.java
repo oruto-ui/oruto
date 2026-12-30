@@ -35,9 +35,9 @@ import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.TextOverflow;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.ActionButtonWidget;
-import org.glavo.oruto.widgets.FormField;
+import org.glavo.oruto.widgets.FormFieldWidget;
 import org.glavo.oruto.widgets.SegmentOption;
-import org.glavo.oruto.widgets.SegmentedControl;
+import org.glavo.oruto.widgets.SegmentedControlWidget;
 import org.glavo.oruto.widgets.SliderWidget;
 import org.glavo.oruto.widgets.TextFieldWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
@@ -65,7 +65,7 @@ final class TypographyPage {
                                       Function<Float, String> format) {
         var slider = SliderWidget.controlled(min, max, step, Signal.computed(() -> value.get().doubleValue()),
                 next -> value.set(next.floatValue())).showValueBubble(true).formatValue(v -> format.apply((float) v));
-        return FormField.of(label, slider)
+        return FormFieldWidget.of(label, slider)
                 .trailing(GalleryComponents.boundText(() -> format.apply(value.get()), 12, 600, true));
     }
 
@@ -130,7 +130,7 @@ final class TypographyPage {
                     state.refreshText.run();
                 }));
 
-        var hinting = SegmentedControl.controlled(List.of(
+        var hinting = SegmentedControlWidget.controlled(List.of(
                         SegmentOption.of(GlyphHintingMode.NONE, m.tyHintingNone()),
                         SegmentOption.of(GlyphHintingMode.AUTO_VERTICAL, m.tyHintingAuto()),
                         SegmentOption.of(GlyphHintingMode.NATIVE, m.tyHintingNative())),
@@ -158,7 +158,7 @@ final class TypographyPage {
                 FlexWidget.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         GalleryComponents.sectionHeader(m.tyPlayTitle(), m.tyPlayHelp(), headerTrailing),
                         specimenBox,
-                        FormField.of(m.tySampleLabel(), state.vertical() ? BoxWidget.create().width(38f).child(field) : field),
+                        FormFieldWidget.of(m.tySampleLabel(), state.vertical() ? BoxWidget.create().width(38f).child(field) : field),
                         sliders,
                         toggles,
                         GalleryComponents.divider(state.vertical()),

@@ -71,7 +71,7 @@ class AdaptivePolicyAndScaffoldTest {
         var selected = Signal.of("home");
         var theme = Signal.of(theme(AdaptivePolicy.SPECTRUM_2));
         var body = new AtomicReference<BoxWidget>();
-        var shell = AdaptiveScaffold.controlled(ITEMS, selected, selected::set,
+        var shell = AdaptiveScaffoldWidget.controlled(ITEMS, selected, selected::set,
                 () -> body.updateAndGet(_ -> BoxWidget.create())).header(() -> BoxWidget.create().width(50).height(20));
         try (var app = HeadlessTestPlatform.create(new Size(500, 800), 1, Color.WHITE)) {
             app.mount(shell, Theme.dynamic(theme).environment().with(Environment.SAFE_INSETS, new Rect(0, 8, 0, 40)));
@@ -99,7 +99,7 @@ class AdaptivePolicyAndScaffoldTest {
     @Test void overrides() {
         var selected = Signal.of("home");
         for (int i = 0; i < 3; i++) {
-            var shell = AdaptiveScaffold.controlled(ITEMS, selected, selected::set, BoxWidget::create).compactBreakpoint(510);
+            var shell = AdaptiveScaffoldWidget.controlled(ITEMS, selected, selected::set, BoxWidget::create).compactBreakpoint(510);
             if (i > 0) shell.modeResolver(_ -> RAIL);
             if (i > 1) shell.contextModeResolver(ctx -> ctx.isPortrait() ? TOP_BAR : SIDEBAR);
             try (var app = HeadlessTestPlatform.create(new Size(500, 800), 1, Color.WHITE)) {
@@ -115,7 +115,7 @@ class AdaptivePolicyAndScaffoldTest {
         var selected = Signal.of("home");
         var slot = new AtomicReference<AdaptiveNavigationSlot>();
         var mode = Signal.of(TOP_BAR);
-        var shell = AdaptiveScaffold.controlled(ITEMS, selected, selected::set, BoxWidget::create)
+        var shell = AdaptiveScaffoldWidget.controlled(ITEMS, selected, selected::set, BoxWidget::create)
                 .contextModeResolver(_ -> mode.get()).navigationBuilder(nav -> {
                     slot.set(nav);
                     return ActionButtonWidget.of("Custom", () -> nav.onSelect().accept("search"));
@@ -148,7 +148,7 @@ class AdaptivePolicyAndScaffoldTest {
         for (boolean override : new boolean[] {false, true}) {
             var theme = Signal.of(theme(AdaptivePolicy.DEFAULT));
             var body = new AtomicReference<BoxWidget>();
-            var shell = AdaptiveScaffold.controlled(ITEMS, Signal.of("home"), _ -> {},
+            var shell = AdaptiveScaffoldWidget.controlled(ITEMS, Signal.of("home"), _ -> {},
                     () -> body.updateAndGet(_ -> BoxWidget.create()));
             if (override) shell.railWidth(100);
             try (var app = HeadlessTestPlatform.create(new Size(800, 800), 1, Color.WHITE)) {
@@ -166,7 +166,7 @@ class AdaptivePolicyAndScaffoldTest {
     @Test void listDetail() {
         for (boolean override : new boolean[] {false, true}) {
             var theme = Signal.of(theme(AdaptivePolicy.DEFAULT));
-            var pane = ListDetailPane.controlled(Signal.ofBoolean(false), () -> {}, BoxWidget::create, BoxWidget::create);
+            var pane = ListDetailPaneWidget.controlled(Signal.ofBoolean(false), () -> {}, BoxWidget::create, BoxWidget::create);
             if (override) pane.breakpoint(800);
             try (var app = HeadlessTestPlatform.create(new Size(860, 800), 1, Color.WHITE)) {
                 app.mount(pane, Theme.dynamic(theme).environment());

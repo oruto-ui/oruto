@@ -98,7 +98,7 @@ final class NavigationAndOverlayControlsTest {
         try (var app = host()) {
             var calls = new AtomicInteger();
             var button = Button.of("File", () -> fail());
-            var wrapped = new ContextMenu(button, List.of(MenuItem.of("Open", calls::incrementAndGet)));
+            var wrapped = new ContextMenuWidget(button, List.of(MenuItem.of("Open", calls::incrementAndGet)));
             app.mount(wrapped);
             app.pressKey(TAB, 0, null);
             var b = requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "File")).bounds();
@@ -118,7 +118,7 @@ final class NavigationAndOverlayControlsTest {
     @Test void commands() {
         try (var app = host()) {
             var calls = new AtomicInteger();
-            var menu = Menu.of("Actions", List.of(MenuItem.of("Start", () -> {}),
+            var menu = MenuWidget.of("Actions", List.of(MenuItem.of("Start", () -> {}),
                     MenuItem.separator(), new MenuItem("Disabled", "", true, () -> fail()),
                     new MenuItem("Accept", "Ctrl+K", false, calls::incrementAndGet)));
             app.mount(RowWidget.create().children(menu.testTag("menu"), Button.of("Outside").testTag("outside")));
@@ -204,7 +204,7 @@ final class NavigationAndOverlayControlsTest {
             if (i % 2 == 1) items.add(MenuItem.separator());
         }
         items.add(MenuItem.of("Last item", clicked::incrementAndGet));
-        var menu = Menu.of("Actions", items);
+        var menu = MenuWidget.of("Actions", items);
         try (var app = host()) {
             app.mount(ColumnWidget.create().children(menu.testTag("sepMenu")));
             app.click(app.requireByTestTag("sepMenu"));
@@ -225,7 +225,7 @@ final class NavigationAndOverlayControlsTest {
         try (var app = host()) {
             var a = Button.of("A");
             var b = Button.of("B");
-            var wrapped = new ContextMenu(RowWidget.create().children(a, b),
+            var wrapped = new ContextMenuWidget(RowWidget.create().children(a, b),
                     List.of(MenuItem.of("Copy", () -> {})));
             app.mount(wrapped);
             app.pressKey(TAB, 0, null);
@@ -254,7 +254,7 @@ final class NavigationAndOverlayControlsTest {
     @Test void contextMenuClearsFocusWhenUnfocusedAndSeparatorMenuEndVisible() {
         try (var app = host()) {
             var target = BoxWidget.create().size(120, 80).hitTestPolicy(org.glavo.oruto.core.input.HitTestPolicy.OPAQUE);
-            var wrapped = new ContextMenu(target, List.of(MenuItem.of("One", () -> {}),
+            var wrapped = new ContextMenuWidget(target, List.of(MenuItem.of("One", () -> {}),
                     MenuItem.separator(), MenuItem.of("Two", () -> {})));
             app.mount(wrapped);
             var ui = app.runtime();
@@ -274,7 +274,7 @@ final class NavigationAndOverlayControlsTest {
         items.add(MenuItem.of("Item 2", () -> {}));
         items.add(MenuItem.separator());
         for (int i = 4; i <= 12; i++) items.add(MenuItem.of("Item " + i, () -> {}));
-        var menu = Menu.of("SepEnd", items);
+        var menu = MenuWidget.of("SepEnd", items);
         try (var app = host()) {
             app.mount(ColumnWidget.create().children(menu.testTag("sepEnd")));
             app.click(app.requireByTestTag("sepEnd"));
@@ -297,7 +297,7 @@ final class NavigationAndOverlayControlsTest {
                 var body = RowWidget.create().children(TooltipWidget.of(button, "Hint").openDelayMillis(0),
                         CheckboxWidget.of("Check"), ToggleSwitchWidget.of("Switch"), radios,
                         DisclosureWidget.of("Open", BoxWidget.create()));
-                app.mount(ToastHost.of(queue, body), env);
+                app.mount(ToastHostWidget.of(queue, body), env);
                 var a = requireNonNull(app.findByRoleAndName(SemanticRole.RADIO, "First")).bounds();
                 var b = requireNonNull(app.findByRoleAndName(SemanticRole.RADIO, "Next")).bounds();
                 assertFalse(a.isEmpty());

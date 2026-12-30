@@ -2,7 +2,7 @@ package org.glavo.oruto.widgets;
 
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Text serialization and parsing formats supported by {@link ColorPicker}.
+/// Text serialization and parsing formats supported by {@link ColorPickerWidget}.
 @NotNullByDefault
 public enum ColorFormat {
     /// Hexadecimal sRGB notation (`#RRGGBB` or `#RRGGBBAA`).

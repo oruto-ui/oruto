@@ -39,7 +39,7 @@ import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
-import static org.glavo.oruto.widgets.ColorPicker.PANEL_WIDTH;
+import static org.glavo.oruto.widgets.ColorPickerWidget.PANEL_WIDTH;
 import static org.glavo.oruto.widgets.ColorPickerFormatCodec.*;
 import static org.glavo.oruto.widgets.ColorPickerChannelSliders.paintCheckerboard;
 
@@ -58,10 +58,10 @@ final class ColorPickerTriggerAndSwatches {
     @NotNullByDefault
     static final class Trigger extends ThemedControl<Trigger> {
         /// Owning picker state.
-        private final ColorPicker owner;
+        private final ColorPickerWidget owner;
 
         /// Creates a popover trigger button.
-        Trigger(ColorPicker owner) {
+        Trigger(ColorPickerWidget owner) {
             super(new TriggerBehavior(), new TriggerSkin());
             this.owner = owner;
             semanticName("Color");
@@ -209,7 +209,7 @@ final class ColorPickerTriggerAndSwatches {
     @NotNullByDefault
     static final class SwatchRow extends ContainerWidget {
         /// Builds one button chip per preset color.
-        SwatchRow(ColorPicker owner, @Unmodifiable List<Color> colors) {
+        SwatchRow(ColorPickerWidget owner, @Unmodifiable List<Color> colors) {
             var nodes = new Widget[colors.size()];
             for (int i = 0; i < colors.size(); i++) {
                 nodes[i] = new SwatchButton(owner, colors.get(i));
@@ -253,12 +253,12 @@ final class ColorPickerTriggerAndSwatches {
     @NotNullByDefault
     private static final class SwatchButton extends ThemedControl<SwatchButton> {
         /// Owning picker state.
-        private final ColorPicker owner;
+        private final ColorPickerWidget owner;
         /// Preset color represented by this chip.
         private final Color color;
 
         /// Creates one selectable swatch chip.
-        SwatchButton(ColorPicker owner, Color color) {
+        SwatchButton(ColorPickerWidget owner, Color color) {
             super(new SwatchBehavior(), new SwatchSkin());
             this.owner = owner;
             this.color = color.toSRGB();

@@ -46,7 +46,7 @@ class AdaptiveScaffoldTest {
     @Test void widths() {
         var selected = Signal.of("home");
         var bodies = new ArrayList<BoxWidget>();
-        var shell = AdaptiveScaffold.controlled(ITEMS, selected, selected::set, () -> {
+        var shell = AdaptiveScaffoldWidget.controlled(ITEMS, selected, selected::set, () -> {
             var body = BoxWidget.create();
             bodies.add(body);
             return body;
@@ -66,7 +66,7 @@ class AdaptiveScaffoldTest {
             assertEquals(3, bodies.size());
             shell.openDrawer();
             session.commit();
-            var drawer = Objects.requireNonNull(find(shell, Drawer.class));
+            var drawer = Objects.requireNonNull(find(shell, DrawerWidget.class));
             assertTrue(drawer.isOpen());
             window.resize(new Size(700, 800), 1);
             session.commit();
@@ -79,7 +79,7 @@ class AdaptiveScaffoldTest {
     @Test void drawer() {
         var selected = Signal.of("home");
         var body = BoxWidget.create();
-        var shell = AdaptiveScaffold.controlled(ITEMS, selected, selected::set, () -> body)
+        var shell = AdaptiveScaffoldWidget.controlled(ITEMS, selected, selected::set, () -> body)
                 .title("Navigation").modeResolver(size -> size.isBelow(WindowSizeClass.LARGE) ? DRAWER : SIDEBAR);
         try (var app = HeadlessTestPlatform.create(new Size(1000, 720), 1, Color.WHITE)) {
             app.mount(shell, Environment.empty().with(Environment.SAFE_INSETS, new Rect(10, 20, 30, 40)));
@@ -92,7 +92,7 @@ class AdaptiveScaffoldTest {
             assertEquals(Rect.EMPTY, body.environment().get(Environment.SAFE_INSETS));
             shell.openDrawer();
             app.commit();
-            var drawer = Objects.requireNonNull(find(shell, Drawer.class));
+            var drawer = Objects.requireNonNull(find(shell, DrawerWidget.class));
             app.click(Objects.requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Search")));
             app.commit();
             assertEquals("search", selected.peek());
@@ -103,8 +103,8 @@ class AdaptiveScaffoldTest {
     /// A compact detail handles Back before the enclosing navigation drawer.
     @Test void drawerBackOrder() {
         var detail = Signal.ofBoolean(true);
-        var shell = AdaptiveScaffold.controlled(ITEMS, Signal.of("home"), _ -> {},
-                () -> ListDetailPane.controlled(detail, () -> detail.set(false), BoxWidget::create, BoxWidget::create));
+        var shell = AdaptiveScaffoldWidget.controlled(ITEMS, Signal.of("home"), _ -> {},
+                () -> ListDetailPaneWidget.controlled(detail, () -> detail.set(false), BoxWidget::create, BoxWidget::create));
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(500, 800), true, true));
              var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
@@ -113,7 +113,7 @@ class AdaptiveScaffoldTest {
             window.setFocused(true);
             shell.openDrawer();
             session.commit();
-            var drawer = Objects.requireNonNull(find(shell, Drawer.class));
+            var drawer = Objects.requireNonNull(find(shell, DrawerWidget.class));
             assertTrue(host.dispatchBack());
             session.commit();
             assertFalse(detail.peek());

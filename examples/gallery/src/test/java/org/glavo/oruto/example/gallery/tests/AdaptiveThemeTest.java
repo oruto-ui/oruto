@@ -21,7 +21,7 @@ class AdaptiveThemeTest {
     /// The installed theme selects navigation without resizing or application overrides.
     @Test void switchTheme() {
         var theme = Signal.of(Spectrum2Theme.light());
-        var shell = AdaptiveScaffold.controlled(List.of(AdaptiveDestination.of("home", "Home", null)),
+        var shell = AdaptiveScaffoldWidget.controlled(List.of(AdaptiveDestination.of("home", "Home", null)),
                 Signal.of("home"), _ -> {}, BoxWidget::create);
         try (var app = HeadlessTestPlatform.create(new Size(500, 800), 1, Color.WHITE)) {
             app.mount(shell, Theme.dynamic(theme).environment());

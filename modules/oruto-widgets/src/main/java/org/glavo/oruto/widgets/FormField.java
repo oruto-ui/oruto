@@ -1,86 +1,75 @@
 package org.glavo.oruto.widgets;
 
-import org.glavo.oruto.base.reactive.*;
-import org.glavo.oruto.core.component.*;
-import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.widgets.*;
-import org.glavo.oruto.widgets.icon.*;
-import org.glavo.oruto.theme.Theme;
-import org.jetbrains.annotations.*;
+import java.util.Objects;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
-import java.util.function.Supplier;
-
-/// Label and accessory row with a single validation or description slot.
+/// Immutable declarative description for {@link FormFieldWidget}.
 @NotNullByDefault
-public final class FormField extends Component {
+public final class FormField extends AbstractWidgetSpec<FormField> {
+    /// Field label text.
     private final String label;
-    private final Widget control;
-    private boolean required;
-    private @Nullable Widget trailing;
-    private @Nullable Supplier<String> description;
-    private ReadableSignal<@Nullable String> error = Signal.of(null);
+    /// Inner control specification.
+    private final WidgetSpec control;
+    /// Optional helper description.
+    private final @Nullable String helperText;
+    /// Optional error message.
+    private final @Nullable String errorText;
+    /// Optional required indicator.
+    private final @Nullable Boolean required;
 
-    private FormField(String label, Widget control) {
-        this.label = label;
-        this.control = control;
-        Widget target = control instanceof FormInputContainer container ? container.formInputTarget() : control;
-        if (target.semanticName() == null) target.semanticName(label);
+    /// Full immutable constructor.
+    private FormField(
+            WidgetModifiers modifiers,
+            String label,
+            WidgetSpec control,
+            @Nullable String helperText,
+            @Nullable String errorText,
+            @Nullable Boolean required
+    ) {
+        super(modifiers);
+        this.label = Objects.requireNonNull(label, "label");
+        this.control = Objects.requireNonNull(control, "control");
+        this.helperText = helperText;
+        this.errorText = errorText;
+        this.required = required;
     }
 
-    public static FormField of(String label, Widget control) { return new FormField(label, control); }
-    public FormField required(boolean value) { required = value; return this; }
-    public FormField trailing(@Nullable Widget accessory) { trailing = accessory; return this; }
-    public FormField description(@Nullable String text) { description = text == null ? null : () -> text; return this; }
-    public FormField description(Supplier<String> text) { description = text; return this; }
-    public FormField error(@Nullable String message) { return error(Signal.of(message)); }
-    public FormField error(ReadableSignal<@Nullable String> message) { error = message; return this; }
-
-    /// Keeps form labels accessible on hosts without installed fonts.
-    public static Widget caption(Environment env, Supplier<String> text) {
-        if (env.containsLocal(TextWidget.FONTS) || env.get(Environment.FONT_MANAGER) != null)
-            return TextWidget.bind(text);
-        return new AccessibleCaption(text);
+    /// Creates a form field labeling {@code control}.
+    public static FormField of(String label, WidgetSpec control) {
+        return new FormField(WidgetModifiers.EMPTY, label, control, null, null, null);
     }
 
-    @NotNullByDefault
-    private static final class AccessibleCaption extends Widget {
-        private final Supplier<String> text;
-
-        AccessibleCaption(Supplier<String> text) { this.text = text; }
-        @Override protected void onMount() { watchLayout(text::get); }
-        @Override public SemanticRole semanticRole() { return SemanticRole.TEXT; }
-        @Override public String semanticName() { return text.get(); }
+    @Override
+    protected FormField withModifiers(WidgetModifiers next) {
+        return new FormField(next, label, control, helperText, errorText, required);
     }
 
-    private Widget note(Supplier<String> text, boolean negative) {
-        var note = caption(environment(), text);
-        note.style(s -> s.fontSize(11.5f).bind(StyleKey.FOREGROUND, () -> {
-            var palette = Theme.from(environment()).palette();
-            return negative ? palette.negative() : palette.textSecondary();
-        }));
-        return note;
+    /// Returns a copy setting helper description text.
+    public FormField helperText(@Nullable String text) {
+        return new FormField(modifiers, label, control, text, errorText, required);
     }
 
-    private Widget feedback(@Nullable String message) {
-        var help = description;
-        if (message == null || message.isBlank()) return help == null ? BoxWidget.create() : note(help, false);
-        var icon = IconWidget.of(StandardIcon.ERROR).size(12);
-        icon.style(s -> s.bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().negative()));
-        return FlexWidget.create(FlexDirection.INLINE).gap(4).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(icon, FlexItemWidget.grow(1).applyTo(note(() -> message, true)));
+    /// Returns a copy setting validation error text.
+    public FormField errorText(@Nullable String text) {
+        return new FormField(modifiers, label, control, helperText, text, required);
     }
 
-    @Override protected Widget build(BuildContext cx) {
-        var title = caption(environment(), () -> label);
-        title.style(s -> s.fontSize(12).fontWeight(600)
-                .bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().textPrimary()));
-        var row = FlexWidget.create(FlexDirection.INLINE).gap(3).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(title, required ? note(() -> "*", true) : BoxWidget.create(),
-                        FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
-                        trailing == null ? BoxWidget.create() : new ContentSlot(trailing));
-        return FlexWidget.create(FlexDirection.BLOCK).gap(5).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(row, new ContentSlot(control), SwitchWidget.of(error, this::feedback));
+    /// Returns a copy toggling the required marker.
+    public FormField required(boolean required) {
+        return new FormField(modifiers, label, control, helperText, errorText, required);
+    }
+
+    @Override
+    protected Widget createWidget() {
+        var field = FormFieldWidget.of(label, control.materialize());
+        if (helperText != null) field.description(helperText);
+        if (errorText != null) field.error(errorText);
+        if (required != null) field.required(required);
+        return field;
     }
 }

@@ -45,7 +45,7 @@ import org.glavo.oruto.text.TextParagraph;
 import org.glavo.oruto.text.TextStyle;
 import org.glavo.oruto.widgets.BadgeWidget;
 import org.glavo.oruto.widgets.DividerWidget;
-import org.glavo.oruto.widgets.Tag;
+import org.glavo.oruto.widgets.TagWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.ThemeAppearance;
@@ -244,9 +244,9 @@ final class GalleryComponents {
         return verticalLine ? DividerWidget.vertical() : DividerWidget.horizontal();
     }
 
-    /// Creates a selectable pill tag backed by standard {@link Tag}.
-    static Tag selectableTag(ReadableSignal<Boolean> selected, String label, Runnable action) {
-        return Tag.of(label).selectable(selected, ignored -> action.run()).size(ControlSize.S);
+    /// Creates a selectable pill tag backed by standard {@link TagWidget}.
+    static TagWidget selectableTag(ReadableSignal<Boolean> selected, String label, Runnable action) {
+        return TagWidget.of(label).selectable(selected, ignored -> action.run()).size(ControlSize.S);
     }
 
     /// Styles a TextInput with theme-aware surface, border, and focus accent ring.
@@ -302,7 +302,7 @@ final class GalleryComponents {
         return Color.of(color.space(), color.c0(), color.c1(), color.c2(), Math.clamp(alpha, 0f, 1f));
     }
 
-    /// Selectable filter chip wrapper delegating presentation and accessibility to standard {@link Tag}.
+    /// Selectable filter chip wrapper delegating presentation and accessibility to standard {@link TagWidget}.
     @NotNullByDefault
     static final class FilterChip extends Component {
         /// Reactive selected state.
@@ -312,14 +312,14 @@ final class GalleryComponents {
         /// Click handler invoked when the chip is activated.
         private final Runnable action;
 
-        /// Creates a selectable chip backed by {@link Tag}.
+        /// Creates a selectable chip backed by {@link TagWidget}.
         FilterChip(ReadableSignal<Boolean> selected, String label, Runnable action) {
             this.selected = selected;
             this.label = label;
             this.action = action;
         }
 
-        /// Builds the underlying selectable {@link Tag}, forwarding any assigned test tag.
+        /// Builds the underlying selectable {@link TagWidget}, forwarding any assigned test tag.
         @Override
         protected Widget build(BuildContext cx) {
             var tag = selectableTag(selected, label, action);

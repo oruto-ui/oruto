@@ -32,19 +32,19 @@ import org.glavo.oruto.widgets.CheckState;
 import org.glavo.oruto.widgets.CheckboxWidget;
 import org.glavo.oruto.widgets.ComboBoxWidget;
 import org.glavo.oruto.widgets.IconButtonWidget;
-import org.glavo.oruto.widgets.Menu;
+import org.glavo.oruto.widgets.MenuWidget;
 import org.glavo.oruto.widgets.MenuItem;
 import org.glavo.oruto.widgets.ProgressBarWidget;
 import org.glavo.oruto.widgets.RadioGroupWidget;
 import org.glavo.oruto.widgets.RadioOption;
-import org.glavo.oruto.widgets.ScrollBar;
+import org.glavo.oruto.widgets.ScrollBarWidget;
 import org.glavo.oruto.widgets.SegmentOption;
-import org.glavo.oruto.widgets.SegmentedControl;
+import org.glavo.oruto.widgets.SegmentedControlWidget;
 import org.glavo.oruto.widgets.SliderWidget;
 import org.glavo.oruto.widgets.SpinnerWidget;
 import org.glavo.oruto.widgets.TabItem;
 import org.glavo.oruto.widgets.TabsWidget;
-import org.glavo.oruto.widgets.Tag;
+import org.glavo.oruto.widgets.TagWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.widgets.Tone;
 import org.glavo.oruto.widgets.editor.TextEditorWidget;
@@ -105,7 +105,7 @@ final class Material3ControlSkinsTest {
         var radios = RadioGroupWidget.controlled(List.of(new RadioOption<>("a", "A"), new RadioOption<>("b", "B")),
                 Signal.of("a"), ignored -> {});
         var toggle = ToggleSwitchWidget.controlled("Switch", Signal.ofBoolean(true), ignored -> {});
-        var segmented = SegmentedControl.controlled(List.of(SegmentOption.of("1", "One"), SegmentOption.of("2", "Two")),
+        var segmented = SegmentedControlWidget.controlled(List.of(SegmentOption.of("1", "One"), SegmentOption.of("2", "Two")),
                 Signal.of("1"), ignored -> {});
         var slider = SliderWidget.of(0, 100, 10, 40).showTicks(true).showValueBubble(true);
         var range = RangeSlider.of(0, 100, 5, 20, 80);
@@ -116,10 +116,10 @@ final class Material3ControlSkinsTest {
         var tabs = TabsWidget.controlled(List.of(TabItem.of(0, "Tab A", ColumnWidget::create), TabItem.of(1, "Tab B", ColumnWidget::create)),
                 Signal.of(0), ignored -> {});
         var badge = BadgeWidget.of("New", Tone.POSITIVE);
-        var chip = Tag.of("Filter").selectable(Signal.of(true), ignored -> {}).removable(() -> {});
+        var chip = TagWidget.of("Filter").selectable(Signal.of(true), ignored -> {}).removable(() -> {});
         var combo = ComboBoxWidget.controlled(List.of("One", "Two"), s -> s, Signal.of("One"), ignored -> {});
-        var menu = Menu.of("Menu", List.of(new MenuItem("Item", "", false, () -> {})));
-        var scrollBar = ScrollBar.vertical(300, 100, Signal.of(50.0), ignored -> {});
+        var menu = MenuWidget.of("Menu", List.of(new MenuItem("Item", "", false, () -> {})));
+        var scrollBar = ScrollBarWidget.vertical(300, 100, Signal.of(50.0), ignored -> {});
 
         filledBtn.setPseudoState(PseudoState.PRESSED, true);
         outlinedBtn.setPseudoState(PseudoState.FOCUS_VISIBLE, true);
@@ -167,8 +167,8 @@ final class Material3ControlSkinsTest {
     @Test void pointerFeedbackSettles() {
         for (Widget widget : List.of(ActionButtonWidget.of("Save", () -> {}),
                 IconButtonWidget.of(StandardIcon.CHECK, "Done", () -> {}), CheckboxWidget.of("Pin"),
-                SegmentedControl.of(List.of(SegmentOption.of(0, "One"), SegmentOption.of(1, "Two")), 0),
-                Tag.of("Filter").selectable(false, ignored -> {}), ComboBoxWidget.of(List.of("One", "Two"), "One"),
+                SegmentedControlWidget.of(List.of(SegmentOption.of(0, "One"), SegmentOption.of(1, "Two")), 0),
+                TagWidget.of("Filter").selectable(false, ignored -> {}), ComboBoxWidget.of(List.of("One", "Two"), "One"),
                 TabsWidget.of(List.of(TabItem.of(0, "One", ColumnWidget::create), TabItem.of(1, "Two", ColumnWidget::create)), 0),
                 RadioGroupWidget.of(List.of(new RadioOption<>(0, "One"), new RadioOption<>(1, "Two")), 0),
                 ToggleSwitchWidget.of("Sync", false), Button.of("Apply"))) {
@@ -203,7 +203,7 @@ final class Material3ControlSkinsTest {
 
     /// Adding and removing the checkmark updates a mounted chip's preferred width without clipping icons.
     @Test void selectedChipRemeasures() {
-        var chip = Tag.of("Language").selectable(false, ignored -> {});
+        var chip = TagWidget.of("Language").selectable(false, ignored -> {});
         try (var platform = HeadlessTestPlatform.create(new Size(320, 48), 1f, Color.WHITE)) {
             platform.mount(RowWidget.create().children(chip), Material3Theme.light().environment());
             var bounds = Objects.requireNonNull(chip.layoutGeometry()).logicalBounds();
@@ -220,8 +220,8 @@ final class Material3ControlSkinsTest {
 
     /// Removable filter chips reserve enough width so leading checkmark and trailing close icon never overlap.
     @Test void removableSelectedChipHasNoIconOverlap() {
-        var chip = Tag.of("Filter").selectable(Signal.of(true), ignored -> {}).removable(() -> {});
-        var disabledChip = Tag.of("Filter").selectable(Signal.of(true), ignored -> {}).removable(() -> {});
+        var chip = TagWidget.of("Filter").selectable(Signal.of(true), ignored -> {}).removable(() -> {});
+        var disabledChip = TagWidget.of("Filter").selectable(Signal.of(true), ignored -> {}).removable(() -> {});
         disabledChip.disabled(true);
         try (var platform = HeadlessTestPlatform.create(new Size(320, 48), 1f, Color.WHITE)) {
             platform.mount(RowWidget.create().children(chip, disabledChip), Material3Theme.light().environment());

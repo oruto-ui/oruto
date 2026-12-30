@@ -43,15 +43,15 @@ import org.glavo.oruto.theme.spectrum2.Spectrum2Accent;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
 import org.glavo.oruto.widgets.ComboBoxWidget;
 import org.glavo.oruto.widgets.CommandItem;
-import org.glavo.oruto.widgets.CommandPalette;
-import org.glavo.oruto.widgets.Drawer;
+import org.glavo.oruto.widgets.CommandPaletteWidget;
+import org.glavo.oruto.widgets.DrawerWidget;
 import org.glavo.oruto.widgets.DrawerSide;
 import org.glavo.oruto.widgets.IconButtonWidget;
-import org.glavo.oruto.widgets.MenuBar;
+import org.glavo.oruto.widgets.MenuBarWidget;
 import org.glavo.oruto.widgets.MenuBarMenu;
 import org.glavo.oruto.widgets.MenuItem;
-import org.glavo.oruto.widgets.Titlebar;
-import org.glavo.oruto.widgets.ToastHost;
+import org.glavo.oruto.widgets.TitlebarWidget;
+import org.glavo.oruto.widgets.ToastHostWidget;
 import org.glavo.oruto.widgets.TooltipWidget;
 import org.glavo.oruto.widgets.TooltipPlacement;
 import org.glavo.oruto.widgets.icon.StandardIcon;
@@ -269,7 +269,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             state.chineseVertical.get();
             return new Layout(locale, state.writingMode());
         });
-        return ToastHost.of(state.toasts, SwitchWidget.of(shell, key -> localizedView(StudioMessages.forLocale(key.locale()))));
+        return ToastHostWidget.of(state.toasts, SwitchWidget.of(shell, key -> localizedView(StudioMessages.forLocale(key.locale()))));
     }
 
     /// Locale and writing mode determine the layout direction.
@@ -283,7 +283,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
         var checks = Signal.computed(() -> new MenuChecks(state.isAutomatic(), state.uiFontFamily.get(),
                 state.backendId.get()));
         var launcher = launcher(m, overlays.reset()::open);
-        var navDrawer = Drawer.controlled(m.appTitle(), state.navDrawerOpen, state.navDrawerOpen::set,
+        var navDrawer = DrawerWidget.controlled(m.appTitle(), state.navDrawerOpen, state.navDrawerOpen::set,
                 () -> buildRailContent(m, true)).side(DrawerSide.START).extent(268f);
 
         var responsiveBody = BreakpointSwitchWidget.ofCompact(COMPACT_BREAKPOINT, compact -> {
@@ -421,7 +421,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     }
 
     /// Builds the application menus for the current locale and preferences.
-    private MenuBar buildMenuBar(StudioMessages m, MenuChecks checks) {
+    private MenuBarWidget buildMenuBar(StudioMessages m, MenuChecks checks) {
         var viewItems = new ArrayList<MenuItem>();
         viewItems.add(MenuItem.submenu(m.menuLanguage(), List.of(
                 languageItem(m.menuAutomatic(), null, checks),
@@ -461,7 +461,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             fileItems.add(MenuItem.separator());
             fileItems.add(MenuItem.of(m.menuQuit(), desktop.quit()));
         }
-        return MenuBar.of(List.of(
+        return MenuBarWidget.of(List.of(
                 new MenuBarMenu(m.menuFile(), fileItems),
                 new MenuBarMenu(m.menuView(), viewItems),
                 new MenuBarMenu(m.menuRenderer(), renderers.options().apply(checks.backend()).stream().map(option ->
@@ -472,7 +472,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     }
 
     /// Quick actions share the menu bar's density and writing direction.
-    private Widget headerControls(@Nullable DevToolsSession tools, StudioMessages m, CommandPalette launcher,
+    private Widget headerControls(@Nullable DevToolsSession tools, StudioMessages m, CommandPaletteWidget launcher,
                                   boolean compact) {
         var placement = state.verticalRl() ? TooltipPlacement.LEFT
                 : state.vertical() ? TooltipPlacement.RIGHT : TooltipPlacement.BOTTOM;
@@ -586,7 +586,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
         @Nullable var capability = window.queryCapability(TitlebarCapability.class);
         if (capability != null) {
             var utilities = state.vertical() ? trailing : new HeaderTrailing(trailing);
-            return Titlebar.of("").bind(capability).leading(leading).trailing(utilities)
+            return TitlebarWidget.of("").bind(capability).leading(leading).trailing(utilities)
                     .onClose(session.platformHost().eventLoop()::requestExit);
         }
 
@@ -704,7 +704,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     }
 
     /// Provides searchable commands for all six rooms, key sub-tabs, preferences, and window actions.
-    private CommandPalette launcher(StudioMessages m, Runnable reset) {
+    private CommandPaletteWidget launcher(StudioMessages m, Runnable reset) {
         var commands = new ArrayList<CommandItem>();
         var rooms = List.of(m.navOverview(), m.navControls(), m.navTypography(),
                 m.navData(), m.navGraphics(), m.navPlatform());
@@ -800,6 +800,6 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                     .withGroup(m.cmdTools()));
         }
         commands.add(CommandItem.of("reset", m.menuResetState(), reset).withGroup(m.cmdTools()));
-        return CommandPalette.of(commands).placeholder(m.cmdSearch()).emptyText(m.cmdEmpty()).footerHint(m.cmdHint());
+        return CommandPaletteWidget.of(commands).placeholder(m.cmdSearch()).emptyText(m.cmdEmpty()).footerHint(m.cmdHint());
     }
 }

@@ -81,14 +81,14 @@ import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.ActionButtonWidget;
-import org.glavo.oruto.widgets.ColorPicker;
+import org.glavo.oruto.widgets.ColorPickerWidget;
 import org.glavo.oruto.widgets.IconButtonWidget;
-import org.glavo.oruto.widgets.SegmentedControl;
+import org.glavo.oruto.widgets.SegmentedControlWidget;
 import org.glavo.oruto.widgets.SegmentOption;
 import org.glavo.oruto.widgets.SliderWidget;
 import org.glavo.oruto.widgets.svg.SVGIcons;
 import org.glavo.oruto.widgets.editor.TextAreaWidget;
-import org.glavo.oruto.widgets.FormField;
+import org.glavo.oruto.widgets.FormFieldWidget;
 import org.glavo.oruto.widgets.ComboBoxWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.print.PDFDocument;
@@ -779,7 +779,7 @@ final class GraphicsStudioTabs {
             }
         };
 
-        var presetSelector = SegmentedControl.controlled(List.of(
+        var presetSelector = SegmentedControlWidget.controlled(List.of(
                 SegmentOption.of("emblem", m.grSvgPresetEmblem()),
                 SegmentOption.of("arcs", m.grSvgPresetArcs()),
                 SegmentOption.of("icons", m.grSvgPresetIcons())),
@@ -795,7 +795,7 @@ final class GraphicsStudioTabs {
 
         var zoomSlider = sliderField(m.grSvgZoom(), zoom, 0.5f, 8.0f, 0.25f,
                 v -> String.format("%.2fx", v));
-        var tintPicker = FormField.of(m.grSvgTint(), ColorPicker.controlled(tint, tint::set));
+        var tintPicker = FormFieldWidget.of(m.grSvgTint(), ColorPickerWidget.controlled(tint, tint::set));
 
         var preview = new SVGStudioPreview(docSignal, zoom, tint);
 
@@ -826,7 +826,7 @@ final class GraphicsStudioTabs {
                         .children(preview, zoomSlider, tintPicker),
                 FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(
-                                FormField.of(m.grSvgSource(), editor),
+                                FormFieldWidget.of(m.grSvgSource(), editor),
                                 GalleryComponents.boundText(statusText::get, 11, 500, false))).gap(16f);
 
         return GalleryComponents.surfaceCard(

@@ -21,7 +21,7 @@ import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.PopoverWidget;
 import org.glavo.oruto.widgets.PopoverPlacement;
 import org.glavo.oruto.widgets.SegmentOption;
-import org.glavo.oruto.widgets.SegmentedControl;
+import org.glavo.oruto.widgets.SegmentedControlWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.widgets.TooltipWidget;
 import org.glavo.oruto.widgets.TooltipPlacement;
@@ -59,13 +59,13 @@ final class AppearanceStudio {
     /// Constructs the popover controls lazily when opened.
     private static Widget content(GalleryState state, Runnable followSystem, GalleryShell.FontActions picker) {
         var m = state.messages();
-        var packs = SegmentedControl.controlled(List.of(
+        var packs = SegmentedControlWidget.controlled(List.of(
                         SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),
                         SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum()),
                         SegmentOption.of(GalleryState.ThemePack.MATERIAL3, m.themeMaterial3())),
                 state.themePack, state.themePack::set).size(ControlSize.S).fullWidth(true);
 
-        var appearances = SegmentedControl.controlled(List.of(
+        var appearances = SegmentedControlWidget.controlled(List.of(
                         SegmentOption.of(Spectrum2Appearance.LIGHT, m.light()),
                         SegmentOption.of(Spectrum2Appearance.DARK, m.dark()),
                         SegmentOption.of(Spectrum2Appearance.DARKEST, m.darkest()),
@@ -85,7 +85,7 @@ final class AppearanceStudio {
         var accentRow = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(accentSwatches.toArray(Widget[]::new));
 
-        var densities = SegmentedControl.controlled(List.of(
+        var densities = SegmentedControlWidget.controlled(List.of(
                         SegmentOption.of(Density.COMPACT, m.compact()),
                         SegmentOption.of(Density.COMFORTABLE, m.comfortable()),
                         SegmentOption.of(Density.TOUCH, m.touch())),
@@ -120,13 +120,13 @@ final class AppearanceStudio {
                         SegmentOption.of(Material3SchemeVariant.VIBRANT, "Vibr"),
                         SegmentOption.of(Material3SchemeVariant.FIDELITY, "Fidel"),
                         SegmentOption.of(Material3SchemeVariant.MONOCHROME, "Mono"));
-                var variants = SegmentedControl.controlled(variantOptions, state.m3Variant, state.m3Variant::set)
+                var variants = SegmentedControlWidget.controlled(variantOptions, state.m3Variant, state.m3Variant::set)
                         .size(ControlSize.S).fullWidth(true);
                 var contrastOptions = List.of(
                         SegmentOption.of(0.0, m.m3Standard()),
                         SegmentOption.of(0.5, m.m3Medium()),
                         SegmentOption.of(1.0, m.m3High()));
-                var contrast = SegmentedControl.controlled(contrastOptions, state.m3Contrast, state.m3Contrast::set)
+                var contrast = SegmentedControlWidget.controlled(contrastOptions, state.m3Contrast, state.m3Contrast::set)
                         .size(ControlSize.S).fullWidth(true);
                 var motion = ToggleSwitchWidget.controlled(m.m3Expressive(), state.m3Expressive, state.m3Expressive::set);
                 return FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(

@@ -202,7 +202,7 @@ public final class TabsWidget<K> extends Component {
                 }
                 return List.copyOf(entries);
             }), entries -> entries.isEmpty() ? org.glavo.oruto.core.widgets.BoxWidget.create()
-                    : Menu.of("", entries).semanticName("All tabs"));
+                    : MenuWidget.of("", entries).semanticName("All tabs"));
             if (add == null) children(bar, menu);
             else children(bar, menu, IconButtonWidget.of(StandardIcon.PLUS, "New tab", add));
         }

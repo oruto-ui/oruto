@@ -83,16 +83,16 @@ import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.ActionButtonWidget;
-import org.glavo.oruto.widgets.ColorPicker;
+import org.glavo.oruto.widgets.ColorPickerWidget;
 import org.glavo.oruto.widgets.IconButtonWidget;
-import org.glavo.oruto.widgets.SegmentedControl;
+import org.glavo.oruto.widgets.SegmentedControlWidget;
 import org.glavo.oruto.widgets.SegmentOption;
 import org.glavo.oruto.widgets.SliderWidget;
 import org.glavo.oruto.widgets.svg.SVGIcons;
 import org.glavo.oruto.widgets.TabItem;
 import org.glavo.oruto.widgets.TabsWidget;
 import org.glavo.oruto.widgets.editor.TextAreaWidget;
-import org.glavo.oruto.widgets.FormField;
+import org.glavo.oruto.widgets.FormFieldWidget;
 import org.glavo.oruto.widgets.ComboBoxWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.print.PDFDocument;
@@ -126,7 +126,7 @@ final class GraphicsPage {
                               java.util.function.Function<Float, String> format) {
         var slider = SliderWidget.controlled(min, max, step, Signal.computed(() -> value.get().doubleValue()),
                 next -> value.set(next.floatValue())).showValueBubble(true).formatValue(v -> format.apply((float) v));
-        return FormField.of(label, slider)
+        return FormFieldWidget.of(label, slider)
                 .trailing(GalleryComponents.boundText(() -> format.apply(value.get()), 12, 600, true));
     }
 

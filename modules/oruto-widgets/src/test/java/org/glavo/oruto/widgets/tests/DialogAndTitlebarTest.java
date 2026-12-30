@@ -19,7 +19,7 @@ import org.glavo.oruto.spi.surface.TitlebarMode;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.DialogWidget;
-import org.glavo.oruto.widgets.Titlebar;
+import org.glavo.oruto.widgets.TitlebarWidget;
 import org.glavo.oruto.theme.PlatformEtiquette;
 import java.util.ArrayList;
 import java.util.List;
@@ -70,7 +70,7 @@ class DialogAndTitlebarTest {
         for (var platform : List.of(PlatformEtiquette.WINDOWS_LINUX, PlatformEtiquette.MACOS)) {
             var adapter = new Caption();
             try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1.25f, Color.WHITE)) {
-                var bar = Titlebar.of("Test").bind(adapter).leading(ActionButtonWidget.of("Tools"));
+                var bar = TitlebarWidget.of("Test").bind(adapter).leading(ActionButtonWidget.of("Tools"));
                 h.mount(ColumnWidget.create().children(bar), Environment.empty().with(PlatformEtiquette.KEY, platform));
                 assertEquals(TitlebarMode.MERGED, adapter.mode);
                 var handler = requireNonNull(adapter.handler);
@@ -92,7 +92,7 @@ class DialogAndTitlebarTest {
         var adapter = new Caption();
         var closes = new AtomicInteger();
         try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
-            var bar = Titlebar.of("Test").bind(adapter).onClose(closes::incrementAndGet);
+            var bar = TitlebarWidget.of("Test").bind(adapter).onClose(closes::incrementAndGet);
             h.mount(ColumnWidget.create().children(bar), Environment.empty().with(PlatformEtiquette.KEY, PlatformEtiquette.MACOS));
             h.click(requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "Minimize")));
             h.performAction(requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "Maximize")), SemanticAction.CLICK);
@@ -158,7 +158,7 @@ class DialogAndTitlebarTest {
             float trailing = Math.max(ok.bounds().maxX(), cancel.bounds().maxX());
             assertTrue(trailing > 490f && trailing <= 496f, "Expected trailing edge near 495, got " + trailing);
         }
-        var bar = Titlebar.of("Studio");
+        var bar = TitlebarWidget.of("Studio");
         try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
             h.mount(ColumnWidget.create().children(bar));
             var closeNode = requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "Close"));
@@ -194,7 +194,7 @@ class DialogAndTitlebarTest {
             h.pressKey(PhysicalKey.ESCAPE, 0, null);
             assertFalse(dialog.isOpen());
         }
-        var bar = Titlebar.of("Studio");
+        var bar = TitlebarWidget.of("Studio");
         try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
             h.mount(ColumnWidget.create().children(bar));
             assertNotNull(h.findByRoleAndName(SemanticRole.BUTTON, "Maximize"));
@@ -210,7 +210,7 @@ class DialogAndTitlebarTest {
                 .with(Environment.HIGH_CONTRAST, false);
         var provider = new org.glavo.oruto.core.component.EnvironmentProvider(
                 Environment.empty().with(Environment.HIGH_CONTRAST, false),
-                Titlebar.of("Live"));
+                TitlebarWidget.of("Live"));
         try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
             h.mount(ColumnWidget.create().children(provider), env);
             var barRoot = provider.children().getFirst().children().getFirst();

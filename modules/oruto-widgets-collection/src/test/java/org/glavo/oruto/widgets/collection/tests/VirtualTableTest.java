@@ -15,7 +15,7 @@ import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.widgets.ScrollBarPolicy;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
-import org.glavo.oruto.widgets.ContextMenu;
+import org.glavo.oruto.widgets.ContextMenuWidget;
 import org.glavo.oruto.widgets.MenuItem;
 import org.glavo.oruto.widgets.TextFieldWidget;
 import org.glavo.oruto.widgets.collection.*;
@@ -199,7 +199,7 @@ final class VirtualTableTest {
     @Test void contextLock() {
         var source = Signal.of(data(10));
         var table = table(source, new HashMap<>()).sortBy(new SortSpec("score", SortDirection.ASCENDING));
-        var menu = new ContextMenu(table, List.of(MenuItem.of("Review", () -> {})));
+        var menu = new ContextMenuWidget(table, List.of(MenuItem.of("Review", () -> {})));
         try (var host = platform()) {
             host.mount(menu);
             var runtime = host.runtime();

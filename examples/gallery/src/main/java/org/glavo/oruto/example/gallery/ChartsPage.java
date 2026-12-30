@@ -76,7 +76,7 @@ import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.SegmentOption;
-import org.glavo.oruto.widgets.SegmentedControl;
+import org.glavo.oruto.widgets.SegmentedControlWidget;
 import org.glavo.oruto.widgets.TabItem;
 import org.glavo.oruto.widgets.TabsWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
@@ -119,7 +119,7 @@ final class ChartsPage {
     static Widget embed(GalleryState state, Consumer<Scene> exportChartPdf) {
         var m = state.messages();
         var deck = Signal.of(0);
-        var switcher = SegmentedControl.controlled(List.of(
+        var switcher = SegmentedControlWidget.controlled(List.of(
                         SegmentOption.of(0, m.chTabTelemetry()),
                         SegmentOption.of(1, m.chTabFinance()),
                         SegmentOption.of(2, m.chTabStats()),
@@ -193,7 +193,7 @@ final class ChartsPage {
         });
 
         var chart = CartesianChart.controlled(model).onStats(stats::set).onExportPDF(exportChartPdf);
-        var decimationControl = SegmentedControl.controlled(List.of(
+        var decimationControl = SegmentedControlWidget.controlled(List.of(
                 SegmentOption.of(DecimationMode.AUTO, m.chModeAuto()),
                 SegmentOption.of(DecimationMode.LTTB, m.chModeLttb()),
                 SegmentOption.of(DecimationMode.NONE, m.chModeRaw())),
@@ -243,7 +243,7 @@ final class ChartsPage {
         var chartA = CartesianChart.of(trendModel).xRange(sharedX).hoverX(sharedHover).onExportPDF(exportChartPdf);
         var chartB = CartesianChart.controlled(volumeModel).xRange(sharedX).hoverX(sharedHover).onExportPDF(exportChartPdf);
 
-        var barSwitch = SegmentedControl.controlled(List.of(
+        var barSwitch = SegmentedControlWidget.controlled(List.of(
                 SegmentOption.of(BarMode.GROUP, m.chBarGroup()),
                 SegmentOption.of(BarMode.STACK, m.chBarStack())),
                 barMode, barMode::set).size(ControlSize.S);
@@ -288,7 +288,7 @@ final class ChartsPage {
         });
 
         var chart = CartesianChart.controlled(model).onExportPDF(exportChartPdf);
-        var paletteControl = SegmentedControl.controlled(List.of(
+        var paletteControl = SegmentedControlWidget.controlled(List.of(
                 SegmentOption.of("viridis", "Viridis"),
                 SegmentOption.of("plasma", "Plasma"),
                 SegmentOption.of("cividis", "Cividis"),
@@ -351,7 +351,7 @@ final class ChartsPage {
                 .rangeSlider(true);
         gridRef.set(grid);
 
-        var styleControl = SegmentedControl.controlled(List.of(
+        var styleControl = SegmentedControlWidget.controlled(List.of(
                 SegmentOption.of(CandlestickStyle.CANDLESTICK, m.chStyleCandle()),
                 SegmentOption.of(CandlestickStyle.OHLC, m.chStyleOhlc())),
                 candleStyle, candleStyle::set).size(ControlSize.S);
@@ -391,7 +391,7 @@ final class ChartsPage {
         });
 
         var heatChart = CartesianChart.controlled(heatModel).onExportPDF(exportChartPdf);
-        var scaleControl = SegmentedControl.controlled(List.of(
+        var scaleControl = SegmentedControlWidget.controlled(List.of(
                 SegmentOption.of("viridis", "Viridis"),
                 SegmentOption.of("plasma", "Plasma"),
                 SegmentOption.of("rdbu", "RdBu")),
@@ -702,7 +702,7 @@ final class ChartsPage {
         var contourControls = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chContourTitle(), 15f, 600, false)),
                 ToggleSwitchWidget.controlled(m.chContourFilled(), filledContour, filledContour::set),
-                SegmentedControl.controlled(List.of(
+                SegmentedControlWidget.controlled(List.of(
                         SegmentOption.of("viridis", "Viridis"),
                         SegmentOption.of("plasma", "Plasma"),
                         SegmentOption.of("cividis", "Cividis")),
@@ -1022,7 +1022,7 @@ final class ChartsPage {
                     }
                 });
 
-        var modeSwitch = SegmentedControl.controlled(
+        var modeSwitch = SegmentedControlWidget.controlled(
                 List.of(
                         SegmentOption.of(0, m.ch3dModeSurface()),
                         SegmentOption.of(1, m.ch3dModeLorenz()),

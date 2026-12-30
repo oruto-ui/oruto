@@ -58,7 +58,7 @@ public final class DisclosureWidget extends Component {
         var button = ActionButtonWidget.of(title, () -> change.accept(!expanded.peek()))
                 .controlStyle(ControlStyle.QUIET).expansion(expanded::get);
         var header = trailing == null ? button
-                : FlexWidget.create(FlexDirection.INLINE).gap(8).children(button, new ContentSlot(trailing));
+                : FlexWidget.create(FlexDirection.INLINE).gap(8).children(button, new ContentSlotWidget(trailing));
         Widget body = keep ? BoxWidget.create().clipContent(true).child(new Retained(content.get(), expanded, () -> change.accept(true)))
                 : ShowWidget.when(expanded::get, content);
         return FlexWidget.create(FlexDirection.BLOCK).children(header, body);
@@ -73,7 +73,7 @@ public final class DisclosureWidget extends Component {
 
         Retained(Widget child, ReadableSignal<Boolean> expanded, @Nullable Runnable onExpand) {
             this.expanded = expanded;
-            this.child = new ContentSlot(child);
+            this.child = new ContentSlotWidget(child);
             children(this.child);
             focusScope(org.glavo.oruto.core.focus.FocusScopeConfig.DEFAULT.withInert(!expanded.peek()));
             if (onExpand != null) {

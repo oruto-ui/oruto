@@ -21,7 +21,7 @@ import org.glavo.oruto.theme.ThemeAppearance;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.ProgressBarWidget;
-import org.glavo.oruto.widgets.ScrollBar;
+import org.glavo.oruto.widgets.ScrollBarWidget;
 import org.glavo.oruto.widgets.SliderWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -36,7 +36,7 @@ final class Fluent2Skins {
             .with(ToggleSwitchWidget.class, Fluent2ToggleSwitchSkin::new)
             .with(SliderWidget.class, Fluent2SliderSkin::new)
             .with(ProgressBarWidget.class, Fluent2ProgressBarSkin::new)
-            .with(ScrollBar.class, Fluent2ScrollBarSkin::new);
+            .with(ScrollBarWidget.class, Fluent2ScrollBarSkin::new);
 
     /// Static registry holder only.
     private Fluent2Skins() {}
@@ -252,13 +252,13 @@ final class Fluent2Skins {
 
     /// Fluent 2 slim pill ScrollBar.
     @NotNullByDefault
-    private static final class Fluent2ScrollBarSkin implements ControlSkin<ScrollBar> {
-        @Override public LayoutMetrics measure(ScrollBar c, LayoutContext cx, BoxConstraints limits) {
+    private static final class Fluent2ScrollBarSkin implements ControlSkin<ScrollBarWidget> {
+        @Override public LayoutMetrics measure(ScrollBarWidget c, LayoutContext cx, BoxConstraints limits) {
             var size = limits.constrain(new org.glavo.oruto.base.geometry.Size(12f, 120f));
             return LayoutMetrics.of(size.width(), size.height());
         }
 
-        @Override public void paint(ScrollBar c, Canvas canvas, Rect box, float scale) {
+        @Override public void paint(ScrollBarWidget c, Canvas canvas, Rect box, float scale) {
             var p = c.theme().palette();
             canvas.fillRoundedRect(RoundedRect.of(box.centerX() - 2f, box.y() + 2f, 4f, Math.max(0f, box.height() - 4f), 2f),
                     Brush.solid(p.borderStrong()));

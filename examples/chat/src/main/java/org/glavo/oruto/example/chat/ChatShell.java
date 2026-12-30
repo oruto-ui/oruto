@@ -75,20 +75,20 @@ import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.AvatarWidget;
 import org.glavo.oruto.widgets.AvatarStatus;
-import org.glavo.oruto.widgets.ContextMenu;
+import org.glavo.oruto.widgets.ContextMenuWidget;
 import org.glavo.oruto.widgets.DialogController;
 import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.widgets.Dialog;
 import org.glavo.oruto.widgets.MenuItem;
-import org.glavo.oruto.widgets.SearchField;
+import org.glavo.oruto.widgets.SearchFieldWidget;
 import org.glavo.oruto.widgets.SplitOrientation;
 import org.glavo.oruto.widgets.SplitPaneWidget;
 import org.glavo.oruto.widgets.SplitPaneItem;
 import org.glavo.oruto.widgets.TabItem;
 import org.glavo.oruto.widgets.TabsWidget;
 import org.glavo.oruto.widgets.TextFieldWidget;
-import org.glavo.oruto.widgets.Titlebar;
-import org.glavo.oruto.widgets.ToastHost;
+import org.glavo.oruto.widgets.TitlebarWidget;
+import org.glavo.oruto.widgets.ToastHostWidget;
 import org.glavo.oruto.widgets.TooltipWidget;
 import org.glavo.oruto.widgets.TooltipPlacement;
 import org.glavo.oruto.widgets.editor.PieceTableDocument;
@@ -201,7 +201,7 @@ final class ChatShell implements AutoCloseable {
     Widget buildRoot() {
         ctx.session().setDropHandler(this::handleDrop);
         var switched = SwitchWidget.of(ctx.locale(), loc -> buildLocalizedShell(ChatMessages.forLocale(loc), loc));
-        return new LocaleSyncRoot(ToastHost.of(store.toasts(), switched));
+        return new LocaleSyncRoot(ToastHostWidget.of(store.toasts(), switched));
     }
 
     /// Builds the complete localized shell choosing horizontal (LTR/RTL) or vertical (Mongolian `VERTICAL_LR`) chrome.
@@ -291,7 +291,7 @@ final class ChatShell implements AutoCloseable {
 
         @Nullable var cap = ctx.window().queryCapability(TitlebarCapability.class);
         if (cap != null) {
-            return Titlebar.of("").bind(cap).leading(leading)
+            return TitlebarWidget.of("").bind(cap).leading(leading)
                     .onClose(ctx.host().eventLoop()::requestExit);
         }
         var bar = BoxWidget.create();
@@ -434,7 +434,7 @@ final class ChatShell implements AutoCloseable {
 
     /// Builds the clean QQNT horizontal conversation sidebar starting directly with the search box.
     private Widget buildConversationSidebar(ChatMessages m) {
-        var search = SearchField.controlled(store.searchQuery(), store.searchQuery()::set)
+        var search = SearchFieldWidget.controlled(store.searchQuery(), store.searchQuery()::set)
                 .placeholder(m.searchChats()).size(ControlSize.S);
 
         var list = new VirtualListWidget<>(store.filteredConversations(), Conversation::id,
@@ -452,7 +452,7 @@ final class ChatShell implements AutoCloseable {
     /// Builds the vertical conversation column sidebar flowing left-to-right for Mongolian.
     private Widget buildVerticalConversationSidebar(ChatMessages m) {
         var search = BoxWidget.create().width(34f).child(
-                SearchField.controlled(store.searchQuery(), store.searchQuery()::set)
+                SearchFieldWidget.controlled(store.searchQuery(), store.searchQuery()::set)
                         .placeholder(m.searchChats()).size(ControlSize.S));
 
         var strip = SwitchWidget.of(store.filteredConversations(), list -> {
@@ -518,7 +518,7 @@ final class ChatShell implements AutoCloseable {
                             : hovered.get() ? t.palette().surfaceHover()
                             : c.pinned() ? pinnedFill(t) : Color.TRANSPARENT);
                 }));
-        return new ContextMenu(new ClickBox(card, hovered, () -> store.selectConversation(c.id())),
+        return new ContextMenuWidget(new ClickBox(card, hovered, () -> store.selectConversation(c.id())),
                 List.of(
                         MenuItem.of(m.menuPinToggle(), () -> store.togglePin(c.id())),
                         MenuItem.of(m.menuMuteToggle(), () -> store.toggleMute(c.id())),
@@ -578,7 +578,7 @@ final class ChatShell implements AutoCloseable {
                 MenuItem.of(m.menuPinToggle(), () -> store.togglePin(item.peek().id())),
                 MenuItem.of(m.menuMuteToggle(), () -> store.toggleMute(item.peek().id())),
                 MenuItem.of(m.menuMarkUnread(), () -> store.markUnread(item.peek().id())));
-        return BoxWidget.create().style(s -> s.paddingBlock(1f)).child(new ContextMenu(clickable, menuItems));
+        return BoxWidget.create().style(s -> s.paddingBlock(1f)).child(new ContextMenuWidget(clickable, menuItems));
     }
 
     /// Builds the central horizontal chat workspace paired with the collapsible right panel.
@@ -668,7 +668,7 @@ final class ChatShell implements AutoCloseable {
 
     /// Builds the collapsible inline search strip filtering messages in the active conversation.
     private Widget buildMessageSearchBar(ChatMessages m) {
-        var field = SearchField.controlled(store.messageSearchQuery(), store.messageSearchQuery()::set)
+        var field = SearchFieldWidget.controlled(store.messageSearchQuery(), store.messageSearchQuery()::set)
                 .placeholder(m.searchMessagesPlaceholder()).size(ControlSize.S);
         var closeBtn = new IconButton(() -> ChatIcons.Icon.CLOSE, () -> false,
                 m.tooltipCloseSearch(), () -> {
@@ -732,7 +732,7 @@ final class ChatShell implements AutoCloseable {
                             avatar, content, FlexItemWidget.grow(1).applyTo(BoxWidget.create()));
 
             return BoxWidget.create().style(s -> s.paddingBlock(4f))
-                    .child(new ContextMenu(row, messageMenuItems(item, m)));
+                    .child(new ContextMenuWidget(row, messageMenuItems(item, m)));
         });
     }
 
@@ -1085,7 +1085,7 @@ final class ChatShell implements AutoCloseable {
 
         var membersHeader = boundText(() -> m.sectionMembersCount(store.activeConversation().get().members().size()),
                 12f, 600, false).maxLines(1);
-        var memberSearch = SearchField.controlled(store.memberSearchQuery(), store.memberSearchQuery()::set)
+        var memberSearch = SearchFieldWidget.controlled(store.memberSearchQuery(), store.memberSearchQuery()::set)
                 .placeholder(m.searchMembers()).size(ControlSize.S);
         var memberList = new VirtualListWidget<>(store.filteredMembers(), Member::id,
                 (item, index) -> buildMemberRow(item, m), 34f, 68f, 20, AnchorGravity.START);
@@ -1119,7 +1119,7 @@ final class ChatShell implements AutoCloseable {
         row.child(FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 avatar, FlexItemWidget.grow(1).applyTo(name), role));
         var clickable = new ClickBox(row, hovered, () -> insertText("@" + item.peek().name() + " "));
-        return new ContextMenu(clickable, List.of(
+        return new ContextMenuWidget(clickable, List.of(
                 MenuItem.of(m.menuMention(), () -> insertText("@" + item.peek().name() + " ")),
                 MenuItem.of(m.menuDirectMessage(), () -> {
                     String id = item.peek().id();
@@ -1170,7 +1170,7 @@ final class ChatShell implements AutoCloseable {
         var searchBar = ShowWidget.when(() -> store.messageSearchOpen().get(), () -> {
             var strip = BoxWidget.create().width(40f).child(
                     FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                            FlexItemWidget.grow(1).applyTo(SearchField.controlled(store.messageSearchQuery(), store.messageSearchQuery()::set)
+                            FlexItemWidget.grow(1).applyTo(SearchFieldWidget.controlled(store.messageSearchQuery(), store.messageSearchQuery()::set)
                                     .placeholder(m.searchMessagesPlaceholder()).size(ControlSize.S)),
                             new IconButton(() -> ChatIcons.Icon.CLOSE, () -> false, m.tooltipCloseSearch(),
                                     () -> {
@@ -1235,7 +1235,7 @@ final class ChatShell implements AutoCloseable {
                         .children(FlexItemWidget.grow(1).applyTo(BoxWidget.create()), content, avatar)
                 : FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.START)
                         .children(avatar, content, FlexItemWidget.grow(1).applyTo(BoxWidget.create()));
-        return new ContextMenu(column, messageMenuItems(Signal.of(msg), m));
+        return new ContextMenuWidget(column, messageMenuItems(Signal.of(msg), m));
     }
 
     /// Renders a shrink-wrapped vertical Mongolian text bubble wrapping across horizontal columns.

@@ -41,7 +41,7 @@ import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.ComboBoxWidget;
 import org.glavo.oruto.widgets.SegmentOption;
-import org.glavo.oruto.widgets.SegmentedControl;
+import org.glavo.oruto.widgets.SegmentedControlWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
@@ -139,7 +139,7 @@ final class OverviewPage {
             Widget selector = compact
                     ? ComboBoxWidget.controlled(List.of(GalleryState.ThemePack.values()), pack -> pack.label(m),
                             state.themePack, state.themePack::set)
-                    : SegmentedControl.controlled(List.of(
+                    : SegmentedControlWidget.controlled(List.of(
                             SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),
                             SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum()),
                             SegmentOption.of(GalleryState.ThemePack.MATERIAL3, m.themeMaterial3())),

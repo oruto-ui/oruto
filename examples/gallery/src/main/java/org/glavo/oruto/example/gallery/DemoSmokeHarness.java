@@ -30,7 +30,7 @@ import org.glavo.oruto.theme.spectrum2.Spectrum2Accent;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Theme;
 import org.glavo.oruto.widgets.ActionButtonWidget;
-import org.glavo.oruto.widgets.SegmentedControl;
+import org.glavo.oruto.widgets.SegmentedControlWidget;
 import org.glavo.oruto.theme.Density;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.Themes;
@@ -228,7 +228,7 @@ final class DemoSmokeHarness {
         session.commit();
         var root = Objects.requireNonNull(ui.root());
         var input = (TextInput) Objects.requireNonNull(tagged(root, "gallery.projectName"));
-        var packs = (SegmentedControl<?>) Objects.requireNonNull(tagged(root, "gallery.themePack"));
+        var packs = (SegmentedControlWidget<?>) Objects.requireNonNull(tagged(root, "gallery.themePack"));
         var mount = input.mountId();
         ui.runEventBatch(() -> {
             input.requestText("Edited project");

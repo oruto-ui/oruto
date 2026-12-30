@@ -70,7 +70,7 @@ final class PickersAndDisplayWidgetsTest {
     @Test void colorPickerPopoverAndEscape() {
         try (var app = host()) {
             var color = Signal.of(Color.argb8(0xff3b82f6));
-            var picker = ColorPicker.controlled(color, color::set);
+            var picker = ColorPickerWidget.controlled(color, color::set);
             app.mount(ColumnWidget.create().children(picker));
             assertFalse(picker.isOpen());
 
@@ -95,7 +95,7 @@ final class PickersAndDisplayWidgetsTest {
     @Test void colorPickerDragAndHueRetention() {
         try (var app = host()) {
             var color = Signal.of(Color.srgb(0f, 1f, 0f, 1f)); // 120° pure green
-            var picker = ColorPicker.panelControlled(color, color::set);
+            var picker = ColorPickerWidget.panelControlled(color, color::set);
             app.mount(ColumnWidget.create().children(picker));
 
             var sv = requireNonNull(app.findByRoleAndName(SemanticRole.SLIDER, "Saturation and brightness")).bounds();
@@ -138,7 +138,7 @@ final class PickersAndDisplayWidgetsTest {
     @Test void colorPickerFormatsAndParsing() {
         try (var app = host()) {
             var color = Signal.of(Color.argb8(0xff336699));
-            var picker = ColorPicker.panelControlled(color, color::set);
+            var picker = ColorPickerWidget.panelControlled(color, color::set);
             app.mount(ColumnWidget.create().children(picker));
 
             // Switch to OKLCH and verify round-trip stability.
@@ -196,7 +196,7 @@ final class PickersAndDisplayWidgetsTest {
     @Test void calendarLocaleAndFixedGrid() {
         // US starts on Sunday.
         try (var app = host()) {
-            var cal = Calendar.of(LocalDate.of(2026, 2, 10)).visibleMonth(YearMonth.of(2026, 2));
+            var cal = CalendarWidget.of(LocalDate.of(2026, 2, 10)).visibleMonth(YearMonth.of(2026, 2));
             app.mount(cal, Environment.empty().with(Environment.LOCALE, Locale.US));
             var cells = dayCells(app);
             assertEquals(42, cells.size());
@@ -204,7 +204,7 @@ final class PickersAndDisplayWidgetsTest {
         }
         // Germany starts on Monday and August 2026 still has exactly 42 cells.
         try (var app = host()) {
-            var cal = Calendar.of(LocalDate.of(2026, 8, 10)).visibleMonth(YearMonth.of(2026, 8));
+            var cal = CalendarWidget.of(LocalDate.of(2026, 8, 10)).visibleMonth(YearMonth.of(2026, 8));
             app.mount(cal, Environment.empty().with(Environment.LOCALE, Locale.GERMANY));
             var cells = dayCells(app);
             assertEquals(42, cells.size());
@@ -222,7 +222,7 @@ final class PickersAndDisplayWidgetsTest {
     /// Verifies month/year header toggles 12-month quick picker and updates displayedMonth.
     @Test void calendarMonthQuickPicker() {
         try (var app = host()) {
-            var cal = Calendar.of(LocalDate.of(2026, 12, 15)).visibleMonth(YearMonth.of(2026, 12));
+            var cal = CalendarWidget.of(LocalDate.of(2026, 12, 15)).visibleMonth(YearMonth.of(2026, 12));
             app.mount(cal, Environment.empty().with(Environment.LOCALE, Locale.US));
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "December 2026")));
             app.commit();
@@ -237,7 +237,7 @@ final class PickersAndDisplayWidgetsTest {
         // Single date picker closes on select.
         try (var app = host()) {
             var selected = Signal.<LocalDate>of(LocalDate.of(2026, 12, 10));
-            var picker = DatePicker.controlled(selected, selected::set)
+            var picker = DatePickerWidget.controlled(selected, selected::set)
                     .minDate(LocalDate.of(2026, 12, 5))
                     .maxDate(LocalDate.of(2026, 12, 20))
                     .disabledDates(d -> d.getDayOfMonth() == 12);
@@ -268,7 +268,7 @@ final class PickersAndDisplayWidgetsTest {
         // Range picker stays open after 1st click, normalizes inverted clicks, and closes after 2nd click.
         try (var app = host()) {
             var range = Signal.<DateRange>of(new DateRange(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 2)));
-            var picker = DatePicker.rangeControlled(range, range::set).format(DateTimeFormatter.ISO_LOCAL_DATE);
+            var picker = DatePickerWidget.rangeControlled(range, range::set).format(DateTimeFormatter.ISO_LOCAL_DATE);
             app.mount(ColumnWidget.create().children(picker), Environment.empty().with(Environment.LOCALE, Locale.US));
 
             app.click(findByNamePrefix(app, SemanticRole.BUTTON, "Date range"));
@@ -291,7 +291,7 @@ final class PickersAndDisplayWidgetsTest {
     /// Verifies WAI-ARIA keyboard grid navigation in LTR and horizontal RTL.
     @Test void calendarKeyboardNavigation() {
         try (var app = host()) {
-            var cal = Calendar.of(LocalDate.of(2026, 12, 15)).visibleMonth(YearMonth.of(2026, 12));
+            var cal = CalendarWidget.of(LocalDate.of(2026, 12, 15)).visibleMonth(YearMonth.of(2026, 12));
             app.mount(cal, Environment.empty().with(Environment.LOCALE, Locale.US));
             var grid = findGrid(app);
             assertTrue(app.runtime().focusManager().requestFocus(new FocusTarget(grid), true));
@@ -319,7 +319,7 @@ final class PickersAndDisplayWidgetsTest {
 
         // RTL reverses LEFT and RIGHT arrow directions.
         try (var app = host()) {
-            var cal = Calendar.of(LocalDate.of(2026, 12, 15)).visibleMonth(YearMonth.of(2026, 12));
+            var cal = CalendarWidget.of(LocalDate.of(2026, 12, 15)).visibleMonth(YearMonth.of(2026, 12));
             app.mount(cal, Environment.empty()
                     .with(Environment.LOCALE, Locale.US)
                     .with(Environment.TEXT_DIRECTION, TextDirection.RTL));
@@ -349,10 +349,10 @@ final class PickersAndDisplayWidgetsTest {
         try (var app = host()) {
             var status = Signal.of(AvatarStatus.ONLINE);
             var rounded = AvatarWidget.of("Devon Park").shape(AvatarShape.ROUNDED).status(status).size(ControlSize.L);
-            var group = AvatarGroup.of(
+            var group = AvatarGroupWidget.of(
                     AvatarWidget.of("A One"), AvatarWidget.of("B Two"), AvatarWidget.of("C Three"),
                     AvatarWidget.of("D Four"), AvatarWidget.of("E Five")).maxVisible(3).size(32f);
-            var exactGroup = AvatarGroup.of(AvatarWidget.of("X"), AvatarWidget.of("Y")).maxVisible(4);
+            var exactGroup = AvatarGroupWidget.of(AvatarWidget.of("X"), AvatarWidget.of("Y")).maxVisible(4);
             assertEquals(2, group.overflowCount());
             assertEquals(0, exactGroup.overflowCount());
 
@@ -373,9 +373,9 @@ final class PickersAndDisplayWidgetsTest {
         var clicks = new AtomicInteger();
         // Normal motion -> animated skeleton emits composition tracks with zero active tickers.
         try (var app = host()) {
-            var animated = Skeleton.rounded(120f, 16f, 6f);
-            var stack = Skeleton.text(3);
-            var empty = EmptyState.of("No results", "Try adjusting your filters.")
+            var animated = SkeletonWidget.rounded(120f, 16f, 6f);
+            var stack = SkeletonWidget.text(3);
+            var empty = EmptyStateWidget.of("No results", "Try adjusting your filters.")
                     .icon(StandardIcon.SEARCH)
                     .primaryAction(ActionButtonWidget.of("Reset", clicks::incrementAndGet))
                     .compact(true);
@@ -394,7 +394,7 @@ final class PickersAndDisplayWidgetsTest {
 
             // Disabling animation removes composition tracks immediately.
             animated.animated(false);
-            for (var child : flex.children()) ((Skeleton) child).animated(false);
+            for (var child : flex.children()) ((SkeletonWidget) child).animated(false);
             app.commit();
             assertEquals(0, app.runtime().activeTickers());
             assertFalse(requireNonNull(app.runtime().lastScene()).hasCompositionTracks());
@@ -402,7 +402,7 @@ final class PickersAndDisplayWidgetsTest {
 
         // Reduced motion environment -> zero active tickers and no composition tracks from mount.
         try (var app = host()) {
-            app.mount(FlexWidget.create(FlexDirection.BLOCK).gap(8).children(Skeleton.circle(36f), Skeleton.text(3)),
+            app.mount(FlexWidget.create(FlexDirection.BLOCK).gap(8).children(SkeletonWidget.circle(36f), SkeletonWidget.text(3)),
                     Environment.empty().with(Environment.REDUCED_MOTION, true));
             assertEquals(0, app.runtime().activeTickers());
             assertFalse(requireNonNull(app.runtime().lastScene()).hasCompositionTracks());
@@ -413,7 +413,7 @@ final class PickersAndDisplayWidgetsTest {
             var base = Themes.light();
             var reducedTheme = new Theme(base.appearance(), base.palette(), base.density(),
                     base.metrics(), ThemeMotion.REDUCED, base.skins());
-            app.mount(Skeleton.rect(120f, 24f), Environment.empty().with(Theme.KEY, reducedTheme));
+            app.mount(SkeletonWidget.rect(120f, 24f), Environment.empty().with(Theme.KEY, reducedTheme));
             assertEquals(0, app.runtime().activeTickers());
             assertFalse(requireNonNull(app.runtime().lastScene()).hasCompositionTracks());
         }
@@ -431,14 +431,14 @@ final class PickersAndDisplayWidgetsTest {
                     try (var app = host()) {
                         var root = BoxWidget.create().size(600, 480).child(
                                 ColumnWidget.create().gap(10).children(
-                                        ColorPicker.of(Color.argb8(0xff2563eb)),
-                                        DatePicker.of(LocalDate.of(2026, 12, 25)).clearable(true),
-                                        DatePicker.range(new DateRange(
+                                        ColorPickerWidget.of(Color.argb8(0xff2563eb)),
+                                        DatePickerWidget.of(LocalDate.of(2026, 12, 25)).clearable(true),
+                                        DatePickerWidget.range(new DateRange(
                                                 LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 25))),
-                                        AvatarGroup.of(AvatarWidget.of("Alice Chen"), AvatarWidget.of("Lin Wan"),
+                                        AvatarGroupWidget.of(AvatarWidget.of("Alice Chen"), AvatarWidget.of("Lin Wan"),
                                                 AvatarWidget.of("Sora"), AvatarWidget.of("Omar")).maxVisible(3),
-                                        EmptyState.of("Empty", "Nothing here").icon(StandardIcon.INFO).compact(true),
-                                        Skeleton.text(2, false)));
+                                        EmptyStateWidget.of("Empty", "Nothing here").icon(StandardIcon.INFO).compact(true),
+                                        SkeletonWidget.text(2, false)));
                         app.mount(root, Environment.empty()
                                 .with(Theme.KEY, theme)
                                 .with(Environment.WRITING_MODE, mode)
@@ -468,7 +468,7 @@ final class PickersAndDisplayWidgetsTest {
         var selected = LocalDate.of(2026, 12, 15);
         var disabled = LocalDate.of(2026, 12, 12);
         try (var app = host()) {
-            var cal = Calendar.of(selected)
+            var cal = CalendarWidget.of(selected)
                     .visibleMonth(YearMonth.of(2026, 12))
                     .disabledDates(d -> d.equals(disabled));
             app.mount(cal, Environment.empty().with(Environment.LOCALE, Locale.US));

@@ -10,7 +10,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.spi.font.SystemFontCatalog;
 import org.glavo.oruto.text.unicode.UnicodeProperties;
 import org.glavo.oruto.widgets.ActionButtonWidget;
-import org.glavo.oruto.widgets.Modal;
+import org.glavo.oruto.widgets.ModalWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlVariant;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -43,7 +43,7 @@ final class WasmFontPicker {
     /// Content for the current trigger.
     private @Nullable Widget content;
     /// Inline substitute for the host popup.
-    final Modal modal = Modal.of(() -> Objects.requireNonNull(content)).framed(false)
+    final ModalWidget modal = ModalWidget.of(() -> Objects.requireNonNull(content)).framed(false)
             .maxWidth(360).maxHeight(408);
 
     /// Reuses the initial font and the same authorized snapshot throughout the window's lifetime.

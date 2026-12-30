@@ -30,7 +30,7 @@ import org.glavo.oruto.spi.surface.CursorShape;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
-import static org.glavo.oruto.widgets.ColorPicker.PANEL_WIDTH;
+import static org.glavo.oruto.widgets.ColorPickerWidget.PANEL_WIDTH;
 import static org.glavo.oruto.widgets.ColorPickerFormatCodec.*;
 
 /// Hue and opacity controls with shared transparency preview.
@@ -75,12 +75,12 @@ final class ColorPickerChannelSliders {
     @NotNullByDefault
     static final class HueSlider extends ThemedControl<HueSlider> {
         /// Owning picker state.
-        private final ColorPicker owner;
+        private final ColorPickerWidget owner;
         /// Active pointer capture id or -1.
         private int pointer = -1;
 
         /// Creates the hue spectrum bar.
-        HueSlider(ColorPicker owner) {
+        HueSlider(ColorPickerWidget owner) {
             super(new HueBehavior(), new HueSkin());
             this.owner = owner;
             semanticName("Hue");
@@ -199,12 +199,12 @@ final class ColorPickerChannelSliders {
     @NotNullByDefault
     static final class AlphaSlider extends ThemedControl<AlphaSlider> {
         /// Owning picker state.
-        private final ColorPicker owner;
+        private final ColorPickerWidget owner;
         /// Active pointer capture id or -1.
         private int pointer = -1;
 
         /// Creates the opacity bar.
-        AlphaSlider(ColorPicker owner) {
+        AlphaSlider(ColorPickerWidget owner) {
             super(new AlphaBehavior(), new AlphaSkin());
             this.owner = owner;
             semanticName("Opacity");

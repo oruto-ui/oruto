@@ -39,7 +39,7 @@ final class WidgetsGoldenRenderTest {
         var icons = Arrays.stream(StandardIcon.values()).map(IconWidget::of).toArray(Widget[]::new);
         var dialog = DialogWidget.of("Save", CheckboxWidget.of("Remember", CheckState.CHECKED));
         var controls = ColumnWidget.create().gap(14).children(
-                Titlebar.of("Gallery").fixedSize(580, 40),
+                TitlebarWidget.of("Gallery").fixedSize(580, 40),
                 RowWidget.create().gap(8).children(icons),
                 RowWidget.create().gap(16).children(ActionButtonWidget.of("Save", dialog::open).leadingIcon(StandardIcon.CHECK),
                         CheckboxWidget.of("Sync", CheckState.INDETERMINATE), ToggleSwitchWidget.of("Online", true),
@@ -48,7 +48,7 @@ final class WidgetsGoldenRenderTest {
                 TabsWidget.of(List.of(TabItem.of(0, "First", () -> ProgressBarWidget.of(.3f)),
                         TabItem.of(1, "Second", SpinnerWidget::create)), 0),
                 RowWidget.create().gap(16).children(ComboBoxWidget.of(List.of("A", "B"), "A"),
-                        Menu.of("Edit", List.of(MenuItem.of("Save", dialog::open)))));
+                        MenuWidget.of("Edit", List.of(MenuItem.of("Save", dialog::open)))));
         var background = BoxWidget.create().size(640, 440).child(controls)
                 .style(s -> s.bg(theme.palette().canvas()).paddingBlock(20).paddingInline(20));
         try (var app = HeadlessTestPlatform.create(new Size(640, 440), 1, Color.TRANSPARENT)) {

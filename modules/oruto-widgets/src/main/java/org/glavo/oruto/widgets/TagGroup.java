@@ -1,57 +1,63 @@
 package org.glavo.oruto.widgets;
 
-import org.glavo.oruto.core.component.*;
-import org.glavo.oruto.core.layout.*;
-import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.text.*;
 import java.util.List;
-import org.jetbrains.annotations.*;
+import java.util.Objects;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
-/// Flow layout with logical inline wrapping and block progression.
+/// Immutable declarative description for {@link TagGroupWidget}.
 @NotNullByDefault
-public final class TagGroup extends ContainerWidget {
-    private float gap = 6;
-    private boolean wrap = true;
+public final class TagGroup extends AbstractWidgetSpec<TagGroup> {
+    /// Ordered tag descriptions.
+    private final @Unmodifiable List<Tag> tags;
+    /// Optional inter-tag gap.
+    private final @Nullable Float gap;
+    /// Optional line wrapping flag.
+    private final @Nullable Boolean wrap;
 
-    private TagGroup(List<Tag> tags) { children(tags.toArray(Widget[]::new)); }
-    public static TagGroup of(List<Tag> tags) { return new TagGroup(tags); }
-    public static TagGroup of(Tag... tags) { return of(List.of(tags)); }
-    public TagGroup gap(float spacing) { gap = Math.max(0, spacing); return this; }
-    public TagGroup wrap(boolean enabled) { wrap = enabled; return this; }
+    /// Full immutable constructor.
+    private TagGroup(WidgetModifiers modifiers, List<Tag> tags, @Nullable Float gap, @Nullable Boolean wrap) {
+        super(modifiers);
+        this.tags = List.copyOf(Objects.requireNonNull(tags, "tags"));
+        this.gap = gap;
+        this.wrap = wrap;
+    }
 
-    @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-        var mode = cx.writingMode();
-        float available = limits.maxInline(mode);
-        float inline = 0, block = 0, line = 0, used = 0;
-        var loose = BoxConstraints.fromLogical(mode, 0, available, 0, limits.maxBlock(mode));
-        var tags = children();
-        for (int i = 0; i < tags.size(); i++) {
-            var m = cx.layout(tags.get(i), loose);
-            if (wrap && inline > 0 && inline + gap + m.inlineSize(mode) > available) {
-                block += line + gap;
-                inline = line = 0;
-            }
-            inline += (inline == 0 ? 0 : gap) + m.inlineSize(mode);
-            line = Math.max(line, m.blockSize(mode));
-            used = Math.max(used, inline);
-        }
-        float width = Math.clamp(used, limits.minInline(mode), available);
-        float height = Math.clamp(block + line, limits.minBlock(mode), limits.maxBlock(mode));
-        boolean rtl = !mode.isVertical() && environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-        inline = block = line = 0;
-        for (int i = 0; i < tags.size(); i++) {
-            var tag = tags.get(i);
-            var m = cx.metrics(tag);
-            if (wrap && inline > 0 && inline + gap + m.inlineSize(mode) > available) {
-                block += line + gap;
-                inline = line = 0;
-            }
-            if (inline > 0) inline += gap;
-            if (mode.isVertical()) cx.place(tag, mode == WritingMode.VERTICAL_RL ? height - block - m.width() : block, inline);
-            else cx.place(tag, rtl ? width - inline - m.width() : inline, block);
-            inline += m.inlineSize(mode);
-            line = Math.max(line, m.blockSize(mode));
-        }
-        return mode.isVertical() ? LayoutMetrics.of(height, width) : LayoutMetrics.of(width, height);
+    /// Creates a tag group containing {@code tags}.
+    public static TagGroup of(List<Tag> tags) {
+        return new TagGroup(WidgetModifiers.EMPTY, tags, null, null);
+    }
+
+    /// Creates a tag group containing varargs {@code tags}.
+    public static TagGroup of(Tag... tags) {
+        return of(List.of(tags));
+    }
+
+    @Override
+    protected TagGroup withModifiers(WidgetModifiers next) {
+        return new TagGroup(next, tags, gap, wrap);
+    }
+
+    /// Returns a copy setting inter-tag spacing.
+    public TagGroup gap(float spacing) {
+        return new TagGroup(modifiers, tags, spacing, wrap);
+    }
+
+    /// Returns a copy toggling wrapping across lines.
+    public TagGroup wrap(boolean enabled) {
+        return new TagGroup(modifiers, tags, gap, enabled);
+    }
+
+    @Override
+    protected Widget createWidget() {
+        var realized = tags.stream().map(tag -> (TagWidget) tag.materialize()).toList();
+        var group = TagGroupWidget.of(realized);
+        if (gap != null) group.gap(gap);
+        if (wrap != null) group.wrap(wrap);
+        return group;
     }
 }

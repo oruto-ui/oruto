@@ -1,42 +1,74 @@
 package org.glavo.oruto.widgets;
 
-import org.glavo.oruto.base.reactive.*;
-import org.glavo.oruto.core.input.*;
-import org.glavo.oruto.spi.ime.IMEInputMode;
-import org.glavo.oruto.widgets.icon.StandardIcon;
-import org.glavo.oruto.theme.ControlSize;
-import org.jetbrains.annotations.*;
-
+import java.util.Objects;
 import java.util.function.Consumer;
+import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
-/// Search input that clears on Escape outside composition.
+/// Immutable declarative description for {@link SearchFieldWidget}.
 @NotNullByDefault
-public final class SearchField extends TextFieldWidget {
-    private SearchField(String initial, @Nullable ReadableSignal<String> source, Consumer<String> change) {
-        super(initial, source, change);
-        leadingIcon(StandardIcon.SEARCH).clearable(true).inputMode(IMEInputMode.SEARCH);
-        onKey(EventPhase.CAPTURING, cx -> {
-            var key = cx.event();
-            if (key.action() == KeyAction.DOWN && key.physicalKey() == PhysicalKey.ESCAPE
-                    && !input().hasPreedit() && input().acceptsEdits() && !text().isEmpty()) {
-                input().requestText("");
-                cx.preventDefault();
-                cx.stopPropagation();
-            }
-        });
+public final class SearchField extends AbstractWidgetSpec<SearchField> {
+    /// Initial text when uncontrolled.
+    private final String initialText;
+    /// Optional authoritative text signal when controlled.
+    private final @Nullable ReadableSignal<String> source;
+    /// Change callback when controlled.
+    private final @Nullable Consumer<String> onChange;
+    /// Optional placeholder text.
+    private final @Nullable String placeholder;
+
+    /// Full immutable constructor.
+    private SearchField(
+            WidgetModifiers modifiers,
+            String initialText,
+            @Nullable ReadableSignal<String> source,
+            @Nullable Consumer<String> onChange,
+            @Nullable String placeholder
+    ) {
+        super(modifiers);
+        this.initialText = Objects.requireNonNull(initialText, "initialText");
+        this.source = source;
+        this.onChange = onChange;
+        this.placeholder = placeholder;
     }
 
-    public static SearchField create() { return of(""); }
-    public static SearchField of(String initial) { return new SearchField(initial, null, ignored -> {}); }
+    /// Creates an empty uncontrolled search field.
+    public static SearchField create() {
+        return of("");
+    }
+
+    /// Creates an uncontrolled search field seeded with {@code initial}.
+    public static SearchField of(String initial) {
+        return new SearchField(WidgetModifiers.EMPTY, initial, null, null, null);
+    }
+
+    /// Creates a controlled search field synchronized with {@code source}.
     public static SearchField controlled(ReadableSignal<String> source, Consumer<String> onChange) {
-        return new SearchField(source.peek(), source, onChange);
+        return new SearchField(WidgetModifiers.EMPTY, "",
+                Objects.requireNonNull(source, "source"),
+                Objects.requireNonNull(onChange, "onChange"), null);
     }
 
-    @Override public SearchField placeholder(String text) { super.placeholder(text); return this; }
-    @Override public SearchField size(ControlSize value) { super.size(value); return this; }
-    @Override public SearchField readOnly(boolean enabled) { super.readOnly(enabled); return this; }
-    @Override public SearchField invalid(boolean value) { super.invalid(value); return this; }
-    @Override public SearchField invalid(ReadableSignal<Boolean> signal) { super.invalid(signal); return this; }
-    @Override public SearchField onChange(Consumer<String> change) { super.onChange(change); return this; }
-    @Override public SearchField onSubmit(Runnable action) { super.onSubmit(action); return this; }
+    @Override
+    protected SearchField withModifiers(WidgetModifiers next) {
+        return new SearchField(next, initialText, source, onChange, placeholder);
+    }
+
+    /// Returns a copy setting placeholder text.
+    public SearchField placeholder(@Nullable String placeholder) {
+        return new SearchField(modifiers, initialText, source, onChange, placeholder);
+    }
+
+    @Override
+    protected Widget createWidget() {
+        var field = source != null
+                ? SearchFieldWidget.controlled(source, Objects.requireNonNull(onChange))
+                : SearchFieldWidget.of(initialText);
+        if (placeholder != null) field.placeholder(placeholder);
+        return field;
+    }
 }

@@ -7,6 +7,6 @@ import org.jetbrains.annotations.NotNullByDefault;
 @FunctionalInterface
 @NotNullByDefault
 public interface FormInputContainer {
-    /// Returns the inner input widget that receives semantic labels from {@link FormField}.
+    /// Returns the inner input widget that receives semantic labels from {@link FormFieldWidget}.
     Widget formInputTarget();
 }

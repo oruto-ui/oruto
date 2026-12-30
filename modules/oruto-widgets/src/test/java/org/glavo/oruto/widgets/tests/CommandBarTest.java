@@ -11,8 +11,8 @@ import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.widgets.CommandBar;
-import org.glavo.oruto.widgets.CommandBarFlyout;
+import org.glavo.oruto.widgets.CommandBarWidget;
+import org.glavo.oruto.widgets.CommandBarFlyoutWidget;
 import org.glavo.oruto.widgets.CommandBarItem;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Tests priority-driven overflow partitioning, separator collapsing, and {@link CommandBarFlyout}.
+/// Tests priority-driven overflow partitioning, separator collapsing, and {@link CommandBarFlyoutWidget}.
 @NotNullByDefault
 final class CommandBarTest {
     /// Wide bar shows all items; narrow bar overflows highest overflowOrder first without duplicate separators.
@@ -33,7 +33,7 @@ final class CommandBarTest {
                 CommandBarItem.separator(),
                 CommandBarItem.of("Export", StandardIcon.PLUS, () -> {}).withOverflowOrder(5),
                 CommandBarItem.of("Print", StandardIcon.PLUS, () -> {}).withOverflowOrder(1));
-        var bar = new CommandBar()
+        var bar = new CommandBarWidget()
                 .primaryCommands(items)
                 .secondaryCommands(List.of(CommandBarItem.of("Settings", () -> {})));
 
@@ -65,7 +65,7 @@ final class CommandBarTest {
     /// CommandBarFlyout flips above anchor near the bottom edge and dismisses on outside press or Escape.
     @Test void flyoutFlipsAndDismisses() {
         var clicks = new AtomicInteger();
-        var flyout = new CommandBarFlyout()
+        var flyout = new CommandBarFlyoutWidget()
                 .primaryCommands(List.of(CommandBarItem.of("Bold", StandardIcon.PLUS, clicks::incrementAndGet)));
 
         try (var ui = new UIRuntime()) {

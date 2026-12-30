@@ -1,84 +1,42 @@
 package org.glavo.oruto.widgets;
-import org.glavo.oruto.spi.host.AppMenu;
-import org.glavo.oruto.spi.host.AppMenuItem;
 
-import org.jetbrains.annotations.*;
-import org.glavo.oruto.core.component.*;
-import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.semantics.*;
-import org.glavo.oruto.core.widgets.*;
 import java.util.List;
+import java.util.Objects;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Unmodifiable;
 
-import org.glavo.oruto.core.focus.*;
-import java.util.HashMap;
-import java.util.Map;
-
-/// Application commands hosted by the platform or the widget tree.
+/// Immutable declarative description for {@link MenuBarWidget}.
 @NotNullByDefault
-public final class MenuBar extends Component {
-    /// Snapshot of the top-level command groups.
+public final class MenuBar extends AbstractWidgetSpec<MenuBar> {
+    /// Ordered top-level menu bar entries.
     private final @Unmodifiable List<MenuBarMenu> menus;
-    /// In-window triggers in traversal order.
-    private @Unmodifiable List<Menu> buttons = List.of();
-    /// Whether to prefer the host menu when available.
-    private boolean useNative = true;
 
-    /// Captures the command groups in display order.
-    private MenuBar(List<MenuBarMenu> menus) { this.menus = List.copyOf(menus); }
-    /// Creates an application menu bar.
-    public static MenuBar of(List<MenuBarMenu> menus) { return new MenuBar(menus); }
-    /// Selects the preferred presentation before mounting.
-    public MenuBar useNativeMenuBarWhenAvailable(boolean value) { useNative = value; return this; }
-    @Override public SemanticRole semanticRole() { return SemanticRole.MENU_BAR; }
-
-    @Override protected Widget build(BuildContext cx) {
-        var app = cx.environment().get(Environment.APP_MENU);
-        if (useNative && app != null) {
-            var actions = new HashMap<String, Runnable>();
-            var tree = java.util.stream.IntStream.range(0, menus.size()).mapToObj(i -> {
-                var menu = menus.get(i);
-                return new AppMenu(menu.title(), descriptors(menu.items(), actions, "menu-" + i));
-            }).toList();
-            var guard = cx.mountGuard();
-            app.setApplicationMenu(tree, id -> {
-                var action = actions.get(id);
-                if (guard.isAlive() && action != null) action.run();
-            });
-            cx.scope().onDispose(app::clearApplicationMenu);
-            return BoxWidget.create().height(0);
-        }
-        buttons = menus.stream().map(m -> Menu.of(m.title(), m.items())).toList();
-        for (var button : buttons) button.bar = this;
-        return FlexWidget.create(FlexDirection.INLINE).gap(2f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(buttons.toArray(Widget[]::new));
+    /// Full immutable constructor.
+    private MenuBar(WidgetModifiers modifiers, List<MenuBarMenu> menus) {
+        super(modifiers);
+        this.menus = List.copyOf(Objects.requireNonNull(menus, "menus"));
     }
 
-    /// Assigns path-based command IDs independent of localized labels.
-    private static @Unmodifiable List<AppMenuItem> descriptors(List<MenuItem> items, Map<String, Runnable> actions, String prefix) {
-        return java.util.stream.IntStream.range(0, items.size()).mapToObj(index -> {
-            var item = items.get(index);
-            String id = prefix + "-" + index;
-            if (item.action() != null && !item.disabled()) actions.put(id, item.action());
-            return new AppMenuItem(id, item.label(), item.shortcut(), item.disabled(), item.checked(),
-                    item.action() == null && item.children().isEmpty(), descriptors(item.children(), actions, id));
-        }).toList();
+    /// Creates a menu bar containing {@code menus}.
+    public static MenuBar of(List<MenuBarMenu> menus) {
+        return new MenuBar(WidgetModifiers.EMPTY, menus);
     }
 
-    /// Switches an already open dropdown without requiring another click.
-    void hover(Menu menu) {
-        for (var other : buttons) if (other != menu && other.isExpanded()) {
-            other.dismiss(false);
-            menu.open(false, false, null);
-            return;
-        }
+    /// Creates a menu bar containing varargs {@code menus}.
+    public static MenuBar of(MenuBarMenu... menus) {
+        return of(List.of(menus));
     }
 
-    /// Moves keyboard focus, preserving open or closed presentation.
-    void step(Menu menu, int delta) {
-        var next = buttons.get(Math.floorMod(buttons.indexOf(menu) + delta, buttons.size()));
-        if (menu.isExpanded()) {
-            menu.dismiss(false);
-            next.open();
-        } else focusManager().requestFocus(new FocusTarget(next), FocusOrigin.KEYBOARD);
+    @Override
+    protected MenuBar withModifiers(WidgetModifiers next) {
+        return new MenuBar(next, menus);
+    }
+
+    @Override
+    protected Widget createWidget() {
+        return MenuBarWidget.of(menus);
     }
 }

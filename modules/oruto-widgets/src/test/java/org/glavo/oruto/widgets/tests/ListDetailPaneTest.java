@@ -11,7 +11,7 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.text.TextDirection;
-import org.glavo.oruto.widgets.ListDetailPane;
+import org.glavo.oruto.widgets.ListDetailPaneWidget;
 import org.jetbrains.annotations.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -29,7 +29,7 @@ class ListDetailPaneTest {
             var list = new AtomicReference<BoxWidget>();
             var detail = new AtomicReference<BoxWidget>();
             var empty = new AtomicReference<BoxWidget>();
-            var pane = ListDetailPane.ofSelection(selected, selected::set,
+            var pane = ListDetailPaneWidget.ofSelection(selected, selected::set,
                     () -> list.updateAndGet(_ -> BoxWidget.create()),
                     item -> detail.updateAndGet(_ -> BoxWidget.create().width(item.length())),
                     () -> empty.updateAndGet(_ -> BoxWidget.create()));
@@ -77,7 +77,7 @@ class ListDetailPaneTest {
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var list = BoxWidget.create();
             var visible = Signal.ofBoolean(true);
-            var pane = ListDetailPane.controlled(visible, () -> visible.set(false), () -> list, BoxWidget::create)
+            var pane = ListDetailPaneWidget.controlled(visible, () -> visible.set(false), () -> list, BoxWidget::create)
                     .safeArea(true).breakpoint(900).listWidth(250).resizable(false).handleSystemBack(false);
             session.mount(pane, Environment.empty().with(Environment.TEXT_DIRECTION, TextDirection.RTL));
             window.setFocused(true);

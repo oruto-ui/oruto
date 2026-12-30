@@ -199,7 +199,7 @@ public final class UIAction {
                 false);
     }
 
-    /// Snapshots this command into a {@link CommandItem} for {@link CommandPalette}.
+    /// Snapshots this command into a {@link CommandItem} for {@link CommandPaletteWidget}.
     public CommandItem toCommandItem(PlatformEtiquette etiquette) {
         Objects.requireNonNull(etiquette, "etiquette");
         var acc = accelerator.peek();

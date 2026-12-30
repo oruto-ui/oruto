@@ -20,50 +20,50 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Accent;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
-import org.glavo.oruto.widgets.Accordion;
+import org.glavo.oruto.widgets.AccordionWidget;
 import org.glavo.oruto.widgets.AccordionItem;
 import org.glavo.oruto.widgets.ActionButtonWidget;
-import org.glavo.oruto.widgets.Autocomplete;
+import org.glavo.oruto.widgets.AutocompleteWidget;
 import org.glavo.oruto.widgets.AutocompleteOption;
 import org.glavo.oruto.widgets.AvatarWidget;
-import org.glavo.oruto.widgets.AvatarGroup;
+import org.glavo.oruto.widgets.AvatarGroupWidget;
 import org.glavo.oruto.widgets.AvatarShape;
 import org.glavo.oruto.widgets.AvatarStatus;
 import org.glavo.oruto.widgets.BadgeWidget;
 import org.glavo.oruto.widgets.BadgeVariant;
-import org.glavo.oruto.widgets.Breadcrumb;
+import org.glavo.oruto.widgets.BreadcrumbWidget;
 import org.glavo.oruto.widgets.BreadcrumbItem;
 import org.glavo.oruto.widgets.CheckState;
 import org.glavo.oruto.widgets.CheckboxWidget;
-import org.glavo.oruto.widgets.ColorPicker;
+import org.glavo.oruto.widgets.ColorPickerWidget;
 import org.glavo.oruto.widgets.ComboBoxWidget;
-import org.glavo.oruto.widgets.ContextMenu;
-import org.glavo.oruto.widgets.DatePicker;
+import org.glavo.oruto.widgets.ContextMenuWidget;
+import org.glavo.oruto.widgets.DatePickerWidget;
 import org.glavo.oruto.widgets.DialogWidget;
 import org.glavo.oruto.widgets.DisclosureWidget;
-import org.glavo.oruto.widgets.Drawer;
-import org.glavo.oruto.widgets.EmptyState;
-import org.glavo.oruto.widgets.FormField;
+import org.glavo.oruto.widgets.DrawerWidget;
+import org.glavo.oruto.widgets.EmptyStateWidget;
+import org.glavo.oruto.widgets.FormFieldWidget;
 import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.IconButtonShape;
-import org.glavo.oruto.widgets.InlineAlert;
-import org.glavo.oruto.widgets.Menu;
+import org.glavo.oruto.widgets.InlineAlertWidget;
+import org.glavo.oruto.widgets.MenuWidget;
 import org.glavo.oruto.widgets.MenuItem;
-import org.glavo.oruto.widgets.Modal;
+import org.glavo.oruto.widgets.ModalWidget;
 import org.glavo.oruto.widgets.NumberFieldWidget;
-import org.glavo.oruto.widgets.PasswordField;
+import org.glavo.oruto.widgets.PasswordFieldWidget;
 import org.glavo.oruto.widgets.PopoverWidget;
 import org.glavo.oruto.widgets.ProgressBarWidget;
-import org.glavo.oruto.widgets.SearchField;
+import org.glavo.oruto.widgets.SearchFieldWidget;
 import org.glavo.oruto.widgets.SegmentOption;
-import org.glavo.oruto.widgets.SegmentedControl;
-import org.glavo.oruto.widgets.Skeleton;
+import org.glavo.oruto.widgets.SegmentedControlWidget;
+import org.glavo.oruto.widgets.SkeletonWidget;
 import org.glavo.oruto.widgets.SliderWidget;
 import org.glavo.oruto.widgets.SpinnerWidget;
 import org.glavo.oruto.widgets.TabItem;
 import org.glavo.oruto.widgets.TabsWidget;
-import org.glavo.oruto.widgets.Tag;
-import org.glavo.oruto.widgets.TagGroup;
+import org.glavo.oruto.widgets.TagWidget;
+import org.glavo.oruto.widgets.TagGroupWidget;
 import org.glavo.oruto.widgets.editor.TextAreaWidget;
 import org.glavo.oruto.widgets.TextFieldWidget;
 import org.glavo.oruto.core.toast.ToastRequest;
@@ -92,7 +92,7 @@ final class ControlsPage {
 
     /// Controls shared by the page and its containing stack.
     @NotNullByDefault
-    record Overlays(DialogWidget reset, DialogWidget apply, Drawer drawer, Modal preview) {}
+    record Overlays(DialogWidget reset, DialogWidget apply, DrawerWidget drawer, ModalWidget preview) {}
 
     /// Creates the form dialogs, notes drawer and project preview.
     static Overlays overlays(GalleryState state) {
@@ -105,9 +105,9 @@ final class ControlsPage {
                 .actions(m.apply(), m.cancel())
                 .onConfirm(() -> state.toasts.show(ToastRequest.success(m.ctApplied())));
 
-        var drawer = Drawer.of(m.ctDrawer(), () -> notes(state));
+        var drawer = DrawerWidget.of(m.ctDrawer(), () -> notes(state));
         drawer.footer(ActionButtonWidget.of(m.close(), drawer::close));
-        var preview = Modal.of(() -> FlexWidget.create(FlexDirection.BLOCK).gap(12).children(
+        var preview = ModalWidget.of(() -> FlexWidget.create(FlexDirection.BLOCK).gap(12).children(
                 GalleryComponents.text(state.projectName.peek(), 18, 600, false),
                 GalleryComponents.text(state.projectNotes.peek().isBlank() ? m.ctNotesHint() : state.projectNotes.peek(),
                         14, 400, true))).title(m.ctModal()).maxWidth(440).maxHeight(360);
@@ -161,7 +161,7 @@ final class ControlsPage {
     /// Persistent live theme-pack and Spectrum 2 preset strip mounted above the Design System tabs.
     private static Widget themeStudioBar(GalleryState state) {
         var m = state.messages();
-        var packs = SegmentedControl.controlled(List.of(
+        var packs = SegmentedControlWidget.controlled(List.of(
                         SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),
                         SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum()),
                         SegmentOption.of(GalleryState.ThemePack.MATERIAL3, m.themeMaterial3())),
@@ -233,7 +233,7 @@ final class ControlsPage {
         var projectInput = TextFieldWidget.controlled(state.projectName, state.projectName::set)
                 .clearable(true).invalid(blank).onSubmit(openApplyDialog);
         projectInput.input().testTag("gallery.projectName");
-        var keyInput = PasswordField.controlled(state.accessKey, state.accessKey::set).invalid(shortKey);
+        var keyInput = PasswordFieldWidget.controlled(state.accessKey, state.accessKey::set).invalid(shortKey);
         var keyStrength = ProgressBarWidget.controlled(Signal.computedFloat(() -> {
             int len = state.accessKey.get().length();
             return len == 0 ? 0.08f : Math.min(1f, 0.2f + len * 0.1f);
@@ -244,21 +244,21 @@ final class ControlsPage {
             default -> m.ctEnvProd();
         }, state.environment, state.environment::set);
 
-        var tiers = SegmentedControl.controlled(List.of(
+        var tiers = SegmentedControlWidget.controlled(List.of(
                 SegmentOption.of("standard", m.ctTierStandard()),
                 SegmentOption.of("perf", m.ctTierPerf()),
                 SegmentOption.of("edge", m.ctTierEdge())),
                 state.tier, state.tier::set).fullWidth(true);
         var leftForm = FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                FormField.of(m.ctProjectName(), projectInput).required(true)
+                FormFieldWidget.of(m.ctProjectName(), projectInput).required(true)
                         .error(Signal.computed(() -> blank.get() ? m.ctRequired() : null)),
-                FormField.of(m.ctAccessKey(), keyInput)
+                FormFieldWidget.of(m.ctAccessKey(), keyInput)
                         .description(() -> state.accessKey.get().length() >= 8 ? m.ctKeyReady() : m.ctKeyHint())
                         .error(Signal.computed(() -> shortKey.get() ? m.ctKeyHint() : null)),
                 keyStrength,
                 notes(state),
-                FormField.of(m.ctEnv(), envSelect),
-                FormField.of(m.ctTier(), tiers));
+                FormFieldWidget.of(m.ctEnv(), envSelect),
+                FormFieldWidget.of(m.ctTier(), tiers));
         var parentCheck = CheckboxWidget.controlled(m.ctFeatAll(), state.allFeaturesState, requested -> {
             boolean enable = requested == CheckState.CHECKED || state.allFeaturesState.peek() != CheckState.CHECKED;
             state.featTelemetry.set(enable);
@@ -289,11 +289,11 @@ final class ControlsPage {
                 GalleryComponents.divider(state.vertical()),
                 ToggleSwitchWidget.controlled(m.ctLiveSync(), state.liveSync, state.liveSync::set),
                 ToggleSwitchWidget.controlled(m.ctStrictMode(), state.strictMode, state.strictMode::set),
-                FormField.of(m.ctWorkers(), NumberFieldWidget.controlled(state.workers, state.workers::set)
+                FormFieldWidget.of(m.ctWorkers(), NumberFieldWidget.controlled(state.workers, state.workers::set)
                         .range(1, 64).suffix(m.ctThreads())),
-                FormField.of(m.ctSearch(), SearchField.controlled(state.filter, state.filter::set)
+                FormFieldWidget.of(m.ctSearch(), SearchFieldWidget.controlled(state.filter, state.filter::set)
                         .placeholder(m.ctSearch())),
-                FormField.of(m.ctThreshold(), SliderWidget.controlled(10, 100, 1,
+                FormFieldWidget.of(m.ctThreshold(), SliderWidget.controlled(10, 100, 1,
                         Signal.computed(() -> state.alertThreshold.get().doubleValue()),
                         v -> state.alertThreshold.set(v.floatValue())).showValueBubble(true)
                         .formatValue(v -> Math.round(v) + "%"))
@@ -390,7 +390,7 @@ final class ControlsPage {
         var m = state.messages();
         FloatSignal progress = Signal.ofFloat(0.64f);
 
-        var menu = Menu.of(m.ctMenu(), List.of(
+        var menu = MenuWidget.of(m.ctMenu(), List.of(
                 new MenuItem(m.ctMenuNew(), "Ctrl+N", false, () -> report(state, m.ctMenuNew())),
                 new MenuItem(m.ctMenuDup(), "Ctrl+D", false, () -> report(state, m.ctMenuDup())),
                 MenuItem.separator(),
@@ -412,7 +412,7 @@ final class ControlsPage {
                 m.ctTooltipHint()).shortcut("F1");
 
         var ctxTarget = GalleryComponents.subtlePanel(GalleryComponents.text(m.ctContext(), 12.5f, 500, true).maxLines(1));
-        var ctxMenu = new ContextMenu(ctxTarget, List.of(
+        var ctxMenu = new ContextMenuWidget(ctxTarget, List.of(
                 new MenuItem(m.ctCtxInspect(), "", false, () -> report(state, m.ctCtxInspect())),
                 new MenuItem(m.ctCtxCopy(), "Ctrl+C", false, () -> report(state, m.ctCtxCopy())),
                 MenuItem.separator(),
@@ -460,7 +460,7 @@ final class ControlsPage {
     /// Groups status indicators and feedback controls.
     private static Widget feedbackCard(GalleryState state) {
         var m = state.messages();
-        var path = Breadcrumb.of(
+        var path = BreadcrumbWidget.of(
                 BreadcrumbItem.of(m.ctTitle(), () -> report(state, m.ctTitle())),
                 BreadcrumbItem.of(m.ctFormTitle(), () -> report(state, m.ctFormTitle())),
                 BreadcrumbItem.of(m.ctEnv(), () -> report(state, m.ctEnv())),
@@ -470,20 +470,20 @@ final class ControlsPage {
                         BadgeWidget.of(m.ctTierPerf(), Tone.ACCENT).variant(BadgeVariant.SOLID),
                         BadgeWidget.of(m.ctEnvStaging(), Tone.WARNING).variant(BadgeVariant.OUTLINE), BadgeWidget.count(128));
         var notice = SwitchWidget.of(state.showNotice, show -> show
-                ? InlineAlert.of(Tone.INFORMATIVE, m.ctPreviewTitle(), m.ctPreviewBody())
+                ? InlineAlertWidget.of(Tone.INFORMATIVE, m.ctPreviewTitle(), m.ctPreviewBody())
                         .action(m.ctSummary(), () -> state.toasts.show(ToastRequest.info(state.projectName.peek())))
                         .dismissible(() -> state.showNotice.set(false))
                 : ActionButtonWidget.of(m.ctRestoreNotice(), () -> state.showNotice.set(true)).controlStyle(ControlStyle.QUIET));
         var tags = SwitchWidget.of(state.showEdgeTag, show -> {
-            var telemetry = Tag.of(m.ctFeatTelemetry()).selectable(state.featTelemetry, state.featTelemetry::set);
-            var caching = Tag.of(m.ctFeatCaching()).selectable(state.featCaching, state.featCaching::set);
-            return show ? TagGroup.of(telemetry, caching,
-                    Tag.of(m.ctTierEdge(), Tone.INFORMATIVE).removable(() -> state.showEdgeTag.set(false)))
-                    : FlexWidget.create(FlexDirection.BLOCK).gap(4).children(TagGroup.of(telemetry, caching),
+            var telemetry = TagWidget.of(m.ctFeatTelemetry()).selectable(state.featTelemetry, state.featTelemetry::set);
+            var caching = TagWidget.of(m.ctFeatCaching()).selectable(state.featCaching, state.featCaching::set);
+            return show ? TagGroupWidget.of(telemetry, caching,
+                    TagWidget.of(m.ctTierEdge(), Tone.INFORMATIVE).removable(() -> state.showEdgeTag.set(false)))
+                    : FlexWidget.create(FlexDirection.BLOCK).gap(4).children(TagGroupWidget.of(telemetry, caching),
                             ActionButtonWidget.of(m.ctRestoreTag(), () -> state.showEdgeTag.set(true))
                                     .size(ControlSize.S).controlStyle(ControlStyle.QUIET));
         });
-        var sections = Accordion.of(List.of(
+        var sections = AccordionWidget.of(List.of(
                 AccordionItem.of("modules", m.ctFeatures(), tags),
                 AccordionItem.of("settings", m.ctFormTitle(), () -> GalleryComponents.text(m.ctFormHelp(), 13, 400, true)),
                 AccordionItem.of("advanced", m.ctDisclosure(), () -> ToggleSwitchWidget.controlled(
@@ -524,7 +524,7 @@ final class ControlsPage {
     /// Edits the same notes in the workspace and side sheet.
     static Widget notes(GalleryState state) {
         var m = state.messages();
-        return FormField.of(m.ctNotes(), TextAreaWidget.controlled(state.projectNotes, state.projectNotes::set)
+        return FormFieldWidget.of(m.ctNotes(), TextAreaWidget.controlled(state.projectNotes, state.projectNotes::set)
                 .placeholder(m.ctNotesHint()).autoResize(2, 5).maxLength(240).showCharacterCount(true));
     }
 
@@ -537,11 +537,11 @@ final class ControlsPage {
                 AutocompleteOption.grouped("data", m.navData(), m.navWorkspaces()),
                 AutocompleteOption.grouped("graphics", m.navGraphics(), m.navWorkspaces()),
                 AutocompleteOption.grouped("platform", m.navPlatform(), m.navWorkspaces()));
-        var single = Autocomplete.of(options, null).placeholder(m.ctSearch()).emptyText(m.cmdEmpty());
-        var multiple = Autocomplete.multi(options, List.of("data")).placeholder(m.ctSearch()).emptyText(m.cmdEmpty());
+        var single = AutocompleteWidget.of(options, null).placeholder(m.ctSearch()).emptyText(m.cmdEmpty());
+        var multiple = AutocompleteWidget.multi(options, List.of("data")).placeholder(m.ctSearch()).emptyText(m.cmdEmpty());
         var pickers = AdaptivePairWidget.of(620f,
-                FormField.of(m.ctPicker(), single),
-                FormField.of(m.ctTagsPicker(), multiple)).gap(16f);
+                FormFieldWidget.of(m.ctPicker(), single),
+                FormFieldWidget.of(m.ctTagsPicker(), multiple)).gap(16f);
         var next = Signal.ofInt(3);
         Function<Integer, TabItem<Integer>> tab = id -> TabItem.closable(id, m.ctTab() + " " + id,
                 () -> GalleryComponents.text(m.ctTabHelp(), 13, 400, true));
@@ -573,21 +573,21 @@ final class ControlsPage {
     /// Showcases ColorPicker, single/range DatePicker, Avatar/AvatarGroup, Skeleton, and EmptyState.
     private static Widget pickersAndDisplayCard(GalleryState state) {
         var m = state.messages();
-        var colorPicker = ColorPicker.controlled(state.accentPreview, state.accentPreview::set);
-        var singleDate = DatePicker.controlled(state.releaseDate, state.releaseDate::set).clearable(true);
-        var rangeDate = DatePicker.rangeControlled(state.sprintRange, state.sprintRange::set).clearable(true);
+        var colorPicker = ColorPickerWidget.controlled(state.accentPreview, state.accentPreview::set);
+        var singleDate = DatePickerWidget.controlled(state.releaseDate, state.releaseDate::set).clearable(true);
+        var rangeDate = DatePickerWidget.rangeControlled(state.sprintRange, state.sprintRange::set).clearable(true);
 
         var pickerRow = ResponsiveGridWidget.of(210f, List.of(
-                FormField.of(m.ctColorPicker(), colorPicker),
-                FormField.of(m.ctDatePicker(), singleDate),
-                FormField.of(m.ctDateRange(), rangeDate))).gap(16f).uniformRowHeight(false);
+                FormFieldWidget.of(m.ctColorPicker(), colorPicker),
+                FormFieldWidget.of(m.ctDatePicker(), singleDate),
+                FormFieldWidget.of(m.ctDateRange(), rangeDate))).gap(16f).uniformRowHeight(false);
 
         var avatars = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 AvatarWidget.of("Alice Chen").size(ControlSize.M).status(AvatarStatus.ONLINE),
                 AvatarWidget.of("Devon Park").size(ControlSize.M).shape(AvatarShape.ROUNDED).status(AvatarStatus.AWAY),
                 AvatarWidget.of("Maya Patel").size(ControlSize.M).status(AvatarStatus.BUSY),
                 GalleryComponents.divider(true),
-                AvatarGroup.of(
+                AvatarGroupWidget.of(
                         AvatarWidget.of("Lin Wan"),
                         AvatarWidget.of("Noah Kim"),
                         AvatarWidget.of("Sora Sato"),
@@ -599,8 +599,8 @@ final class ControlsPage {
         var previewSlot = SwitchWidget.of(Signal.computed(state.loadingPreview::get), loading -> loading
                 ? GalleryComponents.subtlePanel(FlexWidget.create(FlexDirection.INLINE).gap(12f)
                         .crossAxisAlignment(CrossAxisAlignment.CENTER)
-                        .children(Skeleton.circle(36f), FlexItemWidget.grow(1).applyTo(Skeleton.text(3))))
-                : GalleryComponents.subtlePanel(EmptyState.of(m.ctEmptyTitle(), m.ctEmptyBody())
+                        .children(SkeletonWidget.circle(36f), FlexItemWidget.grow(1).applyTo(SkeletonWidget.text(3))))
+                : GalleryComponents.subtlePanel(EmptyStateWidget.of(m.ctEmptyTitle(), m.ctEmptyBody())
                         .icon(StandardIcon.SEARCH)
                         .compact(true)
                         .primaryAction(ActionButtonWidget.of(m.ctSkeletonToggle(),

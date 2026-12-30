@@ -14,7 +14,7 @@ import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
-import org.glavo.oruto.widgets.SegmentedControl;
+import org.glavo.oruto.widgets.SegmentedControlWidget;
 import org.glavo.oruto.widgets.icon.VectorIcons;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -24,13 +24,13 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 
 /// Material Design 3 continuous pill-outlined segmented button strip with leading selected checkmark.
 @NotNullByDefault
-final class M3SegmentedButtonSkin<T> extends M3InteractiveSkin<SegmentedControl<T>> {
+final class M3SegmentedButtonSkin<T> extends M3InteractiveSkin<SegmentedControlWidget<T>> {
     /// Cached option labels aligned with `c.options()`.
     private final List<@Nullable TextLayoutResult> captions = new ArrayList<>();
 
     /// Equalizes segment widths to the widest label (reserving 18dp icon + 8dp gap + 12dp pads).
     @Override
-    public LayoutMetrics measure(SegmentedControl<T> c, LayoutContext cx, BoxConstraints limits) {
+    public LayoutMetrics measure(SegmentedControlWidget<T> c, LayoutContext cx, BoxConstraints limits) {
         captions.clear();
         var role = tokens(c).typography().labelLarge();
         float longest = 48f;
@@ -47,7 +47,7 @@ final class M3SegmentedButtonSkin<T> extends M3InteractiveSkin<SegmentedControl<
     }
 
     /// Computes physical corner radii for segment `i` in LTR, RTL, and vertical orientations.
-    private static CornerRadii segmentRadii(SegmentedControl<?> c, int i, int count, float r) {
+    private static CornerRadii segmentRadii(SegmentedControlWidget<?> c, int i, int count, float r) {
         if (count <= 1) return CornerRadii.all(r);
         boolean first = i == 0;
         boolean last = i == count - 1;
@@ -63,14 +63,14 @@ final class M3SegmentedButtonSkin<T> extends M3InteractiveSkin<SegmentedControl<
     }
 
     /// Computes physical bounds for segment `i`.
-    private Rect cell(SegmentedControl<T> c, Rect box, int i) {
+    private Rect cell(SegmentedControlWidget<T> c, Rect box, int i) {
         float w = length(c, box) / Math.max(1, c.options().size());
         return slot(c, box, w * i, w, thickness(c, box));
     }
 
     /// Projects each segment as an independent accessible radio sub-part.
     @Override
-    public @Unmodifiable List<SubPart> subParts(SegmentedControl<T> c, Rect box) {
+    public @Unmodifiable List<SubPart> subParts(SegmentedControlWidget<T> c, Rect box) {
         var parts = new ArrayList<SubPart>(c.options().size());
         for (int i = 0; i < c.options().size(); i++) {
             var item = c.options().get(i);
@@ -82,7 +82,7 @@ final class M3SegmentedButtonSkin<T> extends M3InteractiveSkin<SegmentedControl<
 
     /// Paints the continuous pill outline, internal dividers, selected container fill, and checkmark.
     @Override
-    public void paint(SegmentedControl<T> c, Canvas canvas, Rect box, float scale) {
+    public void paint(SegmentedControlWidget<T> c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty()) return;
         var tokens = tokens(c);
         var colors = tokens.colors();

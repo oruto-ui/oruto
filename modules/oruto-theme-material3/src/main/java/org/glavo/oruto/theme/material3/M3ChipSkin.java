@@ -11,7 +11,7 @@ import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
-import org.glavo.oruto.widgets.Tag;
+import org.glavo.oruto.widgets.TagWidget;
 import org.glavo.oruto.widgets.icon.VectorIcons;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -21,13 +21,13 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 
 /// Material Design 3 chip skin (`32dp` height, `8dp` corners) supporting Assist, Filter, Input, and Suggestion states.
 @NotNullByDefault
-final class M3ChipSkin extends M3InteractiveSkin<Tag> {
+final class M3ChipSkin extends M3InteractiveSkin<TagWidget> {
     /// Cached label layout for the latest measure pass.
     private @Nullable TextLayoutResult caption;
 
     /// Sizes the chip to `32dp` height using MD3 asymmetric icon/close padding so glyphs never clip.
     @Override
-    public LayoutMetrics measure(Tag c, LayoutContext cx, BoxConstraints limits) {
+    public LayoutMetrics measure(TagWidget c, LayoutContext cx, BoxConstraints limits) {
         caption = label(c, c.label(), tokens(c).typography().labelLarge());
         boolean hasLeading = c.icon() != null || c.isSelected();
         boolean inputNoLead = c.isRemovable() && !hasLeading;
@@ -39,14 +39,14 @@ final class M3ChipSkin extends M3InteractiveSkin<Tag> {
     }
 
     /// Computes trailing remove-button bounds (`18dp` icon with `8dp` outer padding).
-    private Rect closeRect(Tag c, Rect box) {
+    private Rect closeRect(TagWidget c, Rect box) {
         float w = Math.min(length(c, box), 34f);
         return slot(c, box, length(c, box) - w, w, thickness(c, box));
     }
 
     /// Exposes the trailing remove icon as an accessible button sub-part focusable while enabled.
     @Override
-    public @Unmodifiable List<SubPart> subParts(Tag c, Rect box) {
+    public @Unmodifiable List<SubPart> subParts(TagWidget c, Rect box) {
         return c.isRemovable() ? List.of(new SubPart(c.removePart(), closeRect(c, box),
                 !c.isEffectivelyDisabled(), false, SemanticRole.BUTTON, "Remove " + c.label(),
                 null, null, null)) : List.of();
@@ -54,7 +54,7 @@ final class M3ChipSkin extends M3InteractiveSkin<Tag> {
 
     /// Paints MD3 chip container, selected checkmark, hover lift, state layer, remove icon, and focus ring.
     @Override
-    public void paint(Tag c, Canvas canvas, Rect box, float scale) {
+    public void paint(TagWidget c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty()) return;
         var tokens = tokens(c);
         var colors = tokens.colors();

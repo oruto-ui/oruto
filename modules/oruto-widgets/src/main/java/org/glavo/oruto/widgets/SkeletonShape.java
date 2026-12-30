@@ -2,7 +2,7 @@ package org.glavo.oruto.widgets;
 
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Geometry preset used by {@link Skeleton} placeholder blocks.
+/// Geometry preset used by {@link SkeletonWidget} placeholder blocks.
 @NotNullByDefault
 public enum SkeletonShape {
     /// Sharp-cornered rectangle.

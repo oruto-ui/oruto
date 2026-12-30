@@ -175,7 +175,7 @@ final class TooltipTest {
     @Test void nonBlockingDrawerDismissesOnOutsidePress() {
         try (var app = host()) {
             var outside = ActionButtonWidget.of("Outside");
-            var drawer = Drawer.of("Inspector", BoxWidget.create().size(120, 40)).modal(false).extent(140);
+            var drawer = DrawerWidget.of("Inspector", BoxWidget.create().size(120, 40)).modal(false).extent(140);
             app.mount(StackWidget.create().children(outside, drawer));
             app.runtime().runEventBatch(drawer::open);
             app.commit();

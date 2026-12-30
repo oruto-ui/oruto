@@ -61,7 +61,7 @@ final class ProductivityControlsTest {
     /// Focus remains in the editor while navigating.
     @Test void single() {
         try (var app = host()) {
-            var picker = Autocomplete.of(options(), null);
+            var picker = AutocompleteWidget.of(options(), null);
             app.mount(ColumnWidget.create().children(picker));
             var target = new FocusTarget(picker.input());
             assertTrue(app.runtime().focusManager().requestFocus(target, true));
@@ -87,7 +87,7 @@ final class ProductivityControlsTest {
     /// Pointer selection stays in the input. Only explicit clearing resets the committed value.
     @Test void pointerSelection() {
         try (var app = host()) {
-            var picker = Autocomplete.of(options(), null);
+            var picker = AutocompleteWidget.of(options(), null);
             app.mount(ColumnWidget.create().children(picker));
             var box = bounds(app, picker.input());
             app.click(box.centerX(), box.centerY());
@@ -102,7 +102,7 @@ final class ProductivityControlsTest {
     /// Repeated choices retain the popup and empty backspace removes the last tag.
     @Test void multi() {
         try (var app = host()) {
-            var picker = Autocomplete.multi(options(), List.of());
+            var picker = AutocompleteWidget.multi(options(), List.of());
             app.mount(ColumnWidget.create().children(picker));
             app.runtime().focusManager().requestFocus(new FocusTarget(picker.input()), true);
             app.pressKey(DOWN, 0, null);
@@ -122,7 +122,7 @@ final class ProductivityControlsTest {
     @Test void palette() {
         try (var app = host()) {
             var result = new AtomicInteger();
-            var palette = CommandPalette.of(List.of(
+            var palette = CommandPaletteWidget.of(List.of(
                     CommandItem.of("long", "Other great things", () -> result.set(2)),
                     CommandItem.of("open", "Open Graphics", () -> result.set(1))));
             var prior = ActionButtonWidget.of("Launch", palette::open);
@@ -239,7 +239,7 @@ final class ProductivityControlsTest {
     /// Clicking the trailing dropdown chevron toggles the Autocomplete popup.
     @Test void autocompleteChevronToggle() {
         try (var app = host()) {
-            var picker = Autocomplete.of(options(), null);
+            var picker = AutocompleteWidget.of(options(), null);
             app.mount(ColumnWidget.create().children(picker));
             var field = bounds(app, picker);
             float chevronX = field.maxX() - 12f;

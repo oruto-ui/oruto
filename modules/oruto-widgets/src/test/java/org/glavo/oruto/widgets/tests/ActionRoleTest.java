@@ -18,7 +18,7 @@ import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.Themes;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.DialogWidget;
-import org.glavo.oruto.widgets.Menu;
+import org.glavo.oruto.widgets.MenuWidget;
 import org.glavo.oruto.widgets.MenuItem;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -76,7 +76,7 @@ final class ActionRoleTest {
         var legacy = new MenuItem("Open", "", false, () -> {});
         assertEquals(ActionRole.DEFAULT, legacy.role());
 
-        var menu = Menu.of("Edit", List.of(legacy, item));
+        var menu = MenuWidget.of("Edit", List.of(legacy, item));
         var ui = HeadlessTestPlatform.create(new Size(320, 200), 1, Color.WHITE);
         ui.runtime().mount(ColumnWidget.create().children(menu), Environment.empty().with(Theme.KEY, Themes.light()));
         ui.runtime().commitFrame(1L);

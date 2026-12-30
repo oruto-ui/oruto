@@ -14,10 +14,10 @@ import org.glavo.oruto.spi.host.AppMenuRole;
 import org.glavo.oruto.theme.PlatformEtiquette;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.CheckState;
-import org.glavo.oruto.widgets.CommandBar;
+import org.glavo.oruto.widgets.CommandBarWidget;
 import org.glavo.oruto.widgets.CommandBarItem;
 import org.glavo.oruto.widgets.CommandItem;
-import org.glavo.oruto.widgets.Menu;
+import org.glavo.oruto.widgets.MenuWidget;
 import org.glavo.oruto.widgets.UIAction;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -37,8 +37,8 @@ final class UIActionTest {
                 .tooltip("Save document");
 
         var button = ActionButtonWidget.of(action);
-        var bar = new CommandBar().primaryCommands(List.of(CommandBarItem.of(action)));
-        var menu = Menu.ofActions("File", List.of(action));
+        var bar = new CommandBarWidget().primaryCommands(List.of(CommandBarItem.of(action)));
+        var menu = MenuWidget.ofActions("File", List.of(action));
         var paletteItem = CommandItem.of(action, PlatformEtiquette.WINDOWS_LINUX);
 
         try (var ui = new UIRuntime()) {

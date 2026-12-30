@@ -124,9 +124,9 @@ final class FeedbackAndOverlayWidgetsTest {
     @Test void tagActionsAndWrapping() {
         try (var app = host()) {
             var removed = new AtomicInteger();
-            var first = Tag.of("Alpha").selectable(false, ignored -> {}).removable(removed::incrementAndGet);
-            var second = Tag.of("Beta").selectable(true, ignored -> {});
-            app.mount(ColumnWidget.create().children(BoxWidget.create().width(90).child(TagGroup.of(first, second))));
+            var first = TagWidget.of("Alpha").selectable(false, ignored -> {}).removable(removed::incrementAndGet);
+            var second = TagWidget.of("Beta").selectable(true, ignored -> {});
+            app.mount(ColumnWidget.create().children(BoxWidget.create().width(90).child(TagGroupWidget.of(first, second))));
             var alpha = requireNonNull(app.findByRoleAndName(SemanticRole.CHECKBOX, "Alpha"));
             var beta = requireNonNull(app.findByRoleAndName(SemanticRole.CHECKBOX, "Beta"));
             assertTrue(beta.bounds().y() >= alpha.bounds().maxY());
@@ -143,7 +143,7 @@ final class FeedbackAndOverlayWidgetsTest {
 
     @Test void logicalWrapping() {
         for (var mode : WritingMode.values()) try (var app = host()) {
-            var tags = TagGroup.of(Tag.of("First"), Tag.of("Second"), Tag.of("Third"));
+            var tags = TagGroupWidget.of(TagWidget.of("First"), TagWidget.of("Second"), TagWidget.of("Third"));
             var box = mode.isVertical() ? BoxWidget.create().height(84) : BoxWidget.create().width(84);
             app.mount(ColumnWidget.create().children(box.child(tags)), Environment.empty()
                     .with(Environment.WRITING_MODE, mode).with(Environment.TEXT_DIRECTION, TextDirection.RTL));
@@ -163,7 +163,7 @@ final class FeedbackAndOverlayWidgetsTest {
     @Test void notifications() {
         for (var tone : Tone.values()) try (var app = host()) {
             var calls = new AtomicInteger();
-            var alert = InlineAlert.of(tone, "Update", "Check settings").action("Details", calls::incrementAndGet)
+            var alert = InlineAlertWidget.of(tone, "Update", "Check settings").action("Details", calls::incrementAndGet)
                     .dismissible(calls::incrementAndGet);
             app.mount(ColumnWidget.create().children(alert));
             var role = tone == Tone.NEGATIVE || tone == Tone.WARNING ? SemanticRole.ALERT : SemanticRole.STATUS;
@@ -177,7 +177,7 @@ final class FeedbackAndOverlayWidgetsTest {
     @Test void collapsedPath() {
         try (var app = host()) {
             var calls = new AtomicInteger();
-            app.mount(ColumnWidget.create().children(Breadcrumb.of(BreadcrumbItem.of("Root", calls::incrementAndGet),
+            app.mount(ColumnWidget.create().children(BreadcrumbWidget.of(BreadcrumbItem.of("Root", calls::incrementAndGet),
                     BreadcrumbItem.of("Hidden", calls::incrementAndGet), BreadcrumbItem.current("Here")).maxVisible(2)));
             app.click(button(app, "Root"));
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "...")));
@@ -194,7 +194,7 @@ final class FeedbackAndOverlayWidgetsTest {
 
     @Test void accordionNavigation() {
         try (var app = host()) {
-            app.mount(Accordion.of(items()).initiallyExpanded("a").allowCollapseAll(false));
+            app.mount(AccordionWidget.of(items()).initiallyExpanded("a").allowCollapseAll(false));
             app.click(button(app, "Alpha"));
             assertTrue(button(app, "Alpha").hasFlag(SemanticFlag.EXPANDED));
             app.pressKey(DOWN, 0, null);
@@ -209,7 +209,7 @@ final class FeedbackAndOverlayWidgetsTest {
         }
         try (var app = host()) {
             var open = Signal.of(Set.of("a"));
-            app.mount(Accordion.controlled(items(), open, open::set).allowMultiple(true).keepMounted(true));
+            app.mount(AccordionWidget.controlled(items(), open, open::set).allowMultiple(true).keepMounted(true));
             app.click(button(app, "Gamma"));
             assertEquals(Set.of("a", "c"), open.peek());
         }
@@ -217,7 +217,7 @@ final class FeedbackAndOverlayWidgetsTest {
 
     @Test void verticalHeaderNavigation() {
         for (var mode : List.of(WritingMode.VERTICAL_LR, WritingMode.VERTICAL_RL)) try (var app = host()) {
-            app.mount(Accordion.of(items()), Environment.empty().with(Environment.WRITING_MODE, mode));
+            app.mount(AccordionWidget.of(items()), Environment.empty().with(Environment.WRITING_MODE, mode));
             app.click(button(app, "Alpha"));
             app.pressKey(mode == WritingMode.VERTICAL_LR ? RIGHT : LEFT, 0, null);
             assertEquals("Gamma", requireNonNull(app.runtime().focusManager().currentFocus()).widget().semanticName());
@@ -233,8 +233,8 @@ final class FeedbackAndOverlayWidgetsTest {
                 app.mount(FlexWidget.create(FlexDirection.BLOCK).gap(6).children(
                         BadgeWidget.dot(Tone.POSITIVE), BadgeWidget.of("Ready", Tone.ACCENT).variant(BadgeVariant.SOLID),
                         BadgeWidget.of("Info").variant(BadgeVariant.OUTLINE), DividerWidget.auto(),
-                        TagGroup.of(Tag.of("Mode").selectable(true, ignored -> {}), Tag.of("Filter")),
-                        InlineAlert.of(Tone.WARNING, "Alert"), Accordion.of(items())),
+                        TagGroupWidget.of(TagWidget.of("Mode").selectable(true, ignored -> {}), TagWidget.of("Filter")),
+                        InlineAlertWidget.of(Tone.WARNING, "Alert"), AccordionWidget.of(items())),
                         Environment.empty().with(Theme.KEY, theme).with(Environment.WRITING_MODE, mode));
                 assertTrue(app.renderPNG(SceneRenderResources.EMPTY).length > 100);
             }

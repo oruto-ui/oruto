@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.io.File;
 import java.io.IOException;
 import java.lang.classfile.ClassFile;
+import java.lang.classfile.ClassModel;
 import java.lang.classfile.constantpool.ClassEntry;
+import java.lang.reflect.AccessFlag;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -20,9 +22,25 @@ import org.junit.jupiter.api.Test;
 /// independently prunable for Shadow JAR {@code minimize()} and GraalVM {@code native-image}.
 @NotNullByDefault
 final class DeclarativePruningGuardrailsTest {
+    /// Packages covered by the 100% Flutter-style naming-uniformity invariant.
+    private static final Set<String> UNIFORM_PACKAGES = Set.of(
+            "org/glavo/oruto/core/widgets",
+            "org/glavo/oruto/widgets",
+            "org/glavo/oruto/widgets/collection",
+            "org/glavo/oruto/widgets/editor",
+            "org/glavo/oruto/widgets/svg",
+            "org/glavo/oruto/widgets/docking",
+            "org/glavo/oruto/canvas"
+    );
+
     /// Umbrella facade class names forbidden across all published modules.
     private static final Set<String> FORBIDDEN_FACADES = Set.of(
             "UI", "CoreUI", "CollectionUI", "EditorUI", "SVGUI", "DockingUI", "CanvasUI"
+    );
+
+    /// Low-level retained wrapper primitives without declarative counterparts.
+    private static final Set<String> RETAINED_EXCEPTIONS = Set.of(
+            "EnvironmentProvider", "AnimatedSizeBox", "SliverViewport", "SelectionRegion"
     );
 
     /// Maps compiled internal class names (e.g. {@code org/glavo/oruto/core/widgets/Text}) to class file paths.
@@ -155,5 +173,76 @@ final class DeclarativePruningGuardrailsTest {
                 "org/glavo/oruto/widgets/collection/VirtualGridWidget",
                 "org/glavo/oruto/widgets/collection/VirtualTreeWidget"
         ), List.of());
+    }
+
+    /// Walks bytecode superclasses to check whether {@code internalName} extends {@code targetSuper}.
+    private static boolean extendsClass(Map<String, ClassModel> models, String internalName, String targetSuper) {
+        var current = internalName;
+        var seen = new HashSet<String>();
+        while (current != null && seen.add(current)) {
+            if (current.equals(targetSuper)) return true;
+            var model = models.get(current);
+            if (model == null) return false;
+            var sup = model.superclass();
+            current = sup.map(ClassEntry::asInternalName).orElse(null);
+        }
+        return false;
+    }
+
+    /// Walks bytecode interfaces and superclasses to check whether {@code internalName} implements {@code targetIface}.
+    private static boolean implementsInterface(Map<String, ClassModel> models, String internalName, String targetIface) {
+        var current = internalName;
+        var seen = new HashSet<String>();
+        while (current != null && seen.add(current)) {
+            var model = models.get(current);
+            if (model == null) return false;
+            for (var iface : model.interfaces()) {
+                if (iface.asInternalName().equals(targetIface)) return true;
+                if (implementsInterface(models, iface.asInternalName(), targetIface)) return true;
+            }
+            current = model.superclass().map(ClassEntry::asInternalName).orElse(null);
+        }
+        return false;
+    }
+
+    /// Enforces 100% Flutter-style naming uniformity across all core, widgets, and extension packages:
+    /// every concrete public retained {@code Widget} ends with {@code Widget}, and no concrete
+    /// {@code WidgetSpec} ends with {@code Spec}.
+    @Test
+    void namingUniformityAcrossAllWidgetPackages() throws IOException {
+        var index = indexClasses();
+        var models = new HashMap<String, ClassModel>();
+        for (var entry : index.entrySet()) {
+            models.put(entry.getKey(), ClassFile.of().parse(Files.readAllBytes(entry.getValue())));
+        }
+        var widgetViolations = new java.util.TreeSet<String>();
+        var specViolations = new java.util.TreeSet<String>();
+        for (var entry : models.entrySet()) {
+            String name = entry.getKey();
+            int slash = name.lastIndexOf('/');
+            if (slash < 0) continue;
+            String pkg = name.substring(0, slash);
+            if (!UNIFORM_PACKAGES.contains(pkg)) continue;
+            String simple = name.substring(slash + 1);
+            if (simple.contains("$")) continue; // Skip nested helper classes.
+            var model = entry.getValue();
+            var flags = model.flags();
+            if (!flags.has(AccessFlag.PUBLIC) || flags.has(AccessFlag.ABSTRACT) || flags.has(AccessFlag.INTERFACE)) {
+                continue;
+            }
+            if (extendsClass(models, name, "org/glavo/oruto/core/component/Widget")
+                    && !simple.endsWith("Widget")
+                    && !RETAINED_EXCEPTIONS.contains(simple)) {
+                widgetViolations.add(name);
+            }
+            if (implementsInterface(models, name, "org/glavo/oruto/core/component/WidgetSpec")
+                    && simple.endsWith("Spec")) {
+                specViolations.add(name);
+            }
+        }
+        assertTrue(widgetViolations.isEmpty(),
+                "Concrete public retained Widget subclasses must end with 'Widget': " + widgetViolations);
+        assertTrue(specViolations.isEmpty(),
+                "Concrete public WidgetSpec classes must use short names without 'Spec' suffix: " + specViolations);
     }
 }

@@ -57,7 +57,7 @@ import org.glavo.oruto.spi.surface.TitlebarCapability;
 import org.glavo.oruto.spi.surface.TitlebarMode;
 import org.glavo.oruto.spi.surface.WindowSurface;
 import org.glavo.oruto.widgets.ActionButtonWidget;
-import org.glavo.oruto.widgets.ToastHost;
+import org.glavo.oruto.widgets.ToastHostWidget;
 import org.glavo.oruto.core.toast.ToastRequest;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;

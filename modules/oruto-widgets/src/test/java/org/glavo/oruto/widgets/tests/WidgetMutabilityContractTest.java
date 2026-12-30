@@ -9,13 +9,13 @@ import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.theme.ControlSize;
-import org.glavo.oruto.widgets.Accordion;
+import org.glavo.oruto.widgets.AccordionWidget;
 import org.glavo.oruto.widgets.AccordionItem;
 import org.glavo.oruto.widgets.DialogWidget;
 import org.glavo.oruto.widgets.DisclosureWidget;
-import org.glavo.oruto.widgets.Drawer;
+import org.glavo.oruto.widgets.DrawerWidget;
 import org.glavo.oruto.widgets.DrawerSide;
-import org.glavo.oruto.widgets.Modal;
+import org.glavo.oruto.widgets.ModalWidget;
 import org.glavo.oruto.widgets.NumberFieldWidget;
 import org.glavo.oruto.widgets.PopoverWidget;
 import org.glavo.oruto.widgets.PopoverPlacement;
@@ -32,9 +32,9 @@ final class WidgetMutabilityContractTest {
         var popover = PopoverWidget.of(TextWidget.of("anchor"), TextWidget.of("body"));
         var dialog = DialogWidget.of("Title", TextWidget.of("body"));
         var disclosure = DisclosureWidget.of("More", TextWidget.of("body"));
-        var drawer = Drawer.of("Side", TextWidget.of("body"));
-        var modal = Modal.of(TextWidget.of("body"));
-        var accordion = Accordion.of(List.of(AccordionItem.of("a", "A", TextWidget.of("body"))));
+        var drawer = DrawerWidget.of("Side", TextWidget.of("body"));
+        var modal = ModalWidget.of(TextWidget.of("body"));
+        var accordion = AccordionWidget.of(List.of(AccordionItem.of("a", "A", TextWidget.of("body"))));
         var number = NumberFieldWidget.of(5);
 
         try (var runtime = new UIRuntime()) {

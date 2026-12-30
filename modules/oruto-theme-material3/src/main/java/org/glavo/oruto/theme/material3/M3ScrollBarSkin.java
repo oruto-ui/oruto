@@ -10,26 +10,26 @@ import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.material3.internal.M3SpringValue;
-import org.glavo.oruto.widgets.ScrollBar;
+import org.glavo.oruto.widgets.ScrollBarWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 
 import static org.glavo.oruto.theme.material3.M3Drawing.*;
 
 /// Minimal Material Design 3 pill scrollbar animating thickness and tint across interaction states.
 @NotNullByDefault
-final class M3ScrollBarSkin implements ControlSkin<ScrollBar> {
+final class M3ScrollBarSkin implements ControlSkin<ScrollBarWidget> {
     /// Animated thumb thickness (`4dp` resting, `6dp` engaged).
     private final M3SpringValue widthSpring = new M3SpringValue();
 
     /// Releases the thickness spring on skin replacement.
     @Override
-    public void uninstall(ScrollBar c) {
+    public void uninstall(ScrollBarWidget c) {
         widthSpring.detach();
     }
 
     /// Reserves an unobtrusive hit region without shifting content layout.
     @Override
-    public LayoutMetrics measure(ScrollBar c, LayoutContext cx, BoxConstraints limits) {
+    public LayoutMetrics measure(ScrollBarWidget c, LayoutContext cx, BoxConstraints limits) {
         float span = c.isVertical() ? limits.maxHeight() : limits.maxWidth();
         if (!Float.isFinite(span)) span = 160f;
         var size = limits.constrain(c.isVertical() ? new Size(10f, span) : new Size(span, 10f));
@@ -38,7 +38,7 @@ final class M3ScrollBarSkin implements ControlSkin<ScrollBar> {
 
     /// Paints the full-pill thumb along the active scroll axis.
     @Override
-    public void paint(ScrollBar c, Canvas canvas, Rect b, float scale) {
+    public void paint(ScrollBarWidget c, Canvas canvas, Rect b, float scale) {
         if (b.isEmpty()) return;
         var tokens = tokens(c);
         var colors = tokens.colors();

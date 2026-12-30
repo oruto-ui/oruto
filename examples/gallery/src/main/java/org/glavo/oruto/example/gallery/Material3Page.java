@@ -62,10 +62,10 @@ import org.glavo.oruto.widgets.ProgressBarWidget;
 import org.glavo.oruto.widgets.RadioGroupWidget;
 import org.glavo.oruto.widgets.RadioOption;
 import org.glavo.oruto.widgets.SegmentOption;
-import org.glavo.oruto.widgets.SegmentedControl;
+import org.glavo.oruto.widgets.SegmentedControlWidget;
 import org.glavo.oruto.widgets.SliderWidget;
 import org.glavo.oruto.widgets.SpinnerWidget;
-import org.glavo.oruto.widgets.Tag;
+import org.glavo.oruto.widgets.TagWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.widgets.Tone;
 import org.glavo.oruto.widgets.icon.IconWidget;
@@ -293,12 +293,12 @@ final class Material3Page {
                         .errorText(Signal.computed(() -> invalid.get() ? "Enter a description" : null)).maxLength(80)).gap(16f);
         var filter = Signal.of(true);
         var removed = Signal.of(false);
-        var chips = row().children(Tag.of("Filter").selectable(filter, filter::set),
-                Tag.of("Assist").leadingIcon(StandardIcon.PLUS).selectable(false, ignored -> notice.set("Suggestion added")),
+        var chips = row().children(TagWidget.of("Filter").selectable(filter, filter::set),
+                TagWidget.of("Assist").leadingIcon(StandardIcon.PLUS).selectable(false, ignored -> notice.set("Suggestion added")),
                 SwitchWidget.of(removed, hidden -> hidden ? ActionButtonWidget.of("Restore", () -> removed.set(false))
-                        .controlStyle(ControlStyle.QUIET) : Tag.of("Input").removable(() -> removed.set(true))));
+                        .controlStyle(ControlStyle.QUIET) : TagWidget.of("Input").removable(() -> removed.set(true))));
         var unit = Signal.of("Week");
-        var segments = SegmentedControl.controlled(List.of(SegmentOption.of("Day", "Day"),
+        var segments = SegmentedControlWidget.controlled(List.of(SegmentOption.of("Day", "Day"),
                 SegmentOption.of("Week", "Week"), SegmentOption.of("Month", "Month")), unit, unit::set);
         var options = AdaptivePairWidget.of(620f,
                 column().children(chips, row().children(CheckboxWidget.of("Pin"), ToggleSwitchWidget.of("Sync", true))),
@@ -406,7 +406,7 @@ final class Material3Page {
     private static Widget adaptivePreviewCard() {
         var previewWidth = Signal.of(720f);
         var selectedDest = Signal.of("home");
-        var controls = SegmentedControl.controlled(List.of(
+        var controls = SegmentedControlWidget.controlled(List.of(
                         SegmentOption.of(420f, "Compact (420)"),
                         SegmentOption.of(720f, "Medium (720)"),
                         SegmentOption.of(920f, "Expanded (920)")),

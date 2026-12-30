@@ -9,7 +9,7 @@ import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
-import org.glavo.oruto.widgets.Tag;
+import org.glavo.oruto.widgets.TagWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.icon.VectorIcons;
 import java.util.List;
@@ -20,31 +20,31 @@ import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
 
 /// Selectable tag with an independent round removal affordance.
 @NotNullByDefault
-final class S2TagSkin implements ControlSkin<Tag> {
+final class S2TagSkin implements ControlSkin<TagWidget> {
     /// Label for the current control size.
     private @Nullable TextLayoutResult caption;
 
     /// Reserves the trailing target separately from the label.
-    @Override public LayoutMetrics measure(Tag c, LayoutContext cx, BoxConstraints limits) {
+    @Override public LayoutMetrics measure(TagWidget c, LayoutContext cx, BoxConstraints limits) {
         caption = label(c, c.label(), c.size(), 400);
         float width = advance(c, caption, c.label()) + (c.icon() == null ? 0 : 20) + (c.isRemovable() ? 36 : 16);
         return measureBox(c, limits, width, c.theme().height(c.size()));
     }
 
     /// Returns the trailing part in both physical orientations.
-    private Rect close(Tag c, Rect b) {
+    private Rect close(TagWidget c, Rect b) {
         float width = Math.min(length(c, b), 24);
         return slot(c, b, length(c, b) - width, width, thickness(c, b));
     }
 
     /// Projects a keyboard-accessible remove button when present.
-    @Override public @Unmodifiable List<SubPart> subParts(Tag c, Rect b) {
+    @Override public @Unmodifiable List<SubPart> subParts(TagWidget c, Rect b) {
         return c.isRemovable() ? List.of(new SubPart(c.removePart(), close(c, b), true, false,
                 SemanticRole.BUTTON, "Remove " + c.label(), null, null, null)) : List.of();
     }
 
     /// Highlights selection and removal independently.
-    @Override public void paint(Tag c, Canvas canvas, Rect box, float scale) {
+    @Override public void paint(TagWidget c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty()) return;
         var p = c.theme().palette();
         boolean disabled = c.isEffectivelyDisabled();

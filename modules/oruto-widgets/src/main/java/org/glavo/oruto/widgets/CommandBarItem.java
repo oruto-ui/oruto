@@ -7,7 +7,7 @@ import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Immutable descriptor for a command or separator inside {@link CommandBar} / {@link CommandBarFlyout}.
+/// Immutable descriptor for a command or separator inside {@link CommandBarWidget} / {@link CommandBarFlyoutWidget}.
 @NotNullByDefault
 public record CommandBarItem(
         String label,

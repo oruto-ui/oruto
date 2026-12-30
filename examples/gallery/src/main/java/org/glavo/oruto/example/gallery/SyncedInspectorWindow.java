@@ -14,10 +14,10 @@ import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.widgets.ActionButtonWidget;
-import org.glavo.oruto.widgets.ColorPicker;
-import org.glavo.oruto.widgets.FormField;
+import org.glavo.oruto.widgets.ColorPickerWidget;
+import org.glavo.oruto.widgets.FormFieldWidget;
 import org.glavo.oruto.widgets.SegmentOption;
-import org.glavo.oruto.widgets.SegmentedControl;
+import org.glavo.oruto.widgets.SegmentedControlWidget;
 import org.glavo.oruto.widgets.TextFieldWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
@@ -109,7 +109,7 @@ final class SyncedInspectorWindow {
     /// Builds the shared appearance switcher and accent ColorPicker.
     private static Widget appearanceCard(GalleryState state, StudioMessages m) {
         var appearance = Signal.computed(() -> state.theme.get().appearance());
-        var switcher = SegmentedControl.controlled(List.of(
+        var switcher = SegmentedControlWidget.controlled(List.of(
                 SegmentOption.of(ThemeAppearance.LIGHT, m.light()),
                 SegmentOption.of(ThemeAppearance.DARK, m.dark()),
                 SegmentOption.of(ThemeAppearance.HIGH_CONTRAST, m.highContrast())),
@@ -117,17 +117,17 @@ final class SyncedInspectorWindow {
                     state.followSystem.set(false);
                     state.setAppearance(next);
                 }).fullWidth(true);
-        var picker = ColorPicker.controlled(state.accentPreview, state.accentPreview::set);
+        var picker = ColorPickerWidget.controlled(state.accentPreview, state.accentPreview::set);
         return GalleryComponents.surfaceCard(
                 FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        FormField.of(m.menuTheme(), switcher),
-                        FormField.of(m.ctColorPicker(), picker)));
+                        FormFieldWidget.of(m.menuTheme(), switcher),
+                        FormFieldWidget.of(m.ctColorPicker(), picker)));
     }
 
     /// Builds the live project name input bound to {@link GalleryState#projectName}.
     private static Widget projectCard(GalleryState state, StudioMessages m) {
         var input = TextFieldWidget.controlled(state.projectName, state.projectName::set).clearable(true);
-        return GalleryComponents.surfaceCard(FormField.of(m.ctProjectName(), input));
+        return GalleryComponents.surfaceCard(FormFieldWidget.of(m.ctProjectName(), input));
     }
 
     /// Builds live readouts for the Collections table selection, starred count, and Kanban board counts.

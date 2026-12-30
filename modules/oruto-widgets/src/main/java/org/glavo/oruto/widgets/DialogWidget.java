@@ -343,7 +343,7 @@ public final class DialogWidget extends Component {
                         })
                         .bind(StyleKey.SHADOW, () -> Theme.from(environment()).metrics().elevationLg()))
                 .child(FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(org.glavo.oruto.core.widgets.CrossAxisAlignment.STRETCH)
-                        .gap(18).children(heading, new ContentSlot(body), actions));
+                        .gap(18).children(heading, new ContentSlotWidget(body), actions));
         var cardSlot = new org.glavo.oruto.core.component.ContainerWidget() {
             { children(card); }
             @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {

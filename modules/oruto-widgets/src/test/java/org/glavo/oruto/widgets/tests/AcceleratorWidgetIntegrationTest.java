@@ -13,7 +13,7 @@ import org.glavo.oruto.core.input.KeyboardAccelerator;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.theme.PlatformEtiquette;
 import org.glavo.oruto.widgets.ActionButtonWidget;
-import org.glavo.oruto.widgets.Menu;
+import org.glavo.oruto.widgets.MenuWidget;
 import org.glavo.oruto.widgets.MenuItem;
 import org.glavo.oruto.widgets.TooltipWidget;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -49,7 +49,7 @@ final class AcceleratorWidgetIntegrationTest {
 
         var item = MenuItem.of("Save", acc, () -> {});
         assertSame(acc, item.accelerator());
-        var menu = Menu.of("File", List.of(item));
+        var menu = MenuWidget.of("File", List.of(item));
         assertNotNull(menu);
     }
 }

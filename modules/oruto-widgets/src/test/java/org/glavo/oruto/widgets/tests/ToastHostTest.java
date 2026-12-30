@@ -32,8 +32,8 @@ final class ToastHostTest {
         try (var app = host()) {
             var queue = new ToastController();
             var body = BoxWidget.create();
-            app.mount(ToastHost.of(queue, body).maxVisible(1), Environment.empty().with(org.glavo.oruto.core.widgets.TextWidget.FONTS, TestFonts.chain()));
-            assertSame(queue, body.environment().get(ToastHost.CONTROLLER));
+            app.mount(ToastHostWidget.of(queue, body).maxVisible(1), Environment.empty().with(org.glavo.oruto.core.widgets.TextWidget.FONTS, TestFonts.chain()));
+            assertSame(queue, body.environment().get(ToastHostWidget.CONTROLLER));
             queue.show(ToastRequest.success("First").durationMillis(500));
             var calls = new AtomicInteger();
             queue.show(ToastRequest.info("Second").action("Undo", calls::incrementAndGet));
@@ -63,7 +63,7 @@ final class ToastHostTest {
         try (var app = host()) {
             var queue = new ToastController();
             queue.show(ToastRequest.warning("Warning").durationMillis(0));
-            app.mount(ToastHost.of(queue, BoxWidget.create()));
+            app.mount(ToastHostWidget.of(queue, BoxWidget.create()));
             assertNotNull(app.findByRoleAndName(SemanticRole.ALERT, "Warning"));
             assertEquals(0, app.runtime().activeTickers());
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "×")));
@@ -76,7 +76,7 @@ final class ToastHostTest {
         var theme = org.glavo.oruto.base.reactive.Signal.of(org.glavo.oruto.theme.Themes.light());
         var queue = new ToastController();
         queue.show(ToastRequest.info("Notice").durationMillis(0));
-        var hostWidget = ToastHost.of(queue, BoxWidget.create()).position(ToastPosition.TOP_END);
+        var hostWidget = ToastHostWidget.of(queue, BoxWidget.create()).position(ToastPosition.TOP_END);
         var root = new org.glavo.oruto.core.component.EnvironmentProvider(
                 Environment.empty()
                         .with(org.glavo.oruto.theme.Theme.KEY, org.glavo.oruto.theme.Theme.dynamic(theme))
