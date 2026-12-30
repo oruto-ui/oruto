@@ -8,6 +8,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.VirtualizationScope;
+import org.glavo.oruto.core.component.WidgetSource;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.layout.BoxConstraints;
@@ -57,7 +58,7 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
     /// Logical vertical travel.
     private final AxisScrollPosition verticalPosition = new AxisScrollPosition(
             ScrollAxis.VERTICAL, () -> this.offset, () -> 0, () -> Math.max(0, contentExtent() - this.viewport),
-            this::viewportHeight, this::contentExtent, this::scrollTo);
+            this::viewportHeight, this::contentExtent, this::scrollTo).bindOwner(this);
 
     /// Current vertical document position.
     @Override public ScrollPosition verticalScrollPosition() { return verticalPosition; }
@@ -301,7 +302,7 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
 
     /// Only viewport realization can change this list's slots.
     @Override
-    public VirtualList<T> children(Widget... widgets) {
+    public VirtualList<T> children(WidgetSource... sources) {
         checkMutation();
         throw new UnsupportedOperationException("Use the list's item source to change rows");
     }

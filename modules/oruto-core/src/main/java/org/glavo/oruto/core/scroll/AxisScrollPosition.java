@@ -1,9 +1,11 @@
 package org.glavo.oruto.core.scroll;
 
 import java.time.Duration;
+import java.util.Objects;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.UIRuntime;
+import org.glavo.oruto.core.component.Widget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -59,6 +61,8 @@ public final class AxisScrollPosition implements ScrollPosition {
     private @Nullable UIRuntime runtime;
     /// Optional application handle retained across mounts.
     private @Nullable ScrollController controller;
+    /// Optional owning viewport widget enabling transactional controller handoff.
+    private @Nullable Widget owner;
     /// Allocated on first observation.
     private @Nullable Signal<ScrollMetrics> signal;
     /// Whether this mount already has a pending publication.
@@ -78,6 +82,15 @@ public final class AxisScrollPosition implements ScrollPosition {
 
     /// Direction of travel.
     @Override public ScrollAxis axis() { return axis; }
+
+    /// Associates this position with its owning viewport widget for transactional controller handoff.
+    public AxisScrollPosition bindOwner(Widget owner) {
+        this.owner = Objects.requireNonNull(owner, "owner");
+        return this;
+    }
+
+    /// Returns the owning viewport widget, or {@code null} if unbound.
+    @Override public @Nullable Widget ownerWidget() { return owner; }
 
     /// Logical document coordinate.
     @Override public double offset() { return offset.getAsDouble(); }

@@ -85,7 +85,7 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Thin retained node. A mount owns its effects, while extension slots are paid for on demand.
 @NotNullByDefault
-public abstract class Widget implements LayoutParticipant {
+public abstract non-sealed class Widget implements WidgetSource, LayoutParticipant {
     /// Sparse direct and bubbling callbacks.
     private static final PropertyKey<EnumMap<FocusEventKind, Consumer<FocusEvent>>> FOCUS_EVENTS = new PropertyKey<>();
     /// Optional reactive attachment.
@@ -130,6 +130,8 @@ public abstract class Widget implements LayoutParticipant {
     private static final PropertyKey<Runnable> ON_ACCESS_KEY = new PropertyKey<>();
     /// Optional shortcut-override negotiation handler consulted before window-scoped accelerators fire.
     private static final PropertyKey<Consumer<ShortcutOverrideEvent>> SHORTCUT_OVERRIDE = new PropertyKey<>();
+    /// Optional pre-mount dynamic property effect binders attached on every mount.
+    private static final PropertyKey<List<Consumer<EffectScope>>> MOUNT_EFFECTS = new PropertyKey<>();
 
     /// Single keyboard accelerator binding attached to a widget.
     @NotNullByDefault
@@ -1219,6 +1221,41 @@ public abstract class Widget implements LayoutParticipant {
     }
 
     /// Detached descriptions can be configured while building.
+    /// Returns this retained widget for single-site mounting.
+    @Override public final Widget materialize() {
+        return this;
+    }
+
+    /// Rejects configuration calls attempted after this widget has been attached to a parent or mounted.
+    protected final void checkBeforeMount() {
+        if (mountScope != null || parent != null) {
+            throw new IllegalStateException("Must be configured before mount");
+        }
+    }
+
+    /// Registers a dynamic property binder invoked with this widget's {@link EffectScope} on every mount.
+    public final void attachMountEffect(Consumer<EffectScope> binder) {
+        Objects.requireNonNull(binder, "binder");
+        @Nullable List<Consumer<EffectScope>> list = property(MOUNT_EFFECTS);
+        if (list == null) {
+            list = new ArrayList<>(2);
+            store(MOUNT_EFFECTS, list);
+        }
+        list.add(binder);
+        if (mountScope != null) {
+            binder.accept(mountScope);
+        }
+    }
+
+    /// Runs all registered dynamic property binders against the newly created mount scope.
+    final void bindMountEffects(EffectScope scope) {
+        @Nullable List<Consumer<EffectScope>> list = property(MOUNT_EFFECTS);
+        if (list == null) return;
+        for (int i = 0; i < list.size(); i++) {
+            list.get(i).accept(scope);
+        }
+    }
+
     protected final void checkMutation() {
         if (mountScope != null) host().checkExternalMutation();
     }

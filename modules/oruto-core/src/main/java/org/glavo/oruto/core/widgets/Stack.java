@@ -4,6 +4,7 @@ import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.PropertyKey;
+import org.glavo.oruto.core.component.WidgetSource;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicContext;
@@ -49,8 +50,8 @@ public final class Stack extends ContainerWidget {
 
     /// Replaces direct children in document order.
     @Override
-    public Stack children(Widget... widgets) {
-        super.children(widgets);
+    public Stack children(WidgetSource... sources) {
+        super.children(sources);
         return this;
     }
 

@@ -13,6 +13,7 @@ import org.glavo.oruto.base.reactive.*;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.core.component.WidgetSource;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
@@ -198,7 +199,7 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
     public final double overscrollY() { return driver.overscrollY(); }
 
     /// Columns and the item source exclusively determine the child slots.
-    @Override public VirtualTable<T> children(Widget... children) { throw new UnsupportedOperationException("Table slots are virtualized"); }
+    @Override public VirtualTable<T> children(WidgetSource... children) { throw new UnsupportedOperationException("Table slots are virtualized"); }
     /// Provides the table landmark.
     @Override public SemanticRole semanticRole() { return SemanticRole.TABLE; }
     /// All cell geometry is relative to the clipped viewport.

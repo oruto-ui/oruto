@@ -3,6 +3,7 @@ package org.glavo.oruto.core.widgets;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.core.component.WidgetSource;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.BaselineKind;
@@ -86,8 +87,8 @@ public sealed class Flex extends ContainerWidget permits Row, Column {
 
     /// Replaces direct children in document order.
     @Override
-    public Flex children(Widget... widgets) {
-        super.children(widgets);
+    public Flex children(WidgetSource... sources) {
+        super.children(sources);
         return this;
     }
 

@@ -8,13 +8,18 @@ import java.util.function.Function;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.component.Widget;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// One logical axis of a viewport, in double-precision logical pixels.
 @NotNullByDefault
 public interface ScrollPosition {
     /// Direction of travel.
     ScrollAxis axis();
+
+    /// Returns the widget owning this scroll position, or {@code null} when standalone.
+    default @Nullable Widget ownerWidget() { return null; }
 
     /// Current logical offset, independent of the placement origin.
     double offset();

@@ -33,7 +33,7 @@ public abstract class Component extends Widget {
     }
 
     /// Called exactly once for each attempted mount.
-    protected abstract Widget build(BuildContext cx);
+    protected abstract WidgetSource build(BuildContext cx);
 
     /// Whether to paint the component's styled background, shadow and border behind its child.
     /// Decoration does not affect measurement. The component reserves its own content insets.
@@ -43,7 +43,7 @@ public abstract class Component extends Widget {
     @Override
     final void attach() {
         owner.initialize(() -> {
-            var child = host().initialize(() -> build(new BuildContext(this, owner)));
+            var child = host().initialize(() -> build(new BuildContext(this, owner)).materialize());
             host().replace(this, List.of(child));
         });
     }

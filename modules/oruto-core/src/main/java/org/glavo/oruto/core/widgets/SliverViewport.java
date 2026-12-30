@@ -9,6 +9,7 @@ import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.VirtualizationScope;
+import org.glavo.oruto.core.component.WidgetSource;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.EventPhase;
@@ -107,7 +108,7 @@ public final class SliverViewport extends ContainerWidget
         transactionPolicy(TransactionPolicy.IGNORE_IMPLICIT);
         this.axis = axis;
         position = new AxisScrollPosition(axis, this::scrollOffset, () -> 0, this::limit,
-                this::viewportExtent, this::contentExtent, this::scrollTo);
+                this::viewportExtent, this::contentExtent, this::scrollTo).bindOwner(this);
         boolean horizontal = axis == ScrollAxis.HORIZONTAL;
         onPointer(EventPhase.CAPTURING, this::interruptHeaders);
         onPointer(EventPhase.AT_TARGET, this::interruptHeaders);
@@ -190,7 +191,7 @@ public final class SliverViewport extends ContainerWidget
     public SliverViewport add(Widget widget) { return add(Sliver.of(widget)); }
 
     /// Direct child slots belong to the section layout.
-    @Override public SliverViewport children(Widget... widgets) {
+    @Override public SliverViewport children(WidgetSource... sources) {
         throw new UnsupportedOperationException("Use slivers(...) or add(...)");
     }
 

@@ -1,14 +1,16 @@
 package org.glavo.oruto.core.scroll;
 
 import java.time.Duration;
+import java.util.function.DoubleConsumer;
 import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.MountId;
 import org.glavo.oruto.core.UIRuntime;
+import org.glavo.oruto.core.component.ControllerAttachment;
+import org.glavo.oruto.core.component.Widget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.function.DoubleConsumer;
 
 /// A single-axis application handle with at most one live viewport.
 @NotNullByDefault
@@ -17,6 +19,10 @@ public final class ScrollController {
     private double initialOffset;
     /// Current live attachment.
     private @Nullable ScrollPosition position;
+    /// Mount generation captured when {@link #position} attached.
+    private @Nullable MountId positionMount;
+    /// Transactional handoff coordinator for widget-owned scroll positions.
+    private final ControllerAttachment<ScrollPosition> attachment = new ControllerAttachment<>("ScrollController");
     /// Lazily observed attachment changes.
     private @Nullable MetricsView view;
 
@@ -76,21 +82,51 @@ public final class ScrollController {
     /// Applies the initial request through the appropriate lifecycle path.
     void attach(ScrollPosition next, DoubleConsumer initialize) {
         if (position == next) return;
-        if (position != null) throw new IllegalStateException("Scroll controller already attached");
+        @Nullable Widget nextOwner = next.ownerWidget();
+        if (position != null) {
+            ScrollPosition previous = position;
+            @Nullable Widget prevOwner = previous.ownerWidget();
+            if (nextOwner != null && prevOwner != null && nextOwner.isMounted() && prevOwner.isMounted()) {
+                double prevInitial = initialOffset;
+                @Nullable MountId prevMount = positionMount;
+                attachment.attach(nextOwner, next, () -> {
+                    position = previous;
+                    positionMount = prevMount;
+                    initialOffset = prevInitial;
+                    if (view != null) view.changed(previous);
+                });
+                if (initialOffset != 0 && next.offset() == 0) initialize.accept(initialOffset);
+                position = next;
+                positionMount = nextOwner.mountId();
+                if (view != null) view.changed(next);
+                return;
+            }
+            throw new IllegalStateException("Scroll controller already attached");
+        }
+        if (nextOwner != null && nextOwner.isMounted()) {
+            attachment.attach(nextOwner, next);
+        }
         if (initialOffset != 0 && next.offset() == 0) initialize.accept(initialOffset);
         position = next;
+        positionMount = nextOwner != null && nextOwner.isMounted() ? nextOwner.mountId() : null;
         if (view != null) view.changed(next);
     }
 
     /// Releases only a matching live position.
     public void detach(ScrollPosition current) {
         if (position != current) return;
+        @Nullable Widget currentOwner = current.ownerWidget();
+        if (currentOwner != null && positionMount != null) {
+            attachment.detach(currentOwner, positionMount);
+        }
         position = null;
+        positionMount = null;
         if (view != null) view.changed(current);
     }
 
     /// Seeks now or supplies the next initial offset.
     public void jumpTo(double offset) {
+        attachment.checkThread();
         if (!Double.isFinite(offset)) throw new IllegalArgumentException("Nonfinite offset");
         if (position == null) initialOffset = offset;
         else position.jumpTo(offset);
@@ -98,6 +134,7 @@ public final class ScrollController {
 
     /// Animates an attached position or records the next initial offset.
     public void animateTo(double offset, Duration duration) {
+        attachment.checkThread();
         AxisScrollPosition.checkAnimation(offset, duration);
         if (position == null) initialOffset = offset;
         else position.animateTo(offset, duration);
@@ -105,6 +142,7 @@ public final class ScrollController {
 
     /// Returns all travel while detached.
     public double consumeDelta(double delta) {
+        attachment.checkThread();
         if (!Double.isFinite(delta)) throw new IllegalArgumentException("Nonfinite scroll delta");
         return position == null ? delta : position.consumeDelta(delta);
     }

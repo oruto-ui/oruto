@@ -13,25 +13,25 @@ public final class Show extends Widget {
     /// Visibility dependency.
     private final BooleanSupplier condition;
     /// Lazy child description.
-    private final Supplier<? extends Widget> builder;
+    private final Supplier<? extends WidgetSource> builder;
     /// Last observed choice.
     private boolean visible;
     /// Whether the condition has been evaluated during this mount.
     private boolean initialized;
 
     /// Saves the two independent lazy computations.
-    private Show(BooleanSupplier condition, Supplier<? extends Widget> builder) {
+    private Show(BooleanSupplier condition, Supplier<? extends WidgetSource> builder) {
         this.condition = Objects.requireNonNull(condition);
         this.builder = Objects.requireNonNull(builder);
     }
 
     /// Evaluates the condition reactively.
-    public static Show when(BooleanSupplier condition, Supplier<? extends Widget> builder) {
+    public static Show when(BooleanSupplier condition, Supplier<? extends WidgetSource> builder) {
         return new Show(condition, builder);
     }
 
     /// Observes a primitive source.
-    public static Show when(ReadableBooleanSignal condition, Supplier<? extends Widget> builder) {
+    public static Show when(ReadableBooleanSignal condition, Supplier<? extends WidgetSource> builder) {
         return when(condition::get, builder);
     }
 
@@ -53,7 +53,7 @@ public final class Show extends Widget {
     @Override
     void reconcile() {
         if (visible == children.isEmpty()) {
-            host().replace(this, visible ? List.of(host().initialize(builder)) : List.of());
+            host().replace(this, visible ? List.of(host().initialize(() -> builder.get().materialize())) : List.of());
         }
     }
 

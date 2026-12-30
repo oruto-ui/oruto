@@ -6,6 +6,7 @@ import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.core.component.WidgetSource;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.layout.BoxConstraints;
@@ -123,7 +124,7 @@ public final class ScrollView extends ContainerWidget implements ScrollableViewp
     /// Logical horizontal travel.
     private final AxisScrollPosition horizontalPosition = new AxisScrollPosition(
             ScrollAxis.HORIZONTAL, () -> this.scrollX, () -> 0, this::maxX,
-            this::viewportWidth, this::contentWidth, v -> scrollTo(v, this.scrollY));
+            this::viewportWidth, this::contentWidth, v -> scrollTo(v, this.scrollY)).bindOwner(this);
 
     /// Current horizontal document position.
     @Override public ScrollPosition horizontalScrollPosition() { return horizontalPosition; }
@@ -138,7 +139,7 @@ public final class ScrollView extends ContainerWidget implements ScrollableViewp
     /// Logical vertical travel.
     private final AxisScrollPosition verticalPosition = new AxisScrollPosition(
             ScrollAxis.VERTICAL, () -> this.scrollY, () -> 0, this::maxY,
-            this::viewportHeight, this::contentHeight, v -> scrollTo(this.scrollX, v));
+            this::viewportHeight, this::contentHeight, v -> scrollTo(this.scrollX, v)).bindOwner(this);
 
     /// Current vertical document position.
     @Override public ScrollPosition verticalScrollPosition() { return verticalPosition; }
@@ -457,16 +458,16 @@ public final class ScrollView extends ContainerWidget implements ScrollableViewp
     }
 
     /// Replaces the scrollable content.
-    public ScrollView child(Widget child) {
+    public ScrollView child(WidgetSource child) {
         children(child);
         return this;
     }
 
     /// Accepts one content subtree or clears the existing one.
     @Override
-    public ScrollView children(Widget... widgets) {
-        if (widgets.length > 1) throw new IllegalArgumentException("Only one scroll child is supported");
-        super.children(widgets);
+    public ScrollView children(WidgetSource... sources) {
+        if (sources.length > 1) throw new IllegalArgumentException("Only one scroll child is supported");
+        super.children(sources);
         return this;
     }
 

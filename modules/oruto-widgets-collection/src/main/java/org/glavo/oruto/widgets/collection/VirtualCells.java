@@ -275,7 +275,7 @@ abstract class VirtualCells<T, V extends VirtualCells<T, V>> extends ContainerWi
 
     /// The viewport owns its realized slots.
     @Override
-    public final ContainerWidget children(Widget... widgets) {
+    public final ContainerWidget children(WidgetSource... sources) {
         throw new UnsupportedOperationException("Use the data source");
     }
 

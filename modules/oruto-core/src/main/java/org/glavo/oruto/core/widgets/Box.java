@@ -257,16 +257,16 @@ public final class Box extends ContainerWidget {
         return clip;
     }
 
-    /// Replaces the sole child.
-    public Box child(Widget widget) {
-        return children(widget);
+    /// Materializes and replaces the sole child from a {@link org.glavo.oruto.core.component.WidgetSource}.
+    public Box child(org.glavo.oruto.core.component.WidgetSource source) {
+        return children(source.materialize());
     }
 
-    /// Replaces direct children in document order.
+    /// Materializes and replaces direct children from {@link org.glavo.oruto.core.component.WidgetSource}s.
     @Override
-    public Box children(Widget... widgets) {
-        if (widgets.length > 1) throw new IllegalArgumentException("A box accepts only one child");
-        super.children(widgets);
+    public Box children(org.glavo.oruto.core.component.WidgetSource... sources) {
+        if (sources.length > 1) throw new IllegalArgumentException("A box accepts only one child");
+        super.children(sources);
         return this;
     }
 

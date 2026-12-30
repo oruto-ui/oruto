@@ -9,6 +9,7 @@ import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.animation.SpringState;
 import org.glavo.oruto.core.component.CompositionBinding;
 import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.core.component.WidgetSource;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.BoxConstraints;
@@ -96,14 +97,14 @@ public final class AnimatedSizeBox extends ContainerWidget implements FrameTicke
     }
 
     /// Replaces the sole child.
-    public AnimatedSizeBox child(Widget child) {
+    public AnimatedSizeBox child(WidgetSource child) {
         return children(child);
     }
 
     /// Accepts at most one child.
-    @Override public AnimatedSizeBox children(Widget... widgets) {
-        if (widgets.length > 1) throw new IllegalArgumentException("AnimatedSizeBox accepts only one child");
-        super.children(widgets);
+    @Override public AnimatedSizeBox children(WidgetSource... sources) {
+        if (sources.length > 1) throw new IllegalArgumentException("AnimatedSizeBox accepts only one child");
+        super.children(sources);
         return this;
     }
 

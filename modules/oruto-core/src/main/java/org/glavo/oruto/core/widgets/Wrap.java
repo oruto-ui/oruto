@@ -3,6 +3,7 @@ package org.glavo.oruto.core.widgets;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.core.component.WidgetSource;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.layout.*;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -33,13 +34,13 @@ public final class Wrap extends ContainerWidget {
     public static Wrap create() { return new Wrap(); }
 
     /// Flows children in source order.
-    public static Wrap of(Widget... items) { return create().children(items); }
+    public static Wrap of(WidgetSource... items) { return create().children(items); }
 
     /// Replaces the ordered children.
-    @Override public Wrap children(Widget... items) { super.children(items); return this; }
+    @Override public Wrap children(WidgetSource... items) { super.children(items); return this; }
 
     /// Takes a snapshot of the ordered children.
-    public Wrap children(List<? extends Widget> items) { return children(items.toArray(Widget[]::new)); }
+    @Override public Wrap children(List<? extends WidgetSource> items) { super.children(items); return this; }
 
     /// Chooses the main axis.
     public Wrap direction(FlexDirection value) {

@@ -121,6 +121,10 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
     private boolean previousStyleActive;
     /// A failed live root cannot be published again until explicitly replaced.
     private boolean blocked;
+    /// Reference counts of subtrees currently being retired by active replace() calls.
+    private final Map<Widget, Integer> retiringCounts = new IdentityHashMap<>();
+    /// Stack of rollback callback lists for nested replace() transactions.
+    private final ArrayDeque<List<Runnable>> replaceRollbacks = new ArrayDeque<>();
     /// Mount currently registering work for phase eight.
     private @Nullable EffectScope callbackOwner;
     /// The only framework source permitted to update a retained keyed row.
@@ -201,13 +205,14 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
     }
 
     /// Mounts at the next structural reconciliation.
-    public final void mount(Widget widget) {
-        mount(widget, Environment.empty());
+    public final void mount(WidgetSource source) {
+        mount(source, Environment.empty());
     }
 
     /// Stages an unattached root without discarding a healthy tree during build.
-    public final void mount(Widget widget, Environment environment) {
+    public final void mount(WidgetSource source, Environment environment) {
         checkExternalMutation();
+        Widget widget = Objects.requireNonNull(source, "source").materialize();
         if (widget.parent != null || widget.mountScope != null) throw new IllegalStateException("Root already attached");
         requestedEnvironment = Objects.requireNonNull(environment);
         requested = widget;
@@ -547,14 +552,39 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
         }
     }
 
+    /// Reports whether {@code widget} or any ancestor is currently retiring inside an active {@link #replace}.
+    final boolean isRetiring(Widget widget) {
+        if (retiringCounts.isEmpty()) return false;
+        for (@Nullable Widget current = widget; current != null; current = current.parent) {
+            if (retiringCounts.containsKey(current)) return true;
+        }
+        return false;
+    }
+
+    /// Registers a rollback hook executed in reverse order if the enclosing {@link #replace} fails during attach.
+    final void onReplaceRollback(Runnable action) {
+        Objects.requireNonNull(action, "action");
+        @Nullable List<Runnable> top = replaceRollbacks.peek();
+        if (top != null) top.add(action);
+    }
+
     /// Stages new children first. A failed builder leaves existing rows untouched.
     final void replace(Widget parent, @Unmodifiable List<Widget> next) {
         validate(parent, next);
         var keep = new IdentityHashMap<Widget, Boolean>();
+        for (var child : next) keep.put(child, true);
+        var retiring = new ArrayList<Widget>();
+        for (var old : parent.children) {
+            if (!keep.containsKey(old)) {
+                retiring.add(old);
+                retiringCounts.merge(old, 1, Integer::sum);
+            }
+        }
+        var rollbacks = new ArrayList<Runnable>();
+        replaceRollbacks.push(rollbacks);
         var additions = new ArrayList<Widget>();
         try {
             for (var child : next) {
-                keep.put(child, true);
                 if (child.mountScope == null) {
                     child.parent = parent;
                     additions.add(child);
@@ -562,11 +592,28 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
                 }
             }
         } catch (RuntimeException | Error failure) {
+            // Restore controller handoffs before disposing newly staged children.
+            for (int i = rollbacks.size() - 1; i >= 0; i--) {
+                try {
+                    rollbacks.get(i).run();
+                } catch (RuntimeException | Error rollbackFailure) {
+                    failure.addSuppressed(rollbackFailure);
+                }
+            }
             for (var child : additions) {
                 dispose(child, failure);
                 child.parent = null;
             }
             throw failure;
+        } finally {
+            replaceRollbacks.pop();
+            for (var old : retiring) {
+                @Nullable Integer count = retiringCounts.get(old);
+                if (count != null) {
+                    if (count <= 1) retiringCounts.remove(old);
+                    else retiringCounts.put(old, count - 1);
+                }
+            }
         }
         @Nullable Throwable error = null;
         for (var old : parent.children) {
@@ -642,6 +689,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
                     @Nullable var motion = node.property(CompositionAttachment.KEY);
                     if (motion != null) motion.mount().run();
                     node.attach();
+                    node.bindMountEffects(attempt.scope());
                     if (selectors.remove(node) != null) node.reconcile();
                     for (int ci = 0, count = node.children.size(); ci < count; ci++) {
                         var child = node.children.get(ci);
