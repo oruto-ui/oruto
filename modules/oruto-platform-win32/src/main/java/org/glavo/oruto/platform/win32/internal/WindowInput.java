@@ -59,8 +59,11 @@ public final class WindowInput {
                 }
                 var action = (message & 1) != 0 ? HostKeyAction.UP
                         : (lParam & 0x40000000L) != 0 ? HostKeyAction.REPEAT : HostKeyAction.DOWN;
-                listener.onKeyEvent(new HostKeyEvent(action, (int) wParam, (int) (lParam >>> 16) & 0x1ff,
-                        null, mask, System.nanoTime()));
+                int scan = (int) (lParam >>> 16) & 0x1ff;
+                int hid = Win32Keymap.hidUsageFromSet1(scan);
+                boolean altGraph = (mask & 6) == 6 && scan == 0x138;
+                listener.onKeyEvent(new HostKeyEvent(action, (int) wParam, scan,
+                        null, mask, System.nanoTime(), hid, null, null, altGraph));
             }
             case 0x0106 -> {
                 // TranslateMessage posts WM_SYSCHAR with KF_ALTDOWN set; keep Alt+Space for system menu.

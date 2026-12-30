@@ -602,8 +602,15 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             popups.getLast().deliverKeyEvent(event);
             return;
         }
+        var physical = SessionIMECoordinator.physicalKey(event);
+        @Nullable var logical = event.logicalCharacter() != null && !event.logicalCharacter().isEmpty()
+                ? org.glavo.oruto.core.input.LogicalKey.of(event.logicalCharacter())
+                : (physical != PhysicalKey.UNKNOWN ? org.glavo.oruto.core.input.LogicalKey.named(physical) : null);
+        @Nullable var shifted = event.shiftedLogicalCharacter() != null && !event.shiftedLogicalCharacter().isEmpty()
+                ? org.glavo.oruto.core.input.LogicalKey.of(event.shiftedLogicalCharacter())
+                : null;
         var key = new KeyEvent(KeyAction.valueOf(event.action().name()),
-                SessionIMECoordinator.physicalKey(event.virtualKeyCode()),
+                physical, logical, shifted, event.altGraph(),
                 event.text(), event.modifiersMask(), event.timestampNanos());
         input(() -> {
             // Text editors already insert a space on physical SPACE.

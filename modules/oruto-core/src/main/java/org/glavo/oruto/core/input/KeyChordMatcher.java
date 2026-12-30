@@ -53,10 +53,7 @@ public final class KeyChordMatcher {
 
     /// Returns true for standalone modifier presses that should not abort an active chord prefix.
     private static boolean isModifier(PhysicalKey key) {
-        return switch (key) {
-            case SHIFT, CONTROL, ALT, META -> true;
-            default -> false;
-        };
+        return key.isModifier();
     }
 
     /// Uses the live text target to suspend shortcuts during IME composition.

@@ -4,10 +4,18 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Physical keyboard transition with optional printable text.
+/// Physical keyboard transition paired with layout-dependent logical keys, AltGr flag, and optional text.
 @NotNullByDefault
-public record KeyEvent(KeyAction action, PhysicalKey physicalKey, @Nullable String text,
-                       int modifiersMask, long timestampNanos) {
+public record KeyEvent(
+        KeyAction action,
+        PhysicalKey physicalKey,
+        @Nullable LogicalKey logicalKey,
+        @Nullable LogicalKey shiftedLogicalKey,
+        boolean altGraph,
+        @Nullable String text,
+        int modifiersMask,
+        long timestampNanos
+) {
     /// Shift modifier.
     public static final int SHIFT = 1;
     /// Control modifier.
@@ -21,5 +29,16 @@ public record KeyEvent(KeyAction action, PhysicalKey physicalKey, @Nullable Stri
     public KeyEvent {
         Objects.requireNonNull(action);
         Objects.requireNonNull(physicalKey);
+    }
+
+    /// Preserves existing 5-argument callers without explicit logical keys or AltGr metadata.
+    public KeyEvent(KeyAction action, PhysicalKey physicalKey, @Nullable String text,
+                    int modifiersMask, long timestampNanos) {
+        this(action, physicalKey, null, null, false, text, modifiersMask, timestampNanos);
+    }
+
+    /// Returns the W3C keyboard zone derived from {@link #physicalKey()}.
+    public KeyLocation location() {
+        return physicalKey.location();
     }
 }

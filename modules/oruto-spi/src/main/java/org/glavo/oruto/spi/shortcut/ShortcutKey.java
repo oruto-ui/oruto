@@ -1,7 +1,8 @@
 package org.glavo.oruto.spi.shortcut;
 
-import org.jetbrains.annotations.*;
-/// Non-modifier desktop shortcut keys with the same codes as host key events.
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// Non-modifier desktop shortcut keys aligned with portable virtual key codes.
 @NotNullByDefault
 public enum ShortcutKey {
     /// A.
@@ -100,6 +101,30 @@ public enum ShortcutKey {
     F11(122),
     /// F12.
     F12(123),
+    /// F13.
+    F13(124),
+    /// F14.
+    F14(125),
+    /// F15.
+    F15(126),
+    /// F16.
+    F16(127),
+    /// F17.
+    F17(128),
+    /// F18.
+    F18(129),
+    /// F19.
+    F19(130),
+    /// F20.
+    F20(131),
+    /// F21.
+    F21(132),
+    /// F22.
+    F22(133),
+    /// F23.
+    F23(134),
+    /// F24.
+    F24(135),
     /// Space.
     SPACE(32),
     /// Enter.
@@ -131,12 +156,88 @@ public enum ShortcutKey {
     /// Down.
     DOWN(40),
     /// Print Screen.
-    PRINT_SCREEN(44);
+    PRINT_SCREEN(44),
+    /// Pause/Break.
+    PAUSE(19),
+    /// Context menu key.
+    CONTEXT_MENU(93),
+    /// Minus / hyphen.
+    MINUS(189),
+    /// Equal / plus.
+    EQUAL(187),
+    /// Left bracket.
+    BRACKET_LEFT(219),
+    /// Right bracket.
+    BRACKET_RIGHT(221),
+    /// Backslash.
+    BACKSLASH(220),
+    /// Semicolon.
+    SEMICOLON(186),
+    /// Quote / apostrophe.
+    QUOTE(222),
+    /// Backquote / grave accent.
+    BACKQUOTE(192),
+    /// Comma.
+    COMMA(188),
+    /// Period.
+    PERIOD(190),
+    /// Forward slash.
+    SLASH(191),
+    /// Numpad 0.
+    NUMPAD_0(96),
+    /// Numpad 1.
+    NUMPAD_1(97),
+    /// Numpad 2.
+    NUMPAD_2(98),
+    /// Numpad 3.
+    NUMPAD_3(99),
+    /// Numpad 4.
+    NUMPAD_4(100),
+    /// Numpad 5.
+    NUMPAD_5(101),
+    /// Numpad 6.
+    NUMPAD_6(102),
+    /// Numpad 7.
+    NUMPAD_7(103),
+    /// Numpad 8.
+    NUMPAD_8(104),
+    /// Numpad 9.
+    NUMPAD_9(105),
+    /// Numpad multiply.
+    NUMPAD_MULTIPLY(106),
+    /// Numpad add.
+    NUMPAD_ADD(107),
+    /// Numpad subtract.
+    NUMPAD_SUBTRACT(109),
+    /// Numpad decimal.
+    NUMPAD_DECIMAL(110),
+    /// Numpad divide.
+    NUMPAD_DIVIDE(111),
+    /// Media play/pause.
+    MEDIA_PLAY_PAUSE(179),
+    /// Media stop.
+    MEDIA_STOP(178),
+    /// Media next track.
+    MEDIA_TRACK_NEXT(176),
+    /// Media previous track.
+    MEDIA_TRACK_PREVIOUS(177),
+    /// Audio volume mute.
+    AUDIO_VOLUME_MUTE(173),
+    /// Audio volume down.
+    AUDIO_VOLUME_DOWN(174),
+    /// Audio volume up.
+    AUDIO_VOLUME_UP(175),
+    /// Browser back.
+    BROWSER_BACK(166),
+    /// Browser forward.
+    BROWSER_FORWARD(167);
 
     /// Host virtual key.
     private final int code;
+
     /// Associates a key with its host event code.
     ShortcutKey(int code) { this.code = code; }
+
     /// Portable host event code.
     public int virtualKey() { return code; }
 }

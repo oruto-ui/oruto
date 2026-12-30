@@ -131,7 +131,11 @@ public final class AccessKeyManager {
     /// Processes a keyboard transition, returning {@code true} when consumed by KeyTip mode.
     public boolean onKeyEvent(KeyEvent event) {
         PhysicalKey key = event.physicalKey();
-        if (key == PhysicalKey.ALT) {
+        if (key.isAlt()) {
+            if (event.altGraph()) {
+                altCandidate = false;
+                return false;
+            }
             if (event.action() == KeyAction.DOWN) {
                 int otherMods = event.modifiersMask() & (KeyEvent.CTRL | KeyEvent.SHIFT | KeyEvent.META);
                 // Strictly disqualify AltGr (Ctrl+Alt) and modified Alt presses.

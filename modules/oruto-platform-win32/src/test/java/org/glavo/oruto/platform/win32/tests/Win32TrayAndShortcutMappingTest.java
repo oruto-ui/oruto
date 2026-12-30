@@ -40,10 +40,11 @@ class Win32TrayAndShortcutMappingTest {
         for (var key:ShortcutKey.values()) for (int m=0;m<16;m++) {
             var map=Win32ShortcutMapper.map(new GlobalShortcut("test","Test",m,key));
             assertEquals(((m&1)!=0?4:0)|((m&4)!=0?1:0)|(m&10)|0x4000,map.modifiers());
-            assertTrue(map.vk()>0 && map.vk()<=123);
+            assertTrue(map.vk()>0 && map.vk()<=226);
         }
         assertEquals(44,ShortcutKey.PRINT_SCREEN.virtualKey());
         assertEquals(123,ShortcutKey.F12.virtualKey());
+        assertEquals(135,ShortcutKey.F24.virtualKey());
     }
 
     /// The caller cannot mutate a published image.

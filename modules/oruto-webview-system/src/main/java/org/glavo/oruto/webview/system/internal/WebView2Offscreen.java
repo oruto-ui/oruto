@@ -140,14 +140,27 @@ public final class WebView2Offscreen extends WebView2Engine implements OSRWebVie
             case DOWN -> 40;
             case PAGE_UP -> 33;
             case PAGE_DOWN -> 34;
-            case SHIFT -> 16;
-            case CONTROL -> 17;
-            case ALT -> 18;
-            case META -> 91;
+            case SHIFT_LEFT, SHIFT_RIGHT -> 16;
+            case CONTROL_LEFT, CONTROL_RIGHT -> 17;
+            case ALT_LEFT, ALT_RIGHT -> 18;
+            case META_LEFT -> 91;
+            case META_RIGHT -> 92;
+            case COMMA -> 188;
+            case PERIOD -> 190;
+            case MINUS -> 189;
+            case EQUAL -> 187;
+            case SLASH -> 191;
+            case SEMICOLON -> 186;
+            case QUOTE -> 222;
+            case BACKQUOTE -> 192;
+            case BRACKET_LEFT -> 219;
+            case BRACKET_RIGHT -> 221;
+            case BACKSLASH -> 220;
             case UNKNOWN -> 0;
             default -> key.name().length() == 1 ? key.name().charAt(0)
                     : key.name().startsWith("DIGIT_") ? key.name().charAt(6)
-                    : 112 + key.ordinal() - PhysicalKey.F1.ordinal();
+                    : key.isFunctionKey() ? 112 + key.ordinal() - PhysicalKey.F1.ordinal()
+                    : 0;
         };
         int m = event.modifiersMask();
         int modifiers = (m & 1) << 3 | (m & 2) | (m & 4) >> 2 | (m & 8) >> 1;

@@ -38,9 +38,9 @@ final class ModifierMatchAcceleratorTest {
         assertFalse(acc.matches(new KeyEvent(KeyAction.DOWN, PhysicalKey.PERIOD, ".",
                 KeyEvent.CTRL | KeyEvent.ALT, 3L), KeyEvent.CTRL));
 
-        assertEquals("Ctrl+PERIOD", acc.formatDisplay(KeyEvent.CTRL, false));
-        assertEquals("⌘PERIOD", acc.formatDisplay(KeyEvent.META, true));
-        assertEquals("Control+PERIOD", acc.formatA11y(KeyEvent.CTRL));
-        assertEquals("Meta+PERIOD", acc.formatA11y(KeyEvent.META));
+        assertEquals("Ctrl+.", acc.formatDisplay(KeyEvent.CTRL, false));
+        assertEquals("⌘.", acc.formatDisplay(KeyEvent.META, true));
+        assertEquals("Control+.", acc.formatA11y(KeyEvent.CTRL));
+        assertEquals("Meta+.", acc.formatA11y(KeyEvent.META));
     }
 }

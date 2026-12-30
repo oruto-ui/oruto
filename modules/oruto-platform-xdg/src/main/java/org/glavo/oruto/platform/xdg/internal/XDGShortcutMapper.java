@@ -47,7 +47,39 @@ public final class XDGShortcutMapper {
             case RIGHT -> 0xff53;
             case DOWN -> 0xff54;
             case PRINT_SCREEN -> 0xff61;
-            default -> key.virtualKey()>=112 ? 0xffbe+key.virtualKey()-112 : Character.toLowerCase(key.virtualKey());
+            case PAUSE -> 0xff13;
+            case CONTEXT_MENU -> 0xff67;
+            case MINUS -> '-';
+            case EQUAL -> '=';
+            case BRACKET_LEFT -> '[';
+            case BRACKET_RIGHT -> ']';
+            case BACKSLASH -> '\\';
+            case SEMICOLON -> ';';
+            case QUOTE -> '\'';
+            case BACKQUOTE -> '`';
+            case COMMA -> ',';
+            case PERIOD -> '.';
+            case SLASH -> '/';
+            case NUMPAD_MULTIPLY -> 0xffaa;
+            case NUMPAD_ADD -> 0xffab;
+            case NUMPAD_SUBTRACT -> 0xffad;
+            case NUMPAD_DECIMAL -> 0xffae;
+            case NUMPAD_DIVIDE -> 0xffaf;
+            case MEDIA_PLAY_PAUSE -> 0x1008ff14;
+            case MEDIA_STOP -> 0x1008ff15;
+            case MEDIA_TRACK_NEXT -> 0x1008ff17;
+            case MEDIA_TRACK_PREVIOUS -> 0x1008ff16;
+            case AUDIO_VOLUME_MUTE -> 0x1008ff12;
+            case AUDIO_VOLUME_DOWN -> 0x1008ff11;
+            case AUDIO_VOLUME_UP -> 0x1008ff13;
+            case BROWSER_BACK -> 0x1008ff26;
+            case BROWSER_FORWARD -> 0x1008ff27;
+            default -> {
+                int vk = key.virtualKey();
+                if (vk >= 96 && vk <= 105) yield 0xffb0 + (vk - 96);
+                if (vk >= 112 && vk <= 135) yield 0xffbe + (vk - 112);
+                yield Character.toLowerCase(vk);
+            }
         };
     }
 

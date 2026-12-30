@@ -28,19 +28,19 @@ final class AccessKeyManagerTest {
             var ak = ui.accessKeyManager();
 
             // Alt+Tab must NOT activate.
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.ALT, "", KeyEvent.ALT, 1L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.ALT_LEFT, "", KeyEvent.ALT, 1L));
             ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.TAB, "", KeyEvent.ALT, 2L));
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.UP, PhysicalKey.ALT, "", 0, 3L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.UP, PhysicalKey.ALT_LEFT, "", 0, 3L));
             assertFalse(ak.isActive());
 
             // Ctrl+Alt+E (AltGr) must NOT activate.
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.ALT, "", KeyEvent.CTRL | KeyEvent.ALT, 4L));
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.UP, PhysicalKey.ALT, "", KeyEvent.CTRL, 5L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.ALT_LEFT, "", KeyEvent.CTRL | KeyEvent.ALT, 4L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.UP, PhysicalKey.ALT_LEFT, "", KeyEvent.CTRL, 5L));
             assertFalse(ak.isActive());
 
             // Standalone Alt down+up activates.
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.ALT, "", KeyEvent.ALT, 6L));
-            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.UP, PhysicalKey.ALT, "", 0, 7L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.ALT_LEFT, "", KeyEvent.ALT, 6L));
+            ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.UP, PhysicalKey.ALT_LEFT, "", 0, 7L));
             assertTrue(ak.isActive());
             assertEquals(1, ak.activeTips().size());
 

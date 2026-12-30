@@ -29,3 +29,17 @@ This document summarizes real platform capabilities, rendering paths, input sema
 - **Direct Console (`oruto-platform-kms`)**: Single full-screen DRM/KMS output on little-endian 64-bit Linux/FreeBSD. Software scanout rotation disables GBM/EGL zero-copy presentation for that frame.
 - **Browser Hosts (`oruto-platform-web`, `oruto-platform-wasm`)**: Support only `NORMAL` and `FULLSCREEN` window states subject to user activation. `WebMirrorRole.OBSERVE_ONLY` mirrors trigger automatic privacy redaction notifications via `WebMirrorEndpoint`.
 - **Swing Bridge (`oruto-platform-swing`)**: Isolates all `java.desktop` dependencies in an optional module; the Swing EDT owns UI mutations, input, and presentation callbacks.
+
+## Keyboard Identity, Extended Keys, & Layout Shortcuts
+
+Oruto separates three keyboard layers in `HostKeyEvent` / `KeyEvent`:
+1. **`PhysicalKey` (normalized USB HID usage code)**: invariant across QWERTY, AZERTY, QWERTZ, Dvorak, Cyrillic, Greek, and JIS. Uses positional modifiers (`SHIFT_LEFT`/`RIGHT`, `CONTROL_LEFT`/`RIGHT`, `ALT_LEFT`/`RIGHT`, `META_LEFT`/`RIGHT`), full punctuation, ISO/JIS keys, standalone Numpad, `F1`–`F24`, lock/system/menu keys, browser/media keys, and CJK hardware keys.
+2. **`LogicalKey`**: layout-resolved symbol (`logicalCharacter` / `shiftedLogicalCharacter`) computed independently of `Ctrl`/`Meta` mangling, with automatic non-Latin fallback to physical ASCII keys for `KeyboardAccelerator.primaryChar(...)` and `KeyPattern.character(...)`.
+3. **Committed text (`text()` / `IMEEvent`)**: final localized characters including dead keys, AltGr, and CJK IME composition.
+
+| Feature | Win32 | macOS | XDG Wayland/X11 | SDL3 | Swing | Web / Wasm | Android | TUI |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Normalized HID Scancode** | Set-1 + `E0` (`Win32Keymap`) | Carbon table | evdev table | Native `SDL_Scancode` | Virtual + location | W3C `KeyboardEvent.code` | Fallback VK | Subset |
+| **Extended Function Keys** | `F1`–`F24` | `F1`–`F20` (Carbon limit) | `F1`–`F24` | `F1`–`F24` | `F1`–`F24` | `F1`–`F24` (browser may intercept `F5`/`F12`) | `F1`–`F12` | `F1`–`F12` + Kitty `F13`–`F24` |
+| **Left/Right Modifiers** | Distinct (`E0`) | Distinct | Distinct | Distinct | Distinct (`KEY_LOCATION_*`) | Distinct | Fallback | Merged |
+| **AltGr Protection** | `VK_RMENU` (`0x138`) + `Ctrl+Alt` | Option symbol | `ISO_Level3_Shift` | Driver-dependent | `VK_ALT_GRAPH` | `AltGraph` state | Meta/Alt | Limited |

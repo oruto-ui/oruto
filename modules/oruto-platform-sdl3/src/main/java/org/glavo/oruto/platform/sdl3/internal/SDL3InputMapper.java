@@ -39,6 +39,7 @@ public final class SDL3InputMapper {
         if (scan >= SCANCODE_A && scan <= SCANCODE_Z) return 'A' + scan - SCANCODE_A;
         if (scan >= SCANCODE_1 && scan < SCANCODE_0) return '1' + scan - SCANCODE_1;
         if (scan >= SCANCODE_F1 && scan <= SCANCODE_F12) return 112 + scan - SCANCODE_F1;
+        if (scan >= 104 && scan <= 115) return 124 + scan - 104; // F13-F24
         if (scan >= SCANCODE_KP_1 && scan <= SCANCODE_KP_9) return 97 + scan - SCANCODE_KP_1;
         return switch (scan) {
             case SCANCODE_0 -> '0';
@@ -123,10 +124,13 @@ public final class SDL3InputMapper {
     /// Printable text arrives separately from physical key events.
     public static HostKeyEvent key(MemorySegment event, long time) {
         int scan = event.get(JAVA_INT, 24);
+        int sym = event.get(JAVA_INT, 28);
         var action = event.get(JAVA_INT, 0) == EVENT_KEY_UP ? HostKeyAction.UP
                 : event.get(JAVA_BYTE, 37) != 0 ? HostKeyAction.REPEAT : HostKeyAction.DOWN;
-        return new HostKeyEvent(action, virtualKey(scan, event.get(JAVA_INT, 28)), scan, null,
-                modifiers(event.get(JAVA_SHORT, 32)), time);
+        @Nullable String logical = (sym >= 0x20 && sym <= 0x7E) ? Character.toString((char) sym) : null;
+        int hid = scan >= 4 && scan <= 0xFF ? scan : 0;
+        return new HostKeyEvent(action, virtualKey(scan, sym), scan, null,
+                modifiers(event.get(JAVA_SHORT, 32)), time, hid, logical, null, false);
     }
 
     /// Maps a pointer or boundary event, suppressing SDL's synthetic touch and pen mouse events.
