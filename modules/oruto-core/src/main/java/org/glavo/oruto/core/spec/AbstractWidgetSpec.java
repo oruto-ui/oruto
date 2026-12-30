@@ -1,0 +1,193 @@
+package org.glavo.oruto.core.spec;
+
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
+import org.glavo.oruto.base.reactive.ReadableFloatSignal;
+import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.core.animation.LayoutAnimationSpec;
+import org.glavo.oruto.core.animation.PresenceTransition;
+import org.glavo.oruto.core.animation.SharedElementSpec;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.core.focus.FocusHandle;
+import org.glavo.oruto.core.focus.FocusScopeConfig;
+import org.glavo.oruto.core.focus.FocusedValueKey;
+import org.glavo.oruto.core.input.EventPhase;
+import org.glavo.oruto.core.input.KeyEvent;
+import org.glavo.oruto.core.input.KeyboardAccelerator;
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.RoutedEventContext;
+import org.glavo.oruto.core.input.ShortcutOverrideEvent;
+import org.glavo.oruto.core.layout.EffectiveViewport;
+import org.glavo.oruto.core.scroll.BringIntoViewEvent;
+import org.glavo.oruto.core.style.StyleSheet;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+
+/// Base class for immutable {@link WidgetSpec} descriptions sharing the standard modifier API.
+@NotNullByDefault
+public abstract class AbstractWidgetSpec<S extends AbstractWidgetSpec<S>> implements WidgetSpec {
+    /// Immutable modifier bag shared across unconfigured nodes via {@link WidgetModifiers#EMPTY}.
+    protected final WidgetModifiers modifiers;
+
+    /// Stores the immutable modifier bag.
+    protected AbstractWidgetSpec(WidgetModifiers modifiers) {
+        this.modifiers = modifiers;
+    }
+
+    /// Returns a new spec copy carrying {@code next} modifiers.
+    protected abstract S withModifiers(WidgetModifiers next);
+
+    /// Constructs the concrete retained {@link Widget} instance before modifiers are applied.
+    protected abstract Widget createWidget();
+
+    /// Materializes a fresh {@link Widget} and applies all accumulated modifiers.
+    @Override
+    public final Widget materialize() {
+        Widget widget = createWidget();
+        modifiers.applyTo(widget);
+        return widget;
+    }
+
+    /// Applies an immutable {@link StyleSheet}.
+    public final S style(StyleSheet sheet) {
+        return withModifiers(modifiers.withStyle(sheet));
+    }
+
+    /// Applies a fixed logical size override.
+    public final S fixedSize(float width, float height) {
+        return withModifiers(modifiers.withFixedSize(new Size(width, height)));
+    }
+
+    /// Applies a static disabled flag.
+    public final S disabled(boolean value) {
+        return withModifiers(modifiers.withDisabled(BooleanProp.of(value)));
+    }
+
+    /// Binds a reactive disabled signal.
+    public final S disabled(ReadableBooleanSignal signal) {
+        return withModifiers(modifiers.withDisabled(BooleanProp.bind(signal)));
+    }
+
+    /// Applies a static opacity.
+    public final S opacity(float value) {
+        return withModifiers(modifiers.withOpacity(FloatProp.of(value)));
+    }
+
+    /// Binds a reactive opacity signal.
+    public final S opacity(ReadableFloatSignal signal) {
+        return withModifiers(modifiers.withOpacity(FloatProp.bind(signal)));
+    }
+
+    /// Applies a static accessible name.
+    public final S semanticName(String name) {
+        return withModifiers(modifiers.withSemanticName(Prop.of(name)));
+    }
+
+    /// Binds a reactive accessible name signal.
+    public final S semanticName(ReadableSignal<@Nullable String> signal) {
+        return withModifiers(modifiers.withSemanticName(Prop.bind(signal)));
+    }
+
+    /// Marks the widget as sensitive for privacy handling.
+    public final S sensitive(boolean value) {
+        return withModifiers(modifiers.withSensitive(value));
+    }
+
+    /// Opts the widget out of inherited redaction reasons.
+    public final S unredacted(boolean value) {
+        return withModifiers(modifiers.withUnredacted(value));
+    }
+
+    /// Sets an automation tag independent of accessible name.
+    public final S tag(String value) {
+        return withModifiers(modifiers.withTag(value));
+    }
+
+    /// Attaches an optional {@link FocusHandle}.
+    public final S focusHandle(@Nullable FocusHandle handle) {
+        return withModifiers(modifiers.withFocusHandle(handle));
+    }
+
+    /// Configures a local {@link FocusScopeConfig}.
+    public final S focusScope(FocusScopeConfig config) {
+        return withModifiers(modifiers.withFocusScope(config));
+    }
+
+    /// Exposes a contextual value along the focus ancestor chain.
+    public final <T> S focusedValue(FocusedValueKey<T> key, T value) {
+        return withModifiers(modifiers.withFocusedValue(key, value));
+    }
+
+    /// Configures an access-key mnemonic sequence.
+    public final S accessKey(@Nullable String sequence) {
+        return withModifiers(modifiers.withAccessKey(sequence));
+    }
+
+    /// Marks this widget as a nested access-key scope boundary.
+    public final S accessKeyScope(boolean enabled) {
+        return withModifiers(modifiers.withAccessKeyScope(enabled));
+    }
+
+    /// Attaches a keyboard accelerator binding.
+    public final S accelerator(KeyboardAccelerator accelerator, Runnable action) {
+        return withModifiers(modifiers.withAccelerator(accelerator, null, action));
+    }
+
+    /// Attaches a conditionally enabled keyboard accelerator binding.
+    public final S accelerator(KeyboardAccelerator accelerator, @Nullable BooleanSupplier enabled, Runnable action) {
+        return withModifiers(modifiers.withAccelerator(accelerator, enabled, action));
+    }
+
+    /// Enables or disables static subtree raster caching.
+    public final S cacheStaticRaster(boolean enabled) {
+        return withModifiers(modifiers.withCacheStaticRaster(enabled));
+    }
+
+    /// Sets the enter presence transition.
+    public final S enterTransition(@Nullable PresenceTransition transition) {
+        return withModifiers(modifiers.withEnterTransition(transition));
+    }
+
+    /// Sets the exit presence transition.
+    public final S exitTransition(@Nullable PresenceTransition transition) {
+        return withModifiers(modifiers.withExitTransition(transition));
+    }
+
+    /// Sets a shared element transition specification.
+    public final S sharedElement(@Nullable SharedElementSpec spec) {
+        return withModifiers(modifiers.withSharedElement(spec));
+    }
+
+    /// Sets a layout animation specification.
+    public final S animateLayout(@Nullable LayoutAnimationSpec spec) {
+        return withModifiers(modifiers.withLayoutAnimation(spec));
+    }
+
+    /// Registers a pointer event listener for {@code phase}.
+    public final S onPointer(EventPhase phase, Consumer<RoutedEventContext<PointerEvent>> listener) {
+        return withModifiers(modifiers.withPointerListener(phase, listener));
+    }
+
+    /// Registers a key event listener for {@code phase}.
+    public final S onKey(EventPhase phase, Consumer<RoutedEventContext<KeyEvent>> listener) {
+        return withModifiers(modifiers.withKeyListener(phase, listener));
+    }
+
+    /// Registers a bubbling bring-into-view handler.
+    public final S onBringIntoView(@Nullable Consumer<BringIntoViewEvent> handler) {
+        return withModifiers(modifiers.withOnBringIntoView(handler));
+    }
+
+    /// Registers an effective-viewport visibility observer.
+    public final S onEffectiveViewportChanged(@Nullable Consumer<EffectiveViewport> listener) {
+        return withModifiers(modifiers.withOnEffectiveViewportChanged(listener));
+    }
+
+    /// Registers a shortcut-override negotiation handler.
+    public final S onShortcutOverride(@Nullable Consumer<ShortcutOverrideEvent> handler) {
+        return withModifiers(modifiers.withOnShortcutOverride(handler));
+    }
+}

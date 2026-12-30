@@ -348,11 +348,27 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
                 | (stateChanged ? DirtyDomain.STYLE.mask() : 0));
     }
 
+    /// Whether a framework-owned reactive property slot is currently applying its update.
+    private boolean applyingReactiveProp;
     /// Only input and post-commit callbacks may mutate mounted descriptions.
     protected final void checkExternalMutation() {
         checkThread();
+        if (applyingReactiveProp && phase == REACTIVE_PROPAGATION) return;
         if (phase != IDLE && phase != EVENT_BATCH && phase != POST_COMMIT_EFFECTS) {
             throw new CommitPhaseViolationException(phase, "Mounted tree mutation");
+        }
+    }
+
+    /// Executes a framework-owned reactive property setter during propagation.
+    private static void applyReactivePropInternal(Widget node, Runnable action) {
+        var host = node.host();
+        host.checkThread();
+        boolean prev = host.applyingReactiveProp;
+        host.applyingReactiveProp = true;
+        try {
+            action.run();
+        } finally {
+            host.applyingReactiveProp = prev;
         }
     }
 
@@ -514,6 +530,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
 
     static {
         CoreInternalAccess.registerWidgetHost(WidgetHost::buildPaintOrderInternal);
+        CoreInternalAccess.registerReactivePropApplier(WidgetHost::applyReactivePropInternal);
     }
 
     /// Captures elevation once per projection attempt after refreshing dirty ancestor chains.

@@ -4,6 +4,7 @@ import java.util.Objects;
 import java.util.function.IntConsumer;
 import org.glavo.oruto.base.reactive.ReadableIntSignal;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.internal.CoreInternalAccess;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -54,7 +55,7 @@ public final class IntProp {
                 int next = source.get();
                 if (next != last[0]) {
                     last[0] = next;
-                    setter.accept(next);
+                    CoreInternalAccess.applyReactiveProp(target, () -> setter.accept(next));
                 }
             });
         });

@@ -4,6 +4,9 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.internal.CoreInternalAccess;
+import org.glavo.oruto.core.style.StyleBuilder;
+import org.glavo.oruto.core.style.StyleKey;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -41,6 +44,18 @@ public final class Prop<T> {
         return signal != null ? signal.peek() : constant;
     }
 
+    /// Writes this slot into {@code builder}, using zero-subscription {@code set} for static values.
+    public void bindStyle(StyleBuilder builder, StyleKey<T> key) {
+        Objects.requireNonNull(builder, "builder");
+        Objects.requireNonNull(key, "key");
+        if (signal == null) {
+            if (constant != null) builder.set(key, constant);
+        } else {
+            var source = signal;
+            builder.bind(key, source::get);
+        }
+    }
+
     /// Applies the initial value immediately; attaches a deduplicated mount effect only if dynamic.
     public void apply(Widget target, Consumer<@Nullable T> setter) {
         Objects.requireNonNull(target, "target");
@@ -59,7 +74,7 @@ public final class Prop<T> {
                 @Nullable T next = source.get();
                 if (!Objects.equals(next, last[0])) {
                     last[0] = next;
-                    setter.accept(next);
+                    CoreInternalAccess.applyReactiveProp(target, () -> setter.accept(next));
                 }
             });
         });

@@ -26,13 +26,13 @@ public final class KeyedEach<T> extends Widget {
     /// Stable business identity.
     private final Function<? super T, ?> key;
     /// Invoked only for newly introduced keys.
-    private final BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> builder;
+    private final BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSource> builder;
     /// Retained rows in document order.
     private Map<Object, Row<T>> rows = new LinkedHashMap<>();
 
     /// Captures the list binding and factories.
     private KeyedEach(ReadableSignal<List<T>> items, Function<? super T, ?> key,
-                      BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> builder) {
+                      BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSource> builder) {
         this.items = Objects.requireNonNull(items);
         this.key = Objects.requireNonNull(key);
         this.builder = Objects.requireNonNull(builder);
@@ -40,7 +40,7 @@ public final class KeyedEach<T> extends Widget {
 
     /// Supplies live item and index handles to each builder.
     public static <T> KeyedEach<T> of(ReadableSignal<List<T>> items, Function<? super T, ?> key,
-                                      BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> builder) {
+                                      BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSource> builder) {
         return new KeyedEach<>(items, key, builder);
     }
 
@@ -67,7 +67,7 @@ public final class KeyedEach<T> extends Widget {
             if (row == null) {
                 var value = Signal.of(item);
                 var position = Signal.ofInt(index);
-                row = new Row<>(value, position, host().initialize(() -> builder.apply(value, position)));
+                row = new Row<>(value, position, host().initialize(() -> builder.apply(value, position).materialize()));
             }
             next.put(id, row);
             nodes.add(row.widget());

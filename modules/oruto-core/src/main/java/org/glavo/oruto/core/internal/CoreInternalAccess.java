@@ -29,6 +29,14 @@ public final class CoreInternalAccess {
         PaintOrder buildPaintOrder(WidgetHost host);
     }
 
+    /// Hook allowing framework-owned reactive property slots to update mounted widgets during propagation.
+    @FunctionalInterface
+    @NotNullByDefault
+    public interface ReactivePropApplier {
+        /// Executes {@code action} against {@code target}'s host under reactive-prop permission.
+        void apply(Widget target, Runnable action);
+    }
+
     /// Hook attaching transitions to a {@link SceneProjector}.
     @FunctionalInterface
     @NotNullByDefault
@@ -69,6 +77,8 @@ public final class CoreInternalAccess {
 
     /// Registered {@link WidgetHost} hook.
     private static volatile @Nullable WidgetHostAccess widgetHost;
+    /// Registered reactive-prop applier.
+    private static volatile @Nullable ReactivePropApplier propApplier;
     /// Registered {@link SceneProjector} transition binder.
     private static volatile @Nullable SceneProjectorBinder projectorBinder;
     /// Registered {@link SceneProjector} transform reader.
@@ -84,6 +94,21 @@ public final class CoreInternalAccess {
     /// Registers {@link WidgetHost}'s internal paint-order hook.
     public static void registerWidgetHost(WidgetHostAccess access) {
         widgetHost = Objects.requireNonNull(access);
+    }
+
+    /// Registers the framework-owned reactive-prop applier.
+    public static void registerReactivePropApplier(ReactivePropApplier applier) {
+        propApplier = Objects.requireNonNull(applier);
+    }
+
+    /// Executes a framework-owned reactive property setter on {@code target}.
+    public static void applyReactiveProp(Widget target, Runnable action) {
+        var applier = propApplier;
+        if (applier != null && target.isMounted()) {
+            applier.apply(target, action);
+        } else {
+            action.run();
+        }
     }
 
     /// Registers {@link SceneProjector}'s internal hooks.

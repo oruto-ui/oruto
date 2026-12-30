@@ -1,0 +1,448 @@
+package org.glavo.oruto.core.spec;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import org.glavo.oruto.core.animation.LayoutAnimationSpec;
+import org.glavo.oruto.core.animation.PresenceTransition;
+import org.glavo.oruto.core.animation.SharedElementSpec;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.focus.FocusHandle;
+import org.glavo.oruto.core.focus.FocusScopeConfig;
+import org.glavo.oruto.core.focus.FocusedValueKey;
+import org.glavo.oruto.core.input.EventPhase;
+import org.glavo.oruto.core.input.KeyEvent;
+import org.glavo.oruto.core.input.KeyboardAccelerator;
+import org.glavo.oruto.core.input.PointerEvent;
+import org.glavo.oruto.core.input.RoutedEventContext;
+import org.glavo.oruto.core.input.ShortcutOverrideEvent;
+import org.glavo.oruto.core.layout.EffectiveViewport;
+import org.glavo.oruto.core.scroll.BringIntoViewEvent;
+import org.glavo.oruto.core.style.StyleKey;
+import org.glavo.oruto.core.style.StyleSheet;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
+
+/// Immutable modifier bag shared by all declarative {@link AbstractWidgetSpec} instances.
+///
+/// Unmodified nodes share {@link #EMPTY} so plain widget descriptions carry zero extra allocations.
+@NotNullByDefault
+public final class WidgetModifiers {
+    /// Shared singleton representing no modifiers.
+    public static final WidgetModifiers EMPTY = new WidgetModifiers(
+            null, null, null, null, false, false, null, null, null, Map.of(),
+            null, false, List.of(), false, null, null, null, null,
+            List.of(), List.of(), null, null, null, null
+    );
+
+    /// Single immutable keyboard accelerator binding entry.
+    @NotNullByDefault
+    public record AcceleratorEntry(KeyboardAccelerator accelerator, @Nullable BooleanSupplier enabled, Runnable action) {
+        /// Validates non-null accelerator and action.
+        public AcceleratorEntry {
+            Objects.requireNonNull(accelerator, "accelerator");
+            Objects.requireNonNull(action, "action");
+        }
+    }
+
+    /// Single immutable pointer listener entry.
+    @NotNullByDefault
+    public record PointerEntry(EventPhase phase, Consumer<RoutedEventContext<PointerEvent>> listener) {
+        /// Validates non-null phase and listener.
+        public PointerEntry {
+            Objects.requireNonNull(phase, "phase");
+            Objects.requireNonNull(listener, "listener");
+        }
+    }
+
+    /// Single immutable keyboard listener entry.
+    @NotNullByDefault
+    public record KeyEntry(EventPhase phase, Consumer<RoutedEventContext<KeyEvent>> listener) {
+        /// Validates non-null phase and listener.
+        public KeyEntry {
+            Objects.requireNonNull(phase, "phase");
+            Objects.requireNonNull(listener, "listener");
+        }
+    }
+
+    /// Optional style sheet applied before mount.
+    private final @Nullable StyleSheet styleSheet;
+    /// Optional disabled state slot.
+    private final @Nullable BooleanProp disabled;
+    /// Optional opacity style slot.
+    private final @Nullable FloatProp opacity;
+    /// Optional accessible name slot.
+    private final @Nullable Prop<@Nullable String> semanticName;
+    /// Marks the node as sensitive for privacy handling.
+    private final boolean sensitive;
+    /// Opts the node out of inherited redaction reasons.
+    private final boolean unredacted;
+    /// Optional automation tag.
+    private final @Nullable String tag;
+    /// Optional focus handle attachment.
+    private final @Nullable FocusHandle focusHandle;
+    /// Optional focus scope policy.
+    private final @Nullable FocusScopeConfig focusScope;
+    /// Optional focused value entries.
+    private final @Unmodifiable Map<FocusedValueKey<?>, Object> focusedValues;
+    /// Optional access-key mnemonic sequence.
+    private final @Nullable String accessKey;
+    /// Marks this node as an access-key scope boundary.
+    private final boolean accessKeyScope;
+    /// Optional keyboard accelerator bindings.
+    private final @Unmodifiable List<AcceleratorEntry> accelerators;
+    /// Whether to cache the static subtree raster.
+    private final boolean cacheStaticRaster;
+    /// Optional enter presence transition.
+    private final @Nullable PresenceTransition enterTransition;
+    /// Optional exit presence transition.
+    private final @Nullable PresenceTransition exitTransition;
+    /// Optional shared element specification.
+    private final @Nullable SharedElementSpec sharedElement;
+    /// Optional layout animation specification.
+    private final @Nullable LayoutAnimationSpec layoutAnimation;
+    /// Optional pointer event listeners.
+    private final @Unmodifiable List<PointerEntry> pointerListeners;
+    /// Optional key event listeners.
+    private final @Unmodifiable List<KeyEntry> keyListeners;
+    /// Optional bring-into-view handler.
+    private final @Nullable Consumer<BringIntoViewEvent> onBringIntoView;
+    /// Optional effective-viewport listener.
+    private final @Nullable Consumer<EffectiveViewport> onEffectiveViewportChanged;
+    /// Optional shortcut-override negotiation handler.
+    private final @Nullable Consumer<ShortcutOverrideEvent> onShortcutOverride;
+    /// Optional pre-mount fixed size override.
+    private final @Nullable org.glavo.oruto.base.geometry.Size fixedSize;
+
+    /// Full immutable constructor.
+    private WidgetModifiers(
+            @Nullable StyleSheet styleSheet,
+            @Nullable BooleanProp disabled,
+            @Nullable FloatProp opacity,
+            @Nullable Prop<@Nullable String> semanticName,
+            boolean sensitive,
+            boolean unredacted,
+            @Nullable String tag,
+            @Nullable FocusHandle focusHandle,
+            @Nullable FocusScopeConfig focusScope,
+            @Unmodifiable Map<FocusedValueKey<?>, Object> focusedValues,
+            @Nullable String accessKey,
+            boolean accessKeyScope,
+            @Unmodifiable List<AcceleratorEntry> accelerators,
+            boolean cacheStaticRaster,
+            @Nullable PresenceTransition enterTransition,
+            @Nullable PresenceTransition exitTransition,
+            @Nullable SharedElementSpec sharedElement,
+            @Nullable LayoutAnimationSpec layoutAnimation,
+            @Unmodifiable List<PointerEntry> pointerListeners,
+            @Unmodifiable List<KeyEntry> keyListeners,
+            @Nullable Consumer<BringIntoViewEvent> onBringIntoView,
+            @Nullable Consumer<EffectiveViewport> onEffectiveViewportChanged,
+            @Nullable Consumer<ShortcutOverrideEvent> onShortcutOverride,
+            @Nullable org.glavo.oruto.base.geometry.Size fixedSize
+    ) {
+        this.styleSheet = styleSheet;
+        this.disabled = disabled;
+        this.opacity = opacity;
+        this.semanticName = semanticName;
+        this.sensitive = sensitive;
+        this.unredacted = unredacted;
+        this.tag = tag;
+        this.focusHandle = focusHandle;
+        this.focusScope = focusScope;
+        this.focusedValues = focusedValues;
+        this.accessKey = accessKey;
+        this.accessKeyScope = accessKeyScope;
+        this.accelerators = accelerators;
+        this.cacheStaticRaster = cacheStaticRaster;
+        this.enterTransition = enterTransition;
+        this.exitTransition = exitTransition;
+        this.sharedElement = sharedElement;
+        this.layoutAnimation = layoutAnimation;
+        this.pointerListeners = pointerListeners;
+        this.keyListeners = keyListeners;
+        this.onBringIntoView = onBringIntoView;
+        this.onEffectiveViewportChanged = onEffectiveViewportChanged;
+        this.onShortcutOverride = onShortcutOverride;
+        this.fixedSize = fixedSize;
+    }
+
+    /// Returns a copy with {@code styleSheet}.
+    public WidgetModifiers withStyle(StyleSheet styleSheet) {
+        Objects.requireNonNull(styleSheet, "styleSheet");
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy with {@code disabled}.
+    public WidgetModifiers withDisabled(BooleanProp disabled) {
+        Objects.requireNonNull(disabled, "disabled");
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy with {@code opacity}.
+    public WidgetModifiers withOpacity(FloatProp opacity) {
+        Objects.requireNonNull(opacity, "opacity");
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy with {@code semanticName}.
+    public WidgetModifiers withSemanticName(Prop<@Nullable String> semanticName) {
+        Objects.requireNonNull(semanticName, "semanticName");
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy with {@code sensitive}.
+    public WidgetModifiers withSensitive(boolean sensitive) {
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy with {@code unredacted}.
+    public WidgetModifiers withUnredacted(boolean unredacted) {
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy with automation {@code tag}.
+    public WidgetModifiers withTag(String tag) {
+        Objects.requireNonNull(tag, "tag");
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy with {@code focusHandle}.
+    public WidgetModifiers withFocusHandle(@Nullable FocusHandle focusHandle) {
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy with {@code focusScope}.
+    public WidgetModifiers withFocusScope(FocusScopeConfig focusScope) {
+        Objects.requireNonNull(focusScope, "focusScope");
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy adding a {@link FocusedValueKey} binding.
+    public <T> WidgetModifiers withFocusedValue(FocusedValueKey<T> key, T value) {
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(value, "value");
+        var next = new LinkedHashMap<FocusedValueKey<?>, Object>(focusedValues);
+        next.put(key, value);
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, Map.copyOf(next), accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy with {@code accessKey}.
+    public WidgetModifiers withAccessKey(@Nullable String accessKey) {
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy with {@code accessKeyScope}.
+    public WidgetModifiers withAccessKeyScope(boolean accessKeyScope) {
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy appending an accelerator binding.
+    public WidgetModifiers withAccelerator(KeyboardAccelerator accelerator, @Nullable BooleanSupplier enabled,
+                                           Runnable action) {
+        var next = new ArrayList<>(accelerators);
+        next.add(new AcceleratorEntry(accelerator, enabled, action));
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, List.copyOf(next),
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy with {@code cacheStaticRaster}.
+    public WidgetModifiers withCacheStaticRaster(boolean cacheStaticRaster) {
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy with {@code enterTransition}.
+    public WidgetModifiers withEnterTransition(@Nullable PresenceTransition enterTransition) {
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy with {@code exitTransition}.
+    public WidgetModifiers withExitTransition(@Nullable PresenceTransition exitTransition) {
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy with {@code sharedElement}.
+    public WidgetModifiers withSharedElement(@Nullable SharedElementSpec sharedElement) {
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy with {@code layoutAnimation}.
+    public WidgetModifiers withLayoutAnimation(@Nullable LayoutAnimationSpec layoutAnimation) {
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy appending a pointer event listener.
+    public WidgetModifiers withPointerListener(EventPhase phase, Consumer<RoutedEventContext<PointerEvent>> listener) {
+        var next = new ArrayList<>(pointerListeners);
+        next.add(new PointerEntry(phase, listener));
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                List.copyOf(next), keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy appending a key event listener.
+    public WidgetModifiers withKeyListener(EventPhase phase, Consumer<RoutedEventContext<KeyEvent>> listener) {
+        var next = new ArrayList<>(keyListeners);
+        next.add(new KeyEntry(phase, listener));
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, List.copyOf(next), onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy with {@code onBringIntoView}.
+    public WidgetModifiers withOnBringIntoView(@Nullable Consumer<BringIntoViewEvent> handler) {
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, handler, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy with {@code onEffectiveViewportChanged}.
+    public WidgetModifiers withOnEffectiveViewportChanged(@Nullable Consumer<EffectiveViewport> listener) {
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, listener,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy with {@code onShortcutOverride}.
+    public WidgetModifiers withOnShortcutOverride(@Nullable Consumer<ShortcutOverrideEvent> handler) {
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                handler, fixedSize);
+    }
+
+    /// Returns a copy with exact pre-mount {@code fixedSize}.
+    public WidgetModifiers withFixedSize(@Nullable org.glavo.oruto.base.geometry.Size fixedSize) {
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Applies all configured modifiers to a freshly materialized {@code target} widget.
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public void applyTo(Widget target) {
+        if (this == EMPTY) return;
+        if (styleSheet != null) target.style(styleSheet);
+        if (fixedSize != null) target.fixedSize(fixedSize.width(), fixedSize.height());
+        if (disabled != null) disabled.apply(target, target::disabled);
+        if (opacity != null) {
+            opacity.apply(target, value -> target.style(b -> b.set(StyleKey.OPACITY, value)));
+        }
+        if (semanticName != null) {
+            semanticName.apply(target, name -> {
+                if (name != null) target.semanticName(name);
+            });
+        }
+        if (sensitive) target.sensitive(true);
+        if (unredacted) target.unredacted(true);
+        if (tag != null) target.testTag(tag);
+        if (focusHandle != null) target.focusHandle(focusHandle);
+        if (focusScope != null) target.focusScope(focusScope);
+        for (var entry : focusedValues.entrySet()) {
+            target.focusedValue((FocusedValueKey) entry.getKey(), entry.getValue());
+        }
+        if (accessKey != null) target.accessKey(accessKey);
+        if (accessKeyScope) target.accessKeyScope(true);
+        for (var acc : accelerators) {
+            target.accelerator(acc.accelerator(), acc.enabled(), acc.action());
+        }
+        if (cacheStaticRaster) target.cacheStaticRaster(true);
+        if (enterTransition != null || exitTransition != null) {
+            target.transition(enterTransition, exitTransition);
+        }
+        if (sharedElement != null) target.sharedElement(sharedElement);
+        if (layoutAnimation != null) target.animateLayout(layoutAnimation);
+        for (var p : pointerListeners) target.onPointer(p.phase(), p.listener());
+        for (var k : keyListeners) target.onKey(k.phase(), k.listener());
+        if (onBringIntoView != null) target.onBringIntoView(onBringIntoView);
+        if (onEffectiveViewportChanged != null) target.onEffectiveViewportChanged(onEffectiveViewportChanged);
+        if (onShortcutOverride != null) target.onShortcutOverride(onShortcutOverride);
+    }
+}

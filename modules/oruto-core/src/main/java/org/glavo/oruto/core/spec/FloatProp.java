@@ -3,6 +3,9 @@ package org.glavo.oruto.core.spec;
 import java.util.Objects;
 import org.glavo.oruto.base.reactive.ReadableFloatSignal;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.internal.CoreInternalAccess;
+import org.glavo.oruto.core.style.StyleBuilder;
+import org.glavo.oruto.core.style.StyleKey;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -44,6 +47,18 @@ public final class FloatProp {
     /// Reads the current unboxed value without subscribing.
     public float peek() { return signal != null ? signal.peek() : constant; }
 
+    /// Writes this slot into {@code builder}, using zero-subscription {@code set} for static values.
+    public void bindStyle(StyleBuilder builder, StyleKey<Float> key) {
+        Objects.requireNonNull(builder, "builder");
+        Objects.requireNonNull(key, "key");
+        if (signal == null) {
+            builder.set(key, constant);
+        } else {
+            var source = signal;
+            builder.bind(key, source::get);
+        }
+    }
+
     /// Applies the value immediately; registers a deduplicated mount effect only if dynamic.
     public void apply(Widget target, FloatConsumer setter) {
         Objects.requireNonNull(target, "target");
@@ -61,7 +76,7 @@ public final class FloatProp {
                 float next = source.get();
                 if (Float.compare(next, last[0]) != 0) {
                     last[0] = next;
-                    setter.accept(next);
+                    CoreInternalAccess.applyReactiveProp(target, () -> setter.accept(next));
                 }
             });
         });
