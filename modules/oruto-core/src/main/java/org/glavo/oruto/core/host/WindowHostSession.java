@@ -733,6 +733,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     public @Nullable NativeViewHostCapability nativeViewMirror() { return mirrorCoordinator.nativeViewMirror(); }
     /// Physical pixel scale of the current host surface.
     public float surfaceScaleFactor() { return surface.metrics().scaleFactor(); }
+    /// Whether the attached host surface advertises a native IME capability.
+    public boolean hasNativeIME() { return surface.queryCapability(IMEInputCapability.class) != null; }
     /// Updates language, inline direction and control font fallback without replacing the mounted root.
     public void setLocale(Locale locale, TextDirection direction, FontFallbackChain fonts) {
         setLocale(locale, direction, envCoordinator.rawEnvironment().get(Environment.WRITING_MODE), fonts);

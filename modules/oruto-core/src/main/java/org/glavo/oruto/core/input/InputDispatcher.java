@@ -177,6 +177,18 @@ public final class InputDispatcher {
         }
     }
 
+    /// Queue for synthetic events triggered synchronously inside another event callback (e.g. OSK keycaps).
+    private final java.util.ArrayDeque<Object> deferred = new java.util.ArrayDeque<>();
+    /// Routes a key immediately when idle, or appends it to drain synchronously after the active event.
+    public boolean dispatchOrEnqueue(KeyEvent event) {
+        runtime.checkThread();
+        if (pending == null) {
+            return dispatch(event);
+        }
+        deferred.addLast(Objects.requireNonNull(event));
+        return true;
+    }
+
     /// A host can dispatch several samples inside one explicit batch.
     private boolean dispatchEvent(Object event, @Nullable EvaluatedPose pose) {
         runtime.checkThread();
@@ -186,8 +198,16 @@ public final class InputDispatcher {
         try {
             if (runtime.currentPhase() == CommitPhase.EVENT_BATCH) processPending();
             else runtime.runEventBatch(process);
-            return delivered;
+            boolean firstDelivered = delivered;
+            while (!deferred.isEmpty()) {
+                pending = deferred.removeFirst();
+                pendingPose = null;
+                if (runtime.currentPhase() == CommitPhase.EVENT_BATCH) processPending();
+                else runtime.runEventBatch(process);
+            }
+            return firstDelivered;
         } finally {
+            deferred.clear();
             pendingPose = null;
             pending = null;
         }

@@ -22,7 +22,7 @@ includeIn(
     "modules",
     "oruto-i18n", "oruto-base", "oruto-spi", "oruto-font", "oruto-text", "oruto-image",
     "oruto-scene", "oruto-svg", "oruto-font-svg", "oruto-shader", "oruto-print", "oruto-render-cpu",
-    "oruto-render-gpu", "oruto-core", "oruto-theme", "oruto-widgets", "oruto-widgets-svg", "oruto-widgets-collection", "oruto-widgets-editor",
+    "oruto-render-gpu", "oruto-core", "oruto-theme", "oruto-widgets", "oruto-widgets-svg", "oruto-widgets-collection", "oruto-widgets-editor", "oruto-widgets-osk",
     "oruto-theme-spectrum2", "oruto-theme-material3",
     "oruto-charts", "oruto-charts-3d", "oruto-3d", "oruto-devtools", "oruto-media", "oruto-media-mpv", "oruto-media-system", "oruto-webview", "oruto-webview-system",
     "oruto-test", "oruto-app", "oruto-app-wasm", "oruto-bom", "oruto-win32-abi",

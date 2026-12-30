@@ -9,7 +9,7 @@ dependencies {
     constraints {
         for (module in listOf(
             "i18n", "base", "spi", "font", "text", "image", "scene", "svg", "font-svg", "shader", "print",
-            "render-cpu", "render-gpu", "core", "theme", "widgets", "widgets-svg", "widgets-collection", "widgets-editor",
+            "render-cpu", "render-gpu", "core", "theme", "widgets", "widgets-svg", "widgets-collection", "widgets-editor", "widgets-osk",
             "theme-spectrum2", "theme-material3", "charts", "charts-3d", "3d", "devtools",
             "media", "media-mpv", "media-system", "webview", "webview-system", "test", "app", "app-wasm",
             "platform-macos", "platform-xdg", "platform-sdl3", "platform-kms", "platform-win32", "platform-android", "android-entry", "platform-swing", "platform-web", "platform-wasm", "gpu-web",
