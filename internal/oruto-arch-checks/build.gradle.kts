@@ -40,7 +40,7 @@ dependencies {
         platformClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
     for (module in listOf("base", "spi", "font", "text", "image", "scene", "svg", "font-svg", "shader", "print", "render-cpu", "render-gpu",
-            "core", "theme", "widgets", "widgets-svg", "widgets-collection", "widgets-editor", "widgets-osk", "theme-spectrum2", "theme-material3",
+            "core", "theme", "widgets", "widgets-svg", "widgets-collection", "widgets-editor", "widgets-osk", "theme-spectrum2", "theme-material3", "theme-fluent2",
             "charts", "charts-3d", "3d", "devtools", "media", "webview", "i18n", "test", "app", "app-wasm", "android-entry", "tui", "tui-widgets", "terminal", "platform-web", "platform-wasm", "gpu-web")) {
         coreClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
