@@ -30,7 +30,9 @@ import org.glavo.oruto.charts.trace.ScatterTrace;
 import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
+import org.glavo.oruto.core.component.EnvironmentProvider;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
@@ -281,7 +283,9 @@ final class Charts36BTest {
             var tabs = Tabs.controlled(List.of(
                     TabItem.of(0, "Overview", Box::create),
                     TabItem.of(1, "Live", StreamingTabCard::new)), selectedTab, selectedTab::set);
-            app.mount(ChartTestSupport.withEnv(tabs));
+            // Disable tab indicator spring motion so activeTickers() tracks only the lazy streaming tab.
+            app.mount(ChartTestSupport.withEnv(
+                    new EnvironmentProvider(Environment.empty().with(Environment.REDUCED_MOTION, true), tabs)));
             assertEquals(0, app.runtime().activeTickers());
 
             app.runtime().runEventBatch(() -> selectedTab.set(1));
