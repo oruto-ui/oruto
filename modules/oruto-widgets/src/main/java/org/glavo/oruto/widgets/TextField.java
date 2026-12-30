@@ -98,6 +98,23 @@ public sealed class TextField extends Component implements FormInputContainer pe
         markDirty(DirtyDomain.STYLE);
         return this;
     }
+
+    /// Installs or clears a three-state {@link TextValidator} on the inner {@link TextInput}.
+    public TextField validator(@Nullable TextValidator validator) {
+        input.validator(validator);
+        return this;
+    }
+
+    /// Installs or clears a fixed-template {@link InputMask} on the inner {@link TextInput}.
+    public TextField inputMask(@Nullable InputMask mask) {
+        input.inputMask(mask);
+        return this;
+    }
+
+    /// Observable three-state validation outcome from the inner {@link TextInput}.
+    public ReadableSignal<ValidationState> validationStateSignal() {
+        return input.validationStateSignal();
+    }
     public TextField inputMode(IMEInputMode mode) { input.inputMode(mode); return this; }
     public TextField selectAllOnKeyboardFocus(boolean enabled) { input.selectAllOnKeyboardFocus(enabled); return this; }
     public TextField onChange(Consumer<String> change) { listener = change; return this; }

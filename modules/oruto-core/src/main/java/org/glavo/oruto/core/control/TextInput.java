@@ -62,6 +62,47 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     private boolean readOnly;
     private boolean chromeless;
     private @Nullable TextLayoutResult hint;
+    /// Optional three-state validator guarding committed edits and blur-time fixup.
+    private @Nullable TextValidator validator;
+    /// Observable validation state for the committed document.
+    private final Signal<ValidationState> validationState = Signal.of(ValidationState.ACCEPTABLE);
+
+    /// Installs or clears a three-state {@link TextValidator} for committed edits (IME preedit passes uninterrupted).
+    public TextInput validator(@Nullable TextValidator validator) {
+        checkMutation();
+        this.validator = validator;
+        validationState.set(validator == null ? ValidationState.ACCEPTABLE : validator.validate(document));
+        return this;
+    }
+
+    /// Returns the installed {@link TextValidator}, if any.
+    public @Nullable TextValidator validator() { return validator; }
+
+    /// Convenience helper installing an {@link InputMask} as this input's validator.
+    public TextInput inputMask(@Nullable InputMask mask) {
+        return validator(mask);
+    }
+
+    /// Observable three-state validation outcome for the committed document.
+    public ReadableSignal<ValidationState> validationStateSignal() { return validationState; }
+
+    /// Applies {@link TextValidator#fixup(String)} when the committed document is in {@link ValidationState#INTERMEDIATE}.
+    public void applyValidatorFixup() {
+        if (validator == null || !editable()) return;
+        var currentState = validator.validate(document);
+        if (currentState != ValidationState.INTERMEDIATE) {
+            validationState.set(currentState);
+            return;
+        }
+        String fixed = validator.fixup(document);
+        if (!fixed.equals(document)) {
+            var nextState = validator.validate(fixed);
+            if (nextState != ValidationState.INVALID) {
+                commit(fixed, fixed.length(), fixed.length(), fixed.length(), "");
+                validationState.set(nextState);
+            }
+        }
+    }
 
     /// Sets visual guidance for an empty, composition-free field.
     public TextInput placeholder(String text) {
@@ -580,6 +621,13 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     /// Retires the current connection and cancels any unconfirmed composition.
     public void focusLost() {
         session.restart();
+        if (validator != null && validationState.peek() == ValidationState.INTERMEDIATE) {
+            var phase = isMounted() ? runtime().currentPhase() : CommitPhase.IDLE;
+            if (phase == CommitPhase.IDLE || phase == CommitPhase.EVENT_BATCH
+                    || phase == CommitPhase.POST_COMMIT_EFFECTS) {
+                applyValidatorFixup();
+            }
+        }
         if (hasPreedit()) {
             preedit = "";
             revision++;
@@ -629,11 +677,31 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     /// Publishes one coherent value, committed selection and preedit.
     private void commit(String requested, int first, int last, int insertion, String overlay) {
         boolean changed = !document.equals(requested);
+        String nextText = requested;
+        int nextFirst = first;
+        int nextLast = last;
+        int nextInsertion = insertion;
+        if (validator != null && changed && overlay.isEmpty()) {
+            if (validator instanceof InputMask mask && nextText.length() > document.length()) {
+                String formatted = mask.format(nextText);
+                int delta = formatted.length() - nextText.length();
+                nextText = formatted;
+                nextFirst = Math.min(nextText.length(), Math.max(0, nextFirst + delta));
+                nextLast = Math.min(nextText.length(), Math.max(nextFirst, nextLast + delta));
+                nextInsertion = Math.min(nextText.length(), Math.max(0, nextInsertion + delta));
+            }
+            var state = validator.validate(nextText);
+            if (state == ValidationState.INVALID) {
+                // Reject invalid committed edit while preserving prior text and caret.
+                return;
+            }
+            validationState.set(state);
+        }
         String previous = document;
-        if (changed && local == null) change.accept(requested);
-        document = local == null ? source.peek() : requested;
+        if (changed && local == null) change.accept(nextText);
+        document = local == null ? source.peek() : nextText;
         boolean rejected = changed && local == null && document.equals(previous);
-        anchor = boundary(rejected ? start : insertion);
+        anchor = boundary(rejected ? start : nextInsertion);
         preedit = overlay;
         overlayEnd = anchor;
         cursor = clauseEnd = overlay.length();
@@ -642,8 +710,8 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
             start = boundary(start);
             end = Math.max(start, boundary(end));
         } else {
-            start = boundary(first);
-            end = Math.max(start, boundary(last));
+            start = boundary(nextFirst);
+            end = Math.max(start, boundary(nextLast));
         }
         selectionAnchor = start;
         revision++;
@@ -821,7 +889,10 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
             int focus = c.selectionAnchor == a ? b : a;
             switch (key) {
                 case ENTER -> {
-                    if (event.action() == KeyAction.DOWN) c.submit.run();
+                    if (event.action() == KeyAction.DOWN) {
+                        c.applyValidatorFixup();
+                        c.submit.run();
+                    }
                 }
                 case HOME -> {
                     if (shift) c.selectDirectional(c.selectionAnchor, 0);

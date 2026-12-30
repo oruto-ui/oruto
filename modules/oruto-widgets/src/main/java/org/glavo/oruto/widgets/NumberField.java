@@ -35,6 +35,10 @@ public final class NumberField extends Component {
     private final Signal<Boolean> locked = Signal.of(false);
     private ReadableSignal<Boolean> invalid = Signal.of(false);
     private boolean evaluateExpressions = true;
+    /// Controls whether mouse-wheel events modify this field while unfocused.
+    private WheelFocusPolicy wheelFocusPolicy = WheelFocusPolicy.STRONG_FOCUS;
+    /// Enables decimal-decade adaptive stepping matching Qt's `AdaptiveDecimalStepType`.
+    private boolean adaptiveStep;
     private @Nullable TextField field;
 
     private NumberField(double initial, @Nullable ReadableSignal<Double> external, Consumer<Double> listener) {
@@ -43,6 +47,7 @@ public final class NumberField extends Component {
         source = external == null ? java.util.Objects.requireNonNull(local) : external;
         change = listener;
         onKey(EventPhase.CAPTURING, this::key);
+        onPointer(EventPhase.CAPTURING, this::wheel);
         onFocusOut(event -> {
             var next = event.relatedTarget();
             for (@Nullable Widget w = next == null ? null : next.widget(); w != null; w = w.parent()) {
@@ -101,6 +106,56 @@ public final class NumberField extends Component {
         return evaluateExpressions;
     }
 
+    /// Configures whether mouse-wheel events adjust this field while unfocused (default {@link WheelFocusPolicy#STRONG_FOCUS}).
+    public NumberField wheelFocusPolicy(WheelFocusPolicy policy) {
+        wheelFocusPolicy = java.util.Objects.requireNonNull(policy, "policy");
+        return this;
+    }
+
+    /// Returns the active mouse-wheel focus policy.
+    public WheelFocusPolicy wheelFocusPolicy() {
+        return wheelFocusPolicy;
+    }
+
+    /// Enables or disables decimal-decade adaptive step sizing (Qt `AdaptiveDecimalStepType`).
+    public NumberField adaptiveStep(boolean enabled) {
+        adaptiveStep = enabled;
+        return this;
+    }
+
+    /// Reports whether decimal-decade adaptive step sizing is enabled.
+    public boolean isAdaptiveStep() {
+        return adaptiveStep;
+    }
+
+    /// Computes the effective step magnitude for {@code currentValue} when stepping by {@code steps}.
+    private BigDecimal effectiveStep(double currentValue, int steps) {
+        if (!adaptiveStep || steps == 0) return BigDecimal.valueOf(step);
+        double absVal = Math.abs(currentValue);
+        if (absVal == 0.0) return BigDecimal.valueOf(step);
+        boolean movingAway = (currentValue >= 0.0 && steps > 0) || (currentValue <= 0.0 && steps < 0);
+        double eps = 1e-12;
+        double probe = movingAway ? (absVal + eps) : Math.max(absVal - eps, eps);
+        int exponent = (int) Math.floor(Math.log10(probe)) - 1;
+        double decadeStep = Math.pow(10.0, exponent);
+        return BigDecimal.valueOf(Math.max(step, decadeStep));
+    }
+
+    /// Handles mouse-wheel stepping according to {@link #wheelFocusPolicy}.
+    private void wheel(RoutedEventContext<PointerEvent> cx) {
+        var event = cx.event();
+        if (event.action() != PointerAction.SCROLL || event.scrollDeltaY() == 0f) return;
+        if (locked.peek() || isDisabled()) return;
+        if (wheelFocusPolicy == WheelFocusPolicy.STRONG_FOCUS
+                && (pseudoStateMask() & PseudoState.FOCUS_WITHIN.mask()) == 0) {
+            return;
+        }
+        int direction = event.scrollDeltaY() > 0f ? 1 : -1;
+        commit(direction);
+        cx.preventDefault();
+        cx.stopPropagation();
+    }
+
     public NumberField onChange(Consumer<Double> listener) { change = listener; return this; }
     public double value() { return Math.clamp(source.peek(), min, max); }
 
@@ -154,8 +209,10 @@ public final class NumberField extends Component {
                 }
             }
         }
-        double result = number.add(BigDecimal.valueOf(step).multiply(BigDecimal.valueOf(steps)))
-                .setScale(precision(), RoundingMode.HALF_UP).doubleValue();
+        var stepAmount = effectiveStep(number.doubleValue(), steps);
+        double result = number.add(stepAmount.multiply(BigDecimal.valueOf(steps)))
+                .setScale(Math.max(precision(), stepAmount.stripTrailingZeros().scale()), RoundingMode.HALF_UP)
+                .doubleValue();
         double next = Math.clamp(result, min, max);
         if (next != source.peek()) {
             if (local != null) local.set(next);
