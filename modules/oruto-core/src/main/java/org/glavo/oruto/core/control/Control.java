@@ -35,10 +35,12 @@ import org.glavo.oruto.text.TextParagraph;
 import org.glavo.oruto.text.TextStyle;
 import org.glavo.oruto.text.WritingMode;
 import java.util.IdentityHashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -62,6 +64,12 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     private @Nullable FontFallbackChain fonts;
     /// Independent interaction flags indexed by part identity, allocated on first non-zero state.
     private @Nullable Map<PartId, Integer> states;
+    /// Sub-parts invalidated since the last paint pass; null until the first partial invalidation.
+    private @Nullable Set<PartId> dirtyParts;
+    /// Whether the entire control must be re-recorded on the next paint pass.
+    private boolean allPartsDirty = true;
+    /// Latest projected sub-part bounds used to report partial local paint hints.
+    private @Nullable Map<PartId, Rect> cachedPartBounds;
     /// Optional highest-priority per-control keybinding override layer.
     private @Nullable InputMap<C> inputMapOverride;
 
@@ -371,8 +379,47 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
             states.put(part, next);
         }
         if (hasStyledPart(part)) markDirty(DirtyDomain.STYLE);
-        markDirty(DirtyDomain.PAINT);
+        else invalidatePaint(part);
         markDirty(DirtyDomain.SEMANTICS);
+    }
+
+    /// Invalidates only the specified sub-part for partial re-recording on the next paint pass.
+    public final void invalidatePaint(PartId part) {
+        Objects.requireNonNull(part, "part");
+        if (!allPartsDirty) {
+            if (dirtyParts == null) dirtyParts = new HashSet<>();
+            dirtyParts.add(part);
+        }
+        @Nullable Rect bounds = cachedPartBounds == null ? null : cachedPartBounds.get(part);
+        if (bounds != null && !bounds.isEmpty()) {
+            invalidatePaint(bounds);
+        } else {
+            schedulePartialPaint();
+        }
+    }
+
+    /// Reports whether {@code part} requires re-recording during the current paint pass.
+    public final boolean isPartPaintDirty(PartId part) {
+        return allPartsDirty || (dirtyParts != null && dirtyParts.contains(part));
+    }
+
+    /// Reports whether the entire control (all sub-parts) must be re-recorded.
+    public final boolean isFullPaintDirty() {
+        return allPartsDirty;
+    }
+
+    /// Clears per-part and full paint invalidation flags after a paint pass completes.
+    public final void clearPartPaintDirty() {
+        allPartsDirty = false;
+        if (dirtyParts != null) dirtyParts.clear();
+        clearPaintHint();
+    }
+
+    /// Marks all sub-parts dirty whenever full paint, layout, or style invalidation occurs.
+    @Override
+    protected void onFullPaintInvalidated() {
+        allPartsDirty = true;
+        if (dirtyParts != null) dirtyParts.clear();
     }
 
     /// Uses the same snapped coordinates for each projected representation.
@@ -380,7 +427,19 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         @Nullable LayoutGeometry geometry = layoutGeometry();
         if (geometry == null) return List.of();
         var box = geometry.snappedLogicalBounds();
-        return List.copyOf(skin().subParts(self(), new Rect(0, 0, box.width(), box.height())));
+        var parts = List.copyOf(skin().subParts(self(), new Rect(0, 0, box.width(), box.height())));
+        if (parts.isEmpty()) {
+            cachedPartBounds = null;
+        } else {
+            var map = cachedPartBounds == null ? new IdentityHashMap<PartId, Rect>(parts.size()) : cachedPartBounds;
+            map.clear();
+            for (int i = 0; i < parts.size(); i++) {
+                var sp = parts.get(i);
+                map.put(sp.id(), sp.localBounds());
+            }
+            cachedPartBounds = map;
+        }
+        return parts;
     }
 
     /// Collects independently animated skin drawings for this projection.
@@ -403,6 +462,7 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     /// Records local drawing commands for the current presentation.
     public final void paint(Canvas canvas, Rect localBounds, float scale) {
         skin().paint(self(), canvas, localBounds, scale);
+        clearPartPaintDirty();
     }
 
     /// Performs the uncancelled pointer action.
@@ -446,6 +506,9 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     protected void onUnmount() {
         syncActiveSkin(null);
         if (states != null) states.clear();
+        if (dirtyParts != null) dirtyParts.clear();
+        cachedPartBounds = null;
+        allPartsDirty = true;
         skinRevision = null;
         resolvedSkin = null;
         super.onUnmount();

@@ -337,6 +337,11 @@ public final class CartesianChart extends Widget implements OverlayPainter {
         return LayoutMetrics.of(s.width(), s.height());
     }
 
+    /// Returns the currently cached static background/trace DisplayList (for reuse verification).
+    public org.glavo.oruto.scene.@Nullable DisplayList cachedBackgroundList() {
+        return cachedPlot == null ? null : cachedPlot.background();
+    }
+
     /// Delegates vector rendering to {@link ChartRenderer} and caches the frame's {@link ChartLayout}.
     @Override
     public void paintOverlay(Canvas canvas, Rect area) {

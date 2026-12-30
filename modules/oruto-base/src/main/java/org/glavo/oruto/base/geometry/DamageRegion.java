@@ -126,21 +126,71 @@ public final class DamageRegion {
         /// Whether the accumulator has no damage.
         public boolean isEmpty() { return rects.isEmpty(); }
 
-        /// Joins overlaps and inexpensive touching pairs, then enforces the budget.
+        /// Joins overlaps and inexpensive touching pairs, splits strongly sparse intersections
+        /// (such as crossed hairline rules) to avoid bounding-box explosion, then enforces the budget.
         public Builder add(Rect r) {
             if (r.isEmpty()) return this;
+            addInternal(r, 0);
+            return this;
+        }
+
+        /// Adds {@code r} with bounded residual splitting for sparse crossings so coverage stays disjoint.
+        private void addInternal(Rect r, int depth) {
+            if (r.isEmpty()) return;
             for (int i = 0; i < rects.size();) {
                 var e = rects.get(i);
-                if (contains(e, r)) return this;
-                if (r.x() <= e.maxX() && e.x() <= r.maxX() && r.y() <= e.maxY() && e.y() <= r.maxY()
-                        && (r.intersects(e) || area(e.union(r)) <= (area(e) + area(r)) * 1.1)) {
-                    r = r.union(rects.remove(i));
-                    i = 0;
-                } else i++;
+                if (contains(e, r)) return;
+                if (contains(r, e)) {
+                    rects.remove(i);
+                    continue;
+                }
+                if (r.x() <= e.maxX() && e.x() <= r.maxX() && r.y() <= e.maxY() && e.y() <= r.maxY()) {
+                    double unionArea = area(e.union(r));
+                    double sumArea = area(e) + area(r);
+                    float ox = Math.min(r.maxX(), e.maxX()) - Math.max(r.x(), e.x());
+                    float oy = Math.min(r.maxY(), e.maxY()) - Math.max(r.y(), e.y());
+                    // Ignore sub-milli-pixel float rounding slivers from previous residual splits.
+                    if (ox > 1e-3f && oy > 1e-3f) {
+                        // Split sparse crossings (e.g. crosshair lines) into disjoint strips when budget allows.
+                        if (depth < 4 && unionArea > sumArea * 2.0 && rects.size() + 3 <= limit) {
+                            splitAndAdd(r, e, depth + 1);
+                            return;
+                        }
+                        r = r.union(rects.remove(i));
+                        i = 0;
+                        continue;
+                    }
+                    // Skip edge-touch merging for residual strips so they cannot weld back across the obstacle.
+                    if ((depth == 0 || depth == Integer.MAX_VALUE) && unionArea <= sumArea * 1.1) {
+                        r = r.union(rects.remove(i));
+                        i = 0;
+                        continue;
+                    }
+                }
+                i++;
             }
             rects.add(r);
             if (rects.size() > limit) mergeCheapest();
-            return this;
+        }
+
+        /// Subtracts {@code obstacle} from {@code piece} into at most four disjoint non-empty strips.
+        private void splitAndAdd(Rect piece, Rect obstacle, int nextDepth) {
+            float top = Math.max(piece.y(), obstacle.y());
+            float bottom = Math.min(piece.maxY(), obstacle.maxY());
+            if (piece.y() < obstacle.y()) {
+                addInternal(new Rect(piece.x(), piece.y(), piece.width(), obstacle.y() - piece.y()), nextDepth);
+            }
+            if (piece.maxY() > obstacle.maxY()) {
+                addInternal(new Rect(piece.x(), obstacle.maxY(), piece.width(), piece.maxY() - obstacle.maxY()), nextDepth);
+            }
+            if (bottom > top) {
+                if (piece.x() < obstacle.x()) {
+                    addInternal(new Rect(piece.x(), top, obstacle.x() - piece.x(), bottom - top), nextDepth);
+                }
+                if (piece.maxX() > obstacle.maxX()) {
+                    addInternal(new Rect(obstacle.maxX(), top, piece.maxX() - obstacle.maxX(), bottom - top), nextDepth);
+                }
+            }
         }
 
         /// Rechecks overlaps introduced by the least expensive conservative join.
@@ -159,7 +209,8 @@ public final class DamageRegion {
                     }
                 }
             }
-            add(rects.remove(second).union(rects.remove(first)));
+            // Never re-split during budget compaction so rect count strictly decreases.
+            addInternal(rects.remove(second).union(rects.remove(first)), Integer.MAX_VALUE);
         }
 
         /// Freezes the region and combines dense coverage into one rectangle.

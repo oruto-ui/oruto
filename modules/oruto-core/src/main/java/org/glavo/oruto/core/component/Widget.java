@@ -11,6 +11,7 @@ import org.glavo.oruto.core.animation.LayoutAnimationMode;
 import org.glavo.oruto.core.animation.LayoutAnimationSpec;
 import org.glavo.oruto.core.animation.TransactionPolicy;
 import org.glavo.oruto.core.style.SpringTransition;
+import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.internal.CompositionAttachment;
@@ -1206,10 +1207,89 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         return true;
     }
 
+    /// Sparse local-rect hints accumulated by {@link #invalidatePaint(Rect)}; null means full repaint.
+    private static final PropertyKey<PaintHintState> PAINT_HINT = new PropertyKey<>();
+
+    /// Tracks pending partial paint rects without allocating on widgets that only use full invalidation.
+    @NotNullByDefault
+    private static final class PaintHintState {
+        /// Maximum rects tracked before coalescing back to full invalidation.
+        static final int MAX_RECTS = 8;
+        final List<Rect> rects = new ArrayList<>(4);
+        boolean full;
+    }
+
     /// Invalidates one domain within the phase's mutation policy.
     public final void markDirty(DirtyDomain domain) {
+        if (domain == DirtyDomain.PAINT || domain == DirtyDomain.LAYOUT || domain == DirtyDomain.STYLE) {
+            markFullPaintInvalidated();
+        }
+        markDirtyRaw(domain);
+    }
+
+    /// Notifies the host (or detached dirty mask) without clearing accumulated partial paint hints.
+    private void markDirtyRaw(DirtyDomain domain) {
         if (mountScope != null) host().invalidate(this, domain);
         else dirtyMask |= domain.mask();
+    }
+
+    /// Marks the pending paint hint as full and notifies subclasses (such as {@code Control}).
+    final void markFullPaintInvalidated() {
+        @Nullable var hint = property(PAINT_HINT);
+        if (hint != null) {
+            hint.rects.clear();
+            hint.full = true;
+        }
+        onFullPaintInvalidated();
+    }
+
+    /// Subclass hook invoked whenever a full paint/layout/style invalidation occurs.
+    protected void onFullPaintInvalidated() {}
+
+    /// Records a partial widget-local paint invalidation hint and schedules a paint commit.
+    /// Authoritative screen damage is still computed by {@code SceneDamage} across immutable scenes.
+    protected final void invalidatePaint(Rect localBounds) {
+        if (localBounds.isEmpty()) return;
+        @Nullable var hint = property(PAINT_HINT);
+        if (hint == null) {
+            hint = new PaintHintState();
+            store(PAINT_HINT, hint);
+        }
+        if (!hint.full) {
+            if (hint.rects.size() >= PaintHintState.MAX_RECTS) {
+                hint.rects.clear();
+                hint.full = true;
+                onFullPaintInvalidated();
+            } else {
+                hint.rects.add(localBounds);
+            }
+        }
+        markDirtyRaw(DirtyDomain.PAINT);
+    }
+
+    /// Schedules a paint commit strictly for partial sub-part invalidation without marking full paint dirty.
+    protected final void schedulePartialPaint() {
+        markDirtyRaw(DirtyDomain.PAINT);
+    }
+
+    /// Returns accumulated local paint invalidation hints, or {@code null} when a full repaint is required.
+    protected final @Nullable DamageRegion pendingPaintHint() {
+        @Nullable var hint = property(PAINT_HINT);
+        if (hint == null || hint.full || hint.rects.isEmpty()) return null;
+        var builder = DamageRegion.builder();
+        for (int i = 0; i < hint.rects.size(); i++) {
+            builder.add(hint.rects.get(i));
+        }
+        return builder.build();
+    }
+
+    /// Clears pending partial paint hints after a projection pass completes.
+    protected final void clearPaintHint() {
+        @Nullable var hint = property(PAINT_HINT);
+        if (hint != null) {
+            hint.rects.clear();
+            hint.full = false;
+        }
     }
 
     /// Finds the current writer directly from this mount.

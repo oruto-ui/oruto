@@ -21,6 +21,7 @@ import org.glavo.oruto.core.DeadlineHandle;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.control.ControlBehavior;
 import org.glavo.oruto.core.control.ControlSkin;
+import org.glavo.oruto.core.control.PartDisplayListCache;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.control.SubPart;
 import org.glavo.oruto.core.environment.Environment;
@@ -407,8 +408,17 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
         var next = enabled.get(target);
         lastFocusedId = next.cell().id();
         runtime().focusManager().requestFocus(new FocusTarget(this, next.partId()), true);
-        markDirty(DirtyDomain.PAINT);
         return true;
+    }
+
+    /// Returns the cumulative number of cell recordings performed by the active skin cache.
+    public int partRecordCount() {
+        return skin() instanceof Skin s ? s.partCache.recordCount() : 0;
+    }
+
+    /// Resets the diagnostic cell recording counter on the active skin cache.
+    public void resetPartRecordCount() {
+        if (skin() instanceof Skin s) s.partCache.resetRecordCount();
     }
 
     /// Returns visible enabled entries in reading order.
@@ -622,7 +632,6 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
         if (target != null) {
             lastFocusedId = target.cell().id();
             runtime().focusManager().requestFocus(new FocusTarget(this, target.partId()), true);
-            markDirty(DirtyDomain.PAINT);
         }
         return true;
     }
@@ -793,6 +802,13 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
     private static final class Skin implements ControlSkin<ButtonMatrixWidget> {
         /// Cached shaped labels indexed by flat non-hidden entry index.
         private final List<@Nullable TextLayoutResult> labels = new ArrayList<>();
+        /// Per-cell immutable DisplayList cache enabling O(1) reuse across unchanged cells.
+        private final PartDisplayListCache partCache = new PartDisplayListCache();
+
+        @Override
+        public void uninstall(ButtonMatrixWidget c) {
+            partCache.clear();
+        }
 
         @Override
         public LayoutMetrics measure(ButtonMatrixWidget c, LayoutContext cx, BoxConstraints limits) {
@@ -845,6 +861,7 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
         @Override
         public void paint(ButtonMatrixWidget c, Canvas canvas, Rect box, float scale) {
             c.lastLayoutSize = new Size(box.width(), box.height());
+            partCache.prepare(c, box, scale);
             var p = c.theme().palette();
             boolean contrast = c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST;
             float radius = c.theme().metrics().radiusMd();
@@ -855,89 +872,91 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
             if (!separated) {
                 var outer = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), radius);
                 canvas.fillRoundedRect(outer, Brush.solid(p.surfaceSubtle()));
-                canvas.withClip(outer, clip -> paintCells(c, clip, box, rects, checked, p, contrast, 0f, false));
+                canvas.withClip(outer, clip -> paintCells(c, clip, box, rects, checked, p, contrast, 0f, false, scale));
                 canvas.strokeRoundedRect(outer, 1f, Brush.solid(contrast ? p.border() : p.borderSubtle()));
             } else {
-                paintCells(c, canvas, box, rects, checked, p, contrast, radius, true);
+                paintCells(c, canvas, box, rects, checked, p, contrast, radius, true, scale);
             }
         }
 
         private void paintCells(ButtonMatrixWidget c, Canvas canvas, Rect box, Rect[] rects, Set<String> checked,
                                 org.glavo.oruto.theme.ThemePalette p, boolean contrast, float radius,
-                                boolean separated) {
+                                boolean separated, float scale) {
             var borderColor = contrast ? p.border() : p.borderSubtle();
             for (int i = 0; i < c.entries.size(); i++) {
                 var entry = c.entries.get(i);
                 var cell = entry.cell();
                 var r = rects[i];
                 var part = entry.partId();
-                boolean disabled = c.isEffectivelyDisabled() || cell.disabled();
-                boolean isChecked = checked.contains(cell.id());
-                boolean pressed = !disabled && c.hasPartPseudoState(part, PseudoState.PRESSED);
-                boolean hovered = !disabled && c.hasPartPseudoState(part, PseudoState.HOVERED);
-                @Nullable var variant = cell.variant();
-
-                Color fill;
-                Color ink;
-                if (disabled) {
-                    fill = p.surfaceSubtle();
-                    ink = p.textDisabled();
-                } else if (variant == ControlVariant.ACCENT || variant == ControlVariant.PRIMARY) {
-                    fill = pressed ? p.accentActive() : hovered ? p.accentHover() : p.accent();
-                    ink = p.onAccent();
-                } else if (variant == ControlVariant.NEGATIVE) {
-                    var neg = p.negative();
-                    fill = pressed ? Color.of(neg.space(), neg.c0(), neg.c1(), neg.c2(), 0.85f)
-                            : hovered ? Color.of(neg.space(), neg.c0(), neg.c1(), neg.c2(), 0.92f) : neg;
-                    ink = p.onNegative();
-                } else if (isChecked) {
-                    fill = pressed ? p.accentActive() : p.accent();
-                    ink = p.onAccent();
-                } else if (pressed) {
-                    fill = p.surfaceActive();
-                    ink = p.textPrimary();
-                } else if (hovered) {
-                    fill = p.surfaceHover();
-                    ink = p.textPrimary();
-                } else {
-                    fill = separated ? p.surfaceElevated() : p.surfaceSubtle();
-                    ink = p.textPrimary();
-                }
-
-                if (separated) {
-                    var tile = RoundedRect.of(r.x(), r.y(), r.width(), r.height(), radius);
-                    canvas.fillRoundedRect(tile, Brush.solid(fill));
-                    canvas.strokeRoundedRect(tile, 1f, Brush.solid(borderColor));
-                } else {
-                    canvas.fillRect(r, Brush.solid(fill));
-                    // Shared crisp 1px interior hairlines.
-                    if (r.x() > box.x() + 0.5f) {
-                        canvas.fillRect(new Rect(r.x(), r.y(), 1f, r.height()), Brush.solid(borderColor));
-                    }
-                    if (r.y() > box.y() + 0.5f) {
-                        canvas.fillRect(new Rect(r.x(), r.y(), r.width(), 1f), Brush.solid(borderColor));
-                    }
-                }
-
                 @Nullable var shaped = i < labels.size() ? labels.get(i) : null;
-                float textW = shaped == null ? 0f : shaped.extent().width();
-                float iconSize = 15f;
-                float iconGap = (cell.icon() != null && shaped != null) ? 5f : 0f;
-                float iconTotal = cell.icon() == null ? 0f : iconSize + iconGap;
-                float contentW = iconTotal + textW;
-                float startX = r.centerX() - contentW / 2f;
+                var cellList = partCache.getOrRecord(c, part, r, scale, target -> {
+                    boolean disabled = c.isEffectivelyDisabled() || cell.disabled();
+                    boolean isChecked = checked.contains(cell.id());
+                    boolean pressed = !disabled && c.hasPartPseudoState(part, PseudoState.PRESSED);
+                    boolean hovered = !disabled && c.hasPartPseudoState(part, PseudoState.HOVERED);
+                    @Nullable var variant = cell.variant();
 
-                canvas.withClip(r, clip -> {
-                    if (cell.icon() != null) {
-                        VectorIcons.paint(clip, cell.icon(),
-                                new Rect(startX, r.centerY() - iconSize / 2f, iconSize, iconSize), ink, 1.5f);
+                    Color fill;
+                    Color ink;
+                    if (disabled) {
+                        fill = p.surfaceSubtle();
+                        ink = p.textDisabled();
+                    } else if (variant == ControlVariant.ACCENT || variant == ControlVariant.PRIMARY) {
+                        fill = pressed ? p.accentActive() : hovered ? p.accentHover() : p.accent();
+                        ink = p.onAccent();
+                    } else if (variant == ControlVariant.NEGATIVE) {
+                        var neg = p.negative();
+                        fill = pressed ? Color.of(neg.space(), neg.c0(), neg.c1(), neg.c2(), 0.85f)
+                                : hovered ? Color.of(neg.space(), neg.c0(), neg.c1(), neg.c2(), 0.92f) : neg;
+                        ink = p.onNegative();
+                    } else if (isChecked) {
+                        fill = pressed ? p.accentActive() : p.accent();
+                        ink = p.onAccent();
+                    } else if (pressed) {
+                        fill = p.surfaceActive();
+                        ink = p.textPrimary();
+                    } else if (hovered) {
+                        fill = p.surfaceHover();
+                        ink = p.textPrimary();
+                    } else {
+                        fill = separated ? p.surfaceElevated() : p.surfaceSubtle();
+                        ink = p.textPrimary();
                     }
-                    if (shaped != null) {
-                        clip.drawGlyphRuns(shaped.glyphRuns(), startX + iconTotal,
-                                r.centerY() - shaped.extent().height() / 2f, Brush.solid(ink));
+
+                    if (separated) {
+                        var tile = RoundedRect.of(r.x(), r.y(), r.width(), r.height(), radius);
+                        target.fillRoundedRect(tile, Brush.solid(fill));
+                        target.strokeRoundedRect(tile, 1f, Brush.solid(borderColor));
+                    } else {
+                        target.fillRect(r, Brush.solid(fill));
+                        if (r.x() > box.x() + 0.5f) {
+                            target.fillRect(new Rect(r.x(), r.y(), 1f, r.height()), Brush.solid(borderColor));
+                        }
+                        if (r.y() > box.y() + 0.5f) {
+                            target.fillRect(new Rect(r.x(), r.y(), r.width(), 1f), Brush.solid(borderColor));
+                        }
                     }
+
+                    float textW = shaped == null ? 0f : shaped.extent().width();
+                    float iconSize = 15f;
+                    float iconGap = (cell.icon() != null && shaped != null) ? 5f : 0f;
+                    float iconTotal = cell.icon() == null ? 0f : iconSize + iconGap;
+                    float contentW = iconTotal + textW;
+                    float startX = r.centerX() - contentW / 2f;
+
+                    target.withClip(r, clip -> {
+                        if (cell.icon() != null) {
+                            VectorIcons.paint(clip, cell.icon(),
+                                    new Rect(startX, r.centerY() - iconSize / 2f, iconSize, iconSize), ink, 1.5f);
+                        }
+                        if (shaped != null) {
+                            clip.drawGlyphRuns(shaped.glyphRuns(), startX + iconTotal,
+                                    r.centerY() - shaped.extent().height() / 2f, Brush.solid(ink));
+                        }
+                    });
+                    c.paintFocusRing(target, r, separated ? radius : 2f, part);
                 });
-                c.paintFocusRing(canvas, r, separated ? radius : 2f, part);
+                canvas.drawDisplayList(cellList);
             }
         }
     }

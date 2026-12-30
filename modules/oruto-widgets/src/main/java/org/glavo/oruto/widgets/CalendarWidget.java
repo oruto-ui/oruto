@@ -15,6 +15,7 @@ import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.ControlBehavior;
 import org.glavo.oruto.core.control.ControlSkin;
+import org.glavo.oruto.core.control.PartDisplayListCache;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.control.SubPart;
 import org.glavo.oruto.core.environment.Environment;
@@ -318,12 +319,39 @@ public final class CalendarWidget extends Component {
 
     /// Moves the roving focus date and scrolls the displayed month when crossing month boundaries.
     void focusDate(LocalDate next) {
+        LocalDate prev = focusedDate.peek();
         focusedDate.set(next);
         var ym = YearMonth.from(next);
         if (!ym.equals(displayedMonth.peek())) {
             displayedMonth.set(ym);
+            invalidateGrid();
+            return;
         }
-        invalidateGrid();
+        int prevIdx = indexOfDate(prev);
+        int nextIdx = indexOfDate(next);
+        if (prevIdx >= 0 && nextIdx >= 0 && rangeAnchor == null && dayGrid != null) {
+            dayGrid.invalidatePaint(CELL_PARTS.get(prevIdx));
+            dayGrid.invalidatePaint(CELL_PARTS.get(nextIdx));
+        } else {
+            invalidateGrid();
+        }
+    }
+
+    /// Returns the grid cell index `[0, 42)` for {@code date}, or `-1` if outside the displayed grid.
+    private int indexOfDate(LocalDate date) {
+        LocalDate start = dateAt(0);
+        long days = java.time.temporal.ChronoUnit.DAYS.between(start, date);
+        return (days >= 0 && days < CELL_COUNT) ? (int) days : -1;
+    }
+
+    /// Returns the cumulative number of day-cell recordings performed by the active {@link DayGridSkin} cache.
+    public int dayCellRecordCount() {
+        return dayGrid.skin() instanceof DayGridSkin s ? s.partCache.recordCount() : 0;
+    }
+
+    /// Resets the diagnostic day-cell recording counter on the active {@link DayGridSkin} cache.
+    public void resetDayCellRecordCount() {
+        if (dayGrid.skin() instanceof DayGridSkin s) s.partCache.resetRecordCount();
     }
 
     /// Selects a date according to single-date or two-step range rules.
@@ -543,7 +571,6 @@ public final class CalendarWidget extends Component {
             super.onMount();
             watchPaint(() -> {
                 owner.displayedMonth.get();
-                owner.focusedDate.get();
                 owner.dateSource.get();
                 owner.rangeSource.get();
             });
@@ -686,8 +713,14 @@ public final class CalendarWidget extends Component {
     private static final class DayGridSkin implements ControlSkin<DayGrid> {
         /// Cached shaped labels keyed by text, font size, weight, and locale.
         private final java.util.HashMap<String, org.glavo.oruto.text.TextLayoutResult> labelCache = new java.util.HashMap<>();
+        /// Per-cell immutable DisplayList cache enabling O(1) reuse across unchanged day cells.
+        private final PartDisplayListCache partCache = new PartDisplayListCache();
         /// Locale and font metrics key backing {@link #labelCache}.
         private @Nullable String cacheKey;
+
+        @Override public void uninstall(DayGrid c) {
+            partCache.clear();
+        }
 
         /// Returns a cached shaped label for the active locale and font scale.
         private @Nullable org.glavo.oruto.text.TextLayoutResult cachedLabel(DayGrid c, String text, float fontSize,
@@ -734,6 +767,7 @@ public final class CalendarWidget extends Component {
             boolean rtl = c.environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
             float cw = box.width() / COLS;
 
+            partCache.prepare(c, box, scale);
             // Weekday header row.
             float headerFont = Math.max(10f, c.theme().fontSize(ControlSize.S) - 0.5f);
             for (int col = 0; col < COLS; col++) {
@@ -768,63 +802,75 @@ public final class CalendarWidget extends Component {
             float dayFont = c.theme().fontSize(ControlSize.S);
 
             for (int i = 0; i < CELL_COUNT; i++) {
-                LocalDate date = c.owner.dateAt(i);
-                Rect cell = c.cellRect(box, i);
-                boolean inMonth = c.inDisplayedMonth(i);
-                boolean cellDisabled = disabledAll || c.owner.isDateDisabled(date);
-                boolean hovered = !cellDisabled && (c.partPseudoStateMask(CELL_PARTS.get(i)) & PseudoState.HOVERED.mask()) != 0;
-                boolean isEndpoint = activeRange != null && (date.equals(activeRange.start()) || date.equals(activeRange.end()));
-                boolean isSingle = singleSelected != null && date.equals(singleSelected);
-                boolean selected = isSingle || isEndpoint;
-                boolean inRange = activeRange != null && activeRange.contains(date);
-                boolean isToday = date.equals(today);
+                final int idx = i;
+                final LocalDate date = c.owner.dateAt(idx);
+                final Rect cell = c.cellRect(box, idx);
+                final @Nullable LocalDate finalSingleSelected = singleSelected;
+                final @Nullable DateRange finalActiveRange = activeRange;
+                final boolean finalGridFocused = gridFocused;
+                final boolean finalDisabledAll = disabledAll;
+                final boolean finalRtl = rtl;
+                final float finalDayFont = dayFont;
+                final Locale finalLocale = locale;
+                final LocalDate finalToday = today;
+                var cellList = partCache.getOrRecord(c, CELL_PARTS.get(idx), cell, scale, target -> {
+                    boolean inMonth = c.inDisplayedMonth(idx);
+                    boolean cellDisabled = finalDisabledAll || c.owner.isDateDisabled(date);
+                    boolean hovered = !cellDisabled && (c.partPseudoStateMask(CELL_PARTS.get(idx)) & PseudoState.HOVERED.mask()) != 0;
+                    boolean isEndpoint = finalActiveRange != null
+                            && (date.equals(finalActiveRange.start()) || date.equals(finalActiveRange.end()));
+                    boolean isSingle = finalSingleSelected != null && date.equals(finalSingleSelected);
+                    boolean selected = isSingle || isEndpoint;
+                    boolean inRange = finalActiveRange != null && finalActiveRange.contains(date);
+                    boolean isToday = date.equals(finalToday);
 
-                // Range connecting band.
-                if (inRange && activeRange != null && !activeRange.start().equals(activeRange.end())) {
-                    float bandY = cell.y() + 2f;
-                    float bandH = Math.max(0f, cell.height() - 4f);
-                    float r = bandH * 0.5f;
-                    boolean isStart = date.equals(activeRange.start());
-                    boolean isEnd = date.equals(activeRange.end());
-                    CornerRadii radii = isStart
-                            ? (rtl ? new CornerRadii(0, r, r, 0) : new CornerRadii(r, 0, 0, r))
-                            : isEnd
-                            ? (rtl ? new CornerRadii(r, 0, 0, r) : new CornerRadii(0, r, r, 0))
-                            : CornerRadii.ZERO;
-                    canvas.fillRoundedRect(RoundedRect.of(new Rect(cell.x(), bandY, cell.width(), bandH), radii),
-                            Brush.solid(p.selectionFill()));
-                }
+                    if (inRange && finalActiveRange != null && !finalActiveRange.start().equals(finalActiveRange.end())) {
+                        float bandY = cell.y() + 2f;
+                        float bandH = Math.max(0f, cell.height() - 4f);
+                        float r = bandH * 0.5f;
+                        boolean isStart = date.equals(finalActiveRange.start());
+                        boolean isEnd = date.equals(finalActiveRange.end());
+                        CornerRadii radii = isStart
+                                ? (finalRtl ? new CornerRadii(0, r, r, 0) : new CornerRadii(r, 0, 0, r))
+                                : isEnd
+                                ? (finalRtl ? new CornerRadii(r, 0, 0, r) : new CornerRadii(0, r, r, 0))
+                                : CornerRadii.ZERO;
+                        target.fillRoundedRect(RoundedRect.of(new Rect(cell.x(), bandY, cell.width(), bandH), radii),
+                                Brush.solid(p.selectionFill()));
+                    }
 
-                Rect pill = cell.inset(2f, 2f);
-                RoundedRect pillShape = RoundedRect.of(pill.x(), pill.y(), pill.width(), pill.height(), 6f);
-                if (selected) {
-                    canvas.fillRoundedRect(pillShape, Brush.solid(cellDisabled ? p.surfaceActive() : p.accent()));
-                } else if (hovered) {
-                    canvas.fillRoundedRect(pillShape, Brush.solid(p.surfaceHover()));
-                }
-                if (isToday && !selected) {
-                    canvas.strokeRoundedRect(pillShape, 1f, Brush.solid(cellDisabled ? p.borderSubtle() : p.accent()));
-                }
-                if (gridFocused && date.equals(c.owner.focusedDate())) {
-                    canvas.strokeRoundedRect(pillShape.bounds().inset(0.5f, 0.5f).width() > 0
-                                    ? RoundedRect.of(pill.x() - 1f, pill.y() - 1f, pill.width() + 2f, pill.height() + 2f, 7f)
-                                    : pillShape,
-                            c.theme().metrics().focusRingWidth(), Brush.solid(p.focusRing()));
-                }
+                    Rect pill = cell.inset(2f, 2f);
+                    RoundedRect pillShape = RoundedRect.of(pill.x(), pill.y(), pill.width(), pill.height(), 6f);
+                    if (selected) {
+                        target.fillRoundedRect(pillShape, Brush.solid(cellDisabled ? p.surfaceActive() : p.accent()));
+                    } else if (hovered) {
+                        target.fillRoundedRect(pillShape, Brush.solid(p.surfaceHover()));
+                    }
+                    if (isToday && !selected) {
+                        target.strokeRoundedRect(pillShape, 1f, Brush.solid(cellDisabled ? p.borderSubtle() : p.accent()));
+                    }
+                    if (finalGridFocused && date.equals(c.owner.focusedDate())) {
+                        target.strokeRoundedRect(pillShape.bounds().inset(0.5f, 0.5f).width() > 0
+                                        ? RoundedRect.of(pill.x() - 1f, pill.y() - 1f, pill.width() + 2f, pill.height() + 2f, 7f)
+                                        : pillShape,
+                                c.theme().metrics().focusRingWidth(), Brush.solid(p.focusRing()));
+                    }
 
-                Color ink = selected
-                        ? p.onAccent()
-                        : cellDisabled || !inMonth
-                        ? p.textDisabled()
-                        : p.textPrimary();
-                String text = Integer.toString(date.getDayOfMonth());
-                var label = cachedLabel(c, text, dayFont, selected || isToday ? 600f : 400f, locale);
-                if (label != null) {
-                    canvas.drawGlyphRuns(label.glyphRuns(),
-                            cell.centerX() - label.extent().width() * 0.5f,
-                            cell.centerY() - label.extent().height() * 0.5f,
-                            Brush.solid(ink));
-                }
+                    Color ink = selected
+                            ? p.onAccent()
+                            : cellDisabled || !inMonth
+                            ? p.textDisabled()
+                            : p.textPrimary();
+                    String text = Integer.toString(date.getDayOfMonth());
+                    var label = cachedLabel(c, text, finalDayFont, selected || isToday ? 600f : 400f, finalLocale);
+                    if (label != null) {
+                        target.drawGlyphRuns(label.glyphRuns(),
+                                cell.centerX() - label.extent().width() * 0.5f,
+                                cell.centerY() - label.extent().height() * 0.5f,
+                                Brush.solid(ink));
+                    }
+                });
+                canvas.drawDisplayList(cellList);
             }
         }
     }

@@ -290,7 +290,24 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         }
     }
 
-    /// Sets visual guidance for an empty, composition-free field.
+    /// Toggles caret visibility for blinking without invalidating text layout or full field chrome.
+    public void setCaretVisible(boolean visible) {
+        checkMutation();
+        if (caretVisible == visible) return;
+        caretVisible = visible;
+        if (!lastCaretRect.isEmpty()) {
+            invalidatePaint(lastCaretRect.outset(1f, 1f));
+        } else {
+            schedulePartialPaint();
+        }
+    }
+
+    /// Reports whether the caret is currently visible.
+    public boolean isCaretVisible() {
+        return caretVisible;
+    }
+
+    /// Updates visual guidance for an empty, composition-free field.
     public TextInput placeholder(String text) {
         checkMutation();
         placeholder = Objects.requireNonNull(text);
@@ -386,6 +403,10 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     private int clickCount;
     /// Insertion offset of transient composition.
     private int anchor;
+    /// Whether the blinking caret is currently drawn (does not affect document or layout).
+    private boolean caretVisible = true;
+    /// Last caret rectangle painted in control-local coordinates for narrow partial invalidation.
+    private Rect lastCaretRect = Rect.EMPTY;
     /// Uncommitted text provided by the IME.
     private String preedit = "";
     /// Local composition cursor and selected clause, in UTF-16 units.
@@ -1291,7 +1312,12 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                 }
             }
             if (focus && !disabled) {
-                clip.fillRect(caretRect(current, textX, top, Math.max(1.5f, 1 / scale)), Brush.solid(caretColor));
+                var caret = caretRect(current, textX, top, Math.max(1.5f, 1 / scale));
+                lastCaretRect = caret;
+                // Always emit the same FILL_RECT opcode so diffDamage isolates only the caret rect.
+                clip.fillRect(caret, Brush.solid(caretVisible ? caretColor : Color.TRANSPARENT));
+            } else {
+                lastCaretRect = Rect.EMPTY;
             }
         });
     }

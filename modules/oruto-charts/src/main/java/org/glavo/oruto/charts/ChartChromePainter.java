@@ -243,45 +243,57 @@ final class ChartChromePainter {
         var matches = hover ? findHoverMatches(key.model(), view, layout, hx, view.hoverY(), key.locale(), palette)
                 : List.<HoverMatch>of();
         if (hover || box != null) {
-            canvas.withClip(bounds, plot -> {
-                if (box != null && !box.isEmpty()) {
+            if (box != null && !box.isEmpty()) {
+                var marqueeList = org.glavo.oruto.scene.DisplayList.record(target -> target.withClip(bounds, plot -> {
                     plot.fillRect(box, Brush.solid(ChartChrome.withAlpha(palette.selectionFill(), 0.35f)));
                     var marquee = interaction.tool() == ChartTool.BOX_SELECT
                             ? Stroke.width(1.25f).dashed(4f, 3f) : Stroke.width(1.2f);
                     plot.strokePath(Path.builder().addRect(box).build(), marquee, Brush.solid(palette.accent()));
-                }
-                if (hover) {
-                    float px = (float) layout.xToScreen(hx);
-                    if (Float.isFinite(px) && px >= bounds.x() && px <= bounds.maxX()) {
+                }));
+                if (!marqueeList.isEmpty()) canvas.drawDisplayList(marqueeList);
+            }
+            if (hover) {
+                float px = (float) layout.xToScreen(hx);
+                if (Float.isFinite(px) && px >= bounds.x() && px <= bounds.maxX()) {
+                    var lineList = org.glavo.oruto.scene.DisplayList.record(target -> target.withClip(bounds, plot -> {
                         var crossPath = Path.builder();
                         crossPath.moveTo(px, bounds.y());
                         crossPath.lineTo(px, bounds.maxY());
                         plot.strokePath(crossPath.build(), Stroke.width(1f).dashed(4f, 3f),
                                 Brush.solid(ChartChrome.withAlpha(palette.textSecondary(), 0.55f)));
-                    }
-                    for (var match : matches) {
+                    }));
+                    if (!lineList.isEmpty()) canvas.drawDisplayList(lineList);
+                }
+                for (var match : matches) {
+                    var dotList = org.glavo.oruto.scene.DisplayList.record(target -> target.withClip(bounds, plot -> {
                         plot.fillCircle(match.px, match.py, 5.5f, Brush.solid(ChartChrome.withAlpha(match.color, 0.25f)));
                         plot.fillCircle(match.px, match.py, 3.5f, Brush.solid(match.color));
                         plot.strokeCircle(match.px, match.py, 3.5f, 1.5f, Brush.solid(palette.surface()));
-                    }
+                    }));
+                    if (!dotList.isEmpty()) canvas.drawDisplayList(dotList);
                 }
-            });
+            }
         }
         return matches;
     }
 
-    /// Draws the tooltip and toolbar over the axes.
+    /// Draws the tooltip and toolbar over the axes as separate child display lists so the
+    /// ModeBar's opacity layer does not force a conservative full-chart fallback on crosshair moves.
     static void paintControls(Canvas canvas, PlotKey key, ChartLayout layout, Interaction interaction,
                                       List<HoverMatch> matches) {
         var palette = key.theme().palette();
         @Nullable Double hx = interaction.view().hoverX();
         if (hx != null && !matches.isEmpty()) {
-            paintTooltipCard(canvas, key.model(), layout, hx, matches, ChartChrome.textEngine(), key.fonts(),
-                    key.locale(), palette, key.area().width(), key.area().height());
+            var tooltipList = org.glavo.oruto.scene.DisplayList.record(target ->
+                    paintTooltipCard(target, key.model(), layout, hx, matches, ChartChrome.textEngine(), key.fonts(),
+                            key.locale(), palette, key.area().width(), key.area().height()));
+            if (!tooltipList.isEmpty()) canvas.drawDisplayList(tooltipList);
         }
         if (!layout.modeBarButtons.isEmpty()) {
-            paintModeBar(canvas, layout.modeBarButtons, interaction.tool(), interaction.hoveredButton(),
-                    interaction.inside(), palette, key.theme());
+            var modeBarList = org.glavo.oruto.scene.DisplayList.record(target ->
+                    paintModeBar(target, layout.modeBarButtons, interaction.tool(), interaction.hoveredButton(),
+                            interaction.inside(), palette, key.theme()));
+            if (!modeBarList.isEmpty()) canvas.drawDisplayList(modeBarList);
         }
     }
 

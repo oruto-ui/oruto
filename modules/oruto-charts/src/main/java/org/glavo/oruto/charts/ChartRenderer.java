@@ -103,15 +103,24 @@ public final class ChartRenderer {
                     layout = paintPlot(back, front, key, auto, null)));
         }
 
-        /// Emits the cached layers with fresh pointer feedback and tool state.
+        /// Returns the immutable cached background (card, legend, grid, traces) display list.
+        DisplayList background() {
+            return background;
+        }
+
+        /// Emits the cached layers with fresh pointer feedback, crosshair strips, and tool state as
+        /// separate child display lists so {@code DisplayList.diffDamage} skips unchanged regions in O(1).
         ChartLayout draw(Canvas canvas, ChartViewState view, ChartTool tool, int hoveredButton, boolean inside) {
             var geometry = Objects.requireNonNull(layout);
             if (geometry.plotRect.isEmpty()) return geometry;
             canvas.drawDisplayList(background);
             var interaction = new Interaction(view, tool, hoveredButton, inside);
-            var matches = paintFeedback(canvas, key, geometry, interaction);
+            var matchesBox = new ArrayList<HoverMatch>();
+            var feedbackList = DisplayList.record(fb -> matchesBox.addAll(paintFeedback(fb, key, geometry, interaction)));
+            if (!feedbackList.isEmpty()) canvas.drawDisplayList(feedbackList);
             canvas.drawDisplayList(axes);
-            paintControls(canvas, key, geometry, interaction, matches);
+            var controlsList = DisplayList.record(ctrl -> paintControls(ctrl, key, geometry, interaction, matchesBox));
+            if (!controlsList.isEmpty()) canvas.drawDisplayList(controlsList);
             return geometry;
         }
     }

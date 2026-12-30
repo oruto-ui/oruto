@@ -1,5 +1,6 @@
 package org.glavo.oruto.scene.tree;
 
+import java.util.ArrayList;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Affine;
@@ -130,9 +131,13 @@ public final class SceneDamage {
             }
             if (old instanceof DisplayListNode a && next instanceof DisplayListNode b && a.offset().equals(b.offset())) {
                 if (a.equals(b)) return;
-                @org.jetbrains.annotations.Nullable var delta = a.displayList().externalDamage(b.displayList());
-                if (delta != null) {
-                    damage.add(space.translate(a.offset().x(), a.offset().y()).project(delta));
+                var moved = space.translate(a.offset().x(), a.offset().y());
+                var localDiff = new ArrayList<Rect>(4);
+                if (a.displayList().diffDamage(b.displayList(), localDiff::add)) {
+                    for (int i = 0; i < localDiff.size(); i++) {
+                        Rect projected = moved.project(localDiff.get(i));
+                        if (!projected.isEmpty()) damage.add(projected);
+                    }
                     return;
                 }
             }
