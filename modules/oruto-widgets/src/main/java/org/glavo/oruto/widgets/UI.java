@@ -23,6 +23,8 @@ import org.glavo.oruto.core.spec.CoreUI;
 import org.glavo.oruto.core.spec.EnvironmentSpec;
 import org.glavo.oruto.core.spec.FlexItemSpec;
 import org.glavo.oruto.core.spec.FlexSpec;
+import org.glavo.oruto.core.spec.GridPlacementSpec;
+import org.glavo.oruto.core.spec.GridSpec;
 import org.glavo.oruto.core.spec.ImageSpec;
 import org.glavo.oruto.core.spec.MeshGradientSpec;
 import org.glavo.oruto.core.spec.ReadableStageSpec;
@@ -35,6 +37,8 @@ import org.glavo.oruto.core.spec.SwitchSpec;
 import org.glavo.oruto.core.spec.TextSpec;
 import org.glavo.oruto.core.spec.ViewThatFitsSpec;
 import org.glavo.oruto.core.spec.WrapSpec;
+import org.glavo.oruto.core.widgets.GridPlacement;
+import org.glavo.oruto.core.widgets.GridTrack;
 import org.glavo.oruto.core.widgets.TextSpan;
 import org.glavo.oruto.scene.MeshGradient;
 import org.glavo.oruto.scene.NinePatch;
@@ -114,6 +118,17 @@ public final class UI {
 
     /// Creates a {@link ViewThatFitsSpec} across {@code candidates}.
     public static ViewThatFitsSpec viewThatFits(WidgetSpec... candidates) { return CoreUI.viewThatFits(candidates); }
+
+    /// Creates an empty {@link GridSpec}.
+    public static GridSpec grid() { return CoreUI.grid(); }
+
+    /// Creates a {@link GridSpec} configured with explicit column tracks.
+    public static GridSpec grid(GridTrack... columns) { return CoreUI.grid(columns); }
+
+    /// Wraps {@code child} with {@code placement} metadata for a {@link GridSpec}.
+    public static GridPlacementSpec cell(WidgetSpec child, GridPlacement placement) {
+        return CoreUI.cell(child, placement);
+    }
 
     /// Creates a static {@link TextSpec}.
     public static TextSpec text(String value) { return CoreUI.text(value); }

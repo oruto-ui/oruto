@@ -16,6 +16,8 @@ import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.environment.EnvironmentKey;
 import org.glavo.oruto.core.environment.RedactionReasons;
 import org.glavo.oruto.core.scroll.ScrollController;
+import org.glavo.oruto.core.widgets.GridPlacement;
+import org.glavo.oruto.core.widgets.GridTrack;
 import org.glavo.oruto.core.widgets.TextSpan;
 import org.glavo.oruto.scene.MeshGradient;
 import org.glavo.oruto.scene.NinePatch;
@@ -65,6 +67,17 @@ public final class CoreUI {
 
     /// Creates a {@link ViewThatFitsSpec} across {@code candidates}.
     public static ViewThatFitsSpec viewThatFits(WidgetSpec... candidates) { return ViewThatFitsSpec.of(candidates); }
+
+    /// Creates an empty {@link GridSpec}.
+    public static GridSpec grid() { return GridSpec.create(); }
+
+    /// Creates a {@link GridSpec} configured with explicit column tracks.
+    public static GridSpec grid(GridTrack... columns) { return GridSpec.of(columns); }
+
+    /// Wraps {@code child} with {@code placement} metadata for a {@link GridSpec}.
+    public static GridPlacementSpec cell(WidgetSpec child, GridPlacement placement) {
+        return GridPlacementSpec.of(child, placement);
+    }
 
     /// Creates a static {@link TextSpec}.
     public static TextSpec text(String value) { return TextSpec.of(value); }
