@@ -11,11 +11,11 @@ import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.semantics.SemanticNode;
 import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.text.TextDirection;
@@ -71,7 +71,7 @@ final class PickersAndDisplayWidgetsTest {
         try (var app = host()) {
             var color = Signal.of(Color.argb8(0xff3b82f6));
             var picker = ColorPicker.controlled(color, color::set);
-            app.mount(Column.create().children(picker));
+            app.mount(ColumnWidget.create().children(picker));
             assertFalse(picker.isOpen());
 
             var trigger = findByNamePrefix(app, SemanticRole.BUTTON, "Color");
@@ -96,7 +96,7 @@ final class PickersAndDisplayWidgetsTest {
         try (var app = host()) {
             var color = Signal.of(Color.srgb(0f, 1f, 0f, 1f)); // 120° pure green
             var picker = ColorPicker.panelControlled(color, color::set);
-            app.mount(Column.create().children(picker));
+            app.mount(ColumnWidget.create().children(picker));
 
             var sv = requireNonNull(app.findByRoleAndName(SemanticRole.SLIDER, "Saturation and brightness")).bounds();
             var hue = requireNonNull(app.findByRoleAndName(SemanticRole.SLIDER, "Hue")).bounds();
@@ -139,7 +139,7 @@ final class PickersAndDisplayWidgetsTest {
         try (var app = host()) {
             var color = Signal.of(Color.argb8(0xff336699));
             var picker = ColorPicker.panelControlled(color, color::set);
-            app.mount(Column.create().children(picker));
+            app.mount(ColumnWidget.create().children(picker));
 
             // Switch to OKLCH and verify round-trip stability.
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.RADIO, "OKLCH")));
@@ -241,7 +241,7 @@ final class PickersAndDisplayWidgetsTest {
                     .minDate(LocalDate.of(2026, 12, 5))
                     .maxDate(LocalDate.of(2026, 12, 20))
                     .disabledDates(d -> d.getDayOfMonth() == 12);
-            app.mount(Column.create().children(picker), Environment.empty().with(Environment.LOCALE, Locale.US));
+            app.mount(ColumnWidget.create().children(picker), Environment.empty().with(Environment.LOCALE, Locale.US));
 
             app.click(findByNamePrefix(app, SemanticRole.BUTTON, "Date"));
             app.commit();
@@ -269,7 +269,7 @@ final class PickersAndDisplayWidgetsTest {
         try (var app = host()) {
             var range = Signal.<DateRange>of(new DateRange(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 2)));
             var picker = DatePicker.rangeControlled(range, range::set).format(DateTimeFormatter.ISO_LOCAL_DATE);
-            app.mount(Column.create().children(picker), Environment.empty().with(Environment.LOCALE, Locale.US));
+            app.mount(ColumnWidget.create().children(picker), Environment.empty().with(Environment.LOCALE, Locale.US));
 
             app.click(findByNamePrefix(app, SemanticRole.BUTTON, "Date range"));
             app.commit();
@@ -356,7 +356,7 @@ final class PickersAndDisplayWidgetsTest {
             assertEquals(2, group.overflowCount());
             assertEquals(0, exactGroup.overflowCount());
 
-            app.mount(Row.create().gap(12).children(rounded, group, exactGroup));
+            app.mount(RowWidget.create().gap(12).children(rounded, group, exactGroup));
             assertEquals(48f, bounds(app, rounded).width(), 0.5f);
             assertNotNull(app.findByRoleAndName(SemanticRole.GROUP, "+2 more"));
             assertNull(app.findByRoleAndName(SemanticRole.GROUP, "+0 more"));
@@ -379,7 +379,7 @@ final class PickersAndDisplayWidgetsTest {
                     .icon(StandardIcon.SEARCH)
                     .primaryAction(ActionButton.of("Reset", clicks::incrementAndGet))
                     .compact(true);
-            app.mount(Column.create().gap(12).children(animated, stack, empty));
+            app.mount(ColumnWidget.create().gap(12).children(animated, stack, empty));
             assertEquals(0, app.runtime().activeTickers());
             assertTrue(requireNonNull(app.runtime().lastScene()).hasCompositionTracks());
 
@@ -387,7 +387,7 @@ final class PickersAndDisplayWidgetsTest {
             assertEquals(1, clicks.get());
 
             // Verify 3rd skeleton bar is ~68% width of 1st bar.
-            var flex = (Flex) stack;
+            var flex = (FlexWidget) stack;
             var bar0 = bounds(app, flex.children().get(0));
             var bar2 = bounds(app, flex.children().get(2));
             assertEquals(0.68f, bar2.width() / bar0.width(), 0.03f);
@@ -402,7 +402,7 @@ final class PickersAndDisplayWidgetsTest {
 
         // Reduced motion environment -> zero active tickers and no composition tracks from mount.
         try (var app = host()) {
-            app.mount(Flex.create(FlexDirection.BLOCK).gap(8).children(Skeleton.circle(36f), Skeleton.text(3)),
+            app.mount(FlexWidget.create(FlexDirection.BLOCK).gap(8).children(Skeleton.circle(36f), Skeleton.text(3)),
                     Environment.empty().with(Environment.REDUCED_MOTION, true));
             assertEquals(0, app.runtime().activeTickers());
             assertFalse(requireNonNull(app.runtime().lastScene()).hasCompositionTracks());
@@ -429,8 +429,8 @@ final class PickersAndDisplayWidgetsTest {
             for (var mode : modes) {
                 for (var dir : dirs) {
                     try (var app = host()) {
-                        var root = Box.create().size(600, 480).child(
-                                Column.create().gap(10).children(
+                        var root = BoxWidget.create().size(600, 480).child(
+                                ColumnWidget.create().gap(10).children(
                                         ColorPicker.of(Color.argb8(0xff2563eb)),
                                         DatePicker.of(LocalDate.of(2026, 12, 25)).clearable(true),
                                         DatePicker.range(new DateRange(

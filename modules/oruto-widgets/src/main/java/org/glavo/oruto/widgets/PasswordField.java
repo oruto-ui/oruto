@@ -1,8 +1,8 @@
 package org.glavo.oruto.widgets;
 
 import org.glavo.oruto.base.reactive.*;
-import org.glavo.oruto.core.component.Switch;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.component.SwitchWidget;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.theme.ControlSize;
 import org.jetbrains.annotations.*;
@@ -18,12 +18,12 @@ public final class PasswordField extends TextField {
     private PasswordField(String initial, @Nullable ReadableSignal<String> source, Consumer<String> change) {
         super(initial, source, change);
         input().passwordMode(true).sensitive(true);
-        accessory(Switch.of(Signal.computed(() -> revealable.get()), enabled -> enabled ? Switch.of(revealed, visible ->
+        accessory(SwitchWidget.of(Signal.computed(() -> revealable.get()), enabled -> enabled ? SwitchWidget.of(revealed, visible ->
                 button(visible ? StandardIcon.EYE_OFF : StandardIcon.EYE,
                         visible ? "Hide password" : "Show password", () -> {
                             input().passwordMode(visible);
                             revealed.set(!visible);
-                        })) : Box.create()));
+                        })) : BoxWidget.create()));
     }
 
     public PasswordField revealable(boolean enabled) {

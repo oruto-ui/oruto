@@ -2,15 +2,15 @@ package org.glavo.oruto.example.gallery;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
@@ -82,7 +82,7 @@ final class AppearanceStudio {
         for (var accent : Spectrum2Accent.values()) {
             accentSwatches.add(accentSwatch(state, accent, GalleryState.accentLabel(accent, m)));
         }
-        var accentRow = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+        var accentRow = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(accentSwatches.toArray(Widget[]::new));
 
         var densities = SegmentedControl.controlled(List.of(
@@ -91,7 +91,7 @@ final class AppearanceStudio {
                         SegmentOption.of(Density.TOUCH, m.touch())),
                 state.density, state.density::set).size(ControlSize.S).fullWidth(true);
 
-        var langRow = Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var langRow = FlexWidget.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 GalleryComponents.selectableTag(Signal.computed(state::isAutomatic), "Auto",
                         () -> state.selectLanguage(null)),
                 langTag(state, "en", "EN", Locale.ENGLISH),
@@ -103,7 +103,7 @@ final class AppearanceStudio {
         var fontTrigger = FontPicker.trigger(state, FontPicker.Mode.UI, state.uiFontFamily,
                 state::uiFontDisplayLabel, picker.active(), state::selectUIFont, picker.open());
 
-        var packOptions = Switch.of(state.themePack, pack -> {
+        var packOptions = SwitchWidget.of(state.themePack, pack -> {
             if (pack == GalleryState.ThemePack.MATERIAL3) {
                 var seedSwatches = new ArrayList<Widget>();
                 for (var seed : GalleryState.M3_SEEDS) {
@@ -112,7 +112,7 @@ final class AppearanceStudio {
                 var sysBtn = GalleryComponents.selectableTag(
                         Signal.computed(state.m3UseSystemAccent::get), m.m3SystemAccent(),
                         state::selectM3SystemAccent);
-                var seedRow = Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                var seedRow = FlexWidget.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                         .children(seedSwatches.toArray(Widget[]::new));
                 var variantOptions = List.of(
                         SegmentOption.of(Material3SchemeVariant.TONAL_SPOT, "Tonal"),
@@ -129,8 +129,8 @@ final class AppearanceStudio {
                 var contrast = SegmentedControl.controlled(contrastOptions, state.m3Contrast, state.m3Contrast::set)
                         .size(ControlSize.S).fullWidth(true);
                 var motion = ToggleSwitch.controlled(m.m3Expressive(), state.m3Expressive, state.m3Expressive::set);
-                return Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                return FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        FlexWidget.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                                 .children(GalleryComponents.fieldLabel(m.m3Seed()), sysBtn),
                         seedRow,
                         GalleryComponents.fieldLabel(m.m3Variant()),
@@ -139,7 +139,7 @@ final class AppearanceStudio {
                         contrast,
                         motion);
             }
-            return Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+            return FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                     .children(GalleryComponents.fieldLabel(m.ctColorPicker()), accentRow);
         });
 
@@ -162,7 +162,7 @@ final class AppearanceStudio {
         rows.add(langRow);
         rows.add(GalleryComponents.fieldLabel(m.tyUiFont()));
         rows.add(fontTrigger);
-        return Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        return FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(rows.toArray(Widget[]::new));
     }
 
@@ -178,7 +178,7 @@ final class AppearanceStudio {
         var color = swatchColor(accent);
         var active = Signal.computed(() -> state.themePack.get() == GalleryState.ThemePack.SPECTRUM2
                 && state.s2Accent.get() == accent);
-        var dot = Box.create().size(24f, 24f);
+        var dot = BoxWidget.create().size(24f, 24f);
         dot.focusable(true);
         dot.semanticName(label);
         dot.style(s -> s.rounded(999f).bg(color)
@@ -207,7 +207,7 @@ final class AppearanceStudio {
     private static Widget m3SeedSwatch(GalleryState state, Color color) {
         var active = Signal.computed(() -> state.themePack.get() == GalleryState.ThemePack.MATERIAL3
                 && !state.m3UseSystemAccent.get() && state.m3Seed.get().equals(color));
-        var dot = Box.create().size(22f, 22f);
+        var dot = BoxWidget.create().size(22f, 22f);
         dot.focusable(true);
         dot.semanticName(String.format(Locale.ROOT, "#%06X", color.toARGB8() & 0xFFFFFF));
         dot.style(s -> s.rounded(999f).bg(color)

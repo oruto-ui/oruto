@@ -1,112 +1,65 @@
 package org.glavo.oruto.core.widgets;
 
-import org.glavo.oruto.base.geometry.Point;
-import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.component.ContainerWidget;
-import org.glavo.oruto.core.component.PropertyKey;
-import org.glavo.oruto.core.component.WidgetSource;
-import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.layout.BoxConstraints;
-import org.glavo.oruto.core.layout.IntrinsicContext;
-import org.glavo.oruto.core.layout.IntrinsicKind;
-import org.glavo.oruto.core.layout.LayoutContext;
-import org.glavo.oruto.core.layout.LayoutMetrics;
-import org.glavo.oruto.core.style.StyleBuilder;
-import org.glavo.oruto.core.style.StyleSheet;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
+
+import java.util.List;
 import java.util.Objects;
-import java.util.function.Consumer;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSpec;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
-/// Overlays children in document order. Offsets apply after alignment and do not affect sizing.
+/// Immutable declarative specification for {@link StackWidget}.
 @NotNullByDefault
-public final class Stack extends ContainerWidget {
-    /// Child-specific translation from the aligned origin.
-    private static final PropertyKey<Point> OFFSET = new PropertyKey<>();
-    /// Shared alignment for all children.
-    private Alignment alignment = Alignment.TOP_LEFT;
+public final class Stack extends AbstractWidgetSpec<Stack> {
+    /// Empty default stack spec singleton.
+    public static final Stack EMPTY = new Stack(WidgetModifiers.EMPTY, null, List.of());
 
-    /// Creates an empty stack.
-    public Stack() {}
+    /// Optional child alignment.
+    private final @Nullable Alignment alignment;
+    /// Ordered immutable child specifications.
+    private final @Unmodifiable List<WidgetSpec> children;
 
-    /// Creates an empty stack.
-    public static Stack create() {
-        return new Stack();
+    /// Full immutable constructor.
+    private Stack(WidgetModifiers modifiers, @Nullable Alignment alignment, @Unmodifiable List<WidgetSpec> children) {
+        super(modifiers);
+        this.alignment = alignment;
+        this.children = children;
     }
 
-    /// Sets the shared physical anchor.
-    public Stack alignment(Alignment value) {
-        checkMutation();
-        alignment = Objects.requireNonNull(value);
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
-    }
+    /// Creates an empty stack specification.
+    public static Stack create() { return EMPTY; }
 
-    /// Positions a child relative to the aligned origin.
-    public static <T extends Widget> T offset(T child, float dx, float dy) {
-        child.setProperty(OFFSET, new Point(dx, dy));
-        if (child.parent() != null) child.parent().markDirty(DirtyDomain.LAYOUT);
-        return child;
-    }
+    /// Creates a stack specification with {@code children}.
+    public static Stack of(WidgetSpec... children) { return EMPTY.children(children); }
 
-    /// Replaces direct children in document order.
     @Override
-    public Stack children(WidgetSource... sources) {
-        super.children(sources);
-        return this;
+    protected Stack withModifiers(WidgetModifiers next) {
+        return new Stack(next, alignment, children);
     }
 
-    /// Installs local declarations.
-    @Override
-    public Stack style(Consumer<StyleBuilder> configurer) {
-        super.style(configurer);
-        return this;
+    /// Returns a copy with child alignment.
+    public Stack alignment(Alignment alignment) {
+        return new Stack(modifiers, Objects.requireNonNull(alignment, "alignment"), children);
     }
 
-    /// Installs a reusable sheet.
-    @Override
-    public Stack style(StyleSheet sheet) {
-        super.style(sheet);
-        return this;
+    /// Returns a copy replacing children in document order.
+    public Stack children(WidgetSpec... children) {
+        return children(List.of(children));
     }
 
-    /// Sizes to the largest child in each dimension, forwarding the first child's baselines.
-    @Override
-    public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
-        var loose = constraints.loosen();
-        float w = constraints.minWidth();
-        float h = constraints.minHeight();
-        for (var child : children()) {
-            var metrics = cx.layout(child, loose, cx.parentUsesBaseline() && child == children().getFirst());
-            w = Math.max(w, metrics.width());
-            h = Math.max(h, metrics.height());
-        }
-        float alphabetic = Float.NaN;
-        float central = Float.NaN;
-        for (var child : children()) {
-            var metrics = cx.metrics(child);
-            var offset = Objects.requireNonNullElse(child.property(OFFSET), Point.ZERO);
-            float x = (w - metrics.width()) * alignment.x + offset.x();
-            float y = (h - metrics.height()) * alignment.y + offset.y();
-            cx.place(child, x, y);
-            if (child == children().getFirst()) {
-                alphabetic = y + metrics.alphabeticBaseline();
-                central = x + metrics.centralBaseline();
-            }
-        }
-        return new LayoutMetrics(w, h, alphabetic, central);
+    /// Returns a copy replacing children from a list snapshot.
+    public Stack children(List<? extends WidgetSpec> children) {
+        return new Stack(modifiers, alignment, List.copyOf(children));
     }
 
-    /// Overlapping children contribute only their largest extent.
     @Override
-    public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
-        float result = 0;
-        for (var child : children()) result = Math.max(result, cx.intrinsic(child));
-        return result;
-    }
-
-    /// The first child's position or baseline may change.
-    @Override
-    public boolean exportsDynamicBaseline() {
-        return !children().isEmpty();
+    protected Widget createWidget() {
+        var stack = StackWidget.create();
+        if (alignment != null) stack.alignment(alignment);
+        if (!children.isEmpty()) stack.children(children);
+        return stack;
     }
 }

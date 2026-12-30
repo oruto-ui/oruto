@@ -10,9 +10,9 @@ import org.glavo.oruto.core.semantics.ActionDispatchStatus;
 import org.glavo.oruto.core.semantics.SemanticAction;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.spi.surface.NonClientHitRegion;
 import org.glavo.oruto.spi.surface.TitlebarCapability;
 import org.glavo.oruto.spi.surface.TitlebarMode;
@@ -71,7 +71,7 @@ class DialogAndTitlebarTest {
             var adapter = new Caption();
             try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1.25f, Color.WHITE)) {
                 var bar = Titlebar.of("Test").bind(adapter).leading(ActionButton.of("Tools"));
-                h.mount(Column.create().children(bar), Environment.empty().with(PlatformEtiquette.KEY, platform));
+                h.mount(ColumnWidget.create().children(bar), Environment.empty().with(PlatformEtiquette.KEY, platform));
                 assertEquals(TitlebarMode.MERGED, adapter.mode);
                 var handler = requireNonNull(adapter.handler);
                 var max = requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "Maximize")).bounds();
@@ -93,7 +93,7 @@ class DialogAndTitlebarTest {
         var closes = new AtomicInteger();
         try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
             var bar = Titlebar.of("Test").bind(adapter).onClose(closes::incrementAndGet);
-            h.mount(Column.create().children(bar), Environment.empty().with(PlatformEtiquette.KEY, PlatformEtiquette.MACOS));
+            h.mount(ColumnWidget.create().children(bar), Environment.empty().with(PlatformEtiquette.KEY, PlatformEtiquette.MACOS));
             h.click(requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "Minimize")));
             h.performAction(requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "Maximize")), SemanticAction.CLICK);
             h.click(requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "Close")));
@@ -107,13 +107,13 @@ class DialogAndTitlebarTest {
         for (var platform : List.of(PlatformEtiquette.WINDOWS_LINUX, PlatformEtiquette.MACOS)) {
             var allowed = new AtomicBoolean(false);
             var clicks = new AtomicInteger();
-            var dialog = Dialog.of("Delete", Box.create().size(100, 24)).onCloseRequest(allowed::get);
+            var dialog = Dialog.of("Delete", BoxWidget.create().size(100, 24)).onCloseRequest(allowed::get);
             var trigger = ActionButton.of("Launch", () -> {
                 clicks.incrementAndGet();
                 dialog.open();
             });
             try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
-                h.mount(Stack.create().children(trigger, dialog), Environment.empty().with(PlatformEtiquette.KEY, platform));
+                h.mount(StackWidget.create().children(trigger, dialog), Environment.empty().with(PlatformEtiquette.KEY, platform));
                 var launch = requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "Launch"));
                 h.click(launch);
                 var modal = requireNonNull(h.findByRoleAndName(SemanticRole.DIALOG, "Delete"));
@@ -147,9 +147,9 @@ class DialogAndTitlebarTest {
 
     /// Dialog buttons align to the trailing edge of the card and titlebar window buttons use neutral primary ink.
     @Test void dialogAlignmentAndTitlebarNeutralVariant() {
-        var dialog = Dialog.of("Confirm", Box.create().size(200, 20));
+        var dialog = Dialog.of("Confirm", BoxWidget.create().size(200, 20));
         try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
-            h.mount(Stack.create().children(dialog));
+            h.mount(StackWidget.create().children(dialog));
             h.runtime().runEventBatch(dialog::open);
             h.commit();
             var ok = requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "OK"));
@@ -160,7 +160,7 @@ class DialogAndTitlebarTest {
         }
         var bar = Titlebar.of("Studio");
         try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
-            h.mount(Column.create().children(bar));
+            h.mount(ColumnWidget.create().children(bar));
             var closeNode = requireNonNull(h.findByRoleAndName(SemanticRole.BUTTON, "Close"));
             assertTrue(closeNode.bounds().height() >= 40f);
             assertEquals(org.glavo.oruto.theme.ControlVariant.PRIMARY,
@@ -183,9 +183,9 @@ class DialogAndTitlebarTest {
 
     /// Clicking non-focusable dialog body content keeps Escape working, and Titlebar.maximized updates live.
     @Test void clickingDialogBodyKeepsEscapeWorkingAndTitlebarMaximizedLive() {
-        var dialog = Dialog.of("Inspect", Box.create().size(180, 40));
+        var dialog = Dialog.of("Inspect", BoxWidget.create().size(180, 40));
         try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
-            h.mount(Stack.create().children(dialog));
+            h.mount(StackWidget.create().children(dialog));
             h.runtime().runEventBatch(dialog::open);
             h.commit();
             assertTrue(dialog.isOpen());
@@ -196,7 +196,7 @@ class DialogAndTitlebarTest {
         }
         var bar = Titlebar.of("Studio");
         try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
-            h.mount(Column.create().children(bar));
+            h.mount(ColumnWidget.create().children(bar));
             assertNotNull(h.findByRoleAndName(SemanticRole.BUTTON, "Maximize"));
             h.runtime().runEventBatch(() -> bar.maximized(true));
             h.commit();
@@ -212,7 +212,7 @@ class DialogAndTitlebarTest {
                 Environment.empty().with(Environment.HIGH_CONTRAST, false),
                 Titlebar.of("Live"));
         try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
-            h.mount(Column.create().children(provider), env);
+            h.mount(ColumnWidget.create().children(provider), env);
             var barRoot = provider.children().getFirst().children().getFirst();
             assertEquals(org.glavo.oruto.scene.Brush.solid(org.glavo.oruto.theme.Themes.light().palette().surface()),
                     barRoot.presented(org.glavo.oruto.core.style.StyleKey.BACKGROUND));
@@ -224,9 +224,9 @@ class DialogAndTitlebarTest {
         var radios = org.glavo.oruto.widgets.RadioGroup.of(List.of(
                 new org.glavo.oruto.widgets.RadioOption<>("a", "Alpha", false),
                 new org.glavo.oruto.widgets.RadioOption<>("b", "Beta", false)), "a");
-        var dialog = Dialog.of("Alert", Box.create().size(120, 20));
+        var dialog = Dialog.of("Alert", BoxWidget.create().size(120, 20));
         try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
-            h.mount(Stack.create().children(radios, dialog));
+            h.mount(StackWidget.create().children(radios, dialog));
             h.pressKey(PhysicalKey.TAB, 0, null);
             var before = requireNonNull(h.runtime().focusManager().currentFocus());
             assertNotNull(before.partId());

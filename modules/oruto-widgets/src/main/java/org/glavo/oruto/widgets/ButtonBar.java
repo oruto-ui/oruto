@@ -14,11 +14,11 @@ import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItem;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
 import org.glavo.oruto.core.widgets.MainAxisAlignment;
 import org.glavo.oruto.theme.ActionRole;
 import org.glavo.oruto.theme.PlatformEtiquette;
@@ -172,7 +172,7 @@ public final class ButtonBar extends Component {
             children.add(wrapMinWidth(button));
         }
         if (!partitioned.leading().isEmpty() && !partitioned.trailing().isEmpty()) {
-            children.add(FlexItem.grow(1f).applyTo(Box.create()));
+            children.add(FlexItemWidget.grow(1f).applyTo(BoxWidget.create()));
         }
         for (var item : partitioned.trailing()) {
             var button = createButton(cx, item);
@@ -181,7 +181,7 @@ public final class ButtonBar extends Component {
         }
         orderedButtons = List.copyOf(rendered);
         var alignment = partitioned.leading().isEmpty() ? MainAxisAlignment.END : MainAxisAlignment.START;
-        return Flex.create(FlexDirection.INLINE)
+        return FlexWidget.create(FlexDirection.INLINE)
                 .gap(gap)
                 .crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .mainAxisAlignment(alignment)

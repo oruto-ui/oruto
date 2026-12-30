@@ -19,10 +19,10 @@ import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.widgets.AnchorGravity;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.ScrollAnchor;
-import org.glavo.oruto.core.widgets.ScrollView;
-import org.glavo.oruto.core.widgets.VirtualList;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
+import org.glavo.oruto.core.widgets.VirtualListWidget;
 import org.glavo.oruto.scene.tree.ScrollNode;
 import org.glavo.oruto.scene.tree.GroupNode;
 import org.glavo.oruto.scene.tree.ClipNode;
@@ -115,13 +115,13 @@ final class VirtualListTest {
     }
 
     /// Finds an active row by business identity.
-    private static Probe row(VirtualList<Item> list, int key) {
+    private static Probe row(VirtualListWidget<Item> list, int key) {
         return list.children().stream().map(Probe.class::cast)
                 .filter(p -> p.item.peek().key() == key).findFirst().orElseThrow();
     }
 
     /// Measures a row's viewport-relative top including the subpixel scene translation.
-    private static double top(VirtualList<Item> list, Probe row) {
+    private static double top(VirtualListWidget<Item> list, Probe row) {
         return Objects.requireNonNull(row.layoutGeometry()).logicalBounds().y() - list.localScrollOffset();
     }
 
@@ -132,7 +132,7 @@ final class VirtualListTest {
             var source = Signal.of(IntStream.range(0, 100_000).mapToObj(i -> new Item(i, 18 + i % 5)).toList());
             var shared = Signal.ofInt(0);
             var created = new ArrayList<Probe>();
-            var list = new VirtualList<>(source, Item::key, (item, index) -> {
+            var list = new VirtualListWidget<>(source, Item::key, (item, index) -> {
                 var probe = new Probe(item, index, shared);
                 created.add(probe);
                 return probe;
@@ -169,7 +169,7 @@ final class VirtualListTest {
         try (var ui = new UIRuntime(); var scope = new EffectScope()) {
             var source = Signal.of(rows(50));
             var shared = Signal.ofInt(0);
-            var list = new VirtualList<>(source, Item::key, (item, index) -> new Probe(item, index, shared),
+            var list = new VirtualListWidget<>(source, Item::key, (item, index) -> new Probe(item, index, shared),
                     20, 40, 16, AnchorGravity.START);
             ui.configureViewport(new Size(100, 80), 1, Color.BLACK);
             ui.mount(list.scrollToKey(20, 3.5));
@@ -211,7 +211,7 @@ final class VirtualListTest {
     void endGravity() {
         try (var ui = new UIRuntime()) {
             var source = Signal.of(rows(8));
-            var list = new VirtualList<>(source, Item::key, (item, index) -> new Cell(item),
+            var list = new VirtualListWidget<>(source, Item::key, (item, index) -> new Cell(item),
                     20, 40, 12, AnchorGravity.END);
             ui.configureViewport(new Size(100, 60), 1, Color.WHITE);
             ui.mount(list);
@@ -241,7 +241,7 @@ final class VirtualListTest {
     void doublePrecision() {
         try (var ui = new UIRuntime()) {
             var source = Signal.of(IntStream.range(0, 100_000).boxed().toList());
-            var list = new VirtualList<>(source, i -> i, (item, index) -> Box.create().height(250),
+            var list = new VirtualListWidget<>(source, i -> i, (item, index) -> BoxWidget.create().height(250),
                     250, 0, 4, AnchorGravity.START);
             ui.configureViewport(new Size(150, 100), 1, Color.BLACK);
             ui.mount(list.scrollTo(20_000_000.5));
@@ -261,7 +261,7 @@ final class VirtualListTest {
             var virtualNode = assertInstanceOf(ScrollNode.class, layers.children().getFirst());
             assertEquals(0.625, virtualNode.scrollY());
             assertThrows(IllegalArgumentException.class, () -> list.scrollTo(Double.NaN));
-            var plain = ScrollView.of(Box.create().size(100, 100));
+            var plain = ScrollViewWidget.of(BoxWidget.create().size(100, 100));
             ui.mount(plain.scrollTo(20_000_000.5, 20_000_000.25));
             settle(ui);
             assertEquals(20_000_000.5, plain.scrollX());
@@ -280,7 +280,7 @@ final class VirtualListTest {
             var parent = new ContainerWidget();
             var sibling = new ContainerWidget();
             var built = new ArrayList<Integer>();
-            var list = new VirtualList<>(Signal.of(rows(50)), Item::key, (item, index) -> {
+            var list = new VirtualListWidget<>(Signal.of(rows(50)), Item::key, (item, index) -> {
                 assertThrows(CommitPhaseViolationException.class, () -> parent.markDirty(DirtyDomain.LAYOUT));
                 assertThrows(CommitPhaseViolationException.class, () -> sibling.markDirty(DirtyDomain.PAINT));
                 assertThrows(CommitPhaseViolationException.class, () -> ui.withVirtualization(sibling, s -> s.slots()));
@@ -308,7 +308,7 @@ final class VirtualListTest {
     void localSignalWriteDuringRealize() {
         try (var ui = new UIRuntime()) {
             var observed = new ArrayList<Integer>();
-            var list = new VirtualList<>(Signal.of(rows(3)), Item::key, (item, index) -> new Component() {
+            var list = new VirtualListWidget<>(Signal.of(rows(3)), Item::key, (item, index) -> new Component() {
                 @Override
                 protected Widget build(BuildContext cx) {
                     var local = cx.intState("local", 0);

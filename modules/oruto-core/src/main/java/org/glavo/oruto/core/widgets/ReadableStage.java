@@ -1,95 +1,64 @@
 package org.glavo.oruto.core.widgets;
 
-import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
+
+import java.util.Objects;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.layout.*;
+import org.glavo.oruto.core.component.WidgetSpec;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Centers horizontal reading content and preserves natural block flow in vertical text.
+/// Immutable declarative specification for {@link ReadableStageWidget}.
 @NotNullByDefault
-public final class ReadableStage extends ContainerWidget {
-    /// Horizontal reading limit excluding padding.
+public final class ReadableStage extends AbstractWidgetSpec<ReadableStage> {
+    /// Default readable stage maximum width.
+    public static final float DEFAULT_MAX_WIDTH = 720f;
+
+    /// Maximum content width.
     private final float maxWidth;
-    /// Compact width threshold.
-    private float breakpoint = 600;
-    /// Compact inline and block margins.
-    private float compactInline = 16, compactBlock = 14;
-    /// Wide inline and block margins.
-    private float wideInline = 28, wideBlock = 22;
-    /// Explicit margin selection.
-    private @Nullable Boolean compact;
+    /// Optional compact breakpoint width.
+    private final @Nullable Float compactBreakpoint;
+    /// Wrapped child specification.
+    private final WidgetSpec child;
 
-    /// Wraps reading content.
-    private ReadableStage(float maxWidth, Widget child) {
-        this.maxWidth = AdaptiveLayout.positive(maxWidth);
-        children(child);
+    /// Full immutable constructor.
+    private ReadableStage(WidgetModifiers modifiers, float maxWidth, @Nullable Float compactBreakpoint, WidgetSpec child) {
+        super(modifiers);
+        this.maxWidth = maxWidth;
+        this.compactBreakpoint = compactBreakpoint;
+        this.child = Objects.requireNonNull(child, "child");
     }
 
-    /// Creates a stage with adaptive margins.
-    public static ReadableStage of(float maxWidth, Widget child) { return new ReadableStage(maxWidth, child); }
+    /// Creates a readable stage with default max width wrapping {@code child}.
+    public static ReadableStage of(WidgetSpec child) {
+        return new ReadableStage(WidgetModifiers.EMPTY, DEFAULT_MAX_WIDTH, null, child);
+    }
 
-    /// Changes the physical width threshold.
+    /// Creates a readable stage with explicit {@code maxWidth}.
+    public static ReadableStage of(float maxWidth, WidgetSpec child) {
+        return new ReadableStage(WidgetModifiers.EMPTY, maxWidth, null, child);
+    }
+
+    @Override
+    protected ReadableStage withModifiers(WidgetModifiers next) {
+        return new ReadableStage(next, maxWidth, compactBreakpoint, child);
+    }
+
+    /// Returns a copy with updated maximum width.
+    public ReadableStage maxWidth(float maxWidth) {
+        return new ReadableStage(modifiers, maxWidth, compactBreakpoint, child);
+    }
+
+    /// Returns a copy with updated compact breakpoint width.
     public ReadableStage compactBreakpoint(float width) {
-        checkMutation();
-        breakpoint = AdaptiveLayout.extent(width);
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
+        return new ReadableStage(modifiers, maxWidth, width, child);
     }
 
-    /// Sets compact logical padding.
-    public ReadableStage compactPadding(float inline, float block) {
-        checkMutation();
-        compactInline = AdaptiveLayout.extent(inline);
-        compactBlock = AdaptiveLayout.extent(block);
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
-    }
-
-    /// Sets wide logical padding.
-    public ReadableStage widePadding(float inline, float block) {
-        checkMutation();
-        wideInline = AdaptiveLayout.extent(inline);
-        wideBlock = AdaptiveLayout.extent(block);
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
-    }
-
-    /// Overrides automatic margin selection.
-    public ReadableStage compact(boolean enabled) {
-        checkMutation();
-        compact = enabled;
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
-    }
-
-    /// Selects margins using physical width.
-    private boolean small(float width) { return compact != null ? compact : width < breakpoint; }
-
-    /// Gives the child a bounded inline extent and natural block size.
-    @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-        var child = children().getFirst();
-        var mode = cx.writingMode();
-        boolean vertical = mode.isVertical(), small = small(limits.maxWidth());
-        float a = small ? compactInline : wideInline, b = small ? compactBlock : wideBlock;
-        float available = Math.max(0, limits.maxInline(mode) - 2 * a);
-        float inline = vertical ? available : Math.min(maxWidth, available);
-        var m = cx.layout(child, BoxConstraints.fromLogical(mode, Float.isFinite(inline) ? inline : 0,
-                inline, 0, Math.max(0, limits.maxBlock(mode) - 2 * b)));
-        var size = AdaptiveLayout.constrain(limits, vertical, m.inlineSize(mode) + 2 * a, m.blockSize(mode) + 2 * b);
-        float start = vertical ? a : Math.max(0, (size.width() - m.width()) / 2);
-        AdaptiveLayout.place(cx, child, size, vertical, AdaptiveLayout.reverseX(this, mode), start, b);
-        return LayoutMetrics.of(size.width(), size.height());
-    }
-
-    /// Adds logical margins and limits the preferred reading width.
-    @Override public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float cross) {
-        boolean inline = AdaptiveLayout.inline(kind);
-        float content = cx.intrinsic(children().getFirst());
-        if (inline && !cx.writingMode().isVertical()) content = Math.min(content, maxWidth);
-        boolean small = small(inline != cx.writingMode().isVertical() ? content + 2 * compactInline : cross);
-        return content + 2 * (inline ? (small ? compactInline : wideInline) : (small ? compactBlock : wideBlock));
+    @Override
+    protected Widget createWidget() {
+        var stage = ReadableStageWidget.of(maxWidth, child.materialize());
+        if (compactBreakpoint != null) stage.compactBreakpoint(compactBreakpoint);
+        return stage;
     }
 }

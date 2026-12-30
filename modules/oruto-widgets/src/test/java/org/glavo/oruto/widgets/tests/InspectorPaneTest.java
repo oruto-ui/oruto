@@ -13,7 +13,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.input.PhysicalKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.test.HeadlessTestPlatform;
@@ -34,10 +34,10 @@ class InspectorPaneTest {
 
     /// A docked inspector only takes space when visible. Resizing preserves visibility.
     @Test void dockAndCollapse() {
-        var primary = new AtomicReference<Box>();
-        var inspector = new AtomicReference<Box>();
-        var pane = InspectorPane.of(() -> primary.updateAndGet(_ -> Box.create()),
-                () -> inspector.updateAndGet(_ -> Box.create())).inspectorRatio(.25f);
+        var primary = new AtomicReference<BoxWidget>();
+        var inspector = new AtomicReference<BoxWidget>();
+        var pane = InspectorPane.of(() -> primary.updateAndGet(_ -> BoxWidget.create()),
+                () -> inspector.updateAndGet(_ -> BoxWidget.create())).inspectorRatio(.25f);
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1200, 800), true, true));
              var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
@@ -76,8 +76,8 @@ class InspectorPaneTest {
     @Test void logicalEdges() {
         for (var side : List.of(DrawerSide.START, DrawerSide.END)) {
             for (boolean resizable : new boolean[] {true, false}) {
-                var panel = Box.create();
-                var pane = InspectorPane.of(Box::create, () -> panel).side(side).resizable(resizable)
+                var panel = BoxWidget.create();
+                var pane = InspectorPane.of(BoxWidget::create, () -> panel).side(side).resizable(resizable)
                         .inspectorMinWidth(200).inspectorMaxWidth(260).inspectorWidth(300).safeArea(true);
                 pane.open();
                 try (var app = HeadlessTestPlatform.create(new Size(1200, 800), 1, Color.WHITE)) {
@@ -94,7 +94,7 @@ class InspectorPaneTest {
     @Test void dismiss() {
         for (var presentation : InspectorCompactPresentation.values()) {
             var open = Signal.ofBoolean(false);
-            var primary = Box.create();
+            var primary = BoxWidget.create();
             var pane = InspectorPane.controlled(open, open::set, () -> primary,
                     () -> ActionButton.of("Apply", () -> {}))
                     .title("Properties").compactPresentation(presentation).compactSheetHeight(220);
@@ -126,8 +126,8 @@ class InspectorPaneTest {
     @Test void themeChanges() {
         var policy = AdaptivePolicy.DEFAULT;
         var theme = Signal.of(Themes.light().withExtension(AdaptivePolicy.class, policy));
-        var panel = new AtomicReference<Box>();
-        var pane = InspectorPane.of(Box::create, () -> panel.updateAndGet(_ -> Box.create())).resizable(false);
+        var panel = new AtomicReference<BoxWidget>();
+        var pane = InspectorPane.of(BoxWidget::create, () -> panel.updateAndGet(_ -> BoxWidget.create())).resizable(false);
         pane.open();
         try (var app = HeadlessTestPlatform.create(new Size(980, 800), 1, Color.WHITE)) {
             app.mount(pane, Theme.dynamic(theme).environment());
@@ -146,7 +146,7 @@ class InspectorPaneTest {
 
     /// Opting out of system Back does not implicitly dismiss the inspector via a synthetic Escape.
     @Test void leaveBackToHost() {
-        var pane = InspectorPane.of(Box::create, Box::create).breakpoint(1300).handleSystemBack(false);
+        var pane = InspectorPane.of(BoxWidget::create, BoxWidget::create).breakpoint(1300).handleSystemBack(false);
         pane.open();
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1200, 800), true, true));
@@ -166,8 +166,8 @@ class InspectorPaneTest {
             var detail = Signal.ofBoolean(true);
             var open = Signal.ofBoolean(true);
             var shell = AdaptiveScaffold.controlled(List.of(), Signal.of("home"), _ -> {},
-                    () -> ListDetailPane.controlled(detail, () -> detail.set(false), Box::create,
-                            () -> InspectorPane.controlled(open, open::set, Box::create, Box::create)));
+                    () -> ListDetailPane.controlled(detail, () -> detail.set(false), BoxWidget::create,
+                            () -> InspectorPane.controlled(open, open::set, BoxWidget::create, BoxWidget::create)));
             try (var host = new VirtualOutputHost();
                  var window = host.createWindow(new WindowDescriptor("Test", new Size(500, 800), true, true));
                  var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
@@ -194,8 +194,8 @@ class InspectorPaneTest {
 
     /// A focused ordinary dialog still owns Back ahead of the inspector.
     @Test void nestedModal() {
-        var dialog = Modal.of(Box::create);
-        var pane = InspectorPane.of(Box::create, () -> dialog);
+        var dialog = Modal.of(BoxWidget::create);
+        var pane = InspectorPane.of(BoxWidget::create, () -> dialog);
         pane.open();
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(600, 800), true, true));

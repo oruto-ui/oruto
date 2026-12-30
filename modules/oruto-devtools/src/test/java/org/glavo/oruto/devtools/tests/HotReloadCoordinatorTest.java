@@ -10,9 +10,9 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.input.PointerKind;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.ScrollView;
-import org.glavo.oruto.core.widgets.VirtualList;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
+import org.glavo.oruto.core.widgets.VirtualListWidget;
 import org.glavo.oruto.devtools.ui.DevToolsOverlayPainter;
 import org.glavo.oruto.scene.DisplayList;
 import java.util.stream.IntStream;
@@ -37,7 +37,7 @@ class HotReloadCoordinatorTest {
     /// Hit geometry and inspector outlines share a fractional floating origin at a million rows.
     @Test void floatingOrigin() {
         var data = Signal.of(IntStream.range(0, 1_000_000).boxed().toList());
-        var list = VirtualList.of(data, i -> i, (value, index) -> Box.create().height(50)
+        var list = VirtualListWidget.of(data, i -> i, (value, index) -> BoxWidget.create().height(50)
                 .hitTestPolicy(HitTestPolicy.OPAQUE), 50);
         double offset = 999_990 * 50d + 0.375;
         list.verticalScrollPosition().jumpTo(offset);
@@ -61,17 +61,17 @@ class HotReloadCoordinatorTest {
     /// Remount restores absolute travel even when child placement uses a floating origin.
     @Test void virtualRemount() {
         var data = Signal.of(IntStream.range(0, 1000).boxed().toList());
-        Supplier<Widget> factory = () -> VirtualList.of(data, i -> i, (value, index) -> Box.create().height(40), 40);
+        Supplier<Widget> factory = () -> VirtualListWidget.of(data, i -> i, (value, index) -> BoxWidget.create().height(40), 40);
         try (var test = HeadlessTestPlatform.create(new Size(400, 240), 1, Color.WHITE);
              var session = DevToolsSession.attach(test.runtime(), (surface, scene, damage) -> true, factory)) {
             test.mount(session.rootWidget());
-            var old = (VirtualList<?>) session.appRoot();
+            var old = (VirtualListWidget<?>) session.appRoot();
             old.scrollTo(12000.625);
             test.commit();
             session.triggerHotRemount();
             test.commit();
             test.commit();
-            var next = (VirtualList<?>) session.appRoot();
+            var next = (VirtualListWidget<?>) session.appRoot();
             assertNotSame(old, next);
             assertEquals(12000.625, next.scrollOffset());
             assertEquals(0.625, next.scrollTranslationY());
@@ -80,11 +80,11 @@ class HotReloadCoordinatorTest {
 
     /// Rebuilt controls share only tagged state.
     @Test void transfer() throws Exception {
-        var rows = new java.util.ArrayList<ScrollView>();
+        var rows = new java.util.ArrayList<ScrollViewWidget>();
         var value = Signal.of("saved");
         Supplier<Widget> factory = () -> {
             var editor = TextInput.create().testTag("name").fixedSize(380, 48);
-            var viewport = ScrollView.of(editor);
+            var viewport = ScrollViewWidget.of(editor);
             rows.add(viewport);
             value.set("initial");
             return viewport.testTag("scroll");

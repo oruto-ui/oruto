@@ -7,7 +7,7 @@ import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.platform.web.WebPlatformHost;
 import org.glavo.oruto.platform.web.WebServerConfig;
 import org.glavo.oruto.platform.web.WebSessionMode;
@@ -62,7 +62,7 @@ final class WebCapabilitiesAndLifecycleTest {
             var field = TextInput.of("").onSubmit(submits::incrementAndGet);
             var secret = TextInput.of("private-value").passwordMode(true);
             var button = Button.of("Run", clicks::incrementAndGet);
-            session.mount(Column.create().children(field, secret, button));
+            session.mount(ColumnWidget.create().children(field, secret, button));
             var focus = session.runtime().focusManager();
             var bus = session.runtime().semanticsBus();
             run(host, () -> {

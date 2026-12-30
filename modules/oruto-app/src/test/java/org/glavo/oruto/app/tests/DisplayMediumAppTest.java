@@ -10,7 +10,7 @@ import org.glavo.oruto.base.geometry.IntSize;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.spi.host.DisplayCapabilities;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
@@ -75,7 +75,7 @@ final class DisplayMediumAppTest {
                 .displayMedium(DisplayMedium.OLED)
                 .build();
         try (var host = new StubDisplayHost(DisplayCapabilities.DEFAULT);
-             var session = OrutoApp.attach(host, config, app -> Box.create())) {
+             var session = OrutoApp.attach(host, config, app -> BoxWidget.create())) {
             assertEquals(Color.BLACK, session.context().theme().peek().palette().canvas());
             assertEquals(Themes.darkOled().palette(), session.context().theme().peek().palette());
         }
@@ -86,7 +86,7 @@ final class DisplayMediumAppTest {
         var ePaperCaps = new DisplayCapabilities(
                 10f, DisplaySubpixelOrder.RGB_HORIZONTAL, DisplayColorSpace.SRGB, 1f, DisplayMedium.E_PAPER);
         try (var host = new StubDisplayHost(ePaperCaps);
-             var session = OrutoApp.attach(host, ePaperConfig, app -> Box.create())) {
+             var session = OrutoApp.attach(host, ePaperConfig, app -> BoxWidget.create())) {
             var ctx = session.context();
             assertEquals(Themes.ePaper().palette(), ctx.theme().peek().palette());
             assertEquals(ThemeMotion.REDUCED, ctx.theme().peek().motion());
@@ -107,7 +107,7 @@ final class DisplayMediumAppTest {
                 .adaptThemeToDisplayMedium(false)
                 .build();
         try (var host = new StubDisplayHost(DisplayCapabilities.DEFAULT);
-             var session = OrutoApp.attach(host, optOut, app -> Box.create())) {
+             var session = OrutoApp.attach(host, optOut, app -> BoxWidget.create())) {
             assertEquals(Themes.dark().palette(), session.context().theme().peek().palette());
         }
     }

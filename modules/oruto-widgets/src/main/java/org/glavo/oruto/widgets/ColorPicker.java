@@ -12,9 +12,9 @@ import org.glavo.oruto.core.focus.FocusEventKind;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.PhysicalKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.theme.ControlSize;
 import java.util.List;
@@ -344,9 +344,9 @@ public final class ColorPicker extends Component {
         children.add(input);
         if (!presets.isEmpty()) children.add(new SwatchRow(this, presets));
 
-        var col = Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        var col = FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(children.toArray(Widget[]::new));
-        return Box.create().width(PANEL_WIDTH).child(col);
+        return BoxWidget.create().width(PANEL_WIDTH).child(col);
     }
 
     /// Whether the trigger previews transparency.

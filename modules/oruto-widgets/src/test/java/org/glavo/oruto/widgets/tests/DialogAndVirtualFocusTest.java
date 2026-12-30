@@ -7,7 +7,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.focus.*;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.Dialog;
 import org.glavo.oruto.widgets.collection.*;
@@ -28,7 +28,7 @@ final class DialogAndVirtualFocusTest {
         var dialog = Dialog.of("Edit", field);
         var trigger = Button.of("Open");
         try (var host = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
-            host.mount(Stack.create().children(trigger, dialog));
+            host.mount(StackWidget.create().children(trigger, dialog));
             var focus = host.runtime().focusManager();
             assertTrue(focus.requestFocus(new FocusTarget(trigger), FocusOrigin.GAMEPAD));
             host.runtime().runEventBatch(dialog::open);

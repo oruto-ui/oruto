@@ -3,13 +3,13 @@ package org.glavo.oruto.example.gallery;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItem;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
 import org.glavo.oruto.terminal.DemoTerminalShell;
 import org.glavo.oruto.terminal.TerminalColorScheme;
 import org.glavo.oruto.terminal.TerminalProgress;
@@ -92,9 +92,9 @@ final class TerminalPage extends Component {
         } else {
             controls.children(restart);
         }
-        var panel = Switch.of(guest, this::workspace);
-        return Box.create().style(s -> s.paddingBlock(10))
-                .child(column().children(controls, FlexItem.grow(1).applyTo(panel)));
+        var panel = SwitchWidget.of(guest, this::workspace);
+        return BoxWidget.create().style(s -> s.paddingBlock(10))
+                .child(column().children(controls, FlexItemWidget.grow(1).applyTo(panel)));
     }
 
     /// Binds metadata and command buttons to the current guest only.
@@ -114,12 +114,12 @@ final class TerminalPage extends Component {
             return directory.isBlank() ? name : name + "   ·   " + directory;
         }, 14, 600, false).maxLines(1);
         title.testTag("terminal-status");
-        var header = row().children(FlexItem.grow(1).applyTo(title), palette);
-        var progress = Switch.of(session.progress(), TerminalPage::progress);
+        var header = row().children(FlexItemWidget.grow(1).applyTo(title), palette);
+        var progress = SwitchWidget.of(session.progress(), TerminalPage::progress);
         var hint = text(guest.local() ? m.termLocal() : m.termInfo(), 13, 400, true);
         var body = column();
         if (guest.local()) {
-            body.children(header, progress, FlexItem.grow(1).applyTo(view), hint);
+            body.children(header, progress, FlexItemWidget.grow(1).applyTo(view), hint);
         } else {
             var commands = row().children(sample(view, session, m.termColors(), "colors"),
                     sample(view, session, m.termStyles(), "styles"),
@@ -127,7 +127,7 @@ final class TerminalPage extends Component {
                     sample(view, session, m.termProgress(), "progress"),
                     sample(view, session, m.termChart(), "chart"),
                     sample(view, session, m.termClear(), "clear"));
-            body.children(header, progress, FlexItem.grow(1).applyTo(view), commands, hint);
+            body.children(header, progress, FlexItemWidget.grow(1).applyTo(view), commands, hint);
         }
         var panel = surfaceCard(body);
         runtime().scheduleAfterCommit(() -> {
@@ -138,7 +138,7 @@ final class TerminalPage extends Component {
 
     /// The guest controls visibility, determinate percentage and indeterminate state via OSC 9;4.
     private static Widget progress(TerminalProgress progress) {
-        if (progress.state() == TerminalProgress.State.HIDDEN) return Box.create().height(0);
+        if (progress.state() == TerminalProgress.State.HIDDEN) return BoxWidget.create().height(0);
         var bar = progress.state() == TerminalProgress.State.INDETERMINATE
                 ? ProgressBar.indeterminate() : ProgressBar.of(progress.percent() / 100f);
         bar.testTag("terminal-progress-bar");
@@ -174,12 +174,12 @@ final class TerminalPage extends Component {
     }
 
     /// Inline group of related controls.
-    private static Flex row() {
-        return Flex.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER);
+    private static FlexWidget row() {
+        return FlexWidget.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER);
     }
 
     /// Keeps the terminal stretched across the workspace.
-    private static Flex column() {
-        return Flex.create(FlexDirection.COLUMN).gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+    private static FlexWidget column() {
+        return FlexWidget.create(FlexDirection.COLUMN).gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH);
     }
 }

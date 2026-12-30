@@ -17,7 +17,7 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.theme.Theme;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -151,7 +151,7 @@ final class TableInlineEditor<T> {
     /// Builds a slot hosting the active inline editor widget and schedules initial focus.
     @Nullable VirtualTable.Slot createEditorSlot(boolean isPinned) {
         if (activeEditorWidget == null) return null;
-        var editorBox = Box.create().child(new EditorSlot(activeEditorWidget))
+        var editorBox = BoxWidget.create().child(new EditorSlot(activeEditorWidget))
                 .style(s -> s.paddingInline(4).bind(StyleKey.BACKGROUND, () ->
                         Brush.solid(Theme.from(table.environment()).palette().surface())));
         var slot = new VirtualTable.Slot(SemanticRole.CELL, editorBox, true, isPinned);

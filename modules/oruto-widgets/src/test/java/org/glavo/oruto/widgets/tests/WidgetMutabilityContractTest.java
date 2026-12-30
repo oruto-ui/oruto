@@ -39,7 +39,7 @@ final class WidgetMutabilityContractTest {
 
         try (var runtime = new UIRuntime()) {
             runtime.configureViewport(new Size(640, 480), 1f, Color.WHITE);
-            var root = org.glavo.oruto.core.widgets.Column.create()
+            var root = org.glavo.oruto.core.widgets.ColumnWidget.create()
                     .children(popover, dialog, disclosure, drawer, modal, accordion, number);
             runtime.mount(root, env());
             runtime.commitFrame(0);

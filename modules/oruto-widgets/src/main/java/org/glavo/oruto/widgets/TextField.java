@@ -179,12 +179,12 @@ public sealed class TextField extends Component implements FormInputContainer pe
     @Override protected Widget build(BuildContext cx) {
         var items = new ArrayList<Widget>();
         if (leading != null) items.add(decoration(leading));
-        items.add(FlexItem.grow(1).applyTo(new ContentSlot(input)));
+        items.add(FlexItemWidget.grow(1).applyTo(new ContentSlot(input)));
         if (trailing != null) items.add(decoration(trailing));
-        items.add(Switch.of(Signal.computed(() -> clear.get() && !locked.get() && !source.get().isEmpty()),
-                show -> show ? button(StandardIcon.CLOSE, "Clear", clearAction) : Box.create()));
+        items.add(SwitchWidget.of(Signal.computed(() -> clear.get() && !locked.get() && !source.get().isEmpty()),
+                show -> show ? button(StandardIcon.CLOSE, "Clear", clearAction) : BoxWidget.create()));
         if (accessory != null) items.add(new ContentSlot(accessory));
-        var row = Flex.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER)
+        var row = FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(items.toArray(Widget[]::new));
         row.onPointer(EventPhase.AT_TARGET, this::focusPadding);
         if (tokens == null) return row;

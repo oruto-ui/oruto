@@ -15,7 +15,7 @@ import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.environment.Environment;
@@ -25,11 +25,11 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scroll.BouncingScrollPhysics;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.SliverHeader;
 import org.glavo.oruto.core.widgets.SliverList;
 import org.glavo.oruto.core.widgets.SliverViewport;
@@ -215,7 +215,7 @@ public final class AndroidDemoApp {
                     DemoShell::buildNavItems,
                     selectedId,
                     id -> activeTab.set(DemoTab.valueOf(id)),
-                    () -> Switch.of(activeTab, selected -> switch (selected) {
+                    () -> SwitchWidget.of(activeTab, selected -> switch (selected) {
                         case FEED -> buildFeedTab();
                         case GESTURES -> buildGesturesTab();
                         case TEXT -> buildTextTab();
@@ -251,19 +251,19 @@ public final class AndroidDemoApp {
                 app.theme().set(current.withAppearance(next));
             });
             var closeBtn = ActionButton.of("Close", () -> sheetDetent.set(M3BottomSheet.Detent.HIDDEN));
-            return Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+            return ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                     TextWidget.of("Material You Quick Actions")
                             .style(s -> s.fontSize(18f).fontWeight(500)
                                     .bind(StyleKey.FOREGROUND, () -> Material3Tokens.from(environment()).colors().onSurface())),
                     M3ListItem.of("Active Seed Color")
                             .supporting("Updates automatically from Android wallpaper or OS accent.")
                             .trailing(TextWidget.bind(() -> formatHex(Material3Tokens.from(environment()).seedColor()))),
-                    Row.create().gap(8f).children(togglePolarity, closeBtn));
+                    RowWidget.create().gap(8f).children(togglePolarity, closeBtn));
         }
 
         /// Tab 1: collapsible floating header over a bouncing virtualized sliver feed of MD3 cards.
         private Widget buildFeedTab() {
-            var header = Box.create()
+            var header = BoxWidget.create()
                     .style(s -> s.paddingInline(16f).paddingBlock(12f)
                             .bind(StyleKey.BACKGROUND, () -> Brush.solid(Material3Tokens.from(environment()).colors().primaryContainer())))
                     .children(TextWidget.of("Oruto Material 3 Feed")
@@ -273,7 +273,7 @@ public final class AndroidDemoApp {
                     .physics(BouncingScrollPhysics.INSTANCE)
                     .slivers(
                             SliverHeader.floating(header, 52f, 108f, true, true),
-                            SliverList.of(cards, FeedCard::id, (item, index) -> Box.create()
+                            SliverList.of(cards, FeedCard::id, (item, index) -> BoxWidget.create()
                                     .style(s -> s.paddingInline(12f).paddingBlock(4f))
                                     .children(M3Card.elevated(
                                             M3ListItem.of(item.peek().title())
@@ -291,14 +291,14 @@ public final class AndroidDemoApp {
                     })
                     .build();
 
-            var playground = M3Card.filled(Column.create().gap(8f).children(
+            var playground = M3Card.filled(ColumnWidget.create().gap(8f).children(
                     TextWidget.of("Pinch & Rotate Playground").style(s -> s.fontSize(18f)),
                     TextWidget.bind(() -> String.format(Locale.ROOT,
                             "Scale: %.2fx  Rotation: %.1f deg",
                             pinchScale.get(), pinchAngleDeg.get()))))
                     .addGestureRecognizer(recognizer);
 
-            var springBox = Box.create()
+            var springBox = BoxWidget.create()
                     .height(100f)
                     .children(TextWidget.bind(() -> springExpanded.get()
                             ? "Expanded (Spring BOUNCY)" : "Compact (Tap to expand)"));
@@ -308,7 +308,7 @@ public final class AndroidDemoApp {
                 springExpanded.set(next);
                 springBox.height(next ? 180f : 100f);
             }));
-            return Column.create().gap(12f)
+            return ColumnWidget.create().gap(12f)
                     .crossAxisAlignment(CrossAxisAlignment.STRETCH)
                     .style(s -> s.paddingInline(16f).paddingBlock(16f))
                     .children(playground, toggle, springCard);
@@ -320,13 +320,13 @@ public final class AndroidDemoApp {
                     .placeholder("Type single-line text");
             var editor = TextEditor.of("Oruto Android IME\nTry composing CJK text here.")
                     .placeholder("Multiline notes");
-            FlexItem.grow(1f).applyTo(editor);
-            return Column.create().gap(12f)
+            FlexItemWidget.grow(1f).applyTo(editor);
+            return ColumnWidget.create().gap(12f)
                     .crossAxisAlignment(CrossAxisAlignment.STRETCH)
                     .style(s -> s.paddingInline(16f).paddingBlock(16f))
                     .children(
                             TextWidget.of("Text & CJK IME").style(s -> s.fontSize(18f)),
-                            M3Card.outlined(Column.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                            M3Card.outlined(ColumnWidget.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                                     .children(single, TextWidget.bind(() -> "Characters: " + singleLineText.get().length()))),
                             editor);
         }
@@ -345,11 +345,11 @@ public final class AndroidDemoApp {
                         metrics.scaleFactor(), surface.surfaceGeneration(),
                         insets.x(), insets.y(), insets.width(), insets.height());
             });
-            return Column.create().gap(12f)
+            return ColumnWidget.create().gap(12f)
                     .crossAxisAlignment(CrossAxisAlignment.STRETCH)
                     .style(s -> s.paddingInline(16f).paddingBlock(16f))
                     .children(
-                            M3Card.elevated(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                            M3Card.elevated(ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                                     TextWidget.of("Live GPU & Material You Diagnostics").style(s -> s.fontSize(18f)),
                                     M3ListItem.of("Renderer Backend").trailing(backendBadge).divider(true),
                                     M3ListItem.of("Active HCT Seed")

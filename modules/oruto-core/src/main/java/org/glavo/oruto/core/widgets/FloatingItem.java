@@ -4,7 +4,7 @@ import java.util.Objects;
 import org.glavo.oruto.core.component.WidgetSpec;
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Immutable floating obstacle placed along a logical edge inside an {@link ExclusionFlow}.
+/// Immutable floating obstacle placed along a logical edge inside an {@link ExclusionFlowWidget}.
 ///
 /// @param content      reusable widget specification rendered as the floating obstacle
 /// @param edge         logical anchor edge ({@link FloatEdge#START} or {@link FloatEdge#END})

@@ -96,21 +96,21 @@ public final class Drawer extends Component {
         if (header) {
             var heading = FormField.caption(environment(), () -> title);
             heading.style(s -> s.fontWeight(600).fontSize(15));
-            var row = Flex.create(FlexDirection.ROW).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(FlexItem.grow(1).applyTo(heading),
+            var row = FlexWidget.create(FlexDirection.ROW).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                    .children(FlexItemWidget.grow(1).applyTo(heading),
                             IconButton.of(StandardIcon.CLOSE, "Close", this::close).size(ControlSize.S));
-            children.add(Box.create().style(s -> s.paddingInline(12).paddingBlock(8)).child(row));
+            children.add(BoxWidget.create().style(s -> s.paddingInline(12).paddingBlock(8)).child(row));
             children.add(Divider.horizontal());
         }
-        var body = Box.create().style(s -> s.paddingInline(16).paddingBlock(16)).child(new ContentSlot(content.get()));
-        children.add(FlexItem.grow(1).applyTo(ScrollView.of(body).fitWidth(true)));
+        var body = BoxWidget.create().style(s -> s.paddingInline(16).paddingBlock(16)).child(new ContentSlot(content.get()));
+        children.add(FlexItemWidget.grow(1).applyTo(ScrollViewWidget.of(body).fitWidth(true)));
         if (footer != null) {
             children.add(Divider.horizontal());
-            children.add(Box.create().style(s -> s.paddingInline(12).paddingBlock(10)).child(new ContentSlot(footer)));
+            children.add(BoxWidget.create().style(s -> s.paddingInline(12).paddingBlock(10)).child(new ContentSlot(footer)));
         }
-        var column = Flex.create(FlexDirection.COLUMN).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        var column = FlexWidget.create(FlexDirection.COLUMN).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(children.toArray(Widget[]::new));
-        var card = Box.create().child(column).style(s -> {
+        var card = BoxWidget.create().child(column).style(s -> {
             s.borderWidth(1).bind(StyleKey.BORDER_COLOR, () -> Theme.from(environment()).palette().borderSubtle())
                     .bind(StyleKey.SHADOW, () -> Theme.from(environment()).metrics().elevationLg());
             if (glass == null) s.bind(StyleKey.BACKGROUND,

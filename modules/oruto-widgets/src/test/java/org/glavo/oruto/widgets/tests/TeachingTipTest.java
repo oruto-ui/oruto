@@ -6,8 +6,8 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.EnvironmentProvider;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.theme.ActionRole;
@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class TeachingTipTest {
     /// Bottom-edge target flips to TOP placement; lightDismiss=false keeps tip open on outside press.
     @Test void flipsPlacementAndRespectsLightDismiss() {
-        var anchor = Box.create().fixedSize(80f, 30f);
+        var anchor = BoxWidget.create().fixedSize(80f, 30f);
         var tip = new TeachingTip()
                 .title("New shortcut")
                 .subtitle("Press Ctrl+K to jump anywhere.")
@@ -33,8 +33,8 @@ final class TeachingTipTest {
                 .actionButton("Got it", () -> {})
                 .closeButton("Dismiss")
                 .lightDismiss(false);
-        var root = Flex.create(FlexDirection.BLOCK).children(
-                Box.create().fixedSize(100f, 260f),
+        var root = FlexWidget.create(FlexDirection.BLOCK).children(
+                BoxWidget.create().fixedSize(100f, 260f),
                 anchor,
                 tip);
 

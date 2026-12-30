@@ -1,14 +1,14 @@
 package org.glavo.oruto.example.gallery;
 
-import org.glavo.oruto.core.widgets.AdaptivePair;
-import org.glavo.oruto.core.widgets.ResponsiveGrid;
+import org.glavo.oruto.core.widgets.AdaptivePairWidget;
+import org.glavo.oruto.core.widgets.ResponsiveGridWidget;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.EnvironmentProvider;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.BoxConstraints;
@@ -17,12 +17,12 @@ import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.Alignment;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -53,10 +53,10 @@ final class DesktopPage {
     /// Builds the embedded desktop integration panel inside Hybrid & Platform.
     static Widget embed(GalleryState state, CaptureUtility utility, WindowSurface window) {
         var telemetryCard = backdropAndTelemetryCard(state, utility, window);
-        var bottomRow = AdaptivePair.of(740f,
+        var bottomRow = AdaptivePairWidget.of(740f,
                 captureCard(state, utility), displaysCard(state, utility)).gap(16f);
 
-        return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        return FlexWidget.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(telemetryCard, bottomRow);
     }
 
@@ -92,13 +92,13 @@ final class DesktopPage {
         });
         selector.disabled(!supported);
 
-        var backdropRow = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItem.grow(1).applyTo(GalleryComponents.fieldLabel(m.dkBackdropLabel())),
+        var backdropRow = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                FlexItemWidget.grow(1).applyTo(GalleryComponents.fieldLabel(m.dkBackdropLabel())),
                 GalleryComponents.badge(status::get, supported
                         ? GalleryComponents.Tone.POSITIVE : GalleryComponents.Tone.NEUTRAL),
                 selector);
 
-        var kpis = ResponsiveGrid.of(160f, List.of(
+        var kpis = ResponsiveGridWidget.of(160f, List.of(
                 GalleryComponents.kpiTile(m.dkPower(), utility::describePower),
                 GalleryComponents.kpiTile(m.dkClipboard(), () -> String.valueOf(utility.clipboardCount().get())),
                 GalleryComponents.kpiTile(m.dkControllers(), () -> String.valueOf(utility.controllers().get().size())),
@@ -108,14 +108,14 @@ final class DesktopPage {
                     case TOUCH -> m.dkTouch();
                 }))).gap(10f).uniformRowHeight(false);
 
-        var actions = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var actions = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ActionButton.of(m.dkDocs(), utility::openDocs)
                         .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
                         .disabled(!utility.supportsLaunch()),
                 ActionButton.of(m.dkReveal(), utility::revealWorkingDir)
                         .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
                         .disabled(!utility.supportsLaunch()),
-                Switch.of(utility.controllers(), devices -> {
+                SwitchWidget.of(utility.controllers(), devices -> {
                     var pad = devices.stream().filter(ControllerInfo::hasRumble).findFirst();
                     return ActionButton.of(m.dkRumble(), () -> pad.ifPresent(utility::testRumble))
                             .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.OUTLINE)
@@ -123,7 +123,7 @@ final class DesktopPage {
                 }));
 
         return GalleryComponents.surfaceCard(
-                Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexWidget.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         GalleryComponents.sectionHeader(m.dkBackdropTitle(), null, null),
                         backdropRow,
                         kpis,
@@ -133,20 +133,20 @@ final class DesktopPage {
     /// Card hosting in-memory region capture, vector highlight toggle, PNG copy, and floating pin window.
     private static Widget captureCard(GalleryState state, CaptureUtility utility) {
         var m = state.messages();
-        var badge = Switch.of(utility.hasSnapshot(), ready -> GalleryComponents.staticBadge(
+        var badge = SwitchWidget.of(utility.hasSnapshot(), ready -> GalleryComponents.staticBadge(
                 ready ? m.dkReady() : m.dkEmpty(),
                 ready ? GalleryComponents.Tone.POSITIVE : GalleryComponents.Tone.NEUTRAL));
 
-        var preview = Switch.of(Signal.computed(() -> {
+        var preview = SwitchWidget.of(Signal.computed(() -> {
             var id = utility.currentSnapshotId().get();
             boolean hl = utility.marked().get();
             return (id == null ? "none" : id.value()) + ":" + hl;
         }), ignored -> {
             @Nullable var id = utility.currentSnapshotId().peek();
             if (id == null) {
-                var empty = Box.create().size(320f, 200f).child(
-                        Stack.create().alignment(Alignment.CENTER).children(
-                                Flex.create(FlexDirection.BLOCK).gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                var empty = BoxWidget.create().size(320f, 200f).child(
+                        StackWidget.create().alignment(Alignment.CENTER).children(
+                                FlexWidget.create(FlexDirection.BLOCK).gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                                         GalleryComponents.text(m.dkEmptyTitle(), 13f, 600, false),
                                         GalleryComponents.text(m.dkEmptyDetails(), 11.5f, 400, true))));
                 empty.style(s -> s.rounded(10f).borderWidth(1f)
@@ -154,11 +154,11 @@ final class DesktopPage {
                         .bind(StyleKey.BORDER_COLOR, () -> Theme.from(empty.environment()).palette().border()));
                 return empty;
             }
-            return Box.create().size(320f, 200f).clipContent(true).style(s -> s.rounded(10f))
+            return BoxWidget.create().size(320f, 200f).clipContent(true).style(s -> s.rounded(10f))
                     .child(new CaptureUtility.Picture(id, utility.marked().peek()));
         });
 
-        var actions = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var actions = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ActionButton.of(m.dkCaptureBtn(), utility::capture)
                         .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL)
                         .disabled(!utility.supportsCapture()),
@@ -170,7 +170,7 @@ final class DesktopPage {
                         .disabled(!utility.supportsCapture()));
 
         return GalleryComponents.surfaceCard(
-                Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         GalleryComponents.sectionHeader(m.dkCaptureTitle(), null, badge),
                         new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
                                 preview),
@@ -184,7 +184,7 @@ final class DesktopPage {
     private static Widget displaysCard(GalleryState state, CaptureUtility utility) {
         var m = state.messages();
         var canvas = new MonitorTopologyCanvas(utility);
-        var actions = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var actions = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ActionButton.of(m.dkHideTray(), utility::hideToTray)
                         .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
                         .disabled(!utility.supportsTray()),
@@ -193,7 +193,7 @@ final class DesktopPage {
                         .disabled(!utility.supportsShortcuts()));
 
         return GalleryComponents.surfaceCard(
-                Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         GalleryComponents.sectionHeader(m.dkDisplaysTitle(), null, null),
                         new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
                                 canvas),

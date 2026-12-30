@@ -1,7 +1,10 @@
 package org.glavo.oruto.core.tests;
 
-import static org.glavo.oruto.core.spec.CoreUI.*;
 import static org.junit.jupiter.api.Assertions.*;
+import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.TextFlow;
 
 import java.lang.foreign.ValueLayout;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -20,7 +23,7 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.widgets.InlineAlignment;
 import org.glavo.oruto.core.widgets.InlineItem;
-import org.glavo.oruto.core.widgets.TextFlow;
+import org.glavo.oruto.core.widgets.TextFlowWidget;
 import org.glavo.oruto.core.widgets.TextSpan;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.image.AlphaMode;
@@ -36,7 +39,7 @@ import org.glavo.oruto.text.TextDirection;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
-/// Verifies Slice 109B {@link TextFlow}, single-measure invariant, baseline alignment,
+/// Verifies Slice 109B {@link TextFlowWidget}, single-measure invariant, baseline alignment,
 /// hit testing, truncation hiding, clipboard copyText, RTL, and repeat materialization.
 @NotNullByDefault
 final class TextFlowTest {
@@ -81,11 +84,11 @@ final class TextFlowTest {
         var linkClicks = new AtomicInteger();
 
         var linkSpan = TextSpan.builder(" updated by ").onClick(linkClicks::incrementAndGet).build();
-        var flow = TextFlow.of(
+        var flow = TextFlowWidget.of(
                 InlineItem.text("Status: "),
-                InlineItem.embed(component(() -> chip1), InlineAlignment.BASELINE, "[LIVE]"),
+                InlineItem.embed(WidgetSpec.fromFactory(() -> chip1), InlineAlignment.BASELINE, "[LIVE]"),
                 InlineItem.text(linkSpan),
-                InlineItem.embed(component(() -> chip2), InlineAlignment.BASELINE, "@glavo"),
+                InlineItem.embed(WidgetSpec.fromFactory(() -> chip2), InlineAlignment.BASELINE, "@glavo"),
                 InlineItem.text(" just now")
         );
 
@@ -152,11 +155,11 @@ final class TextFlowTest {
     void maxLinesHidesTruncatedEmbedsFromActiveChildren() {
         var first = new InlineChip(50f, 18f, 14f);
         var second = new InlineChip(50f, 18f, 14f);
-        var flow = TextFlow.of(
+        var flow = TextFlowWidget.of(
                 InlineItem.text("First "),
-                InlineItem.embed(component(() -> first), InlineAlignment.BASELINE, "[1]"),
+                InlineItem.embed(WidgetSpec.fromFactory(() -> first), InlineAlignment.BASELINE, "[1]"),
                 InlineItem.text(" plenty of filler prose forcing a second wrapped line "),
-                InlineItem.embed(component(() -> second), InlineAlignment.BASELINE, "[2]")
+                InlineItem.embed(WidgetSpec.fromFactory(() -> second), InlineAlignment.BASELINE, "[2]")
         ).maxLines(1);
 
         try (var ui = new UIRuntime()) {
@@ -172,21 +175,21 @@ final class TextFlowTest {
 
     @Test
     void rtlPlacementAndSpecRepeatMaterialization() {
-        var spec = textFlow(
-                inlineText("Prefix "),
-                inlineEmbed(box().size(30, 16), InlineAlignment.CENTER, "[ICON]"),
-                inlineText(" Suffix")
+        var spec = TextFlow.of(
+                TextFlow.inlineText("Prefix "),
+                TextFlow.inlineEmbed(Box.empty().size(30, 16), InlineAlignment.CENTER, "[ICON]"),
+                TextFlow.inlineText(" Suffix")
         );
 
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(320f, 120f), 1f, Color.WHITE);
-            var root = column(spec, spec).materialize();
+            var root = Flex.column(spec, spec).materialize();
             ui.mount(root, env(TextDirection.RTL));
             ui.commitFrame(1L);
 
             assertEquals(2, root.children().size());
-            var f1 = assertInstanceOf(TextFlow.class, root.children().get(0));
-            var f2 = assertInstanceOf(TextFlow.class, root.children().get(1));
+            var f1 = assertInstanceOf(TextFlowWidget.class, root.children().get(0));
+            var f2 = assertInstanceOf(TextFlowWidget.class, root.children().get(1));
             assertNotSame(f1, f2);
             assertNotSame(f1.activeChildren().get(1), f2.activeChildren().get(1));
             assertEquals("Prefix [ICON] Suffix", f1.copyText());

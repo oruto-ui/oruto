@@ -5,8 +5,8 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.*;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.platform.web.WebPlatformHost;
 import org.glavo.oruto.platform.web.internal.protocol.JSONCodec;
 import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
@@ -133,14 +133,14 @@ final class WebGPUProtocolEndToEndTest {
                 var clicks = new AtomicInteger();
                 var button = ActionButton.of("Run", clicks::incrementAndGet);
                 // Include a real corner overlap so mask uploads remain part of the wire fixture.
-                session.mount(Column.create().children(button,
-                        Box.create().size(32, 32).clipContent(true).style(s -> s.rounded(6))
-                                .child(Box.create().size(32, 32).style(s -> s.bg(Color.WHITE))),
-                        Box.create().height(32)
+                session.mount(ColumnWidget.create().children(button,
+                        BoxWidget.create().size(32, 32).clipContent(true).style(s -> s.rounded(6))
+                                .child(BoxWidget.create().size(32, 32).style(s -> s.bg(Color.WHITE))),
+                        BoxWidget.create().height(32)
                         .style(s -> s.bg(Gradient.linearOklab(0, 0, 100, 0, Color.BLACK, Color.WHITE))),
                         new MeshWidget(TriangleMesh.of(new float[]{0,0,48,0,24,20}, null, null, new int[]{0,1,2},
                                 null, ImageSampling.LINEAR, BlendMode.SRC_OVER, 1)),
-                        Box.create().size(48, 16).opticalGlass(OpticalGlassSpec.frosted(2, Color.WHITE))));
+                        BoxWidget.create().size(48, 16).opticalGlass(OpticalGlassSpec.frosted(2, Color.WHITE))));
                 var box = Objects.requireNonNull(button.layoutGeometry()).logicalBounds();
                 long id = window.surfaceId();
                 run(host, () -> {

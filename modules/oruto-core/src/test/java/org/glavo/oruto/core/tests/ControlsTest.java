@@ -311,7 +311,7 @@ final class ControlsTest {
     void textInputPreeditUnmountNoPhaseViolation() {
         var field = TextInput.of("abc").fonts(TestFonts.chain());
         var show = Signal.ofBoolean(true);
-        var root = org.glavo.oruto.core.widgets.Row.create().children(org.glavo.oruto.core.component.Show.when(show::get, () -> field));
+        var root = org.glavo.oruto.core.widgets.RowWidget.create().children(org.glavo.oruto.core.component.ShowWidget.when(show::get, () -> field));
         try (var ui = mount(root)) {
             assertTrue(ui.focusManager().requestFocus(new FocusTarget(field, null), true));
             field.applyIMEEvent(new org.glavo.oruto.spi.ime.IMEEvent(

@@ -12,7 +12,7 @@ import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.undo.UndoCommand;
 import org.glavo.oruto.core.undo.UndoGroup;
 import org.glavo.oruto.core.undo.UndoStack;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.UndoActions;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -38,7 +38,7 @@ final class UndoActionsTest {
         var env = Environment.empty().with(Environment.PRIMARY_MODIFIER_MASK, KeyEvent.CTRL);
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(300, 120), 1f, Color.WHITE);
-            ui.mount(new EnvironmentProvider(env, Column.create().children(undoBtn, redoBtn)));
+            ui.mount(new EnvironmentProvider(env, ColumnWidget.create().children(undoBtn, redoBtn)));
             ui.commitFrame(0L);
 
             assertFalse(undoAction.isEnabled());

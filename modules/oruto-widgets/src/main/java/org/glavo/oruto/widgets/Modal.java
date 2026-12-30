@@ -8,7 +8,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.MountGuard;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
-import org.glavo.oruto.core.component.Show;
+import org.glavo.oruto.core.component.ShowWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.focus.FocusScopeConfig;
 import org.glavo.oruto.core.focus.FocusTarget;
@@ -20,7 +20,7 @@ import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.theme.Theme;
 import java.util.function.BooleanSupplier;
@@ -185,7 +185,7 @@ public final class Modal extends Component {
                 });
             }
         });
-        return Show.when(visible, this::panel);
+        return ShowWidget.when(visible, this::panel);
     }
 
     /// Releases the fallback target if the host goes away while open.
@@ -197,7 +197,7 @@ public final class Modal extends Component {
 
     /// Keeps the content hit area separate from the backdrop.
     private Widget panel() {
-        var card = Box.create().child(new ContentSlot(content.get()));
+        var card = BoxWidget.create().child(new ContentSlot(content.get()));
         card.hitTestPolicy(HitTestPolicy.OPAQUE);
         if (framed) card.style(s -> s.paddingInline(20).paddingBlock(20).borderWidth(1)
                 .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(Theme.from(environment()).metrics().radiusLg()))

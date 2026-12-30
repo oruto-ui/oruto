@@ -13,7 +13,7 @@ import org.glavo.oruto.core.dnd.DragSourceHandler;
 import org.glavo.oruto.core.dnd.DragStartRequest;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.spi.surface.CursorShape;
 import java.util.EnumSet;
 import java.util.Objects;
@@ -118,7 +118,7 @@ public final class Draggable extends Component {
     /// Builds the retained host box with drag source registration and reactive opacity feedback.
     @Override
     protected Widget build(BuildContext cx) {
-        var host = Box.create().child(new ContentSlot(child));
+        var host = BoxWidget.create().child(new ContentSlot(child));
         var drag = cx.runtime().dragManager();
         host.dragSource(new DragSourceHandler() {
             @Override

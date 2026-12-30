@@ -7,7 +7,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Explicit coordinates, spans, and optional alignment overrides for a direct {@link Grid} child.
+/// Explicit coordinates, spans, and optional alignment overrides for a direct {@link GridWidget} child.
 ///
 /// A value of {@code -1} for {@code column} or {@code row} requests auto-placement on that axis.
 ///

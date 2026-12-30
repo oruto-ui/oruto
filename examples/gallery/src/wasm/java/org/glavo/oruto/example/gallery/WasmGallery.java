@@ -7,7 +7,7 @@ import org.glavo.oruto.app.wasm.WasmPresenter;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.host.WindowManager;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.platform.wasm.WasmFileDropListener;
 import org.glavo.oruto.spi.dialog.FileTransferPayload;
 import org.glavo.oruto.spi.host.WindowDescriptor;
@@ -104,7 +104,7 @@ public final class WasmGallery {
         var shell = new GalleryShell(state, session, window, fonts, utility, notes,
                 new GalleryShell.FontActions(picker.active, picker::open, picker::load), renderers, null,
                 graphics::build, pdf::chart);
-        var root = Stack.create().children(shell.view(), picker.modal);
+        var root = StackWidget.create().children(shell.view(), picker.modal);
         session.setBackgroundColor(state.theme.peek().palette().canvas());
         session.mount(root, environment.with(WindowManager.CURRENT, manager));
         picker.observe(root);

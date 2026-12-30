@@ -39,7 +39,7 @@ final class ScrollBarInteractionTest {
     /// Tests inverted edge placement, capture and track clicks.
     @Test void verticalThumb() {
         for (var direction : new TextDirection[]{TextDirection.LTR, TextDirection.RTL}) {
-            var scroll = ScrollView.of(Box.create().size(100, 500));
+            var scroll = ScrollViewWidget.of(BoxWidget.create().size(100, 500));
             float x = direction == TextDirection.LTR ? 96 : 4;
             try (var ui = mount(scroll, Environment.empty().with(Environment.TEXT_DIRECTION, direction))) {
                 pointer(ui, PointerAction.DOWN, x, 8);
@@ -55,10 +55,10 @@ final class ScrollBarInteractionTest {
 
     /// Suppressed chrome passes the entire edge to content.
     @Test void hidden() {
-        var child = Box.create().size(100, 500);
+        var child = BoxWidget.create().size(100, 500);
         var presses = Signal.ofInt(0);
         child.onPointer(EventPhase.AT_TARGET, cx -> presses.inc());
-        var scroll = ScrollView.of(child).scrollBarPolicy(ScrollBarPolicy.NEVER);
+        var scroll = ScrollViewWidget.of(child).scrollBarPolicy(ScrollBarPolicy.NEVER);
         try (var ui = mount(scroll, Environment.empty())) {
             pointer(ui, PointerAction.DOWN, 96, 80);
             assertTrue(presses.peek() > 0);
@@ -68,7 +68,7 @@ final class ScrollBarInteractionTest {
 
     /// The first vertical column starts at the right end of the track.
     @Test void rightAnchor() {
-        var scroll = ScrollView.of(Box.create().size(500, 100)).fitHeight(true);
+        var scroll = ScrollViewWidget.of(BoxWidget.create().size(500, 100)).fitHeight(true);
         try (var ui = mount(scroll, Environment.empty().with(Environment.WRITING_MODE, WritingMode.VERTICAL_RL))) {
             assertEquals(400, scroll.scrollX());
             pointer(ui, PointerAction.DOWN, 90, 96);
@@ -79,8 +79,8 @@ final class ScrollBarInteractionTest {
 
     /// Thumb position reflects total estimated extent, not only realized rows.
     @Test void virtualRows() {
-        var list = new VirtualList<>(Signal.of(IntStream.range(0, 100).boxed().toList()), i -> i,
-                (item, index) -> Box.create().size(100, 20), 20);
+        var list = new VirtualListWidget<>(Signal.of(IntStream.range(0, 100).boxed().toList()), i -> i,
+                (item, index) -> BoxWidget.create().size(100, 20), 20);
         try (var ui = mount(list, Environment.empty())) {
             pointer(ui, PointerAction.DOWN, 96, 12);
             pointer(ui, PointerAction.MOVE, 96, 84);

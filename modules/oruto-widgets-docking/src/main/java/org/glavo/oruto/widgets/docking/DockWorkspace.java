@@ -18,8 +18,8 @@ import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.OverlayPainter;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.Theme;
@@ -110,8 +110,8 @@ public final class DockWorkspace extends Component implements OverlayPainter {
     }
 
     @Override protected Widget build(BuildContext cx) {
-        return Switch.of(controller.layoutSignal(), layout -> {
-            if (layout.root() == null) return Box.create();
+        return SwitchWidget.of(controller.layoutSignal(), layout -> {
+            if (layout.root() == null) return BoxWidget.create();
             return buildNode(layout.root());
         });
     }
@@ -126,7 +126,7 @@ public final class DockWorkspace extends Component implements OverlayPainter {
                 boolean closable = desc == null || desc.closable();
                 var builder = (java.util.function.Supplier<Widget>) () -> {
                     @Nullable var movable = controller.movableSlot(pid);
-                    return movable != null ? new PanelSlot(movable) : Box.create();
+                    return movable != null ? new PanelSlot(movable) : BoxWidget.create();
                 };
                 tabs.add(closable
                         ? TabItem.closable(pid, title, builder)

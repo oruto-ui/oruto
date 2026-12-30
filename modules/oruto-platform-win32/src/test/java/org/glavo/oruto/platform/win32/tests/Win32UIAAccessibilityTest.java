@@ -9,8 +9,8 @@ import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.widgets.AnchorGravity;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.VirtualList;
+import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.VirtualListWidget;
 import org.glavo.oruto.platform.win32.Win32PlatformHost;
 import org.glavo.oruto.platform.win32.internal.UIAMethod;
 import org.glavo.oruto.platform.win32.internal.Win32UIA;
@@ -107,10 +107,10 @@ class Win32UIAAccessibilityTest {
                 var clicks = Signal.ofInt(0);
                 var input = TextInput.of("hello");
                 var slider = RangeSlider.of(0, 100, 1, 20, 80);
-                var list = new VirtualList<>(Signal.of(IntStream.range(0, 100_000).boxed().toList()),
+                var list = new VirtualListWidget<>(Signal.of(IntStream.range(0, 100_000).boxed().toList()),
                         i -> i, (item, index) -> Button.of("Row " + item.peek(), () -> {}),
                         30, 32, 32, AnchorGravity.START);
-                session.mount(Column.create().children(Button.of("Run", clicks::inc), input,
+                session.mount(ColumnWidget.create().children(Button.of("Run", clicks::inc), input,
                         TextInput.of("secret").passwordMode(true), slider, list));
                 session.commit();
                 assertEquals(0, bridge.rootProvider());

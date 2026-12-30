@@ -140,7 +140,7 @@ final class ScrollDriverTest {
     /// A vertical child consumes only its axis while system momentum continues horizontally.
     @Test void diagonalMomentum() {
         var rows = list(20).snapPolicy(ScrollSnapPolicy.interval(20));
-        var horizontal = ScrollView.of(Box.create().size(300, 100).child(rows)).fitHeight(true);
+        var horizontal = ScrollViewWidget.of(BoxWidget.create().size(300, 100).child(rows)).fitHeight(true);
         try (var ui = mount(horizontal, false)) {
             ui.inputDispatcher().dispatch(new PointerEvent(2, PointerKind.MOUSE, StylusTool.NONE, SCROLL,
                     50, 50, 0, 12.5f, 17.25f, true, 0, 0, 0, 1, ui.surfaceGeneration(), ui.commitVersion()));
@@ -151,25 +151,25 @@ final class ScrollDriverTest {
     }
 
     /// Hosts an inner square viewport above another 200 dp of travel.
-    private static ScrollView outer(Widget inner) {
-        return ScrollView.of(Column.create().children(Box.create().size(100, 100).child(inner),
-                Box.create().size(100, 200)));
+    private static ScrollViewWidget outer(Widget inner) {
+        return ScrollViewWidget.of(ColumnWidget.create().children(BoxWidget.create().size(100, 100).child(inner),
+                BoxWidget.create().size(100, 200)));
     }
 
     /// A vertical viewport with exactly 100 dp of travel.
-    private static ScrollView inner() {
-        return ScrollView.of(Box.create().size(100, 200));
+    private static ScrollViewWidget inner() {
+        return ScrollViewWidget.of(BoxWidget.create().size(100, 200));
     }
 
     /// Fixed-height rows with enough precision to expose float truncation.
-    private static VirtualList<Integer> list(int count) {
-        return VirtualList.of(Signal.of(IntStream.range(0, count).boxed().toList()), i -> i,
-                (item, index) -> Box.create().size(100, 20), 20);
+    private static VirtualListWidget<Integer> list(int count) {
+        return VirtualListWidget.of(Signal.of(IntStream.range(0, count).boxed().toList()), i -> i,
+                (item, index) -> BoxWidget.create().size(100, 20), 20);
     }
 
     /// Signed consumption saturates independently and is unavailable on non-wheel routes.
     @Test void cursor() {
-        var box = Box.create();
+        var box = BoxWidget.create();
         box.onPointer(EventPhase.AT_TARGET, cx -> {
             if (cx.event().action() != SCROLL) {
                 assertFalse(cx.hasRemainingScroll());
@@ -218,9 +218,9 @@ final class ScrollDriverTest {
             assertEquals(25, outer.scrollY());
         }
         var inner = inner().scrollTo(0, 95);
-        var rows = VirtualList.of(Signal.of(java.util.List.of(0, 1, 2)), i -> i,
-                (item, index) -> index.peek() == 0 ? Box.create().size(100, 100).child(inner)
-                        : Box.create().size(100, 100), 100);
+        var rows = VirtualListWidget.of(Signal.of(java.util.List.of(0, 1, 2)), i -> i,
+                (item, index) -> index.peek() == 0 ? BoxWidget.create().size(100, 100).child(inner)
+                        : BoxWidget.create().size(100, 100), 100);
         try (var ui = mount(rows, false)) {
             wheel(ui, 0, 30);
             assertEquals(100, inner.scrollY());
@@ -231,13 +231,13 @@ final class ScrollDriverTest {
     /// Orthogonal wheel travel and vertical-to-horizontal remapping keep the original input units.
     @Test void diagonalAndRemappedWheel() {
         var list = list(20);
-        var horizontal = ScrollView.of(Box.create().size(300, 100).child(list)).fitHeight(true);
+        var horizontal = ScrollViewWidget.of(BoxWidget.create().size(300, 100).child(list)).fitHeight(true);
         try (var ui = mount(horizontal, false)) {
             wheel(ui, 12, 20);
             assertEquals(20, list.scrollOffset());
             assertEquals(12, horizontal.scrollX());
         }
-        var columns = ScrollView.of(Box.create().size(200, 100)).fitHeight(true).scrollTo(95, 0);
+        var columns = ScrollViewWidget.of(BoxWidget.create().size(200, 100)).fitHeight(true).scrollTo(95, 0);
         var outer = outer(columns);
         try (var ui = mount(outer, false)) {
             wheel(ui, 0, 30);
@@ -360,9 +360,9 @@ final class ScrollDriverTest {
     @Test void virtualCoast() {
         var clicks = new AtomicInteger();
         var button = Button.of("Row", clicks::incrementAndGet);
-        var rows = VirtualList.of(Signal.of(IntStream.range(0, 30).boxed().toList()), i -> i,
-                (item, index) -> index.peek() == 0 ? Box.create().size(100, 100).child(button)
-                        : Box.create().size(100, 100), 100);
+        var rows = VirtualListWidget.of(Signal.of(IntStream.range(0, 30).boxed().toList()), i -> i,
+                (item, index) -> index.peek() == 0 ? BoxWidget.create().size(100, 100).child(button)
+                        : BoxWidget.create().size(100, 100), 100);
         try (var ui = mount(rows, false)) {
             touch(ui, DOWN, 50, 70, 1);
             touch(ui, UP, 50, 70, 5);
@@ -408,8 +408,8 @@ final class ScrollDriverTest {
 
     /// Nonuniform rows align their start, center and end against the viewport.
     @Test void itemAlignment() {
-        var rows = VirtualList.of(Signal.of(java.util.List.of(150, 140, 200)), i -> i,
-                (item, index) -> Box.create().size(100, item.peek()), 150);
+        var rows = VirtualListWidget.of(Signal.of(java.util.List.of(150, 140, 200)), i -> i,
+                (item, index) -> BoxWidget.create().size(100, item.peek()), 150);
         try (var ui = mount(rows, true)) {
             rows.scrollTo(165);
             ui.commitFrame(1);
@@ -428,16 +428,16 @@ final class ScrollDriverTest {
     @Test void controller() {
         for (boolean virtual : new boolean[]{false, true}) {
             var controller = new ScrollController();
-            var child = Box.create().size(100, 500);
+            var child = BoxWidget.create().size(100, 500);
             child.onPointer(EventPhase.AT_TARGET, cx -> {});
             Widget root = virtual ? list(30).controller(controller)
-                    : ScrollView.of(child).verticalController(controller);
+                    : ScrollViewWidget.of(child).verticalController(controller);
             try (var ui = mount(root, false)) {
                 var duration = Duration.ofMillis(200);
                 controller.animateTo(200, duration);
                 ui.commitFrame(100_000_000);
                 assertEquals(175, controller.offset());
-                if (virtual) assertNotNull(((VirtualList<?>) root).realizedItem(9));
+                if (virtual) assertNotNull(((VirtualListWidget<?>) root).realizedItem(9));
                 else {
                     var frame = Objects.requireNonNull(ui.lastHitTestSnapshot());
                     assertEquals(-175, Objects.requireNonNull(frame.entry(child, null)).worldBounds().y());
@@ -488,7 +488,7 @@ final class ScrollDriverTest {
                 var button = Button.of("Drag", () -> fail("Unexpected tap"));
                 var key = DragDataKey.<String>of("item");
                 button.dragSource((w, e) -> DragStartRequest.move(DragPayload.of(key, "item"), null), activation);
-                var scroll = ScrollView.of(Box.create().size(100, 500).child(button));
+                var scroll = ScrollViewWidget.of(BoxWidget.create().size(100, 500).child(button));
                 try (var ui = mount(scroll, false)) {
                     touch(ui, DOWN, 50, 70, 1);
                     if (intermediate) touch(ui, MOVE, 50, 63, 8);
@@ -508,7 +508,7 @@ final class ScrollDriverTest {
     /// Thumb travel follows the track even for touch contacts over scrollable content.
     @Test void protectedThumb() {
         for (boolean virtual : new boolean[]{false, true}) {
-            Widget root = virtual ? list(25) : ScrollView.of(Box.create().size(100, 500));
+            Widget root = virtual ? list(25) : ScrollViewWidget.of(BoxWidget.create().size(100, 500));
             var axis = Objects.requireNonNull(((ScrollableViewport) root).verticalScrollPosition());
             try (var ui = mount(root, false)) {
                 touch(ui, DOWN, 97, 10, 1);
@@ -523,11 +523,11 @@ final class ScrollDriverTest {
 
     /// Horizontal child swipes and vertical viewport drags coexist.
     @Test void orthogonal() {
-        var child = Box.create().size(100, 500);
+        var child = BoxWidget.create().size(100, 500);
         var swipes = new AtomicInteger();
         child.addGestureRecognizer(DirectionalDragGestureRecognizer.horizontal()
                 .onStart(e -> swipes.incrementAndGet()).build());
-        var scroll = ScrollView.of(child).fitWidth(true);
+        var scroll = ScrollViewWidget.of(child).fitWidth(true);
         try (var ui = mount(scroll, false)) {
             touch(ui, DOWN, 50, 70, 1);
             touch(ui, MOVE, 20, 68, 21);
@@ -543,9 +543,9 @@ final class ScrollDriverTest {
 
     /// Ticker permissions stop at the subtree boundary and exclude other domains and ordinary writes.
     @Test void guard() {
-        var child = Box.create().size(100, 500);
-        var scroll = ScrollView.of(child);
-        var parent = Box.create().size(100, 100).child(scroll);
+        var child = BoxWidget.create().size(100, 500);
+        var scroll = ScrollViewWidget.of(child);
+        var parent = BoxWidget.create().size(100, 100).child(scroll);
         try (var ui = mount(parent, false)) {
             assertThrows(CommitPhaseViolationException.class, () -> ui.invalidateTickerOwner(scroll, DirtyDomain.PAINT));
             var calls = new AtomicInteger();

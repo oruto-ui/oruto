@@ -6,10 +6,10 @@ import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.media.MediaPlayer;
 import org.glavo.oruto.media.MediaPlayerConfig;
 import org.glavo.oruto.media.MediaSource;
@@ -36,9 +36,9 @@ final class VideoViewOffscreenPauseTest {
              var session = new WindowHostSession(host, window, ui, (surface, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var view = VideoView.of(player).pauseWhenOffscreen(true);
-            var scroll = new ScrollView(Flex.create(FlexDirection.BLOCK).children(
+            var scroll = new ScrollViewWidget(FlexWidget.create(FlexDirection.BLOCK).children(
                     view,
-                    Box.create().fixedSize(200f, 500f)));
+                    BoxWidget.create().fixedSize(200f, 500f)));
             session.mount(scroll);
             ui.commitFrame(0L);
 

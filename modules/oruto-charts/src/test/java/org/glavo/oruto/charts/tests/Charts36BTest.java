@@ -38,8 +38,8 @@ import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerKind;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.TabItem;
@@ -276,12 +276,12 @@ final class Charts36BTest {
                         if (running.peek()) runtime.scheduleAfterCommit(appendSample);
                     }
                 });
-                return Box.create();
+                return BoxWidget.create();
             }
         }
         try (var app = host()) {
             var tabs = Tabs.controlled(List.of(
-                    TabItem.of(0, "Overview", Box::create),
+                    TabItem.of(0, "Overview", BoxWidget::create),
                     TabItem.of(1, "Live", StreamingTabCard::new)), selectedTab, selectedTab::set);
             // Disable tab indicator spring motion so activeTickers() tracks only the lazy streaming tab.
             app.mount(ChartTestSupport.withEnv(
@@ -379,8 +379,8 @@ final class Charts36BTest {
             var standaloneX = Signal.<@Nullable AxisRange>of(null);
             var slider = RangeSliderStrip.of(modelA, standaloneX).height(44f);
 
-            app.mount(ChartTestSupport.withEnv(Column.create().gap(8f).children(
-                    org.glavo.oruto.core.widgets.Box.create().height(620f).child(grid),
+            app.mount(ChartTestSupport.withEnv(ColumnWidget.create().gap(8f).children(
+                    org.glavo.oruto.core.widgets.BoxWidget.create().height(620f).child(grid),
                     slider)));
             // Second commit applies the synchronized max column margins computed on frame 1.
             app.commit();

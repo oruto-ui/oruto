@@ -8,7 +8,7 @@ import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.example.gallery.OrutoShowcase;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import java.io.IOException;
@@ -136,7 +136,7 @@ final class GalleryRedesignTest {
     private static void showLanguages(HeadlessTestPlatform platform) {
         var scroll = Objects.requireNonNull(platform.runtime().lastHitTestSnapshot()).entries().stream()
                 .map(entry -> entry.widget()).filter(widget -> "gallery.workspaceScroll".equals(widget.testTag()))
-                .map(widget -> (ScrollView) widget).findFirst().orElseThrow();
+                .map(widget -> (ScrollViewWidget) widget).findFirst().orElseThrow();
         scroll.scrollByClamped(scroll.contentWidth(), scroll.contentHeight());
         platform.commit();
     }

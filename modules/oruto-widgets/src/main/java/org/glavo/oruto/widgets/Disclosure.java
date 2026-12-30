@@ -58,10 +58,10 @@ public final class Disclosure extends Component {
         var button = ActionButton.of(title, () -> change.accept(!expanded.peek()))
                 .controlStyle(ControlStyle.QUIET).expansion(expanded::get);
         var header = trailing == null ? button
-                : Flex.create(FlexDirection.INLINE).gap(8).children(button, new ContentSlot(trailing));
-        Widget body = keep ? Box.create().clipContent(true).child(new Retained(content.get(), expanded, () -> change.accept(true)))
-                : Show.when(expanded::get, content);
-        return Flex.create(FlexDirection.BLOCK).children(header, body);
+                : FlexWidget.create(FlexDirection.INLINE).gap(8).children(button, new ContentSlot(trailing));
+        Widget body = keep ? BoxWidget.create().clipContent(true).child(new Retained(content.get(), expanded, () -> change.accept(true)))
+                : ShowWidget.when(expanded::get, content);
+        return FlexWidget.create(FlexDirection.BLOCK).children(header, body);
     }
 
     @NotNullByDefault

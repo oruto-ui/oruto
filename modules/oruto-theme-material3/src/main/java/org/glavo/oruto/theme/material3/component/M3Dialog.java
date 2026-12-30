@@ -9,7 +9,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.focus.FocusScopeConfig;
 import org.glavo.oruto.core.input.EventPhase;
@@ -21,11 +21,11 @@ import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.MainAxisAlignment;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -106,7 +106,7 @@ public final class M3Dialog extends Component {
     @Override
     protected Widget build(BuildContext cx) {
         watchPaint(open::get);
-        return Switch.of(Signal.computed(open::get), visible -> visible ? buildOverlay() : Box.create());
+        return SwitchWidget.of(Signal.computed(open::get), visible -> visible ? buildOverlay() : BoxWidget.create());
     }
 
     /// Constructs the modal scrim and focus-trapped MD3 dialog card.
@@ -134,7 +134,7 @@ public final class M3Dialog extends Component {
             }
         });
 
-        var scrim = Box.create();
+        var scrim = BoxWidget.create();
         scrim.hitTestPolicy(HitTestPolicy.OPAQUE);
         scrim.style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(
                 M3StateLayer.overlayColor(Material3Tokens.from(environment()).colors().scrim(), 0.32f))));
@@ -231,7 +231,7 @@ public final class M3Dialog extends Component {
         /// Builds optional centered icon, headline, start-aligned body, and right-aligned text actions.
         @Override
         protected Widget build(BuildContext cx) {
-            var col = Column.create().gap(0f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+            var col = ColumnWidget.create().gap(0f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
             var head = TextWidget.of(title);
             M3Typography.apply(head, Material3TypeScale::headlineSmall);
             head.style(s -> s.bind(StyleKey.FOREGROUND,
@@ -247,7 +247,7 @@ public final class M3Dialog extends Component {
                     .bind(StyleKey.FOREGROUND, () -> Material3Tokens.from(environment())
                             .colors().onSurfaceVariant()));
 
-            var actions = Row.create().gap(8f).mainAxisAlignment(MainAxisAlignment.END);
+            var actions = RowWidget.create().gap(8f).mainAxisAlignment(MainAxisAlignment.END);
             var accept = ActionButton.of(confirmLabel, confirm)
                     .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.QUIET);
             if (cancelLabel != null && !cancelLabel.isEmpty()) {
@@ -259,19 +259,19 @@ public final class M3Dialog extends Component {
                 actions.children(accept);
             }
             if (icon != null) {
-                var iconRow = Row.create().mainAxisAlignment(MainAxisAlignment.CENTER)
-                        .children(Box.create().size(24f, 24f).child(icon));
-                col.children(iconRow, Box.create().height(16f),
-                        head, Box.create().height(16f),
-                        body, Box.create().height(24f),
+                var iconRow = RowWidget.create().mainAxisAlignment(MainAxisAlignment.CENTER)
+                        .children(BoxWidget.create().size(24f, 24f).child(icon));
+                col.children(iconRow, BoxWidget.create().height(16f),
+                        head, BoxWidget.create().height(16f),
+                        body, BoxWidget.create().height(24f),
                         actions);
             } else {
-                col.children(head, Box.create().height(16f),
-                        body, Box.create().height(24f),
+                col.children(head, BoxWidget.create().height(16f),
+                        body, BoxWidget.create().height(24f),
                         actions);
             }
 
-            var padded = Box.create().style(s -> s.paddingInline(24f).paddingBlock(24f));
+            var padded = BoxWidget.create().style(s -> s.paddingInline(24f).paddingBlock(24f));
             padded.children(col);
             return padded;
         }

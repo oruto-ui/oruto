@@ -156,16 +156,16 @@ public final class CommandPalette extends Component {
             var search = SearchField.controlled(query, query::set).placeholder(placeholder);
             search.input().focusScope(org.glavo.oruto.core.focus.FocusScopeConfig.autoFocusScope());
             search.style(s -> s.borderWidth(0));
-            var list = Switch.of(Signal.computed(this::matches), rows -> {
+            var list = SwitchWidget.of(Signal.computed(this::matches), rows -> {
                 results = new PickerResults<>(rows, this::run, environment(), empty, height, null);
                 return results.view;
             });
             var footer = FormField.caption(environment(), () -> hint);
             footer.style(s -> s.fontSize(11).bind(StyleKey.FOREGROUND,
                     () -> Theme.from(environment()).palette().textSecondary()));
-            var column = Flex.create(FlexDirection.COLUMN).gap(6).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+            var column = FlexWidget.create(FlexDirection.COLUMN).gap(6).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                     .children(search, Divider.horizontal(), list, Divider.horizontal(), footer);
-            return Box.create().width(width).style(s -> {
+            return BoxWidget.create().width(width).style(s -> {
                 s.rounded(12).paddingInline(10).paddingBlock(10).borderWidth(1)
                         .bind(StyleKey.SHADOW, () -> Theme.from(environment()).metrics().elevationLg())
                         .bind(StyleKey.BORDER_COLOR, () -> {

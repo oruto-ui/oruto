@@ -14,7 +14,7 @@ import org.glavo.oruto.core.environment.RedactionReasons;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.ImageWidget;
 import org.glavo.oruto.core.widgets.RichTextWidget;
 import org.glavo.oruto.core.widgets.TextSpan;
@@ -65,12 +65,12 @@ final class RedactionReasonsTest {
 
         try (var plainUI = new UIRuntime(); var redUI = new UIRuntime()) {
             plainUI.configureViewport(new Size(240, 200), 1f, Color.WHITE);
-            plainUI.mount(Column.create().children(plainText, plainRich, plainImg), env);
+            plainUI.mount(ColumnWidget.create().children(plainText, plainRich, plainImg), env);
             plainUI.commitFrame(1L);
 
             redUI.configureViewport(new Size(240, 200), 1f, Color.WHITE);
             redUI.mount(EnvironmentProvider.redact(RedactionReasons.PLACEHOLDER,
-                    Column.create().children(redText, redRich, redImg)), env);
+                    ColumnWidget.create().children(redText, redRich, redImg)), env);
             redUI.commitFrame(1L);
 
             assertEquals(Objects.requireNonNull(plainText.layoutGeometry()).logicalBounds(),
@@ -104,7 +104,7 @@ final class RedactionReasonsTest {
 
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(120, 120), 1f, Color.WHITE);
-            ui.mount(Column.create().children(publicImg, secretImg, optedOutImg), env);
+            ui.mount(ColumnWidget.create().children(publicImg, secretImg, optedOutImg), env);
             ui.commitFrame(1L);
 
             var deps = Objects.requireNonNull(ui.lastScene()).imageDependencies();

@@ -12,8 +12,8 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.input.KeyEvent;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.VirtualList;
+import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.VirtualListWidget;
 import org.glavo.oruto.spi.a11y.*;
 import org.glavo.oruto.spi.clipboard.*;
 import org.glavo.oruto.spi.ime.*;
@@ -138,7 +138,7 @@ final class HostCapabilitiesIntegrationTest {
         var host = new Desktop();
         var field = TextInput.of("abc");
         field.fixedSize(80, 30);
-        var root = Column.create().children(field);
+        var root = ColumnWidget.create().children(field);
         root.animateTransform(new TranslationTrack(CompositionSlot.allocate().id(), 0, 0, 60, 20,
                 0, 1_000_000_000L, new CompositionCurve.Linear(), CompositionRepeat.ONCE));
         try (var session = host.open()) {
@@ -181,7 +181,7 @@ final class HostCapabilitiesIntegrationTest {
         var field = TextInput.of("abc").onSubmit(submitted::incrementAndGet);
         var secret = TextInput.of("secret").passwordMode(true);
         try (var session = host.open()) {
-            session.mount(Column.create().children(field, secret));
+            session.mount(ColumnWidget.create().children(field, secret));
             var focus = session.runtime().focusManager();
             assertTrue(focus.requestFocus(new FocusTarget(field), true));
             assertEquals(IMEInputMode.TEXT, host.mode);
@@ -235,7 +235,7 @@ final class HostCapabilitiesIntegrationTest {
         var field = TextInput.of("hello");
         var secret = TextInput.of("secret").passwordMode(true);
         try (var session = host.open()) {
-            session.mount(Column.create().children(field, secret));
+            session.mount(ColumnWidget.create().children(field, secret));
             var focus = session.runtime().focusManager();
             assertTrue(focus.requestFocus(new FocusTarget(field), true));
             field.select(1, 4);
@@ -266,7 +266,7 @@ final class HostCapabilitiesIntegrationTest {
     @Test void lazyProjection() {
         var host = new Desktop();
         var rows = Signal.of(IntStream.range(0, 100_000).boxed().toList());
-        var list = VirtualList.of(rows, i -> i, (row, index) -> Button.of("Row " + row.peek(), () -> {}), 32);
+        var list = VirtualListWidget.of(rows, i -> i, (row, index) -> Button.of("Row " + row.peek(), () -> {}), 32);
         try (var session = host.open()) {
             session.mount(list);
             var bus = session.runtime().semanticsBus();

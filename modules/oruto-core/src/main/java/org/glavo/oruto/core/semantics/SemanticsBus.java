@@ -13,7 +13,7 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.HitTestEntry;
 import org.glavo.oruto.core.input.HitTestSnapshot;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
-import org.glavo.oruto.core.widgets.VirtualList;
+import org.glavo.oruto.core.widgets.VirtualListWidget;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -177,7 +177,7 @@ public final class SemanticsBus implements AutoCloseable {
         runtime.checkThread();
         if (current == null) return null;
         @Nullable var target = current.targets.get(listId);
-        if (target == null || !(target.widget() instanceof VirtualList<?> list)) return null;
+        if (target == null || !(target.widget() instanceof VirtualListWidget<?> list)) return null;
         @Nullable Widget row = list.realizedItem(index);
         return row == null ? null : node(row, null);
     }
@@ -211,7 +211,7 @@ public final class SemanticsBus implements AutoCloseable {
         if (!node.actions().contains(request.action())) return ActionDispatchStatus.UNSUPPORTED_ACTION;
         boolean success = switch (request.action()) {
             case FOCUS -> runtime.focusManager().requestFocus(new FocusTarget(widget, node.partId()), FocusOrigin.ACCESSIBILITY);
-            case REALIZE_ITEM -> widget instanceof VirtualList<?> list && request.argument() instanceof Integer index
+            case REALIZE_ITEM -> widget instanceof VirtualListWidget<?> list && request.argument() instanceof Integer index
                     && list.realizeItem(index);
             case SCROLL_INTO_VIEW -> reveal(hits, widget, node.bounds());
             default -> widget instanceof Control<?, ?> control

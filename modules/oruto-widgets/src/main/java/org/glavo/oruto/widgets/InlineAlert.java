@@ -53,25 +53,25 @@ public final class InlineAlert extends Component {
                 () -> ToneColors.accentColor(tone, theme().palette()))));
         var heading = FormField.caption(environment(), () -> title);
         heading.style(s -> s.fontSize(13).fontWeight(600).bind(StyleKey.FOREGROUND, () -> theme().palette().textPrimary()));
-        var copy = Flex.create(FlexDirection.BLOCK).gap(3);
+        var copy = FlexWidget.create(FlexDirection.BLOCK).gap(3);
         if (message.isEmpty()) copy.children(heading);
         else {
             var body = FormField.caption(environment(), () -> message);
             body.style(s -> s.fontSize(12.5f).bind(StyleKey.FOREGROUND, () -> theme().palette().textSecondary()));
             copy.children(heading, body);
         }
-        items.add(FlexItem.grow(1).applyTo(copy));
+        items.add(FlexItemWidget.grow(1).applyTo(copy));
         if (action != null) items.add(new ContentSlot(action));
         if (dismiss != null) items.add(ActionButton.of("", dismiss).size(ControlSize.S)
                 .controlStyle(ControlStyle.QUIET).leadingIcon(StandardIcon.CLOSE).semanticName("Dismiss"));
-        var row = Flex.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER)
+        var row = FlexWidget.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(items.toArray(Widget[]::new));
-        var card = Box.create().child(row).style(s -> s.paddingInline(12).paddingBlock(10).borderWidth(1)
+        var card = BoxWidget.create().child(row).style(s -> s.paddingInline(12).paddingBlock(10).borderWidth(1)
                 .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(theme().metrics().radiusMd()))
                 .bind(StyleKey.SHADOW, () -> theme().metrics().alertShadow())
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(ToneColors.softFill(tone, theme())))
                 .bind(StyleKey.BORDER_COLOR, () -> ToneColors.softBorder(tone, theme())));
-        var bar = Box.create().style(s -> s.rounded(1.5f).bind(StyleKey.BACKGROUND,
+        var bar = BoxWidget.create().style(s -> s.rounded(1.5f).bind(StyleKey.BACKGROUND,
                 () -> Brush.solid(ToneColors.accentColor(tone, theme().palette()))));
         return new Banner(card, bar);
     }

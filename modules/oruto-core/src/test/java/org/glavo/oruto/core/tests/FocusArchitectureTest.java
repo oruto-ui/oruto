@@ -9,7 +9,7 @@ import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.focus.*;
 import org.glavo.oruto.core.input.KeyStroke;
-import org.glavo.oruto.core.widgets.VirtualList;
+import org.glavo.oruto.core.widgets.VirtualListWidget;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
@@ -17,7 +17,7 @@ import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.RowWidget;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -60,7 +60,7 @@ final class FocusArchitectureTest {
     @Test void transitions() {
         var a = Button.of("a");
         var b = Button.of("b");
-        var root = Row.create().children(a, b);
+        var root = RowWidget.create().children(a, b);
         var log = new ArrayList<FocusEvent>();
         var handle = FocusHandle.create();
         var group = FocusHandle.create();
@@ -105,12 +105,12 @@ final class FocusArchitectureTest {
         var stroke = new KeyStroke(PhysicalKey.F, KeyEvent.CTRL);
         var pane = FocusHandle.create().onShortcut(stroke, count::incrementAndGet);
         var last = FocusHandle.create();
-        var scope = Row.create().children(a, b, c).focusHandle(pane).focusScope(FocusScopeConfig.pane());
+        var scope = RowWidget.create().children(a, b, c).focusHandle(pane).focusScope(FocusScopeConfig.pane());
         other.focusHandle(FocusHandle.create().onShortcut(stroke, () -> count.addAndGet(10)));
         a.focusNeighbors(FocusNeighbors.empty().right(last));
         b.focusScope(FocusScopeConfig.autoFocusScope());
         c.focusHandle(last);
-        try (var ui = window(Row.create().children(scope, other))) {
+        try (var ui = window(RowWidget.create().children(scope, other))) {
             var manager = ui.focusManager();
             assertTrue(pane.focus());
             assertSame(b, current(ui).widget());
@@ -144,7 +144,7 @@ final class FocusArchitectureTest {
     /// An item can leave the realized range and recover under a new mount.
     @Test void recycled() {
         var data = Signal.of(java.util.stream.IntStream.range(0, 100).boxed().toList());
-        var list = new VirtualList<>(data, i -> i, (value, i) -> Button.of("Item").fixedSize(100, 40), 40);
+        var list = new VirtualListWidget<>(data, i -> i, (value, i) -> Button.of("Item").fixedSize(100, 40), 40);
         try (var ui = window(list)) {
             assertTrue(ui.focusManager().moveFocusNext());
             for (int i = 1; i <= 12; i++) {
@@ -172,7 +172,7 @@ final class FocusArchitectureTest {
     @Test void activation() {
         var field = TextInput.of("sample").selectAllOnKeyboardFocus(true);
         var other = Button.of("Other");
-        try (var ui = window(Row.create().children(field, other))) {
+        try (var ui = window(RowWidget.create().children(field, other))) {
             var manager = ui.focusManager();
             var target = new FocusTarget(field);
             assertTrue(manager.requestFocus(target, FocusOrigin.POINTER));

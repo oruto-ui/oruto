@@ -8,8 +8,8 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.undo.UndoCommand;
 import org.glavo.oruto.core.undo.UndoGroup;
 import org.glavo.oruto.core.undo.UndoStack;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -166,12 +166,12 @@ final class UndoStackAndGroupTest {
         stackA.push(UndoCommand.of("Edit A", () -> a[0] = 1, () -> a[0] = 0));
         stackB.push(UndoCommand.of("Edit B", () -> b[0] = 2, () -> b[0] = 0));
 
-        var paneA = Box.create();
+        var paneA = BoxWidget.create();
         paneA.fixedSize(100, 50);
         paneA.focusable(true);
         paneA.focusedValue(UndoGroup.FOCUSED_STACK, stackA);
 
-        var paneB = Box.create();
+        var paneB = BoxWidget.create();
         paneB.fixedSize(100, 50);
         paneB.focusable(true);
         paneB.focusedValue(UndoGroup.FOCUSED_STACK, stackB);
@@ -180,7 +180,7 @@ final class UndoStackAndGroupTest {
         var scope = new EffectScope();
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(200, 120), 1f, Color.WHITE);
-            ui.mount(Column.create().children(paneA, paneB));
+            ui.mount(ColumnWidget.create().children(paneA, paneB));
             ui.commitFrame(0L);
 
             group.bindActiveStack(scope, ui.focusManager().focusedValueSignal(UndoGroup.FOCUSED_STACK));

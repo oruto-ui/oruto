@@ -5,7 +5,7 @@ import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.media.*;
 import org.glavo.oruto.media.spi.SyntheticMediaBackend;
 import org.glavo.oruto.test.HeadlessTestPlatform;
@@ -111,7 +111,7 @@ final class MediaControlsTest {
     /// A horizontal touch scrub cannot promote ancestor scrolling.
     @Test void capture() {
         try (var f = new Fixture()) {
-            var scroll = ScrollView.of(f.controls).fitWidth(false);
+            var scroll = ScrollViewWidget.of(f.controls).fitWidth(false);
             f.ui.mount(scroll);
             f.sample(PointerAction.DOWN, .5f);
             f.sample(PointerAction.MOVE, .25f);

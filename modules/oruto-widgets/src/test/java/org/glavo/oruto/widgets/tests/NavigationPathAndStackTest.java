@@ -11,7 +11,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.spi.host.NavigationHistoryCapability;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -110,8 +110,8 @@ final class NavigationPathAndStackTest {
         var rootBuilds = new AtomicInteger();
         var itemBuilds = new AtomicInteger();
         var stack = NavigationStack.of(path,
-                        () -> { rootBuilds.incrementAndGet(); return Box.create().fixedSize(100, 40); },
-                        route -> { itemBuilds.incrementAndGet(); return Box.create().fixedSize(100, 40); })
+                        () -> { rootBuilds.incrementAndGet(); return BoxWidget.create().fixedSize(100, 40); },
+                        route -> { itemBuilds.incrementAndGet(); return BoxWidget.create().fixedSize(100, 40); })
                 .preserveBackStackState(true);
 
         var ui = HeadlessTestPlatform.create(new Size(320, 240), 1f, Color.WHITE);
@@ -140,8 +140,8 @@ final class NavigationPathAndStackTest {
         var path2 = NavigationPath.<AppRoute>empty();
         var evictedBuilds = new AtomicInteger();
         var evicting = NavigationStack.of(path2,
-                        () -> { evictedBuilds.incrementAndGet(); return Box.create().fixedSize(80, 40); },
-                        r -> Box.create().fixedSize(80, 40))
+                        () -> { evictedBuilds.incrementAndGet(); return BoxWidget.create().fixedSize(80, 40); },
+                        r -> BoxWidget.create().fixedSize(80, 40))
                 .preserveBackStackState(false);
         var ui2 = HeadlessTestPlatform.create(new Size(320, 240), 1f, Color.WHITE);
         ui2.runtime().mount(evicting);
@@ -162,7 +162,7 @@ final class NavigationPathAndStackTest {
     @Test void historySyncRTLAndSystemBack() {
         var history = new MockHistory("/item-42");
         var path = NavigationPath.<AppRoute>empty();
-        var stack = NavigationStack.of(path, () -> Box.create(), r -> Box.create())
+        var stack = NavigationStack.of(path, () -> BoxWidget.create(), r -> BoxWidget.create())
                 .historyCodec(CODEC);
 
         var env = Environment.empty()

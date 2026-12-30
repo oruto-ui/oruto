@@ -41,9 +41,9 @@ class AdaptiveLayoutPrimitivesTest {
     /// Consumed edges never double-pad, while disabled edges remain available.
     @Test void safeArea() {
         try (var ui = new UIRuntime()) {
-            var content = Box.create();
-            var inner = SafeArea.of(content);
-            var outer = SafeArea.of(inner).bottom(false).minimum(6);
+            var content = BoxWidget.create();
+            var inner = SafeAreaWidget.of(content);
+            var outer = SafeAreaWidget.of(inner).bottom(false).minimum(6);
             ui.mount(outer, Environment.empty().with(Environment.SAFE_INSETS, new Rect(4, 8, 12, 10)));
             frame(ui, 100, 90);
             assertEquals(new Rect(6, 8, 82, 76), bounds(inner));
@@ -61,10 +61,10 @@ class AdaptiveLayoutPrimitivesTest {
     /// Runs wrap independently and mirror in both writing orientations.
     @Test void wrap() {
         try (var ui = new UIRuntime()) {
-            var a = Box.create().size(40, 20);
-            var b = Box.create().size(40, 10);
-            var c = Box.create().size(40, 10);
-            var wrap = Wrap.of(a, b, c).mainAxisGap(5).crossAxisGap(7);
+            var a = BoxWidget.create().size(40, 20);
+            var b = BoxWidget.create().size(40, 10);
+            var c = BoxWidget.create().size(40, 10);
+            var wrap = WrapWidget.of(a, b, c).mainAxisGap(5).crossAxisGap(7);
             ui.mount(wrap);
             frame(ui, 90, 60);
             assertEquals(45, bounds(b).x());
@@ -99,9 +99,9 @@ class AdaptiveLayoutPrimitivesTest {
     /// A cross-axis probe accounts for wrapping without trial measurements.
     @Test void intrinsic() {
         try (var ui = new UIRuntime()) {
-            var a = Box.create().size(40, 20);
+            var a = BoxWidget.create().size(40, 20);
             var probe = new Probe();
-            ui.mount(probe.children(Wrap.of(a, Box.create().size(30, 12)).gap(5)));
+            ui.mount(probe.children(WrapWidget.of(a, BoxWidget.create().size(30, 12)).gap(5)));
             frame(ui, 100, 80);
             assertEquals(75, probe.result);
             probe.kind = IntrinsicKind.MAX_BLOCK;
@@ -114,9 +114,9 @@ class AdaptiveLayoutPrimitivesTest {
     /// Grid counts, uniform heights and vertical block progression.
     @Test void grid() {
         try (var ui = new UIRuntime()) {
-            var a = Box.create().height(30);
-            var b = Box.create().height(20);
-            var grid = ResponsiveGrid.of(300, a, b, Box.create().height(40), Box.create().height(50)).gap(10);
+            var a = BoxWidget.create().height(30);
+            var b = BoxWidget.create().height(20);
+            var grid = ResponsiveGridWidget.of(300, a, b, BoxWidget.create().height(40), BoxWidget.create().height(50)).gap(10);
             ui.mount(grid);
             frame(ui, 320, 400);
             assertEquals(40, bounds(b).y());
@@ -142,9 +142,9 @@ class AdaptiveLayoutPrimitivesTest {
     /// Both mounts survive changes to ordering, allocation and writing direction.
     @Test void pair() {
         try (var ui = new UIRuntime()) {
-            var a = Box.create().height(30);
-            var b = Box.create().height(18);
-            var pair = AdaptivePair.of(600, a, b).weights(1, 2).gap(10).stackedGap(6).reverseWhenStacked(true);
+            var a = BoxWidget.create().height(30);
+            var b = BoxWidget.create().height(18);
+            var pair = AdaptivePairWidget.of(600, a, b).weights(1, 2).gap(10).stackedGap(6).reverseWhenStacked(true);
             ui.mount(pair);
             frame(ui, 910, 200);
             var id = a.mountId();
@@ -165,8 +165,8 @@ class AdaptiveLayoutPrimitivesTest {
     /// Reading margins adapt without clamping the vertical block axis.
     @Test void stage() {
         try (var ui = new UIRuntime()) {
-            var child = Box.create().size(80, 30);
-            ui.mount(ReadableStage.of(800, child));
+            var child = BoxWidget.create().size(80, 30);
+            ui.mount(ReadableStageWidget.of(800, child));
             frame(ui, 1200, 600);
             assertEquals(new Rect(200, 22, 800, 30), bounds(child));
             frame(ui, 500, 600);
@@ -184,7 +184,7 @@ class AdaptiveLayoutPrimitivesTest {
              var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var built = new ArrayList<WindowSizeClass>();
-            var root = BreakpointSwitch.ofSizeClass(key -> { built.add(key); return Box.create(); });
+            var root = BreakpointSwitchWidget.ofSizeClass(key -> { built.add(key); return BoxWidget.create(); });
             session.mount(root);
             assertEquals(List.of(WindowSizeClass.LARGE), built);
             window.resize(new Size(450, 600), 1);
@@ -197,8 +197,8 @@ class AdaptiveLayoutPrimitivesTest {
     /// A local width can differ from the viewport. Detached pending switches are discarded.
     @Test void containerQuery() {
         try (var ui = new UIRuntime()) {
-            var local = BreakpointSwitch.ofCompact(600, _ -> Box.create());
-            var row = Row.create().children(Box.create().width(600), local);
+            var local = BreakpointSwitchWidget.ofCompact(600, _ -> BoxWidget.create());
+            var row = RowWidget.create().children(BoxWidget.create().width(600), local);
             ui.mount(row);
             frame(ui, 1024, 100);
             assertTrue(local.activeKey().peek());
@@ -210,7 +210,7 @@ class AdaptiveLayoutPrimitivesTest {
     /// Fault isolation detaches the pending branch before the post-commit callback.
     @Test void retiredBranch() {
         try (var ui = new UIRuntime()) {
-            var local = BreakpointSwitch.of(false, _ -> true, _ -> Box.create());
+            var local = BreakpointSwitchWidget.of(false, _ -> true, _ -> BoxWidget.create());
             var broken = new ContainerWidget() {
                 /// Requests a local switch before the boundary recovers.
                 @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
@@ -218,7 +218,7 @@ class AdaptiveLayoutPrimitivesTest {
                     throw new IllegalArgumentException("Replace this subtree");
                 }
             };
-            ui.mount(new ErrorBoundary(broken.children(local), _ -> Box.create()));
+            ui.mount(new ErrorBoundary(broken.children(local), _ -> BoxWidget.create()));
             frame(ui, 1024, 100);
             assertFalse(local.isMounted());
             assertFalse(local.activeKey().peek());

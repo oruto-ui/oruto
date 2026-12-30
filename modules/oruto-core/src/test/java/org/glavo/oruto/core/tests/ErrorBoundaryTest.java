@@ -9,7 +9,7 @@ import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.ErrorBoundary;
-import org.glavo.oruto.core.component.Show;
+import org.glavo.oruto.core.component.ShowWidget;
 import org.glavo.oruto.core.component.Widget;
 import java.util.ArrayList;
 import java.util.List;
@@ -57,7 +57,7 @@ final class ErrorBoundaryTest {
                 failAt(REACTIVE_PROPAGATION);
             });
             failAt(STRUCTURAL_RECONCILIATION);
-            var branch = Show.when(armed, () -> {
+            var branch = ShowWidget.when(armed, () -> {
                 failAt(STRUCTURAL_RECONCILIATION);
                 return new ContainerWidget();
             });

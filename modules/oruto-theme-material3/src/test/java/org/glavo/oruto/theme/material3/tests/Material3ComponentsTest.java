@@ -22,10 +22,10 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.ScrollView;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.font.FontFace;
 import org.glavo.oruto.font.TableTag;
@@ -148,13 +148,13 @@ final class Material3ComponentsTest {
         var selected = Signal.of("home");
         var scaffold = new M3AdaptiveNavigationScaffold(
                 () -> List.of(
-                        M3NavigationItem.of("home", "Home", Box.create().size(20, 20)),
-                        M3NavigationItem.of("explore", "Explore", Box.create().size(20, 20)),
-                        M3NavigationItem.of("settings", "Settings", Box.create().size(20, 20))),
+                        M3NavigationItem.of("home", "Home", BoxWidget.create().size(20, 20)),
+                        M3NavigationItem.of("explore", "Explore", BoxWidget.create().size(20, 20)),
+                        M3NavigationItem.of("settings", "Settings", BoxWidget.create().size(20, 20))),
                 selected, selected::set,
-                () -> Box.create().child(M3Card.elevated(Box.create().size(120, 60))))
+                () -> BoxWidget.create().child(M3Card.elevated(BoxWidget.create().size(120, 60))))
                 .topBar(() -> M3TopAppBar.of("Demo"))
-                .fab(() -> M3Fab.of(Box.create().size(20, 20), "Add", () -> {}));
+                .fab(() -> M3Fab.of(BoxWidget.create().size(20, 20), "Add", () -> {}));
 
         try (var platform = HeadlessTestPlatform.create(new Size(400, 800), 1f, Color.WHITE)) {
             platform.mount(scaffold, env());
@@ -185,7 +185,7 @@ final class Material3ComponentsTest {
     @Test
     void bottomSheetDetentsAndBackDismissal() {
         var detent = Signal.of(M3BottomSheet.Detent.HIDDEN);
-        var sheet = M3BottomSheet.modal(Box.create().size(200, 120), detent, detent::set);
+        var sheet = M3BottomSheet.modal(BoxWidget.create().size(200, 120), detent, detent::set);
         try (var platform = HeadlessTestPlatform.create(new Size(400, 800), 1f, Color.WHITE)) {
             platform.mount(sheet, env());
             assertFalse(sheet.handleBack());
@@ -227,7 +227,7 @@ final class Material3ComponentsTest {
             assertEquals(M3BottomSheet.Detent.EXPANDED, detent.peek());
         }
 
-        var content = Box.create().size(200, 120);
+        var content = BoxWidget.create().size(200, 120);
         var noHandleSheet = M3BottomSheet.standard(content, Signal.of(M3BottomSheet.Detent.PARTIAL), ignored -> {})
                 .showDragHandle(false);
         try (var platform = HeadlessTestPlatform.create(new Size(400, 800), 1f, Color.WHITE)) {
@@ -242,8 +242,8 @@ final class Material3ComponentsTest {
     void topAppBarTracksScrollOffset() {
         var controller = new ScrollController();
         var bar = M3TopAppBar.of("Gallery").style(M3TopAppBar.Style.MEDIUM).scrollController(controller);
-        var scroll = ScrollView.of(Box.create().size(300, 1200)).verticalController(controller);
-        var root = Column.create().children(bar, scroll);
+        var scroll = ScrollViewWidget.of(BoxWidget.create().size(300, 1200)).verticalController(controller);
+        var root = ColumnWidget.create().children(bar, scroll);
         try (var platform = HeadlessTestPlatform.create(new Size(360, 400), 1f, Color.WHITE)) {
             platform.mount(root, env());
             assertEquals(0f, bar.scrolledFraction(), 0.001f);
@@ -257,15 +257,15 @@ final class Material3ComponentsTest {
     /// Verifies semantic roles, dialog modal flags, and snackbar deadline dismissal with zero idle tickers.
     @Test
     void surfacesActionsSnackbarAndDialogContracts() {
-        var card = M3Card.outlined(Box.create().size(100, 40)).onClick(() -> {});
+        var card = M3Card.outlined(BoxWidget.create().size(100, 40)).onClick(() -> {});
         var item = M3ListItem.of("Title").overline("Over").supporting("Support").divider(true).onClick(() -> {});
-        var fab = M3Fab.of(Box.create().size(20, 20), "Create", () -> {});
+        var fab = M3Fab.of(BoxWidget.create().size(20, 20), "Create", () -> {});
         var extExpanded = Signal.of(true);
-        var extFab = new M3ExtendedFab(Box.create().size(20, 20), "Compose", extExpanded, () -> {});
+        var extFab = new M3ExtendedFab(BoxWidget.create().size(20, 20), "Compose", extExpanded, () -> {});
         var dismissed = Signal.ofBoolean(false);
         var snackbar = M3Snackbar.of("Saved").duration(Duration.ofMillis(120)).onDismiss(() -> dismissed.set(true));
         var dialogOpen = Signal.ofBoolean(true);
-        var dialog = M3Dialog.controlled("Confirm", Box.create().size(80, 30), dialogOpen, () -> dialogOpen.set(false));
+        var dialog = M3Dialog.controlled("Confirm", BoxWidget.create().size(80, 30), dialogOpen, () -> dialogOpen.set(false));
 
         assertEquals(SemanticRole.BUTTON, card.semanticRole());
         assertEquals(SemanticRole.LIST_ITEM, item.semanticRole());
@@ -275,7 +275,7 @@ final class Material3ComponentsTest {
         assertEquals(SemanticRole.DIALOG, dialog.semanticRole());
         assertEquals(SemanticFlag.MODAL.mask(), dialog.semanticFlags(null));
 
-        var root = Column.create().gap(8f).children(card, item, fab, extFab, snackbar, dialog);
+        var root = ColumnWidget.create().gap(8f).children(card, item, fab, extFab, snackbar, dialog);
         try (var platform = HeadlessTestPlatform.create(new Size(640, 720), 1f, Color.WHITE)) {
             platform.mount(root, env().with(Environment.REDUCED_MOTION, true));
             assertEquals(0, platform.runtime().activeTickers());
@@ -296,10 +296,10 @@ final class Material3ComponentsTest {
     @Test void destinationBadgeAndSelection() {
         for (boolean rail : List.of(false, true)) {
             var selected = Signal.of("one");
-            var icon = Box.create().size(20, 20);
-            var next = Box.create().size(24, 24);
+            var icon = BoxWidget.create().size(20, 20);
+            var next = BoxWidget.create().size(24, 24);
             var items = List.of(M3NavigationItem.of("one", "One", icon, "99"),
-                    new M3NavigationItem("two", "Two", Box.create().size(20, 20), next, ""));
+                    new M3NavigationItem("two", "Two", BoxWidget.create().size(20, 20), next, ""));
             var nav = rail ? M3NavigationRail.controlled(items, selected, selected::set)
                     : M3NavigationBar.controlled(items, selected, selected::set);
             try (var platform = HeadlessTestPlatform.create(new Size(rail ? 80 : 416, rail ? 280 : 80), 1f, Color.WHITE)) {
@@ -324,9 +324,9 @@ final class Material3ComponentsTest {
     /// Extended action width and label animate to the compact square and back.
     @Test void extendedActionSettles() {
         var expanded = Signal.of(true);
-        var fab = new M3ExtendedFab(Box.create().size(24, 24), "Compose", expanded, () -> {});
+        var fab = new M3ExtendedFab(BoxWidget.create().size(24, 24), "Compose", expanded, () -> {});
         try (var platform = HeadlessTestPlatform.create(new Size(400, 120), 1f, Color.WHITE)) {
-            platform.mount(Stack.create().children(fab), env());
+            platform.mount(StackWidget.create().children(fab), env());
             float w = Objects.requireNonNull(fab.layoutGeometry()).logicalBounds().width();
             assertTrue(w > 56f);
             expanded.set(false);
@@ -346,7 +346,7 @@ final class Material3ComponentsTest {
         var open = Signal.ofBoolean(false);
         var dialog = M3Dialog.controlled("Confirm", TextWidget.of("Continue?"), open, () -> open.set(false));
         try (var platform = HeadlessTestPlatform.create(new Size(480, 360), 1f, Color.WHITE)) {
-            platform.mount(Stack.create().children(dialog), env());
+            platform.mount(StackWidget.create().children(dialog), env());
             open.set(true);
             platform.commit();
             assertEquals(480f, Objects.requireNonNull(dialog.layoutGeometry()).logicalBounds().width());
@@ -394,12 +394,12 @@ final class Material3ComponentsTest {
     /// Verifies dialog icon layout and quiet confirm, snackbar persistence/height/RTL, and text field clear/disabled/empty-label rules.
     @Test void dialogSnackbarAndTextFieldSpecDetails() {
         var open = Signal.ofBoolean(true);
-        var dialogIcon = Box.create().size(24, 24);
+        var dialogIcon = BoxWidget.create().size(24, 24);
         var dialogBody = TextWidget.of("Body stays start aligned.");
         var dialog = M3Dialog.controlled("Alert Title", dialogBody, open, () -> open.set(false))
                 .icon(dialogIcon).actions("Confirm", "Cancel");
         try (var platform = HeadlessTestPlatform.create(new Size(480, 360), 1f, Color.WHITE)) {
-            platform.mount(Stack.create().children(dialog), env());
+            platform.mount(StackWidget.create().children(dialog), env());
             var bodyBounds = Objects.requireNonNull(dialogBody.layoutGeometry()).logicalBounds();
             var iconBounds = Objects.requireNonNull(dialogIcon.layoutGeometry()).logicalBounds();
             assertEquals(240f, iconBounds.centerX(), 2f);
@@ -418,7 +418,7 @@ final class Material3ComponentsTest {
                 .onDismiss(() -> actionDismissed.set(true));
         var twoLineSnackbar = M3Snackbar.of("First line\nSecond line").dismissible(true);
         try (var platform = HeadlessTestPlatform.create(new Size(360, 200), 1f, Color.WHITE)) {
-            platform.mount(Column.create().gap(8f).children(actionSnackbar, twoLineSnackbar),
+            platform.mount(ColumnWidget.create().gap(8f).children(actionSnackbar, twoLineSnackbar),
                     env().with(Environment.REDUCED_MOTION, true));
             platform.advanceTime(Duration.ofSeconds(5));
             assertFalse(actionDismissed.peek());
@@ -486,21 +486,21 @@ final class Material3ComponentsTest {
     /// Verifies FAB sizes, tones, flat mode, text-only and RTL extended FAB, card hover/disabled, and list item states.
     @Test
     void cardFabExtendedFabAndListItemSpec() {
-        var mediumFab = M3Fab.of(Box.create().size(24, 24), "Medium", () -> {})
+        var mediumFab = M3Fab.of(BoxWidget.create().size(24, 24), "Medium", () -> {})
                 .size(M3Fab.FabSize.MEDIUM)
                 .tone(M3Fab.ColorTone.SECONDARY)
                 .elevationMode(M3Fab.ElevationMode.FLAT);
-        var stdFab = M3Fab.of(Box.create().size(24, 24), "Standard", () -> {})
+        var stdFab = M3Fab.of(BoxWidget.create().size(24, 24), "Standard", () -> {})
                 .tone(M3Fab.ColorTone.TERTIARY);
         try (var platform = HeadlessTestPlatform.create(new Size(120, 120), 1f, Color.WHITE)) {
-            platform.mount(Stack.create().children(mediumFab), env());
+            platform.mount(StackWidget.create().children(mediumFab), env());
             var mediumBounds = Objects.requireNonNull(mediumFab.layoutGeometry()).logicalBounds();
             assertEquals(80f, mediumBounds.width());
             assertEquals(80f, mediumBounds.height());
             assertEquals(0xFFFFFFFF, pixel(platform, 40, 82));
         }
         try (var platform = HeadlessTestPlatform.create(new Size(120, 120), 1f, Color.WHITE)) {
-            platform.mount(Stack.create().children(stdFab), env());
+            platform.mount(StackWidget.create().children(stdFab), env());
             var stdBounds = Objects.requireNonNull(stdFab.layoutGeometry()).logicalBounds();
             assertEquals(56f, stdBounds.width());
             assertEquals(56f, stdBounds.height());
@@ -509,16 +509,16 @@ final class Material3ComponentsTest {
 
         var textOnlyFab = M3ExtendedFab.of("New", () -> {});
         try (var platform = HeadlessTestPlatform.create(new Size(240, 80), 1f, Color.WHITE)) {
-            platform.mount(Stack.create().children(textOnlyFab), env());
+            platform.mount(StackWidget.create().children(textOnlyFab), env());
             var b = Objects.requireNonNull(textOnlyFab.layoutGeometry()).logicalBounds();
             assertTrue(b.width() >= 80f);
             assertEquals(56f, b.height());
         }
 
-        var rtlIcon = Box.create().size(24, 24);
+        var rtlIcon = BoxWidget.create().size(24, 24);
         var rtlFab = M3ExtendedFab.of(rtlIcon, "Compose", () -> {});
         try (var platform = HeadlessTestPlatform.create(new Size(240, 80), 1f, Color.WHITE)) {
-            platform.mount(Stack.create().children(rtlFab),
+            platform.mount(StackWidget.create().children(rtlFab),
                     env().with(Environment.TEXT_DIRECTION, org.glavo.oruto.text.TextDirection.RTL));
             var fabRect = Objects.requireNonNull(rtlFab.layoutGeometry()).logicalBounds();
             var iconRect = Objects.requireNonNull(rtlIcon.layoutGeometry()).logicalBounds();
@@ -526,9 +526,9 @@ final class Material3ComponentsTest {
         }
 
         var cardClicks = Signal.ofInt(0);
-        var card = M3Card.elevated(Box.create().size(100, 40)).onClick(cardClicks::inc);
+        var card = M3Card.elevated(BoxWidget.create().size(100, 40)).onClick(cardClicks::inc);
         try (var platform = HeadlessTestPlatform.create(new Size(200, 120), 1f, Color.WHITE)) {
-            platform.mount(Stack.create().children(card), env());
+            platform.mount(StackWidget.create().children(card), env());
             int restShadow = pixel(platform, 50, 74);
             platform.movePointer(50f, 36f, org.glavo.oruto.core.input.PointerKind.MOUSE);
             settle(platform);
@@ -565,9 +565,9 @@ final class Material3ComponentsTest {
     /// Verifies HoverBoundary triggers hover state layers and settles cleanly on inactive navigation bar and drawer items.
     @Test void navigationHoverTracksHoverBoundary() {
         var selected = Signal.of("one");
-        var navIcon = Box.create().size(20, 20);
+        var navIcon = BoxWidget.create().size(20, 20);
         var navItems = List.of(
-                M3NavigationItem.of("one", "One", Box.create().size(20, 20)),
+                M3NavigationItem.of("one", "One", BoxWidget.create().size(20, 20)),
                 M3NavigationItem.of("two", "Two", navIcon));
         var navBar = M3NavigationBar.controlled(navItems, selected, selected::set);
         try (var platform = HeadlessTestPlatform.create(new Size(416, 80), 1f, Color.WHITE)) {
@@ -584,9 +584,9 @@ final class Material3ComponentsTest {
         }
 
         var drawerSelected = Signal.of("one");
-        var drawerIcon = Box.create().size(20, 20);
+        var drawerIcon = BoxWidget.create().size(20, 20);
         var drawerItems = List.of(
-                M3NavigationItem.of("one", "One", Box.create().size(20, 20)),
+                M3NavigationItem.of("one", "One", BoxWidget.create().size(20, 20)),
                 M3NavigationItem.of("two", "Two", drawerIcon));
         var drawer = org.glavo.oruto.theme.material3.component.M3NavigationDrawer.standard(
                 drawerItems, drawerSelected, drawerSelected::set);
@@ -619,9 +619,9 @@ final class Material3ComponentsTest {
         var built = new java.util.concurrent.atomic.AtomicInteger();
         var selected = Signal.of("home");
         var scaffold = new M3AdaptiveNavigationScaffold(
-                () -> List.of(M3NavigationItem.of("home", "Home", Box.create().size(20, 20)),
-                        M3NavigationItem.of("settings", "Settings", Box.create().size(20, 20))),
-                selected, selected::set, () -> { built.incrementAndGet(); return Box.create(); });
+                () -> List.of(M3NavigationItem.of("home", "Home", BoxWidget.create().size(20, 20)),
+                        M3NavigationItem.of("settings", "Settings", BoxWidget.create().size(20, 20))),
+                selected, selected::set, () -> { built.incrementAndGet(); return BoxWidget.create(); });
         var resources = new ResourceLifecycleTracker();
         resources.registerBorrowed(ResourceKey.of(new FontResourceId(1)), () -> {});
         try (var host = new VirtualOutputHost();

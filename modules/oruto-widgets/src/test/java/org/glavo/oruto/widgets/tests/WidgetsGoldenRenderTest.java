@@ -7,10 +7,10 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.Row;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.image.*;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
@@ -38,21 +38,21 @@ final class WidgetsGoldenRenderTest {
     private static double render(Theme theme) {
         var icons = Arrays.stream(StandardIcon.values()).map(IconWidget::of).toArray(Widget[]::new);
         var dialog = Dialog.of("Save", Checkbox.of("Remember", CheckState.CHECKED));
-        var controls = Column.create().gap(14).children(
+        var controls = ColumnWidget.create().gap(14).children(
                 Titlebar.of("Gallery").fixedSize(580, 40),
-                Row.create().gap(8).children(icons),
-                Row.create().gap(16).children(ActionButton.of("Save", dialog::open).leadingIcon(StandardIcon.CHECK),
+                RowWidget.create().gap(8).children(icons),
+                RowWidget.create().gap(16).children(ActionButton.of("Save", dialog::open).leadingIcon(StandardIcon.CHECK),
                         Checkbox.of("Sync", CheckState.INDETERMINATE), ToggleSwitch.of("Online", true),
                         RadioGroup.of(List.of(new RadioOption<>(0, "A", false), new RadioOption<>(1, "B", false)), 1)),
-                Row.create().gap(14).children(ProgressBar.of(.6f), Spinner.create()),
+                RowWidget.create().gap(14).children(ProgressBar.of(.6f), Spinner.create()),
                 Tabs.of(List.of(TabItem.of(0, "First", () -> ProgressBar.of(.3f)),
                         TabItem.of(1, "Second", Spinner::create)), 0),
-                Row.create().gap(16).children(ComboBox.of(List.of("A", "B"), "A"),
+                RowWidget.create().gap(16).children(ComboBox.of(List.of("A", "B"), "A"),
                         Menu.of("Edit", List.of(MenuItem.of("Save", dialog::open)))));
-        var background = Box.create().size(640, 440).child(controls)
+        var background = BoxWidget.create().size(640, 440).child(controls)
                 .style(s -> s.bg(theme.palette().canvas()).paddingBlock(20).paddingInline(20));
         try (var app = HeadlessTestPlatform.create(new Size(640, 440), 1, Color.TRANSPARENT)) {
-            app.mount(Stack.create().children(background, dialog), Environment.empty().with(Theme.KEY, theme)
+            app.mount(StackWidget.create().children(background, dialog), Environment.empty().with(Theme.KEY, theme)
                     .with(Environment.REDUCED_MOTION, true));
             assertNull(app.runtime().lastFailure());
             double mean;

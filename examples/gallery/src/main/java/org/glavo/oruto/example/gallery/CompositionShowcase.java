@@ -15,12 +15,12 @@ import org.glavo.oruto.core.style.SpringTransition;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.TweenTransition;
 import org.glavo.oruto.core.widgets.Alignment;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.composition.CompositionCurve;
 import org.glavo.oruto.scene.composition.CompositionRepeat;
@@ -88,7 +88,7 @@ final class CompositionShowcase extends Component {
             return session.presentationCapabilities().independentPresentation()
                     ? m.grCompIndependent() : m.grCompInline();
         }, 12, 500, true).maxLines(1);
-        return GalleryComponents.surfaceCard(Flex.create(FlexDirection.BLOCK).gap(14)
+        return GalleryComponents.surfaceCard(FlexWidget.create(FlexDirection.BLOCK).gap(14)
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         GalleryComponents.sectionHeader(m.grCompTitle(), m.grCompHelp(), Spinner.create()),
                         row(stage(reveal), stage(moving)), row(reverse, block), row(counts, capability)));
@@ -96,14 +96,14 @@ final class CompositionShowcase extends Component {
 
     /// Gives both actions and their examples the same width in each writing direction.
     private static Widget row(Widget left, Widget right) {
-        return Flex.create(FlexDirection.INLINE).gap(18).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(FlexItem.grow(1).applyTo(left), FlexItem.grow(1).applyTo(right));
+        return FlexWidget.create(FlexDirection.INLINE).gap(18).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(FlexItemWidget.grow(1).applyTo(left), FlexItemWidget.grow(1).applyTo(right));
     }
 
     /// Reserves clearance for position and scale overshoot.
     private static Widget stage(Widget child) {
-        return GalleryComponents.subtlePanel(Box.create().height(48)
-                .child(Stack.create().alignment(Alignment.CENTER).children(child)));
+        return GalleryComponents.subtlePanel(BoxWidget.create().height(48)
+                .child(StackWidget.create().alignment(Alignment.CENTER).children(child)));
     }
 
     /// Lifts on hover and compresses on press without a UI animation ticker.
@@ -123,7 +123,7 @@ final class CompositionShowcase extends Component {
     private Widget revealCard() {
         var label = GalleryComponents.text(gallery.messages().grCompClip(), 14, 600, false);
         label.style(s -> s.bind(StyleKey.FOREGROUND, () -> Theme.from(label.environment()).palette().onAccent()));
-        var card = Box.create().size(192, 40).child(Stack.create().alignment(Alignment.CENTER).children(label));
+        var card = BoxWidget.create().size(192, 40).child(StackWidget.create().alignment(Alignment.CENTER).children(label));
         card.style(s -> s.rounded(8).bind(StyleKey.BACKGROUND,
                 () -> Brush.solid(Theme.from(card.environment()).palette().accent())));
         card.testTag("composition-reveal");

@@ -1,6 +1,6 @@
 package org.glavo.oruto.widgets.tests;
-import org.glavo.oruto.core.widgets.Row;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.RowWidget;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.Density;
@@ -19,7 +19,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.*;
 import java.util.List;
@@ -40,7 +40,7 @@ final class MenuBarTest {
         try (var app = host()) {
             var calls = new AtomicInteger();
             var leaf = MenuItem.checkbox("Enabled", "Cmd+E", true, calls::incrementAndGet);
-            app.mount(Column.create().children(MenuBar.of(List.of(
+            app.mount(ColumnWidget.create().children(MenuBar.of(List.of(
                     new MenuBarMenu("File", List.of(MenuItem.of("Save", calls::incrementAndGet))),
                     new MenuBarMenu("View", List.of(MenuItem.submenu("More", List.of(leaf))))))));
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "File")));
@@ -74,7 +74,7 @@ final class MenuBarTest {
         };
         try (var app = host()) {
             var bar = MenuBar.of(List.of(new MenuBarMenu("File", List.of(MenuItem.of("Save", calls::incrementAndGet)))));
-            app.mount(Column.create().children(bar), Environment.empty().with(Environment.APP_MENU, bridge));
+            app.mount(ColumnWidget.create().children(bar), Environment.empty().with(Environment.APP_MENU, bridge));
             assertEquals(1, calls.get());
             assertEquals(0, requireNonNull(bar.layoutGeometry()).snappedLogicalBounds().height());
         }
@@ -87,7 +87,7 @@ final class MenuBarTest {
             var calls = new AtomicInteger();
             var bar = MenuBar.of(List.of(new MenuBarMenu("View", List.of(MenuItem.submenu("Language", List.of(
                     MenuItem.of("Auto", () -> {}), MenuItem.of("English", calls::incrementAndGet)))))));
-            app.mount(org.glavo.oruto.core.widgets.Row.create().children(bar),
+            app.mount(org.glavo.oruto.core.widgets.RowWidget.create().children(bar),
                     Environment.empty().with(Environment.WRITING_MODE, org.glavo.oruto.text.WritingMode.VERTICAL_LR));
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "View")));
             var language = requireNonNull(app.findByRoleAndName(SemanticRole.MENU_ITEM, "Language")).bounds();
@@ -110,7 +110,7 @@ final class MenuBarTest {
         for (var density : Density.values()) try (var app = host()) {
             var theme = Themes.light().withDensity(density);
             var standalone = Menu.of("View", List.of(MenuItem.of("Save", () -> {})));
-            app.mount(Column.create().children(viewBar("Save"), standalone), Environment.empty().with(Theme.KEY, theme));
+            app.mount(ColumnWidget.create().children(viewBar("Save"), standalone), Environment.empty().with(Theme.KEY, theme));
             var trigger = requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "View")).bounds();
             assertEquals(theme.height(ControlSize.S), trigger.height());
             assertTrue(trigger.width() < requireNonNull(standalone.layoutGeometry()).snappedLogicalBounds().width());
@@ -120,7 +120,7 @@ final class MenuBarTest {
     @Test void submenuSizesIndependentlyFromRootPanel() {
         String command = "A Very Long Submenu Command Label";
         try (var app = HeadlessTestPlatform.create(new Size(720, 320), 1, Color.WHITE)) {
-            app.mount(Column.create().children(viewBar(command)));
+            app.mount(ColumnWidget.create().children(viewBar(command)));
             var trigger = requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "View"));
             app.click(trigger);
             var row = requireNonNull(app.findByRoleAndName(SemanticRole.MENU_ITEM, "More")).bounds();
@@ -138,7 +138,7 @@ final class MenuBarTest {
         try (var app = host()) {
             var menu = Menu.of("File", List.of(MenuItem.of("New", () -> {}), MenuItem.separator(),
                     MenuItem.checkbox("Visible", "", true, () -> {})));
-            app.mount(Column.create().children(menu));
+            app.mount(ColumnWidget.create().children(menu));
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "File")));
             var parts = menu.subParts();
             var panel = parts.getFirst().localBounds();
@@ -157,7 +157,7 @@ final class MenuBarTest {
         try (var app = HeadlessTestPlatform.create(new Size(720, 320), 1, Color.WHITE)) {
             var leaf = MenuItem.checkbox(command, "", checked, () -> {});
             var branch = MenuItem.submenu("More", List.of(leaf));
-            app.mount(Column.create().children(MenuBar.of(List.of(new MenuBarMenu("View", List.of(branch))))));
+            app.mount(ColumnWidget.create().children(MenuBar.of(List.of(new MenuBarMenu("View", List.of(branch))))));
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "View")));
             app.pressKey(RIGHT, 0, null);
             return requireNonNull(app.findByRoleAndName(SemanticRole.MENU_ITEM, command)).bounds().width();
@@ -166,7 +166,7 @@ final class MenuBarTest {
 
     @Test void rtlSubmenuOpensToLeft() {
         try (var app = host()) {
-            app.mount(Row.create().children(Box.create().width(310), viewBar("Open")), Environment.empty()
+            app.mount(RowWidget.create().children(BoxWidget.create().width(310), viewBar("Open")), Environment.empty()
                     .with(Environment.TEXT_DIRECTION, TextDirection.RTL));
             var trigger = requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "View"));
             app.click(trigger);

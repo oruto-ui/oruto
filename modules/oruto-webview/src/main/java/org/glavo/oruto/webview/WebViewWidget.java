@@ -59,7 +59,7 @@ public final class WebViewWidget extends Component {
         if (engine instanceof OSRWebViewEngine osr) return new OSRWebViewHost(controller, osr);
         if (session.nativeViews() == null) {
             controller.disconnect();
-            return org.glavo.oruto.core.widgets.Box.create();
+            return org.glavo.oruto.core.widgets.BoxWidget.create();
         }
         var nativeEngine = (NativeHostWebViewEngine) engine;
         return new NativeViewWidget(new NativeViewSlotConfig("WebView", controller.config.transparentBackground()))

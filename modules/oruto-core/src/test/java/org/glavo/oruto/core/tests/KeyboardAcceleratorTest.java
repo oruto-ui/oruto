@@ -15,8 +15,8 @@ import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.KeyboardAccelerator;
 import org.glavo.oruto.core.input.PhysicalKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -43,19 +43,19 @@ final class KeyboardAcceleratorTest {
         var winCount = new AtomicInteger();
         var subCount = new AtomicInteger();
         var bareCount = new AtomicInteger();
-        var owner = Box.create().fixedSize(80f, 40f).focusable(true);
+        var owner = BoxWidget.create().fixedSize(80f, 40f).focusable(true);
         owner.accelerator(KeyboardAccelerator.primary(PhysicalKey.S), winCount::incrementAndGet);
         owner.accelerator(KeyboardAccelerator.of(PhysicalKey.A), bareCount::incrementAndGet);
 
-        var subTarget = Box.create().fixedSize(80f, 40f).focusable(true);
-        var subRoot = Box.create().child(subTarget);
+        var subTarget = BoxWidget.create().fixedSize(80f, 40f).focusable(true);
+        var subRoot = BoxWidget.create().child(subTarget);
         subRoot.accelerator(KeyboardAccelerator.primary(PhysicalKey.R).withScope(AcceleratorScope.FOCUS_SUBTREE),
                 subCount::incrementAndGet);
 
         var editor = TextInput.of("hello");
         var root = new EnvironmentProvider(
                 Environment.empty().with(Environment.PRIMARY_MODIFIER_MASK, KeyEvent.CTRL),
-                Flex.create(FlexDirection.BLOCK).children(owner, subRoot, editor));
+                FlexWidget.create(FlexDirection.BLOCK).children(owner, subRoot, editor));
 
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(300f, 200f), 1f, Color.WHITE);
@@ -89,9 +89,9 @@ final class KeyboardAcceleratorTest {
             assertEquals(2, winCount.get());
 
             // Modal barrier blocks accelerators outside the modal.
-            var modalOwner = Box.create().fixedSize(80f, 40f).focusable(true);
+            var modalOwner = BoxWidget.create().fixedSize(80f, 40f).focusable(true);
             modalOwner.accelerator(KeyboardAccelerator.primary(PhysicalKey.S), winCount::incrementAndGet);
-            var modalOverlay = Box.create().fixedSize(300f, 200f).hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
+            var modalOverlay = BoxWidget.create().fixedSize(300f, 200f).hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
             var modalRoot = new EnvironmentProvider(
                     Environment.empty().with(Environment.PRIMARY_MODIFIER_MASK, KeyEvent.CTRL),
                     modalOwner, modalOverlay);
@@ -104,7 +104,7 @@ final class KeyboardAcceleratorTest {
 
     /// SemanticProjection automatically exposes acceleratorKey on the owning SemanticNode.
     @Test void semanticProjectionExposesAcceleratorKey() {
-        var btn = Box.create().fixedSize(80f, 30f).focusable(true);
+        var btn = BoxWidget.create().fixedSize(80f, 30f).focusable(true);
         btn.accelerator(KeyboardAccelerator.primary(PhysicalKey.K), () -> {});
         var root = new EnvironmentProvider(
                 Environment.empty().with(Environment.PRIMARY_MODIFIER_MASK, KeyEvent.CTRL),

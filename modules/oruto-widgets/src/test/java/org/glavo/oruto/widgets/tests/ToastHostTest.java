@@ -11,7 +11,7 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -31,7 +31,7 @@ final class ToastHostTest {
     @Test void countdown() {
         try (var app = host()) {
             var queue = new ToastController();
-            var body = Box.create();
+            var body = BoxWidget.create();
             app.mount(ToastHost.of(queue, body).maxVisible(1), Environment.empty().with(org.glavo.oruto.core.widgets.TextWidget.FONTS, TestFonts.chain()));
             assertSame(queue, body.environment().get(ToastHost.CONTROLLER));
             queue.show(ToastRequest.success("First").durationMillis(500));
@@ -63,7 +63,7 @@ final class ToastHostTest {
         try (var app = host()) {
             var queue = new ToastController();
             queue.show(ToastRequest.warning("Warning").durationMillis(0));
-            app.mount(ToastHost.of(queue, Box.create()));
+            app.mount(ToastHost.of(queue, BoxWidget.create()));
             assertNotNull(app.findByRoleAndName(SemanticRole.ALERT, "Warning"));
             assertEquals(0, app.runtime().activeTickers());
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "×")));
@@ -76,7 +76,7 @@ final class ToastHostTest {
         var theme = org.glavo.oruto.base.reactive.Signal.of(org.glavo.oruto.theme.Themes.light());
         var queue = new ToastController();
         queue.show(ToastRequest.info("Notice").durationMillis(0));
-        var hostWidget = ToastHost.of(queue, Box.create()).position(ToastPosition.TOP_END);
+        var hostWidget = ToastHost.of(queue, BoxWidget.create()).position(ToastPosition.TOP_END);
         var root = new org.glavo.oruto.core.component.EnvironmentProvider(
                 Environment.empty()
                         .with(org.glavo.oruto.theme.Theme.KEY, org.glavo.oruto.theme.Theme.dynamic(theme))

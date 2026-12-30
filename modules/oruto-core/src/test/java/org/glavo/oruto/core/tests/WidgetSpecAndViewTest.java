@@ -8,8 +8,8 @@ import org.glavo.oruto.core.component.View;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSource;
 import org.glavo.oruto.core.component.WidgetSpec;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -44,7 +44,7 @@ final class WidgetSpecAndViewTest {
         assertInstanceOf(WidgetSource.class, view);
 
         var runtime = new UIRuntime();
-        var root = Column.create().children(view, view);
+        var root = ColumnWidget.create().children(view, view);
         assertEquals(0, builds.get(), "View builds lazily on mount");
 
         runtime.mount(root);
@@ -63,11 +63,11 @@ final class WidgetSpecAndViewTest {
         var builds = new AtomicInteger();
         var spec = ComponentSpec.build(cx -> {
             builds.incrementAndGet();
-            return Box.create().child(TextWidget.of("Spec"));
+            return BoxWidget.create().child(TextWidget.of("Spec"));
         });
 
         var runtime = new UIRuntime();
-        var root = Column.create().children(spec, spec);
+        var root = ColumnWidget.create().children(spec, spec);
         runtime.mount(root);
         runtime.commitFrame(0);
         assertEquals(2, builds.get());

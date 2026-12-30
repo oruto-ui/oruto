@@ -9,7 +9,7 @@ import org.glavo.oruto.core.component.EnvironmentProvider;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.KeyboardAccelerator;
 import org.glavo.oruto.core.input.PhysicalKey;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.spi.host.AppMenuRole;
 import org.glavo.oruto.theme.PlatformEtiquette;
 import org.glavo.oruto.widgets.ActionButton;
@@ -43,7 +43,7 @@ final class UIActionTest {
 
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(400, 200), 1f, Color.WHITE);
-            ui.mount(new EnvironmentProvider(Environment.empty(), Column.create().children(button, bar, menu)));
+            ui.mount(new EnvironmentProvider(Environment.empty(), ColumnWidget.create().children(button, bar, menu)));
             ui.commitFrame(0L);
 
             assertEquals("Save", button.label());

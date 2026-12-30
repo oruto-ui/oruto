@@ -8,8 +8,8 @@ import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.font.FontFace;
 import org.glavo.oruto.scene.Brush;
@@ -41,7 +41,7 @@ public class IncrementalCommitBenchmark {
         try (var input = Objects.requireNonNull(getClass().getResourceAsStream("/slice.ttf"))) {
             var face = FontFace.parse(MemorySegment.ofArray(input.readAllBytes()));
             var label = TextWidget.bind(text::get).fonts(FontFallbackChain.of(new FontEntry(new FontResourceId(1), face)));
-            var fixed = Box.create().child(label).fixedSize(200, 40);
+            var fixed = BoxWidget.create().child(label).fixedSize(200, 40);
             var button = Button.of("").style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(color.get())));
             ui.configureViewport(new Size(1280, 720), 1, Color.WHITE);
             ui.mount(grid(4, 0, button, fixed));
@@ -58,10 +58,10 @@ public class IncrementalCommitBenchmark {
         var children = new Widget[10];
         for (int i = 0; i < children.length; i++) {
             int offset = i * (level > 2 ? 10 : 1);
-            children[i] = Stack.offset(grid(level - 1, index * 10 + i, button, fixed),
+            children[i] = StackWidget.offset(grid(level - 1, index * 10 + i, button, fixed),
                     level % 2 == 0 ? offset * 12 : 0, level % 2 == 1 ? offset * 7 : 0);
         }
-        return Stack.create().children(children);
+        return StackWidget.create().children(children);
     }
 
     /// Publishes one paint-only mutation.

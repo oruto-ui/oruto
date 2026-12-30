@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.function.*;
 import org.glavo.oruto.base.reactive.*;
 import org.glavo.oruto.core.component.ContainerWidget;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.widgets.*;
 import org.jetbrains.annotations.*;
@@ -29,7 +29,7 @@ public final class InspectorPane extends ContainerWidget {
     /// Creates the visible supporting pane.
     private final Supplier<Widget> inspector;
     /// Local presentation and size.
-    private BreakpointSwitch<Layout> layouts;
+    private BreakpointSwitchWidget<Layout> layouts;
     /// Logical docking edge.
     private DrawerSide side = DrawerSide.END;
     /// Presentation below the threshold.
@@ -169,7 +169,7 @@ public final class InspectorPane extends ContainerWidget {
         if (safe != value) {
             safe = value;
             layouts = switcher();
-            children(safe ? SafeArea.of(layouts) : layouts);
+            children(safe ? SafeAreaWidget.of(layouts) : layouts);
         }
         return this;
     }
@@ -196,8 +196,8 @@ public final class InspectorPane extends ContainerWidget {
     public void toggle() { change.accept(!open.peek()); }
 
     /// Follows effective theme defaults without resetting a resizable split on palette changes.
-    private BreakpointSwitch<Layout> switcher() {
-        return BreakpointSwitch.ofContext(new Layout(false, 0), ctx -> {
+    private BreakpointSwitchWidget<Layout> switcher() {
+        return BreakpointSwitchWidget.ofContext(new Layout(false, 0), ctx -> {
             var policy = AdaptivePolicy.from(ctx.environment());
             boolean wide = ctx.isWidthAtLeast(breakpoint > 0 ? breakpoint : policy.inspectorBreakpoint());
             boolean fixed = wide ? !resizable : presentation == InspectorCompactPresentation.DRAWER;
@@ -209,7 +209,7 @@ public final class InspectorPane extends ContainerWidget {
     /// Compact presentations retain primary content during open and close.
     private Widget build(Layout layout) {
         if (layout.docked()) {
-            return Switch.of(Signal.computed(open::get), visible ->
+            return SwitchWidget.of(Signal.computed(open::get), visible ->
                     visible ? split(layout.width()) : primary.get());
         }
         boolean bottom = presentation == InspectorCompactPresentation.BOTTOM_SHEET;
@@ -225,7 +225,7 @@ public final class InspectorPane extends ContainerWidget {
         var main = primary.get();
         var panel = inspector.get();
         if (!resizable) {
-            var pair = AdaptivePair.of(0, start ? panel : main, start ? main : panel).stretchCrossAxis(true);
+            var pair = AdaptivePairWidget.of(0, start ? panel : main, start ? main : panel).stretchCrossAxis(true);
             float size = Math.clamp(extent, min, max);
             return start ? pair.fixedFirstWidth(size) : pair.fixedSecondWidth(size);
         }

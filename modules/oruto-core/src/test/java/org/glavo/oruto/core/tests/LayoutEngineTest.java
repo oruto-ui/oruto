@@ -9,13 +9,13 @@ import org.glavo.oruto.core.layout.BorderWidth;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutGeometry;
 import org.glavo.oruto.core.widgets.Alignment;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexItem;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
 import org.glavo.oruto.core.widgets.MainAxisAlignment;
-import org.glavo.oruto.core.widgets.Row;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.RowWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import java.util.List;
 import java.util.Objects;
@@ -47,17 +47,17 @@ final class LayoutEngineTest {
     @Test
     void rowGrowthAndStretch() {
         try (var ui = viewport(100, 40)) {
-            var a = Box.create().size(10, 8);
-            var b = FlexItem.grow(1).applyTo(Box.create().height(10));
-            var c = new FlexItem(3, 0, CrossAxisAlignment.STRETCH).applyTo(Box.create());
-            var row = Row.create().gap(5).crossAxisAlignment(CrossAxisAlignment.CENTER).children(a, b, c);
+            var a = BoxWidget.create().size(10, 8);
+            var b = FlexItemWidget.grow(1).applyTo(BoxWidget.create().height(10));
+            var c = new FlexItemWidget(3, 0, CrossAxisAlignment.STRETCH).applyTo(BoxWidget.create());
+            var row = RowWidget.create().gap(5).crossAxisAlignment(CrossAxisAlignment.CENTER).children(a, b, c);
             ui.mount(row);
             ui.commitFrame(0);
             assertEquals(new Rect(0, 16, 10, 8), bounds(a));
             assertEquals(new Rect(15, 15, 20, 10), bounds(b));
             assertEquals(new Rect(40, 0, 60, 40), bounds(c));
             assertEquals(1, c.measureCount());
-            FlexItem.grow(1).applyTo(c);
+            FlexItemWidget.grow(1).applyTo(c);
             ui.commitFrame(1);
             assertEquals(40, bounds(b).width());
         }
@@ -67,9 +67,9 @@ final class LayoutEngineTest {
     @Test
     void weightedShrink() {
         try (var ui = viewport(100, 40)) {
-            var a = new FlexItem(0, 1, null).applyTo(Box.create().size(80, 10));
-            var b = new FlexItem(0, 3, null).applyTo(Box.create().size(80, 10));
-            ui.mount(Row.create().children(a, b));
+            var a = new FlexItemWidget(0, 1, null).applyTo(BoxWidget.create().size(80, 10));
+            var b = new FlexItemWidget(0, 3, null).applyTo(BoxWidget.create().size(80, 10));
+            ui.mount(RowWidget.create().children(a, b));
             ui.commitFrame(0);
             assertEquals(65, bounds(a).width());
             assertEquals(35, bounds(b).width());
@@ -86,9 +86,9 @@ final class LayoutEngineTest {
     @Test
     void changedShrinkBasis() {
         try (var ui = viewport(100, 30)) {
-            var a = new FlexItem(0, 1, CrossAxisAlignment.STRETCH).applyTo(Box.create().width(30));
-            var b = FlexItem.grow(1).applyTo(Box.create().height(10));
-            var row = Row.create().children(a, b);
+            var a = new FlexItemWidget(0, 1, CrossAxisAlignment.STRETCH).applyTo(BoxWidget.create().width(30));
+            var b = FlexItemWidget.grow(1).applyTo(BoxWidget.create().height(10));
+            var row = RowWidget.create().children(a, b);
             ui.mount(row);
             ui.commitFrame(0);
             assertTrue(geometry(a).relayoutBoundary());
@@ -105,9 +105,9 @@ final class LayoutEngineTest {
     void shrinkBudget() {
         try (var ui = viewport(100, 30)) {
             ui.layoutEngine().setMaxIntrinsicSteps(0);
-            var a = new FlexItem(0, 1, null).applyTo(Box.create().size(200, 10));
-            var b = new FlexItem(0, 1, null).applyTo(Box.create().size(200, 10));
-            ui.mount(Row.create().children(a, b));
+            var a = new FlexItemWidget(0, 1, null).applyTo(BoxWidget.create().size(200, 10));
+            var b = new FlexItemWidget(0, 1, null).applyTo(BoxWidget.create().size(200, 10));
+            ui.mount(RowWidget.create().children(a, b));
             ui.commitFrame(0);
             assertEquals(50, bounds(a).width());
             assertEquals(50, bounds(b).width());
@@ -122,9 +122,9 @@ final class LayoutEngineTest {
     void columnDistribution() {
         for (var alignment : MainAxisAlignment.values()) {
             try (var ui = viewport(60, 90)) {
-                var a = Box.create().size(30, 10);
-                var b = Box.create().size(20, 10);
-                ui.mount(Column.create().mainAxisAlignment(alignment).crossAxisAlignment(CrossAxisAlignment.END)
+                var a = BoxWidget.create().size(30, 10);
+                var b = BoxWidget.create().size(20, 10);
+                ui.mount(ColumnWidget.create().mainAxisAlignment(alignment).crossAxisAlignment(CrossAxisAlignment.END)
                         .style(s -> s.gap(10)).children(a, b));
                 ui.commitFrame(0);
                 float start = switch (alignment) {
@@ -151,11 +151,11 @@ final class LayoutEngineTest {
     @Test
     void stackAndDecoration() {
         try (var ui = viewport(100, 80)) {
-            var content = Box.create();
-            var box = Box.create().size(60, 40).borderWidth(BorderWidth.dp(2))
+            var content = BoxWidget.create();
+            var box = BoxWidget.create().size(60, 40).borderWidth(BorderWidth.dp(2))
                     .style(s -> s.paddingInline(3).paddingBlock(4)).child(content);
-            var badge = Stack.offset(Box.create().size(10, 10), -3, 2);
-            var stack = Stack.create().alignment(Alignment.BOTTOM_RIGHT).children(box, badge);
+            var badge = StackWidget.offset(BoxWidget.create().size(10, 10), -3, 2);
+            var stack = StackWidget.create().alignment(Alignment.BOTTOM_RIGHT).children(box, badge);
             ui.mount(stack);
             ui.commitFrame(0);
             assertEquals(new Rect(40, 40, 60, 40), bounds(box));
@@ -176,8 +176,8 @@ final class LayoutEngineTest {
             try (var ui = viewport(180, 60)) {
                 var text = TextWidget.of("AB").fonts(TestFonts.chain());
                 text.fixedSize(100, 40).style(s -> s.fontSize(10));
-                var sibling = Box.create().size(10, 4);
-                var row = Row.create().crossAxisAlignment(align).children(text, sibling);
+                var sibling = BoxWidget.create().size(10, 4);
+                var row = RowWidget.create().crossAxisAlignment(align).children(text, sibling);
                 ui.mount(row);
                 ui.commitFrame(0);
                 boolean baseline = align == CrossAxisAlignment.BASELINE;
@@ -205,18 +205,18 @@ final class LayoutEngineTest {
     void invalidSizes() {
         assertThrows(IllegalArgumentException.class, () -> new BoxConstraints(1, 0, 1, 2));
         assertThrows(IllegalArgumentException.class, () -> new BoxConstraints(0, Float.NaN, 0, 1));
-        assertThrows(IllegalArgumentException.class, () -> new FlexItem(-1, 0, null));
-        assertThrows(IllegalArgumentException.class, () -> Box.create().width(Float.NaN));
-        assertThrows(IllegalArgumentException.class, () -> Row.create().gap(-1));
-        assertThrows(IllegalArgumentException.class, () -> Box.create().children(Box.create(), Box.create()));
+        assertThrows(IllegalArgumentException.class, () -> new FlexItemWidget(-1, 0, null));
+        assertThrows(IllegalArgumentException.class, () -> BoxWidget.create().width(Float.NaN));
+        assertThrows(IllegalArgumentException.class, () -> RowWidget.create().gap(-1));
+        assertThrows(IllegalArgumentException.class, () -> BoxWidget.create().children(BoxWidget.create(), BoxWidget.create()));
     }
 
     /// A wide shrinkable child must never crush a trailing non-flexible sibling to zero.
     @Test
     void flexTrailingNonFlexNotCrushedByWideShrinkableChild() {
-        var wide = new FlexItem(0, 1, null).applyTo(Box.create().size(400, 20));
-        var trailing = Box.create().size(80, 20);
-        var row = Row.create().children(wide, trailing);
+        var wide = new FlexItemWidget(0, 1, null).applyTo(BoxWidget.create().size(400, 20));
+        var trailing = BoxWidget.create().size(80, 20);
+        var row = RowWidget.create().children(wide, trailing);
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(200, 40), 1, Color.WHITE);
             ui.mount(row);

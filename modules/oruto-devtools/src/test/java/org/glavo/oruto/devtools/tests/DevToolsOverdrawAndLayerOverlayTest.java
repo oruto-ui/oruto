@@ -6,7 +6,7 @@ import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.devtools.DevToolsSession;
 import org.glavo.oruto.devtools.ui.OverdrawAnalyzer;
 import org.glavo.oruto.scene.BlendMode;
@@ -53,7 +53,7 @@ final class DevToolsOverdrawAndLayerOverlayTest {
     /// Verifies DevToolsSession exposes overdraw/layerBounds toggles that default to false and clear on close.
     @Test void sessionTogglesDefaultOffAndResetOnClose() {
         try (var app = HeadlessTestPlatform.create(new Size(320, 240), 1f, Color.WHITE)) {
-            try (var session = DevToolsSession.attach(app.runtime(), (surface, scene, damage) -> true, Box::create)) {
+            try (var session = DevToolsSession.attach(app.runtime(), (surface, scene, damage) -> true, BoxWidget::create)) {
                 app.mount(session.rootWidget());
                 app.commit();
                 assertFalse(session.isOverdrawEnabled());

@@ -5,8 +5,8 @@ import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.base.resource.ImageResourceId;
-import org.glavo.oruto.core.component.Show;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.ShowWidget;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.PointerAction;
@@ -107,17 +107,17 @@ final class Prototype3SimulatorTest {
              var small = new SlowConsumerChannel(REMOTE, 1, 64, tracker)) {
             var frame = Signal.ofInt(0);
             var icon = Signal.of(new ImageResourceId(1));
-            var card = Box.create().size(110, 28).clipContent(true)
+            var card = BoxWidget.create().size(110, 28).clipContent(true)
                     .style(s -> s.rounded(5).bind(StyleKey.BACKGROUND,
                             () -> Brush.solid(Color.srgb8(frame.get() * 4, 30, 90, 255))))
                     .child(TextWidget.bind(() -> "Frame " + frame.get()));
-            var list = new VirtualList<>(Signal.of(IntStream.range(0, 300).boxed().toList()), i -> i,
+            var list = new VirtualListWidget<>(Signal.of(IntStream.range(0, 300).boxed().toList()), i -> i,
                     (row, index) -> TextWidget.bind(() -> "Row " + row.get()).fixedSize(120, 20),
                     20, 10, 10, AnchorGravity.START);
-            var root = Column.create().children(card,
-                    Show.when(() -> frame.get() % 3 == 0,
-                            () -> Box.create().size(100, 12).style(s -> s.bg(Color.WHITE))),
-                    Switch.of(icon, id -> ImageWidget.of(id, new Size(16, 16))),
+            var root = ColumnWidget.create().children(card,
+                    ShowWidget.when(() -> frame.get() % 3 == 0,
+                            () -> BoxWidget.create().size(100, 12).style(s -> s.bg(Color.WHITE))),
+                    SwitchWidget.of(icon, id -> ImageWidget.of(id, new Size(16, 16))),
                     list.fixedSize(120, 80));
             host.mount(root, Environment.empty().with(TextWidget.FONTS, TestFonts.chain()));
             Scene initial = scene(host);
@@ -202,8 +202,8 @@ final class Prototype3SimulatorTest {
              var local = new SlowConsumerChannel(LOCAL, 1, 4096, tracker);
              var viewer = new SlowConsumerChannel(REMOTE, 1, 4096, tracker)) {
             var image = Signal.of(new ImageResourceId(1));
-            host.mount(Column.create().children(TextWidget.of("Video"),
-                    Switch.of(image, id -> ImageWidget.of(id, new Size(8, 8)))),
+            host.mount(ColumnWidget.create().children(TextWidget.of("Video"),
+                    SwitchWidget.of(image, id -> ImageWidget.of(id, new Size(8, 8)))),
                     Environment.empty().with(TextWidget.FONTS, TestFonts.chain()));
             Set<ResourceKey> pinned = Set.of();
             for (int i = 1; i <= 12; i++) {
@@ -259,7 +259,7 @@ final class Prototype3SimulatorTest {
     void predictedScrollCannotActivateReplacement() {
         try (var host = HeadlessTestPlatform.create(new Size(120, 80), 1, Color.WHITE)) {
             var clicks = Signal.ofInt(0);
-            var scroll = ScrollView.of(Column.create().children(
+            var scroll = ScrollViewWidget.of(ColumnWidget.create().children(
                     Button.of("A", clicks::inc).testTag("a").fixedSize(120, 40),
                     Button.of("B", clicks::inc).testTag("b").fixedSize(120, 40),
                     Button.of("C", clicks::inc).testTag("c").fixedSize(120, 40)));
@@ -293,7 +293,7 @@ final class Prototype3SimulatorTest {
              var channel = new SlowConsumerChannel(REMOTE, 1, 1 << 20, null)) {
             var spinner = new RenderFixtures.Spinner(host.runtime());
             var count = Signal.ofInt(0);
-            host.mount(Column.create().children(spinner.button,
+            host.mount(ColumnWidget.create().children(spinner.button,
                     Button.of("Click", count::inc).testTag("action"),
                     TextWidget.bind(() -> "Clicks " + count.get())),
                     Environment.empty().with(TextWidget.FONTS, TestFonts.chain()));

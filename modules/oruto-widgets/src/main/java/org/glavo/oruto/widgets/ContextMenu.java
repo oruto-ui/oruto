@@ -5,7 +5,7 @@ import org.glavo.oruto.core.component.*;
 import org.glavo.oruto.core.focus.FocusScopeConfig;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.PointerAction;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.StackWidget;
 import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -14,7 +14,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 @NotNullByDefault
 public final class ContextMenu extends Component {
     /// Contextual trigger region.
-    private final Stack stack;
+    private final StackWidget stack;
     /// Popup with replaceable command presentation.
     private final Menu menu;
 
@@ -25,7 +25,7 @@ public final class ContextMenu extends Component {
         // Keep the popup programmatically focusable while excluding it from sequential Tab order.
         menu.focusScope(new FocusScopeConfig(false, -1));
         menu.touchSlopEnabled(false);
-        stack = Stack.create().children(content, menu);
+        stack = StackWidget.create().children(content, menu);
         stack.onPointer(EventPhase.CAPTURING, event -> {
             if (isDisabled() || event.target() == menu
                     || event.event().action() != PointerAction.DOWN || event.event().button() != 2) return;

@@ -11,7 +11,7 @@ import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.Brush;
@@ -113,7 +113,7 @@ final class ThemeAndContrastTest {
         var field = TextField.of("Draft");
         var area = TextArea.create();
         try (var app = HeadlessTestPlatform.create(new Size(300, 180), 1, Color.WHITE)) {
-            app.mount(Column.create().children(field, area), Environment.empty().with(Theme.KEY, Theme.dynamic(theme)));
+            app.mount(ColumnWidget.create().children(field, area), Environment.empty().with(Theme.KEY, Theme.dynamic(theme)));
             assertEquals(CornerRadii.all(6), field.presented(StyleKey.CORNER_RADII));
             assertEquals(CornerRadii.all(6), area.presented(StyleKey.CORNER_RADII));
             app.runtime().runEventBatch(() -> theme.set(next));
@@ -130,7 +130,7 @@ final class ThemeAndContrastTest {
         var plain = TextWidget.of("Inherited");
         var muted = TextWidget.of("Custom").style(s -> s.foreground(Color.WHITE));
         var local = TextWidget.of("Local");
-        var root = Column.create().children(plain, muted, new EnvironmentProvider(Themes.light().environment(), local));
+        var root = ColumnWidget.create().children(plain, muted, new EnvironmentProvider(Themes.light().environment(), local));
         try (var app = HeadlessTestPlatform.create(new Size(300, 150), 1, Color.WHITE)) {
             app.mount(root, Theme.dynamic(signal).environment().with(TextWidget.FONTS, TestFonts.chain()));
             var id = plain.mountId();
@@ -155,7 +155,7 @@ final class ThemeAndContrastTest {
         inner.testTag("inside");
         var local = new EnvironmentProvider(Environment.empty().with(Theme.KEY, Theme.dynamic(signal)), inner);
         try (var app = HeadlessTestPlatform.create(new Size(300, 150), 1, Color.WHITE)) {
-            app.mount(Column.create().gap(12).children(outer, local));
+            app.mount(ColumnWidget.create().gap(12).children(outer, local));
             var id = inner.mountId();
             var behavior = inner.behavior();
             var initial = app.renderPNG(SceneRenderResources.EMPTY);
@@ -210,7 +210,7 @@ final class ThemeAndContrastTest {
         styled.style(s -> s.set(org.glavo.oruto.core.style.StyleKey.FOREGROUND, custom));
         var plain = org.glavo.oruto.widgets.icon.IconWidget.of(org.glavo.oruto.widgets.icon.StandardIcon.SEARCH);
         try (var app = HeadlessTestPlatform.create(new Size(120, 60), 1f, Color.BLACK)) {
-            app.mount(Column.create().children(styled, plain),
+            app.mount(ColumnWidget.create().children(styled, plain),
                     Environment.empty().with(Theme.KEY, Themes.dark()));
             var styledFills = new java.util.ArrayList<Color>();
             var plainFills = new java.util.ArrayList<Color>();
@@ -231,7 +231,7 @@ final class ThemeAndContrastTest {
         var button = ActionButton.of("Go");
         var root = new EnvironmentProvider(
                 Environment.empty().with(Theme.KEY, Theme.dynamic(theme)),
-                Column.create().children(button, slider, checkbox));
+                ColumnWidget.create().children(button, slider, checkbox));
         try (var app = HeadlessTestPlatform.create(new Size(260, 160), 1f, Color.WHITE)) {
             app.mount(root);
             assertTrue(button.measureCount() > 0);

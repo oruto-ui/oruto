@@ -11,7 +11,7 @@ import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.StyleOrigin;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.devtools.DevToolsSession;
 import org.glavo.oruto.devtools.ui.DevToolsOverlayPainter;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
@@ -59,7 +59,7 @@ final class DevToolsInspectorAndOverlayTest {
                 .style(s -> s.opacity(opacity::get).paddingInline(4))
                 .fixedSize(130, 32).testTag("action").repaintBoundary(true);
         var editor = TextInput.of("Title").fixedSize(220, 36).testTag("editor");
-        var root = Column.create().gap(12).children(button, editor);
+        var root = ColumnWidget.create().gap(12).children(button, editor);
         var area = new Rect(0, 0, 960, 680);
         try (var app = HeadlessTestPlatform.create(new Size(960, 680), 1, Color.WHITE);
              var tools = DevToolsSession.attach(app.runtime(), (surface, scene, damage) -> true, root)) {

@@ -78,13 +78,13 @@ final class WebViewPage {
             state.markdownRevision.get();
             return tasks(state.markdownDocument.snapshot());
         });
-        var badges = row().children(Switch.of(progress, value -> GalleryComponents.staticBadge(
+        var badges = row().children(SwitchWidget.of(progress, value -> GalleryComponents.staticBadge(
                 m.wvTaskProgress(value.done(), value.total()), value.done() == value.total() && value.total() > 0
                         ? GalleryComponents.Tone.POSITIVE : GalleryComponents.Tone.INFORMATIVE)),
                 GalleryComponents.badge(() -> nativeMode.get() && provider != null
                         ? m.wvStatusActive(provider.id())
                         : offscreen != null ? m.wvStatusActive(offscreen.id()) : m.wvModeOsr(), GalleryComponents.Tone.NEUTRAL));
-        var viewport = Switch.of(nativeMode, nativeView -> {
+        var viewport = SwitchWidget.of(nativeMode, nativeView -> {
             if (nativeView && provider != null) return preview = new MarkdownPreview(provider);
             preview = offscreen == null ? null : new MarkdownPreview(offscreen);
             return framed(new OSRViewport(preview));
@@ -98,20 +98,20 @@ final class WebViewPage {
                 new GalleryComponents.FilterChip(nativeMode, m.wvModeNative(), () -> selectMode(true)),
                 new GalleryComponents.FilterChip(Signal.computed(() -> !nativeMode.get()), m.wvModeOsr(),
                         () -> selectMode(false)),
-                FlexItem.grow(1).applyTo(Box.create()),
+                FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
                 badges);
-        var body = Flex.create(FlexDirection.BLOCK).gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(modeRow, actionRow(), FlexItem.grow(1).applyTo(horizontal));
-        var content = Box.create().child(body).style(s -> s.paddingBlock(10));
+        var body = FlexWidget.create(FlexDirection.BLOCK).gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(modeRow, actionRow(), FlexItemWidget.grow(1).applyTo(horizontal));
+        var content = BoxWidget.create().child(body).style(s -> s.paddingBlock(10));
         return new LensOverlayStage(content, state.webViewLensVisible);
     }
 
-    private static Flex row() {
-        return Flex.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER);
+    private static FlexWidget row() {
+        return FlexWidget.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER);
     }
 
     private static Widget framed(Widget content) {
-        var box = Box.create().clipContent(true).child(content);
+        var box = BoxWidget.create().clipContent(true).child(content);
         box.style(s -> s.rounded(14).borderWidth(1)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(box.environment()).palette().surface()))
                 .bind(StyleKey.BORDER_COLOR, () -> Theme.from(box.environment()).palette().border()));
@@ -137,7 +137,7 @@ final class WebViewPage {
     }
 
     private Widget actionRow() {
-        var context = Switch.of(nativeMode, nativeView -> {
+        var context = SwitchWidget.of(nativeMode, nativeView -> {
             var reload = action(m.wvReload(), () -> { if (preview != null) preview.reload(); });
             if (nativeView) return reload;
             var card = ToggleSwitch.controlled(m.wvOsrOverlay(), overlay, overlay::set);
@@ -151,7 +151,7 @@ final class WebViewPage {
             else state.statusMessage.set("");
         });
         return row().children(action(m.wvResetMd(), state::resetMarkdownSample), context,
-                FlexItem.grow(1).applyTo(Box.create()), lens);
+                FlexItemWidget.grow(1).applyTo(BoxWidget.create()), lens);
     }
 
     @NotNullByDefault
@@ -321,15 +321,15 @@ final class WebViewPage {
                 fallback = null;
                 surface = browser;
             }
-            card = Switch.of(Signal.computed(overlay::get), on -> on ? buildOverlayPanel() : Box.create());
+            card = SwitchWidget.of(Signal.computed(overlay::get), on -> on ? buildOverlayPanel() : BoxWidget.create());
             children(surface, card);
         }
 
         private Widget buildOverlayPanel() {
-            var title = row().children(FlexItem.grow(1).applyTo(
+            var title = row().children(FlexItemWidget.grow(1).applyTo(
                     GalleryComponents.text(m.wvOsrOverlayTitle(), 14, 700, false)),
                     action("×", () -> overlay.set(false)));
-            var panel = Box.create().child(Flex.create(FlexDirection.BLOCK).gap(8)
+            var panel = BoxWidget.create().child(FlexWidget.create(FlexDirection.BLOCK).gap(8)
                     .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(title,
                             GalleryComponents.text(m.wvOsrOverlayBody(), 13, 400, true)));
             panel.style(s -> s.rounded(12).paddingInline(16).paddingBlock(14)
@@ -379,7 +379,7 @@ final class WebViewPage {
     private static final class LensOverlayStage extends ContainerWidget {
         private final Widget content;
         private final BooleanSignal visible;
-        private final Box lens = Box.create().size(216, 96);
+        private final BoxWidget lens = BoxWidget.create().size(216, 96);
         private int pointer = -1;
         private float fracX = .46f, fracY = .52f, grabX, grabY;
 

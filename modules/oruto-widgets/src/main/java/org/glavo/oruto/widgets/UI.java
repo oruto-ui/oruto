@@ -19,28 +19,27 @@ import org.glavo.oruto.core.environment.EnvironmentKey;
 import org.glavo.oruto.core.environment.RedactionReasons;
 import org.glavo.oruto.core.control.TextFormatter;
 import org.glavo.oruto.core.scroll.ScrollController;
-import org.glavo.oruto.core.spec.BoxSpec;
-import org.glavo.oruto.core.spec.CoreUI;
-import org.glavo.oruto.core.spec.EnvironmentSpec;
-import org.glavo.oruto.core.spec.FlexItemSpec;
-import org.glavo.oruto.core.spec.ExclusionFlowSpec;
-import org.glavo.oruto.core.spec.FlexSpec;
-import org.glavo.oruto.core.spec.FlowTableSpec;
-import org.glavo.oruto.core.spec.GridPlacementSpec;
-import org.glavo.oruto.core.spec.GridSpec;
-import org.glavo.oruto.core.spec.ImageSpec;
-import org.glavo.oruto.core.spec.MeshGradientSpec;
-import org.glavo.oruto.core.spec.ReadableStageSpec;
-import org.glavo.oruto.core.spec.RichTextSpec;
-import org.glavo.oruto.core.spec.SafeAreaSpec;
-import org.glavo.oruto.core.spec.ScrollViewSpec;
-import org.glavo.oruto.core.spec.ShowSpec;
-import org.glavo.oruto.core.spec.StackSpec;
-import org.glavo.oruto.core.spec.SwitchSpec;
-import org.glavo.oruto.core.spec.TextFlowSpec;
-import org.glavo.oruto.core.spec.TextSpec;
-import org.glavo.oruto.core.spec.ViewThatFitsSpec;
-import org.glavo.oruto.core.spec.WrapSpec;
+import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.EnvironmentScope;
+import org.glavo.oruto.core.widgets.FlexItem;
+import org.glavo.oruto.core.widgets.ExclusionFlow;
+import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlowTable;
+import org.glavo.oruto.core.widgets.GridCell;
+import org.glavo.oruto.core.widgets.Grid;
+import org.glavo.oruto.core.widgets.Image;
+import org.glavo.oruto.core.widgets.MeshGradientView;
+import org.glavo.oruto.core.widgets.ReadableStage;
+import org.glavo.oruto.core.widgets.RichText;
+import org.glavo.oruto.core.widgets.SafeArea;
+import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.Show;
+import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.Switch;
+import org.glavo.oruto.core.widgets.TextFlow;
+import org.glavo.oruto.core.widgets.Text;
+import org.glavo.oruto.core.widgets.ViewThatFits;
+import org.glavo.oruto.core.widgets.Wrap;
 import org.glavo.oruto.core.widgets.FloatingItem;
 import org.glavo.oruto.core.widgets.FlowTableRow;
 import org.glavo.oruto.core.widgets.GridPlacement;
@@ -81,7 +80,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Unified declarative static entry point combining {@link CoreUI} and {@code oruto-widgets} specs.
+/// Unified declarative static entry point combining {@code oruto-core} and {@code oruto-widgets} declarative classes.
 ///
 /// Intended for {@code import static org.glavo.oruto.widgets.UI.*;} in desktop and application code.
 /// Only references {@code oruto-core} and {@code oruto-widgets}; optional extension modules expose
@@ -92,171 +91,171 @@ public final class UI {
     /// Non-instantiable namespace.
     private UI() {}
 
-    // --- Core layout & primitives (delegating to CoreUI) ---
+    // --- Core layout & primitives ---
 
-    /// Creates an empty {@link BoxSpec}.
-    public static BoxSpec box() { return CoreUI.box(); }
+    /// Creates an empty {@link Box}.
+    public static Box box() { return Box.create(); }
 
-    /// Creates a {@link BoxSpec} wrapping {@code child}.
-    public static BoxSpec box(WidgetSpec child) { return CoreUI.box(child); }
+    /// Creates a {@link Box} wrapping {@code child}.
+    public static Box box(WidgetSpec child) { return Box.of(child); }
 
-    /// Creates an empty column {@link FlexSpec}.
-    public static FlexSpec column() { return CoreUI.column(); }
+    /// Creates an empty column {@link Flex}.
+    public static Flex column() { return Flex.column(); }
 
-    /// Creates a column {@link FlexSpec} containing {@code children}.
-    public static FlexSpec column(WidgetSpec... children) { return CoreUI.column(children); }
+    /// Creates a column {@link Flex} containing {@code children}.
+    public static Flex column(WidgetSpec... children) { return Flex.column(children); }
 
-    /// Creates an empty row {@link FlexSpec}.
-    public static FlexSpec row() { return CoreUI.row(); }
+    /// Creates an empty row {@link Flex}.
+    public static Flex row() { return Flex.row(); }
 
-    /// Creates a row {@link FlexSpec} containing {@code children}.
-    public static FlexSpec row(WidgetSpec... children) { return CoreUI.row(children); }
+    /// Creates a row {@link Flex} containing {@code children}.
+    public static Flex row(WidgetSpec... children) { return Flex.row(children); }
 
-    /// Creates an empty {@link StackSpec}.
-    public static StackSpec stack() { return CoreUI.stack(); }
+    /// Creates an empty {@link Stack}.
+    public static Stack stack() { return Stack.create(); }
 
-    /// Creates a {@link StackSpec} containing {@code children}.
-    public static StackSpec stack(WidgetSpec... children) { return CoreUI.stack(children); }
+    /// Creates a {@link Stack} containing {@code children}.
+    public static Stack stack(WidgetSpec... children) { return Stack.of(children); }
 
-    /// Creates a {@link WrapSpec} containing {@code children}.
-    public static WrapSpec wrap(WidgetSpec... children) { return CoreUI.wrap(children); }
+    /// Creates a {@link Wrap} containing {@code children}.
+    public static Wrap wrap(WidgetSpec... children) { return Wrap.of(children); }
 
-    /// Creates a {@link SafeAreaSpec} protecting {@code child}.
-    public static SafeAreaSpec safeArea(WidgetSpec child) { return CoreUI.safeArea(child); }
+    /// Creates a {@link SafeArea} protecting {@code child}.
+    public static SafeArea safeArea(WidgetSpec child) { return SafeArea.of(child); }
 
-    /// Creates a {@link ReadableStageSpec} centering {@code child}.
-    public static ReadableStageSpec readableStage(WidgetSpec child) { return CoreUI.readableStage(child); }
+    /// Creates a {@link ReadableStage} centering {@code child}.
+    public static ReadableStage readableStage(WidgetSpec child) { return ReadableStage.of(child); }
 
-    /// Creates a {@link ViewThatFitsSpec} across {@code candidates}.
-    public static ViewThatFitsSpec viewThatFits(WidgetSpec... candidates) { return CoreUI.viewThatFits(candidates); }
+    /// Creates a {@link ViewThatFits} across {@code candidates}.
+    public static ViewThatFits viewThatFits(WidgetSpec... candidates) { return ViewThatFits.of(candidates); }
 
-    /// Creates an empty {@link GridSpec}.
-    public static GridSpec grid() { return CoreUI.grid(); }
+    /// Creates an empty {@link Grid}.
+    public static Grid grid() { return Grid.create(); }
 
-    /// Creates a {@link GridSpec} configured with explicit column tracks.
-    public static GridSpec grid(GridTrack... columns) { return CoreUI.grid(columns); }
+    /// Creates a {@link Grid} configured with explicit column tracks.
+    public static Grid grid(GridTrack... columns) { return Grid.of(columns); }
 
-    /// Wraps {@code child} with {@code placement} metadata for a {@link GridSpec}.
-    public static GridPlacementSpec cell(WidgetSpec child, GridPlacement placement) {
-        return CoreUI.cell(child, placement);
+    /// Wraps {@code child} with {@code placement} metadata for a {@link Grid}.
+    public static GridCell cell(WidgetSpec child, GridPlacement placement) {
+        return Grid.cell(child, placement);
     }
 
-    /// Creates an empty {@link FlowTableSpec}.
-    public static FlowTableSpec flowTable() { return CoreUI.flowTable(); }
+    /// Creates an empty {@link FlowTable}.
+    public static FlowTable flowTable() { return FlowTable.create(); }
 
-    /// Creates a {@link FlowTableSpec} populated with {@code rows}.
-    public static FlowTableSpec flowTable(FlowTableRow... rows) { return CoreUI.flowTable(rows); }
+    /// Creates a {@link FlowTable} populated with {@code rows}.
+    public static FlowTable flowTable(FlowTableRow... rows) { return FlowTable.of(rows); }
 
-    /// Creates a {@link FlowTableSpec} populated with {@code rows}.
-    public static FlowTableSpec flowTable(List<FlowTableRow> rows) { return CoreUI.flowTable(rows); }
+    /// Creates a {@link FlowTable} populated with {@code rows}.
+    public static FlowTable flowTable(List<FlowTableRow> rows) { return FlowTable.of(rows); }
 
-    /// Creates an {@link ExclusionFlowSpec} wrapping {@code body} around {@code floats}.
-    public static ExclusionFlowSpec exclusionFlow(WidgetSpec body, FloatingItem... floats) {
-        return CoreUI.exclusionFlow(body, floats);
+    /// Creates an {@link ExclusionFlow} wrapping {@code body} around {@code floats}.
+    public static ExclusionFlow exclusionFlow(WidgetSpec body, FloatingItem... floats) {
+        return ExclusionFlow.of(body, floats);
     }
 
-    /// Creates an {@link ExclusionFlowSpec} wrapping {@code body} around {@code floats}.
-    public static ExclusionFlowSpec exclusionFlow(WidgetSpec body, List<FloatingItem> floats) {
-        return CoreUI.exclusionFlow(body, floats);
+    /// Creates an {@link ExclusionFlow} wrapping {@code body} around {@code floats}.
+    public static ExclusionFlow exclusionFlow(WidgetSpec body, List<FloatingItem> floats) {
+        return ExclusionFlow.of(body, floats);
     }
 
-    /// Creates a static {@link TextSpec}.
-    public static TextSpec text(String value) { return CoreUI.text(value); }
+    /// Creates a static {@link Text}.
+    public static Text text(String value) { return Text.of(value); }
 
-    /// Creates a static {@link TextFlowSpec}.
-    public static TextFlowSpec textFlow(InlineItem... items) { return CoreUI.textFlow(items); }
+    /// Creates a static {@link TextFlow}.
+    public static TextFlow textFlow(InlineItem... items) { return TextFlow.of(items); }
 
-    /// Creates a static {@link TextFlowSpec} from a list of items.
-    public static TextFlowSpec textFlow(List<InlineItem> items) { return CoreUI.textFlow(items); }
+    /// Creates a static {@link TextFlow} from a list of items.
+    public static TextFlow textFlow(List<InlineItem> items) { return TextFlow.of(items); }
 
-    /// Creates a reactive {@link TextFlowSpec}.
-    public static TextFlowSpec textFlow(ReadableSignal<@Unmodifiable List<InlineItem>> signal) {
-        return CoreUI.textFlow(signal);
+    /// Creates a reactive {@link TextFlow}.
+    public static TextFlow textFlow(ReadableSignal<@Unmodifiable List<InlineItem>> signal) {
+        return TextFlow.of(signal);
     }
 
     /// Creates a plain text {@link InlineItem}.
-    public static InlineItem.Text inlineText(String text) { return CoreUI.inlineText(text); }
+    public static InlineItem.Text inlineText(String text) { return TextFlow.inlineText(text); }
 
     /// Creates a styled span {@link InlineItem}.
-    public static InlineItem.Text inlineText(TextSpan span) { return CoreUI.inlineText(span); }
+    public static InlineItem.Text inlineText(TextSpan span) { return TextFlow.inlineText(span); }
 
     /// Creates a baseline-aligned inline widget {@link InlineItem}.
-    public static InlineItem.Embed inlineEmbed(WidgetSpec widget) { return CoreUI.inlineEmbed(widget); }
+    public static InlineItem.Embed inlineEmbed(WidgetSpec widget) { return TextFlow.inlineEmbed(widget); }
 
     /// Creates an aligned inline widget {@link InlineItem} with explicit clipboard copy text.
     public static InlineItem.Embed inlineEmbed(WidgetSpec widget, InlineAlignment alignment, String copyText) {
-        return CoreUI.inlineEmbed(widget, alignment, copyText);
+        return TextFlow.inlineEmbed(widget, alignment, copyText);
     }
 
-    /// Creates a reactive {@link TextSpec} bound directly to {@code signal}.
-    public static TextSpec text(ReadableSignal<String> signal) { return CoreUI.text(signal); }
+    /// Creates a reactive {@link Text} bound directly to {@code signal}.
+    public static Text text(ReadableSignal<String> signal) { return Text.of(signal); }
 
-    /// Creates a static {@link RichTextSpec}.
-    public static RichTextSpec richText(TextSpan... spans) { return CoreUI.richText(spans); }
+    /// Creates a static {@link RichText}.
+    public static RichText richText(TextSpan... spans) { return RichText.of(spans); }
 
-    /// Creates a static {@link RichTextSpec} from a span list.
-    public static RichTextSpec richText(List<TextSpan> spans) { return CoreUI.richText(spans); }
+    /// Creates a static {@link RichText} from a span list.
+    public static RichText richText(List<TextSpan> spans) { return RichText.of(spans); }
 
-    /// Creates a reactive {@link RichTextSpec}.
-    public static RichTextSpec richText(ReadableSignal<@Unmodifiable List<TextSpan>> signal) {
-        return CoreUI.richText(signal);
+    /// Creates a reactive {@link RichText}.
+    public static RichText richText(ReadableSignal<@Unmodifiable List<TextSpan>> signal) {
+        return RichText.of(signal);
     }
 
-    /// Creates an {@link ImageSpec}.
-    public static ImageSpec image(ImageResourceId id, Size intrinsicSize) { return CoreUI.image(id, intrinsicSize); }
+    /// Creates an {@link Image}.
+    public static Image image(ImageResourceId id, Size intrinsicSize) { return Image.of(id, intrinsicSize); }
 
-    /// Creates a 9-patch {@link ImageSpec}.
-    public static ImageSpec ninePatch(NinePatch patch) { return CoreUI.ninePatch(patch); }
+    /// Creates a 9-patch {@link Image}.
+    public static Image ninePatch(NinePatch patch) { return Image.ninePatch(patch); }
 
-    /// Creates a {@link MeshGradientSpec}.
-    public static MeshGradientSpec meshGradient(MeshGradient gradient) { return CoreUI.meshGradient(gradient); }
+    /// Creates a {@link MeshGradientView}.
+    public static MeshGradientView meshGradient(MeshGradient gradient) { return MeshGradientView.of(gradient); }
 
-    /// Creates a vertical {@link ScrollViewSpec}.
-    public static ScrollViewSpec scrollView(WidgetSpec child) { return CoreUI.scrollView(child); }
+    /// Creates a vertical {@link ScrollView}.
+    public static ScrollView scrollView(WidgetSpec child) { return ScrollView.vertical(child); }
 
-    /// Creates a vertical {@link ScrollViewSpec} bound to {@code controller}.
-    public static ScrollViewSpec scrollView(ScrollController controller, WidgetSpec child) {
-        return CoreUI.scrollView(controller, child);
+    /// Creates a vertical {@link ScrollView} bound to {@code controller}.
+    public static ScrollView scrollView(ScrollController controller, WidgetSpec child) {
+        return ScrollView.vertical(controller, child);
     }
 
-    /// Creates a {@link ShowSpec} driven by a primitive boolean signal.
-    public static ShowSpec show(ReadableBooleanSignal condition, Supplier<? extends WidgetSpec> builder) {
-        return CoreUI.show(condition, builder);
+    /// Creates a {@link Show} driven by a primitive boolean signal.
+    public static Show show(ReadableBooleanSignal condition, Supplier<? extends WidgetSpec> builder) {
+        return Show.when(condition, builder);
     }
 
-    /// Creates a {@link ShowSpec} driven by a boolean supplier.
-    public static ShowSpec show(BooleanSupplier condition, Supplier<? extends WidgetSpec> builder) {
-        return CoreUI.show(condition, builder);
+    /// Creates a {@link Show} driven by a boolean supplier.
+    public static Show show(BooleanSupplier condition, Supplier<? extends WidgetSpec> builder) {
+        return Show.when(condition, builder);
     }
 
-    /// Creates a keyed {@link SwitchSpec} branching on {@code selector}.
-    public static <K> SwitchSpec<K> branch(ReadableSignal<K> selector, Function<? super K, ? extends WidgetSpec> builder) {
-        return CoreUI.branch(selector, builder);
+    /// Creates a keyed {@link Switch} branching on {@code selector}.
+    public static <K> Switch<K> branch(ReadableSignal<K> selector, Function<? super K, ? extends WidgetSpec> builder) {
+        return Switch.of(selector, builder);
     }
 
     /// Adapts a fresh-instance widget factory into a reusable {@link WidgetSpec}.
     public static WidgetSpec component(Supplier<? extends WidgetSource> factory) {
-        return CoreUI.component(factory);
+        return WidgetSpec.fromFactory(factory);
     }
 
     /// Adapts a {@link BuildContext} builder lambda into a reusable {@link View}.
     public static View scoped(Function<BuildContext, ? extends WidgetSource> builder) {
-        return CoreUI.scoped(builder);
+        return View.of(builder);
     }
 
     /// Overrides a single environment key for {@code child}.
-    public static <T> EnvironmentSpec withEnvironment(EnvironmentKey<T> key, T value, WidgetSpec child) {
-        return CoreUI.withEnvironment(key, value, child);
+    public static <T> EnvironmentScope withEnvironment(EnvironmentKey<T> key, T value, WidgetSpec child) {
+        return EnvironmentScope.with(key, value, child);
     }
 
     /// Applies redaction reasons to {@code child}.
-    public static EnvironmentSpec redacted(RedactionReasons reasons, WidgetSpec child) {
-        return CoreUI.redacted(reasons, child);
+    public static EnvironmentScope redacted(RedactionReasons reasons, WidgetSpec child) {
+        return EnvironmentScope.redact(reasons, child);
     }
 
     /// Wraps {@code child} with a flex-grow factor.
-    public static FlexItemSpec grow(float factor, WidgetSpec child) {
-        return CoreUI.grow(factor, child);
+    public static FlexItem grow(float factor, WidgetSpec child) {
+        return FlexItem.grow(factor, child);
     }
 
     // --- Pilot core controls ---

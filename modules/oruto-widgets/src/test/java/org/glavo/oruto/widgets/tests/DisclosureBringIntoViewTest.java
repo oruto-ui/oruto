@@ -4,10 +4,10 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.scroll.BringIntoViewOptions;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.widgets.Disclosure;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -19,10 +19,10 @@ import static org.junit.jupiter.api.Assertions.*;
 final class DisclosureBringIntoViewTest {
     /// Calling bringIntoView on a child inside a collapsed retained Disclosure expands it and scrolls into view.
     @Test void expandsCollapsedDisclosureAndScrolls() {
-        var child = Box.create().fixedSize(100f, 60f);
+        var child = BoxWidget.create().fixedSize(100f, 60f);
         var disclosure = Disclosure.of("Details", child).keepMounted(true);
-        var scroll = new ScrollView(Flex.create(FlexDirection.BLOCK).children(
-                Box.create().fixedSize(200f, 400f),
+        var scroll = new ScrollViewWidget(FlexWidget.create(FlexDirection.BLOCK).children(
+                BoxWidget.create().fixedSize(200f, 400f),
                 disclosure));
 
         try (var ui = new UIRuntime()) {

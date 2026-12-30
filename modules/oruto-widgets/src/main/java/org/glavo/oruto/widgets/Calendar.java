@@ -11,7 +11,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.ControlBehavior;
 import org.glavo.oruto.core.control.ControlSkin;
@@ -32,11 +32,11 @@ import org.glavo.oruto.core.semantics.SemanticAction;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItem;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.spi.surface.CursorShape;
@@ -418,10 +418,10 @@ public final class Calendar extends Component {
                 .size(ControlSize.S).controlStyle(ControlStyle.QUIET);
         var titleBtn = new HeaderToggleButton(this);
 
-        var header = Flex.create(FlexDirection.INLINE).gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(prevBtn, FlexItem.grow(1).applyTo(titleBtn), nextBtn);
+        var header = FlexWidget.create(FlexDirection.INLINE).gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(prevBtn, FlexItemWidget.grow(1).applyTo(titleBtn), nextBtn);
 
-        var body = Switch.of(Signal.computed(monthPickerOpen::get), picking -> {
+        var body = SwitchWidget.of(Signal.computed(monthPickerOpen::get), picking -> {
             if (picking) {
                 var mg = new MonthGrid(this);
                 monthGrid = mg;
@@ -442,13 +442,13 @@ public final class Calendar extends Component {
                 monthPickerOpen.set(false);
                 if (!isDateDisabled(today)) selectDate(today);
             }).size(ControlSize.S).controlStyle(ControlStyle.QUIET);
-            children.add(Flex.create(FlexDirection.INLINE)
+            children.add(FlexWidget.create(FlexDirection.INLINE)
                     .crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(FlexItem.grow(1).applyTo(Box.create()), todayBtn, FlexItem.grow(1).applyTo(Box.create())));
+                    .children(FlexItemWidget.grow(1).applyTo(BoxWidget.create()), todayBtn, FlexItemWidget.grow(1).applyTo(BoxWidget.create())));
         }
 
-        return Box.create().width(GRID_W).child(
-                Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        return BoxWidget.create().width(GRID_W).child(
+                FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(children.toArray(Widget[]::new)));
     }
 

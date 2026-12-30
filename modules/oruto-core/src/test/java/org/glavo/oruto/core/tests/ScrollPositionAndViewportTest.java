@@ -8,8 +8,8 @@ import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.scroll.ScrollAxis;
 import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.scroll.ScrollMetrics;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -32,7 +32,7 @@ final class ScrollPositionAndViewportTest {
         assertThrows(IllegalArgumentException.class, () -> new ScrollMetrics(0, 0, 1, 1, -1));
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(100, 100), 1, Color.WHITE);
-            var view = ScrollView.of(Box.create().size(200, 200)).scrollTo(400, 95);
+            var view = ScrollViewWidget.of(BoxWidget.create().size(200, 200)).scrollTo(400, 95);
             ui.mount(view);
             ui.commitFrame(1);
             var pos = view.verticalScrollPosition();
@@ -59,9 +59,9 @@ final class ScrollPositionAndViewportTest {
     /// Geometry changes publish after layout, while direct seeks skip layout entirely.
     @Test void coalescedGeometryAndPaintOnlyTravel() {
         try (var ui = new UIRuntime(); var scope = new EffectScope()) {
-            var child = Box.create().size(120, 400);
+            var child = BoxWidget.create().size(120, 400);
             var controller = new ScrollController(20);
-            var view = ScrollView.of(child).verticalController(controller);
+            var view = ScrollViewWidget.of(child).verticalController(controller);
             var position = view.verticalScrollPosition();
             var phases = new ArrayList<CommitPhase>();
             var observed = new ArrayList<ScrollMetrics>();
@@ -101,7 +101,7 @@ final class ScrollPositionAndViewportTest {
     /// A rejected frame cannot strand the next metrics update behind a discarded callback.
     @Test void retryMetricsAfterProjectionFailure() {
         try (var ui = new UIRuntime()) {
-            var view = ScrollView.of(Box.create().size(100, 400));
+            var view = ScrollViewWidget.of(BoxWidget.create().size(100, 400));
             var metrics = view.verticalScrollPosition().metricsSignal();
             ui.configureViewport(new Size(100, 100), 1, Color.WHITE);
             ui.mount(view);
@@ -125,7 +125,7 @@ final class ScrollPositionAndViewportTest {
         assertThrows(IllegalArgumentException.class, () -> controller.consumeDelta(Double.NaN));
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(100, 100), 1, Color.WHITE);
-            var view = ScrollView.of(Box.create().size(500, 500)).verticalController(controller);
+            var view = ScrollViewWidget.of(BoxWidget.create().size(500, 500)).verticalController(controller);
             ui.mount(view);
             ui.commitFrame(1);
             assertEquals(15, view.scrollY());
@@ -139,7 +139,7 @@ final class ScrollPositionAndViewportTest {
             ui.unmount();
             ui.commitFrame(2);
             assertFalse(controller.isAttached());
-            var next = ScrollView.of(Box.create().size(500, 500)).scrollTo(0, 22).verticalController(controller);
+            var next = ScrollViewWidget.of(BoxWidget.create().size(500, 500)).scrollTo(0, 22).verticalController(controller);
             ui.mount(next);
             ui.commitFrame(3);
             assertEquals(22, controller.offset());

@@ -7,8 +7,8 @@ import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class AccessKeyManagerTest {
     /// Standalone Alt toggles KeyTips; Alt+Tab and Ctrl+Alt+E (AltGr) do not.
     @Test void standaloneAltOnlyActivation() {
-        var b1 = Box.create().fixedSize(40f, 20f).accessKey("F");
+        var b1 = BoxWidget.create().fixedSize(40f, 20f).accessKey("F");
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(200f, 100f), 1f, Color.WHITE);
             ui.mount(b1);
@@ -56,15 +56,15 @@ final class AccessKeyManagerTest {
         var fbCount = new AtomicInteger();
         var innerCount = new AtomicInteger();
 
-        var fa = Box.create().fixedSize(40f, 20f).accessKey("FA").onAccessKeyInvoked(faCount::incrementAndGet);
-        var fb = Box.create().fixedSize(40f, 20f).accessKey("FB").onAccessKeyInvoked(fbCount::incrementAndGet);
-        var innerBtn = Box.create().fixedSize(40f, 20f).accessKey("X").onAccessKeyInvoked(innerCount::incrementAndGet);
-        var scope = Box.create().child(innerBtn);
+        var fa = BoxWidget.create().fixedSize(40f, 20f).accessKey("FA").onAccessKeyInvoked(faCount::incrementAndGet);
+        var fb = BoxWidget.create().fixedSize(40f, 20f).accessKey("FB").onAccessKeyInvoked(fbCount::incrementAndGet);
+        var innerBtn = BoxWidget.create().fixedSize(40f, 20f).accessKey("X").onAccessKeyInvoked(innerCount::incrementAndGet);
+        var scope = BoxWidget.create().child(innerBtn);
         scope.fixedSize(40f, 20f).accessKey("S").accessKeyScope(true);
 
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(300f, 120f), 1f, Color.WHITE);
-            ui.mount(Flex.create(FlexDirection.INLINE).children(fa, fb, scope));
+            ui.mount(FlexWidget.create(FlexDirection.INLINE).children(fa, fb, scope));
             ui.commitFrame(0L);
             var ak = ui.accessKeyManager();
 
@@ -94,11 +94,11 @@ final class AccessKeyManagerTest {
 
     /// Adjacent narrow buttons produce non-overlapping KeyTip badge bounds clamped inside viewport.
     @Test void collisionAvoidanceKeepsBadgesSeparate() {
-        var b1 = Box.create().fixedSize(8f, 20f).accessKey("A");
-        var b2 = Box.create().fixedSize(8f, 20f).accessKey("B");
+        var b1 = BoxWidget.create().fixedSize(8f, 20f).accessKey("A");
+        var b2 = BoxWidget.create().fixedSize(8f, 20f).accessKey("B");
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(120f, 60f), 1f, Color.WHITE);
-            ui.mount(Flex.create(FlexDirection.INLINE).children(b1, b2));
+            ui.mount(FlexWidget.create(FlexDirection.INLINE).children(b1, b2));
             ui.commitFrame(0L);
             var ak = ui.accessKeyManager();
             ak.activate();

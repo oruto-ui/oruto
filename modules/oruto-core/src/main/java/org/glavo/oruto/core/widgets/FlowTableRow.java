@@ -9,7 +9,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Immutable row descriptor for a document {@link FlowTable}.
+/// Immutable row descriptor for a document {@link FlowTableWidget}.
 ///
 /// @param cells      ordered cell descriptors in this row
 /// @param header     whether this row uses header styling

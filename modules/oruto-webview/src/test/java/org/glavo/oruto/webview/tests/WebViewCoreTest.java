@@ -160,9 +160,9 @@ public class WebViewCoreTest {
             var surface = host.createWindow(new WindowDescriptor("Test", new Size(320,180), true,true));
             surface.setNativeViewHost(slot);
             try (var session = session(host, surface)) {
-                var dialog = Dialog.of("Modal", Box.create());
+                var dialog = Dialog.of("Modal", BoxWidget.create());
                 var view = new NativeViewWidget(new NativeViewSlotConfig("Slot", false));
-                session.mount(org.glavo.oruto.core.widgets.Stack.create().children(view, dialog));
+                session.mount(org.glavo.oruto.core.widgets.StackWidget.create().children(view, dialog));
                 assertEquals(new IntRect(0,0,640,360), slot.placement.physicalBounds());
                 assertEquals(slot.placement.physicalBounds(), slot.placement.physicalClip());
                 assertFalse(slot.placement.occludedByModal());
@@ -192,7 +192,7 @@ public class WebViewCoreTest {
             session.onPointerEvent(new HostPointerEvent(7, HostPointerKind.MOUSE, HostPointerAction.DOWN,
                     10, 10, 0, 0, 1, 1, 0, 1));
             session.commit();
-            session.mount(Box.create());
+            session.mount(BoxWidget.create());
             // Post-unmount worker-thread cursor change must be ignored safely.
             var workerError = new java.util.concurrent.atomic.AtomicReference<@Nullable Throwable>();
             var t = Thread.ofPlatform().start(() -> {

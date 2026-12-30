@@ -60,7 +60,7 @@ final class TypedDialogTest {
         var ui = HeadlessTestPlatform.create(new Size(640, 480), 1f, Color.WHITE);
         var root = stack(box().size(10, 10), spec).materialize();
         // Mount trigger separately inside stack for focus restoration verification.
-        var host = org.glavo.oruto.core.widgets.Stack.create().children(trigger, spec.materialize());
+        var host = org.glavo.oruto.core.widgets.StackWidget.create().children(trigger, spec.materialize());
         ui.mount(host, env(PlatformEtiquette.WINDOWS_LINUX));
 
         // Focus trigger before opening dialog.
@@ -124,7 +124,7 @@ final class TypedDialogTest {
 
         var ui = HeadlessTestPlatform.create(new Size(640, 480), 1f, Color.WHITE);
         var showDialog = Signal.ofBoolean(true);
-        var host = org.glavo.oruto.core.component.Show.when(showDialog, tree::materialize);
+        var host = org.glavo.oruto.core.component.ShowWidget.when(showDialog, tree::materialize);
         ui.mount(host, env(PlatformEtiquette.MACOS));
 
         var future = controller.open();

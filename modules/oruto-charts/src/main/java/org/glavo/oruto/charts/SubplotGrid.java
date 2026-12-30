@@ -8,12 +8,12 @@ import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.charts.scale.AxisRange;
 import org.glavo.oruto.scene.DisplayList;
@@ -153,24 +153,24 @@ public final class SubplotGrid extends Component {
     protected Widget build(BuildContext cx) {
         wireColumns();
 
-        var rootCol = Flex.create(FlexDirection.BLOCK).gap(gap).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        var rootCol = FlexWidget.create(FlexDirection.BLOCK).gap(gap).crossAxisAlignment(CrossAxisAlignment.STRETCH);
         var rowWidgets = new ArrayList<Widget>(rows + 1);
         for (int r = 0; r < rows; r++) {
             float weight = Math.max(0.05f, rowWeights[r]);
             if (cols == 1) {
                 @Nullable CartesianChart chart = cells[r];
-                Widget slot = chart != null ? chart : Box.create();
-                rowWidgets.add(FlexItem.grow(weight).applyTo(slot));
+                Widget slot = chart != null ? chart : BoxWidget.create();
+                rowWidgets.add(FlexItemWidget.grow(weight).applyTo(slot));
             } else {
-                var row = Row.create().gap(gap).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+                var row = RowWidget.create().gap(gap).crossAxisAlignment(CrossAxisAlignment.STRETCH);
                 var colWidgets = new ArrayList<Widget>(cols);
                 for (int c = 0; c < cols; c++) {
                     @Nullable CartesianChart chart = cells[r * cols + c];
-                    Widget slot = chart != null ? chart : Box.create();
-                    colWidgets.add(FlexItem.grow(Math.max(0.05f, colWeights[c])).applyTo(slot));
+                    Widget slot = chart != null ? chart : BoxWidget.create();
+                    colWidgets.add(FlexItemWidget.grow(Math.max(0.05f, colWeights[c])).applyTo(slot));
                 }
                 row.children(colWidgets.toArray(Widget[]::new));
-                rowWidgets.add(FlexItem.grow(weight).applyTo(row));
+                rowWidgets.add(FlexItemWidget.grow(weight).applyTo(row));
             }
         }
         if (rangeSlider && cols == 1 && cells[0] != null) {

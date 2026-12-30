@@ -35,7 +35,7 @@ import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.print.PageOptions;
 import org.glavo.oruto.print.PDFDocument;
 import org.glavo.oruto.print.PDFResources;
@@ -315,7 +315,7 @@ final class Charts36ATest {
             var chartA = CartesianChart.of(modelA).xRange(sharedX).hoverX(sharedHover);
             var chartB = CartesianChart.of(modelB).xRange(sharedX).hoverX(sharedHover);
 
-            app.mount(ChartTestSupport.withEnv(Column.create().gap(10f).children(chartA, chartB),
+            app.mount(ChartTestSupport.withEnv(ColumnWidget.create().gap(10f).children(chartA, chartB),
                     Themes.light(), TextDirection.LTR, WritingMode.HORIZONTAL_TB));
             app.commit();
 

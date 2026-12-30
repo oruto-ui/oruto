@@ -8,7 +8,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerKind;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.clipboard.DataTransfer;
@@ -58,7 +58,7 @@ final class SelectionRegionTest {
         try (var host = HeadlessTestPlatform.create(new Size(360, 240), 1, Color.WHITE)) {
             var first = TextWidget.of("abcdef");
             var last = TextWidget.of("uvwxyz");
-            var region = new SelectionRegion(Column.create().gap(4).children(first, ActionButton.of("Skip"),
+            var region = new SelectionRegion(ColumnWidget.create().gap(4).children(first, ActionButton.of("Skip"),
                     TextWidget.of("badge").selectable(false), TextWidget.of("middle"), last));
             host.mount(region, env);
             var a = at(first, 2);

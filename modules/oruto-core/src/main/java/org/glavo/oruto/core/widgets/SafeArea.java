@@ -1,123 +1,78 @@
 package org.glavo.oruto.core.widgets;
 
-import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
+
+import java.util.Objects;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.layout.*;
+import org.glavo.oruto.core.component.WidgetSpec;
 import org.jetbrains.annotations.NotNullByDefault;
-import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.core.component.EnvironmentProvider;
-import org.glavo.oruto.core.environment.Environment;
 
-/// Applies selected physical safe insets and consumes them for descendants by default.
+/// Immutable declarative specification for {@link SafeAreaWidget}.
 @NotNullByDefault
-public final class SafeArea extends ContainerWidget {
-    /// Descendant inset scope.
-    private final EnvironmentProvider scope;
-    /// Enabled physical edges.
-    private boolean left = true, top = true, right = true, bottom = true;
-    /// Whether to consume enabled edges.
-    private boolean consume = true;
-    /// Minimum physical edge padding.
-    private Rect floor = Rect.EMPTY;
+public final class SafeArea extends AbstractWidgetSpec<SafeArea> {
+    /// Wrapped child specification.
+    private final WidgetSpec child;
+    /// Enabled safe-area edges.
+    private final boolean left, top, right, bottom;
+    /// Whether insets are consumed for descendants.
+    private final boolean consumeInsets;
+    /// Minimum inset padding per edge.
+    private final float minLeft, minTop, minRight, minBottom;
 
-    /// Retains a stable child scope across inset changes.
-    private SafeArea(Widget child) {
-        scope = new EnvironmentProvider(Environment.empty(), child);
-        scope.derive(this::remaining);
-        children(scope);
+    /// Full immutable constructor.
+    private SafeArea(WidgetModifiers modifiers, WidgetSpec child,
+                         boolean left, boolean top, boolean right, boolean bottom,
+                         boolean consumeInsets, float minLeft, float minTop, float minRight, float minBottom) {
+        super(modifiers);
+        this.child = Objects.requireNonNull(child, "child");
+        this.left = left;
+        this.top = top;
+        this.right = right;
+        this.bottom = bottom;
+        this.consumeInsets = consumeInsets;
+        this.minLeft = minLeft;
+        this.minTop = minTop;
+        this.minRight = minRight;
+        this.minBottom = minBottom;
     }
 
-    /// Insets one child.
-    public static SafeArea of(Widget child) { return new SafeArea(child); }
-
-    /// Only consumed edges disappear from the nested environment.
-    private Environment remaining(Environment env) {
-        if (!consume) return env;
-        var r = env.get(Environment.SAFE_INSETS);
-        return env.with(Environment.SAFE_INSETS, new Rect(left ? 0 : r.x(), top ? 0 : r.y(),
-                right ? 0 : r.width(), bottom ? 0 : r.height()));
+    /// Creates a safe-area wrapper protecting all four edges.
+    public static SafeArea of(WidgetSpec child) {
+        return new SafeArea(WidgetModifiers.EMPTY, child, true, true, true, true, true, 0, 0, 0, 0);
     }
 
-    /// Applies a minimum even on edges excluded from system insets.
-    private Rect padding() {
-        var r = environment().get(Environment.SAFE_INSETS);
-        return new Rect(Math.max(floor.x(), left ? r.x() : 0), Math.max(floor.y(), top ? r.y() : 0),
-                Math.max(floor.width(), right ? r.width() : 0), Math.max(floor.height(), bottom ? r.height() : 0));
+    @Override
+    protected SafeArea withModifiers(WidgetModifiers next) {
+        return new SafeArea(next, child, left, top, right, bottom, consumeInsets, minLeft, minTop, minRight, minBottom);
     }
 
-    /// Includes the left inset.
-    public SafeArea left(boolean enabled) {
-        checkMutation();
-        left = enabled;
-        scope.derive(this::remaining);
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
+    /// Selects which edges apply safe-area insets.
+    public SafeArea edges(boolean left, boolean top, boolean right, boolean bottom) {
+        return new SafeArea(modifiers, child, left, top, right, bottom, consumeInsets, minLeft, minTop, minRight, minBottom);
     }
 
-    /// Includes the top inset.
-    public SafeArea top(boolean enabled) {
-        checkMutation();
-        top = enabled;
-        scope.derive(this::remaining);
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
-    }
-
-    /// Includes the right inset.
-    public SafeArea right(boolean enabled) {
-        checkMutation();
-        right = enabled;
-        scope.derive(this::remaining);
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
-    }
-
-    /// Includes the bottom inset.
-    public SafeArea bottom(boolean enabled) {
-        checkMutation();
-        bottom = enabled;
-        scope.derive(this::remaining);
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
-    }
-
-    /// Controls inset consumption by this scope.
+    /// Controls whether applied insets are consumed for descendants.
     public SafeArea consumeInsets(boolean enabled) {
-        checkMutation();
-        consume = enabled;
-        scope.derive(this::remaining);
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
+        return new SafeArea(modifiers, child, left, top, right, bottom, enabled, minLeft, minTop, minRight, minBottom);
     }
 
-    /// Sets a minimum padding for each physical edge.
+    /// Sets uniform minimum padding on all edges.
+    public SafeArea minimum(float all) {
+        return minimum(all, all, all, all);
+    }
+
+    /// Sets minimum padding per edge.
     public SafeArea minimum(float left, float top, float right, float bottom) {
-        checkMutation();
-        floor = new Rect(AdaptiveLayout.extent(left), AdaptiveLayout.extent(top),
-                AdaptiveLayout.extent(right), AdaptiveLayout.extent(bottom));
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
+        return new SafeArea(modifiers, child, this.left, this.top, this.right, this.bottom,
+                consumeInsets, left, top, right, bottom);
     }
 
-    /// Sets all minimum edges.
-    public SafeArea minimum(float all) { return minimum(all, all, all, all); }
-
-    /// Deflates the available box once and forwards child baselines.
-    @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-        var p = padding();
-        float dx = p.x() + p.width(), dy = p.y() + p.height();
-        var m = cx.layout(scope, limits.deflate(dx, dy), cx.parentUsesBaseline());
-        cx.place(scope, p.x(), p.y());
-        var size = limits.constrain(new Size(m.width() + dx, m.height() + dy));
-        return new LayoutMetrics(size.width(), size.height(), p.y() + m.alphabeticBaseline(), p.x() + m.centralBaseline());
-    }
-
-    /// Adds the two contributing edges.
-    @Override public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float cross) {
-        var p = padding();
-        return cx.intrinsic(scope) + (AdaptiveLayout.inline(kind) != cx.writingMode().isVertical()
-                ? p.x() + p.width() : p.y() + p.height());
+    @Override
+    protected Widget createWidget() {
+        return SafeAreaWidget.of(child.materialize())
+                .left(left).top(top).right(right).bottom(bottom)
+                .consumeInsets(consumeInsets)
+                .minimum(minLeft, minTop, minRight, minBottom);
     }
 }

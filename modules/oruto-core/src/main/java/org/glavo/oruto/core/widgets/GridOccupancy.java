@@ -6,7 +6,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Deterministic 3-step CSS-style placement solver for {@link Grid}.
+/// Deterministic 3-step CSS-style placement solver for {@link GridWidget}.
 @NotNullByDefault
 final class GridOccupancy {
     /// Resolved cell coordinates and spans indexed by child position.

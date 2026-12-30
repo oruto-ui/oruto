@@ -1,6 +1,6 @@
 package org.glavo.oruto.example.gallery;
 
-import org.glavo.oruto.core.widgets.ReadableStage;
+import org.glavo.oruto.core.widgets.ReadableStageWidget;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
@@ -9,7 +9,7 @@ import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.EnvironmentProvider;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.environment.Environment;
@@ -17,14 +17,14 @@ import org.glavo.oruto.core.dnd.DragDataKey;
 import org.glavo.oruto.core.dnd.DragPreview;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.AnchorGravity;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.core.widgets.VirtualList;
+import org.glavo.oruto.core.widgets.VirtualListWidget;
 import org.glavo.oruto.i18n.LocaleFormatter;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.text.WritingMode;
@@ -104,16 +104,16 @@ final class CollectionsPage {
                 TabItem.of(GalleryState.DATA_TAB_EDITOR, m.navEditor(),
                         () -> EditorPage.embed(state, files, fonts, activeFontPicker, openFontPicker)),
                 TabItem.of(GalleryState.DATA_TAB_CHARTS, m.navCharts(), () -> {
-                    var scroll = org.glavo.oruto.core.widgets.ScrollView.of(
-                            ReadableStage.of(1160f, ChartsPage.embed(state, exportChart)).compact(false));
+                    var scroll = org.glavo.oruto.core.widgets.ScrollViewWidget.of(
+                            ReadableStageWidget.of(1160f, ChartsPage.embed(state, exportChart)).compact(false));
                     return state.vertical() ? scroll.fitHeight(true) : scroll.fitWidth(true);
                 })),
                 state.dataTab, state.dataTab::set);
         tabs.bar().testTag("collection-tabs");
 
-        return Box.create().style(s -> s.paddingInline(22f).paddingBlock(16f)).child(
-                Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                        .children(header, FlexItem.grow(1).applyTo(tabs)));
+        return BoxWidget.create().style(s -> s.paddingInline(22f).paddingBlock(16f)).child(
+                FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                        .children(header, FlexItemWidget.grow(1).applyTo(tabs)));
     }
 
     /// Hosts both the Kanban drag-and-drop board and the end-anchored live event stream behind one switcher.
@@ -124,18 +124,18 @@ final class CollectionsPage {
                         SegmentOption.of(1, m.coTabStream())),
                 state.dataWorkspaceMode, state.dataWorkspaceMode::set).size(ControlSize.S);
         switcher.testTag("data.workspaceMode");
-        var body = Switch.of(state.dataWorkspaceMode, mode -> mode == 0 ? boardTab(state) : streamTab(state));
-        return Box.create().style(s -> s.paddingBlock(10f)).child(
-                Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                        .children(Flex.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                                .children(switcher, FlexItem.grow(1).applyTo(Box.create())),
-                                FlexItem.grow(1).applyTo(body)));
+        var body = SwitchWidget.of(state.dataWorkspaceMode, mode -> mode == 0 ? boardTab(state) : streamTab(state));
+        return BoxWidget.create().style(s -> s.paddingBlock(10f)).child(
+                FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                        .children(FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                                .children(switcher, FlexItemWidget.grow(1).applyTo(BoxWidget.create())),
+                                FlexItemWidget.grow(1).applyTo(body)));
     }
 
     /// Builds Tab 0: searchable 25,000-item catalog with Tree, Table/Grid switch, and Detail Inspector.
     private static Widget explorerTab(GalleryState state) {
         var m = state.messages();
-        var panel = Box.create();
+        var panel = BoxWidget.create();
         var search = SearchField.controlled(state.catalogSearch, state.catalogSearch::set)
                 .placeholder(m.coSearch());
         search.input().semanticName(m.coSearch());
@@ -157,10 +157,10 @@ final class CollectionsPage {
         }).size(ControlSize.S).controlStyle(ControlStyle.QUIET);
 
         var tree = new VirtualTree<>(new FolderTree(m), 30, 30, 30, state.treeSelection);
-        var treePane = Box.create().style(s -> s.paddingInline(6f).paddingBlock(8f))
-                .child(Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        var treePane = BoxWidget.create().style(s -> s.paddingInline(6f).paddingBlock(8f))
+                .child(FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(GalleryComponents.fieldLabel(m.coFolders()),
-                                FlexItem.grow(1).applyTo(new FolderSync(state, tree))));
+                                FlexItemWidget.grow(1).applyTo(new FolderSync(state, tree))));
 
         var table = new VirtualTable<>(state.filteredEntries, GalleryState.CatalogEntry::id, List.of(
                 new TableColumn<GalleryState.CatalogEntry>("name", m.coColName(), 192, 120, 340, true,
@@ -203,17 +203,17 @@ final class CollectionsPage {
                 .placement(PopoverPlacement.BOTTOM_END)
                 .padding(10, 10);
 
-        var toolbar = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                state.vertical() ? Box.create().size(38f, 180f).child(search)
-                        : FlexItem.grow(1).applyTo(search),
+        var toolbar = FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                state.vertical() ? BoxWidget.create().size(38f, 180f).child(search)
+                        : FlexItemWidget.grow(1).applyTo(search),
                 viewSwitch, columnsBtn, starBtn, clearBtn);
 
-        var centerPane = Switch.of(state.catalogGridView, isGrid -> {
+        var centerPane = SwitchWidget.of(state.catalogGridView, isGrid -> {
             if (isGrid) {
                 var grid = new VirtualGrid<>(state.filteredEntries, GalleryState.CatalogEntry::id,
                         (item, index) -> gridTile(state, item),
                         172f, 74f, 10f, 10f, 0, 0f, 48, state.gridSelection);
-                return new ContextMenu(Box.create().style(s -> s.paddingInline(10f).paddingBlock(10f)).child(grid), List.of(
+                return new ContextMenu(BoxWidget.create().style(s -> s.paddingInline(10f).paddingBlock(10f)).child(grid), List.of(
                         new MenuItem(m.coStar(), "", false, () -> {
                             @Nullable var entry = selectedEntry(state);
                             if (entry != null) state.toggleStar(entry.id());
@@ -239,8 +239,8 @@ final class CollectionsPage {
         var body = new EnvironmentProvider(
                 Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB), split);
         return panel.style(s -> s.paddingBlock(12f)).child(
-                Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                        .children(toolbar, FlexItem.grow(1).applyTo(body)));
+                FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                        .children(toolbar, FlexItemWidget.grow(1).applyTo(body)));
     }
 
     /// Builds the Columns popover allowing visibility toggling, pin cycling, and layout reset.
@@ -264,7 +264,7 @@ final class CollectionsPage {
                 visible.set(next);
                 table.setColumnVisible(meta.id(), next == CheckState.CHECKED);
             });
-            var pinBtn = Switch.of(pin, p -> ActionButton.of(switch (p) {
+            var pinBtn = SwitchWidget.of(pin, p -> ActionButton.of(switch (p) {
                 case LEFT -> m.coPinLeft();
                 case RIGHT -> m.coPinRight();
                 case NONE -> m.coPinNone();
@@ -277,8 +277,8 @@ final class CollectionsPage {
                 pin.set(next);
                 table.pinColumn(meta.id(), next);
             }).size(ControlSize.S).controlStyle(ControlStyle.QUIET));
-            rows.add(Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(FlexItem.grow(1).applyTo(check), pinBtn));
+            rows.add(FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                    .children(FlexItemWidget.grow(1).applyTo(check), pinBtn));
         }
         rows.add(ActionButton.of(m.coColumnsReset(), () -> {
             int centerIdx = 0;
@@ -295,65 +295,65 @@ final class CollectionsPage {
             table.sortBy(List.of());
             open.set(false);
         }).size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE));
-        return Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        return FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(rows.toArray(Widget[]::new));
     }
 
     /// Builds Tab 2: interactive drag-and-drop Kanban task board supporting cross-column moves and reordering.
     private static Widget boardTab(GalleryState state) {
         var m = state.messages();
-        var toolbar = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItem.grow(1).applyTo(GalleryComponents.text(m.coBoardHint(), 12.5f, 400, true).maxLines(2)),
+        var toolbar = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.coBoardHint(), 12.5f, 400, true).maxLines(2)),
                 ActionButton.of(m.coBoardReset(), state::resetKanban)
                         .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE));
 
-        var columns = Flex.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                FlexItem.grow(1).applyTo(kanbanColumn(state, 0, m.coBoardBacklog())),
-                FlexItem.grow(1).applyTo(kanbanColumn(state, 1, m.coBoardProgress())),
-                FlexItem.grow(1).applyTo(kanbanColumn(state, 2, m.coBoardDone())));
+        var columns = FlexWidget.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexItemWidget.grow(1).applyTo(kanbanColumn(state, 0, m.coBoardBacklog())),
+                FlexItemWidget.grow(1).applyTo(kanbanColumn(state, 1, m.coBoardProgress())),
+                FlexItemWidget.grow(1).applyTo(kanbanColumn(state, 2, m.coBoardDone())));
 
         var body = new EnvironmentProvider(
                 Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB), columns);
-        return Box.create().style(s -> s.paddingBlock(12f)).child(
-                Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                        .children(toolbar, FlexItem.grow(1).applyTo(body)));
+        return BoxWidget.create().style(s -> s.paddingBlock(12f)).child(
+                FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                        .children(toolbar, FlexItemWidget.grow(1).applyTo(body)));
     }
 
     /// Builds a single drop-accepting Kanban column.
     private static Widget kanbanColumn(GalleryState state, int columnIndex, String title) {
         var m = state.messages();
         var listSignal = state.kanbanColumn(columnIndex);
-        var header = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var header = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 GalleryComponents.text(title, 13f, 600, false).maxLines(1),
-                FlexItem.grow(1).applyTo(Box.create()),
+                FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
                 GalleryComponents.badge(() -> String.valueOf(listSignal.get().size()),
                         columnIndex == 2 ? GalleryComponents.Tone.POSITIVE
                                 : columnIndex == 1 ? GalleryComponents.Tone.ACCENT
                                 : GalleryComponents.Tone.NEUTRAL));
 
-        var cardsView = Switch.of(listSignal, items -> {
+        var cardsView = SwitchWidget.of(listSignal, items -> {
             if (items.isEmpty()) {
-                return Box.create().style(s -> s.paddingBlock(24f).paddingInline(12f)).child(
+                return BoxWidget.create().style(s -> s.paddingBlock(24f).paddingInline(12f)).child(
                         GalleryComponents.text(m.coBoardEmpty(), 12f, 400, true).maxLines(1));
             }
             var children = new java.util.ArrayList<Widget>(items.size());
             for (var card : items) {
                 children.add(kanbanCard(state, columnIndex, card));
             }
-            return Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+            return FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                     .children(children.toArray(Widget[]::new));
         });
 
-        var inner = Box.create().style(s -> s.paddingInline(12f).paddingBlock(12f)).child(
-                Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                        .children(header, FlexItem.grow(1).applyTo(cardsView)));
+        var inner = BoxWidget.create().style(s -> s.paddingInline(12f).paddingBlock(12f)).child(
+                FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                        .children(header, FlexItemWidget.grow(1).applyTo(cardsView)));
 
         var dropColumn = DropZone.of(inner, TASK_CARD_KEY)
                 .cornerRadius(10f)
                 .indicator(DropIndicator.INSIDE)
                 .onDrop((card, event) -> state.moveTask(card.id(), columnIndex, null));
 
-        var frame = Box.create().child(dropColumn);
+        var frame = BoxWidget.create().child(dropColumn);
         frame.style(s -> s.rounded(10f).borderWidth(1f)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(frame.environment()).palette().surfaceSubtle()))
                 .bind(StyleKey.BORDER_COLOR, () -> Theme.from(frame.environment()).palette().borderSubtle()));
@@ -362,8 +362,8 @@ final class CollectionsPage {
 
     /// Builds a draggable Kanban task card that also accepts reordering drops before or after itself.
     private static Widget kanbanCard(GalleryState state, int columnIndex, GalleryState.TaskCard card) {
-        var content = Box.create().child(
-                Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.START).children(
+        var content = BoxWidget.create().child(
+                FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.START).children(
                         GalleryComponents.text(card.title(), 12.5f, 600, false).maxLines(2),
                         Badge.of(card.tag()).variant(BadgeVariant.SOFT)));
         content.style(s -> s.paddingInline(12f).paddingBlock(10f).rounded(8f).borderWidth(1f)
@@ -402,11 +402,11 @@ final class CollectionsPage {
     /// Builds Tab 1: end-anchored live telemetry stream backed by VirtualList.
     private static Widget streamTab(GalleryState state) {
         var m = state.messages();
-        var list = new VirtualList<>(state.streamEvents, GalleryState.StreamEvent::seq,
+        var list = new VirtualListWidget<>(state.streamEvents, GalleryState.StreamEvent::seq,
                 (item, index) -> streamRow(item), 42f, 120f, 32, AnchorGravity.END);
 
         var autoTicker = new StreamAutoTicker(state);
-        var toolbar = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var toolbar = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ActionButton.of(m.coStreamAdd1(), () -> state.appendStreamEvents(1))
                         .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL),
                 ActionButton.of(m.coStreamAdd50(), () -> state.appendStreamEvents(50))
@@ -418,7 +418,7 @@ final class CollectionsPage {
                         .size(ControlSize.S).controlStyle(ControlStyle.QUIET),
                 ActionButton.of(m.clear(), state::clearStream)
                         .size(ControlSize.S).variant(ControlVariant.NEGATIVE).controlStyle(ControlStyle.QUIET),
-                FlexItem.grow(1).applyTo(Box.create()),
+                FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
                 GalleryComponents.badge(() -> m.coStreamTotal(state.streamEvents.get().size()),
                         GalleryComponents.Tone.INFORMATIVE),
                 autoTicker);
@@ -427,9 +427,9 @@ final class CollectionsPage {
         var listFrame = borderedSurface(new EnvironmentProvider(
                 Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB), list));
 
-        return Box.create().style(s -> s.paddingBlock(12f)).child(
-                Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                        .children(toolbar, hint, FlexItem.grow(1).applyTo(listFrame)));
+        return BoxWidget.create().style(s -> s.paddingBlock(12f)).child(
+                FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                        .children(toolbar, hint, FlexItemWidget.grow(1).applyTo(listFrame)));
     }
 
     /// Renders a single variable-height row inside the live VirtualList event stream.
@@ -438,9 +438,9 @@ final class CollectionsPage {
         var timeText = GalleryComponents.boundText(() -> item.get().timestamp(), 11.5f, 500, true).maxLines(1);
         var sourceText = GalleryComponents.boundText(() -> item.get().source(), 11.5f, 600, false).maxLines(1);
         var msgText = GalleryComponents.boundText(() -> item.get().message(), 12.5f, 400, false).maxLines(2);
-        var row = Box.create().child(
-                Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                        .children(timeText, levelBadge, sourceText, FlexItem.grow(1).applyTo(msgText)));
+        var row = BoxWidget.create().child(
+                FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                        .children(timeText, levelBadge, sourceText, FlexItemWidget.grow(1).applyTo(msgText)));
         row.style(s -> s.paddingInline(12f).paddingBlock(8f).borderWidth(1f)
                 .bind(StyleKey.BORDER_COLOR, () -> Theme.from(row.environment()).palette().borderSubtle()));
         return row;
@@ -449,13 +449,13 @@ final class CollectionsPage {
     /// Builds the collapsible right-hand Spectrum 2 detail inspector bound to the active selection.
     private static Widget inspectorPane(GalleryState state) {
         var m = state.messages();
-        var content = Switch.of(Signal.computed(() -> selectedEntry(state)), entry -> {
+        var content = SwitchWidget.of(Signal.computed(() -> selectedEntry(state)), entry -> {
             if (entry == null) {
                 return GalleryComponents.text(m.coEmptySel(), 12.5f, 400, true).maxLines(3);
             }
-            return Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+            return FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                     GalleryComponents.text(entry.name(), 15f, 600, false).maxLines(2),
-                    Flex.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.START)
+                    FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.START)
                             .children(GalleryComponents.staticBadge(entry.status(), GalleryComponents.Tone.POSITIVE)),
                     GalleryComponents.divider(false),
                     detailRow(m.coColModule(), entry.module()),
@@ -470,20 +470,20 @@ final class CollectionsPage {
                             .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.QUIET));
         });
         return GalleryComponents.subtlePanel(
-                Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(GalleryComponents.fieldLabel(m.coInspector()), content));
     }
 
     /// Creates a clean key-value line in the catalog detail inspector.
     private static Widget detailRow(String key, String value) {
-        return Flex.create(FlexDirection.BLOCK).gap(2f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+        return FlexWidget.create(FlexDirection.BLOCK).gap(2f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 GalleryComponents.text(key, 11f, 500, true).maxLines(1),
                 GalleryComponents.text(value, 12.5f, 600, false).maxLines(2));
     }
 
     /// Wraps a full-height collection surface in a crisp 1px rounded Spectrum 2 frame.
-    private static Box borderedSurface(Widget content) {
-        var box = Box.create().clipContent(true).child(content);
+    private static BoxWidget borderedSurface(Widget content) {
+        var box = BoxWidget.create().clipContent(true).child(content);
         box.style(s -> s.rounded(12f).borderWidth(1f)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(box.environment()).palette().surface()))
                 .bind(StyleKey.BORDER_COLOR, () -> Theme.from(box.environment()).palette().borderSubtle()));
@@ -499,7 +499,7 @@ final class CollectionsPage {
 
     /// Renders one virtualized marquee-selectable tile inside VirtualGrid.
     private static Widget gridTile(GalleryState state, ReadableSignal<GalleryState.CatalogEntry> item) {
-        var dot = Box.create().size(8f, 8f);
+        var dot = BoxWidget.create().size(8f, 8f);
         dot.style(s -> s.rounded(999f).bind(StyleKey.BACKGROUND, () -> {
             var p = Theme.from(dot.environment()).palette();
             return Brush.solid(switch (item.get().category()) {
@@ -509,14 +509,14 @@ final class CollectionsPage {
                 default -> p.informative();
             });
         }));
-        var tile = Box.create();
+        var tile = BoxWidget.create();
         var title = GalleryComponents.boundText(() -> catalogName(state, item.get(), tile),
                 12.5f, 600, false).maxLines(1);
         var meta = GalleryComponents.boundText(() -> item.get().module(), 11f, 400, true).maxLines(1);
         tile.child(
-                Flex.create(FlexDirection.BLOCK).gap(4f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        Row.create().gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                                .children(dot, FlexItem.grow(1).applyTo(title)),
+                FlexWidget.create(FlexDirection.BLOCK).gap(4f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        RowWidget.create().gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                                .children(dot, FlexItemWidget.grow(1).applyTo(title)),
                         meta));
         tile.style(s -> s.rounded(8f).paddingInline(10f).paddingBlock(10f).borderWidth(1f)
                 .bind(StyleKey.BACKGROUND, () -> {

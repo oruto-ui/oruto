@@ -8,9 +8,9 @@ import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.core.widgets.MainAxisAlignment;
 import org.glavo.oruto.core.widgets.TextWidget;
@@ -116,12 +116,12 @@ public final class EmptyState extends Component {
             float iconEdge = compact ? 18f : 22f;
             var glyph = IconWidget.of(icon).size(iconEdge);
             glyph.style(s -> s.bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().textSecondary()));
-            var badge = Box.create().size(badgeEdge, badgeEdge);
+            var badge = BoxWidget.create().size(badgeEdge, badgeEdge);
             badge.style(s -> s.rounded(badgeEdge * 0.5f)
                     .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().surfaceSubtle()))
                     .bind(StyleKey.BORDER_COLOR, () -> Theme.from(environment()).palette().borderSubtle())
                     .borderWidth(1f));
-            badge.child(Flex.create(FlexDirection.INLINE)
+            badge.child(FlexWidget.create(FlexDirection.INLINE)
                     .mainAxisAlignment(MainAxisAlignment.CENTER)
                     .crossAxisAlignment(CrossAxisAlignment.CENTER)
                     .children(glyph));
@@ -147,8 +147,8 @@ public final class EmptyState extends Component {
             var buttons = new ArrayList<Widget>(2);
             if (secondaryAction != null) buttons.add(new ContentSlot(secondaryAction));
             if (primaryAction != null) buttons.add(new ContentSlot(primaryAction));
-            items.add(Box.create().style(s -> s.paddingBlock(compact ? 2f : 4f))
-                    .child(Flex.create(FlexDirection.INLINE).gap(8f)
+            items.add(BoxWidget.create().style(s -> s.paddingBlock(compact ? 2f : 4f))
+                    .child(FlexWidget.create(FlexDirection.INLINE).gap(8f)
                             .mainAxisAlignment(MainAxisAlignment.CENTER)
                             .crossAxisAlignment(CrossAxisAlignment.CENTER)
                             .children(buttons.toArray(Widget[]::new))));
@@ -156,11 +156,11 @@ public final class EmptyState extends Component {
 
         float padInline = compact ? 16f : 28f;
         float padBlock = compact ? 18f : 32f;
-        var col = Flex.create(FlexDirection.BLOCK).gap(compact ? 6f : 10f)
+        var col = FlexWidget.create(FlexDirection.BLOCK).gap(compact ? 6f : 10f)
                 .mainAxisAlignment(MainAxisAlignment.CENTER)
                 .crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(items.toArray(Widget[]::new));
-        return Box.create().style(s -> s.paddingInline(padInline).paddingBlock(padBlock)).child(col);
+        return BoxWidget.create().style(s -> s.paddingInline(padInline).paddingBlock(padBlock)).child(col);
     }
 
     /// Constrains only maximum inline width so description text wraps cleanly without forcing expansion.

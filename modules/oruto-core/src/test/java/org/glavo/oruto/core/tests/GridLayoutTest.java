@@ -1,7 +1,10 @@
 package org.glavo.oruto.core.tests;
 
-import static org.glavo.oruto.core.spec.CoreUI.*;
 import static org.junit.jupiter.api.Assertions.*;
+import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.Grid;
+import org.glavo.oruto.core.widgets.Text;
 
 import java.util.List;
 import java.util.Objects;
@@ -18,8 +21,8 @@ import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Grid;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.GridWidget;
 import org.glavo.oruto.core.widgets.GridAutoFlow;
 import org.glavo.oruto.core.widgets.GridCellAlign;
 import org.glavo.oruto.core.widgets.GridPlacement;
@@ -29,7 +32,7 @@ import org.glavo.oruto.text.TextDirection;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
-/// Comprehensive tests for Slice 107A general-purpose 2D {@link Grid} layout container and {@link GridSpec}.
+/// Comprehensive tests for Slice 107A general-purpose 2D {@link GridWidget} layout container and {@link GridSpec}.
 @NotNullByDefault
 final class GridLayoutTest {
     private static final float EPS = 0.01f;
@@ -90,9 +93,9 @@ final class GridLayoutTest {
             var env = Environment.empty().with(TextWidget.FONTS, TestFonts.chain());
             var label = TextWidget.of("Label");
             label.style(s -> s.set(StyleKey.FONT_SIZE, 14f));
-            var flex = Box.create();
-            var fixed = Box.create();
-            var grid = Grid.of(GridTrack.auto(), GridTrack.fr(1f), GridTrack.px(80f))
+            var flex = BoxWidget.create();
+            var fixed = BoxWidget.create();
+            var grid = GridWidget.of(GridTrack.auto(), GridTrack.fr(1f), GridTrack.px(80f))
                     .columnGap(10f)
                     .children(label, flex, fixed);
 
@@ -117,13 +120,13 @@ final class GridLayoutTest {
     @Test
     void spanningAndDenseBackfillAvoidOverlap() {
         try (var ui = new UIRuntime()) {
-            var header = Box.create();
-            var sidebar = Box.create();
-            var topRight = Box.create();
-            var backfilled = Box.create();
-            var trailing = Box.create();
+            var header = BoxWidget.create();
+            var sidebar = BoxWidget.create();
+            var topRight = BoxWidget.create();
+            var backfilled = BoxWidget.create();
+            var trailing = BoxWidget.create();
 
-            var grid = Grid.of(GridTrack.repeat(3, GridTrack.px(100f)))
+            var grid = GridWidget.of(GridTrack.repeat(3, GridTrack.px(100f)))
                     .rows(GridTrack.px(40f), GridTrack.px(50f), GridTrack.px(60f))
                     .autoFlow(GridAutoFlow.ROW_DENSE)
                     .child(header, GridPlacement.at(0, 0).columnSpan(2))
@@ -146,11 +149,11 @@ final class GridLayoutTest {
     @Test
     void sparseRowFlowAdvancesCursorWithoutBackfilling() {
         try (var ui = new UIRuntime()) {
-            var pinned = Box.create();
-            var a = Box.create();
-            var b = Box.create();
+            var pinned = BoxWidget.create();
+            var a = BoxWidget.create();
+            var b = BoxWidget.create();
 
-            var grid = Grid.of(GridTrack.px(100f), GridTrack.px(100f))
+            var grid = GridWidget.of(GridTrack.px(100f), GridTrack.px(100f))
                     .rows(GridTrack.px(30f), GridTrack.px(30f))
                     .autoFlow(GridAutoFlow.ROW)
                     .child(pinned, GridPlacement.at(1, 0))
@@ -170,10 +173,10 @@ final class GridLayoutTest {
     @Test
     void columnDenseFlowFillsColumnFirst() {
         try (var ui = new UIRuntime()) {
-            var a = Box.create();
-            var b = Box.create();
-            var c = Box.create();
-            var grid = Grid.of(GridTrack.px(50f), GridTrack.px(50f))
+            var a = BoxWidget.create();
+            var b = BoxWidget.create();
+            var c = BoxWidget.create();
+            var grid = GridWidget.of(GridTrack.px(50f), GridTrack.px(50f))
                     .rows(GridTrack.px(20f), GridTrack.px(20f))
                     .autoFlow(GridAutoFlow.COLUMN_DENSE)
                     .children(a, b, c);
@@ -190,9 +193,9 @@ final class GridLayoutTest {
     @Test
     void minMaxFrClampsFloorAndRedistributesRemainingSpace() {
         try (var ui = new UIRuntime()) {
-            var first = Box.create();
-            var second = Box.create();
-            var grid = Grid.of(GridTrack.minmaxFr(150f, 1f), GridTrack.fr(1f))
+            var first = BoxWidget.create();
+            var second = BoxWidget.create();
+            var grid = GridWidget.of(GridTrack.minmaxFr(150f, 1f), GridTrack.fr(1f))
                     .rows(GridTrack.px(40f))
                     .children(first, second);
 
@@ -213,7 +216,7 @@ final class GridLayoutTest {
             var b = new CountingBox(80f, 35f);
             var c = new CountingBox(40f, 20f);
 
-            var grid = Grid.of(GridTrack.px(70f), GridTrack.auto(), GridTrack.fr(1f))
+            var grid = GridWidget.of(GridTrack.px(70f), GridTrack.auto(), GridTrack.fr(1f))
                     .rows(GridTrack.auto(), GridTrack.fr(1f), GridTrack.px(40f))
                     .gap(8f)
                     .child(header, GridPlacement.at(0, 0).columnSpan(2))
@@ -241,7 +244,7 @@ final class GridLayoutTest {
             var small = TextWidget.of("Small");
             small.style(s -> s.set(StyleKey.FONT_SIZE, 12f));
 
-            var grid = Grid.of(GridTrack.auto(), GridTrack.auto())
+            var grid = GridWidget.of(GridTrack.auto(), GridTrack.auto())
                     .defaultHorizontalAlign(GridCellAlign.START)
                     .defaultVerticalAlign(GridCellAlign.BASELINE)
                     .columnGap(12f)
@@ -264,11 +267,11 @@ final class GridLayoutTest {
     void rtlMirroringReversesColumnOrder() {
         try (var ui = new UIRuntime()) {
             var env = Environment.empty().with(Environment.TEXT_DIRECTION, TextDirection.RTL);
-            var c0 = Box.create();
-            var c1 = Box.create();
-            var c2 = Box.create();
+            var c0 = BoxWidget.create();
+            var c1 = BoxWidget.create();
+            var c2 = BoxWidget.create();
 
-            var grid = Grid.of(GridTrack.px(60f), GridTrack.px(100f), GridTrack.px(80f))
+            var grid = GridWidget.of(GridTrack.px(60f), GridTrack.px(100f), GridTrack.px(80f))
                     .rows(GridTrack.px(30f))
                     .columnGap(10f)
                     .children(c0, c1, c2);
@@ -285,23 +288,23 @@ final class GridLayoutTest {
 
     @Test
     void gridSpecIsReusableAndSupportsCoreUIFactories() {
-        var reusable = grid(GridTrack.px(80f), GridTrack.fr(1f))
+        var reusable = Grid.of(GridTrack.px(80f), GridTrack.fr(1f))
                 .rows(GridTrack.px(30f))
                 .gap(4f)
                 .cells(
-                        cell(text("Key"), GridPlacement.at(0, 0)),
-                        cell(text("Value"), GridPlacement.at(1, 0))
+                        Grid.cell(Text.of("Key"), GridPlacement.at(0, 0)),
+                        Grid.cell(Text.of("Value"), GridPlacement.at(1, 0))
                 );
 
         try (var ui = new UIRuntime()) {
             var env = Environment.empty().with(TextWidget.FONTS, TestFonts.chain());
-            var root = column(reusable, reusable).gap(8f).materialize();
+            var root = Flex.column(reusable, reusable).gap(8f).materialize();
             ui.mount(root, env);
             frame(ui, 300f, 120f);
 
             assertEquals(2, root.children().size());
-            var g1 = (Grid) root.children().get(0);
-            var g2 = (Grid) root.children().get(1);
+            var g1 = (GridWidget) root.children().get(0);
+            var g2 = (GridWidget) root.children().get(1);
             assertNotSame(g1, g2);
             assertNotSame(g1.children().get(0), g2.children().get(0));
             assertEquals(80f, bounds(g1.children().get(0)).width(), EPS);
@@ -314,18 +317,18 @@ final class GridLayoutTest {
     @Test
     void unboundedIntrinsicAndTrackValidation() {
         try (var ui = new UIRuntime()) {
-            var nested = grid(GridTrack.px(50f), GridTrack.fr(1f))
+            var nested = Grid.of(GridTrack.px(50f), GridTrack.fr(1f))
                     .columnGap(10f)
                     .rows(GridTrack.auto())
-                    .cells(box().size(50f, 20f), box().size(90f, 30f));
-            var wrapped = column(nested).materialize();
+                    .cells(Box.empty().size(50f, 20f), Box.empty().size(90f, 30f));
+            var wrapped = Flex.column(nested).materialize();
             ui.mount(wrapped);
             frame(ui, 400f, 200f);
             assertEquals(30f, bounds(wrapped.children().get(0)).height(), EPS);
         }
 
         try (var ui = new UIRuntime()) {
-            var g = Grid.of(GridTrack.px(50f), GridTrack.fr(1f))
+            var g = GridWidget.of(GridTrack.px(50f), GridTrack.fr(1f))
                     .columnGap(10f)
                     .children(new CountingBox(50f, 20f), new CountingBox(90f, 30f));
             var unbounded = new org.glavo.oruto.core.component.ContainerWidget() {
@@ -345,10 +348,10 @@ final class GridLayoutTest {
 
         // Verify Row with bounded 400dp width expands Fr column to fill remaining space (400 - 50 - 10 = 340).
         try (var ui = new UIRuntime()) {
-            var g = Grid.of(GridTrack.px(50f), GridTrack.fr(1f))
+            var g = GridWidget.of(GridTrack.px(50f), GridTrack.fr(1f))
                     .columnGap(10f)
                     .children(new CountingBox(50f, 20f), new CountingBox(90f, 30f));
-            var outer = org.glavo.oruto.core.widgets.Row.create().children(g);
+            var outer = org.glavo.oruto.core.widgets.RowWidget.create().children(g);
             ui.mount(outer);
             frame(ui, 400f, 200f);
             assertEquals(400f, bounds(g).width(), EPS);
@@ -357,8 +360,8 @@ final class GridLayoutTest {
 
         // Verify post-mount setter updates cleanly and triggers relayout.
         try (var ui = new UIRuntime()) {
-            var g = Grid.of(GridTrack.px(50f), GridTrack.fr(1f))
-                    .children(Box.create(), Box.create());
+            var g = GridWidget.of(GridTrack.px(50f), GridTrack.fr(1f))
+                    .children(BoxWidget.create(), BoxWidget.create());
             ui.mount(g);
             frame(ui, 200f, 100f);
             g.columnGap(12f);

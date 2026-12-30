@@ -2,7 +2,7 @@ package org.glavo.oruto.core.tests;
 
 import java.util.ArrayList;
 import org.glavo.oruto.core.input.*;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.*;
@@ -23,7 +23,7 @@ class StylusAndPointerLockTest {
              var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var events = new ArrayList<PointerEvent>();
-            session.mount(Box.create().onPointer(EventPhase.AT_TARGET, cx -> events.add(cx.event())));
+            session.mount(BoxWidget.create().onPointer(EventPhase.AT_TARGET, cx -> events.add(cx.event())));
             session.onPointerEvent(new HostPointerEvent(7, HostPointerKind.PEN, HostPointerAction.DOWN,
                     50, 50, 0, 0, 1, 1, 0, 12)
                     .withStylusAxes(HostStylusTool.ERASER, .42f, -.2f, .3f, .9f).withRelativeDelta(3, -4));

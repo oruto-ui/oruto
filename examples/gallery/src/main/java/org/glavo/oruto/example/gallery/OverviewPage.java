@@ -1,8 +1,8 @@
 package org.glavo.oruto.example.gallery;
 
-import org.glavo.oruto.core.widgets.AdaptivePair;
-import org.glavo.oruto.core.widgets.BreakpointSwitch;
-import org.glavo.oruto.core.widgets.ResponsiveGrid;
+import org.glavo.oruto.core.widgets.AdaptivePairWidget;
+import org.glavo.oruto.core.widgets.BreakpointSwitchWidget;
+import org.glavo.oruto.core.widgets.ResponsiveGridWidget;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
@@ -26,11 +26,11 @@ import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItem;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -67,7 +67,7 @@ final class OverviewPage {
         var hero = buildHero(state);
         var quickBar = buildLiveStudioBar(state, selectLocale, activeFontPicker, openFontPicker);
         var roomsHeader = GalleryComponents.sectionHeader(m.ovShowcaseTitle(), m.ovShowcaseHelp(), null);
-        var grid = ResponsiveGrid.of(280f, List.of(
+        var grid = ResponsiveGridWidget.of(280f, List.of(
                 roomCard(state, GalleryState.PAGE_DESIGN, GalleryIcons.Icon.CONTROLS,
                         m.navControls(), m.ovCardControls(), m.ovTagControls(), GalleryComponents.Tone.ACCENT),
                 roomCard(state, GalleryState.PAGE_TYPOGRAPHY, GalleryIcons.Icon.TYPOGRAPHY,
@@ -79,7 +79,7 @@ final class OverviewPage {
                         m.navGraphics(), m.ovCardGraphics(), m.ovTagGraphics(), GalleryComponents.Tone.ACCENT),
                 roomCard(state, GalleryState.PAGE_PLATFORM, GalleryIcons.Icon.PLATFORM,
                         m.navPlatform(), m.ovCardPlatform(), m.ovTagWebview(), GalleryComponents.Tone.NOTICE))).gap(14f).uniformRowHeight(false);
-        return Flex.create(FlexDirection.BLOCK).gap(state.vertical() ? 26f : 16f)
+        return FlexWidget.create(FlexDirection.BLOCK).gap(state.vertical() ? 26f : 16f)
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(hero, quickBar, roomsHeader, grid);
     }
@@ -112,16 +112,16 @@ final class OverviewPage {
             return current.appearance() == ThemeAppearance.HIGH_CONTRAST
                     ? current : current.withAppearance(ThemeAppearance.DARK);
         }));
-        var actions = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+        var actions = FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(motionBtn, controlsBtn, graphicsBtn);
 
-        var copy = Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.START)
+        var copy = FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.START)
                 .children(eyebrow, title, subtitle, actions);
         var foreground = new EnvironmentProvider(heroTheme.environment(),
-                Box.create().style(s -> s.paddingInline(28f).paddingBlock(state.vertical() ? 38f : 28f)).child(copy));
+                BoxWidget.create().style(s -> s.paddingInline(28f).paddingBlock(state.vertical() ? 38f : 28f)).child(copy));
 
         var lens = new HeroGlassLens(state);
-        return Box.create().clipContent(true).style(s -> s.rounded(18f))
+        return BoxWidget.create().clipContent(true).style(s -> s.rounded(18f))
                 .child(new HeroGlassStage(new HeroAuroraCanvas(state), foreground, lens));
     }
 
@@ -135,7 +135,7 @@ final class OverviewPage {
         languages.semanticName(m.menuLanguage());
         languages.testTag("gallery.overview.language");
 
-        var packs = BreakpointSwitch.ofCompact(464f, compact -> {
+        var packs = BreakpointSwitchWidget.ofCompact(464f, compact -> {
             Widget selector = compact
                     ? ComboBox.controlled(List.of(GalleryState.ThemePack.values()), pack -> pack.label(m),
                             state.themePack, state.themePack::set)
@@ -152,9 +152,9 @@ final class OverviewPage {
                 state::uiFontDisplayLabel, activeFontPicker, state.uiFontFamily::set, openFontPicker);
         fontPicker.testTag("gallery.overview.font");
 
-        var preferences = AdaptivePair.of(388f,
+        var preferences = AdaptivePairWidget.of(388f,
                 GalleryComponents.studioField(m.menuLanguage(), languages), GalleryComponents.studioField(m.tyUiFont(), fontPicker)).gap(12f);
-        var bar = AdaptivePair.of(880f,
+        var bar = AdaptivePairWidget.of(880f,
                 GalleryComponents.studioField(m.menuTheme(), packs), preferences).gap(16f).weights(1.2f, 1f);
         return GalleryComponents.surfaceCard(bar);
     }
@@ -163,22 +163,22 @@ final class OverviewPage {
     private static Widget roomCard(GalleryState state, int destination, GalleryIcons.Icon icon,
                                    String title, String description, @Nullable String subtleMeta,
                                    GalleryComponents.Tone tone) {
-        var iconTile = Box.create().size(34f, 34f).child(
-                Box.create().style(s -> s.paddingInline(9f).paddingBlock(9f))
+        var iconTile = BoxWidget.create().size(34f, 34f).child(
+                BoxWidget.create().style(s -> s.paddingInline(9f).paddingBlock(9f))
                         .child(GalleryIcons.of(icon, 16f, t -> GalleryComponents.toneFg(t, tone))));
         iconTile.style(s -> s.rounded(9f).borderWidth(1f)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(GalleryComponents.toneBg(Theme.from(iconTile.environment()), tone)))
                 .bind(StyleKey.BORDER_COLOR, () -> GalleryComponents.toneBorder(Theme.from(iconTile.environment()), tone)));
 
-        var top = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(iconTile, FlexItem.grow(1).applyTo(GalleryComponents.text(title, 14.5f, 600, false).maxLines(1)));
+        var top = FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(iconTile, FlexItemWidget.grow(1).applyTo(GalleryComponents.text(title, 14.5f, 600, false).maxLines(1)));
         var desc = GalleryComponents.text(description, 12.5f, 400, true).maxLines(3);
-        var content = Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        var content = FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
         if (subtleMeta == null) {
             content.children(top, desc);
         } else {
-            var metaRow = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(GalleryComponents.staticBadge(subtleMeta, tone), FlexItem.grow(1).applyTo(Box.create()));
+            var metaRow = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                    .children(GalleryComponents.staticBadge(subtleMeta, tone), FlexItemWidget.grow(1).applyTo(BoxWidget.create()));
             content.children(top, desc, metaRow);
         }
 
@@ -194,13 +194,13 @@ final class OverviewPage {
     @NotNullByDefault
     private static final class ClickableCard extends ContainerWidget {
         /// Inner content container.
-        private final Box surface;
+        private final BoxWidget surface;
 
         /// Configures pointer and keyboard activation.
         ClickableCard(Runnable onActivate, String label, boolean vertical) {
             focusable(true);
             semanticName(label);
-            surface = Box.create();
+            surface = BoxWidget.create();
             surface.style(s -> s
                     .rounded(14f).paddingInline(18f).paddingBlock(vertical ? 20f : 16f).borderWidth(1f)
                     .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(surface.environment()).palette().surface()))
@@ -263,7 +263,7 @@ final class OverviewPage {
     @NotNullByDefault
     private static final class HeroGlassLens extends ContainerWidget {
         /// Glass card surface.
-        private final Box glass;
+        private final BoxWidget glass;
         /// Relative horizontal center while positioned freely on wide heroes.
         private float fracX = 0.78f;
         /// Relative vertical center while positioned freely on wide heroes.
@@ -288,8 +288,8 @@ final class OverviewPage {
                     + " · " + (state.heroAnimating.get() ? m.ovAnimating() : m.ovIdle()));
             var status = TextWidget.bind(statusText::get).maxLines(1)
                     .style(s -> s.fontSize(11f).fontWeight(600).foreground(Color.argb8(0xffb5f5ec)));
-            glass = Box.create().child(
-                    Flex.create(FlexDirection.BLOCK).gap(4f).crossAxisAlignment(CrossAxisAlignment.START)
+            glass = BoxWidget.create().child(
+                    FlexWidget.create(FlexDirection.BLOCK).gap(4f).crossAxisAlignment(CrossAxisAlignment.START)
                             .children(label, hint, status));
             glass.style(s -> s.rounded(18f).paddingInline(18f).paddingBlock(14f).borderWidth(1f)
                     .borderColor(Color.argb8(0x70ffffff))

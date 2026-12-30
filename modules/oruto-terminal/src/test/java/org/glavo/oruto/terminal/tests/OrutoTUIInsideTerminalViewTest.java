@@ -7,7 +7,7 @@ import org.glavo.oruto.base.resource.FontResourceId;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceKey;
@@ -73,7 +73,7 @@ final class OrutoTUIInsideTerminalViewTest {
             try (var nested = new WindowHostSession(host, window, new UIRuntime(), new TUISurfacePresenter(guest),
                     tracker, RenderThreadingMode.INLINE)) {
                 var theme = TUIThemes.dark();
-                var root = Column.create().style(s -> s.fontSize(TUIMetrics.CELL_HEIGHT_PX))
+                var root = ColumnWidget.create().style(s -> s.fontSize(TUIMetrics.CELL_HEIGHT_PX))
                         .children(ActionButton.of("Submit", clicks::incrementAndGet));
                 nested.mount(root, theme.environment().with(TextWidget.FONTS, fonts));
                 long limit = System.nanoTime() + 3_000_000_000L;

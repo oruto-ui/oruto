@@ -31,7 +31,7 @@ final class SliverFloatingHeaderTest {
 
     /// Uniform document for input tests away from either edge.
     private static SliverViewport document(SliverHeader header) {
-        return SliverViewport.vertical().add(header).add(Box.create().height(3000)).scrollTo(500);
+        return SliverViewport.vertical().add(header).add(BoxWidget.create().height(3000)).scrollTo(500);
     }
 
     /// Published logical screen coordinate.
@@ -76,10 +76,10 @@ final class SliverFloatingHeaderTest {
     /// Sliding a fixed bar leaves the full row hit region available below its visible edge.
     @Test void floatingHits() {
         var clicks = new AtomicInteger();
-        var bar = Box.create();
+        var bar = BoxWidget.create();
         var header = SliverHeader.floating(bar, 80, 80, false, false);
         var rows = SliverList.of(Signal.of(IntStream.range(0, 100).boxed().toList()), i -> i,
-                (value, index) -> Box.create().height(100).child(Button.of("Row", clicks::incrementAndGet)), 100);
+                (value, index) -> BoxWidget.create().height(100).child(Button.of("Row", clicks::incrementAndGet)), 100);
         var view = SliverViewport.create().slivers(header, rows);
         try (var host = host()) {
             host.mount(view);
@@ -112,7 +112,7 @@ final class SliverFloatingHeaderTest {
 
     /// Reverse travel re-expands a pinned toolbar without changing the document.
     @Test void pinnedFloating() {
-        var bar = Box.create();
+        var bar = BoxWidget.create();
         var header = SliverHeader.floating(bar, 48, 120, true, false);
         var view = document(header);
         try (var host = host()) {
@@ -144,7 +144,7 @@ final class SliverFloatingHeaderTest {
     /// A slow release settles in the direction of travel without coasting.
     @Test void touchSnap() {
         for (boolean reduced : new boolean[]{false, true}) {
-            var header = SliverHeader.floating(Box.create(), 80, 80, false, true);
+            var header = SliverHeader.floating(BoxWidget.create(), 80, 80, false, true);
             try (var host = host()) {
                 host.mount(document(header), Environment.empty().with(Environment.REDUCED_MOTION, reduced));
                 drag(host, 30);
@@ -168,7 +168,7 @@ final class SliverFloatingHeaderTest {
 
     /// A slow fling hands off directly to header easing after its last logical sample.
     @Test void coastThenReveal() {
-        var header = SliverHeader.floating(Box.create(), 80, 80, false, true);
+        var header = SliverHeader.floating(BoxWidget.create(), 80, 80, false, true);
         var view = document(header);
         try (var host = host()) {
             host.mount(view);
@@ -189,7 +189,7 @@ final class SliverFloatingHeaderTest {
 
     /// Fresh wheel travel interrupts a running snap and starts its own silent interval.
     @Test void wheelInterrupt() {
-        var header = SliverHeader.floating(Box.create(), 80, 80, false, true);
+        var header = SliverHeader.floating(BoxWidget.create(), 80, 80, false, true);
         var view = document(header);
         try (var host = host()) {
             host.mount(view);
@@ -210,7 +210,7 @@ final class SliverFloatingHeaderTest {
 
     /// Trackpad phases settle once even when the terminal event carries travel.
     @Test void trackpadAndInterrupt() {
-        var header = SliverHeader.floating(Box.create(), 48, 120, true, true);
+        var header = SliverHeader.floating(BoxWidget.create(), 48, 120, true, true);
         try (var host = host()) {
             host.mount(document(header));
             scroll(host, -10, ScrollPhase.BEGAN);
@@ -237,7 +237,7 @@ final class SliverFloatingHeaderTest {
 
     /// Wheel silence uses a replaceable deadline and launches a finite reveal only when due.
     @Test void wheelIdle() {
-        var header = SliverHeader.floating(Box.create(), 80, 80, false, true);
+        var header = SliverHeader.floating(BoxWidget.create(), 80, 80, false, true);
         var view = document(header);
         try (var host = host()) {
             host.mount(view);
@@ -272,7 +272,7 @@ final class SliverFloatingHeaderTest {
     /// Mount teardown releases both the wheel alarm and a running reveal.
     @Test void teardown() {
         for (int ms : new int[]{90, 200}) {
-            var header = SliverHeader.floating(Box.create(), 80, 80, false, true);
+            var header = SliverHeader.floating(BoxWidget.create(), 80, 80, false, true);
             try (var host = host()) {
                 var view = document(header);
                 host.mount(view);
@@ -292,11 +292,11 @@ final class SliverFloatingHeaderTest {
 
     /// Section seeks leave room for global chrome and nested keys survive preceding edits.
     @Test void dynamicDocument() {
-        var bar = SliverHeader.floating(Box.create(), 48, 104, true, true);
-        var first = SliverSection.of("a", SliverHeader.pinned(Box.create(), 36), SliverBox.of(Box.create().height(300)));
-        var label = Box.create();
+        var bar = SliverHeader.floating(BoxWidget.create(), 48, 104, true, true);
+        var first = SliverSection.of("a", SliverHeader.pinned(BoxWidget.create(), 36), SliverBox.of(BoxWidget.create().height(300)));
+        var label = BoxWidget.create();
         var rows = SliverList.of(Signal.of(IntStream.range(0, 100).boxed().toList()), i -> i,
-                (item, index) -> Box.create().height(40), 40).key("rows");
+                (item, index) -> BoxWidget.create().height(40), 40).key("rows");
         var second = SliverSection.of("b", SliverHeader.pinned(label, 36), rows);
         var view = SliverViewport.create().slivers(bar, first, second);
         try (var host = host()) {
@@ -311,7 +311,7 @@ final class SliverFloatingHeaderTest {
             view.scrollToKey("rows", 40, 12);
             host.commit();
             double offset = view.scrollOffset();
-            view.slivers(SliverBox.of(Box.create().height(120)), bar, first, second);
+            view.slivers(SliverBox.of(BoxWidget.create().height(120)), bar, first, second);
             host.commit();
             assertEquals(offset + 120, view.scrollOffset());
             assertEquals(new SliverAnchor("rows", 40, 12), view.anchor());

@@ -10,10 +10,10 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.scroll.*;
 import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.ScrollView;
-import org.glavo.oruto.core.widgets.VirtualList;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
+import org.glavo.oruto.core.widgets.VirtualListWidget;
 import org.glavo.oruto.widgets.collection.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
@@ -70,7 +70,7 @@ final class VirtualCollectionScrollTest {
 
     /// Six columns with a 40 dp pitch.
     private static VirtualGrid<Integer> grid() {
-        return new VirtualGrid<>(Signal.of(items()), i -> i, (item, index) -> Box.create(),
+        return new VirtualGrid<>(Signal.of(items()), i -> i, (item, index) -> BoxWidget.create(),
                 50, 40, 0, 0, 6, 0, 48, new SelectionModel<>(SelectionMode.MULTIPLE));
     }
 
@@ -93,22 +93,22 @@ final class VirtualCollectionScrollTest {
     /// Pinned edges occupy 50 dp and each center column occupies 100 dp.
     private static TableColumn<Integer> column(String name, ColumnPin pin) {
         return new TableColumn<Integer>(name, name, pin == ColumnPin.NONE ? 100 : 50, 30, 200,
-                true, Integer::compare, (item, index) -> Box.create()).withPin(pin);
+                true, Integer::compare, (item, index) -> BoxWidget.create()).withPin(pin);
     }
 
     /// The first scrollable column supplies an editor without its own pointer capture.
     private static VirtualTable<Integer> table() {
         return new VirtualTable<>(Signal.of(items()), i -> i, List.of(
                 column("L", ColumnPin.LEFT), column("A", ColumnPin.NONE).withEditor(ctx ->
-                        Box.create().size(90, 28).hitTestPolicy(HitTestPolicy.OPAQUE)),
+                        BoxWidget.create().size(90, 28).hitTestPolicy(HitTestPolicy.OPAQUE)),
                 column("B", ColumnPin.NONE), column("C", ColumnPin.NONE), column("D", ColumnPin.NONE),
                 column("E", ColumnPin.NONE), column("R", ColumnPin.RIGHT)));
     }
 
     /// Wraps a fixed inner viewport in a document that can consume both axes.
-    private static ScrollView outer(Widget inner) {
-        return ScrollView.of(Column.create().children(Box.create().size(300, 160).child(inner),
-                Box.create().size(600, 400)));
+    private static ScrollViewWidget outer(Widget inner) {
+        return ScrollViewWidget.of(ColumnWidget.create().children(BoxWidget.create().size(300, 160).child(inner),
+                BoxWidget.create().size(600, 400)));
     }
 
     /// Reads the placement used by this frame's hit tests.
@@ -208,7 +208,7 @@ final class VirtualCollectionScrollTest {
     @Test void tableInGrid() {
         var table = table();
         var grid = new VirtualGrid<>(Signal.of(items()), i -> i, (item, index) -> index.peek() == 0
-                ? table : Box.create(), 300, 160, 0, 0, 1, 0, 8, new SelectionModel<>(SelectionMode.SINGLE));
+                ? table : BoxWidget.create(), 300, 160, 0, 0, 1, 0, 8, new SelectionModel<>(SelectionMode.SINGLE));
         try (var ui = mount(grid, false)) {
             touch(ui, DOWN, 100, 100, 1);
             assertSame(table, Objects.requireNonNull(ui.inputDispatcher().capturedTarget(1)).widget());
@@ -225,8 +225,8 @@ final class VirtualCollectionScrollTest {
     /// A list can receive the exact remainder from a realized grid without replacing its live row.
     @Test void gridInList() {
         var grid = grid();
-        var list = VirtualList.of(Signal.of(items()), i -> i, (item, index) -> index.peek() == 0
-                ? Box.create().size(300, 160).child(grid) : Box.create().size(300, 160), 160);
+        var list = VirtualListWidget.of(Signal.of(items()), i -> i, (item, index) -> index.peek() == 0
+                ? BoxWidget.create().size(300, 160).child(grid) : BoxWidget.create().size(300, 160), 160);
         try (var ui = mount(list, false)) {
             grid.scrollTo(grid.verticalScrollPosition().maxScrollExtent() - 5);
             ui.commitFrame(1);

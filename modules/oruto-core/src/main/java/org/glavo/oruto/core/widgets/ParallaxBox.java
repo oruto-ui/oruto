@@ -1,53 +1,59 @@
 package org.glavo.oruto.core.widgets;
 
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
+
 import java.util.Objects;
-import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.scroll.ScrollTransformSpec;
+import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
-/// Single-child container driving compositor parallax translation from a {@link ScrollableViewport}
-/// with zero layout invalidation during scroll and automatic suppression under `REDUCED_MOTION`.
+/// Immutable declarative specification for {@link ParallaxBoxWidget}.
 @NotNullByDefault
-public final class ParallaxBox extends ContainerWidget {
-    /// Scroll viewport supplying live offset expressions.
+public final class ParallaxBox extends AbstractWidgetSpec<ParallaxBox> {
+    /// Scroll source driving parallax motion.
     private final ScrollableViewport scrollSource;
-    /// Parallax multiplier (`0.5f` moves at half scroll speed).
+    /// Parallax speed multiplier.
     private final float speed;
-    /// Minimum clamped translation offset.
-    private float minOffset = -10_000f;
-    /// Maximum clamped translation offset.
-    private float maxOffset = 10_000f;
+    /// Wrapped child specification.
+    private final WidgetSpec child;
+    /// Optional minimum parallax offset clamp.
+    private final @Nullable Float minOffset;
+    /// Optional maximum parallax offset clamp.
+    private final @Nullable Float maxOffset;
 
-    /// Creates a parallax wrapper bound to {@code scrollSource}.
-    public static ParallaxBox of(ScrollableViewport scrollSource, float speed, Widget child) {
-        return new ParallaxBox(scrollSource, speed, child);
-    }
-
-    /// Initializes the parallax wrapper and installs its compositor scroll-driven transform.
-    private ParallaxBox(ScrollableViewport scrollSource, float speed, Widget child) {
+    /// Full immutable constructor.
+    private ParallaxBox(WidgetModifiers modifiers, ScrollableViewport scrollSource, float speed,
+                            WidgetSpec child, @Nullable Float minOffset, @Nullable Float maxOffset) {
+        super(modifiers);
         this.scrollSource = Objects.requireNonNull(scrollSource, "scrollSource");
-        if (!Float.isFinite(speed)) throw new IllegalArgumentException("Nonfinite parallax speed");
         this.speed = speed;
-        children(Objects.requireNonNull(child, "child"));
-        applyTransform();
-    }
-
-    /// Restricts parallax translation into `[minOffset, maxOffset]`.
-    public ParallaxBox range(float minOffset, float maxOffset) {
-        checkMutation();
-        if (!Float.isFinite(minOffset) || !Float.isFinite(maxOffset) || minOffset > maxOffset) {
-            throw new IllegalArgumentException("Invalid parallax range");
-        }
+        this.child = Objects.requireNonNull(child, "child");
         this.minOffset = minOffset;
         this.maxOffset = maxOffset;
-        applyTransform();
-        return this;
     }
 
-    /// Installs or updates the declarative scroll-driven transform specification.
-    private void applyTransform() {
-        scrollDrivenTransform(scrollSource, ScrollTransformSpec.parallaxY(speed, minOffset, maxOffset));
+    /// Creates a parallax box driven by {@code scrollSource} at {@code speed}.
+    public static ParallaxBox of(ScrollableViewport scrollSource, float speed, WidgetSpec child) {
+        return new ParallaxBox(WidgetModifiers.EMPTY, scrollSource, speed, child, null, null);
+    }
+
+    @Override
+    protected ParallaxBox withModifiers(WidgetModifiers next) {
+        return new ParallaxBox(next, scrollSource, speed, child, minOffset, maxOffset);
+    }
+
+    /// Returns a copy clamping parallax displacement to {@code [minOffset, maxOffset]}.
+    public ParallaxBox range(float minOffset, float maxOffset) {
+        return new ParallaxBox(modifiers, scrollSource, speed, child, minOffset, maxOffset);
+    }
+
+    @Override
+    protected Widget createWidget() {
+        var box = ParallaxBoxWidget.of(scrollSource, speed, child.materialize());
+        if (minOffset != null && maxOffset != null) box.range(minOffset, maxOffset);
+        return box;
     }
 }

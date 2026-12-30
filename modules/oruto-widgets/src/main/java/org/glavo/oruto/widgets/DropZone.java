@@ -23,7 +23,7 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -209,12 +209,12 @@ public final class DropZone<T> extends Component {
         /// Owning drop zone configuration and reactive hover state.
         private final DropZone<?> owner;
         /// Child box placed at full target bounds, carrying the reactive hover fill.
-        private final Box inner;
+        private final BoxWidget inner;
 
         /// Wraps the zone child in a container that paints highlight borders and insertion cues in overlay order.
         IndicatorBox(DropZone<?> owner, Widget child) {
             this.owner = owner;
-            inner = Box.create().child(new ContentSlot(child));
+            inner = BoxWidget.create().child(new ContentSlot(child));
             inner.style(s -> {
                 s.rounded(owner.cornerRadius);
                 if (owner.highlightWhileOver) {

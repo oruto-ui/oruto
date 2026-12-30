@@ -7,7 +7,7 @@ import org.glavo.oruto.core.input.GestureArenaEntry;
 import org.glavo.oruto.core.input.GestureRecognizer;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -24,7 +24,7 @@ final class HeadlessTestPlatformDeadlineTest {
     /// A quiescent mounted surface at time zero.
     private static HeadlessTestPlatform platform() {
         var host = HeadlessTestPlatform.create(new Size(100, 100), 1, Color.WHITE);
-        host.mount(Box.create());
+        host.mount(BoxWidget.create());
         return host;
     }
 
@@ -69,7 +69,7 @@ final class HeadlessTestPlatformDeadlineTest {
                 /// Release was already delivered, so the win immediately finishes.
                 @Override public void onEnded(GestureArenaEntry entry) { calls.add("ended"); }
             }
-            host.mount(Box.create().addGestureRecognizer(new Delayed()));
+            host.mount(BoxWidget.create().addGestureRecognizer(new Delayed()));
             host.click(5, 5);
             host.advanceTime(Duration.ofMillis(299));
             assertEquals(List.of("UP"), calls);

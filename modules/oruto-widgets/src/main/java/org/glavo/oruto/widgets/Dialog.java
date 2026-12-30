@@ -7,7 +7,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.MountGuard;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
-import org.glavo.oruto.core.component.Show;
+import org.glavo.oruto.core.component.ShowWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.focus.FocusScopeConfig;
 import org.glavo.oruto.core.focus.FocusTarget;
@@ -20,11 +20,11 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.Alignment;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.MainAxisAlignment;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.theme.ActionRole;
@@ -231,7 +231,7 @@ public final class Dialog extends Component {
                 });
             }
         });
-        return Show.when(visible, this::panel);
+        return ShowWidget.when(visible, this::panel);
     }
 
     /// Releases saved focus references when the dialog unmounts while open.
@@ -328,8 +328,8 @@ public final class Dialog extends Component {
                 ? TextWidget.of(title).style(s -> s.bind(StyleKey.FONT_SIZE,
                         () -> Theme.from(environment()).fontSize(org.glavo.oruto.theme.ControlSize.XL))
                     .bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().textPrimary()))
-                : Box.create();
-        var extent = Box.create();
+                : BoxWidget.create();
+        var extent = BoxWidget.create();
         var card = extent.borderWidth(org.glavo.oruto.core.layout.BorderWidth.dp(1))
                 .style(s -> s.paddingInline(24).paddingBlock(24)
                         .bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().textPrimary())
@@ -342,7 +342,7 @@ public final class Dialog extends Component {
                                     ? current.palette().border() : current.palette().borderSubtle();
                         })
                         .bind(StyleKey.SHADOW, () -> Theme.from(environment()).metrics().elevationLg()))
-                .child(Flex.create(FlexDirection.BLOCK).crossAxisAlignment(org.glavo.oruto.core.widgets.CrossAxisAlignment.STRETCH)
+                .child(FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(org.glavo.oruto.core.widgets.CrossAxisAlignment.STRETCH)
                         .gap(18).children(heading, new ContentSlot(body), actions));
         var cardSlot = new org.glavo.oruto.core.component.ContainerWidget() {
             { children(card); }
@@ -358,9 +358,9 @@ public final class Dialog extends Component {
                 return m;
             }
         };
-        var scrim = Box.create().style(s -> s.bind(StyleKey.BACKGROUND,
+        var scrim = BoxWidget.create().style(s -> s.bind(StyleKey.BACKGROUND,
                         () -> Brush.solid(Theme.from(environment()).palette().overlayScrim())))
-                .child(Stack.create().alignment(Alignment.CENTER).children(cardSlot));
+                .child(StackWidget.create().alignment(Alignment.CENTER).children(cardSlot));
         return scrim.semanticName(title).focusScope(new FocusScopeConfig(true, 0))
                 .hitTestPolicy(HitTestPolicy.MODAL_BARRIER)
                 .onKey(EventPhase.BUBBLING, this::dialogKey)

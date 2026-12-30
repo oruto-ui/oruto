@@ -1,7 +1,7 @@
 package org.glavo.oruto.theme.material3.component;
 
-import org.glavo.oruto.core.widgets.SafeArea;
-import org.glavo.oruto.core.widgets.BreakpointSwitch;
+import org.glavo.oruto.core.widgets.SafeAreaWidget;
+import org.glavo.oruto.core.widgets.BreakpointSwitchWidget;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -13,11 +13,11 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.text.TextDirection;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -76,7 +76,7 @@ public final class M3AdaptiveNavigationScaffold extends ContainerWidget {
     /// Optional factory supplying a floating action button.
     private @Nullable Supplier<Widget> fabFactory;
     /// Internal switching container.
-    private final BreakpointSwitch<org.glavo.oruto.core.environment.WindowSizeClass> host;
+    private final BreakpointSwitchWidget<org.glavo.oruto.core.environment.WindowSizeClass> host;
 
     /// Constructs an adaptive scaffold backed by branch factories so breakpoint switches never collide on mount ownership.
     public M3AdaptiveNavigationScaffold(Supplier<List<M3NavigationItem>> itemsFactory,
@@ -87,7 +87,7 @@ public final class M3AdaptiveNavigationScaffold extends ContainerWidget {
         this.selectedId = Objects.requireNonNull(selectedId);
         this.onSelect = Objects.requireNonNull(onSelect);
         this.bodyFactory = Objects.requireNonNull(bodyFactory);
-        this.host = BreakpointSwitch.ofSizeClass(value -> buildForSizeClass(WindowSizeClass.fromCore(value)));
+        this.host = BreakpointSwitchWidget.ofSizeClass(value -> buildForSizeClass(WindowSizeClass.fromCore(value)));
         children(host);
     }
 
@@ -113,23 +113,23 @@ public final class M3AdaptiveNavigationScaffold extends ContainerWidget {
     private Widget buildForSizeClass(WindowSizeClass cls) {
         var items = itemsFactory.get();
         var body = bodyFactory.get();
-        FlexItem.grow(1f).applyTo(body);
+        FlexItemWidget.grow(1f).applyTo(body);
 
         var mainArea = topBarFactory != null
-                ? Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                ? ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(topBarFactory.get(), body)
                 : body;
-        FlexItem.grow(1f).applyTo(mainArea);
+        FlexItemWidget.grow(1f).applyTo(mainArea);
 
         return switch (cls) {
             case COMPACT -> {
                 var navBar = M3NavigationBar.controlled(items, selectedId, onSelect);
-                var stacked = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                var stacked = ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(mainArea, navBar);
                 if (fabFactory == null) {
-                    yield SafeArea.of(stacked).bottom(false);
+                    yield SafeAreaWidget.of(stacked).bottom(false);
                 }
-                yield SafeArea.of(new FloatingFabLayer(stacked, navBar, fabFactory.get())).bottom(false);
+                yield SafeAreaWidget.of(new FloatingFabLayer(stacked, navBar, fabFactory.get())).bottom(false);
             }
             case MEDIUM -> {
                 var rail = M3NavigationRail.controlled(items, selectedId, onSelect);
@@ -142,18 +142,18 @@ public final class M3AdaptiveNavigationScaffold extends ContainerWidget {
                     }
                     rail.header(fab);
                 }
-                var row = Row.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                var row = RowWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(rail, mainArea);
-                yield SafeArea.of(row);
+                yield SafeAreaWidget.of(row);
             }
             case EXPANDED, LARGE, EXTRA_LARGE -> {
                 var drawer = M3NavigationDrawer.standard(items, selectedId, onSelect);
                 if (fabFactory != null) {
-                    drawer.header(Box.create().style(s -> s.paddingBlock(8f)).child(fabFactory.get()));
+                    drawer.header(BoxWidget.create().style(s -> s.paddingBlock(8f)).child(fabFactory.get()));
                 }
-                var row = Row.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                var row = RowWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(drawer, mainArea);
-                yield SafeArea.of(row);
+                yield SafeAreaWidget.of(row);
             }
         };
     }

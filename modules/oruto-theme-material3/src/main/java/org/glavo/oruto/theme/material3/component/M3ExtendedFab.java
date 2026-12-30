@@ -27,7 +27,7 @@ import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -224,7 +224,7 @@ public final class M3ExtendedFab extends Component implements OverlayPainter, Un
         } else {
             layout.children(labelWidget);
         }
-        return Box.create().clipContent(true).child(layout);
+        return BoxWidget.create().clipContent(true).child(layout);
     }
 
     /// Paints the MD3 outer keyboard focus ring above children.

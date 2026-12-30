@@ -17,8 +17,8 @@ import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.TweenTransition;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.render.cpu.*;
 import org.glavo.oruto.scene.resource.SceneAlphaMode;
@@ -37,10 +37,10 @@ final class IncrementalPipelineTest {
     private static Widget tree(int levels, Widget last) {
         var children = new Widget[10];
         for (int i = 0; i < children.length; i++) {
-            Widget leaf = i == 9 ? last : Box.create().size(1, 1);
+            Widget leaf = i == 9 ? last : BoxWidget.create().size(1, 1);
             children[i] = levels == 1 ? leaf : tree(levels - 1, leaf);
         }
-        return Stack.create().children(children);
+        return StackWidget.create().children(children);
     }
 
     /// Publishes the reference viewport.
@@ -103,7 +103,7 @@ final class IncrementalPipelineTest {
     /// Keeps the paragraph in an independently sized slot.
     private static Widget textTree(Signal<String> value) {
         var label = TextWidget.bind(value::get).fonts(TestFonts.chain());
-        return tree(4, Box.create().child(label).fixedSize(200, 40));
+        return tree(4, BoxWidget.create().child(label).fixedSize(200, 40));
     }
 
     /// A new paragraph does not force sibling measurements.
@@ -144,15 +144,15 @@ final class IncrementalPipelineTest {
     @Test
     void intrinsicConsumerPenetratesRelayoutBoundary() {
         try (var ui = new UIRuntime(); var fresh = new UIRuntime()) {
-            var leaf = Box.create().width(10);
+            var leaf = BoxWidget.create().width(10);
             var parent = new Probe();
-            mount(ui, parent.children(Box.create().child(leaf)));
+            mount(ui, parent.children(BoxWidget.create().child(leaf)));
             leaf.width(24);
             ui.commitFrame(2);
             assertEquals(1, parent.measureCount());
             assertEquals(24, parent.width);
             var reference = new Probe();
-            mount(fresh, reference.children(Box.create().child(Box.create().width(24))));
+            mount(fresh, reference.children(BoxWidget.create().child(BoxWidget.create().width(24))));
             compareGeometry(reference, parent);
         }
     }
@@ -161,7 +161,7 @@ final class IncrementalPipelineTest {
     @Test
     void inheritedStylePropagatesOnlyToAffectedBranch() {
         try (var ui = new UIRuntime()) {
-            var root = tree(4, Box.create());
+            var root = tree(4, BoxWidget.create());
             var branch = root.children().getFirst().children().getFirst();
             var shield = branch.children().getFirst();
             shield.style(s -> s.foreground(Color.BLACK));
@@ -195,10 +195,10 @@ final class IncrementalPipelineTest {
     void hitGeometryInvalidatesOnClipDisabledPolicyAndOverlay() {
         try (var ui = new UIRuntime()) {
             var popup = new Popup();
-            var box = Box.create().size(32, 32).child(Box.create()).style(s -> s.background(Color.WHITE));
+            var box = BoxWidget.create().size(32, 32).child(BoxWidget.create()).style(s -> s.background(Color.WHITE));
             popup.children(box);
-            var other = Box.create().size(32, 32).style(s -> s.background(Color.BLACK));
-            mount(ui, Stack.create().children(popup, other));
+            var other = BoxWidget.create().size(32, 32).style(s -> s.background(Color.BLACK));
+            mount(ui, StackWidget.create().children(popup, other));
             box.style(s -> s.background(Color.srgb(1, 0, 0)));
             ui.commitFrame(2);
             assertFalse(ui.lastCommitMetrics().hitTestRebuilt());
@@ -252,11 +252,11 @@ final class IncrementalPipelineTest {
     @Test
     void movableContent() {
         try (var ui = new UIRuntime()) {
-            var leaf = Box.create().size(12, 12);
+            var leaf = BoxWidget.create().size(12, 12);
             var live = new MovableContent(leaf);
-            var from = Stack.create().children(live).style(s -> s.foreground(Color.BLACK));
-            var to = Stack.create().style(s -> s.foreground(Color.WHITE));
-            mount(ui, Stack.create().children(from, Stack.offset(Stack.create().children(to), 20, 0)));
+            var from = StackWidget.create().children(live).style(s -> s.foreground(Color.BLACK));
+            var to = StackWidget.create().style(s -> s.foreground(Color.WHITE));
+            mount(ui, StackWidget.create().children(from, StackWidget.offset(StackWidget.create().children(to), 20, 0)));
             assertEquals(3, leaf.depth());
             live.moveTo(to);
             ui.commitFrame(2);
@@ -271,7 +271,7 @@ final class IncrementalPipelineTest {
     void animatingStyleTransitionTicksAndQuiesces() {
         try (var ui = new UIRuntime()) {
             var color = Signal.of(Color.BLACK);
-            var box = Box.create().style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(color.get()))
+            var box = BoxWidget.create().style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(color.get()))
                     .transition(StyleKey.BACKGROUND, new TweenTransition(100, Easing.LINEAR)));
             mount(ui, tree(3, box));
             color.set(Color.WHITE);
@@ -290,8 +290,8 @@ final class IncrementalPipelineTest {
     @Test
     void windowResizeRelayoutsAndReusesUnchangedFixedSubtrees() {
         try (var ui = new UIRuntime()) {
-            var leaf = Box.create().fixedSize(20, 20);
-            var root = Stack.create().children(Box.create().child(leaf).fixedSize(20, 20));
+            var leaf = BoxWidget.create().fixedSize(20, 20);
+            var root = StackWidget.create().children(BoxWidget.create().child(leaf).fixedSize(20, 20));
             mount(ui, root);
             ui.configureViewport(new Size(300, 80), 1, Color.WHITE);
             ui.commitFrame(2);

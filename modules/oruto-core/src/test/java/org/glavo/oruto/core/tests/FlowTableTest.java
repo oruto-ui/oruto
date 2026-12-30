@@ -1,7 +1,10 @@
 package org.glavo.oruto.core.tests;
 
-import static org.glavo.oruto.core.spec.CoreUI.*;
 import static org.junit.jupiter.api.Assertions.*;
+import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlowTable;
+import org.glavo.oruto.core.widgets.Text;
 
 import java.lang.foreign.ValueLayout;
 import java.util.List;
@@ -19,7 +22,7 @@ import org.glavo.oruto.core.layout.IntrinsicContext;
 import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
-import org.glavo.oruto.core.widgets.FlowTable;
+import org.glavo.oruto.core.widgets.FlowTableWidget;
 import org.glavo.oruto.core.widgets.FlowTableCell;
 import org.glavo.oruto.core.widgets.FlowTableRow;
 import org.glavo.oruto.core.widgets.TableLayoutMode;
@@ -38,7 +41,7 @@ import org.glavo.oruto.text.TextDirection;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
-/// Comprehensive tests for Slice 107C auto-column document {@link FlowTable} and {@link FlowTableSpec}.
+/// Comprehensive tests for Slice 107C auto-column document {@link FlowTableWidget} and {@link FlowTableSpec}.
 @NotNullByDefault
 final class FlowTableTest {
     private static final float EPS = 0.05f;
@@ -84,12 +87,12 @@ final class FlowTableTest {
 
     @Test
     void autoColumnSizingKeepsCompactColumnsNarrowAndExpandsProse() {
-        var table = FlowTable.of(
-                FlowTableRow.header(text("ID"), text("Short"), text("Description")),
+        var table = FlowTableWidget.of(
+                FlowTableRow.header(Text.of("ID"), Text.of("Short"), Text.of("Description")),
                 FlowTableRow.cells(
-                        text("1"),
-                        text("OK"),
-                        text("A long descriptive paragraph that wraps cleanly across multiple lines inside the auto column")
+                        Text.of("1"),
+                        Text.of("OK"),
+                        Text.of("A long descriptive paragraph that wraps cleanly across multiple lines inside the auto column")
                 )
         ).cellPadding(8f, 6f).borderWidth(1f);
 
@@ -113,19 +116,19 @@ final class FlowTableTest {
 
     @Test
     void colSpanAndRowSpanAvoidOverlapAndCalculateHeight() {
-        var table = FlowTable.of(
+        var table = FlowTableWidget.of(
                 FlowTableRow.of(
-                        FlowTableCell.header(box().size(120f, 24f)).columnSpan(2),
-                        FlowTableCell.header(box().size(60f, 24f))
+                        FlowTableCell.header(Box.empty().size(120f, 24f)).columnSpan(2),
+                        FlowTableCell.header(Box.empty().size(60f, 24f))
                 ),
                 FlowTableRow.of(
-                        FlowTableCell.of(box().size(60f, 60f)).rowSpan(2),
-                        FlowTableCell.of(box().size(60f, 20f)),
-                        FlowTableCell.of(box().size(60f, 20f))
+                        FlowTableCell.of(Box.empty().size(60f, 60f)).rowSpan(2),
+                        FlowTableCell.of(Box.empty().size(60f, 20f)),
+                        FlowTableCell.of(Box.empty().size(60f, 20f))
                 ),
                 FlowTableRow.of(
-                        FlowTableCell.of(box().size(60f, 25f)),
-                        FlowTableCell.of(box().size(60f, 25f))
+                        FlowTableCell.of(Box.empty().size(60f, 25f)),
+                        FlowTableCell.of(Box.empty().size(60f, 25f))
                 )
         ).cellPadding(4f, 4f).borderWidth(1f).stretchToWidth(false);
 
@@ -154,14 +157,14 @@ final class FlowTableTest {
         var l3 = new CountingLeaf(40f, 80f, 30f);
         var l4 = new CountingLeaf(50f, 100f, 25f);
 
-        WidgetSpec spec = flowTable(
+        WidgetSpec spec = FlowTable.of(
                 FlowTableRow.of(
-                        FlowTableCell.of(component(() -> l1)).columnSpan(2),
-                        FlowTableCell.of(component(() -> l2))
+                        FlowTableCell.of(WidgetSpec.fromFactory(() -> l1)).columnSpan(2),
+                        FlowTableCell.of(WidgetSpec.fromFactory(() -> l2))
                 ),
                 FlowTableRow.of(
-                        FlowTableCell.of(component(() -> l3)),
-                        FlowTableCell.of(component(() -> l4)).columnSpan(2)
+                        FlowTableCell.of(WidgetSpec.fromFactory(() -> l3)),
+                        FlowTableCell.of(WidgetSpec.fromFactory(() -> l4)).columnSpan(2)
                 )
         );
         try (var ui = new UIRuntime()) {
@@ -176,9 +179,9 @@ final class FlowTableTest {
 
     @Test
     void rtlReversesColumnsAndFlowTableSpecIsReusable() {
-        var reusable = flowTable(
-                FlowTableRow.header(text("A"), text("B"), text("C")),
-                FlowTableRow.cells(text("1"), text("2"), text("3"))
+        var reusable = FlowTable.of(
+                FlowTableRow.header(Text.of("A"), Text.of("B"), Text.of("C")),
+                FlowTableRow.cells(Text.of("1"), Text.of("2"), Text.of("3"))
         ).layoutMode(TableLayoutMode.FIXED)
                 .headerBackground(Brush.solid(Color.srgb(0.92f, 0.94f, 0.97f)))
                 .stripeBackground(Brush.solid(Color.srgb(0.97f, 0.98f, 0.99f)))
@@ -188,12 +191,12 @@ final class FlowTableTest {
             var env = Environment.empty()
                     .with(TextWidget.FONTS, TestFonts.chain())
                     .with(Environment.TEXT_DIRECTION, TextDirection.RTL);
-            var root = column(reusable, reusable).gap(12f).materialize();
+            var root = Flex.column(reusable, reusable).gap(12f).materialize();
             ui.mount(root, env);
             frame(ui, 300f, 240f);
 
-            var t1 = (FlowTable) root.children().get(0);
-            var t2 = (FlowTable) root.children().get(1);
+            var t1 = (FlowTableWidget) root.children().get(0);
+            var t2 = (FlowTableWidget) root.children().get(1);
             assertNotSame(t1, t2);
             assertNotSame(t1.children().get(0), t2.children().get(0));
 
@@ -205,10 +208,10 @@ final class FlowTableTest {
 
     @Test
     void cpuRendererDrawsCollapsedBordersAndStripedBackgrounds() {
-        var spec = flowTable(
-                FlowTableRow.header(text("Name"), text("Value")),
-                FlowTableRow.cells(text("Alpha"), text("100")),
-                FlowTableRow.cells(text("Beta"), text("200"))
+        var spec = FlowTable.of(
+                FlowTableRow.header(Text.of("Name"), Text.of("Value")),
+                FlowTableRow.cells(Text.of("Alpha"), Text.of("100")),
+                FlowTableRow.cells(Text.of("Beta"), Text.of("200"))
         ).headerBackground(Brush.solid(Color.srgb(0.85f, 0.90f, 0.98f)))
                 .stripeBackground(Brush.solid(Color.srgb(0.95f, 0.96f, 0.98f)))
                 .borderWidth(1f)

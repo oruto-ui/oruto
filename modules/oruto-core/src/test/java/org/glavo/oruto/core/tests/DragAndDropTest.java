@@ -6,7 +6,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.UIRuntime;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.dnd.DragDataKey;
 import org.glavo.oruto.core.dnd.DragEffect;
@@ -26,11 +26,11 @@ import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.input.StylusTool;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.Row;
-import org.glavo.oruto.core.widgets.ScrollView;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.scene.composition.*;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -85,10 +85,10 @@ final class DragAndDropTest {
     @Test void transformedTarget() {
         try (var ui = runtime()) {
             var dropped = new AtomicReference<@Nullable DragEvent>();
-            var source = Box.create().fixedSize(80, 40);
+            var source = BoxWidget.create().fixedSize(80, 40);
             source.dragSource((widget, down) -> DragStartRequest.move(
                     DragPayload.of(ITEM_KEY, "A"), DragPreview.label("A")));
-            var target = Box.create().fixedSize(120, 60);
+            var target = BoxWidget.create().fixedSize(120, 60);
             target.dropTarget(new WidgetDropHandler() {
                 /// Accepts only the test payload.
                 @Override public boolean canAccept(DragPayload payload) { return payload.contains(ITEM_KEY); }
@@ -104,7 +104,7 @@ final class DragAndDropTest {
             target.animateTransform(MotionTransformTrack.translation(CompositionSlot.allocate().id(),
                     tx, new ScalarMotion.Constant(0)).withPivot(80, 0)
                     .withScale(new ScalarMotion.Constant(.5f), new ScalarMotion.Constant(1)));
-            ui.mount(Row.create().children(source, target));
+            ui.mount(RowWidget.create().children(source, target));
             ui.commitFrame(0);
             var pose = EvaluatedPose.sample(requireNonNull(ui.lastScene()).compositionTracks(), 50);
             ui.setVisualPoseSupplier(() -> pose);
@@ -124,7 +124,7 @@ final class DragAndDropTest {
         try (var ui = runtime()) {
             var clicked = new AtomicInteger();
             var started = new AtomicBoolean();
-            var source = Box.create().fixedSize(80, 40);
+            var source = BoxWidget.create().fixedSize(80, 40);
             source.onPointer(EventPhase.AT_TARGET, cx -> {
                 if (cx.event().action() == PointerAction.UP) clicked.incrementAndGet();
             });
@@ -135,7 +135,7 @@ final class DragAndDropTest {
                     return DragStartRequest.move(DragPayload.of(ITEM_KEY, "A"), DragPreview.label("A"));
                 }
             });
-            ui.mount(Row.create().children(source));
+            ui.mount(RowWidget.create().children(source));
             ui.commitFrame(0);
 
             var p = center(ui, source);
@@ -155,7 +155,7 @@ final class DragAndDropTest {
             var dropped = new AtomicReference<@Nullable String>();
             var result = new AtomicReference<@Nullable DragResult>();
 
-            var source = Box.create().fixedSize(80, 60);
+            var source = BoxWidget.create().fixedSize(80, 60);
             source.dragSource(new DragSourceHandler() {
                 @Override
                 public DragStartRequest onDragStart(Widget s, PointerEvent startEvent) {
@@ -172,7 +172,7 @@ final class DragAndDropTest {
                 }
             });
 
-            var target = Box.create().fixedSize(120, 60);
+            var target = BoxWidget.create().fixedSize(120, 60);
             target.dropTarget(new WidgetDropHandler() {
                 @Override
                 public boolean canAccept(DragPayload payload) {
@@ -199,7 +199,7 @@ final class DragAndDropTest {
                 }
             });
 
-            ui.mount(Row.create().gap(16).children(source, target));
+            ui.mount(RowWidget.create().gap(16).children(source, target));
             ui.commitFrame(0);
 
             var s = center(ui, source);
@@ -227,16 +227,16 @@ final class DragAndDropTest {
     @Test void incompatibleInnerTargetFallsThroughToOuter() {
         try (var ui = runtime()) {
             var droppedOnOuter = new AtomicBoolean();
-            var source = Box.create().fixedSize(60, 60);
+            var source = BoxWidget.create().fixedSize(60, 60);
             source.dragSource((s, e) -> DragStartRequest.move(DragPayload.of(ITEM_KEY, "X"), null));
 
-            var inner = Box.create().fixedSize(100, 60);
+            var inner = BoxWidget.create().fixedSize(100, 60);
             inner.dropTarget(new WidgetDropHandler() {
                 @Override public boolean canAccept(DragPayload payload) { return payload.contains(NUMBER_KEY); }
                 @Override public DragEffect onDragOver(DragEvent event) { return DragEffect.MOVE; }
                 @Override public DragEffect onDrop(DragEvent event) { fail("Inner should not receive ITEM_KEY"); return DragEffect.NONE; }
             });
-            var outer = Box.create().child(inner);
+            var outer = BoxWidget.create().child(inner);
             outer.fixedSize(120, 80);
             outer.dropTarget(new WidgetDropHandler() {
                 @Override public boolean canAccept(DragPayload payload) { return payload.contains(ITEM_KEY); }
@@ -244,7 +244,7 @@ final class DragAndDropTest {
                 @Override public DragEffect onDrop(DragEvent event) { droppedOnOuter.set(true); return DragEffect.MOVE; }
             });
 
-            ui.mount(Row.create().gap(10).children(source, outer));
+            ui.mount(RowWidget.create().gap(10).children(source, outer));
             ui.commitFrame(0);
 
             var s = center(ui, source);
@@ -261,10 +261,10 @@ final class DragAndDropTest {
     @Test void targetSwitchingOrdersLeaveBeforeEnter() {
         try (var ui = runtime()) {
             var log = new ArrayList<String>();
-            var source = Box.create().fixedSize(60, 60);
+            var source = BoxWidget.create().fixedSize(60, 60);
             source.dragSource((s, e) -> DragStartRequest.move(DragPayload.of(ITEM_KEY, "item"), null));
 
-            var a = Box.create().fixedSize(80, 60);
+            var a = BoxWidget.create().fixedSize(80, 60);
             a.dropTarget(new WidgetDropHandler() {
                 @Override public boolean canAccept(DragPayload payload) { return true; }
                 @Override public DragEffect onDragEnter(DragEvent event) { log.add("enterA"); return DragEffect.MOVE; }
@@ -272,7 +272,7 @@ final class DragAndDropTest {
                 @Override public void onDragLeave(DragPayload payload, Widget src) { log.add("leaveA"); }
                 @Override public DragEffect onDrop(DragEvent event) { log.add("dropA"); return DragEffect.MOVE; }
             });
-            var b = Box.create().fixedSize(80, 60);
+            var b = BoxWidget.create().fixedSize(80, 60);
             b.dropTarget(new WidgetDropHandler() {
                 @Override public boolean canAccept(DragPayload payload) { return true; }
                 @Override public DragEffect onDragEnter(DragEvent event) { log.add("enterB"); return DragEffect.MOVE; }
@@ -281,7 +281,7 @@ final class DragAndDropTest {
                 @Override public DragEffect onDrop(DragEvent event) { log.add("dropB"); return DragEffect.MOVE; }
             });
 
-            ui.mount(Row.create().gap(10).children(source, a, b));
+            ui.mount(RowWidget.create().gap(10).children(source, a, b));
             ui.commitFrame(0);
 
             var s = center(ui, source);
@@ -300,7 +300,7 @@ final class DragAndDropTest {
     @Test void rejectionOnEmptySpaceOrDecliningTarget() {
         try (var ui = runtime()) {
             var end = new AtomicReference<@Nullable DragResult>();
-            var source = Box.create().fixedSize(60, 60);
+            var source = BoxWidget.create().fixedSize(60, 60);
             source.dragSource(new DragSourceHandler() {
                 @Override
                 public DragStartRequest onDragStart(Widget s, PointerEvent startEvent) {
@@ -312,14 +312,14 @@ final class DragAndDropTest {
                     end.set(res);
                 }
             });
-            var decline = Box.create().fixedSize(80, 60);
+            var decline = BoxWidget.create().fixedSize(80, 60);
             decline.dropTarget(new WidgetDropHandler() {
                 @Override public boolean canAccept(DragPayload payload) { return true; }
                 @Override public DragEffect onDragOver(DragEvent event) { return DragEffect.NONE; }
                 @Override public DragEffect onDrop(DragEvent event) { return DragEffect.NONE; }
             });
 
-            ui.mount(Row.create().gap(10).children(source, decline));
+            ui.mount(RowWidget.create().gap(10).children(source, decline));
             ui.commitFrame(0);
 
             var s = center(ui, source);
@@ -337,7 +337,7 @@ final class DragAndDropTest {
         try (var ui = runtime()) {
             var left = new AtomicInteger();
             var ends = new ArrayList<DragResult>();
-            var source = Box.create().fixedSize(60, 60);
+            var source = BoxWidget.create().fixedSize(60, 60);
             source.dragSource(new DragSourceHandler() {
                 @Override
                 public DragStartRequest onDragStart(Widget s, PointerEvent startEvent) {
@@ -349,7 +349,7 @@ final class DragAndDropTest {
                     ends.add(res);
                 }
             });
-            var target = Box.create().fixedSize(80, 60);
+            var target = BoxWidget.create().fixedSize(80, 60);
             target.dropTarget(new WidgetDropHandler() {
                 @Override public boolean canAccept(DragPayload payload) { return true; }
                 @Override public DragEffect onDragOver(DragEvent event) { return DragEffect.MOVE; }
@@ -357,7 +357,7 @@ final class DragAndDropTest {
                 @Override public DragEffect onDrop(DragEvent event) { return DragEffect.MOVE; }
             });
 
-            ui.mount(Row.create().gap(10).children(source, target));
+            ui.mount(RowWidget.create().gap(10).children(source, target));
             ui.commitFrame(0);
 
             var s = center(ui, source);
@@ -384,20 +384,20 @@ final class DragAndDropTest {
     /// An open modal barrier blocks dragging onto drop targets behind the modal.
     @Test void modalBarrierBlocksBackgroundDropTarget() {
         try (var ui = runtime()) {
-            var source = Box.create().fixedSize(60, 60);
+            var source = BoxWidget.create().fixedSize(60, 60);
             source.dragSource((s, e) -> DragStartRequest.move(DragPayload.of(ITEM_KEY, "X"), null));
 
-            var behind = Box.create().fixedSize(120, 120);
+            var behind = BoxWidget.create().fixedSize(120, 120);
             behind.dropTarget(new WidgetDropHandler() {
                 @Override public boolean canAccept(DragPayload payload) { return true; }
                 @Override public DragEffect onDragOver(DragEvent event) { return DragEffect.MOVE; }
                 @Override public DragEffect onDrop(DragEvent event) { return DragEffect.MOVE; }
             });
-            var barrier = Box.create().fixedSize(400, 300).hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
+            var barrier = BoxWidget.create().fixedSize(400, 300).hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
             var showModal = Signal.ofBoolean(false);
-            var modal = Switch.of(Signal.computed(showModal::get), open -> open ? barrier : Box.create());
+            var modal = SwitchWidget.of(Signal.computed(showModal::get), open -> open ? barrier : BoxWidget.create());
 
-            ui.mount(Stack.create().children(Row.create().gap(10).children(source, behind), modal));
+            ui.mount(StackWidget.create().children(RowWidget.create().gap(10).children(source, behind), modal));
             ui.commitFrame(0);
 
             var s = center(ui, source);
@@ -421,7 +421,7 @@ final class DragAndDropTest {
             var showTarget = Signal.ofBoolean(true);
             var ended = new AtomicReference<@Nullable DragResult>();
 
-            var source = Box.create().fixedSize(60, 60);
+            var source = BoxWidget.create().fixedSize(60, 60);
             source.dragSource(new DragSourceHandler() {
                 @Override
                 public DragStartRequest onDragStart(Widget s, PointerEvent startEvent) {
@@ -433,7 +433,7 @@ final class DragAndDropTest {
                     ended.set(res);
                 }
             });
-            var target = Box.create().fixedSize(80, 60);
+            var target = BoxWidget.create().fixedSize(80, 60);
             target.dropTarget(new WidgetDropHandler() {
                 @Override public boolean canAccept(DragPayload payload) { return true; }
                 @Override public DragEffect onDragOver(DragEvent event) { return DragEffect.MOVE; }
@@ -441,9 +441,9 @@ final class DragAndDropTest {
                 @Override public DragEffect onDrop(DragEvent event) { return DragEffect.MOVE; }
             });
 
-            ui.mount(Row.create().gap(10).children(
-                    Switch.of(Signal.computed(showSource::get), s -> s ? source : Box.create().fixedSize(60, 60)),
-                    Switch.of(Signal.computed(showTarget::get), t -> t ? target : Box.create().fixedSize(80, 60))));
+            ui.mount(RowWidget.create().gap(10).children(
+                    SwitchWidget.of(Signal.computed(showSource::get), s -> s ? source : BoxWidget.create().fixedSize(60, 60)),
+                    SwitchWidget.of(Signal.computed(showTarget::get), t -> t ? target : BoxWidget.create().fixedSize(80, 60))));
             ui.commitFrame(0);
 
             var s = center(ui, source);
@@ -470,19 +470,19 @@ final class DragAndDropTest {
     /// Dragging near the bottom edge of a ScrollView scrolls automatically and removes its ticker on release.
     @Test void autoScrollAdvancesAndReleasesTicker() {
         try (var ui = runtime()) {
-            var source = Box.create().fixedSize(60, 40);
+            var source = BoxWidget.create().fixedSize(60, 40);
             source.dragSource((s, e) -> DragStartRequest.move(DragPayload.of(ITEM_KEY, "X"), null));
 
-            var tall = Box.create().fixedSize(200, 600);
+            var tall = BoxWidget.create().fixedSize(200, 600);
             tall.dropTarget(new WidgetDropHandler() {
                 @Override public boolean canAccept(DragPayload payload) { return true; }
                 @Override public DragEffect onDragOver(DragEvent event) { return DragEffect.MOVE; }
                 @Override public DragEffect onDrop(DragEvent event) { return DragEffect.MOVE; }
             });
-            var scroll = ScrollView.of(tall).fitWidth(true);
+            var scroll = ScrollViewWidget.of(tall).fitWidth(true);
             scroll.fixedSize(200, 120);
 
-            ui.mount(Column.create().gap(8).children(source, scroll));
+            ui.mount(ColumnWidget.create().gap(8).children(source, scroll));
             ui.commitFrame(0);
 
             var s = center(ui, source);
@@ -512,17 +512,17 @@ final class DragAndDropTest {
     @Test void findsDropTargetBehindTranslucentLayer() {
         try (var ui = runtime()) {
             var dropped = new AtomicBoolean();
-            var source = Box.create().fixedSize(60, 60);
+            var source = BoxWidget.create().fixedSize(60, 60);
             source.dragSource((s, e) -> DragStartRequest.move(DragPayload.of(ITEM_KEY, "X"), null));
 
-            var target = Box.create().fixedSize(120, 120);
+            var target = BoxWidget.create().fixedSize(120, 120);
             target.dropTarget(new WidgetDropHandler() {
                 @Override public boolean canAccept(DragPayload payload) { return payload.contains(ITEM_KEY); }
                 @Override public DragEffect onDragOver(DragEvent event) { return DragEffect.MOVE; }
                 @Override public DragEffect onDrop(DragEvent event) { dropped.set(true); return DragEffect.MOVE; }
             });
-            var cover = Box.create().fixedSize(120, 120).hitTestPolicy(HitTestPolicy.TRANSLUCENT);
-            ui.mount(Row.create().gap(10).children(source, Stack.create().children(target, cover)));
+            var cover = BoxWidget.create().fixedSize(120, 120).hitTestPolicy(HitTestPolicy.TRANSLUCENT);
+            ui.mount(RowWidget.create().gap(10).children(source, StackWidget.create().children(target, cover)));
             ui.commitFrame(0);
 
             var s = center(ui, source);

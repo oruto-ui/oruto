@@ -10,7 +10,7 @@ import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.focus.FocusedValueKey;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.base.reactive.Signal;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -41,14 +41,14 @@ final class FocusedValuesTest {
         ui.configureViewport(new Size(320, 200), 1f, Color.WHITE);
 
         var childA = new FocusablePane();
-        var paneA = Column.create().children(childA)
+        var paneA = ColumnWidget.create().children(childA)
                 .focusedValue(docKey, "A.java")
                 .focusedValue(modeKey, "edit");
         var childB = new FocusablePane().focusedValue(modeKey, "preview");
-        var paneB = Column.create().children(childB)
+        var paneB = ColumnWidget.create().children(childB)
                 .focusedValue(docKey, "B.md")
                 .focusedValue(modeKey, "read");
-        var root = Column.create().children(paneA, paneB)
+        var root = ColumnWidget.create().children(paneA, paneB)
                 .focusedValue(docKey, "root");
 
         ui.mount(root);
@@ -100,7 +100,7 @@ final class FocusedValuesTest {
         var leaf = new FocusablePane().focusedValue(docKey, "secret.txt");
         var ui = new UIRuntime();
         ui.configureViewport(new Size(200, 120), 1f, Color.WHITE);
-        ui.mount(org.glavo.oruto.core.component.Show.when(visible, () -> leaf));
+        ui.mount(org.glavo.oruto.core.component.ShowWidget.when(visible, () -> leaf));
         ui.commitFrame(1L);
 
         assertTrue(ui.focusManager().requestFocus(new FocusTarget(leaf), FocusOrigin.PROGRAMMATIC));

@@ -4,7 +4,7 @@ import java.util.Objects;
 import org.glavo.oruto.core.component.WidgetSpec;
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Declarative item inside a {@link TextFlow} mixing styled text spans and interactive inline widgets.
+/// Declarative item inside a {@link TextFlowWidget} mixing styled text spans and interactive inline widgets.
 @NotNullByDefault
 public sealed interface InlineItem permits InlineItem.Text, InlineItem.Embed {
     /// A styled text span participating in line wrapping, bidi, links, and selection.

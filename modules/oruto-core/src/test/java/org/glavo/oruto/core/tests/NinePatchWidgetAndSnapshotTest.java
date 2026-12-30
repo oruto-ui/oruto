@@ -18,11 +18,11 @@ import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.core.widgets.ImageWidget;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.ImageSampling;
 import org.glavo.oruto.scene.NinePatch;
@@ -49,7 +49,7 @@ final class NinePatchWidgetAndSnapshotTest {
 
         var bgId = new ImageResourceId(10);
         var bgPatch = NinePatch.of(bgId, new Size(16, 16), 3);
-        var card = Box.create().size(120, 40).ninePatchBackground(bgPatch, ImageSampling.NEAREST).child(image);
+        var card = BoxWidget.create().size(120, 40).ninePatchBackground(bgPatch, ImageSampling.NEAREST).child(image);
         assertEquals(bgPatch, card.ninePatchBackground());
         assertEquals(ImageSampling.NEAREST, card.ninePatchSampling());
 
@@ -68,18 +68,18 @@ final class NinePatchWidgetAndSnapshotTest {
     @Test void subtreeSnapshotIsolationOverflowAndGuards() {
         var targetImg = new ImageResourceId(1);
         var siblingImg = new ImageResourceId(2);
-        var target = Box.create().size(80, 40)
+        var target = BoxWidget.create().size(80, 40)
                 .style(s -> s.set(StyleKey.BACKGROUND, Brush.solid(Color.srgb(0.2f, 0.5f, 0.9f)))
                         .set(StyleKey.SHADOW, Shadow.outer(0, 4, 8, Color.argb8(0x66000000))))
                 .child(ImageWidget.ofNinePatch(NinePatch.of(targetImg, new Size(16, 16), 4)));
         var sibling = ImageWidget.of(siblingImg, new Size(80, 180));
-        var content = Flex.create(FlexDirection.BLOCK).gap(12).children(sibling, target);
-        var scroll = ScrollView.of(content);
+        var content = FlexWidget.create(FlexDirection.BLOCK).gap(12).children(sibling, target);
+        var scroll = ScrollViewWidget.of(content);
 
-        var unmounted = Box.create();
+        var unmounted = BoxWidget.create();
         try (var runtime = new UIRuntime(); var foreign = new UIRuntime()) {
             foreign.configureViewport(new Size(200, 200), 1f, Color.WHITE);
-            var foreignChild = Box.create().size(20, 20);
+            var foreignChild = BoxWidget.create().size(20, 20);
             foreign.mount(foreignChild);
             foreign.commitFrame(1L);
 

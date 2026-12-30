@@ -57,11 +57,11 @@ class AdaptiveContextSwitchTest {
     /// Height alone can switch branches, and equivalent constraints retain the branch.
     @Test void twoAxes() {
         var built = new ArrayList<String>();
-        var query = BreakpointSwitch.ofContext("unmounted", ctx ->
+        var query = BreakpointSwitchWidget.ofContext("unmounted", ctx ->
                 ctx.isWidthAtLeast(600) && ctx.isHeightBelow(480) ? "compact-landscape"
                         : ctx.isWidthBelow(600) ? "compact" : "regular", key -> {
             built.add(key);
-            return Box.create();
+            return BoxWidget.create();
         });
         assertEquals("unmounted", query.activeKey().peek());
         try (var ui = new UIRuntime()) {
@@ -78,10 +78,10 @@ class AdaptiveContextSwitchTest {
     /// The viewport provides the unbounded scroll axis.
     @Test void scrolling() {
         var seen = new AtomicReference<AdaptiveContext>();
-        var query = BreakpointSwitch.ofContext(ctx -> { seen.set(ctx); return ctx.heightSizeClass(); },
-                _ -> Box.create().height(1000));
+        var query = BreakpointSwitchWidget.ofContext(ctx -> { seen.set(ctx); return ctx.heightSizeClass(); },
+                _ -> BoxWidget.create().height(1000));
         try (var ui = new UIRuntime()) {
-            ui.mount(ScrollView.of(query).fitWidth(true));
+            ui.mount(ScrollViewWidget.of(query).fitWidth(true));
             frame(ui, 800, 420);
             assertEquals(Float.POSITIVE_INFINITY, Objects.requireNonNull(query.lastLayoutConstraints()).maxHeight());
             assertEquals(420, seen.get().height());
@@ -93,10 +93,10 @@ class AdaptiveContextSwitchTest {
     @Test void reactiveThreshold() {
         var threshold = Signal.of(600f);
         var built = new ArrayList<Boolean>();
-        var query = BreakpointSwitch.ofContext(ctx -> ctx.isWidthBelow(900) && ctx.isWidthBelow(threshold.get()),
-                key -> { built.add(key); return Box.create(); });
+        var query = BreakpointSwitchWidget.ofContext(ctx -> ctx.isWidthBelow(900) && ctx.isWidthBelow(threshold.get()),
+                key -> { built.add(key); return BoxWidget.create(); });
         try (var ui = new UIRuntime()) {
-            ui.mount(Row.create().children(Box.create().width(200), query));
+            ui.mount(RowWidget.create().children(BoxWidget.create().width(200), query));
             frame(ui, 1000, 600);
             threshold.set(1000f);
             ui.commitFrame(2);
@@ -114,10 +114,10 @@ class AdaptiveContextSwitchTest {
     /// No resize is needed to enter and leave gamepad mode.
     @Test void modality() {
         var built = new ArrayList<String>();
-        var query = BreakpointSwitch.ofContext(ctx -> ctx.inputModality() == InputModality.GAMEPAD
+        var query = BreakpointSwitchWidget.ofContext(ctx -> ctx.inputModality() == InputModality.GAMEPAD
                 ? "tv-gamepad" : ctx.isWidthAtLeast(1600) ? "desktop" : "small", key -> {
             built.add(key);
-            return Box.create();
+            return BoxWidget.create();
         });
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1920, 1080), true, true));
@@ -141,7 +141,7 @@ class AdaptiveContextSwitchTest {
     /// A failed subtree cannot publish an obsolete key after replacement.
     @Test void retirement() {
         var flag = Signal.ofBoolean(false);
-        var query = BreakpointSwitch.ofContext(ctx -> ctx.width() < 400 || flag.get(), _ -> Box.create());
+        var query = BreakpointSwitchWidget.ofContext(ctx -> ctx.width() < 400 || flag.get(), _ -> BoxWidget.create());
         var broken = new ContainerWidget() {
             /// Retires a locally constrained branch before the publication boundary.
             @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
@@ -150,7 +150,7 @@ class AdaptiveContextSwitchTest {
             }
         };
         try (var ui = new UIRuntime()) {
-            ui.mount(new ErrorBoundary(broken.children(query), _ -> Box.create()));
+            ui.mount(new ErrorBoundary(broken.children(query), _ -> BoxWidget.create()));
             frame(ui, 800, 600);
             assertFalse(query.isMounted());
             flag.set(true);

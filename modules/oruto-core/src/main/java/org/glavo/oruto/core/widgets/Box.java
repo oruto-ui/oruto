@@ -1,332 +1,389 @@
 package org.glavo.oruto.core.widgets;
 
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.BooleanProp;
+import org.glavo.oruto.core.spec.FloatProp;
+import org.glavo.oruto.core.spec.Prop;
+import org.glavo.oruto.core.spec.WidgetModifiers;
+
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Consumer;
 import org.glavo.oruto.base.geometry.CornerRadii;
-import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.scene.Shadow;
+import org.glavo.oruto.scene.MeshGradient;
+import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
+import org.glavo.oruto.base.reactive.ReadableFloatSignal;
+import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.layout.BorderWidth;
-import org.glavo.oruto.core.layout.BoxConstraints;
-import org.glavo.oruto.core.layout.IntrinsicContext;
-import org.glavo.oruto.core.layout.IntrinsicKind;
-import org.glavo.oruto.core.layout.LayoutContext;
-import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.style.StyleBuilder;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.style.StyleSheet;
-import org.glavo.oruto.scene.ImageSampling;
-import org.glavo.oruto.scene.MeshGradient;
+import org.glavo.oruto.core.layout.BorderWidth;
 import org.glavo.oruto.scene.NinePatch;
-import java.util.Objects;
-import java.util.function.Consumer;
+import org.glavo.oruto.scene.OpticalGlassSpec;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// A single-child decoration. Explicit dimensions include padding and border.
+/// Immutable declarative specification for {@link BoxWidget}.
 @NotNullByDefault
-public final class Box extends ContainerWidget {
-    /// Explicit lens override, independent of the local style sheet.
-    private @Nullable org.glavo.oruto.scene.OpticalGlassSpec glass;
+public final class Box extends AbstractWidgetSpec<Box> {
+    /// Empty default box spec singleton.
+    public static final Box EMPTY = new Box(
+            WidgetModifiers.EMPTY, null, null, null, null, null, null, null, null,
+            null, null, null, null, null, null, false, null
+    );
 
-    /// Sets a backdrop lens or returns to the styled value.
-    public Box opticalGlass(@Nullable org.glavo.oruto.scene.OpticalGlassSpec spec) {
-        checkMutation();
-        glass = spec;
-        markDirty(DirtyDomain.PAINT);
-        return this;
+    /// Optional single child spec.
+    private final @Nullable WidgetSpec child;
+    /// Optional explicit width slot.
+    private final @Nullable FloatProp width;
+    /// Optional explicit height slot.
+    private final @Nullable FloatProp height;
+    /// Optional background brush slot.
+    private final @Nullable Prop<Brush> background;
+    /// Optional corner radii slot.
+    private final @Nullable Prop<CornerRadii> cornerRadii;
+    /// Optional concentric corner inheritance flag.
+    private final @Nullable BooleanProp concentricCorners;
+    /// Optional inline padding slot.
+    private final @Nullable FloatProp paddingInline;
+    /// Optional block padding slot.
+    private final @Nullable FloatProp paddingBlock;
+    /// Optional border width slot.
+    private final @Nullable Prop<BorderWidth> borderWidth;
+    /// Optional border color slot.
+    private final @Nullable Prop<Color> borderColor;
+    /// Optional exterior shadow slot.
+    private final @Nullable Prop<Shadow> shadow;
+    /// Optional optical glass backdrop slot.
+    private final @Nullable Prop<@Nullable OpticalGlassSpec> opticalGlass;
+    /// Optional 9-patch background slot.
+    private final @Nullable Prop<@Nullable NinePatch> ninePatchBackground;
+    /// Optional mesh gradient background slot.
+    private final @Nullable Prop<@Nullable MeshGradient> meshGradientBackground;
+    /// Whether child painting is clipped to the box outline.
+    private final boolean clipContent;
+    /// Optional raw style builder escape hatch.
+    private final @Nullable Consumer<StyleBuilder> styleConfigurer;
+
+    /// Full immutable constructor.
+    private Box(
+            WidgetModifiers modifiers,
+            @Nullable WidgetSpec child,
+            @Nullable FloatProp width,
+            @Nullable FloatProp height,
+            @Nullable Prop<Brush> background,
+            @Nullable Prop<CornerRadii> cornerRadii,
+            @Nullable BooleanProp concentricCorners,
+            @Nullable FloatProp paddingInline,
+            @Nullable FloatProp paddingBlock,
+            @Nullable Prop<BorderWidth> borderWidth,
+            @Nullable Prop<Color> borderColor,
+            @Nullable Prop<Shadow> shadow,
+            @Nullable Prop<@Nullable OpticalGlassSpec> opticalGlass,
+            @Nullable Prop<@Nullable NinePatch> ninePatchBackground,
+            @Nullable Prop<@Nullable MeshGradient> meshGradientBackground,
+            boolean clipContent,
+            @Nullable Consumer<StyleBuilder> styleConfigurer
+    ) {
+        super(modifiers);
+        this.child = child;
+        this.width = width;
+        this.height = height;
+        this.background = background;
+        this.cornerRadii = cornerRadii;
+        this.concentricCorners = concentricCorners;
+        this.paddingInline = paddingInline;
+        this.paddingBlock = paddingBlock;
+        this.borderWidth = borderWidth;
+        this.borderColor = borderColor;
+        this.shadow = shadow;
+        this.opticalGlass = opticalGlass;
+        this.ninePatchBackground = ninePatchBackground;
+        this.meshGradientBackground = meshGradientBackground;
+        this.clipContent = clipContent;
+        this.styleConfigurer = styleConfigurer;
     }
 
-    /// Effective backdrop lens.
-    public @Nullable org.glavo.oruto.scene.OpticalGlassSpec opticalGlass() {
-        return glass != null ? glass : presented(StyleKey.OPTICAL_GLASS).orElse(null);
-    }
+    /// Returns an empty box specification.
+    public static Box empty() { return EMPTY; }
 
-    /// Optional 9-patch background rendered above background fills and below borders and children.
-    private @Nullable NinePatch ninePatchBackground;
-    /// Sampling filter for {@link #ninePatchBackground}.
-    private ImageSampling ninePatchSampling = ImageSampling.LINEAR;
+    /// Returns an empty box specification.
+    public static Box create() { return EMPTY; }
 
-    /// Attaches or clears a 9-patch background using linear filtering.
-    public Box ninePatchBackground(@Nullable NinePatch patch) {
-        return ninePatchBackground(patch, ImageSampling.LINEAR);
-    }
+    /// Returns a box specification wrapping {@code child}.
+    public static Box of(WidgetSpec child) { return EMPTY.child(child); }
 
-    /// Attaches or clears a 9-patch background with an explicit sampling filter.
-    public Box ninePatchBackground(@Nullable NinePatch patch, ImageSampling sampling) {
-        checkMutation();
-        Objects.requireNonNull(sampling, "sampling");
-        if (!Objects.equals(ninePatchBackground, patch) || ninePatchSampling != sampling) {
-            ninePatchBackground = patch;
-            ninePatchSampling = sampling;
-            markDirty(DirtyDomain.PAINT);
-        }
-        return this;
-    }
-
-    /// Returns the active 9-patch background specification, or `null` when unset.
-    public @Nullable NinePatch ninePatchBackground() {
-        return ninePatchBackground;
-    }
-
-    /// Returns the sampling filter applied to {@link #ninePatchBackground()}.
-    public ImageSampling ninePatchSampling() {
-        return ninePatchSampling;
-    }
-
-    /// Optional mesh gradient background rendered inside the box's rounded outline.
-    private @Nullable MeshGradient meshGradientBackground;
-
-    /// Attaches or clears a {@link MeshGradient} background clipped to this box's corner radii.
-    public Box meshGradientBackground(@Nullable MeshGradient gradient) {
-        checkMutation();
-        if (!Objects.equals(meshGradientBackground, gradient)) {
-            meshGradientBackground = gradient;
-            markDirty(DirtyDomain.PAINT);
-        }
-        return this;
-    }
-
-    /// Returns the active {@link MeshGradient} background, or {@code null} when unset.
-    public @Nullable MeshGradient meshGradientBackground() {
-        return meshGradientBackground;
-    }
-
-    /// Whether this box derives its corner radii concentrically from {@link Environment#CONTAINER_CORNER_RADII}.
-    private boolean concentricCorners;
-    /// Optional fallback corner radii used when no ancestor provides {@link Environment#CONTAINER_CORNER_RADII}.
-    private @Nullable CornerRadii concentricFallback;
-    /// Last deflated corner radii propagated to immediate descendants.
-    private @Nullable CornerRadii lastPropagatedRadii;
-
-    /// Enables or disables concentric corner radius inheritance.
-    public Box concentricCorners(boolean enabled) {
-        checkMutation();
-        if (concentricCorners != enabled) {
-            concentricCorners = enabled;
-            markDirty(DirtyDomain.PAINT);
-            syncChildCornerRadii();
-        }
-        return this;
-    }
-
-    /// Enables concentric corner radius inheritance with a fallback radius when no container ancestor provides one.
-    public Box concentricCorners(float fallbackRadius) {
-        return concentricCorners(CornerRadii.all(fallbackRadius));
-    }
-
-    /// Enables concentric corner radius inheritance with fallback radii when no container ancestor provides them.
-    public Box concentricCorners(CornerRadii fallback) {
-        checkMutation();
-        Objects.requireNonNull(fallback, "fallback");
-        concentricCorners = true;
-        concentricFallback = fallback;
-        markDirty(DirtyDomain.PAINT);
-        syncChildCornerRadii();
-        return this;
-    }
-
-    /// Reports whether this box inherits concentric corner radii from its enclosing container.
-    public boolean usesConcentricCorners() {
-        return concentricCorners;
-    }
-
-    /// Resolves effective outer corner radii for this box at {@code scale}.
-    public CornerRadii resolvedCornerRadii(float scale) {
-        if (concentricCorners) {
-            @Nullable CornerRadii outer = environment().get(Environment.CONTAINER_CORNER_RADII);
-            if (outer != null) return outer;
-            return concentricFallback != null ? concentricFallback : presented(StyleKey.CORNER_RADII);
-        }
-        return presented(StyleKey.CORNER_RADII);
-    }
-
-    /// Computes deflated inner corner radii propagated to child widgets, or null when unrounded.
-    private @Nullable CornerRadii computeInnerCornerRadii() {
-        float scale = environment().get(Environment.RENDER_SCALE);
-        CornerRadii own = resolvedCornerRadii(scale);
-        @Nullable CornerRadii inherited = environment().get(Environment.CONTAINER_CORNER_RADII);
-        if (own.isZero() && inherited == null) return null;
-        float bw = borderWidth().toLogical(scale);
-        float padX = bw + presented(StyleKey.PADDING_INLINE);
-        float padY = bw + presented(StyleKey.PADDING_BLOCK);
-        return own.inset(padX, padY);
-    }
-
-    /// Propagates updated deflated corner radii into mounted descendants when changed.
-    private void syncChildCornerRadii() {
-        if (!isMounted() || children().isEmpty()) return;
-        @Nullable CornerRadii next = computeInnerCornerRadii();
-        if (!Objects.equals(lastPropagatedRadii, next)) {
-            lastPropagatedRadii = next;
-            refreshChildEnvironment();
-        }
-    }
-
-    /// Derives child environment containing deflated {@link Environment#CONTAINER_CORNER_RADII}.
     @Override
-    protected Environment childEnvironment() {
-        var env = environment();
-        float scale = env.get(Environment.RENDER_SCALE);
-        CornerRadii own = resolvedCornerRadii(scale);
-        @Nullable CornerRadii inherited = env.get(Environment.CONTAINER_CORNER_RADII);
-        if (own.isZero() && inherited == null) {
-            lastPropagatedRadii = null;
-            return env;
-        }
-        float bw = borderWidth().toLogical(scale);
-        float padX = bw + presented(StyleKey.PADDING_INLINE);
-        float padY = bw + presented(StyleKey.PADDING_BLOCK);
-        CornerRadii inner = own.inset(padX, padY);
-        lastPropagatedRadii = inner;
-        return env.with(Environment.CONTAINER_CORNER_RADII, inner);
+    protected Box withModifiers(WidgetModifiers next) {
+        return new Box(next, child, width, height, background, cornerRadii, concentricCorners,
+                paddingInline, paddingBlock, borderWidth, borderColor, shadow, opticalGlass,
+                ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
     }
 
-    /// Preferred logical width or NaN for content sizing.
-    private float width = Float.NaN;
-    /// Preferred logical height or NaN for content sizing.
-    private float height = Float.NaN;
-    /// Optional override of the styled logical border.
-    private @Nullable BorderWidth border;
-    /// Whether the child is clipped to this box's rounded outline.
-    private boolean clip;
-
-    /// Creates an empty content-sized box.
-    public Box() {}
-
-    /// Creates an empty content-sized box.
-    public static Box create() {
-        return new Box();
+    /// Returns a copy containing {@code child}.
+    public Box child(@Nullable WidgetSpec child) {
+        return new Box(modifiers, child, width, height, background, cornerRadii, concentricCorners,
+                paddingInline, paddingBlock, borderWidth, borderColor, shadow, opticalGlass,
+                ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
     }
 
-    /// Rejects invalid explicit extents.
-    private static float extent(float value) {
-        if (!Float.isFinite(value) || value < 0) throw new IllegalArgumentException("Invalid box extent");
-        return value;
-    }
-
-    /// Sets the preferred outer width.
+    /// Returns a copy with explicit logical width.
     public Box width(float value) {
-        checkMutation();
-        width = extent(value);
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
+        return new Box(modifiers, child, FloatProp.of(value), height, background, cornerRadii,
+                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
+                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
     }
 
-    /// Sets the preferred outer height.
+    /// Returns a copy binding reactive width.
+    public Box width(ReadableFloatSignal signal) {
+        return new Box(modifiers, child, FloatProp.bind(signal), height, background, cornerRadii,
+                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
+                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy with explicit logical height.
     public Box height(float value) {
-        checkMutation();
-        height = extent(value);
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
+        return new Box(modifiers, child, width, FloatProp.of(value), background, cornerRadii,
+                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
+                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
     }
 
-    /// Sets both preferred outer extents.
+    /// Returns a copy binding reactive height.
+    public Box height(ReadableFloatSignal signal) {
+        return new Box(modifiers, child, width, FloatProp.bind(signal), background, cornerRadii,
+                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
+                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy with explicit width and height.
     public Box size(float width, float height) {
-        extent(height);
         return width(width).height(height);
     }
 
-    /// Overrides the styled border with a logical or physical width.
+    /// Returns a copy with solid background color.
+    public Box background(Color color) {
+        return background(Brush.solid(Objects.requireNonNull(color, "color")));
+    }
+
+    /// Returns a copy with background brush.
+    public Box background(Brush brush) {
+        Objects.requireNonNull(brush, "brush");
+        return new Box(modifiers, child, width, height, Prop.of(brush), cornerRadii,
+                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
+                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy binding a reactive background brush.
+    public Box background(ReadableSignal<Brush> signal) {
+        return new Box(modifiers, child, width, height, Prop.bind(signal), cornerRadii,
+                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
+                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy with uniform corner radius.
+    public Box cornerRadius(float radius) {
+        return cornerRadii(CornerRadii.all(radius));
+    }
+
+    /// Returns a copy with explicit corner radii.
+    public Box cornerRadii(CornerRadii radii) {
+        Objects.requireNonNull(radii, "radii");
+        return new Box(modifiers, child, width, height, background, Prop.of(radii),
+                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
+                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy binding reactive corner radii.
+    public Box cornerRadii(ReadableSignal<CornerRadii> signal) {
+        return new Box(modifiers, child, width, height, background, Prop.bind(signal),
+                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
+                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy toggling concentric corner radius inheritance.
+    public Box concentricCorners(boolean enabled) {
+        return new Box(modifiers, child, width, height, background, cornerRadii,
+                BooleanProp.of(enabled), paddingInline, paddingBlock, borderWidth, borderColor, shadow,
+                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy binding concentric corner radius inheritance.
+    public Box concentricCorners(ReadableBooleanSignal signal) {
+        return new Box(modifiers, child, width, height, background, cornerRadii,
+                BooleanProp.bind(signal), paddingInline, paddingBlock, borderWidth, borderColor, shadow,
+                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy with uniform padding on both axes.
+    public Box padding(float all) {
+        return padding(all, all);
+    }
+
+    /// Returns a copy with inline and block padding.
+    public Box padding(float inline, float block) {
+        return new Box(modifiers, child, width, height, background, cornerRadii,
+                concentricCorners, FloatProp.of(inline), FloatProp.of(block), borderWidth, borderColor,
+                shadow, opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy with inline padding.
+    public Box paddingInline(float value) {
+        return new Box(modifiers, child, width, height, background, cornerRadii,
+                concentricCorners, FloatProp.of(value), paddingBlock, borderWidth, borderColor,
+                shadow, opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy binding inline padding.
+    public Box paddingInline(ReadableFloatSignal signal) {
+        return new Box(modifiers, child, width, height, background, cornerRadii,
+                concentricCorners, FloatProp.bind(signal), paddingBlock, borderWidth, borderColor,
+                shadow, opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy with block padding.
+    public Box paddingBlock(float value) {
+        return new Box(modifiers, child, width, height, background, cornerRadii,
+                concentricCorners, paddingInline, FloatProp.of(value), borderWidth, borderColor,
+                shadow, opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy binding block padding.
+    public Box paddingBlock(ReadableFloatSignal signal) {
+        return new Box(modifiers, child, width, height, background, cornerRadii,
+                concentricCorners, paddingInline, FloatProp.bind(signal), borderWidth, borderColor,
+                shadow, opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy with explicit border width.
     public Box borderWidth(BorderWidth width) {
-        checkMutation();
-        border = Objects.requireNonNull(width);
-        markDirty(DirtyDomain.LAYOUT);
-        syncChildCornerRadii();
-        return this;
+        Objects.requireNonNull(width, "width");
+        return new Box(modifiers, child, this.width, height, background, cornerRadii,
+                concentricCorners, paddingInline, paddingBlock, Prop.of(width), borderColor, shadow,
+                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
     }
 
-    /// Resolves the explicit override before the presented style.
-    public BorderWidth borderWidth() {
-        return border != null ? border : BorderWidth.dp(presented(StyleKey.BORDER_WIDTH));
+    /// Returns a copy binding reactive border width.
+    public Box borderWidth(ReadableSignal<BorderWidth> signal) {
+        return new Box(modifiers, child, width, height, background, cornerRadii,
+                concentricCorners, paddingInline, paddingBlock, Prop.bind(signal), borderColor, shadow,
+                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
     }
 
-    /// Enables clipping of the child without clipping the exterior shadow.
-    public Box clipContent(boolean value) {
-        checkMutation();
-        if (clip != value) {
-            clip = value;
-            markHitGeometryDirty();
-            markDirty(DirtyDomain.PAINT);
+    /// Returns a copy with border color.
+    public Box borderColor(Color color) {
+        Objects.requireNonNull(color, "color");
+        return new Box(modifiers, child, width, height, background, cornerRadii,
+                concentricCorners, paddingInline, paddingBlock, borderWidth, Prop.of(color), shadow,
+                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy binding reactive border color.
+    public Box borderColor(ReadableSignal<Color> signal) {
+        return new Box(modifiers, child, width, height, background, cornerRadii,
+                concentricCorners, paddingInline, paddingBlock, borderWidth, Prop.bind(signal), shadow,
+                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy with exterior shadow.
+    public Box shadow(Shadow shadow) {
+        Objects.requireNonNull(shadow, "shadow");
+        return new Box(modifiers, child, width, height, background, cornerRadii,
+                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, Prop.of(shadow),
+                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy binding reactive exterior shadow.
+    public Box shadow(ReadableSignal<Shadow> signal) {
+        return new Box(modifiers, child, width, height, background, cornerRadii,
+                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, Prop.bind(signal),
+                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy with optional optical glass backdrop.
+    public Box opticalGlass(@Nullable OpticalGlassSpec spec) {
+        return new Box(modifiers, child, width, height, background, cornerRadii,
+                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
+                Prop.of(spec), ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy binding optional optical glass backdrop.
+    public Box opticalGlass(ReadableSignal<@Nullable OpticalGlassSpec> signal) {
+        return new Box(modifiers, child, width, height, background, cornerRadii,
+                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
+                Prop.bind(signal), ninePatchBackground, meshGradientBackground, clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy with optional 9-patch background.
+    public Box ninePatchBackground(@Nullable NinePatch patch) {
+        return new Box(modifiers, child, width, height, background, cornerRadii,
+                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
+                opticalGlass, Prop.of(patch), meshGradientBackground, clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy with optional mesh gradient background.
+    public Box meshGradientBackground(@Nullable MeshGradient gradient) {
+        return new Box(modifiers, child, width, height, background, cornerRadii,
+                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
+                opticalGlass, ninePatchBackground, Prop.of(gradient), clipContent, styleConfigurer);
+    }
+
+    /// Returns a copy enabling or disabling child content clipping.
+    public Box clipContent(boolean enabled) {
+        return new Box(modifiers, child, width, height, background, cornerRadii,
+                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
+                opticalGlass, ninePatchBackground, meshGradientBackground, enabled, styleConfigurer);
+    }
+
+    /// Returns a copy with an additional style builder escape hatch.
+    public Box styleConfigurer(Consumer<StyleBuilder> configurer) {
+        Objects.requireNonNull(configurer, "configurer");
+        Consumer<StyleBuilder> combined = styleConfigurer == null ? configurer : styleConfigurer.andThen(configurer);
+        return new Box(modifiers, child, width, height, background, cornerRadii,
+                concentricCorners, paddingInline, paddingBlock, borderWidth, borderColor, shadow,
+                opticalGlass, ninePatchBackground, meshGradientBackground, clipContent, combined);
+    }
+
+    @Override
+    protected Widget createWidget() {
+        var box = BoxWidget.create();
+        boolean hasStyle = styleConfigurer != null || background != null || cornerRadii != null
+                || paddingInline != null || paddingBlock != null || borderColor != null
+                || shadow != null || opticalGlass != null;
+        if (hasStyle) {
+            box.style(b -> {
+                if (styleConfigurer != null) styleConfigurer.accept(b);
+                if (background != null) background.bindStyle(b, StyleKey.BACKGROUND);
+                if (cornerRadii != null) cornerRadii.bindStyle(b, StyleKey.CORNER_RADII);
+                if (paddingInline != null) paddingInline.bindStyle(b, StyleKey.PADDING_INLINE);
+                if (paddingBlock != null) paddingBlock.bindStyle(b, StyleKey.PADDING_BLOCK);
+                if (borderColor != null) borderColor.bindStyle(b, StyleKey.BORDER_COLOR);
+                if (shadow != null) shadow.bindStyle(b, StyleKey.SHADOW);
+                if (opticalGlass != null) {
+                    if (opticalGlass.isDynamic()) {
+                        b.bind(StyleKey.OPTICAL_GLASS, () -> Optional.ofNullable(opticalGlass.peek()));
+                    } else {
+                        b.set(StyleKey.OPTICAL_GLASS, Optional.ofNullable(opticalGlass.peek()));
+                    }
+                }
+            });
         }
-        return this;
-    }
-
-    /// Whether the child is clipped.
-    public boolean clipContent() {
-        return clip;
-    }
-
-    /// Materializes and replaces the sole child from a {@link org.glavo.oruto.core.component.WidgetSource}.
-    public Box child(org.glavo.oruto.core.component.WidgetSource source) {
-        return children(source.materialize());
-    }
-
-    /// Materializes and replaces direct children from {@link org.glavo.oruto.core.component.WidgetSource}s.
-    @Override
-    public Box children(org.glavo.oruto.core.component.WidgetSource... sources) {
-        if (sources.length > 1) throw new IllegalArgumentException("A box accepts only one child");
-        super.children(sources);
-        return this;
-    }
-
-    /// Installs local declarations.
-    @Override
-    public Box style(Consumer<StyleBuilder> configurer) {
-        super.style(configurer);
-        return this;
-    }
-
-    /// Installs a reusable sheet.
-    @Override
-    public Box style(StyleSheet sheet) {
-        super.style(sheet);
-        return this;
-    }
-
-    /// Tightens only explicitly sized dimensions within the parent's range.
-    private BoxConstraints outer(BoxConstraints limits) {
-        float w = Math.clamp(width, limits.minWidth(), limits.maxWidth());
-        float h = Math.clamp(height, limits.minHeight(), limits.maxHeight());
-        return new BoxConstraints(Float.isNaN(w) ? limits.minWidth() : w, Float.isNaN(w) ? limits.maxWidth() : w,
-                Float.isNaN(h) ? limits.minHeight() : h, Float.isNaN(h) ? limits.maxHeight() : h);
-    }
-
-    /// One side of the logical padding, including the entire stroke.
-    private float inset(boolean inline, float scale) {
-        return borderWidth().toLogical(scale) + presented(inline ? StyleKey.PADDING_INLINE : StyleKey.PADDING_BLOCK);
-    }
-
-    /// Measures content once and translates both baselines through the decoration.
-    @Override
-    public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
-        var limits = outer(constraints);
-        boolean vertical = cx.writingMode().isVertical();
-        float x = inset(!vertical, cx.scaleFactor());
-        float y = inset(vertical, cx.scaleFactor());
-        var childMetrics = LayoutMetrics.of(0, 0);
-        if (!children().isEmpty()) {
-            var child = children().getFirst();
-            childMetrics = cx.layout(child, limits.deflate(2 * x, 2 * y), cx.parentUsesBaseline());
-            cx.place(child, x, y);
+        if (width != null) width.apply(box, box::width);
+        if (height != null) height.apply(box, box::height);
+        if (concentricCorners != null) concentricCorners.apply(box, box::concentricCorners);
+        if (borderWidth != null) {
+            borderWidth.apply(box, value -> {
+                if (value != null) box.borderWidth(value);
+            });
         }
-        var size = limits.constrain(new Size(childMetrics.width() + 2 * x, childMetrics.height() + 2 * y));
-        return new LayoutMetrics(size.width(), size.height(),
-                y + childMetrics.alphabeticBaseline(), x + childMetrics.centralBaseline());
-    }
-
-    /// Explicit outer dimensions take precedence over the child's contribution.
-    @Override
-    public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
-        boolean inline = kind == IntrinsicKind.MIN_INLINE || kind == IntrinsicKind.MAX_INLINE;
-        float requested = inline != cx.writingMode().isVertical() ? width : height;
-        if (!Float.isNaN(requested)) return requested;
-        return 2 * inset(inline, cx.scaleFactor()) + (children().isEmpty() ? 0 : cx.intrinsic(children().getFirst()));
-    }
-
-    /// A present child can shift its baseline inside a fixed outer extent.
-    @Override
-    public boolean exportsDynamicBaseline() {
-        return !children().isEmpty();
+        if (opticalGlass != null) opticalGlass.apply(box, box::opticalGlass);
+        if (ninePatchBackground != null) ninePatchBackground.apply(box, box::ninePatchBackground);
+        if (meshGradientBackground != null) meshGradientBackground.apply(box, box::meshGradientBackground);
+        if (clipContent) box.clipContent(true);
+        if (child != null) box.child(child.materialize());
+        return box;
     }
 }

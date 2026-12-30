@@ -16,11 +16,11 @@ import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.text.TextDirection;
@@ -155,7 +155,7 @@ public final class M3TopAppBar extends Component {
             navigationIcon.style(s -> s.bind(StyleKey.FOREGROUND,
                     () -> Material3Tokens.from(environment()).colors().onSurface()));
         }
-        var actionsRow = Row.create().gap(0f).crossAxisAlignment(CrossAxisAlignment.CENTER);
+        var actionsRow = RowWidget.create().gap(0f).crossAxisAlignment(CrossAxisAlignment.CENTER);
         if (!actions.isEmpty()) {
             for (var action : actions) {
                 action.style(s -> s.bind(StyleKey.FOREGROUND,
@@ -182,14 +182,14 @@ public final class M3TopAppBar extends Component {
             topRow = new CenteredTopRow(navigationIcon, smallTitle, actions.isEmpty() ? null : actionsRow,
                     leadPad, trailPad);
         } else {
-            var row = Row.create().gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER);
+            var row = RowWidget.create().gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER);
             var slots = new ArrayList<Widget>();
             if (navigationIcon != null) slots.add(navigationIcon);
-            FlexItem.grow(1f).applyTo(smallTitle);
+            FlexItemWidget.grow(1f).applyTo(smallTitle);
             slots.add(smallTitle);
             if (!actions.isEmpty()) slots.add(actionsRow);
             row.children(slots.toArray(Widget[]::new));
-            topRow = Box.create().height(64f)
+            topRow = BoxWidget.create().height(64f)
                     .style(s -> s.set(StyleKey.PADDING_INLINE, 0f))
                     .child(new AsymmetricInlinePadding(row, leadPad, trailPad));
         }
@@ -206,7 +206,7 @@ public final class M3TopAppBar extends Component {
             }));
             float bottomPad = expressive ? 12f : (style == Style.LARGE ? 28f : 24f);
             var paddedBig = new AsymmetricPadding(bigTitle, 16f, 16f, 0f, bottomPad);
-            var col = Column.create().gap(0f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+            var col = ColumnWidget.create().gap(0f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                     .children(topRow, paddedBig);
             var collapsing = new CollapsingFrame();
             collapsing.children(col);
@@ -230,7 +230,7 @@ public final class M3TopAppBar extends Component {
         M3Typography.apply(subText, Material3TypeScale::bodyMedium);
         subText.style(s -> s.bind(StyleKey.FOREGROUND,
                 () -> Material3Tokens.from(subText.environment()).colors().onSurfaceVariant()));
-        return Column.create().gap(0f)
+        return ColumnWidget.create().gap(0f)
                 .crossAxisAlignment(centered ? CrossAxisAlignment.CENTER : CrossAxisAlignment.START)
                 .children(titleText, subText);
     }

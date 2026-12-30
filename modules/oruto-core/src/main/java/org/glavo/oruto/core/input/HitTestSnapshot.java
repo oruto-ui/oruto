@@ -14,7 +14,7 @@ import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.control.SubPart;
 import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -351,7 +351,7 @@ public final class HitTestSnapshot {
 
     /// Matches the viewport and box content boundaries in the scene.
     private static boolean clipsChildren(Widget widget) {
-        return widget.isViewportClipBoundary() || widget instanceof Box box && box.clipContent();
+        return widget.isViewportClipBoundary() || widget instanceof BoxWidget box && box.clipContent();
     }
 
     /// Standalone snapshots have no staged scene from which to borrow resolved decorators.

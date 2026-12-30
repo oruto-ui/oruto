@@ -54,8 +54,8 @@ final class MediaPage extends Component {
     }
 
     /// Centered inline group.
-    private static Flex row() {
-        return Flex.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER);
+    private static FlexWidget row() {
+        return FlexWidget.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER);
     }
 
     /// A silent PCM timeline allows switching the offline preview to a real audio decoder.
@@ -110,7 +110,7 @@ final class MediaPage extends Component {
                 }
             }
         });
-        var backends = Switch.of(revision, ignored -> {
+        var backends = SwitchWidget.of(revision, ignored -> {
             var items = new java.util.ArrayList<Widget>();
             items.add(fieldLabel(m.mediaBackend()));
             items.add(backend(player, preview));
@@ -134,7 +134,7 @@ final class MediaPage extends Component {
             }
         };
         var fields = new java.util.ArrayList<Widget>();
-        fields.add(FlexItem.grow(1).applyTo(url.onSubmit(open)));
+        fields.add(FlexItemWidget.grow(1).applyTo(url.onSubmit(open)));
         fields.add(ActionButton.of(m.mediaOpen(), open));
         if (probe != null) fields.add(ActionButton.of(m.mediaFile(), () -> {
             @Nullable var dialogs = environment().get(Environment.FILE_DIALOG);
@@ -150,15 +150,15 @@ final class MediaPage extends Component {
             }, environment().get(Environment.UI_EXECUTOR));
         }));
         var inputs = row().children(fields.toArray(Widget[]::new));
-        var content = Column.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        var content = ColumnWidget.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH);
         var header = pageHeader(m.navMedia(), "640 × 360  ·  30 fps  ·  00:30", ActionButton.of(m.mediaPreview(), reset));
-        var panel = surfaceCard(Column.create().gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        var panel = surfaceCard(ColumnWidget.create().gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(backends, boundText(() -> {
                     var caps = player.capabilitiesSignal().get();
                     return player.backendIdSignal().get() + "   ·   " + m.mediaSeek() + flag(caps.seeking())
                             + m.mediaRate() + flag(caps.variablePlaybackRate()) + m.mediaStep() + flag(caps.frameStepping());
                 }, 13, 500, true), modes, inputs));
-        var viewport = Box.create().height(408).child(view);
+        var viewport = BoxWidget.create().height(408).child(view);
         if (probe == null) return content.children(header, viewport, panel);
         return content.children(header, viewport, panel, diagnostics(m, probe));
     }
@@ -203,9 +203,9 @@ final class MediaPage extends Component {
             status.set(result);
             if (result.ok()) revision.set(revision.peek() + 1);
         });
-        var body = Column.create().gap(8).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(row().children(FlexItem.grow(1).applyTo(path), apply),
-                        Switch.of(status, result -> result.message().isEmpty() ? Box.create()
+        var body = ColumnWidget.create().gap(8).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(row().children(FlexItemWidget.grow(1).applyTo(path), apply),
+                        SwitchWidget.of(status, result -> result.message().isEmpty() ? BoxWidget.create()
                                 : staticBadge(result.message(), result.ok() ? Tone.POSITIVE : Tone.NEGATIVE)));
         return surfaceCard(org.glavo.oruto.widgets.Disclosure.of("libmpv · " + m.mediaProbe(), body)
                 .keepMounted(true).initiallyExpanded(false));

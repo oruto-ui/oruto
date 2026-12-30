@@ -6,9 +6,9 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.input.*;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Row;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -48,7 +48,7 @@ final class ScaleGestureRecognizerTest {
 
         /// Provides a stable touch target.
         Widget target() {
-            return Box.create().size(500, 400).addGestureRecognizer(builder().build());
+            return BoxWidget.create().size(500, 400).addGestureRecognizer(builder().build());
         }
 
         /// Dispatches one contact using ids outside the integer cache.
@@ -144,7 +144,7 @@ final class ScaleGestureRecognizerTest {
     /// Ending below quorum releases all winning handles and reports the final segment.
     @Test void quorum() {
         var p = new Probe();
-        try (var ui = mount(Box.create().addGestureRecognizer(p.builder().continueOnSinglePointer(false).build()))) {
+        try (var ui = mount(BoxWidget.create().addGestureRecognizer(p.builder().continueOnSinglePointer(false).build()))) {
             p.pair(ui);
             p.send(ui, 2, MOVE, 250, 100);
             p.send(ui, 2, UP, 250, 100);
@@ -161,17 +161,17 @@ final class ScaleGestureRecognizerTest {
         for (int reason = 0; reason < 6; reason++) {
             var p = new Probe();
             var child = p.target();
-            var parent = Stack.create().children(child);
+            var parent = StackWidget.create().children(child);
             try (var ui = mount(parent)) {
                 p.pair(ui);
                 p.send(ui, 2, MOVE, 250, 100);
                 switch (reason) {
                     case 0 -> p.send(ui, 2, CANCEL, 250, 100);
                     case 1 -> ui.inputDispatcher().cancelAllInteractions();
-                    case 2 -> parent.children(Box.create());
+                    case 2 -> parent.children(BoxWidget.create());
                     case 3 -> ui.replaceSurface();
                     case 4 -> parent.disabled(true);
-                    case 5 -> parent.children(child, Box.create().size(500, 400).hitTestPolicy(HitTestPolicy.MODAL_BARRIER));
+                    case 5 -> parent.children(child, BoxWidget.create().size(500, 400).hitTestPolicy(HitTestPolicy.MODAL_BARRIER));
                 }
                 ui.commitFrame(p.time);
                 assertEquals(1, p.ends.size(), "Reason " + reason);
@@ -205,7 +205,7 @@ final class ScaleGestureRecognizerTest {
     /// A start predicate may invalidate one of the contacts before returning.
     @Test void invalidatedBeforeClaim() {
         var p = new Probe();
-        var target = Box.create().size(500, 400);
+        var target = BoxWidget.create().size(500, 400);
         target.addGestureRecognizer(p.builder().canStart(e -> {
             target.runtime().inputDispatcher().gestureArena().cancelPointer(5001);
             return true;
@@ -222,9 +222,9 @@ final class ScaleGestureRecognizerTest {
     @Test void independentOwners() {
         var p = new Probe();
         var scale = p.builder().build();
-        var left = Box.create().size(250, 400).addGestureRecognizer(scale);
-        var right = Box.create().size(250, 400).addGestureRecognizer(scale);
-        try (var ui = mount(Row.create().children(left, right))) {
+        var left = BoxWidget.create().size(250, 400).addGestureRecognizer(scale);
+        var right = BoxWidget.create().size(250, 400).addGestureRecognizer(scale);
+        try (var ui = mount(RowWidget.create().children(left, right))) {
             p.send(ui, 1, DOWN, 50, 100);
             p.send(ui, 2, DOWN, 300, 100);
             p.send(ui, 1, MOVE, 75, 100);
@@ -247,9 +247,9 @@ final class ScaleGestureRecognizerTest {
     /// Native trackpad transforms hit the current location independently of mouse capture.
     @Test void nativeCaptureBypass() {
         var actions = new ArrayList<PointerAction>();
-        var left = Box.create().size(250, 400).hitTestPolicy(HitTestPolicy.OPAQUE);
-        var right = Box.create().size(250, 400).onPointer(EventPhase.AT_TARGET, cx -> actions.add(cx.event().action()));
-        try (var ui = mount(Row.create().children(left, right))) {
+        var left = BoxWidget.create().size(250, 400).hitTestPolicy(HitTestPolicy.OPAQUE);
+        var right = BoxWidget.create().size(250, 400).onPointer(EventPhase.AT_TARGET, cx -> actions.add(cx.event().action()));
+        try (var ui = mount(RowWidget.create().children(left, right))) {
             var input = ui.inputDispatcher();
             input.setPointerCapture(1, left, null);
             for (var action : List.of(MAGNIFY, ROTATE)) {
@@ -315,8 +315,8 @@ final class ScaleGestureRecognizerTest {
         for (boolean allow : List.of(false, true)) {
             var p = new Probe();
             var drag = new Cooperative();
-            var child = Box.create().size(500, 400).addGestureRecognizer(drag);
-            var parent = Stack.create().children(child).addGestureRecognizer(p.builder().canStart(e -> allow).build());
+            var child = BoxWidget.create().size(500, 400).addGestureRecognizer(drag);
+            var parent = StackWidget.create().children(child).addGestureRecognizer(p.builder().canStart(e -> allow).build());
             try (var ui = mount(parent)) {
                 p.send(ui, 1, DOWN, 100, 100);
                 p.send(ui, 1, MOVE, 130, 100);
@@ -349,7 +349,7 @@ final class ScaleGestureRecognizerTest {
         assertThrows(IllegalArgumentException.class, () -> ScaleGestureRecognizer.builder().minPointers(0));
         assertThrows(IllegalArgumentException.class, () -> ScaleGestureRecognizer.builder().rotationSlopRadians(Float.NaN));
         var p = new Probe();
-        try (var ui = mount(Box.create().addGestureRecognizer(p.builder().minPointers(1).build()))) {
+        try (var ui = mount(BoxWidget.create().addGestureRecognizer(p.builder().minPointers(1).build()))) {
             p.send(ui, 1, DOWN, 100, 100);
             p.send(ui, 1, MOVE, 120, 90);
             assertEquals(1, p.updates.getFirst().pointerCount());

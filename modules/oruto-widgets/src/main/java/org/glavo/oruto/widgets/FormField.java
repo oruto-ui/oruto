@@ -65,22 +65,22 @@ public final class FormField extends Component {
 
     private Widget feedback(@Nullable String message) {
         var help = description;
-        if (message == null || message.isBlank()) return help == null ? Box.create() : note(help, false);
+        if (message == null || message.isBlank()) return help == null ? BoxWidget.create() : note(help, false);
         var icon = IconWidget.of(StandardIcon.ERROR).size(12);
         icon.style(s -> s.bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().negative()));
-        return Flex.create(FlexDirection.INLINE).gap(4).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(icon, FlexItem.grow(1).applyTo(note(() -> message, true)));
+        return FlexWidget.create(FlexDirection.INLINE).gap(4).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(icon, FlexItemWidget.grow(1).applyTo(note(() -> message, true)));
     }
 
     @Override protected Widget build(BuildContext cx) {
         var title = caption(environment(), () -> label);
         title.style(s -> s.fontSize(12).fontWeight(600)
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().textPrimary()));
-        var row = Flex.create(FlexDirection.INLINE).gap(3).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(title, required ? note(() -> "*", true) : Box.create(),
-                        FlexItem.grow(1).applyTo(Box.create()),
-                        trailing == null ? Box.create() : new ContentSlot(trailing));
-        return Flex.create(FlexDirection.BLOCK).gap(5).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(row, new ContentSlot(control), Switch.of(error, this::feedback));
+        var row = FlexWidget.create(FlexDirection.INLINE).gap(3).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(title, required ? note(() -> "*", true) : BoxWidget.create(),
+                        FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
+                        trailing == null ? BoxWidget.create() : new ContentSlot(trailing));
+        return FlexWidget.create(FlexDirection.BLOCK).gap(5).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(row, new ContentSlot(control), SwitchWidget.of(error, this::feedback));
     }
 }

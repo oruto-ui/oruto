@@ -19,8 +19,8 @@ import org.glavo.oruto.core.style.StyleBuilder;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.StyleResolver;
 import org.glavo.oruto.core.style.TweenTransition;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.scene.composition.CompositionCurve;
 import org.glavo.oruto.scene.composition.CompositionTrackTable;
@@ -59,7 +59,7 @@ final class StyleTransitionOffloadingTest {
         final WindowHostSession session = new WindowHostSession(host, surface, ui,
                 SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
         /// The styled box occupies the upper left corner.
-        final Box box = Box.create().size(24, 24);
+        final BoxWidget box = BoxWidget.create().size(24, 24);
 
         /// Configures separate spring and tween channels under one pseudo-state.
         Rig(boolean reduced) {
@@ -72,7 +72,7 @@ final class StyleTransitionOffloadingTest {
                     .transition(StyleKey.SCALE_X, tween)
                     .transition(StyleKey.SCALE_Y, tween));
             ui.setFrameClock(t -> t / 2);
-            session.mount(Row.create().children(box), Environment.empty().with(Environment.REDUCED_MOTION, reduced));
+            session.mount(RowWidget.create().children(box), Environment.empty().with(Environment.REDUCED_MOTION, reduced));
             assertTrue(tracks().isEmpty());
         }
 

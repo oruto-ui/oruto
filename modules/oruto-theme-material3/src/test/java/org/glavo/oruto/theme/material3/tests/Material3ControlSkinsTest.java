@@ -16,8 +16,8 @@ import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.scene.resource.ImageResourceResolver;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
@@ -113,7 +113,7 @@ final class Material3ControlSkinsTest {
         var spinner = Spinner.create();
         var input = TextInput.of("Hello");
         var editor = TextEditor.of("Line 1\nLine 2");
-        var tabs = Tabs.controlled(List.of(TabItem.of(0, "Tab A", Column::create), TabItem.of(1, "Tab B", Column::create)),
+        var tabs = Tabs.controlled(List.of(TabItem.of(0, "Tab A", ColumnWidget::create), TabItem.of(1, "Tab B", ColumnWidget::create)),
                 Signal.of(0), ignored -> {});
         var badge = Badge.of("New", Tone.POSITIVE);
         var chip = Tag.of("Filter").selectable(Signal.of(true), ignored -> {}).removable(() -> {});
@@ -125,11 +125,11 @@ final class Material3ControlSkinsTest {
         outlinedBtn.setPseudoState(PseudoState.FOCUS_VISIBLE, true);
         tonalBtn.setPseudoState(PseudoState.HOVERED, true);
 
-        var root = Column.create().gap(6f).children(
-                Row.create().gap(6f).children(coreBtn, filledBtn, tonalBtn, elevatedBtn, outlinedBtn, textBtn, iconBtn),
-                Row.create().gap(6f).children(checkbox, radios, toggle, segmented),
+        var root = ColumnWidget.create().gap(6f).children(
+                RowWidget.create().gap(6f).children(coreBtn, filledBtn, tonalBtn, elevatedBtn, outlinedBtn, textBtn, iconBtn),
+                RowWidget.create().gap(6f).children(checkbox, radios, toggle, segmented),
                 slider, range, progress, spinner, input, editor, tabs,
-                Row.create().gap(6f).children(badge, chip, combo, menu, scrollBar));
+                RowWidget.create().gap(6f).children(badge, chip, combo, menu, scrollBar));
 
         var env = theme.environment()
                 .with(Environment.WRITING_MODE, mode)
@@ -153,7 +153,7 @@ final class Material3ControlSkinsTest {
         var toggle = ToggleSwitch.controlled("Anim", Signal.ofBoolean(false), ignored -> {});
         var progress = ProgressBar.indeterminate();
         var spinner = Spinner.create();
-        var root = Column.create().gap(8f).children(toggle, progress, spinner);
+        var root = ColumnWidget.create().gap(8f).children(toggle, progress, spinner);
         try (var platform = HeadlessTestPlatform.create(new Size(320, 180), 1f, Color.WHITE)) {
             platform.mount(root, Material3Theme.light().environment());
             assertEquals(0, platform.runtime().activeTickers());
@@ -169,7 +169,7 @@ final class Material3ControlSkinsTest {
                 IconButton.of(StandardIcon.CHECK, "Done", () -> {}), Checkbox.of("Pin"),
                 SegmentedControl.of(List.of(SegmentOption.of(0, "One"), SegmentOption.of(1, "Two")), 0),
                 Tag.of("Filter").selectable(false, ignored -> {}), ComboBox.of(List.of("One", "Two"), "One"),
-                Tabs.of(List.of(TabItem.of(0, "One", Column::create), TabItem.of(1, "Two", Column::create)), 0),
+                Tabs.of(List.of(TabItem.of(0, "One", ColumnWidget::create), TabItem.of(1, "Two", ColumnWidget::create)), 0),
                 RadioGroup.of(List.of(new RadioOption<>(0, "One"), new RadioOption<>(1, "Two")), 0),
                 ToggleSwitch.of("Sync", false), Button.of("Apply"))) {
             try (var platform = HeadlessTestPlatform.create(new Size(200, 100), 1f, Color.WHITE)) {
@@ -205,7 +205,7 @@ final class Material3ControlSkinsTest {
     @Test void selectedChipRemeasures() {
         var chip = Tag.of("Language").selectable(false, ignored -> {});
         try (var platform = HeadlessTestPlatform.create(new Size(320, 48), 1f, Color.WHITE)) {
-            platform.mount(Row.create().children(chip), Material3Theme.light().environment());
+            platform.mount(RowWidget.create().children(chip), Material3Theme.light().environment());
             var bounds = Objects.requireNonNull(chip.layoutGeometry()).logicalBounds();
             platform.click(bounds.centerX(), bounds.centerY());
             platform.commit();
@@ -224,7 +224,7 @@ final class Material3ControlSkinsTest {
         var disabledChip = Tag.of("Filter").selectable(Signal.of(true), ignored -> {}).removable(() -> {});
         disabledChip.disabled(true);
         try (var platform = HeadlessTestPlatform.create(new Size(320, 48), 1f, Color.WHITE)) {
-            platform.mount(Row.create().children(chip, disabledChip), Material3Theme.light().environment());
+            platform.mount(RowWidget.create().children(chip, disabledChip), Material3Theme.light().environment());
             var bounds = Objects.requireNonNull(chip.layoutGeometry()).logicalBounds();
             assertTrue(bounds.width() >= 8f + 26f + 34f);
             assertTrue(chip.subParts().getFirst().focusable());
@@ -286,7 +286,7 @@ final class Material3ControlSkinsTest {
         for (var variant : List.of(ControlVariant.ACCENT, ControlVariant.PRIMARY, ControlVariant.NEGATIVE)) {
             var button = ActionButton.of("Save", () -> {}).controlStyle(ControlStyle.FILL).variant(variant);
             try (var platform = HeadlessTestPlatform.create(new Size(180, 80), 1f, Color.TRANSPARENT)) {
-                platform.mount(Column.create().children(button), Material3Theme.light().environment());
+                platform.mount(ColumnWidget.create().children(button), Material3Theme.light().environment());
                 var bounds = Objects.requireNonNull(button.layoutGeometry()).logicalBounds();
                 int x = (int) bounds.centerX();
                 int y = (int) bounds.maxY() + 1;
@@ -317,7 +317,7 @@ final class Material3ControlSkinsTest {
     @Test void compactSliderSkipsTicksInHandleGap() {
         var slider = Slider.of(0, 20, 1, 10).showTicks(true).showValueBubble(true);
         try (var platform = HeadlessTestPlatform.create(new Size(120, 120), 1f, Color.TRANSPARENT)) {
-            platform.mount(Column.create().children(slider), Material3Theme.light().environment());
+            platform.mount(ColumnWidget.create().children(slider), Material3Theme.light().environment());
             assertEquals(44f, Objects.requireNonNull(slider.layoutGeometry()).logicalBounds().height());
             assertTrue(alpha(platform, 60, 22) > 0);
             assertEquals(0, alpha(platform, 55, 22));
@@ -345,7 +345,7 @@ final class Material3ControlSkinsTest {
         var progress = ProgressBar.of(0.5f);
         var input = TextInput.of("Hello");
         var combo = ComboBox.controlled(List.of("A", "B"), s -> s, Signal.of("A"), ignored -> {});
-        var root = Column.create().gap(8f).children(invalidCheck, spinner, progress, input, combo);
+        var root = ColumnWidget.create().gap(8f).children(invalidCheck, spinner, progress, input, combo);
         try (var platform = HeadlessTestPlatform.create(new Size(320, 320), 1f, Color.WHITE)) {
             platform.mount(root, Material3Theme.light().environment());
             assertTrue(invalidCheck.isInvalid());

@@ -20,7 +20,7 @@ import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.scene.resource.ImageResourceResolver;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
@@ -199,9 +199,9 @@ final class WindowModalityCoordinatorTest {
         try (var host = new VirtualOutputHost(() -> clock[0], 1);
              var manager = new WindowManager(host, new ResourceLifecycleTracker(), s -> presenter(), RenderThreadingMode.INLINE)) {
             manager.closePolicy(WindowClosePolicy.MANUAL);
-            var mainA = manager.open(WindowSpec.of(desc("MainA"), Box::create));
-            var mainB = manager.open(WindowSpec.of(desc("MainB"), Box::create));
-            var appModal = manager.open(WindowSpec.of(desc("AppModal"), Box::create)
+            var mainA = manager.open(WindowSpec.of(desc("MainA"), BoxWidget::create));
+            var mainB = manager.open(WindowSpec.of(desc("MainB"), BoxWidget::create));
+            var appModal = manager.open(WindowSpec.of(desc("AppModal"), BoxWidget::create)
                     .modality(WindowModality.APPLICATION_MODAL));
 
             assertTrue(manager.isBlocked(mainA));
@@ -223,10 +223,10 @@ final class WindowModalityCoordinatorTest {
             var recMain = new RecordingSurface[1];
             var recM1 = new RecordingSurface[1];
             var recM2 = new RecordingSurface[1];
-            var main = openRecorded(manager, host, WindowSpec.of(desc("Main"), Box::create), recMain);
-            var m1 = openRecorded(manager, host, WindowSpec.of(desc("M1"), Box::create)
+            var main = openRecorded(manager, host, WindowSpec.of(desc("Main"), BoxWidget::create), recMain);
+            var m1 = openRecorded(manager, host, WindowSpec.of(desc("M1"), BoxWidget::create)
                     .owner(main).modality(WindowModality.WINDOW_MODAL), recM1);
-            var m2 = openRecorded(manager, host, WindowSpec.of(desc("M2"), Box::create)
+            var m2 = openRecorded(manager, host, WindowSpec.of(desc("M2"), BoxWidget::create)
                     .owner(m1).modality(WindowModality.WINDOW_MODAL), recM2);
 
             assertTrue(manager.isBlocked(main));
@@ -255,7 +255,7 @@ final class WindowModalityCoordinatorTest {
         try (var host = new VirtualOutputHost(() -> 100L, 1);
              var manager = new WindowManager(host, new ResourceLifecycleTracker(), s -> presenter(), RenderThreadingMode.INLINE)) {
             assertThrows(IllegalArgumentException.class, () ->
-                    manager.open(WindowSpec.of(desc("Invalid"), Box::create)
+                    manager.open(WindowSpec.of(desc("Invalid"), BoxWidget::create)
                             .modality(WindowModality.WINDOW_MODAL)));
         }
     }

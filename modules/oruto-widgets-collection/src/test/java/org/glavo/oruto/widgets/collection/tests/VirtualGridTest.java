@@ -162,10 +162,10 @@ final class VirtualGridTest {
         var items = Signal.of(IntStream.range(0, 12).boxed().toList());
         var selection = new SelectionModel<Object>(SelectionMode.MULTIPLE);
         var grid = new VirtualGrid<>(items, i -> i,
-                (item, idx) -> org.glavo.oruto.core.widgets.Box.create().size(60, 30),
+                (item, idx) -> org.glavo.oruto.core.widgets.BoxWidget.create().size(60, 30),
                 60, 30, 4, 4, 3, 0, 32, selection);
         try (var host = platform()) {
-            host.mount(org.glavo.oruto.core.widgets.Column.create().children(grid.fixedSize(240, 160)));
+            host.mount(org.glavo.oruto.core.widgets.ColumnWidget.create().children(grid.fixedSize(240, 160)));
             var ui = host.runtime();
             ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, PointerAction.DOWN,
                     10, 10, 1, 0, 0, false, 1, 1, 0, appNow(host), ui.surfaceGeneration(), ui.commitVersion()));

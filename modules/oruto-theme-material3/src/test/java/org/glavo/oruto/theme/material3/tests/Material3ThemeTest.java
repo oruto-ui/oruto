@@ -12,7 +12,7 @@ import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.spi.host.SystemAppearance;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.scene.resource.ImageResourceResolver;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
@@ -82,7 +82,7 @@ final class Material3ThemeTest {
     @Test
     void rippleSettlesToZeroActiveTickers() {
         var ripple = new M3Ripple();
-        var box = Box.create().size(100f, 40f);
+        var box = BoxWidget.create().size(100f, 40f);
         try (var platform = HeadlessTestPlatform.create(new Size(120, 60), 1f, Color.WHITE)) {
             platform.mount(box, Material3Theme.light().environment());
             assertEquals(0, platform.runtime().activeTickers());
@@ -113,7 +113,7 @@ final class Material3ThemeTest {
     @Test
     void rippleRespectsReducedMotion() {
         var ripple = new M3Ripple();
-        var box = Box.create().size(100f, 40f);
+        var box = BoxWidget.create().size(100f, 40f);
         try (var platform = HeadlessTestPlatform.create(new Size(120, 60), 1f, Color.WHITE)) {
             platform.mount(box, Material3Theme.light().environment().with(Environment.REDUCED_MOTION, true));
             ripple.trigger(box, 50f, 20f);

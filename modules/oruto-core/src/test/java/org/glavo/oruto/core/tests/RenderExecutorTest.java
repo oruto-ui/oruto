@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.*;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -61,7 +61,7 @@ final class RenderExecutorTest {
                     var session = new WindowHostSession(host, host.createWindow(WINDOW), new UIRuntime(),
                             presenter, new ResourceLifecycleTracker(), pool);
                     sessions.add(session);
-                    var root = Box.create();
+                    var root = BoxWidget.create();
                     session.mount(root);
                     for (int j = 1; j <= 16; j++) {
                         root.width(j);
@@ -99,7 +99,7 @@ final class RenderExecutorTest {
             }, new ResourceLifecycleTracker(), pool);
             long finalVersion;
             try (session) {
-                var box = Box.create().style(style -> style.bg(Color.BLACK));
+                var box = BoxWidget.create().style(style -> style.bg(Color.BLACK));
                 box.animateOpacity(new OpacityTrack(1, 0, 1, 0, 200_000_000,
                         new CompositionCurve.Linear(), CompositionRepeat.ONCE));
                 session.mount(box);
@@ -141,8 +141,8 @@ final class RenderExecutorTest {
              var manager = new WindowManager(host, new ResourceLifecycleTracker(),
                      surface -> (target, scene, damage) -> true, RenderThreadingMode.INLINE)) {
             manager.renderExecutor(pool);
-            assertSame(pool, manager.open(WindowSpec.of(WINDOW, Box::create)).session().renderExecutor());
-            var spec = WindowSpec.of(WINDOW, Box::create).renderThreadingMode(RenderThreadingMode.DEDICATED_RENDER_THREAD)
+            assertSame(pool, manager.open(WindowSpec.of(WINDOW, BoxWidget::create)).session().renderExecutor());
+            var spec = WindowSpec.of(WINDOW, BoxWidget::create).renderThreadingMode(RenderThreadingMode.DEDICATED_RENDER_THREAD)
                     .renderExecutor(RenderExecutor.inline());
             assertSame(RenderExecutor.inline(), manager.open(spec).session().renderExecutor());
         }

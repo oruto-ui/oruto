@@ -67,7 +67,7 @@ final class SliverViewportTest {
 
     /// Uniform section with square slots usable in either orientation.
     private static SliverList<Integer> rows(int count, float extent) {
-        return SliverList.of(Signal.of(keys(count)), i -> i, (item, index) -> Box.create().size(extent, extent), extent);
+        return SliverList.of(Signal.of(keys(count)), i -> i, (item, index) -> BoxWidget.create().size(extent, extent), extent);
     }
 
     /// Reads the final world position including scene translation.
@@ -80,7 +80,7 @@ final class SliverViewportTest {
     @NotNullByDefault
     private static final class CorrectingSection extends Sliver {
         /// Ordinary subtree whose layout cannot be repeated on correction.
-        private final Box child = Box.create().height(20);
+        private final BoxWidget child = BoxWidget.create().height(20);
         /// Final measurements across commits.
         private int measurements;
         /// Pure geometry evaluations across commits.
@@ -175,12 +175,12 @@ final class SliverViewportTest {
 
     /// The overscan window spans sections while boxes retain their original mounts.
     @Test void mixedSections() {
-        var header = Box.create().height(30);
+        var header = BoxWidget.create().height(30);
         var first = SliverList.of(Signal.of(keys(3)), i -> i,
-                (value, index) -> Box.create().height(10 + value.peek() * 10), 20);
-        var banner = Box.create().height(40);
+                (value, index) -> BoxWidget.create().height(10 + value.peek() * 10), 20);
+        var banner = BoxWidget.create().height(40);
         var second = rows(200, 20);
-        var footer = Box.create().height(50);
+        var footer = BoxWidget.create().height(50);
         var view = SliverViewport.create().overscanExtent(10).add(header).add(first).add(banner).add(second).add(footer);
         try (var ui = mount(view, false)) {
             settle(ui);
@@ -213,8 +213,8 @@ final class SliverViewportTest {
 
     /// The origin is subtracted before narrowing even near the end of a million-row feed.
     @Test void floatingOrigin() {
-        var header = Box.create().height(80);
-        var footer = Box.create().height(60);
+        var header = BoxWidget.create().height(80);
+        var footer = BoxWidget.create().height(60);
         var list = rows(1_000_000, 40);
         var view = SliverViewport.vertical().add(header).add(list).add(footer);
         try (var ui = mount(view, false)) {
@@ -236,10 +236,10 @@ final class SliverViewportTest {
     /// A pre-mount seek survives banner measurement, preceding inserts and retained-row reindexing.
     @Test void crossSectionAnchor() {
         var source = Signal.of(keys(10));
-        var first = SliverList.of(source, i -> i, (item, index) -> Box.create().height(20), 20);
-        var banner = Box.create().height(60);
+        var first = SliverList.of(source, i -> i, (item, index) -> BoxWidget.create().height(20), 20);
+        var banner = BoxWidget.create().height(60);
         var data = Signal.of(keys(100));
-        var second = SliverList.of(data, i -> i, (item, index) -> Box.create().height(40), 40).key("feed");
+        var second = SliverList.of(data, i -> i, (item, index) -> BoxWidget.create().height(40), 40).key("feed");
         var view = SliverViewport.create().slivers(first, Sliver.of(banner), second).scrollToKey("feed", 50, 12);
         try (var ui = mount(view, false)) {
             settle(ui);
@@ -265,7 +265,7 @@ final class SliverViewportTest {
 
     /// Overestimated windows shrink after measurement and underestimated ones continue next frame.
     @Test void measurementCorrections() {
-        var tall = SliverList.of(Signal.of(keys(3)), i -> i, (item, index) -> Box.create().height(90), 30).key("tall");
+        var tall = SliverList.of(Signal.of(keys(3)), i -> i, (item, index) -> BoxWidget.create().height(90), 30).key("tall");
         var view = SliverViewport.create().overscanExtent(0).add(tall);
         try (var ui = mount(view, false)) {
             settle(ui);
@@ -276,7 +276,7 @@ final class SliverViewportTest {
             assertEquals(new SliverAnchor("tall", 1, 15), view.anchor());
             assertEquals(-15, bounds(ui, Objects.requireNonNull(tall.realizedItem(1))).y());
         }
-        var shortRows = SliverList.of(Signal.of(keys(20)), i -> i, (item, index) -> Box.create().height(10), 90);
+        var shortRows = SliverList.of(Signal.of(keys(20)), i -> i, (item, index) -> BoxWidget.create().height(10), 90);
         var other = SliverViewport.create().overscanExtent(0).add(shortRows);
         try (var ui = mount(other, false)) {
             assertEquals(2, other.children().size());
@@ -293,7 +293,7 @@ final class SliverViewportTest {
         for (int count : new int[]{3, 20}) {
             view.add(SliverList.of(Signal.of(keys(count)), i -> i, (item, index) -> {
                 builds.incrementAndGet();
-                return Box.create().height(10);
+                return BoxWidget.create().height(10);
             }, 10));
         }
         try (var ui = mount(view, false)) {
@@ -311,8 +311,8 @@ final class SliverViewportTest {
     @Test void replaceSections() {
         var before = Signal.of(keys(20));
         var after = Signal.of(keys(10));
-        var old = SliverList.of(before, i -> i, (item, index) -> Box.create().height(20), 20);
-        var next = SliverList.of(after, i -> i, (item, index) -> Box.create().height(20), 20);
+        var old = SliverList.of(before, i -> i, (item, index) -> BoxWidget.create().height(20), 20);
+        var next = SliverList.of(after, i -> i, (item, index) -> BoxWidget.create().height(20), 20);
         var view = SliverViewport.create().anchorGravity(AnchorGravity.END).add(old);
         try (var ui = mount(view, false)) {
             assertEquals(300, view.scrollOffset());
@@ -334,7 +334,7 @@ final class SliverViewportTest {
             assertEquals(120, view.scrollOffset());
             assertThrows(IllegalArgumentException.class, () -> view.add(next));
             assertThrows(IllegalStateException.class, () -> next.key("changed"));
-            assertThrows(UnsupportedOperationException.class, () -> view.children(Box.create()));
+            assertThrows(UnsupportedOperationException.class, () -> view.children(BoxWidget.create()));
             try (var other = mount(SliverViewport.create().add(old), false)) {
                 assertThrows(IllegalStateException.class, () -> view.add(old));
                 assertFalse(other.hasPendingWork());
@@ -345,8 +345,8 @@ final class SliverViewportTest {
     /// Nested wheel handling consumes exactly the remaining distance on each axis.
     @Test void nestedWheel() {
         var view = SliverViewport.create().add(rows(10, 20)).scrollTo(95);
-        var outer = ScrollView.of(Column.create().children(Box.create().size(100, 100).child(view),
-                Box.create().size(100, 200)));
+        var outer = ScrollViewWidget.of(ColumnWidget.create().children(BoxWidget.create().size(100, 100).child(view),
+                BoxWidget.create().size(100, 200)));
         try (var ui = mount(outer, false)) {
             wheel(ui, 0, 30);
             assertEquals(100, view.scrollOffset());
@@ -359,8 +359,8 @@ final class SliverViewportTest {
         var clicks = new AtomicInteger();
         var button = Button.of("Row", clicks::incrementAndGet);
         var list = SliverList.of(Signal.of(IntStream.range(0, 30).boxed().toList()), i -> i,
-                (item, index) -> index.peek() == 0 ? Box.create().size(100, 100).child(button)
-                        : Box.create().size(100, 100), 100);
+                (item, index) -> index.peek() == 0 ? BoxWidget.create().size(100, 100).child(button)
+                        : BoxWidget.create().size(100, 100), 100);
         var rows = SliverViewport.vertical().add(list);
         try (var ui = mount(rows, false)) {
             touch(ui, DOWN, 50, 70, 1);
@@ -412,7 +412,7 @@ final class SliverViewportTest {
     @Test void horizontalController() {
         var controller = new ScrollController(15);
         var list = rows(20, 40).snapAlign(ScrollSnapAlign.START);
-        var view = SliverViewport.horizontal().add(Box.create().width(30)).add(list).controller(controller);
+        var view = SliverViewport.horizontal().add(BoxWidget.create().width(30)).add(list).controller(controller);
         try (var ui = mount(view, false)) {
             settle(ui);
             assertEquals(830, view.contentExtent());

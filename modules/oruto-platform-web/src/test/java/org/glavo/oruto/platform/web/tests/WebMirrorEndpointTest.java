@@ -4,7 +4,7 @@ import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.core.host.*;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.platform.web.*;
 import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.render.gpu.*;
@@ -114,7 +114,7 @@ final class WebMirrorEndpointTest {
                 clicks.incrementAndGet();
                 session.setBackgroundColor(Color.BLACK);
             });
-            session.mount(Column.create().children(button));
+            session.mount(ColumnWidget.create().children(button));
             var box = Objects.requireNonNull(button.layoutGeometry()).logicalBounds();
             run(host, () -> {
                 try (var view = new WebProbe(endpoint.observeURI(), null)) {

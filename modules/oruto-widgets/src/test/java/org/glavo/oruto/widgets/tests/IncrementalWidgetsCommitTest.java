@@ -5,7 +5,7 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.Themes;
@@ -24,10 +24,10 @@ final class IncrementalWidgetsCommitTest {
             for (int i = 0; i < rows.length; i++) {
                 var row = new Widget[32];
                 for (int j = 0; j < row.length; j++) row[j] = ActionButton.of("Save");
-                rows[i] = Stack.create().children(row);
+                rows[i] = StackWidget.create().children(row);
             }
             ui.configureViewport(new Size(1280, 720), 1, Color.WHITE);
-            ui.mount(Stack.create().children(rows), Environment.empty().with(Theme.KEY, Themes.light()));
+            ui.mount(StackWidget.create().children(rows), Environment.empty().with(Theme.KEY, Themes.light()));
             ui.commitFrame(1);
             rows[0].children().getFirst().style(s -> s.background(Color.BLACK));
             ui.commitFrame(2);

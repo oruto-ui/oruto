@@ -9,7 +9,7 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.animation.PhaseAnimator;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -26,7 +26,7 @@ final class PhaseAnimatorTest {
         var log = new ArrayList<Phase>();
         var trigger = Signal.of(0);
         var reduced = new AtomicBoolean(false);
-        var root = Box.create();
+        var root = BoxWidget.create();
 
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(100, 100), 1f, Color.WHITE);
@@ -75,10 +75,10 @@ final class PhaseAnimatorTest {
     /// Disposing scope halts repeating loops cleanly.
     @Test void unmountStopsRepeatingLoop() {
         var visible = Signal.ofBoolean(true);
-        var root = Box.create();
+        var root = BoxWidget.create();
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(100, 100), 1f, Color.WHITE);
-            ui.mount(org.glavo.oruto.core.component.Show.when(visible, () -> root));
+            ui.mount(org.glavo.oruto.core.component.ShowWidget.when(visible, () -> root));
             ui.commitFrame(0L);
 
             var animator = PhaseAnimator.repeat(

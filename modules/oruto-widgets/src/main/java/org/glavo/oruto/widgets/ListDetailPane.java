@@ -6,7 +6,7 @@ import java.util.Objects;
 import java.util.function.*;
 import org.glavo.oruto.base.reactive.*;
 import org.glavo.oruto.core.component.ContainerWidget;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.widgets.*;
 import org.jetbrains.annotations.*;
@@ -24,7 +24,7 @@ public final class ListDetailPane extends ContainerWidget {
     /// Builds the live detail slot with its mode-specific fallback.
     private final Function<Supplier<Widget>, Widget> slot;
     /// Placeholder for a wide window without a selection.
-    private Supplier<Widget> empty = Box::create;
+    private Supplier<Widget> empty = BoxWidget::create;
     /// Preferred and permitted list extents.
     private float width = 320, min, max = Float.POSITIVE_INFINITY;
     /// User-adjusted divider proportion survives compact navigation.
@@ -38,7 +38,7 @@ public final class ListDetailPane extends ContainerWidget {
     /// Width at which the layout splits.
     private float threshold = Float.NaN;
     /// Current structural switch.
-    private BreakpointSwitch<Boolean> compact;
+    private BreakpointSwitchWidget<Boolean> compact;
     /// Navigation registration for this mount.
     private @Nullable Runnable unsubscribe;
     /// Read-only projection of the current branch.
@@ -66,7 +66,7 @@ public final class ListDetailPane extends ContainerWidget {
         Objects.requireNonNull(detailBuilder);
         var visible = Signal.computed(showingDetail::get);
         return new ListDetailPane(showingDetail, onNavigateBack, listBuilder,
-                fallback -> Switch.of(visible, show -> (show ? detailBuilder : fallback).get()));
+                fallback -> SwitchWidget.of(visible, show -> (show ? detailBuilder : fallback).get()));
     }
 
     /// Null selection displays the list or wide placeholder. Back clears the selection.
@@ -79,7 +79,7 @@ public final class ListDetailPane extends ContainerWidget {
         Objects.requireNonNull(detailBuilder);
         return new ListDetailPane(Signal.computedBoolean(() -> selection.get() != null),
                 () -> setSelection.accept(null), listBuilder,
-                fallback -> Switch.of(selection, item -> item == null ? fallback.get() : detailBuilder.apply(item)))
+                fallback -> SwitchWidget.of(selection, item -> item == null ? fallback.get() : detailBuilder.apply(item)))
                 .emptyDetail(emptyDetailBuilder);
     }
 
@@ -88,7 +88,7 @@ public final class ListDetailPane extends ContainerWidget {
         if (isMounted()) throw new IllegalStateException("Configure before mounting");
         threshold = extent(value);
         compact = switcher();
-        children(safe ? SafeArea.of(compact) : compact);
+        children(safe ? SafeAreaWidget.of(compact) : compact);
         return this;
     }
 
@@ -150,7 +150,7 @@ public final class ListDetailPane extends ContainerWidget {
         if (safe != value) {
             safe = value;
             compact = switcher();
-            children(safe ? SafeArea.of(compact) : compact);
+            children(safe ? SafeAreaWidget.of(compact) : compact);
         }
         return this;
     }
@@ -169,7 +169,7 @@ public final class ListDetailPane extends ContainerWidget {
         if (narrow) return slot.apply(list);
         var first = list.get();
         var second = slot.apply(empty);
-        if (!resizable) return AdaptivePair.of(0, first, second)
+        if (!resizable) return AdaptivePairWidget.of(0, first, second)
                 .fixedFirstWidth(Math.clamp(width, min, max)).stretchCrossAxis(true);
         return SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
                 SplitPaneItem.of(first).minExtent(min).maxExtent(max), SplitPaneItem.of(second)))
@@ -193,8 +193,8 @@ public final class ListDetailPane extends ContainerWidget {
     }
 
     /// Explicit thresholds take precedence over live theme defaults.
-    private BreakpointSwitch<Boolean> switcher() {
-        return BreakpointSwitch.ofContext(Float.isNaN(threshold) || 800 < threshold, ctx ->
+    private BreakpointSwitchWidget<Boolean> switcher() {
+        return BreakpointSwitchWidget.ofContext(Float.isNaN(threshold) || 800 < threshold, ctx ->
                 ctx.isWidthBelow(Float.isNaN(threshold)
                         ? AdaptivePolicy.from(ctx.environment()).listDetailBreakpoint() : threshold), this::build);
     }

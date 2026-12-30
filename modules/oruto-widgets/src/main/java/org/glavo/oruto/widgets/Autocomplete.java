@@ -56,7 +56,7 @@ public final class Autocomplete<T> extends Component {
                 edit("");
             }
         });
-        field.accessory(Switch.of(Signal.computed(open::get), shown -> {
+        field.accessory(SwitchWidget.of(Signal.computed(open::get), shown -> {
             var icon = IconWidget.of(shown ? StandardIcon.CHEVRON_UP : StandardIcon.CHEVRON_DOWN).size(14);
             icon.hitTestPolicy(HitTestPolicy.OPAQUE);
             icon.onPointer(EventPhase.AT_TARGET, cx -> {
@@ -230,18 +230,18 @@ public final class Autocomplete<T> extends Component {
 
     /// Rebuilds only the list when filtering.
     private Widget popup() {
-        return Switch.of(Signal.computed(this::matches), rows -> {
+        return SwitchWidget.of(Signal.computed(this::matches), rows -> {
             results = new PickerResults<>(rows, this::choose, environment(), empty, height - 8, renderer);
             @Nullable var geometry = layoutGeometry();
             float width = geometry == null ? 180 : geometry.snappedLogicalBounds().width();
-            return Box.create().width(Math.max(172, width - 8)).child(results.view);
+            return BoxWidget.create().width(Math.max(172, width - 8)).child(results.view);
         });
     }
 
     /// Keeps the underlying input mounted when tags change.
     @Override protected Widget build(BuildContext cx) {
         if (multiple) {
-            var tags = Switch.of(Signal.computed(() -> selection.get().stream().map(value -> {
+            var tags = SwitchWidget.of(Signal.computed(() -> selection.get().stream().map(value -> {
                 var tag = Tag.of(label(value));
                 if (!locked()) tag.removable(() -> toggle(value));
                 return tag;

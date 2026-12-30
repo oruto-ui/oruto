@@ -4,8 +4,8 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.input.*;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.junit.jupiter.api.Test;
 
@@ -69,9 +69,9 @@ final class ClickSequenceAndSerialTapTest {
     @Test void routes() {
         try (var host = host()) {
             var samples = new ArrayList<ClickSequence>();
-            var glass = Box.create().size(160, 80).hitTestPolicy(HitTestPolicy.TRANSLUCENT);
-            var below = Box.create().size(160, 80);
-            var parent = Stack.create().children(below, glass);
+            var glass = BoxWidget.create().size(160, 80).hitTestPolicy(HitTestPolicy.TRANSLUCENT);
+            var below = BoxWidget.create().size(160, 80);
+            var parent = StackWidget.create().children(below, glass);
             Consumer<RoutedEventContext<PointerEvent>> record = cx -> {
                 if (cx.event().action() == DOWN) {
                     assertEquals(cx.clickCount(), cx.clickSequence().count());
@@ -112,7 +112,7 @@ final class ClickSequenceAndSerialTapTest {
     @Test void immediate() {
         try (var host = host()) {
             var counts = new ArrayList<Integer>();
-            host.mount(Box.create().addGestureRecognizer(SerialTapGestureRecognizer.builder().maxTaps(3)
+            host.mount(BoxWidget.create().addGestureRecognizer(SerialTapGestureRecognizer.builder().maxTaps(3)
                     .onSerialTap(e -> counts.add(e.count())).onDoubleTap(e -> counts.add(20)).build()));
             tap(host, 20);
             assertEquals(List.of(1), counts);
@@ -132,7 +132,7 @@ final class ClickSequenceAndSerialTapTest {
         try (var host = host()) {
             var ui = host.runtime();
             var counts = new ArrayList<Integer>();
-            host.mount(Box.create().addGestureRecognizer(SerialTapGestureRecognizer.builder().exclusive(true)
+            host.mount(BoxWidget.create().addGestureRecognizer(SerialTapGestureRecognizer.builder().exclusive(true)
                     .onSerialTap(e -> counts.add(e.count())).onDoubleTap(e -> counts.add(20)).build()));
             tap(host, 20);
             assertFalse(ui.inputDispatcher().gestureArena().hasAnyActiveArena());
@@ -166,7 +166,7 @@ final class ClickSequenceAndSerialTapTest {
     @Test void interrupted() {
         try (var host = host()) {
             var log = new ArrayList<String>();
-            host.mount(Box.create().addGestureRecognizer(SerialTapGestureRecognizer.builder().exclusive(true)
+            host.mount(BoxWidget.create().addGestureRecognizer(SerialTapGestureRecognizer.builder().exclusive(true)
                     .onSerialTap(e -> log.add("tap")).onSerialTapCancel(e -> log.add("cancel" + e.count())).build())
                     .addGestureRecognizer(DirectionalDragGestureRecognizer.free().onStart(e -> log.add("drag")).build()));
             tap(host, 20);
@@ -183,15 +183,15 @@ final class ClickSequenceAndSerialTapTest {
     @Test void invalidation() {
         for (int i = 0; i < 4; i++) try (var host = host()) {
             var ui = host.runtime();
-            var child = Box.create().size(100, 60).addGestureRecognizer(SerialTapGestureRecognizer.builder()
+            var child = BoxWidget.create().size(100, 60).addGestureRecognizer(SerialTapGestureRecognizer.builder()
                     .exclusive(true).onSerialTap(e -> fail("Stale tap")).build());
-            var parent = Stack.create().children(child);
+            var parent = StackWidget.create().children(child);
             host.mount(parent);
             tap(host, 20);
             assertNotEquals(Long.MAX_VALUE, ui.nextDeadlineNanos());
             switch (i) {
                 case 0 -> {
-                    parent.children(Box.create());
+                    parent.children(BoxWidget.create());
                     host.commit();
                     parent.children(child);
                 }

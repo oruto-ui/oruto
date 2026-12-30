@@ -39,7 +39,7 @@ final class EssentialFormWidgetsTest {
                     var field = SearchField.of("query").size(ControlSize.S);
                     field.input().testTag("query");
                     var env = Environment.empty().with(Theme.KEY, theme).with(Environment.WRITING_MODE, mode);
-                    app.mount(Flex.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.START)
+                    app.mount(FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.START)
                             .children(field), env);
                     var bounds = requireNonNull(app.runtime().lastHitTestSnapshot()).entry(field, null);
                     var box = requireNonNull(bounds).worldBounds();
@@ -58,7 +58,7 @@ final class EssentialFormWidgetsTest {
             var password = PasswordField.of("secret");
             var search = SearchField.create();
             var escapes = new AtomicInteger();
-            var root = Column.create().children(text, password, search);
+            var root = ColumnWidget.create().children(text, password, search);
             root.onKey(EventPhase.BUBBLING, cx -> {
                 if (cx.event().physicalKey() == ESCAPE && cx.event().action() == KeyAction.DOWN)
                     escapes.incrementAndGet();
@@ -94,7 +94,7 @@ final class EssentialFormWidgetsTest {
     @Test void numberDraftAndSteps() {
         try (var app = host()) {
             var number = NumberField.of(0).range(0, 2).step(0.1).suffix("px");
-            app.mount(Column.create().children(number), Environment.empty().with(Environment.LOCALE, Locale.GERMANY));
+            app.mount(ColumnWidget.create().children(number), Environment.empty().with(Environment.LOCALE, Locale.GERMANY));
             var focus = app.runtime().focusManager();
             var input = number.input();
             assertFalse(requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Decrement")).hasFlag(SemanticFlag.ENABLED));
@@ -154,7 +154,7 @@ final class EssentialFormWidgetsTest {
                 var segments = SegmentedControl.of(List.of(SegmentOption.of(1, "One"),
                         new SegmentOption<>(2, "Two", null, true), SegmentOption.of(3, "Three")), 1);
                 var slider = Slider.of(0, 10, 1, 5);
-                app.mount(Column.create().children(segments, slider), Environment.empty()
+                app.mount(ColumnWidget.create().children(segments, slider), Environment.empty()
                         .with(Environment.TEXT_DIRECTION, TextDirection.RTL).with(Environment.WRITING_MODE, mode));
                 app.pressKey(TAB, 0, null);
                 assertEquals(new FocusTarget(segments, segments.part(0)), app.runtime().focusManager().currentFocus());

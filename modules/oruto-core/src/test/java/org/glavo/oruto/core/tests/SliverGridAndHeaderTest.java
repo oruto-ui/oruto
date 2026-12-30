@@ -62,7 +62,7 @@ final class SliverGridAndHeaderTest {
 
     /// Uniform section with square slots usable in either orientation.
     private static SliverList<Integer> rows(int count, float extent) {
-        return SliverList.of(Signal.of(keys(count)), i -> i, (item, index) -> Box.create().size(extent, extent), extent);
+        return SliverList.of(Signal.of(keys(count)), i -> i, (item, index) -> BoxWidget.create().size(extent, extent), extent);
     }
 
     /// Reads the final world position including scene translation.
@@ -85,7 +85,7 @@ final class SliverGridAndHeaderTest {
 
     /// Simple fixed-track grid.
     private static SliverGrid<Integer> grid(int count, int columns, float extent) {
-        return SliverGrid.count(Signal.of(keys(count)), i -> i, (item, index) -> Box.create(), columns, extent);
+        return SliverGrid.count(Signal.of(keys(count)), i -> i, (item, index) -> BoxWidget.create(), columns, extent);
     }
 
     /// Exact pitches, gap boundaries, partial rows and directional edge stops.
@@ -118,7 +118,7 @@ final class SliverGridAndHeaderTest {
     /// Cells inside a half-open cache window are realized in row-major order under a shared budget.
     @Test void spacedGrid() {
         var source = Signal.of(keys(10_000));
-        var list = SliverGrid.of(source, i -> i, (item, index) -> Box.create(),
+        var list = SliverGrid.of(source, i -> i, (item, index) -> BoxWidget.create(),
                 FixedGridLayout.fixedCount(4, 30, 5, 4));
         var view = SliverViewport.create().overscanExtent(0).maxRealizationsPerCommit(5).add(list);
         try (var ui = mount(view, 212, 100)) {
@@ -146,7 +146,7 @@ final class SliverGridAndHeaderTest {
 
     /// Reflow captures a key in the old grid before computing the new column count.
     @Test void adaptiveColumns() {
-        var list = SliverGrid.extent(Signal.of(keys(100)), i -> i, (item, index) -> Box.create(), 60, 30).key("grid");
+        var list = SliverGrid.extent(Signal.of(keys(100)), i -> i, (item, index) -> BoxWidget.create(), 60, 30).key("grid");
         var view = SliverViewport.create().add(list).overscanExtent(0).scrollToKey("grid", 24, 7);
         try (var ui = mount(view, 240, 90)) {
             assertEquals(4, list.columnCount());
@@ -167,8 +167,8 @@ final class SliverGridAndHeaderTest {
     /// A grid shares its parent document and absolute stop coordinates with ordinary sections.
     @Test void mixedDocument() {
         var grid = grid(400, 4, 40).key("photos").snapAlign(ScrollSnapAlign.START);
-        var view = SliverViewport.create().add(Box.create().height(30)).add(rows(4, 20))
-                .add(Box.create().height(50)).add(grid).add(Box.create().height(20)).overscanExtent(0);
+        var view = SliverViewport.create().add(BoxWidget.create().height(30)).add(rows(4, 20))
+                .add(BoxWidget.create().height(50)).add(grid).add(BoxWidget.create().height(20)).overscanExtent(0);
         try (var ui = mount(view, 200, 100)) {
             settle(ui);
             assertEquals(4180, view.contentExtent());
@@ -199,7 +199,7 @@ final class SliverGridAndHeaderTest {
 
     /// Horizontal grids use height for track sizing and width for row travel.
     @Test void horizontal() {
-        var bar = Box.create();
+        var bar = BoxWidget.create();
         var grid = grid(20, 2, 50);
         var view = SliverViewport.horizontal().add(SliverHeader.pinned(bar, 25)).add(grid).overscanExtent(0);
         try (var ui = mount(view, 140, 80)) {
@@ -239,7 +239,7 @@ final class SliverGridAndHeaderTest {
 
     /// Fixed headers remain elevated with no work scheduled at rest.
     @Test void fixedHeader() {
-        var bar = Box.create();
+        var bar = BoxWidget.create();
         var header = SliverHeader.pinned(bar, 48);
         var probe = new Probe();
         var view = SliverViewport.create().slivers(header, probe, rows(500, 20));
@@ -258,7 +258,7 @@ final class SliverGridAndHeaderTest {
 
     /// Collapse publishes only after final placement. Unpinned content scrolls away.
     @Test void collapsing() {
-        var bar = Box.create();
+        var bar = BoxWidget.create();
         var header = SliverHeader.create().child(bar).minExtent(48).maxExtent(160);
         var progress = header.shrinkProgressSignal();
         var view = SliverViewport.vertical().add(header).add(rows(100, 30));
@@ -283,9 +283,9 @@ final class SliverGridAndHeaderTest {
 
     /// A preceding measured correction defers the second header size to another commit.
     @Test void correctedHeader() {
-        var bar = Box.create();
+        var bar = BoxWidget.create();
         var header = SliverHeader.create().child(bar).minExtent(20).maxExtent(100);
-        var view = SliverViewport.create().add(Box.create().height(50)).add(header).add(rows(30, 30)).scrollTo(80);
+        var view = SliverViewport.create().add(BoxWidget.create().height(50)).add(header).add(rows(30, 30)).scrollTo(80);
         try (var ui = mount(view, 200, 120)) {
             assertEquals(20, bounds(ui, bar).height());
             settle(ui);
@@ -296,9 +296,9 @@ final class SliverGridAndHeaderTest {
 
     /// A second collapsible header measures below the first pin line on the first pass.
     @Test void stackedCollapse() {
-        var bar = Box.create();
+        var bar = BoxWidget.create();
         var second = SliverHeader.create().child(bar).minExtent(40).maxExtent(100);
-        var view = SliverViewport.create().slivers(SliverHeader.pinned(Box.create(), 48), second, rows(100, 30))
+        var view = SliverViewport.create().slivers(SliverHeader.pinned(BoxWidget.create(), 48), second, rows(100, 30))
                 .overscanExtent(0).scrollTo(35);
         try (var ui = mount(view, 200, 180)) {
             assertEquals(new Rect(0, 48, 200, 65), bounds(ui, bar));
@@ -311,8 +311,8 @@ final class SliverGridAndHeaderTest {
 
     /// Predicted and final overlap include every pinned layer.
     @Test void stackedHeaders() {
-        var first = Box.create();
-        var second = Box.create();
+        var first = BoxWidget.create();
+        var second = BoxWidget.create();
         var probe = new Probe();
         var view = SliverViewport.create().slivers(SliverHeader.pinned(first, 48),
                 SliverHeader.pinned(second, 40), probe, rows(200, 20));
@@ -339,8 +339,8 @@ final class SliverGridAndHeaderTest {
         var clicks = new AtomicInteger();
         var hidden = Button.of("Hidden", clicks::incrementAndGet);
         var rows = SliverList.of(Signal.of(keys(20)), i -> i,
-                (item, index) -> Box.create().height(60).child(index.peek() == 0 ? hidden : Box.create()), 60);
-        var header = SliverHeader.pinned(Box.create(), 60);
+                (item, index) -> BoxWidget.create().height(60).child(index.peek() == 0 ? hidden : BoxWidget.create()), 60);
+        var header = SliverHeader.pinned(BoxWidget.create(), 60);
         var view = SliverViewport.vertical().slivers(header, rows).scrollBarPolicy(ScrollBarPolicy.NEVER);
         try (var ui = mount(view, 180, 140)) {
             seek(ui, view, 60);
@@ -365,7 +365,7 @@ final class SliverGridAndHeaderTest {
         var first = Button.of("First");
         var second = Button.of("Second");
         var list = SliverList.of(Signal.of(List.of(first, second)), button -> button,
-                (item, index) -> Box.create().height(60).child(item.peek()), 60);
+                (item, index) -> BoxWidget.create().height(60).child(item.peek()), 60);
         var view = SliverViewport.create().slivers(SliverHeader.pinned(header, 60), list);
         try (var ui = mount(view, 180, 140)) {
             var bus = ui.semanticsBus();
@@ -413,9 +413,9 @@ final class SliverGridAndHeaderTest {
     /// Scoped headers push off at their group's exact end, with or without a global bar.
     @Test void pushOff() {
         for (int global : new int[]{0, 48}) {
-            var bar = Box.create();
-            var a = Box.create();
-            var b = Box.create();
+            var bar = BoxWidget.create();
+            var a = BoxWidget.create();
+            var b = BoxWidget.create();
             var sectionA = SliverSection.of("a", SliverHeader.pinned(a, 40), rows(10, 20));
             var sectionB = SliverSection.of("b", SliverHeader.pinned(b, 40), grid(40, 4, 40).key("photos"));
             var view = SliverViewport.create();
@@ -450,9 +450,9 @@ final class SliverGridAndHeaderTest {
     /// Descendant keys remain addressable across edits and regrouping without remounting cells.
     @Test void sectionLifetime() {
         var source = Signal.of(keys(100));
-        var grid = SliverGrid.count(source, i -> i, (item, index) -> Box.create(), 2, 30)
+        var grid = SliverGrid.count(source, i -> i, (item, index) -> BoxWidget.create(), 2, 30)
                 .key("cells").snapAlign(ScrollSnapAlign.START);
-        var header = SliverHeader.pinned(Box.create(), 40);
+        var header = SliverHeader.pinned(BoxWidget.create(), 40);
         var view = SliverViewport.create().add(SliverSection.of("first", header, rows(2, 20), grid))
                 .scrollToKey("cells", 20, 4);
         try (var ui = mount(view, 160, 120)) {

@@ -7,7 +7,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.*;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.gpu.d3d11.D3D11GPUBackendProvider;
 import org.glavo.oruto.gpu.web.WebGPUDevice;
 import org.glavo.oruto.gpu.web.WebGPUTransport;
@@ -242,7 +242,7 @@ public class BackendSelectionTest {
             assertFalse(Objects.requireNonNull(ctx.platformHost().queryCapability(VirtualControllerCapability.class)).hasListener());
             assertSame(codec, ctx.assets().codecs().findEncoder(ImageFormat.PNG));
             assertThrows(IllegalStateException.class, () -> ctx.assets().codecs().register(codec));
-            return Box.create();
+            return BoxWidget.create();
         });
     }
 
@@ -290,7 +290,7 @@ public class BackendSelectionTest {
             };
         });
         OrutoApp.runHeadless(AppLaunchConfig.builder("Test", SIZE).controllerPolicy(policy).build(),
-                ctx -> Box.create(), ctx -> {
+                ctx -> BoxWidget.create(), ctx -> {
                     assertSame(driver, ctx.primaryWindow().session().controllerCapability());
                     assertTrue(driver.hasListener());
                     assertFalse(Objects.requireNonNull(ctx.platformHost().queryCapability(VirtualControllerCapability.class)).hasListener());

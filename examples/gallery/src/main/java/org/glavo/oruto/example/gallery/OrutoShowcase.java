@@ -8,7 +8,7 @@ import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.UIRuntime;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusTarget;
@@ -22,8 +22,8 @@ import org.glavo.oruto.core.host.WindowSpec;
 import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.devtools.DevToolsSession;
 import org.glavo.oruto.image.AlphaMode;
@@ -482,14 +482,14 @@ public final class OrutoShowcase {
         var m = state.messages();
         var close = ActionButton.of(m.done(), () -> host.eventLoop().post(this::dismiss))
                 .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
-        var content = Flex.create(FlexDirection.BLOCK).gap(10f).children(
+        var content = FlexWidget.create(FlexDirection.BLOCK).gap(10f).children(
                 GalleryComponents.text(m.ctSummary(), 16f, 600, false),
                 GalleryComponents.boundText(() -> m.ctProjectName() + ": " + state.projectName.get(), 12.5f, 500, false),
                 GalleryComponents.boundText(() -> m.ctEnv() + ": " + state.environment.get(), 12.5f, 400, true),
                 GalleryComponents.boundText(() -> m.ctTier() + ": " + state.tier.get(), 12.5f, 400, true),
                 GalleryComponents.boundText(() -> m.ctThreshold() + ": " + Math.round(state.alertThreshold.get()) + "%", 12.5f, 400, true),
                 close);
-        var box = Box.create().child(content);
+        var box = BoxWidget.create().child(content);
         box.style(s -> s
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(box.environment()).palette().surfaceElevated()))
                 .paddingInline(18f).paddingBlock(16f).borderWidth(1f).rounded(12f)

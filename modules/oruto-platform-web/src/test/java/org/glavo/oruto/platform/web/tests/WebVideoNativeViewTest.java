@@ -4,7 +4,7 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.media.*;
 import org.glavo.oruto.platform.web.WebPlatformHost;
 import org.glavo.oruto.platform.web.internal.protocol.JSONCodec;
@@ -78,7 +78,7 @@ class WebVideoNativeViewTest {
                 assertNotNull(video.queryCapability(WebVideoSlotCapability.class));
             }
             player.open(MediaSource.ofBytes(bytes, "video/mp4"));
-            session.mount(Box.create().style(s -> s.paddingInline(10).paddingBlock(8)).child(VideoView.of(player)));
+            session.mount(BoxWidget.create().style(s -> s.paddingInline(10).paddingBlock(8)).child(VideoView.of(player)));
             run(host, () -> {
                 try (var tab = new WebProbe(host); var client = HttpClient.newHttpClient()) {
                     tab.await("hello");
@@ -149,7 +149,7 @@ class WebVideoNativeViewTest {
                     host.eventLoop().post(player::play);
                     String restarted = open(tab, 2);
                     assertNotEquals(next, restarted);
-                    host.eventLoop().post(() -> session.mount(Box.create()));
+                    host.eventLoop().post(() -> session.mount(BoxWidget.create()));
                     tab.await("native_view_remove");
                     assertEquals(404, browser.fetch(restarted, false, null).statusCode());
                     host.eventLoop().post(() -> {

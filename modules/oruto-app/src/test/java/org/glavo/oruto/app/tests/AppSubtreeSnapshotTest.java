@@ -9,8 +9,8 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.SubtreeSnapshotOptions;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.image.AlphaMode;
 import org.glavo.oruto.image.ImageCodecRegistry;
@@ -37,15 +37,15 @@ import static org.junit.jupiter.api.Assertions.*;
 final class AppSubtreeSnapshotTest {
     /// Verifies transparent premultiplied snapshot, PNG encoding, and asset registration/release.
     @Test void snapshotWidgetPNGAndImageRegistration() throws Exception {
-        var holder = new Box[1];
+        var holder = new BoxWidget[1];
         var config = AppLaunchConfig.of("SnapshotTest", new Size(200, 120));
         try (var host = new StubHost();
              var session = OrutoApp.attach(host, config, app -> {
-                 var card = Box.create().size(64, 48)
+                 var card = BoxWidget.create().size(64, 48)
                          .style(s -> s.set(StyleKey.BACKGROUND, Brush.solid(Color.srgb(0.9f, 0.2f, 0.1f)))
                                  .set(StyleKey.CORNER_RADII, CornerRadii.all(14f)));
                  holder[0] = card;
-                 return Flex.create(FlexDirection.BLOCK).children(card);
+                 return FlexWidget.create(FlexDirection.BLOCK).children(card);
              })) {
             var ctx = session.context();
             var card = holder[0];

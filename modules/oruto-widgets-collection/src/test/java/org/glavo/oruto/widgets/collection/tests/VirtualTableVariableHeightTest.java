@@ -10,7 +10,7 @@ import org.glavo.oruto.core.data.ListDataModel;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.theme.Theme;
@@ -45,13 +45,13 @@ final class VirtualTableVariableHeightTest {
         var model = new ListDataModel<>(rows, Row::id);
         var columns = List.<TableColumn<Row>>of(
                 new TableColumn<Row>("id", "ID", 70f, 50f, 150f, true, null,
-                        (item, _) -> Box.create().size(50f, 20f).child(TextWidget.bind(() -> item.get().id())))
+                        (item, _) -> BoxWidget.create().size(50f, 20f).child(TextWidget.bind(() -> item.get().id())))
                         .withPin(ColumnPin.LEFT),
                 new TableColumn<Row>("body", "Body", 180f, 80f, 300f, true, null,
-                        (item, _) -> Box.create().size(120f, item.peek().tall() ? 90f : 28f)
+                        (item, _) -> BoxWidget.create().size(120f, item.peek().tall() ? 90f : 28f)
                                 .child(TextWidget.bind(() -> item.get().label()))),
                 new TableColumn<Row>("tag", "Tag", 70f, 50f, 150f, true, null,
-                        (item, _) -> Box.create().size(50f, 20f))
+                        (item, _) -> BoxWidget.create().size(50f, 20f))
                         .withPin(ColumnPin.RIGHT)
         );
 

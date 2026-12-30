@@ -31,12 +31,12 @@ final class IndependentCompositionTest {
     private static final WindowDescriptor WINDOW = new WindowDescriptor("Fade", new Size(128, 48), false, false);
 
     /// Opaque reference geometry.
-    private static Box box() {
-        return Box.create().width(20).height(20).style(s -> s.bg(Color.BLACK));
+    private static BoxWidget box() {
+        return BoxWidget.create().width(20).height(20).style(s -> s.bg(Color.BLACK));
     }
 
     /// Resolves to the same opaque box after 200 ms.
-    private static Box animated() {
+    private static BoxWidget animated() {
         var box = box();
         var linear = new CompositionCurve.Linear();
         box.animateOpacity(new OpacityTrack(CompositionSlot.allocate().id(), .3f, 1,
@@ -51,7 +51,7 @@ final class IndependentCompositionTest {
         var surface = host.createWindow(WINDOW);
         try (var session = new WindowHostSession(host, surface, new UIRuntime(),
                 SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-            session.mount(Row.create().children(box()));
+            session.mount(RowWidget.create().children(box()));
             return surface.lastPresentedPixels().toArray(ValueLayout.JAVA_BYTE);
         }
     }
@@ -67,7 +67,7 @@ final class IndependentCompositionTest {
                 var ui = new UIRuntime();
                 try (var session = new WindowHostSession(host, surface, ui,
                         SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-                    session.mount(Row.create().children(animated()), Environment.empty().with(Environment.REDUCED_MOTION, reduced));
+                    session.mount(RowWidget.create().children(animated()), Environment.empty().with(Environment.REDUCED_MOTION, reduced));
                     assertEquals(PresentationCapabilities.INLINE_ONLY, session.presentationCapabilities());
                     long version = ui.commitVersion();
                     if (!reduced) {
@@ -101,7 +101,7 @@ final class IndependentCompositionTest {
                 var box = box();
                 box.animateOpacity(new OpacityTrack(1, 0, 1, 0, 200_000_000, new CompositionCurve.Step(2, false),
                         CompositionRepeat.ONCE));
-                session.mount(Row.create().children(box));
+                session.mount(RowWidget.create().children(box));
                 clock.set(50_000_000);
                 host.drainPending();
                 assertEquals(1, session.presentationCount());
@@ -137,7 +137,7 @@ final class IndependentCompositionTest {
             try (var session = new WindowHostSession(host, surface, new UIRuntime(),
                     SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(),
                     RenderThreadingMode.DEDICATED_RENDER_THREAD)) {
-                session.mount(Row.create().children(animated()));
+                session.mount(RowWidget.create().children(animated()));
                 assertTrue(first.await(5, TimeUnit.SECONDS));
                 clock.set(220_000_000);
                 assertTrue(last.await(5, TimeUnit.SECONDS));
@@ -177,7 +177,7 @@ final class IndependentCompositionTest {
             });
             try (var session = new WindowHostSession(host, surface, new UIRuntime(),
                     SurfacePresenter.of(new CPUSurfacePresenter()), tracker, RenderThreadingMode.DEDICATED_RENDER_THREAD)) {
-                var root = Row.create().children(animated(), ImageWidget.of(image, new Size(10, 10)));
+                var root = RowWidget.create().children(animated(), ImageWidget.of(image, new Size(10, 10)));
                 session.mount(root);
                 try {
                     assertTrue(between.await(5, TimeUnit.SECONDS));
@@ -215,7 +215,7 @@ final class IndependentCompositionTest {
                 return cpu.present(target, scene, pose, damage);
             };
             try (var session = new WindowHostSession(host, surface, ui, flaky, tracker, RenderThreadingMode.INLINE)) {
-                var root = Row.create().children(animated(), ImageWidget.of(image, new Size(10, 10)));
+                var root = RowWidget.create().children(animated(), ImageWidget.of(image, new Size(10, 10)));
                 session.mount(root);
                 clock.set(90_000_000);
                 host.drainPending();

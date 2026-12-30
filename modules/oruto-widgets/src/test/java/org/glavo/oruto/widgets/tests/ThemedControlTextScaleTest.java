@@ -5,7 +5,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.component.EnvironmentProvider;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.ActionButton;
@@ -21,7 +21,7 @@ final class ThemedControlTextScaleTest {
     @Test void actionButtonScalesWithTextScale() {
         var baseEnv = Environment.empty().with(TextWidget.FONTS, TestFonts.chain());
         var button = ActionButton.of("Save changes");
-        var provider = new EnvironmentProvider(baseEnv, Column.create().children(button));
+        var provider = new EnvironmentProvider(baseEnv, ColumnWidget.create().children(button));
         var ui = HeadlessTestPlatform.create(new Size(480, 240), 1f, Color.WHITE);
         ui.runtime().mount(provider, baseEnv);
         ui.runtime().commitFrame(1L);

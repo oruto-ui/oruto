@@ -492,14 +492,14 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
                 var pb = pg.snappedLogicalBounds();
                 x += pb.x();
                 y += pb.y();
-                if (p instanceof org.glavo.oruto.core.widgets.ScrollView sv) {
+                if (p instanceof org.glavo.oruto.core.widgets.ScrollViewWidget sv) {
                     x -= sv.scrollX();
                     y -= sv.scrollY();
-                } else if (p instanceof org.glavo.oruto.core.widgets.VirtualList<?> vl) {
+                } else if (p instanceof org.glavo.oruto.core.widgets.VirtualListWidget<?> vl) {
                     y -= vl.localScrollOffset();
                 }
                 clips.add(p);
-            } else if (p instanceof org.glavo.oruto.core.widgets.Box box && box.clipContent()) {
+            } else if (p instanceof org.glavo.oruto.core.widgets.BoxWidget box && box.clipContent()) {
                 clips.add(p);
             }
         }
@@ -522,10 +522,10 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
                 var ab = ag.snappedLogicalBounds();
                 cx += ab.x();
                 cy += ab.y();
-                if (ap instanceof org.glavo.oruto.core.widgets.ScrollView sv) {
+                if (ap instanceof org.glavo.oruto.core.widgets.ScrollViewWidget sv) {
                     cx -= sv.scrollX();
                     cy -= sv.scrollY();
-                } else if (ap instanceof org.glavo.oruto.core.widgets.VirtualList<?> vl) {
+                } else if (ap instanceof org.glavo.oruto.core.widgets.VirtualListWidget<?> vl) {
                     cy -= vl.localScrollOffset();
                 }
             }

@@ -12,10 +12,10 @@ import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.ScrollView;
-import org.glavo.oruto.core.widgets.Stack;
-import org.glavo.oruto.core.widgets.VirtualList;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
+import org.glavo.oruto.core.widgets.VirtualListWidget;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -44,9 +44,9 @@ final class PredictedScrollTest {
     /// Multiple movements advance once, reverted movements and failed commits never do.
     @Test
     void atomicRevision() {
-        var left = ScrollView.of(Box.create().size(80, 80));
-        var right = ScrollView.of(Box.create().size(80, 80));
-        try (var ui = mount(Stack.create().children(left, right))) {
+        var left = ScrollViewWidget.of(BoxWidget.create().size(80, 80));
+        var right = ScrollViewWidget.of(BoxWidget.create().size(80, 80));
+        try (var ui = mount(StackWidget.create().children(left, right))) {
             assertEquals(0, ui.scrollEpoch());
             left.scrollTo(1, 0);
             right.scrollTo(0, 20_000_000);
@@ -73,8 +73,8 @@ final class PredictedScrollTest {
     /// Rebased slot coordinates may remain identical across an absolute document seek.
     @Test
     void virtualOrigin() {
-        var list = VirtualList.of(Signal.of(List.of(1, 2, 3, 4)), i -> i,
-                (item, index) -> Box.create().height(10_000_000), 10_000_000);
+        var list = VirtualListWidget.of(Signal.of(List.of(1, 2, 3, 4)), i -> i,
+                (item, index) -> BoxWidget.create().height(10_000_000), 10_000_000);
         try (var ui = mount(list)) {
             list.scrollTo(0.5);
             ui.commitFrame(1);
@@ -97,7 +97,7 @@ final class PredictedScrollTest {
         button.onPointer(EventPhase.AT_TARGET, cx -> {
             if (cx.event().action() == PointerAction.CANCEL) cancellations.incrementAndGet();
         });
-        var viewport = ScrollView.of(button).scrollTo(0, 1);
+        var viewport = ScrollViewWidget.of(button).scrollTo(0, 1);
         try (var ui = mount(viewport)) {
             var dispatch = ui.inputDispatcher();
             var down = sample(ui, PointerAction.DOWN, 10);
@@ -123,11 +123,11 @@ final class PredictedScrollTest {
     @Test
     void nestedViewports() {
         var clicks = new AtomicInteger();
-        var inner = ScrollView.of(Button.of("Inside", clicks::incrementAndGet));
+        var inner = ScrollViewWidget.of(Button.of("Inside", clicks::incrementAndGet));
         inner.fixedSize(80, 50);
-        var outer = ScrollView.of(inner);
-        var fixed = Stack.offset(Button.of("Fixed", clicks::incrementAndGet), 90, 0);
-        try (var ui = mount(Stack.create().children(outer, fixed))) {
+        var outer = ScrollViewWidget.of(inner);
+        var fixed = StackWidget.offset(Button.of("Fixed", clicks::incrementAndGet), 90, 0);
+        try (var ui = mount(StackWidget.create().children(outer, fixed))) {
             var dispatch = ui.inputDispatcher();
             var stale = sample(ui, PointerAction.DOWN, 10);
             var outside = sample(ui, PointerAction.DOWN, 100).withPredictedScrollEpoch(1);

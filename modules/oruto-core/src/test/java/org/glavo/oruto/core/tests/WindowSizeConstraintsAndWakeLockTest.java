@@ -2,7 +2,7 @@ package org.glavo.oruto.core.tests;
 
 import java.util.ArrayList;
 import java.util.List;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.*;
@@ -51,7 +51,7 @@ class WindowSizeConstraintsAndWakeLockTest {
              var manager = new WindowManager(host, new ResourceLifecycleTracker(),
                      s -> (surface, scene, damage) -> true, RenderThreadingMode.INLINE)) {
             var window = manager.open(WindowSpec.of(new WindowDescriptor("Test", new Size(320, 240), true, true),
-                    () -> Box.create()).minSize(new Size(400, 0)).initialState(WindowState.MAXIMIZED));
+                    () -> BoxWidget.create()).minSize(new Size(400, 0)).initialState(WindowState.MAXIMIZED));
             var surface = (VirtualOutputSurface) window.surface();
             assertEquals(400, surface.metrics().logicalSize().width());
             assertEquals(WindowState.MAXIMIZED, window.windowState().peek());

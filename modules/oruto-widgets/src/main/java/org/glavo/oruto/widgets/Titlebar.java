@@ -4,15 +4,15 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.input.HitTestSnapshot;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
@@ -179,7 +179,7 @@ public final class Titlebar extends Component {
         float h = Math.max(40, Math.max(reserved.height(),
                 activeTheme.height(org.glavo.oruto.theme.ControlSize.M) + 8));
         minimizeButton = button(StandardIcon.WINDOW_MINIMIZE, "Minimize", () -> minimize.run(), w, h);
-        var maximizeSlot = Switch.of(maximized, isMax -> {
+        var maximizeSlot = SwitchWidget.of(maximized, isMax -> {
             var current = button(isMax ? StandardIcon.WINDOW_RESTORE : StandardIcon.WINDOW_MAXIMIZE,
                     isMax ? "Restore" : "Maximize", () -> maximize.run(), w, h);
             maximizeButton = current;
@@ -187,31 +187,31 @@ public final class Titlebar extends Component {
         });
         closeButton = button(StandardIcon.WINDOW_CLOSE, "Close", () -> close.run(), w, h);
         boolean right = env.get(PlatformEtiquette.KEY).windowControlsOnRight();
-        var buttons = right ? Row.create().children(minimizeButton, maximizeSlot, closeButton)
-                : Row.create().children(closeButton, minimizeButton, maximizeSlot);
+        var buttons = right ? RowWidget.create().children(minimizeButton, maximizeSlot, closeButton)
+                : RowWidget.create().children(closeButton, minimizeButton, maximizeSlot);
         var content = new ArrayList<Widget>();
         if (!right) content.add(buttons);
-        if (leading != null) content.add(Box.create().style(s -> s.paddingInline(4).paddingBlock(4))
+        if (leading != null) content.add(BoxWidget.create().style(s -> s.paddingInline(4).paddingBlock(4))
                 .child(new ContentSlot(leading)));
-        var caption = Box.create().clipContent(true).style(s -> s.paddingInline(14));
+        var caption = BoxWidget.create().clipContent(true).style(s -> s.paddingInline(14));
         if (env.containsLocal(TextWidget.FONTS)) {
             var label = TextWidget.of(title).maxLines(1);
             label.style(s -> s.bind(StyleKey.FOREGROUND, () -> Theme.from(label.environment()).palette().textPrimary()));
             caption.child(label);
         }
-        content.add(FlexItem.grow(1).applyTo(caption));
-        if (trailing != null) content.add(Box.create().style(s -> s.paddingInline(8).paddingBlock(4))
+        content.add(FlexItemWidget.grow(1).applyTo(caption));
+        if (trailing != null) content.add(BoxWidget.create().style(s -> s.paddingInline(8).paddingBlock(4))
                 .child(new ContentSlot(trailing)));
         if (right) content.add(buttons);
-        var divider = Box.create().height(1);
+        var divider = BoxWidget.create().height(1);
         divider.style(s -> s.bind(StyleKey.BACKGROUND, () -> {
             var current = Theme.from(divider.environment());
             return Brush.solid(current.appearance() == org.glavo.oruto.theme.ThemeAppearance.HIGH_CONTRAST
                     ? current.palette().border() : current.palette().borderSubtle());
         }));
-        var bar = Row.create().gap(4).crossAxisAlignment(CrossAxisAlignment.CENTER)
+        var bar = RowWidget.create().gap(4).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(content.toArray(Widget[]::new));
-        var root = Box.create().child(org.glavo.oruto.core.widgets.Column.create()
+        var root = BoxWidget.create().child(org.glavo.oruto.core.widgets.ColumnWidget.create()
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(bar, divider));
         root.style(s -> s.bind(StyleKey.BACKGROUND,
                 () -> Brush.solid(Theme.from(root.environment()).palette().surface())));

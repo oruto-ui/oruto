@@ -67,7 +67,7 @@ final class DesktopProductivityWidgetsTest {
             var area = TextArea.controlled(source, source::set).placeholder("Notes").maxLength(10)
                     .autoResize(2, 5).showCharacterCount(true).submitOnEnter(true)
                     .onSubmit(sends::incrementAndGet).onChange(v -> changes.incrementAndGet());
-            app.mount(Column.create().children(area));
+            app.mount(ColumnWidget.create().children(area));
             var editor = area.editor();
             assertEquals("Notes", editor.placeholder());
             assertEquals(0, editor.document().snapshot().length());
@@ -104,7 +104,7 @@ final class DesktopProductivityWidgetsTest {
             var second = IconButton.custom((canvas, box, ink, stroke) ->
                     canvas.fillCircle(box.centerX(), box.centerY(), 3, org.glavo.oruto.scene.Brush.solid(ink)),
                     "Messages", () -> {}).badgeCount(Signal.ofInt(151), Tone.POSITIVE);
-            app.mount(Row.create().children(first, second));
+            app.mount(RowWidget.create().children(first, second));
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Pin")));
             assertTrue(requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Pin")).hasFlag(SemanticFlag.CHECKED));
             assertTrue(app.renderPNG(SceneRenderResources.EMPTY).length > 100);
@@ -117,7 +117,7 @@ final class DesktopProductivityWidgetsTest {
             var inner = ActionButton.of("Inside");
             var modal = Modal.of(inner);
             var trigger = ActionButton.of("Open", modal::open);
-            app.mount(Stack.create().children(trigger, modal));
+            app.mount(StackWidget.create().children(trigger, modal));
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Open")));
             app.commit();
             var focus = app.runtime().focusManager();
@@ -146,9 +146,9 @@ final class DesktopProductivityWidgetsTest {
     @Test void unframedLightbox() {
         try (var app = host()) {
             var visible = Signal.ofBoolean(true);
-            var modal = Modal.controlled(visible, visible::set, () -> Box.create().size(140, 100))
+            var modal = Modal.controlled(visible, visible::set, () -> BoxWidget.create().size(140, 100))
                     .framed(false).dismissOnBackdropClick(false);
-            app.mount(Stack.create().children(modal));
+            app.mount(StackWidget.create().children(modal));
             app.commit();
             app.click(5, 5);
             assertTrue(modal.isOpen());
@@ -163,7 +163,7 @@ final class DesktopProductivityWidgetsTest {
             var body = ActionButton.of("Edit");
             var drawer = Drawer.of("Settings", body).extent(200);
             var trigger = ActionButton.of("Open", drawer::open);
-            app.mount(Stack.create().children(trigger, drawer), Environment.empty().with(Environment.TEXT_DIRECTION, dir));
+            app.mount(StackWidget.create().children(trigger, drawer), Environment.empty().with(Environment.TEXT_DIRECTION, dir));
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Open")));
             app.commit();
             assertEquals(dir == TextDirection.RTL, bounds(app, body).centerX() < 300);
@@ -178,9 +178,9 @@ final class DesktopProductivityWidgetsTest {
         }
         try (var app = host()) {
             var clicks = new AtomicInteger();
-            var drawer = Drawer.of("Settings", Box.create()).modal(false).extent(180);
+            var drawer = Drawer.of("Settings", BoxWidget.create()).modal(false).extent(180);
             var button = ActionButton.of("Outside", clicks::incrementAndGet);
-            app.mount(Stack.create().children(button, drawer));
+            app.mount(StackWidget.create().children(button, drawer));
             drawer.open();
             app.commit();
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Outside")));

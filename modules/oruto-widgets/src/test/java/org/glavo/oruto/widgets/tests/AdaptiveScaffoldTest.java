@@ -11,7 +11,7 @@ import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.*;
 import org.glavo.oruto.core.host.*;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.test.HeadlessTestPlatform;
@@ -45,9 +45,9 @@ class AdaptiveScaffoldTest {
     /// Only one body is built on a desktop first frame. Navigation never remounts within a mode.
     @Test void widths() {
         var selected = Signal.of("home");
-        var bodies = new ArrayList<Box>();
+        var bodies = new ArrayList<BoxWidget>();
         var shell = AdaptiveScaffold.controlled(ITEMS, selected, selected::set, () -> {
-            var body = Box.create();
+            var body = BoxWidget.create();
             bodies.add(body);
             return body;
         });
@@ -78,7 +78,7 @@ class AdaptiveScaffoldTest {
     /// Class policies, safe padding and modal selection follow the active branch.
     @Test void drawer() {
         var selected = Signal.of("home");
-        var body = Box.create();
+        var body = BoxWidget.create();
         var shell = AdaptiveScaffold.controlled(ITEMS, selected, selected::set, () -> body)
                 .title("Navigation").modeResolver(size -> size.isBelow(WindowSizeClass.LARGE) ? DRAWER : SIDEBAR);
         try (var app = HeadlessTestPlatform.create(new Size(1000, 720), 1, Color.WHITE)) {
@@ -104,7 +104,7 @@ class AdaptiveScaffoldTest {
     @Test void drawerBackOrder() {
         var detail = Signal.ofBoolean(true);
         var shell = AdaptiveScaffold.controlled(ITEMS, Signal.of("home"), _ -> {},
-                () -> ListDetailPane.controlled(detail, () -> detail.set(false), Box::create, Box::create));
+                () -> ListDetailPane.controlled(detail, () -> detail.set(false), BoxWidget::create, BoxWidget::create));
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(500, 800), true, true));
              var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,

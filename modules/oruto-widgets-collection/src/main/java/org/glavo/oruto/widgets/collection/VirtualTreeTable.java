@@ -18,9 +18,9 @@ import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.theme.Theme;
@@ -115,14 +115,14 @@ public final class VirtualTreeTable<T> extends Component {
 
     /// Builds a tree cell containing depth indentation, optional guide, disclosure toggle, and inner cell.
     private Widget buildTreeCell(TableColumn<T> leaf, ReadableSignal<TreeRow<T>> sig, ReadableIntSignal idx) {
-        var rowContent = Row.create().crossAxisAlignment(CrossAxisAlignment.CENTER);
-        var indent = Box.create().size(indentStep * Math.max(0, sig.peek().depth()), 1f);
+        var rowContent = RowWidget.create().crossAxisAlignment(CrossAxisAlignment.CENTER);
+        var indent = BoxWidget.create().size(indentStep * Math.max(0, sig.peek().depth()), 1f);
         var chevronText = TextWidget.bind(() -> {
             var r = sig.get();
             if (!r.expandable()) return "  ";
             return r.expanded() ? "▾ " : "▸ ";
         });
-        var chevronBox = Box.create().size(18f, 18f).child(chevronText);
+        var chevronBox = BoxWidget.create().size(18f, 18f).child(chevronText);
         chevronBox.onPointer(EventPhase.AT_TARGET, cx -> {
             if (cx.event().action() == PointerAction.DOWN) {
                 var r = sig.peek();

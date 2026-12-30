@@ -1,41 +1,65 @@
 package org.glavo.oruto.core.widgets;
 
-import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.component.PropertyKey;
-import org.glavo.oruto.core.component.Widget;
 import java.util.Objects;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSpec;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Flex factors and optional cross-axis override attached to a direct child.
+/// Immutable wrapper attaching {@link FlexItemWidget} factors to a materialized child spec.
 @NotNullByDefault
-public record FlexItem(float flexGrow, float flexShrink, @Nullable CrossAxisAlignment alignSelf) {
-    /// Sparse storage for per-child factors.
-    public static final PropertyKey<FlexItem> KEY = new PropertyKey<>();
-    /// Default content-sized child.
-    public static final FlexItem NONE = new FlexItem(0, 0, null);
+public final class FlexItem implements WidgetSpec {
+    /// Wrapped child description.
+    private final WidgetSpec child;
+    /// Flex growth factor.
+    private final float grow;
+    /// Flex shrink factor.
+    private final float shrink;
+    /// Optional cross-axis alignment override.
+    private final @Nullable CrossAxisAlignment alignSelf;
 
-    /// Factors must be finite and nonnegative.
-    public FlexItem {
-        if (!(flexGrow >= 0 && flexShrink >= 0) || !Float.isFinite(flexGrow) || !Float.isFinite(flexShrink)) {
-            throw new IllegalArgumentException("Invalid flex factors");
-        }
+    /// Constructs a flex item wrapper.
+    private FlexItem(WidgetSpec child, float grow, float shrink, @Nullable CrossAxisAlignment alignSelf) {
+        this.child = Objects.requireNonNull(child, "child");
+        this.grow = grow;
+        this.shrink = shrink;
+        this.alignSelf = alignSelf;
     }
 
-    /// Flexible child with a zero basis.
-    public static FlexItem grow(float factor) {
-        return new FlexItem(factor, 0, null);
+    /// Wraps {@code child} with flex-grow factor {@code factor}.
+    public static FlexItem grow(float factor, WidgetSpec child) {
+        return new FlexItem(child, factor, 0f, null);
     }
 
-    /// Attaches these factors and invalidates the parent's allocation.
-    public <T extends Widget> T applyTo(T child) {
-        child.setProperty(KEY, this);
-        if (child.parent() != null) child.parent().markDirty(DirtyDomain.LAYOUT);
-        return child;
+    /// Wraps {@code child} with flex-shrink factor {@code factor}.
+    public static FlexItem shrink(float factor, WidgetSpec child) {
+        return new FlexItem(child, 0f, factor, null);
     }
 
-    /// Reads the child's factors or the non-flexible defaults.
-    public static FlexItem get(Widget child) {
-        return Objects.requireNonNullElse(child.property(KEY), NONE);
+    /// Wraps {@code child} with an explicit cross-axis alignment override.
+    public static FlexItem alignSelf(CrossAxisAlignment alignment, WidgetSpec child) {
+        return new FlexItem(child, 0f, 0f, Objects.requireNonNull(alignment, "alignment"));
+    }
+
+    /// Returns a copy with updated flex-grow factor.
+    public FlexItem grow(float factor) {
+        return new FlexItem(child, factor, shrink, alignSelf);
+    }
+
+    /// Returns a copy with updated flex-shrink factor.
+    public FlexItem shrink(float factor) {
+        return new FlexItem(child, grow, factor, alignSelf);
+    }
+
+    /// Returns a copy with updated cross-axis alignment override.
+    public FlexItem alignSelf(@Nullable CrossAxisAlignment alignment) {
+        return new FlexItem(child, grow, shrink, alignment);
+    }
+
+    @Override
+    public Widget materialize() {
+        Widget widget = child.materialize();
+        new FlexItemWidget(grow, shrink, alignSelf).applyTo(widget);
+        return widget;
     }
 }

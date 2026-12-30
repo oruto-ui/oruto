@@ -12,7 +12,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.host.DisplayCapabilities;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
@@ -49,7 +49,7 @@ final class DisplayColorEnvironmentTest {
                 DisplayColorSpace.EXTENDED_LINEAR_SRGB, 3.0f, DisplayMedium.OLED, 160f);
         var host = new ColorTestHost(sdr);
         var ui = new UIRuntime();
-        var root = Box.create().width(100f).height(100f);
+        var root = BoxWidget.create().width(100f).height(100f);
         SurfacePresenter presenter = (Surface _, Scene _, @Nullable Rect _) -> true;
 
         try (var session = new WindowHostSession(host, host, ui, presenter,

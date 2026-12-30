@@ -28,12 +28,12 @@ class ControllerNavigationTest {
             try (var session = new WindowHostSession(host, window, ui, new CPUSurfacePresenter()::present,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var button = ActionButton.of("Open", () -> {});
-                var panel = Box.create().child(button);
+                var panel = BoxWidget.create().child(button);
                 var tabs = Tabs.of(List.of(TabItem.of(0, "First", () -> panel),
-                        new TabItem<>(1, "Disabled", null, true, Box::create),
-                        TabItem.of(2, "Last", Box::create)), 0);
-                var dialog = Dialog.of("Continue?", Box.create());
-                session.mount(Stack.create().children(tabs, dialog));
+                        new TabItem<>(1, "Disabled", null, true, BoxWidget::create),
+                        TabItem.of(2, "Last", BoxWidget::create)), 0);
+                var dialog = Dialog.of("Continue?", BoxWidget.create());
+                session.mount(StackWidget.create().children(tabs, dialog));
                 pad.connect(new ControllerInfo(1, "Pad", 0, 0, "", ControllerGlyphStyle.XBOX,
                         false, false, false, -1, false, "test"));
                 assertTrue(ui.focusManager().requestFocus(new FocusTarget(button), true));

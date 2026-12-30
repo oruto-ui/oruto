@@ -12,7 +12,7 @@ import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.UIRuntime;
-import org.glavo.oruto.core.component.Show;
+import org.glavo.oruto.core.component.ShowWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.RenderThreadingMode;
@@ -22,8 +22,8 @@ import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.OverlayPainter;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.image.AlphaMode;
 import org.glavo.oruto.image.EncodeOptions;
@@ -489,7 +489,7 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
             }
             session.setCloseHandler(this::closePin);
             session.setBackgroundColor(Color.WHITE);
-            session.mount(Column.create().gap(6).children(
+            session.mount(ColumnWidget.create().gap(6).children(
                     new Picture(shot.id(), marked.peek()),
                     ActionButton.of(m.close(), () -> host.eventLoop().post(this::closePin))),
                     Environment.empty().with(TextWidget.FONTS, chain)
@@ -647,8 +647,8 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
 
     /// Displays controller-specific navigation hints while gamepad input is active.
     Widget promptBar() {
-        return Show.when(() -> inputMode.get() == InputModality.GAMEPAD, () -> {
-            var bar = Box.create().child(TextWidget.bind(this::prompt).style(s -> s.foreground(Color.WHITE)));
+        return ShowWidget.when(() -> inputMode.get() == InputModality.GAMEPAD, () -> {
+            var bar = BoxWidget.create().child(TextWidget.bind(this::prompt).style(s -> s.foreground(Color.WHITE)));
             if (state.vertical()) bar.height(136f);
             return bar.style(s -> s.bg(Color.argb8(0xff192337)).paddingInline(12f).paddingBlock(10f));
         });

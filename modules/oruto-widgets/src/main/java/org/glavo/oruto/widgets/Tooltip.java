@@ -32,7 +32,7 @@ public final class Tooltip extends ContainerWidget implements HoverBoundary {
     /// Visibility shared with the lazy overlay.
     private final Signal<Boolean> open = Signal.of(false);
     /// Mounted hint content only while visible.
-    private final Show overlay;
+    private final ShowWidget overlay;
     /// Sets the preferred side.
     private TooltipPlacement placement = TooltipPlacement.AUTO;
     /// Supplies the optional keyboard hint.
@@ -54,16 +54,16 @@ public final class Tooltip extends ContainerWidget implements HoverBoundary {
     private Tooltip(Widget target, Supplier<String> text) {
         this.target = target;
         this.text = text;
-        overlay = Show.when(open::get, () -> {
+        overlay = ShowWidget.when(open::get, () -> {
             if (!environment().containsLocal(TextWidget.FONTS) && environment().get(Environment.FONT_MANAGER) == null)
-                return Box.create().size(text.get().length() * 8 + 20, 28);
-            var row = Flex.create(FlexDirection.INLINE).gap(12);
+                return BoxWidget.create().size(text.get().length() * 8 + 20, 28);
+            var row = FlexWidget.create(FlexDirection.INLINE).gap(12);
             var label = TextWidget.bind(text);
             @Nullable String resolvedShortcut = effectiveShortcut();
             if (resolvedShortcut == null) row.children(label);
             else row.children(label, TextWidget.of(resolvedShortcut).style(s -> s.bind(StyleKey.FOREGROUND,
                     () -> Theme.from(environment()).palette().borderStrong())));
-            return Box.create().child(row).style(s -> s.paddingInline(10).paddingBlock(6)
+            return BoxWidget.create().child(row).style(s -> s.paddingInline(10).paddingBlock(6)
                     .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().textPrimary()))
                     .bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().canvas())
                     .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(Theme.from(environment()).metrics().fieldRadius()))
@@ -198,7 +198,7 @@ public final class Tooltip extends ContainerWidget implements HoverBoundary {
         var clip = new Rect(0, 0, viewport.width(), viewport.height());
         for (@Nullable Widget p = parent(); p != null; p = p.parent()) {
             boolean isBoundary = p.isViewportClipBoundary();
-            boolean isClipBox = p instanceof Box box && box.clipContent();
+            boolean isClipBox = p instanceof BoxWidget box && box.clipContent();
             if (!isBoundary && !isClipBox) continue;
             @Nullable var pg = p.layoutGeometry();
             if (pg == null) continue;
@@ -206,10 +206,10 @@ public final class Tooltip extends ContainerWidget implements HoverBoundary {
             if (isBoundary) {
                 x += pb.x();
                 y += pb.y();
-                if (p instanceof ScrollView sv) {
+                if (p instanceof ScrollViewWidget sv) {
                     x -= sv.scrollX();
                     y -= sv.scrollY();
-                } else if (p instanceof VirtualList<?> vl) {
+                } else if (p instanceof VirtualListWidget<?> vl) {
                     y -= vl.localScrollOffset();
                 }
             }
@@ -221,10 +221,10 @@ public final class Tooltip extends ContainerWidget implements HoverBoundary {
                 var ab = ag.snappedLogicalBounds();
                 cx += ab.x();
                 cy += ab.y();
-                if (ap instanceof ScrollView sv) {
+                if (ap instanceof ScrollViewWidget sv) {
                     cx -= sv.scrollX();
                     cy -= sv.scrollY();
-                } else if (ap instanceof VirtualList<?> vl) {
+                } else if (ap instanceof VirtualListWidget<?> vl) {
                     cy -= vl.localScrollOffset();
                 }
             }

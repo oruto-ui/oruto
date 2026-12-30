@@ -18,8 +18,8 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.jetbrains.annotations.Unmodifiable;
 import org.glavo.oruto.core.host.*;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
@@ -58,9 +58,9 @@ final class CompositionAnimatorTest {
         final WindowHostSession session = new WindowHostSession(host, surface, ui,
                 SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
         /// Target whose mount can be recycled.
-        final Box box = Box.create().size(20, 20).style(s -> s.bg(Color.BLACK));
+        final BoxWidget box = BoxWidget.create().size(20, 20).style(s -> s.bg(Color.BLACK));
         /// Parent keeps the target at its preferred size.
-        final Row root = Row.create();
+        final RowWidget root = RowWidget.create();
 
         /// Prepares the widget for optional pre-mount configuration.
         Rig() { root.children(box); }
@@ -272,7 +272,7 @@ final class CompositionAnimatorTest {
     /// Pivot coordinates follow both the layout origin and the latest size without restarting playback.
     @Test void pivotFollowsBounds() {
         try (var rig = new Rig()) {
-            rig.root.gap(0).children(Box.create().size(16, 10), rig.box);
+            rig.root.gap(0).children(BoxWidget.create().size(16, 10), rig.box);
             rig.session.mount(rig.root);
             var animator = CompositionAnimator.attach(rig.box).scaleTo(2, 3, CompositionSpring.SMOOTH);
             rig.commitPaint();
@@ -342,7 +342,7 @@ final class CompositionAnimatorTest {
             rig.time.addAndGet(70_000_000);
             rig.host.drainPending();
             assertTrue(rig.leadingEdge() > 0);
-            rig.root.children(Box.create());
+            rig.root.children(BoxWidget.create());
             rig.session.commit();
             assertFalse(rig.box.isMounted());
             assertTrue(rig.tracks().isEmpty());

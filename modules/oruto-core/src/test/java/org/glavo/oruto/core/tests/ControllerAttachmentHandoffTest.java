@@ -3,12 +3,12 @@ package org.glavo.oruto.core.tests;
 import java.util.concurrent.atomic.AtomicReference;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.UIRuntime;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.scroll.ScrollController;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -30,10 +30,10 @@ final class ControllerAttachmentHandoffTest {
     void switchHandoffTransfersScrollControllerWithoutDetach() {
         var key = Signal.of("a");
         var controller = new ScrollController();
-        var branchA = ScrollView.of(Box.create().fixedSize(200, 1000)).verticalController(controller);
-        var branchB = ScrollView.of(Box.create().fixedSize(200, 1200)).verticalController(controller);
+        var branchA = ScrollViewWidget.of(BoxWidget.create().fixedSize(200, 1000)).verticalController(controller);
+        var branchB = ScrollViewWidget.of(BoxWidget.create().fixedSize(200, 1200)).verticalController(controller);
 
-        var sw = Switch.of(key, k -> k.equals("a") ? branchA : branchB);
+        var sw = SwitchWidget.of(key, k -> k.equals("a") ? branchA : branchB);
         var runtime = new UIRuntime();
         runtime.mount(sw);
         runtime.commitFrame(0);
@@ -51,10 +51,10 @@ final class ControllerAttachmentHandoffTest {
     void failedReplaceRollsBackControllerToPreviousOwner() {
         var key = Signal.of("a");
         var controller = new ScrollController();
-        var branchA = ScrollView.of(Box.create().fixedSize(200, 1000)).verticalController(controller);
+        var branchA = ScrollViewWidget.of(BoxWidget.create().fixedSize(200, 1000)).verticalController(controller);
 
-        var sw = Switch.of(key, k -> k.equals("a") ? branchA : Column.create().children(
-                ScrollView.of(Box.create().fixedSize(200, 1000)).verticalController(controller),
+        var sw = SwitchWidget.of(key, k -> k.equals("a") ? branchA : ColumnWidget.create().children(
+                ScrollViewWidget.of(BoxWidget.create().fixedSize(200, 1000)).verticalController(controller),
                 new ExplodingWidget()
         ));
         var runtime = new UIRuntime();
@@ -73,9 +73,9 @@ final class ControllerAttachmentHandoffTest {
     @Test
     void concurrentDualMountInSameTreeThrows() {
         var controller = new ScrollController();
-        var root = Column.create().children(
-                ScrollView.of(TextWidget.of("1")).verticalController(controller),
-                ScrollView.of(TextWidget.of("2")).verticalController(controller)
+        var root = ColumnWidget.create().children(
+                ScrollViewWidget.of(TextWidget.of("1")).verticalController(controller),
+                ScrollViewWidget.of(TextWidget.of("2")).verticalController(controller)
         );
         var runtime = new UIRuntime();
         runtime.mount(root);
@@ -86,7 +86,7 @@ final class ControllerAttachmentHandoffTest {
     @Test
     void foreignThreadMutationWhileAttachedThrows() throws InterruptedException {
         var controller = new ScrollController();
-        var sv = ScrollView.of(Box.create().fixedSize(200, 1000)).verticalController(controller);
+        var sv = ScrollViewWidget.of(BoxWidget.create().fixedSize(200, 1000)).verticalController(controller);
         var runtime = new UIRuntime();
         runtime.mount(sv);
         runtime.commitFrame(0);

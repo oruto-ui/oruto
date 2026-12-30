@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.*;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.gpu.metal.MetalGPUBackend;
 import org.glavo.oruto.gpu.metal.MetalGPUBackendProvider;
@@ -125,7 +125,7 @@ public final class MacOSLiveSmoke {
             try (var w=host.createWindow(descriptor);
                  var session=new WindowHostSession(host,w,new UIRuntime(),new CPUSurfacePresenter()::present,
                          new ResourceLifecycleTracker(),RenderThreadingMode.INLINE)) {
-                session.mount(Box.create().width(60).height(32));
+                session.mount(BoxWidget.create().width(60).height(32));
                 assertTrue(session.presentedCommitVersion()>0);
                 assertNotNull(w.queryCapability(SoftwarePresentCapability.class));
                 var version = MacOSVersion.current();

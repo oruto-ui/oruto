@@ -8,7 +8,7 @@ import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.font.FontManager;
 import org.glavo.oruto.core.host.VirtualOutputHost;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.text.FontSlant;
 import org.glavo.oruto.text.FontSynthesis;
@@ -152,7 +152,7 @@ final class TextWidgetEllipsisAndDecorationRenderTest {
             var window = host.createWindow(new WindowDescriptor("Slant", size, false, false));
             var cpu = new CPUSurfacePresenter(new SceneRenderResources(fonts.imageResolver(), fonts.outlineResolver()));
             var label = TextWidget.of("I");
-            var root = Box.create().child(label);
+            var root = BoxWidget.create().child(label);
             root.style(s -> s.fontFamily("Rectangle").fontSize(50).fontSlant(FontSlant.ITALIC)
                     .fontWeight(700).fontSynthesis(FontSynthesis.ALL));
             ui.configureViewport(size, 1, Color.TRANSPARENT);

@@ -34,7 +34,7 @@ import org.glavo.oruto.core.control.CompositionSubLayer;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Control;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.ImageFit;
 import org.glavo.oruto.core.widgets.ImageWidget;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
@@ -366,7 +366,7 @@ public final class SceneProjector {
             tape = !repaint && prior != null && paint.equals(prior.paint())
                     ? prior.tape() : recordList(paint);
         }
-        if (widget instanceof Box box && !widget.children().isEmpty()) {
+        if (widget instanceof BoxWidget box && !widget.children().isEmpty()) {
             var shadow = ePaper ? NO_SHADOW : box.presented(SHADOW);
             float bw = box.borderWidth().toLogical(scale);
             var borderColor = box.presented(BORDER_COLOR);
@@ -400,7 +400,7 @@ public final class SceneProjector {
                 content = new ScrollNode(id, bounds, viewport.scrollTranslationX(), viewport.scrollTranslationY(), content);
             } else if (widget.isViewportClipBoundary()) {
                 content = new ScrollNode(id, bounds, 0, 0, content);
-            } else if (widget instanceof Box box && box.clipContent()) {
+            } else if (widget instanceof BoxWidget box && box.clipContent()) {
                 content = new ClipNode(id, PaintOrder.contentClip(box, bounds, scale), content);
             }
             if (tape.isEmpty() && foregroundTape.isEmpty()) {
@@ -465,7 +465,7 @@ public final class SceneProjector {
         boolean hasTransformOrClip = projected != null
                 || (flip != null && (flip.transform() != null || flip.clip() != null))
                 || arrival != null;
-        boolean clips = widget.isViewportClipBoundary() || widget instanceof Box box && box.clipContent();
+        boolean clips = widget.isViewportClipBoundary() || widget instanceof BoxWidget box && box.clipContent();
         RasterCachePolicy cachePolicy = widget.rasterCachePolicy();
         boolean hasRasterCache = cachePolicy != RasterCachePolicy.NONE;
         boolean isBoundary = parentElevated == null || ownRank > 0 || clips || hasOpacityLayer
@@ -499,7 +499,7 @@ public final class SceneProjector {
                                 new GroupNode(taggedId(id, 26), elevatedNodes));
                         result = new GroupNode(taggedId(id, 27), List.of(result, elevatedScroll));
                     }
-                } else if (widget instanceof Box box && box.clipContent()) {
+                } else if (widget instanceof BoxWidget box && box.clipContent()) {
                     var elevatedClip = new ClipNode(taggedId(id, 25), PaintOrder.contentClip(box, bounds, scale),
                             new GroupNode(taggedId(id, 26), elevatedNodes));
                     result = new GroupNode(taggedId(id, 27), List.of(result, elevatedClip));
@@ -663,7 +663,7 @@ public final class SceneProjector {
                             ePaper ? NO_SHADOW : component.presented(SHADOW), component.presented(BACKGROUND),
                             null, ImageSampling.LINEAR, null,
                             component.presented(BORDER_WIDTH), component.presented(BORDER_COLOR), true);
-            case Box box -> new Decoration(RoundedRect.of(area, box.resolvedCornerRadii(scale)),
+            case BoxWidget box -> new Decoration(RoundedRect.of(area, box.resolvedCornerRadii(scale)),
                     ePaper || !box.environment().get(Environment.TRANSPARENCY_ENABLED) ? null : box.opticalGlass(),
                     ePaper ? NO_SHADOW : box.presented(SHADOW),
                     box.presented(BACKGROUND), box.ninePatchBackground(), box.ninePatchSampling(),

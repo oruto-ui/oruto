@@ -4,7 +4,7 @@ import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.host.*;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.platform.web.WebPlatformHost;
 import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
@@ -113,7 +113,7 @@ final class WebEndToEndRenderTest {
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var clicks = new AtomicInteger();
             var button = ActionButton.of("Run", clicks::incrementAndGet);
-            session.mount(Column.create().children(button, Checkbox.of("Enabled"),
+            session.mount(ColumnWidget.create().children(button, Checkbox.of("Enabled"),
                     ComboBox.of(List.of("One", "Two"), "One"), TextInput.of("")));
             Rect bounds = Objects.requireNonNull(button.layoutGeometry()).logicalBounds();
             long version = session.runtime().commitVersion();

@@ -11,7 +11,7 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.widgets.TextWidget;
@@ -45,7 +45,7 @@ final class OSKKeyboardTypingAndIMEHostTest {
             var field = TextField.of("");
             var password = PasswordField.of("");
             var editor = TextEditor.of("").fonts(TestFonts.chain());
-            var oskHost = OSKHost.of(Flex.create(FlexDirection.BLOCK).gap(8).children(field, password, editor))
+            var oskHost = OSKHost.of(FlexWidget.create(FlexDirection.BLOCK).gap(8).children(field, password, editor))
                     .triggerPolicy(OSKTriggerPolicy.ALWAYS);
             host.mount(oskHost, env());
 
@@ -131,7 +131,7 @@ final class OSKKeyboardTypingAndIMEHostTest {
         try (var host = HeadlessTestPlatform.create(new Size(800, 600), 1f, Color.WHITE)) {
             var number = NumberField.of(0);
             var password = PasswordField.of("");
-            var oskHost = OSKHost.of(Flex.create(FlexDirection.BLOCK).gap(8).children(number, password))
+            var oskHost = OSKHost.of(FlexWidget.create(FlexDirection.BLOCK).gap(8).children(number, password))
                     .triggerPolicy(OSKTriggerPolicy.ALWAYS)
                     .inputMethods(List.of(spyingEngine));
             host.mount(oskHost, env());

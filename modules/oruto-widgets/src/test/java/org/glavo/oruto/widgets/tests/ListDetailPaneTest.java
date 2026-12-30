@@ -7,7 +7,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.*;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.text.TextDirection;
@@ -26,13 +26,13 @@ class ListDetailPaneTest {
              var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             Signal<@Nullable String> selected = Signal.of(null);
-            var list = new AtomicReference<Box>();
-            var detail = new AtomicReference<Box>();
-            var empty = new AtomicReference<Box>();
+            var list = new AtomicReference<BoxWidget>();
+            var detail = new AtomicReference<BoxWidget>();
+            var empty = new AtomicReference<BoxWidget>();
             var pane = ListDetailPane.ofSelection(selected, selected::set,
-                    () -> list.updateAndGet(_ -> Box.create()),
-                    item -> detail.updateAndGet(_ -> Box.create().width(item.length())),
-                    () -> empty.updateAndGet(_ -> Box.create()));
+                    () -> list.updateAndGet(_ -> BoxWidget.create()),
+                    item -> detail.updateAndGet(_ -> BoxWidget.create().width(item.length())),
+                    () -> empty.updateAndGet(_ -> BoxWidget.create()));
             session.mount(pane);
             window.setFocused(true);
             assertTrue(pane.isDualPane().peek());
@@ -75,9 +75,9 @@ class ListDetailPaneTest {
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1000, 600), true, true));
              var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-            var list = Box.create();
+            var list = BoxWidget.create();
             var visible = Signal.ofBoolean(true);
-            var pane = ListDetailPane.controlled(visible, () -> visible.set(false), () -> list, Box::create)
+            var pane = ListDetailPane.controlled(visible, () -> visible.set(false), () -> list, BoxWidget::create)
                     .safeArea(true).breakpoint(900).listWidth(250).resizable(false).handleSystemBack(false);
             session.mount(pane, Environment.empty().with(Environment.TEXT_DIRECTION, TextDirection.RTL));
             window.setFocused(true);

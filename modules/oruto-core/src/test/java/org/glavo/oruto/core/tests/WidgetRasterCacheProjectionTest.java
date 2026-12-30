@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.RasterCachePolicy;
 import org.glavo.oruto.scene.tree.LayerNode;
@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class WidgetRasterCacheProjectionTest {
     /// Ensures default is NONE, opt-in wraps in a `STATIC_SUBTREE` LayerNode, and unchanged frames reuse child identity.
     @Test void projectsStaticCacheAndReusesChild() {
-        var box = Box.create().size(100, 60)
+        var box = BoxWidget.create().size(100, 60)
                 .style(s -> s.set(StyleKey.BACKGROUND, Brush.solid(Color.srgb(0.2f, 0.4f, 0.8f))));
         assertEquals(RasterCachePolicy.NONE, box.rasterCachePolicy());
         box.cacheStaticRaster(true);

@@ -12,9 +12,9 @@ import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.scene.OutlineAdapter;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.ImageWidget;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.platform.win32.Win32PlatformHost;
@@ -105,9 +105,9 @@ public final class Win32SmokeDemo {
             }, tracker, mode)) {
                 var clicks = new AtomicInteger();
                 var button = Button.of("Advance", clicks::incrementAndGet);
-                var root = Row.create().children(
-                        Box.create().size(10, 10).style(s -> s.bg(Color.srgb(1, 0, 0))),
-                        Box.create().size(10, 10).style(s -> s.bg(Color.srgb(0, 1, 0))),
+                var root = RowWidget.create().children(
+                        BoxWidget.create().size(10, 10).style(s -> s.bg(Color.srgb(1, 0, 0))),
+                        BoxWidget.create().size(10, 10).style(s -> s.bg(Color.srgb(0, 1, 0))),
                         button, ImageWidget.of(id, new Size(8, 8)),
                         TextWidget.of("A\u591c\uD83D\uDE03"));
                 session.mount(root, Environment.empty()
@@ -123,7 +123,7 @@ public final class Win32SmokeDemo {
                 }
                 if (!d3d11) checkPixels(window);
                 var anchor = new PopupAnchor(new Rect(4, 4, 16, 8), Point.ZERO, PopupFlipRule.FLIP_BOTH);
-                try (var popup = session.openPopup(anchor, new Size(48, 24), Box.create())) {
+                try (var popup = session.openPopup(anchor, new Size(48, 24), BoxWidget.create())) {
                     popup.surface().reposition(anchor, new Size(56, 28));
                 }
 

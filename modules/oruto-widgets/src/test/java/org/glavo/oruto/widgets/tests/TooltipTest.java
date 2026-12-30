@@ -12,10 +12,10 @@ import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.ScrollView;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
@@ -51,7 +51,7 @@ final class TooltipTest {
         try (var app = host()) {
             var a = Tooltip.of(Button.of("One"), "First");
             var b = Tooltip.of(Button.of("Two"), "Second");
-            app.mount(Column.create().children(a, b), Environment.empty().with(TextWidget.FONTS, TestFonts.chain()));
+            app.mount(ColumnWidget.create().children(a, b), Environment.empty().with(TextWidget.FONTS, TestFonts.chain()));
             var one = requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "One")).bounds();
             var two = requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Two")).bounds();
             app.movePointer(one.centerX(), one.centerY(), PointerKind.MOUSE);
@@ -86,9 +86,9 @@ final class TooltipTest {
     @Test void headerTooltipPaintsAboveOpaqueSiblingBanner() {
         try (var app = host()) {
             var tip = Tooltip.of(Button.of("Theme"), "Appearance").placement(TooltipPlacement.BOTTOM).openDelayMillis(0);
-            var header = Box.create().size(420, 40).child(tip);
-            var banner = Box.create().size(420, 120).style(s -> s.bg(Color.srgb(0.3f, 0.3f, 0.8f)));
-            app.mount(Column.create().children(header, banner),
+            var header = BoxWidget.create().size(420, 40).child(tip);
+            var banner = BoxWidget.create().size(420, 120).style(s -> s.bg(Color.srgb(0.3f, 0.3f, 0.8f)));
+            app.mount(ColumnWidget.create().children(header, banner),
                     Environment.empty().with(TextWidget.FONTS, TestFonts.chain()));
             var btn = requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Theme")).bounds();
             app.movePointer(btn.centerX(), btn.centerY(), PointerKind.MOUSE);
@@ -123,11 +123,11 @@ final class TooltipTest {
     @Test void comboDropdownPaintsAboveFocusBorderedCard() {
         try (var app = host()) {
             var combo = ComboBox.of(List.of("English", "Japanese", "Chinese"), "English");
-            var card = Box.create().style(s -> s.bg(Color.WHITE).paddingInline(12).paddingBlock(8).borderWidth(2)
+            var card = BoxWidget.create().style(s -> s.bg(Color.WHITE).paddingInline(12).paddingBlock(8).borderWidth(2)
                     .bind(StyleKey.BORDER_COLOR, () -> Color.srgb(0, 0, 1))
                     .pseudo(PseudoState.FOCUS_WITHIN, f -> f.borderColor(Color.srgb(0, 0, 1))))
                     .child(combo);
-            app.mount(Column.create().children(card),
+            app.mount(ColumnWidget.create().children(card),
                     Environment.empty().with(TextWidget.FONTS, TestFonts.chain()));
             var cardBounds = requireNonNull(card.layoutGeometry()).snappedLogicalBounds();
             int borderY = Math.round(cardBounds.maxY()) - 1;
@@ -144,11 +144,11 @@ final class TooltipTest {
         try (var app = host()) {
             var tip = Tooltip.of(Button.of("Tip"), "Long hint").placement(TooltipPlacement.BOTTOM).openDelayMillis(0);
             var anchor = ActionButton.of("Pop");
-            var pop = Popover.of(anchor, Box.create().size(120, 80)).placement(PopoverPlacement.BOTTOM_START);
+            var pop = Popover.of(anchor, BoxWidget.create().size(120, 80)).placement(PopoverPlacement.BOTTOM_START);
             anchor.onClick(pop::toggle);
-            var scroll = ScrollView.of(Column.create().gap(40).children(
-                    Box.create().height(40), tip, pop)).fitWidth(true);
-            app.mount(Box.create().size(420, 160).child(scroll),
+            var scroll = ScrollViewWidget.of(ColumnWidget.create().gap(40).children(
+                    BoxWidget.create().height(40), tip, pop)).fitWidth(true);
+            app.mount(BoxWidget.create().size(420, 160).child(scroll),
                     Environment.empty().with(TextWidget.FONTS, TestFonts.chain()));
             var scrollBounds = requireNonNull(scroll.layoutGeometry()).snappedLogicalBounds();
 
@@ -175,8 +175,8 @@ final class TooltipTest {
     @Test void nonBlockingDrawerDismissesOnOutsidePress() {
         try (var app = host()) {
             var outside = ActionButton.of("Outside");
-            var drawer = Drawer.of("Inspector", Box.create().size(120, 40)).modal(false).extent(140);
-            app.mount(Stack.create().children(outside, drawer));
+            var drawer = Drawer.of("Inspector", BoxWidget.create().size(120, 40)).modal(false).extent(140);
+            app.mount(StackWidget.create().children(outside, drawer));
             app.runtime().runEventBatch(drawer::open);
             app.commit();
             assertTrue(drawer.isOpen());

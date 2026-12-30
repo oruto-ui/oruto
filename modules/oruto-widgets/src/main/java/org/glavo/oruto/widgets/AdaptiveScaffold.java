@@ -33,7 +33,7 @@ public final class AdaptiveScaffold extends ContainerWidget {
     private record Layout(AdaptiveNavigationMode mode, float extent) {}
 
     /// Local navigation branch.
-    private final BreakpointSwitch<Layout> modes;
+    private final BreakpointSwitchWidget<Layout> modes;
     /// Live mode without exposing the policy's dimensions.
     private final ReadableSignal<AdaptiveNavigationMode> mode = new ReadableSignal<>() {
         /// Tracks changes to the active layout.
@@ -71,7 +71,7 @@ public final class AdaptiveScaffold extends ContainerWidget {
         this.selected = Objects.requireNonNull(selected);
         this.select = Objects.requireNonNull(select);
         this.body = Objects.requireNonNull(body);
-        modes = BreakpointSwitch.ofContext(new Layout(AdaptiveNavigationMode.RAIL, 76), this::resolve, this::build);
+        modes = BreakpointSwitchWidget.ofContext(new Layout(AdaptiveNavigationMode.RAIL, 76), this::resolve, this::build);
         children(modes);
     }
 
@@ -240,11 +240,11 @@ public final class AdaptiveScaffold extends ContainerWidget {
         var content = body.get();
         Widget shell = switch (mode) {
             case TOP_BAR, BOTTOM_BAR -> horizontal(mode, content);
-            case RAIL, SIDEBAR -> AdaptivePair.of(0, navigation(mode), content)
+            case RAIL, SIDEBAR -> AdaptivePairWidget.of(0, navigation(mode), content)
                     .fixedFirstWidth(layout.extent()).stretchCrossAxis(true);
             case DRAWER -> withDrawer(layout, content);
         };
-        return safe ? SafeArea.of(shell).bottom(mode != AdaptiveNavigationMode.BOTTOM_BAR) : shell;
+        return safe ? SafeAreaWidget.of(shell).bottom(mode != AdaptiveNavigationMode.BOTTOM_BAR) : shell;
     }
 
     /// Retiring the drawer branch also dismisses its modal surface.
@@ -253,22 +253,22 @@ public final class AdaptiveScaffold extends ContainerWidget {
         drawer = Drawer.controlled(title, Signal.computedBoolean(() ->
                 layout.equals(modes.activeKey().get()) && open.get()), open::set,
                 () -> navigationContent(layout.mode())).side(DrawerSide.START).extent(layout.extent()).useBackStack();
-        var column = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(headerBar(), FlexItem.grow(1).applyTo(content));
+        var column = ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(headerBar(), FlexItemWidget.grow(1).applyTo(content));
         return new ContainerWidget().children(column, drawer);
     }
 
     /// The bottom surface extends through the home indicator, while its controls remain inset.
     private Widget horizontal(AdaptiveNavigationMode mode, Widget body) {
         Widget bar = navigationContent(mode);
-        var column = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH);
-        var content = FlexItem.grow(1).applyTo(body);
+        var column = ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        var content = FlexItemWidget.grow(1).applyTo(body);
         if (mode == AdaptiveNavigationMode.TOP_BAR) {
-            if (header != null) bar = Row.create().crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(header.get(), FlexItem.grow(1).applyTo(bar));
+            if (header != null) bar = RowWidget.create().crossAxisAlignment(CrossAxisAlignment.CENTER)
+                    .children(header.get(), FlexItemWidget.grow(1).applyTo(bar));
             return column.children(surface(bar), content);
         }
-        var bottom = surface(safe ? SafeArea.of(bar) : bar);
+        var bottom = surface(safe ? SafeAreaWidget.of(bar) : bar);
         return header == null ? column.children(content, bottom) : column.children(header.get(), content, bottom);
     }
 
@@ -281,9 +281,9 @@ public final class AdaptiveScaffold extends ContainerWidget {
             }
         }, "Open navigation", this::openDrawer).controlStyle(ControlStyle.QUIET);
         var heading = header == null ? FormField.caption(environment(), () -> title) : header.get();
-        return Row.create().crossAxisAlignment(CrossAxisAlignment.CENTER)
+        return RowWidget.create().crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .gap(Theme.from(environment()).metrics().spacing())
-                .children(menu, FlexItem.grow(1).applyTo(heading));
+                .children(menu, FlexItemWidget.grow(1).applyTo(heading));
     }
 
     /// Keeps pinned slots visible while the destinations scroll.
@@ -291,16 +291,16 @@ public final class AdaptiveScaffold extends ContainerWidget {
         if (navigationBuilder != null) return navigationContent(mode);
         var children = new java.util.ArrayList<Widget>();
         if (railHeader != null) children.add(railHeader.get());
-        children.add(FlexItem.grow(1).applyTo(ScrollView.of(navigationContent(mode)).fitWidth(true)));
+        children.add(FlexItemWidget.grow(1).applyTo(ScrollViewWidget.of(navigationContent(mode)).fitWidth(true)));
         if (railFooter != null) children.add(railFooter.get());
-        var column = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        var column = ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(children.toArray(Widget[]::new));
         return surface(column);
     }
 
     /// Tracks the current theme behind navigation controls and consumed insets.
     private Widget surface(Widget column) {
-        return Box.create().style(s -> s.bind(StyleKey.BACKGROUND,
+        return BoxWidget.create().style(s -> s.bind(StyleKey.BACKGROUND,
                 () -> Brush.solid(Theme.from(environment()).palette().surfaceSubtle()))).child(column);
     }
 
@@ -321,19 +321,19 @@ public final class AdaptiveScaffold extends ContainerWidget {
             if (rail && item.icon() != null) {
                 var button = IconButton.of(item.icon(), name, activate).selected(checked).controlStyle(ControlStyle.QUIET);
                 button.disabled(!item.enabled());
-                row = Column.create().crossAxisAlignment(CrossAxisAlignment.CENTER)
+                row = ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.CENTER)
                         .children(button, FormField.caption(environment(), () -> name));
             } else {
                 row = ActionButton.of(name, activate).leadingIcon(item.icon()).variant(ControlVariant.SECONDARY)
                         .controlStyle(ControlStyle.QUIET).disabled(!item.enabled());
             }
-            var cell = Box.create().style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(
+            var cell = BoxWidget.create().style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(
                     checked.get() ? Theme.from(environment()).palette().selectionFill() : Color.TRANSPARENT))).child(row);
-            rows.add(horizontal ? FlexItem.grow(1).applyTo(cell) : cell);
+            rows.add(horizontal ? FlexItemWidget.grow(1).applyTo(cell) : cell);
         }
-        if (horizontal) return Row.create().crossAxisAlignment(CrossAxisAlignment.CENTER)
+        if (horizontal) return RowWidget.create().crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(rows.toArray(Widget[]::new));
-        return Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        return ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .gap(Theme.from(environment()).metrics().spacing()).children(rows.toArray(Widget[]::new));
     }
 

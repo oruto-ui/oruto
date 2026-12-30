@@ -21,8 +21,8 @@ import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -69,7 +69,7 @@ final class FocusAndErrorRecoveryTest {
         var c = Button.of("C");
         b.disabled(true);
         c.focusScope(new FocusScopeConfig(false, 1));
-        try (var ui = window(Row.create().children(a, b, c))) {
+        try (var ui = window(RowWidget.create().children(a, b, c))) {
             key(ui, PhysicalKey.TAB, 0);
             assertSame(c, current(ui).widget());
             key(ui, PhysicalKey.TAB, 0);
@@ -94,8 +94,8 @@ final class FocusAndErrorRecoveryTest {
         var before = Button.of("outside");
         var first = Button.of("inside");
         var slider = RangeSlider.of(0, 10, 1, 2, 8);
-        var modal = Column.create().children(first, slider).focusScope(new FocusScopeConfig(true, 0));
-        try (var ui = window(Row.create().children(before, modal))) {
+        var modal = ColumnWidget.create().children(first, slider).focusScope(new FocusScopeConfig(true, 0));
+        try (var ui = window(RowWidget.create().children(before, modal))) {
             var focus = ui.focusManager();
             assertTrue(focus.moveFocusNext());
             assertSame(first, current(ui).widget());
@@ -118,7 +118,7 @@ final class FocusAndErrorRecoveryTest {
         var b = Button.of("B");
         var c = Button.of("C");
         var d = Button.of("D");
-        try (var ui = window(Column.create().gap(6).children(Row.create().children(a, b), Row.create().children(c, d)))) {
+        try (var ui = window(ColumnWidget.create().gap(6).children(RowWidget.create().children(a, b), RowWidget.create().children(c, d)))) {
             var focus = ui.focusManager();
             assertTrue(focus.requestFocus(new FocusTarget(a), false));
             assertTrue(focus.moveFocusDirection(FocusDirection.RIGHT));
@@ -207,8 +207,8 @@ final class FocusAndErrorRecoveryTest {
     void modalTrapValidationAndDisabledPart() {
         var outside = Button.of("Outside");
         var showModal = Signal.ofBoolean(false);
-        var modal = Column.create().children(Button.of("Inside")).focusScope(new FocusScopeConfig(true, 0));
-        var root = Row.create().children(outside, org.glavo.oruto.core.component.Show.when(showModal::get, () -> modal));
+        var modal = ColumnWidget.create().children(Button.of("Inside")).focusScope(new FocusScopeConfig(true, 0));
+        var root = RowWidget.create().children(outside, org.glavo.oruto.core.component.ShowWidget.when(showModal::get, () -> modal));
         try (var ui = window(root)) {
             assertTrue(ui.focusManager().requestFocus(new FocusTarget(outside), true));
             showModal.set(true);
@@ -257,7 +257,7 @@ final class FocusAndErrorRecoveryTest {
         var innerScope = new ContainerWidget().children(first, second)
                 .focusScope(FocusScopeConfig.DEFAULT.withRememberLastFocus(true));
         var branch = new ContainerWidget().children(innerScope);
-        var host = Row.create().children(org.glavo.oruto.core.component.Show.when(visible::get, () -> branch));
+        var host = RowWidget.create().children(org.glavo.oruto.core.component.ShowWidget.when(visible::get, () -> branch));
         try (var ui = window(host)) {
             assertTrue(ui.focusManager().requestFocus(new FocusTarget(second), true));
             visible.set(false);

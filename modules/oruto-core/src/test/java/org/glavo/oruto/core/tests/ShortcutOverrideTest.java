@@ -15,8 +15,8 @@ import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.KeyboardAccelerator;
 import org.glavo.oruto.core.input.PhysicalKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -30,7 +30,7 @@ final class ShortcutOverrideTest {
         var windowHits = new AtomicInteger();
         var childKeys = new AtomicInteger();
 
-        var overridingChild = Box.create();
+        var overridingChild = BoxWidget.create();
         overridingChild.fixedSize(80, 40);
         overridingChild.focusable(true);
         overridingChild.onShortcutOverride(event -> {
@@ -46,11 +46,11 @@ final class ShortcutOverrideTest {
             }
         });
 
-        var otherChild = Box.create();
+        var otherChild = BoxWidget.create();
         otherChild.fixedSize(80, 40);
         otherChild.focusable(true);
 
-        var root = Column.create().children(overridingChild, otherChild);
+        var root = ColumnWidget.create().children(overridingChild, otherChild);
         root.accelerator(KeyboardAccelerator.primary(PhysicalKey.C), () -> true, windowHits::incrementAndGet);
 
         var env = Environment.empty().with(Environment.PRIMARY_MODIFIER_MASK, KeyEvent.CTRL);
@@ -80,14 +80,14 @@ final class ShortcutOverrideTest {
         var hitsB = new AtomicInteger();
         var reported = new ArrayList<Integer>();
 
-        var a = Box.create();
+        var a = BoxWidget.create();
         a.fixedSize(60, 40);
-        var b = Box.create();
+        var b = BoxWidget.create();
         b.fixedSize(60, 40);
         a.accelerator(KeyboardAccelerator.primary(PhysicalKey.S), () -> true, hitsA::incrementAndGet);
         b.accelerator(KeyboardAccelerator.primary(PhysicalKey.S), () -> true, hitsB::incrementAndGet);
 
-        var root = Column.create().children(a, b);
+        var root = ColumnWidget.create().children(a, b);
         var env = Environment.empty().with(Environment.PRIMARY_MODIFIER_MASK, KeyEvent.CTRL);
         try (var ui = new UIRuntime()) {
             ui.setAcceleratorConflictPolicy(AcceleratorConflictPolicy.DISALLOW_AMBIGUOUS);

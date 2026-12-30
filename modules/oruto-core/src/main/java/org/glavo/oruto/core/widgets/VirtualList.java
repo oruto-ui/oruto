@@ -1,616 +1,126 @@
 package org.glavo.oruto.core.widgets;
 
-import org.glavo.oruto.core.animation.TransactionPolicy;
-import org.glavo.oruto.core.focus.*;
-import org.glavo.oruto.base.reactive.ReadableIntSignal;
-import org.glavo.oruto.base.reactive.ReadableSignal;
-import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.component.ContainerWidget;
-import org.glavo.oruto.core.component.VirtualizationScope;
-import org.glavo.oruto.core.component.WidgetSource;
-import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.input.EventPhase;
-import org.glavo.oruto.core.layout.BoxConstraints;
-import org.glavo.oruto.core.layout.IntrinsicContext;
-import org.glavo.oruto.core.layout.IntrinsicKind;
-import org.glavo.oruto.core.layout.LayoutContext;
-import org.glavo.oruto.core.layout.LayoutMetrics;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
+
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Function;
-import java.time.Duration;
-import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.reactive.ReadableIntSignal;
+import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.data.ListDeltaSource;
-import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.scroll.AxisScrollPosition;
-import org.glavo.oruto.core.scroll.BringIntoViewEvent;
-import org.glavo.oruto.core.scroll.BringIntoViewOptions;
-import org.glavo.oruto.core.scroll.BringIntoViewParticipant;
-import org.glavo.oruto.core.scroll.ScrollBehavior;
-import org.glavo.oruto.core.scroll.ScrollDriver;
-import org.glavo.oruto.core.scroll.ScrollMetrics;
-import org.glavo.oruto.core.scroll.ScrollPhysics;
-import org.glavo.oruto.core.scroll.ScrollSnapPolicy;
-import org.glavo.oruto.core.scroll.ScrollAxis;
 import org.glavo.oruto.core.scroll.ScrollController;
-import org.glavo.oruto.core.scroll.ScrollPosition;
-import org.glavo.oruto.core.scroll.ScrollableViewport;
-import org.glavo.oruto.core.scroll.VariableExtentIndex;
+import org.glavo.oruto.core.scroll.ScrollMetrics;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// A vertical list of variable-height, keyed rows. Each source value must be an immutable snapshot.
-/// Only rows in the overscanned window own mounts. Measurement corrections preserve the reading anchor.
+/// Immutable declarative specification for {@link VirtualListWidget}.
 @NotNullByDefault
-public final class VirtualList<T> extends ContainerWidget implements ScrollableViewport, BringIntoViewParticipant, VirtualFocusHost, org.glavo.oruto.core.scene.OverlayPainter, org.glavo.oruto.core.input.HoverBoundary {
-    /// Only the residual offset relative to the floating origin affects placed rows.
-    @Override public double scrollTranslationY() { return localScrollOffset() + driver.overscrollY(); }
-
-    /// This viewport scrolls vertically only.
-    @Override public @Nullable ScrollPosition horizontalScrollPosition() { return null; }
-
-    /// Logical vertical travel.
-    private final AxisScrollPosition verticalPosition = new AxisScrollPosition(
-            ScrollAxis.VERTICAL, () -> this.offset, () -> 0, () -> Math.max(0, contentExtent() - this.viewport),
-            this::viewportHeight, this::contentExtent, this::scrollTo).bindOwner(this);
-
-    /// Current vertical document position.
-    @Override public ScrollPosition verticalScrollPosition() { return verticalPosition; }
-
-    /// Binds an optional vertical controller for this viewport's lifetime.
-    public VirtualList<T> controller(@Nullable ScrollController controller) {
-        checkMutation();
-        verticalPosition.controller(controller);
-        return this;
-    }
-
-    /// Live row bindings survive reordering but never outlive a slot.
+public final class VirtualList<T> extends AbstractWidgetSpec<VirtualList<T>> {
+    /// Geometry observer entry attached on materialization.
     @NotNullByDefault
-    private record Row<T>(RowBinding<T> binding, Widget widget) {}
+    private record GeometryObserver<U>(Function<ScrollMetrics, U> transform, BiConsumer<U, U> onChange) {
+        void attach(VirtualListWidget<?> list) {
+            list.onScrollGeometryChange(transform, onChange);
+        }
+    }
 
-    /// Document source.
+    /// Default estimated row extent.
+    public static final float DEFAULT_ITEM_EXTENT = 40f;
+
+    /// Reactive item source.
     private final ReadableSignal<List<T>> items;
-    /// Keys must be unique in a document.
-    private final Function<? super T, ?> key;
-    /// Invoked once for each new visible slot.
-    private final BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> builder;
-    /// Initial logical height of unmeasured items.
-    private final float estimate;
-    /// Extra realization distance on each side of the viewport.
-    private final float overscan;
-    /// Upper bound on new mounts per commit.
-    private final int budget;
-    /// Preferred edge when the list changes.
-    private final AnchorGravity gravity;
-    /// Current document in list order.
-    private @Unmodifiable List<T> values = List.of();
-    /// Source identity corresponding to the current index.
-    private @Nullable @Unmodifiable List<T> indexed;
-    /// Height index, retained across scrolls.
-    private VariableExtentIndex extents = VariableExtentIndex.EMPTY;
-    /// Mounted rows in document order.
-    private Map<Object, Row<T>> active = new LinkedHashMap<>();
-    /// Absolute top of the viewport.
-    private double offset;
-    /// Floating origin shared by the current slots and scene projection.
-    private double origin;
-    /// Last measured viewport height.
-    private float viewport;
-    /// A user request supersedes automatic anchoring until layout.
-    private boolean requested;
-    /// An explicit key seek can precede the first mount.
-    private @Nullable ScrollAnchor seek;
-    /// Follow the tail while the reader remains there.
-    private boolean pinned;
+    /// Stable business key extractor.
+    private final Function<? super T, ?> keyOf;
+    /// Row builder returning a reusable {@link WidgetSpec}.
+    private final BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSpec> builder;
+    /// Estimated item extent along the vertical axis.
+    private final float estimatedItemExtent;
+    /// Optional vertical scroll controller.
+    private final @Nullable ScrollController controller;
+    /// Registered geometry observers.
+    private final @Unmodifiable List<GeometryObserver<?>> geometryObservers;
 
-    /// Creates a list with the standard realization policy.
-    public static <T> VirtualList<T> of(ReadableSignal<List<T>> items, Function<? super T, ?> keyExtractor,
-                                         BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> builder,
-                                         float estimatedItemExtent) {
-        return new VirtualList<>(items, keyExtractor, builder, estimatedItemExtent);
+    /// Full immutable constructor.
+    private VirtualList(
+            WidgetModifiers modifiers,
+            ReadableSignal<List<T>> items,
+            Function<? super T, ?> keyOf,
+            BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSpec> builder,
+            float estimatedItemExtent,
+            @Nullable ScrollController controller,
+            @Unmodifiable List<GeometryObserver<?>> geometryObservers
+    ) {
+        super(modifiers);
+        this.items = Objects.requireNonNull(items, "items");
+        this.keyOf = Objects.requireNonNull(keyOf, "keyOf");
+        this.builder = Objects.requireNonNull(builder, "builder");
+        this.estimatedItemExtent = estimatedItemExtent;
+        this.controller = controller;
+        this.geometryObservers = geometryObservers;
     }
 
-    /// Creates a list backed by a {@link ListDeltaSource}.
-    public static <T> VirtualList<T> of(ListDeltaSource<T> source, Function<? super T, ?> keyExtractor,
-                                         BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> builder,
-                                         float estimatedItemExtent) {
-        return new VirtualList<>(Objects.requireNonNull(source, "source").itemsSignal().map(s -> s),
-                keyExtractor, builder, estimatedItemExtent);
+    /// Creates a virtual list spec from an item snapshot builder.
+    public static <T> VirtualList<T> of(ReadableSignal<List<T>> items,
+                                            Function<? super T, ?> keyOf,
+                                            Function<? super T, ? extends WidgetSpec> itemBuilder) {
+        Objects.requireNonNull(itemBuilder, "itemBuilder");
+        return new VirtualList<>(WidgetModifiers.EMPTY, items, keyOf,
+                (sig, _) -> itemBuilder.apply(sig.peek()), DEFAULT_ITEM_EXTENT, null, List.of());
     }
 
-    /// Creates a start-anchored list with one estimated row of overscan and a budget of 32.
-    public VirtualList(ReadableSignal<List<T>> items, Function<? super T, ?> keyExtractor,
-                       BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> itemBuilder,
-                       float estimatedItemExtent) {
-        this(items, keyExtractor, itemBuilder, estimatedItemExtent, estimatedItemExtent, 32, AnchorGravity.START);
+    /// Creates a virtual list spec receiving live item and index signals per row slot.
+    public static <T> VirtualList<T> of(ReadableSignal<List<T>> items,
+                                            Function<? super T, ?> keyOf,
+                                            BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSpec> itemBuilder) {
+        return new VirtualList<>(WidgetModifiers.EMPTY, items, keyOf, itemBuilder,
+                DEFAULT_ITEM_EXTENT, null, List.of());
     }
 
-    /// Creates a list with a fixed realization budget and a logical overscan distance.
-    public VirtualList(ReadableSignal<List<T>> items, Function<? super T, ?> keyExtractor,
-                       BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> itemBuilder,
-                       float estimatedItemExtent, float overscanExtent, int maxRealizationsPerCommit,
-                       AnchorGravity anchorGravity) {
-        if (!Float.isFinite(estimatedItemExtent) || estimatedItemExtent <= 0
-                || !Float.isFinite(overscanExtent) || overscanExtent < 0 || maxRealizationsPerCommit <= 0) {
-            throw new IllegalArgumentException("Invalid virtual list extent or budget");
-        }
-        transactionPolicy(TransactionPolicy.IGNORE_IMPLICIT);
-        focusable(true);
-        this.items = Objects.requireNonNull(items);
-        key = Objects.requireNonNull(keyExtractor);
-        builder = Objects.requireNonNull(itemBuilder);
-        estimate = estimatedItemExtent;
-        overscan = overscanExtent;
-        budget = maxRealizationsPerCommit;
-        gravity = Objects.requireNonNull(anchorGravity);
-        pinned = gravity == AnchorGravity.END;
-        driver = new ScrollDriver(this, DirtyDomain.LAYOUT, () -> 0, bars::isDragging,
-                () -> ScrollSnapPolicy.NONE, this::verticalStops, this::scrollOne, (x, y) -> setOffset(y));
-        verticalPosition.bindDriver(driver::overscrollY, this::animateTo);
-        onPointer(EventPhase.CAPTURING, bars::pointer);
-        onPointer(EventPhase.AT_TARGET, bars::pointer);
+    /// Creates a virtual list spec backed by a {@link ListDeltaSource}.
+    public static <T> VirtualList<T> of(ListDeltaSource<T> source,
+                                            Function<? super T, ?> keyOf,
+                                            BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSpec> itemBuilder) {
+        return new VirtualList<>(WidgetModifiers.EMPTY,
+                Objects.requireNonNull(source, "source").itemsSignal().map(s -> s),
+                keyOf, itemBuilder, DEFAULT_ITEM_EXTENT, null, List.of());
     }
 
-    /// Vertical motion updates row realization only for logical travel.
-    private final ScrollDriver driver;
-    /// Alignment used by the item stop policy.
-    private ScrollSnapAlign snapAlign = ScrollSnapAlign.NONE;
-    /// Whether gestures may advance by at most one item.
-    private boolean scrollOne;
-    /// Stop lookup against the current height index.
-    private final ScrollSnapPolicy itemStops = ScrollSnapPolicy.stops(this::itemStop);
-
-    /// Selects explicit stops or the current row alignment.
-    private ScrollSnapPolicy verticalStops() {
-        if (snapPolicy != null) return snapPolicy;
-        return snapAlign == ScrollSnapAlign.NONE ? ScrollSnapPolicy.NONE : itemStops;
-    }
-
-    /// Finds the two bracketing row stops in logarithmic time.
-    private double itemStop(ScrollMetrics metrics, double reference, int direction) {
-        double fraction = switch (snapAlign) {
-            case CENTER -> 0.5;
-            case END -> 1;
-            default -> 0;
-        };
-        return extents.findSnapStop(reference, direction, fraction, metrics.viewportExtent(), metrics.maxScrollExtent());
-    }
-
-    /// Current row alignment.
-    public ScrollSnapAlign snapAlign() { return snapAlign; }
-
-    /// Selects row alignment for automatic stops.
-    public VirtualList<T> snapAlign(ScrollSnapAlign value) {
-        checkMutation();
-        snapAlign = Objects.requireNonNull(value);
-        return this;
-    }
-
-    /// Whether each gesture moves at most one stop.
-    public boolean scrollOne() { return scrollOne; }
-
-    /// Limits snapping to adjacent stops.
-    public VirtualList<T> scrollOne(boolean value) {
-        checkMutation();
-        scrollOne = value;
-        return this;
-    }
-
-    /// Animates the absolute logical offset.
-    public VirtualList<T> animateTo(double next, Duration duration) {
-        checkMutation();
-        driver.animateTo(ScrollAxis.VERTICAL, next, duration);
-        return this;
-    }
-
-    /// Scrolls vertically to reveal a bubbling target and relays upward.
-    @Override public void handleBringIntoView(BringIntoViewEvent event) {
-        Rect rect = event.targetRect();
-        BringIntoViewOptions options = event.options();
-        double max = Math.max(0d, contentExtent() - viewport);
-        double raw = BringIntoViewOptions.computeAxisDelta(rect.y(), rect.height(), viewport,
-                options.verticalAlignmentRatio());
-        double next = raw == 0d ? offset : Math.clamp(offset + raw, 0d, max);
-        double applied = next - offset;
-        if (applied != 0d) {
-            if (options.animate() && !environment().get(Environment.REDUCED_MOTION)) {
-                animateTo(next, Duration.ofMillis(200));
-            } else {
-                scrollTo(next);
-            }
-            event.setTargetRect(new Rect(rect.x(), rect.y() - (float) applied, rect.width(), rect.height()));
-            event.markRevealed();
-        }
-    }
-
-    /// Shared input, chaining and physics configuration.
-    public ScrollBehavior behavior() { return driver.behavior(); }
-
-    /// Replaces the user input and physics configuration.
-    public VirtualList<T> behavior(ScrollBehavior value) {
-        checkMutation();
-        driver.behavior(value);
-        return this;
-    }
-
-    /// Current boundary response and coasting model.
-    public ScrollPhysics physics() { return behavior().physics(); }
-
-    /// Changes boundary and coasting behavior independently of snap alignment.
-    public VirtualList<T> physics(ScrollPhysics value) { return behavior(behavior().withPhysics(value)); }
-
-    /// Disabled viewports pass through chained travel without moving.
-    @Override public boolean canAcceptChainedScroll(ScrollAxis axis, double delta) {
-        return behavior().userScrollEnabled() && ScrollableViewport.super.canAcceptChainedScroll(axis, delta);
-    }
-
-    /// Applies descendant travel only while user scrolling is enabled.
-    @Override public double consumeChainedScroll(ScrollAxis axis, double delta) {
-        return behavior().userScrollEnabled() ? ScrollableViewport.super.consumeChainedScroll(axis, delta) : delta;
-    }
-
-    /// Whether unconsumed travel can reach enclosing viewports.
-    @Override public boolean scrollChaining() { return behavior().scrollChaining(); }
-
-    /// Sets whether unconsumed travel can reach enclosing viewports.
-    public VirtualList<T> scrollChaining(boolean value) {
-        return behavior(behavior().withScrollChaining(value));
-    }
-
-    /// Whether touch drags can scroll the viewport.
-    public boolean touchDragEnabled() { return behavior().touchDragEnabled(); }
-
-    /// Sets whether touch drags can scroll the viewport.
-    public VirtualList<T> touchDragEnabled(boolean value) {
-        return behavior(behavior().withTouchDragEnabled(value));
-    }
-
-    /// Whether mouse and pen drags can scroll the viewport.
-    public boolean pointerDragEnabled() { return behavior().pointerDragEnabled(); }
-
-    /// Sets whether mouse and pen drags can scroll the viewport.
-    public VirtualList<T> pointerDragEnabled(boolean value) {
-        return behavior(behavior().withPointerDragEnabled(value));
-    }
-
-    /// Explicit stop policy, or null to use the alignment settings.
-    private @Nullable ScrollSnapPolicy snapPolicy;
-
-    /// Explicit stop policy, if set.
-    public @Nullable ScrollSnapPolicy snapPolicy() { return snapPolicy; }
-
-    /// Overrides automatic stop selection until cleared.
-    public VirtualList<T> snapPolicy(@Nullable ScrollSnapPolicy value) {
-        checkMutation();
-        snapPolicy = value;
-        return this;
-    }
-
-    /// Signed visual stretch on the vertical axis.
-    public double overscrollY() { return driver.overscrollY(); }
-
-    /// Aligns the viewport to its nearest configured stops.
-    public VirtualList<T> snapToNearest() {
-        checkMutation();
-        driver.snapToNearest();
-        return this;
-    }
-
-    /// Viewport intrinsic contribution is decoupled from whichever rows are realized.
     @Override
-    public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float crossExtent) {
-        return 0;
+    protected VirtualList<T> withModifiers(WidgetModifiers next) {
+        return new VirtualList<>(next, items, keyOf, builder, estimatedItemExtent, controller, geometryObservers);
     }
 
-    /// Only viewport realization can change this list's slots.
+    /// Returns a copy with updated estimated row height.
+    public VirtualList<T> estimatedItemExtent(float extent) {
+        return new VirtualList<>(modifiers, items, keyOf, builder, extent, controller, geometryObservers);
+    }
+
+    /// Returns a copy binding a vertical {@link ScrollController}.
+    public VirtualList<T> controller(@Nullable ScrollController controller) {
+        return new VirtualList<>(modifiers, items, keyOf, builder, estimatedItemExtent, controller, geometryObservers);
+    }
+
+    /// Returns a copy registering a deduplicated scroll-geometry observer.
+    public <U> VirtualList<T> onScrollGeometryChange(Function<ScrollMetrics, U> transform,
+                                                         BiConsumer<U, U> onChange) {
+        var next = new ArrayList<GeometryObserver<?>>(geometryObservers);
+        next.add(new GeometryObserver<>(Objects.requireNonNull(transform), Objects.requireNonNull(onChange)));
+        return new VirtualList<>(modifiers, items, keyOf, builder, estimatedItemExtent, controller, List.copyOf(next));
+    }
+
     @Override
-    public VirtualList<T> children(WidgetSource... sources) {
-        checkMutation();
-        throw new UnsupportedOperationException("Use the list's item source to change rows");
-    }
-
-    /// Current absolute logical scroll position, clamped to the document during layout.
-    public double scrollOffset() {
-        return offset;
-    }
-
-    /// Scene translation relative to the slot origin, preserving fractional scroll at large offsets.
-    public double localScrollOffset() {
-        return offset - origin;
-    }
-
-    /// Total height using estimates for rows not yet measured.
-    public double contentExtent() {
-        return extents.totalExtent();
-    }
-
-    /// Last measured logical viewport height.
-    public float viewportHeight() {
-        return viewport;
-    }
-
-    /// Current first visible key and intra-item reading offset, absent for an empty viewport.
-    public @Nullable ScrollAnchor anchor() {
-        int index = extents.indexAt(offset);
-        if (index == values.size() || viewport == 0) return null;
-        return new ScrollAnchor(extents.keyAt(index), offset - extents.top(index), gravity);
-    }
-
-    /// Supersedes automatic anchoring and any pending key seek.
-    private void setOffset(double next) {
-        requested = true;
-        pinned = false;
-        seek = null;
-        offset = Math.max(0, next);
-    }
-
-    /// Requests an absolute logical offset, bounded below by zero.
-    public VirtualList<T> scrollTo(double next) {
-        checkMutation();
-        if (!Double.isFinite(next)) throw new IllegalArgumentException("Nonfinite scroll offset");
-        driver.cancelMotion();
-        setOffset(next);
-        verticalPosition.notifyMetricsChanged();
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
-    }
-
-    /// Moves by a logical distance.
-    public VirtualList<T> scrollBy(double delta) {
-        return scrollTo(offset + delta);
-    }
-
-    /// Mounted root of a row, if its index has already been realized.
-    public @Nullable Widget realizedItem(int index) {
-        for (var row : active.values()) {
-            if (row.binding().index().peek() == index) return row.widget();
-        }
-        return null;
-    }
-
-    /// Requests the indexed row of the current source snapshot for the next realization pass.
-    public boolean realizeItem(int index) {
-        checkMutation();
-        var snapshot = items.peek();
-        if (index < 0 || index >= snapshot.size()) return false;
-        scrollToKey(key.apply(snapshot.get(index)), 0);
-        return true;
-    }
-
-    /// Seeks from the top of a stable item, including in a pending document replacement.
-    public VirtualList<T> scrollToKey(Object businessKey, double intraItemOffsetDp) {
-        checkMutation();
-        var destination = new ScrollAnchor(businessKey, intraItemOffsetDp, gravity);
-        var snapshot = items.peek();
-        if (snapshot == indexed) {
-            @Nullable Integer index = extents.indexOf(businessKey);
-            if (index == null) throw new IllegalArgumentException("Unknown business key");
-            scrollTo(extents.top(index) + intraItemOffsetDp);
-        } else {
-            boolean found = false;
-            for (T value : snapshot) {
-                if (businessKey.equals(key.apply(value))) {
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) throw new IllegalArgumentException("Unknown business key");
-            scrollTo(0);
-        }
-        seek = destination;
-        return this;
-    }
-
-    /// Deferred deduplicated scroll-geometry observers attached on mount.
-    private final java.util.List<Runnable> geometrySubscriptions = new java.util.ArrayList<>();
-
-    /// Registers a deduplicated scroll-geometry observer bound to this list's mount lifetime.
-    public <U> VirtualList<T> onScrollGeometryChange(
-            java.util.function.Function<ScrollMetrics, U> transform,
-            java.util.function.BiConsumer<U, U> onChange) {
-        Objects.requireNonNull(transform, "transform");
-        Objects.requireNonNull(onChange, "onChange");
-        Runnable attach = () -> verticalPosition.onGeometryChange(mountScope(), transform, onChange);
-        if (isMounted()) attach.run();
-        else geometrySubscriptions.add(attach);
-        return this;
-    }
-
-    /// Subscribes for the lifetime of this mount.
-    @Override
-    protected void onMount() {
-        verticalPosition.mount(runtime(), this::setOffset);
-        for (var sub : geometrySubscriptions) sub.run();
-        watchLayout(items::get);
-    }
-
-    /// Applies retained row updates in phase three before measuring any slot.
-    @Override
-    protected void onReconcile() {
-        var source = items.peek();
-        var next = List.copyOf(source);
-        @Nullable ScrollAnchor lock = requested || pinned ? null : anchor();
-        extents = VariableExtentIndex.rebuild(next, key, estimate, extents);
-        indexed = source;
-        values = next;
-        if (lock != null) restore(lock);
-        Signal.batch(() -> {
-            for (var entry : active.entrySet()) {
-                @Nullable Integer index = extents.indexOf(entry.getKey());
-                if (index == null) continue;
-                var row = entry.getValue();
-                updateRow(row.binding(), values.get(index), index);
-            }
-        });
-    }
-
-    /// Drops the old slot descriptions after their lifetimes have ended.
-    @Override
-    protected void onUnmount() {
-        driver.onUnmount();
-        verticalPosition.unmount();
-        bars.reset();
-        active.clear();
-        clearGenerated();
-    }
-
-    /// The viewport remains independent of changes to its estimated document height.
-    @Override
-    public boolean isViewportClipBoundary() {
-        return true;
-    }
-
-    /// Row baselines are local to the scrolling content.
-    @Override
-    public boolean exportsDynamicBaseline() {
-        return false;
-    }
-
-    /// Preserves a surviving business key. A deleted anchor leaves the offset unchanged.
-    private void restore(ScrollAnchor lock) {
-        @Nullable Integer index = extents.indexOf(lock.businessKey());
-        if (index != null) offset = extents.top(index) + lock.intraItemOffsetDp();
-    }
-
-    /// Pins or clamps against the latest measured height.
-    private void clamp() {
-        double limit = Math.max(0, contentExtent() - viewport);
-        offset = pinned ? limit : Math.clamp(offset, 0, limit);
-    }
-
-    /// First row intersecting the overscanned viewport.
-    private int first() {
-        return extents.indexAt(Math.max(0, offset - overscan));
-    }
-
-    /// Exclusive upper bound of the overscanned viewport.
-    private int end() {
-        if (viewport == 0) return first();
-        double bottom = offset + viewport + overscan;
-        return bottom >= contentExtent() ? values.size() : extents.indexAt(Math.nextDown(bottom)) + 1;
-    }
-
-    /// Allocates only missing mounts, prioritizing visible rows over leading overscan.
-    private void realize(VirtualizationScope scope, int start, int end) {
-        var next = new LinkedHashMap<Object, Row<T>>();
-        int remaining = budget;
-        int pivot = Math.clamp(extents.indexAt(offset), start, end);
-        int visible = end - pivot;
-        var additions = new HashMap<Object, Row<T>>();
-        for (int n = 0; n < end - start && remaining > 0; n++) {
-            int i = n < visible ? pivot + n : pivot - 1 - (n - visible);
-            Object id = extents.keyAt(i);
-            if (active.containsKey(id)) continue;
-            var binding = bindRow(values.get(i), i);
-            var widget = builder.apply(binding.value(), binding.index());
-            additions.put(id, new Row<>(binding, binding.realize(widget)));
-            remaining--;
-        }
-        for (int i = start; i < end; i++) {
-            Object id = extents.keyAt(i);
-            @Nullable Row<T> row = active.get(id);
-            if (row == null) row = additions.get(id);
-            if (row != null) next.put(id, row);
-        }
-        var slots = new Widget[next.size()];
-        int n = 0;
-        boolean changed = slots.length != children().size();
-        for (var row : next.values()) {
-            slots[n] = row.widget();
-            changed |= n >= children().size() || children().get(n) != row.widget();
-            n++;
-        }
-        if (changed) scope.slots(slots);
-        active = next;
-        var focusedRow = focusKey.value() == null ? null : active.get(focusKey.value());
-        if (focusedRow != null) focusKey.realized(runtime(), focusedRow.widget());
-    }
-
-    /// Measures each row once. Any newly exposed rows are scheduled for the next commit.
-    @Override
-    public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
-        var size = ScrollView.viewport(constraints);
-        viewport = size.height();
-        if (seek != null) restore(seek);
-        seek = null;
-        requested = false;
-        clamp();
-        @Nullable ScrollAnchor lock = pinned ? null : anchor();
-        int start = first();
-        int limit = end();
-        runtime().withVirtualization(this, scope -> realize(scope, start, limit));
-        var rowConstraints = new BoxConstraints(size.width(), size.width(), 0, Float.POSITIVE_INFINITY);
-        for (var row : active.values()) {
-            var metrics = cx.layout(row.widget(), rowConstraints, false);
-            extents.setMeasuredExtent(row.binding().index().peek(), metrics.height());
-        }
-        if (lock != null) restore(lock);
-        clamp();
-        pinned = gravity == AnchorGravity.END && offset >= contentExtent() - viewport;
-        origin = Math.floor(offset * cx.scaleFactor()) / cx.scaleFactor();
-        for (var row : active.values()) {
-            double top = extents.top(row.binding().index().peek());
-            cx.place(row.widget(), 0, (float) (top - origin));
-        }
-        if (start != first() || limit != end() || active.size() < limit - start) cx.requestNextLayout();
-        verticalPosition.notifyMetricsChanged();
-        return size;
-    }
-
-    /// A viewport is a recovery target, not an extra sequential stop.
-    @Override public boolean isTabStop(@Nullable org.glavo.oruto.core.control.PartId part) { return false; }
-
-    /// Resolves adjacent items even when no overscan is configured.
-    @Override public boolean moveVirtualFocus(FocusDirection direction, FocusOrigin origin) {
-        if (focusKey.value() == null || direction == FocusDirection.LEFT || direction == FocusDirection.RIGHT) return false;
-        var index = extents.indexOf(focusKey.value());
-        if (index == null) return false;
-        int next = index + (direction == FocusDirection.DOWN ? 1 : -1);
-        if (next < 0 || next >= values.size()) return false;
-        Object id = extents.keyAt(next);
-        var row = active.get(id);
-        if (!focusKey.move(id, row == null ? null : row.widget(), origin)) return false;
-        double top = extents.top(next);
-        if (top < offset) scrollTo(top);
-        else if (extents.top(next + 1) > offset + viewport) scrollTo(extents.top(next + 1) - viewport);
-        return true;
-    }
-
-    /// Business identity of the focused slot.
-    private final FocusKey focusKey = new FocusKey(this, child -> {
-        for (var entry : active.entrySet()) {
-            if (entry.getValue().widget() == child) return entry.getKey();
-        }
-        return null;
-    });
-
-    /// Scroll chrome stays in viewport coordinates.
-    private final OverlayBars bars = new OverlayBars(this, this::runtime);
-
-    /// Changes visual and pointer availability without affecting wheel scrolling.
-    public VirtualList<T> scrollBarPolicy(ScrollBarPolicy policy) {
-        checkMutation();
-        bars.policy(policy);
-        return this;
-    }
-
-    /// Current scrollbar visibility rule.
-    public ScrollBarPolicy scrollBarPolicy() { return bars.policy; }
-
-    /// Clears the highlight when the pointer leaves the entire viewport.
-    @Override public void onHoverWithin(boolean inside) {
-        if (!inside) bars.leave();
-    }
-
-    /// Paints above the translated children.
-    @Override public void paintOverlay(org.glavo.oruto.scene.Canvas canvas, org.glavo.oruto.base.geometry.Rect bounds) {
-        bars.paint(canvas, bounds);
+    protected Widget createWidget() {
+        var list = VirtualListWidget.of(items, keyOf,
+                (sig, idx) -> builder.apply(sig, idx).materialize(), estimatedItemExtent);
+        if (controller != null) list.controller(controller);
+        for (var observer : geometryObservers) observer.attach(list);
+        return list;
     }
 }

@@ -7,7 +7,7 @@ import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.platform.web.WebPlatformHost;
 import org.glavo.oruto.platform.web.WebPlatformHostProvider;
 import org.glavo.oruto.platform.web.internal.protocol.JSONCodec;
@@ -104,7 +104,7 @@ final class WebGL2NegotiationTest {
                     ui.requestCommit(DirtyDomain.PAINT);
                     window.requestWakeup();
                 });
-                session.mount(Box.create().size(64, 64).style(s -> s.bg(Color.WHITE)));
+                session.mount(BoxWidget.create().size(64, 64).style(s -> s.bg(Color.WHITE)));
                 long surfaceId = window.surfaceId();
                 run(host, () -> {
                     try (var tab = new WebProbe(host)) {
@@ -177,7 +177,7 @@ final class WebGL2NegotiationTest {
                     ui.requestCommit(DirtyDomain.PAINT);
                     window.requestWakeup();
                 });
-                session.mount(Box.create().size(64, 64).style(s -> s.bg(Color.WHITE)));
+                session.mount(BoxWidget.create().size(64, 64).style(s -> s.bg(Color.WHITE)));
                 long surfaceId = window.surfaceId();
                 run(host, () -> {
                     try (var gpuTab = new WebProbe(host);

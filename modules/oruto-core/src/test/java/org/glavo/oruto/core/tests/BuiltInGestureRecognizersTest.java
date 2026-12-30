@@ -7,9 +7,9 @@ import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.RangeSlider;
 import org.glavo.oruto.core.dnd.*;
 import org.glavo.oruto.core.input.*;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.ScrollView;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -65,9 +65,9 @@ final class BuiltInGestureRecognizersTest {
         /// Initial hold and subsequent samples.
         final List<LongPressEvent> holds = new ArrayList<>();
         /// Hit target under the pointer.
-        final Widget row = Box.create().size(100, 80);
+        final Widget row = BoxWidget.create().size(100, 80);
         /// Ancestor competing for vertical motion.
-        final Stack parent = Stack.create().children(row);
+        final StackWidget parent = StackWidget.create().children(row);
 
         /// Registers a row tap, swipe and either a long press or a reorder source.
         Item(boolean reorder) {
@@ -212,8 +212,8 @@ final class BuiltInGestureRecognizersTest {
         try (var host = host()) {
             var item = new Item(true);
             var destination = new Destination();
-            var target = Box.create().size(100, 80).dropTarget(destination);
-            Stack.offset(target, 110, 0);
+            var target = BoxWidget.create().size(100, 80).dropTarget(destination);
+            StackWidget.offset(target, 110, 0);
             item.parent.children(item.row, target);
             host.mount(item.parent);
             var drag = host.runtime().dragManager();
@@ -259,7 +259,7 @@ final class BuiltInGestureRecognizersTest {
         try (var host = host()) {
             var button = Button.of("Drag", () -> fail("Unexpected click"));
             button.dragSource((w, e) -> fail("Scroll already owns this contact"), DragActivation.LONG_PRESS);
-            var scroll = ScrollView.of(Box.create().size(200, 500).child(button));
+            var scroll = ScrollViewWidget.of(BoxWidget.create().size(200, 500).child(button));
             host.mount(scroll);
             var ui = host.runtime();
             send(host, DOWN, 10, 15);
@@ -323,7 +323,7 @@ final class BuiltInGestureRecognizersTest {
             var mount = item.row.mountId();
             send(host, DOWN, 10, 10);
             host.advanceTime(Duration.ofMillis(250));
-            item.parent.children(Box.create());
+            item.parent.children(BoxWidget.create());
             host.commit();
             item.parent.children(item.row);
             host.commit();
@@ -389,7 +389,7 @@ final class BuiltInGestureRecognizersTest {
         try (var host = host()) {
             var log = new ArrayList<String>();
             var ends = new ArrayList<DragEndEvent>();
-            var row = Box.create().addGestureRecognizer(DirectionalDragGestureRecognizer.free()
+            var row = BoxWidget.create().addGestureRecognizer(DirectionalDragGestureRecognizer.free()
                     .pointerFilter(e -> false).onStart(e -> fail("Filtered")).priority(2).build())
                     .addGestureRecognizer(DirectionalDragGestureRecognizer.free()
                             .onStart(e -> log.add("start")).onEnd(ends::add).build())
@@ -409,9 +409,9 @@ final class BuiltInGestureRecognizersTest {
     @Test void releaseHitTest() {
         try (var host = host()) {
             var taps = new ArrayList<TapEvent>();
-            var row = Box.create().size(40, 40).addGestureRecognizer(TapGestureRecognizer.onTap(taps::add));
-            var cover = Box.create().size(40, 40).hitTestPolicy(HitTestPolicy.TRANSLUCENT);
-            host.mount(Stack.create().children(row, cover));
+            var row = BoxWidget.create().size(40, 40).addGestureRecognizer(TapGestureRecognizer.onTap(taps::add));
+            var cover = BoxWidget.create().size(40, 40).hitTestPolicy(HitTestPolicy.TRANSLUCENT);
+            host.mount(StackWidget.create().children(row, cover));
             send(host, DOWN, 10, 10);
             send(host, UP, 11, 12);
             assertSame(row, taps.getFirst().owner());
@@ -429,8 +429,8 @@ final class BuiltInGestureRecognizersTest {
     /// Only the nearest source may propose a drag. External cancellation also releases arena ownership.
     @Test void nestedSources() {
         try (var host = host()) {
-            var child = Box.create().size(60, 60).dragSource((w, e) -> request());
-            var parent = Stack.create().children(child).dragSource((w, e) -> fail("Outer drag"));
+            var child = BoxWidget.create().size(60, 60).dragSource((w, e) -> request());
+            var parent = StackWidget.create().children(child).dragSource((w, e) -> fail("Outer drag"));
             host.mount(parent);
             var ui = host.runtime();
             send(host, 1, DOWN, 10, 10);
@@ -451,7 +451,7 @@ final class BuiltInGestureRecognizersTest {
         try (var host = host()) {
             var ui = host.runtime();
             var drag = ui.dragManager();
-            var source = Box.create().size(80, 60).dragSource((w, e) -> request());
+            var source = BoxWidget.create().size(80, 60).dragSource((w, e) -> request());
             var leaves = new AtomicInteger();
             /// Cancels the session from within target notification.
             @NotNullByDefault
@@ -471,9 +471,9 @@ final class BuiltInGestureRecognizersTest {
                 /// Cancellation must suppress any drop.
                 @Override public DragEffect onDrop(DragEvent event) { return fail("Unexpected drop"); }
             }
-            var target = Box.create().size(80, 60).dropTarget(new CancellingTarget());
-            Stack.offset(target, 100, 0);
-            host.mount(Stack.create().children(source, target));
+            var target = BoxWidget.create().size(80, 60).dropTarget(new CancellingTarget());
+            StackWidget.offset(target, 100, 0);
+            host.mount(StackWidget.create().children(source, target));
             send(host, DOWN, 10, 10);
             send(host, MOVE, 120, 10);
             send(host, UP, 120, 10);
@@ -511,7 +511,7 @@ final class BuiltInGestureRecognizersTest {
         assertThrows(IllegalArgumentException.class, () -> builder.duration(Duration.ZERO));
         assertThrows(IllegalArgumentException.class, () -> builder.duration(Duration.ofNanos(-1)));
         try (var host = host()) {
-            host.mount(Box.create().addGestureRecognizer(builder.duration(Duration.ofSeconds(Long.MAX_VALUE)).build()));
+            host.mount(BoxWidget.create().addGestureRecognizer(builder.duration(Duration.ofSeconds(Long.MAX_VALUE)).build()));
             send(host, DOWN, 10, 10);
             assertEquals(Long.MAX_VALUE - 1, host.runtime().nextDeadlineNanos());
             send(host, CANCEL, 10, 10);

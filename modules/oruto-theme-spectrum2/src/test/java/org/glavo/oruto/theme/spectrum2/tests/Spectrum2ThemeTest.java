@@ -102,7 +102,7 @@ final class Spectrum2ThemeTest {
 
     /// One row in the inherited writing mode.
     private static Widget row(Widget @Unmodifiable ... children) {
-        return Flex.create(FlexDirection.INLINE).gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(children);
+        return FlexWidget.create(FlexDirection.INLINE).gap(12).crossAxisAlignment(CrossAxisAlignment.CENTER).children(children);
     }
 
     /// Checks input, interaction state, layout and paint throughout a live theme sequence.
@@ -130,7 +130,7 @@ final class Spectrum2ThemeTest {
         var anchor = ActionButton.of("Details");
         var content = Checkbox.of("Pinned", CheckState.INDETERMINATE);
         var popover = Popover.of(anchor, content).autoFocus(false);
-        var root = Flex.create(FlexDirection.BLOCK).gap(10).children(
+        var root = FlexWidget.create(FlexDirection.BLOCK).gap(10).children(
                 row(action, icon, check, radio, toggle), row(slider, progress, spinner, ProgressBar.indeterminate()),
                 row(segments, combo, menu, badge, tag), field, scroll, popover, tabs);
         var env = Environment.empty().with(Theme.KEY, Theme.dynamic(theme))
@@ -242,7 +242,7 @@ final class Spectrum2ThemeTest {
         var toggle = ToggleSwitch.of("Live");
         var progress = ProgressBar.indeterminate();
         try (var app = HeadlessTestPlatform.create(new Size(240, 80), 1, Color.TRANSPARENT)) {
-            app.mount(Column.create().gap(8).children(toggle.testTag("s2-toggle"), progress),
+            app.mount(ColumnWidget.create().gap(8).children(toggle.testTag("s2-toggle"), progress),
                     Environment.empty().with(Theme.KEY, Spectrum2Theme.light()));
             assertEquals(0, app.runtime().activeTickers());
             assertTrue(requireNonNull(app.runtime().lastScene()).hasCompositionTracks());

@@ -7,7 +7,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.semantics.SemanticAction;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.devtools.DevToolsSession;
 import org.glavo.oruto.platform.web.WebMirrorConfig;
@@ -154,8 +154,8 @@ final class DemoSmokeHarness {
         session.commit();
         clickMotionButton(host, session);
         var scroll = Objects.requireNonNull(ui.lastHitTestSnapshot()).entries().stream()
-                .map(e -> e.widget()).filter(w -> w instanceof ScrollView sv && "gallery.workspaceScroll".equals(sv.testTag()))
-                .map(w -> (ScrollView) w).findFirst().orElseThrow();
+                .map(e -> e.widget()).filter(w -> w instanceof ScrollViewWidget sv && "gallery.workspaceScroll".equals(sv.testTag()))
+                .map(w -> (ScrollViewWidget) w).findFirst().orElseThrow();
         scroll.scrollBy(0, 12);
         session.commit();
         var focus = Objects.requireNonNull(ui.focusManager().currentFocus());
@@ -395,7 +395,7 @@ final class DemoSmokeHarness {
                 var hits = Objects.requireNonNull(ui.lastHitTestSnapshot());
                 var viewport = hits.entries().stream()
                         .filter(e -> "gallery.workspaceScroll".equals(e.widget().testTag())).findFirst().orElseThrow();
-                var scroll = (ScrollView) viewport.widget();
+                var scroll = (ScrollViewWidget) viewport.widget();
                 var bounds = viewport.worldBounds();
                 double start = scroll.scrollX();
                 if (start > 0) {
@@ -440,8 +440,8 @@ final class DemoSmokeHarness {
                     throw new AssertionError("Vertical motion button not reachable: " + bounds);
                 }
                 var scroll = hits.entries().stream()
-                        .map(e -> e.widget()).filter(w -> w instanceof ScrollView sv && "gallery.workspaceScroll".equals(sv.testTag()))
-                        .map(w -> (ScrollView) w).findFirst().orElseThrow();
+                        .map(e -> e.widget()).filter(w -> w instanceof ScrollViewWidget sv && "gallery.workspaceScroll".equals(sv.testTag()))
+                        .map(w -> (ScrollViewWidget) w).findFirst().orElseThrow();
                 session.onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, HostPointerAction.SCROLL,
                         bounds.centerX(), bounds.centerY(), 0, 48, 0, 0, 0, System.nanoTime()));
                 session.commit();

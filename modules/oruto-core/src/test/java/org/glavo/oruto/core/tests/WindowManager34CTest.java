@@ -12,8 +12,8 @@ import org.glavo.oruto.core.host.VirtualOutputSurface;
 import org.glavo.oruto.core.host.WindowClosePolicy;
 import org.glavo.oruto.core.host.WindowManager;
 import org.glavo.oruto.core.host.WindowSpec;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.scene.resource.ImageResourceResolver;
@@ -75,8 +75,8 @@ class WindowManager34CTest {
             var s5 = Signal.ofInt(0);
             var winBText = new String[]{""};
 
-            var a = manager.open(WindowSpec.of(desc("A"), () -> Box.create().child(TextWidget.bind(title::get).fonts(TestFonts.chain()))));
-            var b = manager.open(WindowSpec.of(desc("B"), () -> Column.create().children(
+            var a = manager.open(WindowSpec.of(desc("A"), () -> BoxWidget.create().child(TextWidget.bind(title::get).fonts(TestFonts.chain()))));
+            var b = manager.open(WindowSpec.of(desc("B"), () -> ColumnWidget.create().children(
                     TextWidget.bind(() -> {
                         String val = title.get() + ":" + s1.get() + s2.get() + s3.get() + s4.get() + s5.get();
                         winBText[0] = val;
@@ -139,22 +139,22 @@ class WindowManager34CTest {
         try (var host = new VirtualOutputHost();
              var manager = new WindowManager(host, trackerWithFonts(), s -> cpuPresenter(), RenderThreadingMode.INLINE)) {
             manager.closePolicy(WindowClosePolicy.MANUAL);
-            var primary = manager.open(WindowSpec.of(desc("Main"), Box::create).key("main"));
-            var first = manager.openOrGet("inspector", () -> WindowSpec.of(desc("Inspector"), Box::create));
-            var second = manager.openOrGet("inspector", () -> WindowSpec.of(desc("Duplicate"), Box::create));
+            var primary = manager.open(WindowSpec.of(desc("Main"), BoxWidget::create).key("main"));
+            var first = manager.openOrGet("inspector", () -> WindowSpec.of(desc("Inspector"), BoxWidget::create));
+            var second = manager.openOrGet("inspector", () -> WindowSpec.of(desc("Duplicate"), BoxWidget::create));
 
             assertSame(first, second);
             assertEquals(2, manager.windowCount());
             assertSame(first, manager.findWindow("inspector"));
             assertSame(primary, manager.primaryWindow());
             assertThrows(IllegalStateException.class,
-                    () -> manager.open(WindowSpec.of(desc("Dup"), Box::create).key("inspector")));
+                    () -> manager.open(WindowSpec.of(desc("Dup"), BoxWidget::create).key("inspector")));
 
             first.close();
             assertNull(manager.findWindow("inspector"));
             assertEquals(1, manager.windowCount());
 
-            var third = manager.openOrGet("inspector", () -> WindowSpec.of(desc("Inspector 2"), Box::create));
+            var third = manager.openOrGet("inspector", () -> WindowSpec.of(desc("Inspector 2"), BoxWidget::create));
             assertNotSame(first, third);
             assertEquals(2, manager.windowCount());
         }
@@ -167,9 +167,9 @@ class WindowManager34CTest {
              var manager = new WindowManager(host, trackerWithFonts(), s -> cpuPresenter(), RenderThreadingMode.INLINE)) {
             manager.closePolicy(WindowClosePolicy.EXIT_WHEN_LAST_CLOSED);
             var allowClose = new AtomicBoolean(false);
-            var main = manager.open(WindowSpec.of(desc("Main"), Box::create));
-            var middle = manager.open(WindowSpec.of(desc("Middle"), Box::create).owner(main));
-            var leaf = manager.open(WindowSpec.of(desc("Leaf"), Box::create).owner(middle));
+            var main = manager.open(WindowSpec.of(desc("Main"), BoxWidget::create));
+            var middle = manager.open(WindowSpec.of(desc("Middle"), BoxWidget::create).owner(main));
+            var leaf = manager.open(WindowSpec.of(desc("Leaf"), BoxWidget::create).owner(middle));
             middle.onCloseRequest(allowClose::get);
 
             middle.requestClose();
@@ -192,9 +192,9 @@ class WindowManager34CTest {
         try (var host = new VirtualOutputHost();
              var manager = new WindowManager(host, trackerWithFonts(), s -> cpuPresenter(), RenderThreadingMode.INLINE)) {
             manager.closePolicy(WindowClosePolicy.EXIT_WHEN_PRIMARY_CLOSED);
-            var main = manager.open(WindowSpec.of(desc("Main"), Box::create));
-            var aux1 = manager.open(WindowSpec.of(desc("Aux 1"), Box::create));
-            var aux2 = manager.open(WindowSpec.of(desc("Aux 2"), Box::create));
+            var main = manager.open(WindowSpec.of(desc("Main"), BoxWidget::create));
+            var aux1 = manager.open(WindowSpec.of(desc("Aux 1"), BoxWidget::create));
+            var aux2 = manager.open(WindowSpec.of(desc("Aux 2"), BoxWidget::create));
 
             assertTrue(main.isPrimary());
             aux1.close();
@@ -215,9 +215,9 @@ class WindowManager34CTest {
             manager.closePolicy(WindowClosePolicy.MANUAL);
             var counts = new ArrayList<Integer>();
             var observed = Signal.computed(() -> manager.windows().get().size());
-            var a = manager.open(WindowSpec.of(desc("A"), Box::create));
+            var a = manager.open(WindowSpec.of(desc("A"), BoxWidget::create));
             counts.add(observed.peek());
-            var b = manager.open(WindowSpec.of(desc("B"), Box::create));
+            var b = manager.open(WindowSpec.of(desc("B"), BoxWidget::create));
             counts.add(observed.peek());
 
             var surfA = (VirtualOutputSurface) a.surface();
@@ -272,8 +272,8 @@ class WindowManager34CTest {
             manager.closePolicy(WindowClosePolicy.MANUAL);
             manager.baseEnvironment(Environment.empty().with(Environment.LOCALE, Locale.ENGLISH).with(TAG, "base"));
 
-            var a = manager.open(WindowSpec.of(desc("A"), Box::create));
-            var b = manager.open(WindowSpec.of(desc("B"), Box::create)
+            var a = manager.open(WindowSpec.of(desc("A"), BoxWidget::create));
+            var b = manager.open(WindowSpec.of(desc("B"), BoxWidget::create)
                     .environment(Environment.empty().with(TAG, "override"))
                     .presenterFactory(s -> new TrackingPresenter(framesB)));
 
@@ -297,7 +297,7 @@ class WindowManager34CTest {
             assertEquals(SurfaceLifecycleState.ACTIVE, a.surface().lifecycleState());
 
             var ping = Signal.ofInt(0);
-            a.session().mount(Box.create().child(TextWidget.bind(() -> "P" + ping.get()).fonts(TestFonts.chain())));
+            a.session().mount(BoxWidget.create().child(TextWidget.bind(() -> "P" + ping.get()).fonts(TestFonts.chain())));
             a.runtime().runEventBatch(() -> ping.set(1));
             a.session().commit();
             assertTrue(framesA.get() > beforeA);

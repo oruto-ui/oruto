@@ -650,13 +650,13 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
             throw new IllegalArgumentException("Move requires two live containers in the same runtime");
         }
         if (from == destination) return;
-        if (destination instanceof org.glavo.oruto.core.widgets.Box && !destination.children.isEmpty()) {
+        if (destination instanceof org.glavo.oruto.core.widgets.BoxWidget && !destination.children.isEmpty()) {
             throw new IllegalArgumentException("A box accepts only one child");
         }
-        if (destination instanceof org.glavo.oruto.core.widgets.ScrollView && !destination.children.isEmpty()) {
+        if (destination instanceof org.glavo.oruto.core.widgets.ScrollViewWidget && !destination.children.isEmpty()) {
             throw new IllegalArgumentException("Only one scroll child is supported");
         }
-        if (destination.isViewportClipBoundary() && !(destination instanceof org.glavo.oruto.core.widgets.ScrollView)) {
+        if (destination.isViewportClipBoundary() && !(destination instanceof org.glavo.oruto.core.widgets.ScrollViewWidget)) {
             throw new IllegalArgumentException("Cannot move content into a virtualized viewport");
         }
         for (@Nullable Widget p = destination; p != null; p = p.parent) {
@@ -1136,7 +1136,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
         if (ink != null && !ink.equals(resolver.presented(StyleKey.FOREGROUND))) {
             changes |= DirtyDomain.LAYOUT.mask();
         }
-        if (node instanceof org.glavo.oruto.core.widgets.Box && !node.children.isEmpty()) {
+        if (node instanceof org.glavo.oruto.core.widgets.BoxWidget && !node.children.isEmpty()) {
             var nextEnv = node.childEnvironment();
             var nextRadii = nextEnv.get(org.glavo.oruto.core.environment.Environment.CONTAINER_CORNER_RADII);
             var firstChild = node.children.getFirst();

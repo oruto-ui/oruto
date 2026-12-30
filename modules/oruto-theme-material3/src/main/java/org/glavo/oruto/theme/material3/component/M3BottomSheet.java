@@ -14,7 +14,7 @@ import org.glavo.oruto.core.animation.SpringState;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
@@ -33,7 +33,7 @@ import org.glavo.oruto.core.scene.UnderlayPainter;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.material3.M3StateLayer;
@@ -165,7 +165,7 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
             var visible = Signal.computed(() -> detent.get() != Detent.HIDDEN || presenting.get());
             stage.hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
             stage.children(scrim, panel);
-            hostSlot = Switch.of(visible, show -> show ? stage : new ContainerWidget());
+            hostSlot = SwitchWidget.of(visible, show -> show ? stage : new ContainerWidget());
         } else {
             hostSlot = panel;
         }
@@ -473,7 +473,7 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
         /// Supplies the fixed `48x48dp` touch target box.
         @Override
         protected Widget build(BuildContext cx) {
-            return Box.create().size(48f, 48f);
+            return BoxWidget.create().size(48f, 48f);
         }
 
         /// Paints the centered `32x4dp` pill (`22dp` vertical padding) and outer focus ring.

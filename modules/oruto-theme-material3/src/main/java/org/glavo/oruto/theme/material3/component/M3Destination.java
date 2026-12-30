@@ -13,7 +13,7 @@ import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
@@ -29,8 +29,8 @@ import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.MainAxisAlignment;
 import org.glavo.oruto.core.widgets.TextWidget;
@@ -170,15 +170,15 @@ final class M3Destination extends Component implements HoverBoundary {
         @Nullable Widget selIcon = item.selectedIcon();
         if (baseIcon != null) {
             Widget icon = selIcon == null || selIcon == baseIcon ? baseIcon
-                    : Switch.of(selected, active -> active ? Objects.requireNonNull(selIcon) : baseIcon);
+                    : SwitchWidget.of(selected, active -> active ? Objects.requireNonNull(selIcon) : baseIcon);
             tint(baseIcon);
             if (selIcon != null && selIcon != baseIcon) tint(selIcon);
             pillChildren.add(icon);
         } else {
-            pillChildren.add(Box.create().size(24f, 24f));
+            pillChildren.add(BoxWidget.create().size(24f, 24f));
         }
         if (item.badge() != null) {
-            var badge = Box.create();
+            var badge = BoxWidget.create();
             if (item.badge().isEmpty()) {
                 badge.size(6f, 6f);
             } else {
@@ -194,7 +194,7 @@ final class M3Destination extends Component implements HoverBoundary {
         }
         pill.children(pillChildren.toArray(Widget[]::new));
 
-        var col = Column.create().gap(4f).mainAxisAlignment(MainAxisAlignment.CENTER)
+        var col = ColumnWidget.create().gap(4f).mainAxisAlignment(MainAxisAlignment.CENTER)
                 .crossAxisAlignment(CrossAxisAlignment.CENTER);
         if (behavior != M3NavigationRail.LabelBehavior.NONE) {
             var label = TextWidget.of(item.label()).maxLines(1);

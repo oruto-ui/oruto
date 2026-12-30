@@ -12,7 +12,7 @@ import org.glavo.oruto.core.environment.ScaledMetric;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.RichTextWidget;
 import org.glavo.oruto.core.widgets.TextSpan;
 import org.glavo.oruto.core.widgets.TextWidget;
@@ -56,7 +56,7 @@ final class DynamicTextScaleTest {
         var fixed = TextWidget.of("Badge").textScaleAware(false);
         var rich = RichTextWidget.of(TextSpan.builder("Styled text").build());
         var field = TextInput.of("Input");
-        provider.children(Column.create().children(text, fixed, rich, field));
+        provider.children(ColumnWidget.create().children(text, fixed, rich, field));
 
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(480, 320), 1f, Color.WHITE);

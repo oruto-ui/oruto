@@ -12,7 +12,7 @@ import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.EnvironmentProvider;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.ControlSkin;
@@ -32,13 +32,13 @@ import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.AnchorGravity;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItem;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.core.widgets.VirtualList;
+import org.glavo.oruto.core.widgets.VirtualListWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.FontFallbackChain;
@@ -185,46 +185,46 @@ final class FontPicker {
             }
         });
 
-        var filters = Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var filters = FlexWidget.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 filterChip(state, filter, "all", m.tyFilterAll()),
                 filterChip(state, filter, "variable", m.tyFilterVar()),
                 filterChip(state, filter, "custom", m.tyFilterCustom()),
-                FlexItem.grow(1).applyTo(Box.create()),
+                FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
                 GalleryComponents.badge(() -> state.messages().tyFontCount(matchCount.get()),
                         GalleryComponents.Tone.NEUTRAL));
 
-        var body = Switch.of(Signal.computed(() -> matchCount.get() == 0), empty -> {
+        var body = SwitchWidget.of(Signal.computed(() -> matchCount.get() == 0), empty -> {
             if (empty) {
-                return Box.create().style(s -> s.paddingInline(14f).paddingBlock(18f))
+                return BoxWidget.create().style(s -> s.paddingInline(14f).paddingBlock(18f))
                         .child(GalleryComponents.text(state.messages().tyNoFonts(), 12.5f, 400, true).maxLines(2));
             }
-            return new VirtualList<>(items, PickerItem::id,
+            return new VirtualListWidget<>(items, PickerItem::id,
                     (item, index) -> pickerRow(state, item, selected, onSelect, dismiss),
                     34f, 96f, 24, AnchorGravity.START);
         });
 
-        var footer = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var footer = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ActionButton.of(m.fontLoadFile(), () -> {
                     dismiss.run();
                     onLoadFontFile.run();
                 }).size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.QUIET),
-                FlexItem.grow(1).applyTo(Box.create()),
+                FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
                 ActionButton.of(m.fontReset(), () -> {
                     onSelect.accept(defaultValue(mode));
                     dismiss.run();
                 }).size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.QUIET));
 
-        var controls = Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        var controls = FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
         if (catalogAction == null) controls.children(search, filters);
         else controls.children(search, filters, catalogAction);
-        var header = Box.create().style(s -> s.paddingInline(12f).paddingBlock(10f)).child(controls);
-        var footerWrap = Box.create().style(s -> s.paddingInline(10f).paddingBlock(8f)).child(footer);
+        var header = BoxWidget.create().style(s -> s.paddingInline(12f).paddingBlock(10f)).child(controls);
+        var footerWrap = BoxWidget.create().style(s -> s.paddingInline(10f).paddingBlock(8f)).child(footer);
 
-        var card = Box.create().clipContent(true).child(
-                Flex.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+        var card = BoxWidget.create().clipContent(true).child(
+                FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         header,
                         GalleryComponents.divider(false),
-                        FlexItem.grow(1).applyTo(body),
+                        FlexItemWidget.grow(1).applyTo(body),
                         GalleryComponents.divider(false),
                         footerWrap));
         card.style(s -> s
@@ -344,10 +344,10 @@ final class FontPicker {
     /// Builds one recyclable VirtualList slot switching cleanly between section captions and selectable rows.
     private static Widget pickerRow(GalleryState state, ReadableSignal<PickerItem> item,
                                     ReadableSignal<String> selected, Consumer<String> onSelect, Runnable dismiss) {
-        return Switch.of(Signal.computed(() -> item.get().kind() == Kind.SECTION), isSection -> {
+        return SwitchWidget.of(Signal.computed(() -> item.get().kind() == Kind.SECTION), isSection -> {
             if (isSection) {
                 var label = GalleryComponents.boundText(() -> item.get().label(), 10.5f, 700, true).maxLines(1);
-                return Box.create().style(s -> s.paddingInline(12f).paddingBlock(8f)).child(label);
+                return BoxWidget.create().style(s -> s.paddingInline(12f).paddingBlock(8f)).child(label);
             }
             return optionRow(state, item, selected, onSelect, dismiss);
         });
@@ -371,9 +371,9 @@ final class FontPicker {
         var meta = GalleryComponents.boundText(() -> item.get().meta(), 10.5f, 500, true)
                 .selectable(false).maxLines(1);
 
-        var row = Box.create().child(
-                Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                        .children(check, FlexItem.grow(1).applyTo(name), meta));
+        var row = BoxWidget.create().child(
+                FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                        .children(check, FlexItemWidget.grow(1).applyTo(name), meta));
         row.style(s -> s
                 .rounded(6f).paddingInline(10f).paddingBlock(6f)
                 .bind(StyleKey.BACKGROUND, () -> {
@@ -390,17 +390,17 @@ final class FontPicker {
             onSelect.accept(entry.value());
             dismiss.run();
         });
-        return Box.create().style(s -> s.paddingInline(6f).paddingBlock(1f)).child(click);
+        return BoxWidget.create().style(s -> s.paddingInline(6f).paddingBlock(1f)).child(click);
     }
 
     /// Clickable container handling pointer release/press cleanly across child labels.
     @NotNullByDefault
     private static final class OptionRowBox extends ContainerWidget {
         /// Inner styled row widget.
-        private final Box content;
+        private final BoxWidget content;
 
         /// Attaches pointer handlers invoking onPick.
-        OptionRowBox(Box content, Runnable onPick) {
+        OptionRowBox(BoxWidget content, Runnable onPick) {
             this.content = content;
             children(content);
             onPointer(EventPhase.AT_TARGET, cx -> {

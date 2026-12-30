@@ -6,8 +6,8 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.scene.LinearGradient;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
@@ -82,7 +82,7 @@ final class Fluent2ThemeTest {
                 .with(Environment.TRANSPARENCY_ENABLED, true)
                 .with(Environment.DISPLAY_MEDIUM, DisplayMedium.STANDARD)
                 .with(Environment.SYSTEM_POWER, new SystemPowerState(PowerSource.AC_LINE, 100, true, false));
-        var box = Box.create();
+        var box = BoxWidget.create();
         Fluent2Acrylic.apply(box, Fluent2Acrylic.AcrylicKind.DEFAULT, activeEnv);
         assertNotNull(box.opticalGlass());
 
@@ -116,9 +116,9 @@ final class Fluent2ThemeTest {
     /// Renders a small Fluent 2 widget form to RGBA bytes via HeadlessTestPlatform.
     private static byte[] renderSample(Theme theme) {
         var env = theme.environment();
-        var card = Box.create();
+        var card = BoxWidget.create();
         Fluent2Acrylic.apply(card, Fluent2Acrylic.AcrylicKind.DEFAULT, env);
-        card.child(Flex.create(FlexDirection.BLOCK).gap(8).children(
+        card.child(FlexWidget.create(FlexDirection.BLOCK).gap(8).children(
                 ActionButton.of("Apply", () -> {}),
                 ToggleSwitch.of("Enable", true),
                 Slider.of(0.0, 1.0, 0.1, 0.5),

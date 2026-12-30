@@ -18,7 +18,7 @@ import org.glavo.oruto.core.input.InputModality;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
-import org.glavo.oruto.core.widgets.SafeArea;
+import org.glavo.oruto.core.widgets.SafeAreaWidget;
 import org.glavo.oruto.spi.ime.IMEInputMode;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -32,7 +32,7 @@ public final class OSKHost extends ContainerWidget {
     /// Bottom-docked virtual keyboard widget.
     private final OSKKeyboard keyboard;
     /// Optional safe-area wrapper applied to the keyboard tray.
-    private final SafeArea safeTray;
+    private final SafeAreaWidget safeTray;
     /// Whether the bottom keyboard tray is currently displayed.
     private final BooleanSignal visible = Signal.ofBoolean(false);
     /// Active trigger policy controlling automatic opening.
@@ -50,7 +50,7 @@ public final class OSKHost extends ContainerWidget {
     private OSKHost(Widget content) {
         this.content = Objects.requireNonNull(content);
         this.keyboard = new OSKKeyboard(this::activeClient).onDismiss(this::hide);
-        this.safeTray = SafeArea.of(keyboard).left(false).top(false).right(false).bottom(true);
+        this.safeTray = SafeAreaWidget.of(keyboard).left(false).top(false).right(false).bottom(true);
         children(content, safeTray);
         onFocusIn(this::handleFocusIn);
         onFocusOut(this::handleFocusOut);
@@ -79,7 +79,7 @@ public final class OSKHost extends ContainerWidget {
         return this;
     }
 
-    /// Controls whether bottom {@link SafeArea} insets are applied inside the keyboard tray.
+    /// Controls whether bottom {@link SafeAreaWidget} insets are applied inside the keyboard tray.
     public OSKHost safeArea(boolean enabled) {
         checkMutation();
         useSafeArea = enabled;

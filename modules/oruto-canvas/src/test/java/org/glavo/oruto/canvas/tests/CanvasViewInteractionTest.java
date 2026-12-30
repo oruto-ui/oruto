@@ -17,7 +17,7 @@ import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.input.StylusTool;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
@@ -93,7 +93,7 @@ final class CanvasViewInteractionTest {
         minimap.fixedSize(180f, 400f);
 
         try (var app = HeadlessTestPlatform.create(new Size(600, 400), 1f, Color.WHITE)) {
-            app.mount(Row.create().children(view, minimap));
+            app.mount(RowWidget.create().children(view, minimap));
             app.commit();
             view.setCamera(new CanvasCamera(100, 50, 1f));
             app.commit();

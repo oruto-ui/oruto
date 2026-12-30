@@ -28,7 +28,7 @@ import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.scroll.*;
 import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
 import org.glavo.oruto.core.widgets.ScrollBarPolicy;
 import org.glavo.oruto.core.widgets.TextWidget;
@@ -635,7 +635,7 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         final boolean pinned;
 
         /// Clips the supplied content to its column.
-        Slot(SemanticRole role, Box box, boolean editing, boolean pinned) {
+        Slot(SemanticRole role, BoxWidget box, boolean editing, boolean pinned) {
             this.role = role;
             this.editing = editing;
             this.pinned = pinned;
@@ -704,9 +704,9 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
                 if (editorSlot != null) return editorSlot;
             }
             var child = columnLayout.column(column).cellBuilder().apply(binding.value(), binding.index());
-            var content = org.glavo.oruto.core.widgets.Row.create()
+            var content = org.glavo.oruto.core.widgets.RowWidget.create()
                     .crossAxisAlignment(CrossAxisAlignment.CENTER).children(child);
-            var box = Box.create().child(content).style(s -> s.paddingInline(10).bind(StyleKey.BACKGROUND, () -> {
+            var box = BoxWidget.create().child(content).style(s -> s.paddingInline(10).bind(StyleKey.BACKGROUND, () -> {
                 var palette = Theme.from(environment()).palette();
                 boolean isSelected = selected.get();
                 if (isPinned) {

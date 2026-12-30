@@ -19,7 +19,7 @@ import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.gpu.web.WebGPUDevice;
 import org.glavo.oruto.gpu.web.WebGPUTransport;
 import org.glavo.oruto.scene.DisplayList;
@@ -241,10 +241,10 @@ public final class RuntimeGPUSwitchingTest {
         MockGPUBackendProvider.enable(openedAdapters);
         try (var host = new VirtualOutputHost();
              var session = OrutoApp.attach(host, AppLaunchConfig.builder("Primary", SIZE).backend("auto").build(),
-                     ctx -> Box.create().size(64, 48))) {
+                     ctx -> BoxWidget.create().size(64, 48))) {
             var context = session.context();
             var secondary = context.openWindow(new WindowDescriptor("Secondary", SIZE, true, true),
-                    w -> Box.create().size(64, 48));
+                    w -> BoxWidget.create().size(64, 48));
             session.commitAll();
             assertTrue(secondary.isOpen());
 
@@ -270,7 +270,7 @@ public final class RuntimeGPUSwitchingTest {
             // A newly opened third window must inherit adapter 1 automatically.
             openedAdapters.clear();
             var third = context.openWindow(new WindowDescriptor("Third", SIZE, true, true),
-                    w -> Box.create().size(64, 48));
+                    w -> BoxWidget.create().size(64, 48));
             session.commitAll();
             assertTrue(third.isOpen());
             assertEquals(List.of(1), openedAdapters);

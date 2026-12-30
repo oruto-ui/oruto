@@ -13,7 +13,7 @@ import org.glavo.oruto.core.input.HitTestSnapshot;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.glavo.oruto.core.widgets.TextBlock;
-import org.glavo.oruto.core.widgets.VirtualList;
+import org.glavo.oruto.core.widgets.VirtualListWidget;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -177,10 +177,10 @@ final class SemanticProjection {
                 if (name.isEmpty()) name = value;
             }
             flags |= SemanticFlag.READ_ONLY.mask();
-        } else if (widget instanceof VirtualList<?>) {
+        } else if (widget instanceof VirtualListWidget<?>) {
             role = SemanticRole.LIST;
             actions.add(SemanticAction.REALIZE_ITEM);
-        } else if (widget.parent() instanceof VirtualList<?>) role = SemanticRole.LIST_ITEM;
+        } else if (widget.parent() instanceof VirtualListWidget<?>) role = SemanticRole.LIST_ITEM;
         else if (hit.policy() == HitTestPolicy.MODAL_BARRIER) role = SemanticRole.DIALOG;
         else role = widget.parent() == null ? SemanticRole.WINDOW : SemanticRole.GROUP;
         if (widget instanceof Control<?, ?>) {

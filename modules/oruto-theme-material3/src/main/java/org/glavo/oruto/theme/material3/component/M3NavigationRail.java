@@ -16,10 +16,10 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexItem;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
 import org.glavo.oruto.core.widgets.MainAxisAlignment;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -127,7 +127,7 @@ public final class M3NavigationRail extends Component implements OverlayPainter 
     @Override
     protected Widget build(BuildContext cx) {
         tabs.clear();
-        var group = Column.create().gap(12f)
+        var group = ColumnWidget.create().gap(12f)
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .mainAxisAlignment(groupAlignment == GroupAlignment.CENTER
                         ? MainAxisAlignment.CENTER : MainAxisAlignment.START);
@@ -142,17 +142,17 @@ public final class M3NavigationRail extends Component implements OverlayPainter 
             entries.add(tab);
         }
         group.children(entries.toArray(Widget[]::new));
-        FlexItem.grow(1f).applyTo(group);
+        FlexItemWidget.grow(1f).applyTo(group);
 
-        var outer = Column.create().gap(0f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        var outer = ColumnWidget.create().gap(0f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
         if (header != null) {
-            var headerWrap = Box.create().style(s -> s.paddingBlock(0f)).child(header);
-            var spacer = Box.create().height(40f);
+            var headerWrap = BoxWidget.create().style(s -> s.paddingBlock(0f)).child(header);
+            var spacer = BoxWidget.create().height(40f);
             outer.children(headerWrap, spacer, group);
         } else {
             outer.children(group);
         }
-        var box = Box.create().width(80f).style(s -> s.paddingBlock(12f));
+        var box = BoxWidget.create().width(80f).style(s -> s.paddingBlock(12f));
         box.children(outer);
         return box;
     }

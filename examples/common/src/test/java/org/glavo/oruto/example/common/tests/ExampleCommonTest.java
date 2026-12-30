@@ -1,7 +1,7 @@
 package org.glavo.oruto.example.common.tests;
 
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.example.common.ExampleAppHost;
 import org.glavo.oruto.example.common.ExampleImageRegistry;
@@ -98,7 +98,7 @@ class ExampleCommonTest {
         });
         ExampleAppHost.run(options, new WindowDescriptor("Sample", new Size(320, 200), true, true),
                 ctx -> new ExampleAppHost.MountedApp(
-                        Box.create().child(TextWidget.of("Hello Oruto Example")),
+                        BoxWidget.create().child(TextWidget.of("Hello Oruto Example")),
                         () -> {}, null));
         assertTrue(Files.isRegularFile(preview));
         assertTrue(Files.size(preview) > 100);

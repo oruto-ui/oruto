@@ -10,8 +10,8 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.font.FontFace;
 import org.glavo.oruto.font.TableTag;
@@ -62,7 +62,7 @@ class OrutoApp40ATest {
         OrutoApp.runHeadless(config, ctx -> {
             var label = TextWidget.of("Hello Oruto");
             widgetRef.set(label);
-            return Column.create().children(label, ActionButton.of("Go", () -> {}));
+            return ColumnWidget.create().children(label, ActionButton.of("Go", () -> {}));
         }, ctx -> {
             captured.set(ctx);
             assertSame(ctx, widgetRef.get().environment().get(AppContext.CURRENT));
@@ -81,7 +81,7 @@ class OrutoApp40ATest {
     void animationTransactions() throws Exception {
         var config = AppLaunchConfig.builder("Transactions", new Size(160, 80)).build();
         var opacity = Signal.of(1f);
-        OrutoApp.runHeadless(config, ctx -> Box.create().style(s -> s.opacity(opacity::get)), ctx -> {
+        OrutoApp.runHeadless(config, ctx -> BoxWidget.create().style(s -> s.opacity(opacity::get)), ctx -> {
             var window = ctx.primaryWindow();
             ctx.withAnimation(SpringSpec.SNAPPY, () -> opacity.set(.4f));
             window.session().commit();
@@ -241,7 +241,7 @@ class OrutoApp40ATest {
                 .previewOutput(png)
                 .build();
 
-        OrutoApp.runHeadless(config, ctx -> Column.create()
+        OrutoApp.runHeadless(config, ctx -> ColumnWidget.create()
                 .children(TextWidget.of("Preview Frame"), ActionButton.of("OK", () -> {})), ctx -> {});
 
         assertTrue(Files.isRegularFile(png));

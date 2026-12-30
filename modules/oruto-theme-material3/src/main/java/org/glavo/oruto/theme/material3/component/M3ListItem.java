@@ -27,11 +27,11 @@ import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -244,7 +244,7 @@ public final class M3ListItem extends Component implements OverlayPainter, Under
     @Override
     protected Widget build(BuildContext cx) {
         boolean threeLine = isThreeLine();
-        var textCol = Column.create().gap(2f).crossAxisAlignment(CrossAxisAlignment.START);
+        var textCol = ColumnWidget.create().gap(2f).crossAxisAlignment(CrossAxisAlignment.START);
         var lines = new java.util.ArrayList<Widget>();
         if (overline != null && !overline.isEmpty()) {
             var over = TextWidget.of(overline);
@@ -263,9 +263,9 @@ public final class M3ListItem extends Component implements OverlayPainter, Under
             lines.add(sub);
         }
         textCol.children(lines.toArray(Widget[]::new));
-        FlexItem.grow(1f).applyTo(textCol);
+        FlexItemWidget.grow(1f).applyTo(textCol);
 
-        var row = Row.create().gap(16f)
+        var row = RowWidget.create().gap(16f)
                 .crossAxisAlignment(threeLine ? CrossAxisAlignment.START : CrossAxisAlignment.CENTER);
         var slots = new java.util.ArrayList<Widget>();
         if (leading != null) {
@@ -283,7 +283,7 @@ public final class M3ListItem extends Component implements OverlayPainter, Under
         row.children(slots.toArray(Widget[]::new));
 
         float padBlock = threeLine ? 12f : 8f;
-        var container = Box.create().style(s -> s.paddingInline(16f).paddingBlock(padBlock));
+        var container = BoxWidget.create().style(s -> s.paddingInline(16f).paddingBlock(padBlock));
         container.children(row);
         var minHeight = new MinHeightFrame(minRowHeight());
         minHeight.children(container);

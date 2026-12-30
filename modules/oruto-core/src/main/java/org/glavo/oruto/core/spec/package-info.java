@@ -1,3 +1,3 @@
-/// Immutable declarative specs, zero-boxing property slots, and the {@link org.glavo.oruto.core.spec.CoreUI} entry point.
+/// Shared base infrastructure and zero-boxing property slots for immutable declarative widget descriptions.
 @org.jetbrains.annotations.NotNullByDefault
 package org.glavo.oruto.core.spec;

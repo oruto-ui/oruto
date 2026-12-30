@@ -17,7 +17,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.platform.android.AndroidActivityState;
 import org.glavo.oruto.platform.android.AndroidPlatformHost;
 import org.glavo.oruto.platform.android.AndroidPlatformHostProvider;
@@ -114,7 +114,7 @@ final class AndroidSurfaceLifecycleTest {
         };
 
         var counterRef = new AtomicReference<@Nullable Signal<Integer>>();
-        var rootRef = new AtomicReference<@Nullable Box>();
+        var rootRef = new AtomicReference<@Nullable BoxWidget>();
         var sessionRef = new AtomicReference<@Nullable WindowHostSession>();
         var windowRef = new AtomicReference<@Nullable WindowSurface>();
         var ready = new CountDownLatch(1);
@@ -124,7 +124,7 @@ final class AndroidSurfaceLifecycleTest {
         var uiThread = host.startUIThread(() -> {
             try {
                 var counter = Signal.of(0);
-                var root = Box.create();
+                var root = BoxWidget.create();
                 counterRef.set(counter);
                 rootRef.set(root);
                 var window = host.createWindow(new WindowDescriptor("App", new Size(360, 800), true, true));

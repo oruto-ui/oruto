@@ -10,7 +10,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.semantics.*;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.*;
@@ -42,7 +42,7 @@ final class FormControlsTest {
                 for (var style : ControlStyle.values()) buttons.add(ActionButton.of("Choice")
                         .variant(variant).controlStyle(style));
             }
-            host.mount(Column.create().children(buttons.toArray(Widget[]::new)));
+            host.mount(ColumnWidget.create().children(buttons.toArray(Widget[]::new)));
             host.click(host.requireByTestTag("send"));
             host.pressKey(SPACE, 0, null);
             host.pressKey(ENTER, 0, null);
@@ -99,7 +99,7 @@ final class FormControlsTest {
     @Test void reducedMotion() {
         try (var host = platform()) {
             var toggle = ToggleSwitch.of("Sync");
-            host.mount(Column.create().children(toggle.testTag("sync"), Spinner.create(), ProgressBar.indeterminate()),
+            host.mount(ColumnWidget.create().children(toggle.testTag("sync"), Spinner.create(), ProgressBar.indeterminate()),
                     Environment.empty().with(Environment.REDUCED_MOTION, true));
             host.click(host.requireByTestTag("sync"));
             assertEquals(1, toggle.thumbPosition());
@@ -114,7 +114,7 @@ final class FormControlsTest {
                     new RadioOption<>(3, "C")), null);
             var before = ActionButton.of("Before");
             var after = ActionButton.of("After");
-            host.mount(Column.create().children(before, choices, after));
+            host.mount(ColumnWidget.create().children(before, choices, after));
             var focus = host.runtime().focusManager();
             host.pressKey(TAB, 0, null);
             assertEquals(new FocusTarget(before), focus.currentFocus());
@@ -141,7 +141,7 @@ final class FormControlsTest {
     @Test void progress() {
         try (var host = platform()) {
             var bar = ProgressBar.of(.25f);
-            host.mount(Column.create().children(bar.testTag("bar"), Spinner.create(), ProgressBar.indeterminate()));
+            host.mount(ColumnWidget.create().children(bar.testTag("bar"), Spinner.create(), ProgressBar.indeterminate()));
             var node = host.requireByTestTag("bar");
             assertEquals(SemanticRole.PROGRESS_BAR, node.role());
             assertEquals(.25, node.valueNow());

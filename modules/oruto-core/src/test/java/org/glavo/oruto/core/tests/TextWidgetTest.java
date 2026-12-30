@@ -9,10 +9,10 @@ import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.ErrorBoundary;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.Row;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.core.widgets.Alignment;
 import org.glavo.oruto.core.control.RangeSlider;
@@ -37,7 +37,7 @@ final class TextWidgetTest {
             var context = Environment.empty().with(TextWidget.FONTS, TestFonts.chain())
                     .with(Environment.LOCALE, Locale.ENGLISH);
             ui.configureViewport(new Size(100, 80), 1, Color.WHITE);
-            ui.mount(Row.create().children(label), context);
+            ui.mount(RowWidget.create().children(label), context);
             ui.commitFrame(0);
             var id = label.mountId();
             long revision = label.contentRevision();
@@ -86,7 +86,7 @@ final class TextWidgetTest {
     void missingFonts() {
         try (var ui = new UIRuntime()) {
             var label = TextWidget.of("A");
-            var fallback = Box.create().style(s -> s.bg(Color.BLACK));
+            var fallback = BoxWidget.create().style(s -> s.bg(Color.BLACK));
             ui.mount(new ErrorBoundary(label, ex -> fallback));
             ui.configureViewport(new Size(40, 30), 1, Color.WHITE);
             ui.commitFrame(0);
@@ -104,10 +104,10 @@ final class TextWidgetTest {
         try (var ui = new UIRuntime()) {
             var label = TextWidget.of("Font weight  300 / 600");
             var slider = RangeSlider.of(100, 900, 1, 300, 600);
-            var row = Row.create().gap(16).children(label, FlexItem.grow(1).applyTo(slider));
+            var row = RowWidget.create().gap(16).children(label, FlexItemWidget.grow(1).applyTo(slider));
             var centered = TextWidget.of("Optical Glass");
-            var glass = Box.create().size(392, 80).child(Stack.create().alignment(Alignment.CENTER).children(centered));
-            var root = org.glavo.oruto.core.widgets.Column.create().children(row, glass);
+            var glass = BoxWidget.create().size(392, 80).child(StackWidget.create().alignment(Alignment.CENTER).children(centered));
+            var root = org.glavo.oruto.core.widgets.ColumnWidget.create().children(row, glass);
             var context = Environment.empty().with(TextWidget.FONTS, TestFonts.chain());
             ui.configureViewport(new Size(740, 200), 1, Color.WHITE);
             ui.mount(root, context);

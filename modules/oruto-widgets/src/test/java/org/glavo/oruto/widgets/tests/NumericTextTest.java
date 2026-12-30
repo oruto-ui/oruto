@@ -5,7 +5,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.component.EnvironmentProvider;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.NumericRollDirection;
@@ -23,7 +23,7 @@ final class NumericTextTest {
         var env = Environment.empty().with(TextWidget.FONTS, TestFonts.chain());
         var numeric = NumericText.of("99%");
         var ui = HeadlessTestPlatform.create(new Size(320, 120), 1f, Color.WHITE);
-        ui.runtime().mount(Column.create().children(numeric), env);
+        ui.runtime().mount(ColumnWidget.create().children(numeric), env);
         ui.runtime().commitFrame(0L);
         assertEquals("99%", numeric.semanticName());
         assertFalse(numeric.isAnimating());
@@ -62,7 +62,7 @@ final class NumericTextTest {
                 .with(TextWidget.FONTS, TestFonts.chain())
                 .with(Environment.REDUCED_MOTION, true);
         var numeric = NumericText.of("42");
-        var provider = new EnvironmentProvider(baseEnv, Column.create().children(numeric));
+        var provider = new EnvironmentProvider(baseEnv, ColumnWidget.create().children(numeric));
         var ui = HeadlessTestPlatform.create(new Size(320, 120), 1f, Color.WHITE);
         ui.runtime().mount(provider, baseEnv);
         ui.runtime().commitFrame(1L);

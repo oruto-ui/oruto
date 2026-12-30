@@ -11,11 +11,11 @@ import org.glavo.oruto.base.resource.FontResourceId;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.FlexItem;
+import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.core.widgets.VirtualList;
+import org.glavo.oruto.core.widgets.VirtualListWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.Path;
@@ -277,10 +277,10 @@ public class TUI41ATest {
                 var toggle = ToggleSwitch.of("Sync", true);
                 var progress = ProgressBar.of(0.5f);
                 var field = TextField.of("hello");
-                var list = FlexItem.grow(1).applyTo(VirtualList.of(
+                var list = FlexItemWidget.grow(1).applyTo(VirtualListWidget.of(
                         items, s -> s, (item, idx) -> TextWidget.bind(item::get), TUIMetrics.CELL_HEIGHT_PX));
 
-                var root = Column.create()
+                var root = ColumnWidget.create()
                         .style(s -> s.fontSize(TUIMetrics.CELL_HEIGHT_PX))
                         .children(button, checkbox, toggle, progress, field, list);
                 var env = theme.environment()

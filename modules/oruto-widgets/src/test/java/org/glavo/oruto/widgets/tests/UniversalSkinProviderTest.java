@@ -7,7 +7,7 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.layout.*;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.Slider;
@@ -55,7 +55,7 @@ final class UniversalSkinProviderTest {
         var fixed = Button.of("Fixed", () -> {}).skin(local);
         var controls = List.<Control<?, ?>>of(range, button, input, editor, slider);
         try (var app = HeadlessTestPlatform.create(new Size(400, 400), 1, Color.WHITE)) {
-            app.mount(Column.create().children(range, button, input, editor, slider, fixed),
+            app.mount(ColumnWidget.create().children(range, button, input, editor, slider, fixed),
                     Theme.dynamic(signal).environment());
             var mounts = controls.stream().map(Control::mountId).toList();
             for (var control : controls) {

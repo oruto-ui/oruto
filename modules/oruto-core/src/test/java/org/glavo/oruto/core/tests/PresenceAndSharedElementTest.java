@@ -202,14 +202,14 @@ final class PresenceAndSharedElementTest {
             var image = ImageWidget.of(IMAGE, new Size(40, 40)).sampling(ImageSampling.NEAREST);
             var button = Button.of("", clicks::incrementAndGet);
             button.fixedSize(80, 40);
-            var row = Row.create().children(image, button).transition(PresenceTransition.fade());
-            var root = Stack.create().children(row);
+            var row = RowWidget.create().children(image, button).transition(PresenceTransition.fade());
+            var root = StackWidget.create().children(row);
             rig.session.mount(root);
             row.mountScope().onDispose(disposed::incrementAndGet);
             assertFalse(rig.scene().hasCompositionTracks());
             assertEquals(0, rig.pixel(20, 20));
             long version = rig.ui.commitVersion();
-            rig.ui.withAnimation(LINEAR, () -> root.children(Box.create()));
+            rig.ui.withAnimation(LINEAR, () -> root.children(BoxWidget.create()));
             rig.session.commit();
             assertEquals(version + 1, rig.ui.commitVersion());
             assertEquals(1, disposed.get());
@@ -244,13 +244,13 @@ final class PresenceAndSharedElementTest {
             var button = Button.of("", clicks::incrementAndGet);
             button.fixedSize(80, 40);
             button.transition(PresenceTransition.fade());
-            var root = Stack.create().children(button);
+            var root = StackWidget.create().children(button);
             rig.session.mount(root);
             rig.pointer(HostPointerAction.DOWN, 60, 20);
             assertNotNull(rig.ui.inputDispatcher().capturedTarget(1));
             assertSame(button, Objects.requireNonNull(rig.ui.focusManager().currentFocus()).widget());
 
-            rig.ui.withAnimation(LINEAR, () -> root.children(Box.create()));
+            rig.ui.withAnimation(LINEAR, () -> root.children(BoxWidget.create()));
             rig.session.commit();
             assertFalse(button.isMounted());
             assertEquals(START + SECOND, rig.ui.nextDeadlineNanos());
@@ -264,12 +264,12 @@ final class PresenceAndSharedElementTest {
     /// The interactive area belongs to the displayed enter pose, including its reveal clip.
     @Test void enterAtVisualPosition() {
         try (var rig = new Rig()) {
-            var root = Stack.create();
+            var root = StackWidget.create();
             rig.session.mount(root);
             var clicks = new AtomicInteger();
             var button = Button.of("", clicks::incrementAndGet);
             button.fixedSize(100, 24);
-            Stack.offset(button, 60, 80);
+            StackWidget.offset(button, 60, 80);
             button.transition(PresenceTransition.slide(Edge.TOP, 40)
                     .combinedWith(PresenceTransition.clipReveal(Edge.LEFT)), null);
             rig.ui.withAnimation(LINEAR, () -> root.children(button));
@@ -286,13 +286,13 @@ final class PresenceAndSharedElementTest {
     /// The frozen document origin and viewport clip stay in force after the row is detached.
     @Test void exitInsideScroll() {
         try (var rig = new Rig()) {
-            var item = Box.create().size(80, 60).style(s -> s.bg(Color.BLACK));
+            var item = BoxWidget.create().size(80, 60).style(s -> s.bg(Color.BLACK));
             item.transition(null, PresenceTransition.fade().withTransition(LINEAR));
-            var spacer = Box.create().size(100, 400);
-            var document = Stack.create().children(spacer, Stack.offset(item, 10, 10));
-            var viewport = ScrollView.of(document).scrollTo(0, 40);
+            var spacer = BoxWidget.create().size(100, 400);
+            var document = StackWidget.create().children(spacer, StackWidget.offset(item, 10, 10));
+            var viewport = ScrollViewWidget.of(document).scrollTo(0, 40);
             viewport.fixedSize(100, 80);
-            rig.session.mount(Stack.create().children(Stack.offset(viewport, 40, 30)));
+            rig.session.mount(StackWidget.create().children(StackWidget.offset(viewport, 40, 30)));
             assertEquals(new Rect(50, 0, 80, 60), rig.visual(item));
             assertEquals(0, rig.pixel(70, 45));
             document.children(spacer);
@@ -311,13 +311,13 @@ final class PresenceAndSharedElementTest {
     @Test void staggeredRetirement() {
         try (var rig = new Rig()) {
             var fade = PresenceTransition.fade().withTransition(LINEAR);
-            var slow = Box.create().size(60, 40).style(s -> s.bg(Color.BLACK)).transition(null, fade)
+            var slow = BoxWidget.create().size(60, 40).style(s -> s.bg(Color.BLACK)).transition(null, fade)
                     .sharedElement(SharedElementKey.of("unpaired"));
-            var fast = Box.create().size(60, 40).style(s -> s.bg(Color.BLACK))
+            var fast = BoxWidget.create().size(60, 40).style(s -> s.bg(Color.BLACK))
                     .transition(null, fade.withTransition(new TweenTransition(SECOND / 2, Easing.LINEAR)));
-            var root = Row.create().children(slow, fast);
+            var root = RowWidget.create().children(slow, fast);
             rig.session.mount(root);
-            root.children(Box.create());
+            root.children(BoxWidget.create());
             rig.session.commit();
             rig.expire(START + SECOND / 2);
             int fading = rig.pixel(30, 20);
@@ -333,12 +333,12 @@ final class PresenceAndSharedElementTest {
     @Test void crossTreeAndReverse() {
         try (var rig = new Rig()) {
             var key = SharedElementKey.of("hero");
-            var tile = Box.create().size(80, 60).style(s -> s.bg(Color.BLACK)).sharedElement(key);
-            var detail = Box.create().size(300, 200).style(s -> s.bg(Color.WHITE)).sharedElement(key);
-            var first = Stack.create().children(Stack.offset(tile, 10, 10));
-            var expanded = Box.create().size(300, 200).clipContent(true).child(detail);
-            var second = Stack.create().children(Stack.offset(expanded, 200, 120));
-            var root = Stack.create().children(first);
+            var tile = BoxWidget.create().size(80, 60).style(s -> s.bg(Color.BLACK)).sharedElement(key);
+            var detail = BoxWidget.create().size(300, 200).style(s -> s.bg(Color.WHITE)).sharedElement(key);
+            var first = StackWidget.create().children(StackWidget.offset(tile, 10, 10));
+            var expanded = BoxWidget.create().size(300, 200).clipContent(true).child(detail);
+            var second = StackWidget.create().children(StackWidget.offset(expanded, 200, 120));
+            var root = StackWidget.create().children(first);
             rig.session.mount(root);
             var start = rig.visual(tile);
             assertEquals(new Rect(10, 10, 80, 60), start);
@@ -403,12 +403,12 @@ final class PresenceAndSharedElementTest {
                 var live = new MovableContent(button);
                 if (keyed) live.sharedElement(new SharedElementSpec(
                         SharedElementKey.of("demo", 42), LINEAR, SharedElementMode.LIVE_TRANSFER, true));
-                var from = Stack.create().children(live);
-                var to = Stack.create();
+                var from = StackWidget.create().children(live);
+                var to = StackWidget.create();
                 var sibling = Button.of("", () -> fail("A sibling intercepted the elevated branch"));
                 sibling.fixedSize(80, 40);
-                rig.session.mount(Stack.create().children(Stack.offset(from, 10, 10), Stack.offset(to, 210, 110),
-                        Stack.offset(sibling, 110, 60)));
+                rig.session.mount(StackWidget.create().children(StackWidget.offset(from, 10, 10), StackWidget.offset(to, 210, 110),
+                        StackWidget.offset(sibling, 110, 60)));
                 var id = live.mountId();
                 var childId = button.mountId();
                 var scope = button.mountScope();
@@ -446,14 +446,14 @@ final class PresenceAndSharedElementTest {
     @Test void rootReplacement() {
         try (var rig = new Rig()) {
             var slide = PresenceTransition.slide(Edge.LEFT, 40);
-            var box = Box.create().size(80, 40).style(s -> s.bg(Color.BLACK)).transition(slide, PresenceTransition.fade());
-            var root = Stack.create().children(Stack.offset(box, 60, 20));
+            var box = BoxWidget.create().size(80, 40).style(s -> s.bg(Color.BLACK)).transition(slide, PresenceTransition.fade());
+            var root = StackWidget.create().children(StackWidget.offset(box, 60, 20));
             rig.ui.withAnimation(LINEAR, () -> rig.ui.mount(root));
             rig.session.commit();
             assertEquals(20, rig.visual(box).x());
             rig.present(SECOND / 2);
             assertEquals(40, rig.visual(box).x());
-            rig.ui.withAnimation(LINEAR, () -> rig.ui.mount(Stack.create()));
+            rig.ui.withAnimation(LINEAR, () -> rig.ui.mount(StackWidget.create()));
             rig.session.commit();
             assertFalse(box.isMounted());
             assertEquals(0, rig.pixel(45, 30));
@@ -469,17 +469,17 @@ final class PresenceAndSharedElementTest {
     /// Neither the snapshot nor its cleanup alarm may leak from a rejected scene.
     @Test void rejectedProjection() {
         try (var rig = new Rig()) {
-            var row = Box.create().size(60, 40).style(s -> s.bg(Color.BLACK)).transition(PresenceTransition.fade());
-            var root = Stack.create().children(row);
+            var row = BoxWidget.create().size(60, 40).style(s -> s.bg(Color.BLACK)).transition(PresenceTransition.fade());
+            var root = StackWidget.create().children(row);
             rig.session.mount(root);
             var published = rig.scene();
             rig.ui.setPhaseHook(CommitPhase.ATOMIC_PUBLISH, () -> { throw new IllegalStateException("Rejected"); });
-            rig.ui.withAnimation(LINEAR, () -> root.children(Box.create()));
+            rig.ui.withAnimation(LINEAR, () -> root.children(BoxWidget.create()));
             assertThrows(IllegalStateException.class, () -> rig.ui.commitFrame(START));
             assertSame(published, rig.scene());
             assertEquals(Long.MAX_VALUE, rig.ui.nextDeadlineNanos());
             rig.ui.setPhaseHook(CommitPhase.ATOMIC_PUBLISH, () -> {});
-            root.children(Box.create());
+            root.children(BoxWidget.create());
             rig.session.commit();
             assertFalse(rig.scene().hasCompositionTracks());
             assertEquals(255, rig.pixel(30, 20));
@@ -493,11 +493,11 @@ final class PresenceAndSharedElementTest {
             try (var rig = new Rig()) {
                 var key = SharedElementKey.of("hero");
                 var fade = PresenceTransition.fade().combinedWith(PresenceTransition.scale(.8f));
-                var source = Box.create().size(60, 40).transition(fade).sharedElement(key);
-                var departing = Box.create().size(60, 40).style(s -> s.bg(Color.BLACK)).transition(fade);
-                var next = Box.create().size(100, 60).transition(fade).sharedElement(key);
-                var arriving = Box.create().size(50, 30).transition(fade);
-                var row = Row.create().children(source, departing);
+                var source = BoxWidget.create().size(60, 40).transition(fade).sharedElement(key);
+                var departing = BoxWidget.create().size(60, 40).style(s -> s.bg(Color.BLACK)).transition(fade);
+                var next = BoxWidget.create().size(100, 60).transition(fade).sharedElement(key);
+                var arriving = BoxWidget.create().size(50, 30).transition(fade);
+                var row = RowWidget.create().children(source, departing);
                 if (mode == 2) row.transactionPolicy(TransactionPolicy.DISABLE_ALL);
                 rig.session.mount(row, Environment.empty().with(Environment.REDUCED_MOTION, mode == 0));
                 Runnable change = () -> row.children(arriving, next);

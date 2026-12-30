@@ -17,9 +17,9 @@ import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.input.StylusTool;
 import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.*;
@@ -40,10 +40,10 @@ final class NavigationAndOverlayControlsTest {
     @Test void pages() {
         for (var mode : List.of(WritingMode.HORIZONTAL_TB, WritingMode.VERTICAL_LR, WritingMode.VERTICAL_RL)) {
             try (var app = host()) {
-                var retained = Box.create();
+                var retained = BoxWidget.create();
                 var tabs = Tabs.of(List.of(TabItem.of(1, "One", () -> retained),
-                        new TabItem<>(2, "Disabled", null, true, Box::create),
-                        TabItem.of(3, "Three", Box::create)), 1);
+                        new TabItem<>(2, "Disabled", null, true, BoxWidget::create),
+                        TabItem.of(3, "Three", BoxWidget::create)), 1);
                 app.mount(tabs, Environment.empty().with(Environment.WRITING_MODE, mode));
                 app.pressKey(TAB, 0, null);
                 assertEquals(new FocusTarget(tabs.bar(), tabs.bar().part(0)), app.runtime().focusManager().currentFocus());
@@ -68,7 +68,7 @@ final class NavigationAndOverlayControlsTest {
     @Test void options() {
         try (var app = host()) {
             var box = ComboBox.of(List.of("Alpha", "Bravo", "Brook", "Charlie"), "Alpha");
-            app.mount(Column.create().children(box.testTag("choice"), Button.of("Behind")));
+            app.mount(ColumnWidget.create().children(box.testTag("choice"), Button.of("Behind")));
             app.pressKey(TAB, 0, null);
             app.pressKey(DOWN, KeyEvent.ALT, null);
             assertTrue(app.requireByTestTag("choice").hasFlag(SemanticFlag.EXPANDED));
@@ -121,7 +121,7 @@ final class NavigationAndOverlayControlsTest {
             var menu = Menu.of("Actions", List.of(MenuItem.of("Start", () -> {}),
                     MenuItem.separator(), new MenuItem("Disabled", "", true, () -> fail()),
                     new MenuItem("Accept", "Ctrl+K", false, calls::incrementAndGet)));
-            app.mount(Row.create().children(menu.testTag("menu"), Button.of("Outside").testTag("outside")));
+            app.mount(RowWidget.create().children(menu.testTag("menu"), Button.of("Outside").testTag("outside")));
             app.click(app.requireByTestTag("menu"));
             app.pressKey(DOWN, 0, null);
             assertEquals(3, menu.highlightedIndex());
@@ -140,7 +140,7 @@ final class NavigationAndOverlayControlsTest {
         var items = java.util.stream.IntStream.rangeClosed(1, 20).mapToObj(i -> "Item " + i).toList();
         var combo = ComboBox.of(items, "Item 1");
         try (var app = host()) {
-            app.mount(Column.create().children(combo.testTag("combo")));
+            app.mount(ColumnWidget.create().children(combo.testTag("combo")));
             var trigger = app.requireByTestTag("combo").bounds();
             var ui = app.runtime();
             // Right-click must not open the dropdown.
@@ -170,10 +170,10 @@ final class NavigationAndOverlayControlsTest {
 
     /// Tabs body remains bounded to its parent container height without overflowing.
     @Test void tabsBoundedHeight() {
-        var tabs = Tabs.of(List.of(TabItem.of(0, "One", () -> Box.create().size(200, 100))), 0);
+        var tabs = Tabs.of(List.of(TabItem.of(0, "One", () -> BoxWidget.create().size(200, 100))), 0);
         try (var app = host()) {
             // Wrap in Column so the root's tight viewport constraint does not override the 180px box.
-            app.mount(Column.create().children(Box.create().size(300, 180).child(tabs)));
+            app.mount(ColumnWidget.create().children(BoxWidget.create().size(300, 180).child(tabs)));
             var bounds = requireNonNull(tabs.layoutGeometry()).snappedLogicalBounds();
             assertTrue(bounds.height() <= 180f, "Expected tabs height <= 180, got " + bounds.height());
             var panel = requireNonNull(app.findByRoleAndName(SemanticRole.TAB_PANEL, "One"));
@@ -185,8 +185,8 @@ final class NavigationAndOverlayControlsTest {
     @Test void comboPopupAlignedUnderNestedTrigger() {
         var combo = ComboBox.of(List.of("Follow OS", "Light", "Dark"), "Follow OS").testTag("nested");
         try (var app = host()) {
-            app.mount(Column.create().children(Box.create().child(
-                    Row.create().children(Box.create().width(180), combo))));
+            app.mount(ColumnWidget.create().children(BoxWidget.create().child(
+                    RowWidget.create().children(BoxWidget.create().width(180), combo))));
             var trigger = app.requireByTestTag("nested").bounds();
             app.click(app.requireByTestTag("nested"));
             var item = requireNonNull(app.findByRoleAndName(SemanticRole.LIST_ITEM, "Light"));
@@ -206,7 +206,7 @@ final class NavigationAndOverlayControlsTest {
         items.add(MenuItem.of("Last item", clicked::incrementAndGet));
         var menu = Menu.of("Actions", items);
         try (var app = host()) {
-            app.mount(Column.create().children(menu.testTag("sepMenu")));
+            app.mount(ColumnWidget.create().children(menu.testTag("sepMenu")));
             app.click(app.requireByTestTag("sepMenu"));
             var ui = app.runtime();
             var trigger = app.requireByTestTag("sepMenu").bounds();
@@ -225,7 +225,7 @@ final class NavigationAndOverlayControlsTest {
         try (var app = host()) {
             var a = Button.of("A");
             var b = Button.of("B");
-            var wrapped = new ContextMenu(Row.create().children(a, b),
+            var wrapped = new ContextMenu(RowWidget.create().children(a, b),
                     List.of(MenuItem.of("Copy", () -> {})));
             app.mount(wrapped);
             app.pressKey(TAB, 0, null);
@@ -253,7 +253,7 @@ final class NavigationAndOverlayControlsTest {
     /// ContextMenu without prior focus clears focus on dismiss, and keyboard END keeps separator menu bottom visible.
     @Test void contextMenuClearsFocusWhenUnfocusedAndSeparatorMenuEndVisible() {
         try (var app = host()) {
-            var target = Box.create().size(120, 80).hitTestPolicy(org.glavo.oruto.core.input.HitTestPolicy.OPAQUE);
+            var target = BoxWidget.create().size(120, 80).hitTestPolicy(org.glavo.oruto.core.input.HitTestPolicy.OPAQUE);
             var wrapped = new ContextMenu(target, List.of(MenuItem.of("One", () -> {}),
                     MenuItem.separator(), MenuItem.of("Two", () -> {})));
             app.mount(wrapped);
@@ -276,7 +276,7 @@ final class NavigationAndOverlayControlsTest {
         for (int i = 4; i <= 12; i++) items.add(MenuItem.of("Item " + i, () -> {}));
         var menu = Menu.of("SepEnd", items);
         try (var app = host()) {
-            app.mount(Column.create().children(menu.testTag("sepEnd")));
+            app.mount(ColumnWidget.create().children(menu.testTag("sepEnd")));
             app.click(app.requireByTestTag("sepEnd"));
             app.pressKey(END, 0, null);
             app.commit();
@@ -294,9 +294,9 @@ final class NavigationAndOverlayControlsTest {
                         new RadioOption<>(2, "Next", false)), 1);
                 var queue = new ToastController();
                 var button = ActionButton.of("Action", () -> {});
-                var body = Row.create().children(Tooltip.of(button, "Hint").openDelayMillis(0),
+                var body = RowWidget.create().children(Tooltip.of(button, "Hint").openDelayMillis(0),
                         Checkbox.of("Check"), ToggleSwitch.of("Switch"), radios,
-                        Disclosure.of("Open", Box.create()));
+                        Disclosure.of("Open", BoxWidget.create()));
                 app.mount(ToastHost.of(queue, body), env);
                 var a = requireNonNull(app.findByRoleAndName(SemanticRole.RADIO, "First")).bounds();
                 var b = requireNonNull(app.findByRoleAndName(SemanticRole.RADIO, "Next")).bounds();

@@ -10,9 +10,9 @@ import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.ErrorBoundary;
-import org.glavo.oruto.core.component.KeyedEach;
-import org.glavo.oruto.core.component.Show;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.KeyedEachWidget;
+import org.glavo.oruto.core.component.ShowWidget;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.VirtualizationScope;
 import org.glavo.oruto.core.component.Widget;
 import java.util.ArrayList;
@@ -151,7 +151,7 @@ final class CommitSchedulerTest {
         var keyedLocal = new AtomicReference<IntSignal>();
         var faultArmed = Signal.ofBoolean(false);
         try (var ui = new UIRuntime()) {
-            var sw = Switch.of(switchKey, key -> {
+            var sw = SwitchWidget.of(switchKey, key -> {
                 var own = Signal.ofInt(0);
                 own.set(key * 10);
                 if (key == 1) {
@@ -164,7 +164,7 @@ final class CommitSchedulerTest {
                         assertThrows(CommitPhaseViolationException.class, outside::inc).phase());
                 return new ContainerWidget();
             });
-            var show = Show.when(showFlag, () -> {
+            var show = ShowWidget.when(showFlag, () -> {
                 var own = Signal.ofInt(0);
                 own.set(5);
                 assertEquals(STRUCTURAL_RECONCILIATION,
@@ -173,7 +173,7 @@ final class CommitSchedulerTest {
                         assertThrows(CommitPhaseViolationException.class, outside::inc).phase());
                 return new ContainerWidget();
             });
-            var each = KeyedEach.of(keyedItems, k -> k, (item, index) -> {
+            var each = KeyedEachWidget.of(keyedItems, k -> k, (item, index) -> {
                 var own = Signal.ofInt(0);
                 own.set(item.peek() * 20);
                 if (item.peek() == 1) {

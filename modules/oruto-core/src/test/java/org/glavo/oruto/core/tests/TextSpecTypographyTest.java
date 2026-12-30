@@ -1,6 +1,5 @@
 package org.glavo.oruto.core.tests;
 
-import static org.glavo.oruto.core.spec.CoreUI.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.lang.foreign.ValueLayout;
@@ -14,7 +13,9 @@ import org.glavo.oruto.image.PixelFormat;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.widgets.RichText;
 import org.glavo.oruto.core.widgets.RichTextWidget;
+import org.glavo.oruto.core.widgets.Text;
 import org.glavo.oruto.core.widgets.TextSpan;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.render.cpu.CPURenderTarget;
@@ -54,8 +55,8 @@ final class TextSpecTypographyTest {
     @Test
     void textSpecAndRichTextSpecApplyTypographyAndRenderDistinctly() {
         String sample = "「Oruto25引擎测试」 Welcome to Oruto Desktop Framework";
-        var defaultSpec = text(sample).fontSize(18f).color(Color.BLACK);
-        var enhancedSpec = text(sample)
+        var defaultSpec = Text.of(sample).fontSize(18f).color(Color.BLACK);
+        var enhancedSpec = Text.of(sample)
                 .fontSize(18f)
                 .color(Color.BLACK)
                 .wrapMode(TextWrapMode.BALANCE)
@@ -75,7 +76,7 @@ final class TextSpecTypographyTest {
         }
         assertTrue(diffCount > 0, "Typography-enhanced TextSpec should render visibly distinct pixels");
 
-        var richSpec = richText(List.of(TextSpan.of("「Oruto25引擎测试」")))
+        var richSpec = RichText.of(List.of(TextSpan.of("「Oruto25引擎测试」")))
                 .wrapMode(TextWrapMode.PRETTY)
                 .autospace(TextAutospace.IDEOGRAPH_ALPHA_NUMERIC)
                 .spacingTrim(TextSpacingTrim.TRIM_START)

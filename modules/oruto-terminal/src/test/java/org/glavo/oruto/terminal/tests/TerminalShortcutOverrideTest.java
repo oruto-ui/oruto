@@ -15,7 +15,7 @@ import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.KeyboardAccelerator;
 import org.glavo.oruto.core.input.PhysicalKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.terminal.TerminalSession;
 import org.glavo.oruto.terminal.TerminalView;
 import org.glavo.oruto.terminal.spi.TerminalTransport;
@@ -65,7 +65,7 @@ final class TerminalShortcutOverrideTest {
         try (var session = new TerminalSession(transport, 80, 24, 100);
              var ui = new UIRuntime()) {
             var terminal = TerminalView.of(session);
-            var root = Box.create().child(terminal);
+            var root = BoxWidget.create().child(terminal);
             root.fixedSize(400, 300);
             root.accelerator(KeyboardAccelerator.primary(PhysicalKey.C), () -> true, copyHits::incrementAndGet);
             root.accelerator(KeyboardAccelerator.primary(PhysicalKey.Z), () -> true, undoHits::incrementAndGet);

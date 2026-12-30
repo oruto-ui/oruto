@@ -13,12 +13,12 @@ import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutGeometry;
 import org.glavo.oruto.core.layout.LayoutMetrics;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.Row;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.RowWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
@@ -76,12 +76,12 @@ final class WritingModeAndSnappingTest {
                 var second = TextWidget.of("B").fonts(TestFonts.chain());
                 first.style(s -> s.fontSize(12));
                 second.style(s -> s.fontSize(24));
-                var line = Flex.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.BASELINE)
+                var line = FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.BASELINE)
                         .children(first, second);
-                var next = Box.create().size(20, 40);
-                var columns = Flex.create(FlexDirection.BLOCK).children(line, next);
+                var next = BoxWidget.create().size(20, 40);
+                var columns = FlexWidget.create(FlexDirection.BLOCK).children(line, next);
                 var writing = Environment.empty().with(Environment.WRITING_MODE, mode);
-                ui.mount(Box.create().child(new EnvironmentProvider(writing, new VerticalPane().children(columns))));
+                ui.mount(BoxWidget.create().child(new EnvironmentProvider(writing, new VerticalPane().children(columns))));
                 ui.commitFrame(0);
                 assertEquals(WritingMode.HORIZONTAL_TB, Objects.requireNonNull(ui.root()).environment()
                         .get(Environment.WRITING_MODE));
@@ -106,9 +106,9 @@ final class WritingModeAndSnappingTest {
     void horizontalRtl() {
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(60, 20), 1, Color.TRANSPARENT);
-            var a = Box.create().size(10, 10);
-            var b = Box.create().size(20, 10);
-            ui.mount(Flex.create(FlexDirection.INLINE).children(a, b),
+            var a = BoxWidget.create().size(10, 10);
+            var b = BoxWidget.create().size(20, 10);
+            ui.mount(FlexWidget.create(FlexDirection.INLINE).children(a, b),
                     Environment.empty().with(Environment.TEXT_DIRECTION, TextDirection.RTL));
             ui.commitFrame(0);
             assertEquals(50, geometry(a).logicalBounds().x());
@@ -123,8 +123,8 @@ final class WritingModeAndSnappingTest {
             try (var ui = new UIRuntime()) {
                 ui.configureViewport(new Size(10 * count, 10), 1.25f, Color.TRANSPARENT);
                 Widget[] items = new Widget[count];
-                for (int i = 0; i < count; i++) items[i] = Box.create().size(10, 10);
-                ui.mount(Row.create().children(items));
+                for (int i = 0; i < count; i++) items[i] = BoxWidget.create().size(10, 10);
+                ui.mount(RowWidget.create().children(items));
                 ui.commitFrame(0);
                 int edge = 0;
                 for (int i = 0; i < count; i++) {
@@ -150,8 +150,8 @@ final class WritingModeAndSnappingTest {
             assertEquals(scale, BorderWidth.dp(1).toDevicePixels(scale));
             try (var ui = new UIRuntime()) {
                 ui.configureViewport(new Size(40, 40), scale, Color.TRANSPARENT);
-                var child = Box.create();
-                ui.mount(Box.create().borderWidth(width).child(child));
+                var child = BoxWidget.create();
+                ui.mount(BoxWidget.create().borderWidth(width).child(child));
                 ui.commitFrame(0);
                 assertEquals(1, geometry(child).devicePixelBounds().x());
                 assertEquals(1, geometry(child).devicePixelBounds().y());
@@ -163,8 +163,8 @@ final class WritingModeAndSnappingTest {
     @Test
     void verticalRlScrollPreservesReadingPosition() {
         try (var ui = new UIRuntime()) {
-            var child = Box.create().size(300, 80);
-            var scroll = ScrollView.of(child).fitHeight(true);
+            var child = BoxWidget.create().size(300, 80);
+            var scroll = ScrollViewWidget.of(child).fitHeight(true);
             ui.configureViewport(new Size(100, 80), 1, Color.TRANSPARENT);
             ui.mount(scroll, Environment.empty().with(Environment.WRITING_MODE, WritingMode.VERTICAL_RL));
             ui.commitFrame(0);

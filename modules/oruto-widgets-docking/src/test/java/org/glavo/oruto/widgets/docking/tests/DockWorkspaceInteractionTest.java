@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.widgets.docking.DockController;
 import org.glavo.oruto.widgets.docking.DockLayout;
 import org.glavo.oruto.widgets.docking.DockNode;
@@ -32,9 +32,9 @@ final class DockWorkspaceInteractionTest {
 
     /// Moving panels across splits and tabs preserves the exact live MovableContent widget slot.
     @Test void preservesLiveWidgetStateAcrossDocking() {
-        var widgetA = Box.create();
-        var widgetB = Box.create();
-        var widgetC = Box.create();
+        var widgetA = BoxWidget.create();
+        var widgetB = BoxWidget.create();
+        var widgetC = BoxWidget.create();
         var controller = new DockController(DockLayout.EMPTY
                 .dockPanel("a", "g1", DockZone.CENTER)
                 .dockPanel("b", "g1", DockZone.CENTER)

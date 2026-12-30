@@ -12,11 +12,11 @@ import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.ScrollBarPolicy;
-import org.glavo.oruto.core.widgets.ScrollView;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.scene.resource.SceneAlphaMode;
 import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.render.cpu.CPURenderTarget;
@@ -96,14 +96,14 @@ final class OverlayLayeringTest {
     /// Overlay inside a bordered Box paints and hit-tests above the ancestor border stroke.
     @Test
     void overlayPaintsAboveAncestorBoxBorder() {
-        var redPanel = Box.create().size(60, 50)
+        var redPanel = BoxWidget.create().size(60, 50)
                 .style(s -> s.bg(Color.srgb(1, 0, 0)))
                 .hitTestPolicy(HitTestPolicy.OPAQUE);
         var overlay = new OverlayBox(0, new Positioned(0, 10, redPanel));
-        var card = Box.create().size(80, 40)
+        var card = BoxWidget.create().size(80, 40)
                 .style(s -> s.bg(Color.WHITE).borderWidth(4).borderColor(Color.srgb(0, 0, 1)))
                 .child(overlay);
-        var root = Stack.create().children(card);
+        var root = StackWidget.create().children(card);
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(120, 100), 1f, Color.WHITE);
             ui.mount(root);
@@ -125,12 +125,12 @@ final class OverlayLayeringTest {
     /// Overlay inside a ScrollView paints and hit-tests above the viewport's OverlayPainter scrollbars.
     @Test
     void overlayInsideScrollViewPaintsAboveScrollbar() {
-        var greenOverlay = Box.create().size(120, 80)
+        var greenOverlay = BoxWidget.create().size(120, 80)
                 .style(s -> s.bg(Color.srgb(0, 1, 0)))
                 .hitTestPolicy(HitTestPolicy.OPAQUE);
         var overlay = new OverlayBox(0, greenOverlay);
-        var content = Stack.create().children(Box.create().size(120, 400).style(s -> s.bg(Color.WHITE)), overlay);
-        var scroll = ScrollView.of(content).scrollBarPolicy(ScrollBarPolicy.ALWAYS).fitWidth(true);
+        var content = StackWidget.create().children(BoxWidget.create().size(120, 400).style(s -> s.bg(Color.WHITE)), overlay);
+        var scroll = ScrollViewWidget.of(content).scrollBarPolicy(ScrollBarPolicy.ALWAYS).fitWidth(true);
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(120, 100), 1f, Color.WHITE);
             ui.mount(scroll);
@@ -154,26 +154,26 @@ final class OverlayLayeringTest {
     /// while priority overlays beat standard overlays and modal barriers cover both.
     @Test
     void scopedOverlayPrecedenceAndDocumentOrder() {
-        var headerBg = Box.create().size(120, 40).style(s -> s.bg(Color.srgb(0.2f, 0.2f, 0.2f)));
-        var tooltip = Box.create().size(60, 40).style(s -> s.bg(Color.srgb(0, 0, 1)))
+        var headerBg = BoxWidget.create().size(120, 40).style(s -> s.bg(Color.srgb(0.2f, 0.2f, 0.2f)));
+        var tooltip = BoxWidget.create().size(60, 40).style(s -> s.bg(Color.srgb(0, 0, 1)))
                 .hitTestPolicy(HitTestPolicy.OPAQUE);
         var tipOverlay = new OverlayBox(1, new Positioned(10, 30, tooltip));
-        var header = Box.create().size(120, 40).child(Stack.create().children(headerBg, tipOverlay));
+        var header = BoxWidget.create().size(120, 40).child(StackWidget.create().children(headerBg, tipOverlay));
 
-        var bodyBg = Box.create().size(120, 80).style(s -> s.bg(Color.srgb(1, 0, 0)))
+        var bodyBg = BoxWidget.create().size(120, 80).style(s -> s.bg(Color.srgb(1, 0, 0)))
                 .hitTestPolicy(HitTestPolicy.OPAQUE);
-        var popover = Box.create().size(60, 40).style(s -> s.bg(Color.srgb(0, 1, 0)))
+        var popover = BoxWidget.create().size(60, 40).style(s -> s.bg(Color.srgb(0, 1, 0)))
                 .hitTestPolicy(HitTestPolicy.OPAQUE);
         var popOverlay = new OverlayBox(0, new Positioned(10, 0, popover));
-        var body = Stack.create().children(bodyBg, popOverlay);
+        var body = StackWidget.create().children(bodyBg, popOverlay);
 
-        var modalBarrier = Box.create().size(120, 120)
+        var modalBarrier = BoxWidget.create().size(120, 120)
                 .style(s -> s.bg(Color.TRANSPARENT))
                 .hitTestPolicy(HitTestPolicy.PASSTHROUGH);
         var modalOverlay = new OverlayBox(0, modalBarrier);
 
-        var column = Column.create().children(header, body);
-        var root = Stack.create().children(column, modalOverlay);
+        var column = ColumnWidget.create().children(header, body);
+        var root = StackWidget.create().children(column, modalOverlay);
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(120, 120), 1f, Color.WHITE);
             ui.mount(root);
@@ -219,18 +219,18 @@ final class OverlayLayeringTest {
     /// A non-modal Box's sibling overlay does not reorder ahead of an unrelated higher overlay.
     @Test
     void standardOverlayNestedInsideCardDoesNotBlockHigherSibling() {
-        var lowPopup = Box.create().size(60, 60).style(s -> s.bg(Color.srgb(0, 1, 0)))
+        var lowPopup = BoxWidget.create().size(60, 60).style(s -> s.bg(Color.srgb(0, 1, 0)))
                 .hitTestPolicy(HitTestPolicy.OPAQUE);
         var lowOverlay = new OverlayBox(0, lowPopup);
-        var card = Box.create().size(80, 80)
+        var card = BoxWidget.create().size(80, 80)
                 .style(s -> s.background(Brush.solid(Color.WHITE)))
                 .child(lowOverlay);
 
-        var highTip = Box.create().size(60, 60).style(s -> s.bg(Color.srgb(0, 0, 1)))
+        var highTip = BoxWidget.create().size(60, 60).style(s -> s.bg(Color.srgb(0, 0, 1)))
                 .hitTestPolicy(HitTestPolicy.OPAQUE);
         var highOverlay = new OverlayBox(1, highTip);
 
-        var root = Stack.create().children(card, highOverlay);
+        var root = StackWidget.create().children(card, highOverlay);
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(120, 120), 1f, Color.WHITE);
             ui.mount(root);

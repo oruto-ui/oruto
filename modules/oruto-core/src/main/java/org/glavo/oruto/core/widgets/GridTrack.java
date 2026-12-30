@@ -7,7 +7,7 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Sizing definition for a single column or row track in a {@link Grid}.
+/// Sizing definition for a single column or row track in a {@link GridWidget}.
 @NotNullByDefault
 public sealed interface GridTrack permits
         GridTrack.Fixed,

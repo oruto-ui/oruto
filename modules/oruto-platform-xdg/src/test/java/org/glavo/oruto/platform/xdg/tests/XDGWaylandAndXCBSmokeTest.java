@@ -5,7 +5,7 @@ import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.gpu.vulkan.VulkanGPUBackend;
 import org.glavo.oruto.platform.xdg.*;
 import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
@@ -189,7 +189,7 @@ final class XDGWaylandAndXCBSmokeTest {
                 assertNotNull(window.queryCapability(DropTargetCapability.class));
                 try (var session = new WindowHostSession(host, window, new UIRuntime(), new CPUSurfacePresenter()::present,
                         new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-                    session.mount(Box.create().width(60).height(32));
+                    session.mount(BoxWidget.create().width(60).height(32));
                     long initial = session.presentedCommitVersion();
                     assertTrue(initial > 0);
                     var output = Objects.requireNonNull(window.queryCapability(SoftwarePresentCapability.class));

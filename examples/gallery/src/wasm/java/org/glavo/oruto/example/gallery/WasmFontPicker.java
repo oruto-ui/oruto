@@ -3,10 +3,10 @@ package org.glavo.oruto.example.gallery;
 import org.glavo.oruto.app.wasm.WasmFontCatalog;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.spi.font.SystemFontCatalog;
 import org.glavo.oruto.text.unicode.UnicodeProperties;
 import org.glavo.oruto.widgets.ActionButton;
@@ -192,7 +192,7 @@ final class WasmFontPicker {
                         content = null;
                     }
                 }));
-        content = Box.create().size(360, 408).child(view.root());
+        content = BoxWidget.create().size(360, 408).child(view.root());
         active.set(owner);
         modal.title(state.messages().menuFont()).open();
     }
@@ -200,11 +200,11 @@ final class WasmFontPicker {
     /// Optional access is always initiated by a user gesture in the picker.
     private @Nullable Widget accessButton() {
         if (!catalog.canRequestAccess()) return null;
-        return Switch.of(Signal.computed(() -> {
+        return SwitchWidget.of(Signal.computed(() -> {
             state.fontCatalogRevision.get();
             if (!catalog.canRequestAccess()) return "";
             return retry.get() ? state.messages().fontAccessRetry() : state.messages().fontAccess();
-        }), label -> label.isEmpty() ? Box.create() : ActionButton.of(label, this::requestAccess)
+        }), label -> label.isEmpty() ? BoxWidget.create() : ActionButton.of(label, this::requestAccess)
                 .size(ControlSize.S).variant(ControlVariant.ACCENT));
     }
 

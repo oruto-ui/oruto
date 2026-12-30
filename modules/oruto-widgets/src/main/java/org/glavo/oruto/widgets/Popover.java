@@ -24,7 +24,7 @@ import org.jetbrains.annotations.*;
 @NotNullByDefault
 public final class Popover extends ContainerWidget {
     private final Widget anchor;
-    private final Show overlay;
+    private final ShowWidget overlay;
     private final BooleanSignal local = Signal.ofBoolean(false);
     private ReadableBooleanSignal visible = local;
     private Consumer<Boolean> change = local::set;
@@ -40,7 +40,7 @@ public final class Popover extends ContainerWidget {
 
     private Popover(Widget anchor, Supplier<Widget> content) {
         this.anchor = anchor;
-        overlay = Show.when(() -> visible.get(), () -> panel(content));
+        overlay = ShowWidget.when(() -> visible.get(), () -> panel(content));
         children(anchor, overlay);
         onKey(EventPhase.BUBBLING, cx -> {
             if (!cx.isDefaultPrevented() && escape && isOpen() && cx.event().action() == KeyAction.DOWN
@@ -92,7 +92,7 @@ public final class Popover extends ContainerWidget {
     }
 
     private Widget panel(Supplier<Widget> content) {
-        var card = Box.create().child(new Component() {
+        var card = BoxWidget.create().child(new Component() {
             @Override protected Widget build(BuildContext cx) { return content.get(); }
         });
         card.focusScope(FocusScopeConfig.DEFAULT.withRememberLastFocus(true));
@@ -194,7 +194,7 @@ public final class Popover extends ContainerWidget {
             top = geometry.snappedLogicalBounds().y();
             for (var node = parent(); node != null; node = node.parent()) {
                 boolean isBoundary = node.isViewportClipBoundary();
-                boolean isClipBox = node instanceof Box box && box.clipContent();
+                boolean isClipBox = node instanceof BoxWidget box && box.clipContent();
                 if (!isBoundary && !isClipBox) continue;
                 var parentGeometry = node.layoutGeometry();
                 if (parentGeometry == null) continue;
@@ -202,10 +202,10 @@ public final class Popover extends ContainerWidget {
                 if (isBoundary) {
                     left += pb.x();
                     top += pb.y();
-                    if (node instanceof ScrollView scroll) {
+                    if (node instanceof ScrollViewWidget scroll) {
                         left -= (float) scroll.scrollX();
                         top -= (float) scroll.scrollY();
-                    } else if (node instanceof VirtualList<?> list) top -= (float) list.localScrollOffset();
+                    } else if (node instanceof VirtualListWidget<?> list) top -= (float) list.localScrollOffset();
                 }
                 double cxClip = pb.x(), cyClip = pb.y();
                 for (var ancestor = node.parent(); ancestor != null; ancestor = ancestor.parent()) {
@@ -215,10 +215,10 @@ public final class Popover extends ContainerWidget {
                     var ab = ag.snappedLogicalBounds();
                     cxClip += ab.x();
                     cyClip += ab.y();
-                    if (ancestor instanceof ScrollView scroll) {
+                    if (ancestor instanceof ScrollViewWidget scroll) {
                         cxClip -= scroll.scrollX();
                         cyClip -= scroll.scrollY();
-                    } else if (ancestor instanceof VirtualList<?> list) cyClip -= list.localScrollOffset();
+                    } else if (ancestor instanceof VirtualListWidget<?> list) cyClip -= list.localScrollOffset();
                 }
                 clip = clip.intersect(new Rect((float) cxClip, (float) cyClip, pb.width(), pb.height()));
             }

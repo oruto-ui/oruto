@@ -18,8 +18,8 @@ import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.scroll.ScrollMetrics;
 import org.glavo.oruto.core.semantics.ActionDispatchStatus;
 import org.glavo.oruto.core.semantics.SemanticAction;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.spi.controller.ControllerGlyphStyle;
 import org.glavo.oruto.spi.controller.ControllerInfo;
@@ -47,7 +47,7 @@ final class CollectionScrollableViewportTest {
     /// Six columns with a deterministic row stride.
     private static VirtualGrid<Integer> grid(SelectionModel<Object> selection) {
         return new VirtualGrid<>(Signal.of(IntStream.range(0, 600).boxed().toList()), i -> i,
-                (value, index) -> Box.create().testTag("item" + value.peek()), 50, 50, 0, 0, 6, 0, 100, selection);
+                (value, index) -> BoxWidget.create().testTag("item" + value.peek()), 50, 50, 0, 0, 6, 0, 100, selection);
     }
 
     /// A partially visible item can be clicked and revealed without a second translation.
@@ -73,7 +73,7 @@ final class CollectionScrollableViewportTest {
     /// The header and pinned columns do not contribute to scrollable lengths.
     @Test void tableHitAndTravel() {
         var columns = IntStream.range(0, 10).mapToObj(i -> new TableColumn<Integer>("id" + i, "C" + i,
-                100, 50, 140, true, null, (value, index) -> Box.create().size(80, 32).testTag(value.peek() + "/" + i))).toList();
+                100, 50, 140, true, null, (value, index) -> BoxWidget.create().size(80, 32).testTag(value.peek() + "/" + i))).toList();
         var hx = new ScrollController(200);
         var vy = new ScrollController(320);
         var table = new VirtualTable<>(Signal.of(IntStream.range(0, 100).boxed().toList()), i -> i, columns)
@@ -124,12 +124,12 @@ final class CollectionScrollableViewportTest {
     @Test void dragAtGridEdge() {
         try (var host = HeadlessTestPlatform.create(new Size(300, 200), 1, Color.WHITE)) {
             var ui = host.runtime();
-            var source = Box.create().fixedSize(100, 50);
+            var source = BoxWidget.create().fixedSize(100, 50);
             var key = DragDataKey.<String>of("item");
             source.dragSource((s, e) -> DragStartRequest.move(DragPayload.of(key, "row"), null));
             var grid = grid(new SelectionModel<>(SelectionMode.SINGLE));
             grid.fixedSize(300, 150);
-            host.mount(Column.create().children(source, grid));
+            host.mount(ColumnWidget.create().children(source, grid));
             for (var action : new PointerAction[]{PointerAction.DOWN, PointerAction.MOVE}) {
                 ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, action, 40,
                         action == PointerAction.DOWN ? 25 : 196, 1, ui.surfaceGeneration(), ui.commitVersion()));

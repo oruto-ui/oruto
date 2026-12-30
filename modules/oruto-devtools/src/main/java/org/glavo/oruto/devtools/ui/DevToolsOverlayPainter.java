@@ -150,7 +150,7 @@ public final class DevToolsOverlayPainter implements OverlayPainter {
         Rect clip = area;
         for (@Nullable Widget p = widget.parent(); p != null; p = p.parent()) {
             if (p.layoutGeometry() == null) continue;
-            if (!p.isViewportClipBoundary() && !(p instanceof org.glavo.oruto.core.widgets.Box box && box.clipContent())) continue;
+            if (!p.isViewportClipBoundary() && !(p instanceof org.glavo.oruto.core.widgets.BoxWidget box && box.clipContent())) continue;
             var pb = worldBounds(p, p.layoutGeometry().snappedLogicalBounds());
             clip = clip.intersect(pb);
         }

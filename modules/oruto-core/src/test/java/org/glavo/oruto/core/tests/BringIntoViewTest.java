@@ -7,10 +7,10 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.layout.EffectiveViewport;
 import org.glavo.oruto.core.scroll.BringIntoViewOptions;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -21,18 +21,18 @@ import static org.junit.jupiter.api.Assertions.*;
 final class BringIntoViewTest {
     /// Nested scroll views relay adjusted rectangles outward so the target becomes fully visible.
     @Test void nestedScrollViewsRevealTarget() {
-        var target = Box.create().fixedSize(100f, 40f);
-        var innerContent = Flex.create(FlexDirection.BLOCK).children(
-                Box.create().fixedSize(100f, 1200f),
+        var target = BoxWidget.create().fixedSize(100f, 40f);
+        var innerContent = FlexWidget.create(FlexDirection.BLOCK).children(
+                BoxWidget.create().fixedSize(100f, 1200f),
                 target,
-                Box.create().fixedSize(100f, 200f));
-        var inner = new ScrollView(innerContent);
+                BoxWidget.create().fixedSize(100f, 200f));
+        var inner = new ScrollViewWidget(innerContent);
         inner.fixedSize(200f, 300f);
-        var outerContent = Flex.create(FlexDirection.BLOCK).children(
-                Box.create().fixedSize(200f, 800f),
+        var outerContent = FlexWidget.create(FlexDirection.BLOCK).children(
+                BoxWidget.create().fixedSize(200f, 800f),
                 inner,
-                Box.create().fixedSize(200f, 200f));
-        var outer = new ScrollView(outerContent);
+                BoxWidget.create().fixedSize(200f, 200f));
+        var outer = new ScrollViewWidget(outerContent);
 
         var latest = new AtomicReference<EffectiveViewport>();
         target.onEffectiveViewportChanged(latest::set);
@@ -54,12 +54,12 @@ final class BringIntoViewTest {
 
     /// Centered alignment positions the target at the middle of the viewport.
     @Test void centeredAlignment() {
-        var target = Box.create().fixedSize(100f, 40f);
-        var content = Flex.create(FlexDirection.BLOCK).children(
-                Box.create().fixedSize(100f, 500f),
+        var target = BoxWidget.create().fixedSize(100f, 40f);
+        var content = FlexWidget.create(FlexDirection.BLOCK).children(
+                BoxWidget.create().fixedSize(100f, 500f),
                 target,
-                Box.create().fixedSize(100f, 500f));
-        var scroll = new ScrollView(content);
+                BoxWidget.create().fixedSize(100f, 500f));
+        var scroll = new ScrollViewWidget(content);
 
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(300f, 240f), 1f, Color.WHITE);
@@ -76,10 +76,10 @@ final class BringIntoViewTest {
 
     /// Calling markHandled stops further bubbling to outer ancestors.
     @Test void markHandledStopsBubbling() {
-        var target = Box.create().fixedSize(100f, 40f);
-        var inner = Box.create().child(target);
+        var target = BoxWidget.create().fixedSize(100f, 40f);
+        var inner = BoxWidget.create().child(target);
         var outerCalled = new AtomicBoolean(false);
-        var outer = Box.create().child(inner);
+        var outer = BoxWidget.create().child(inner);
         inner.onBringIntoView(event -> {
             event.markRevealed();
             event.markHandled();
@@ -98,15 +98,15 @@ final class BringIntoViewTest {
 
     /// Focus traversal reveals an offscreen focusable target through nested scroll views.
     @Test void focusTraversalRevealsOffscreenTarget() {
-        var first = Box.create().fixedSize(100f, 40f).focusable(true);
-        var offscreen = Box.create().fixedSize(100f, 40f).focusable(true);
-        var inner = new ScrollView(Flex.create(FlexDirection.BLOCK).children(
+        var first = BoxWidget.create().fixedSize(100f, 40f).focusable(true);
+        var offscreen = BoxWidget.create().fixedSize(100f, 40f).focusable(true);
+        var inner = new ScrollViewWidget(FlexWidget.create(FlexDirection.BLOCK).children(
                 first,
-                Box.create().fixedSize(100f, 600f),
+                BoxWidget.create().fixedSize(100f, 600f),
                 offscreen));
         inner.fixedSize(200f, 200f);
-        var outer = new ScrollView(Flex.create(FlexDirection.BLOCK).children(
-                Box.create().fixedSize(200f, 500f),
+        var outer = new ScrollViewWidget(FlexWidget.create(FlexDirection.BLOCK).children(
+                BoxWidget.create().fixedSize(200f, 500f),
                 inner));
 
         try (var ui = new UIRuntime()) {

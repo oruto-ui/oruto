@@ -34,7 +34,7 @@ class ControllerNavigationTest {
                 var first = Button.of("First");
                 var second = Button.of("Second", clicks::incrementAndGet);
                 var third = Button.of("Third");
-                var scroll = ScrollView.of(Column.create().gap(8).children(first, second, third, Button.of("Fourth")));
+                var scroll = ScrollViewWidget.of(ColumnWidget.create().gap(8).children(first, second, third, Button.of("Fourth")));
                 session.mount(scroll);
                 pad.connect(new ControllerInfo(1, "PS5", 0, 0, "", ControllerGlyphStyle.PLAYSTATION,
                         true, false, false, -1, false, "test"));
@@ -99,7 +99,7 @@ class ControllerNavigationTest {
                         new CPUSurfacePresenter()::present, new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                     var button = Button.of("B");
                     var route = new java.util.ArrayList<EventPhase>();
-                    var root = Column.create().children(button);
+                    var root = ColumnWidget.create().children(button);
                     root.onNavigation(EventPhase.CAPTURING, cx -> route.add(cx.phase()));
                     button.onNavigation(cx -> route.add(cx.phase()));
                     root.onNavigation(cx -> { route.add(cx.phase()); cx.preventDefault(); });

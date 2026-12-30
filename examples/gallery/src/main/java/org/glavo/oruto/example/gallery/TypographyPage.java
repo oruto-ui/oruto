@@ -1,7 +1,7 @@
 package org.glavo.oruto.example.gallery;
 
-import org.glavo.oruto.core.widgets.AdaptivePair;
-import org.glavo.oruto.core.widgets.ResponsiveGrid;
+import org.glavo.oruto.core.widgets.AdaptivePairWidget;
+import org.glavo.oruto.core.widgets.ResponsiveGridWidget;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableSignal;
@@ -16,11 +16,11 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.TweenTransition;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItem;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
 import org.glavo.oruto.core.widgets.RichTextWidget;
 import org.glavo.oruto.core.widgets.TextSpan;
 import org.glavo.oruto.core.widgets.TextWidget;
@@ -75,7 +75,7 @@ final class TypographyPage {
                         ReadableSignal<@Nullable Widget> activeFontPicker, FontPicker.Opener openFontPicker,
                         Runnable onLoadFontFile) {
         var m = state.messages();
-        return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+        return FlexWidget.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 GalleryComponents.pageHeader(m.tyTitle(), m.tySubtitle(), null),
                 variableFontCard(state, activeFontPicker, openFontPicker, onLoadFontFile),
                 richTextCard(state),
@@ -91,9 +91,9 @@ final class TypographyPage {
 
         var specimenPicker = FontPicker.trigger(state, FontPicker.Mode.SPECIMEN, state.specimenFontFamily,
                 state::specimenFontDisplayLabel, activeFontPicker, state.specimenFontFamily::set, openFontPicker);
-        var headerTrailing = Flex.create(FlexDirection.INLINE).gap(8f)
+        var headerTrailing = FlexWidget.create(FlexDirection.INLINE).gap(8f)
                 .crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        state.vertical() ? specimenPicker : Box.create().width(210f).child(specimenPicker),
+                        state.vertical() ? specimenPicker : BoxWidget.create().width(210f).child(specimenPicker),
                         ActionButton.of(m.fontLoadFile(), onLoadFontFile)
                                 .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.OUTLINE),
                         ActionButton.of(m.reset(), () -> state.specimenFontFamily.set(""))
@@ -114,7 +114,7 @@ final class TypographyPage {
         var specimenBox = GalleryComponents.subtlePanel(specimen);
         if (!state.vertical()) specimenBox.height(92f);
 
-        var sliders = ResponsiveGrid.of(200f, List.of(
+        var sliders = ResponsiveGridWidget.of(200f, List.of(
                 sliderField(m.tyWeight(), state.typeWeight, 100f, 900f, 10f,
                         v -> String.valueOf(Math.round(v))),
                 sliderField(m.tySize(), state.typeSize, 14f, 44f, 1f,
@@ -122,7 +122,7 @@ final class TypographyPage {
                 sliderField(m.tyStretch(), state.typeStretch, 75f, 125f, 1f,
                         v -> Math.round(v) + "%"))).gap(16f).uniformRowHeight(false);
 
-        var toggles = Flex.create(FlexDirection.INLINE).gap(18f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var toggles = FlexWidget.create(FlexDirection.INLINE).gap(18f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ToggleSwitch.controlled(m.tyItalic(), state.typeItalic, state.typeItalic::set),
                 ToggleSwitch.controlled(m.tyOpsz(), state.typeOpticalSizing, state.typeOpticalSizing::set),
                 ToggleSwitch.controlled(m.tyLcd(), state.lcd, value -> {
@@ -151,14 +151,14 @@ final class TypographyPage {
             return List.copyOf(rows);
         });
 
-        var hintingHeader = AdaptivePair.of(640f,
+        var hintingHeader = AdaptivePairWidget.of(640f,
                 GalleryComponents.fieldLabel(m.tyHintingTitle()), hinting).gap(12f).weights(1f, 1.8f);
 
         return GalleryComponents.surfaceCard(
-                Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexWidget.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         GalleryComponents.sectionHeader(m.tyPlayTitle(), m.tyPlayHelp(), headerTrailing),
                         specimenBox,
-                        FormField.of(m.tySampleLabel(), state.vertical() ? Box.create().width(38f).child(field) : field),
+                        FormField.of(m.tySampleLabel(), state.vertical() ? BoxWidget.create().width(38f).child(field) : field),
                         sliders,
                         toggles,
                         GalleryComponents.divider(state.vertical()),
@@ -169,7 +169,7 @@ final class TypographyPage {
     /// Rich text paragraph demonstrating OpenType feature switches, inline clickable spans, decorations, and emoji.
     private static Widget richTextCard(GalleryState state) {
         var m = state.messages();
-        var switches = Flex.create(FlexDirection.INLINE).gap(18f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var switches = FlexWidget.create(FlexDirection.INLINE).gap(18f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ToggleSwitch.controlled("calt", state.otCalt, state.otCalt::set),
                 ToggleSwitch.controlled("liga", state.otLiga, state.otLiga::set),
                 ToggleSwitch.controlled("tnum", state.otTnum, state.otTnum::set));
@@ -190,18 +190,18 @@ final class TypographyPage {
                 TextSpan.of("   " + m.tyRichBody())))
                 .textAlign(TextAlign.JUSTIFY);
 
-        var decorations = Flex.create(FlexDirection.INLINE).gap(18f).children(
+        var decorations = FlexWidget.create(FlexDirection.INLINE).gap(18f).children(
                 GalleryComponents.text(m.tyUnderline(), 13f, 400, false).decoration(TextDecoration.UNDERLINE),
                 GalleryComponents.text(m.tyStrike(), 13f, 400, false).decoration(TextDecoration.STRIKETHROUGH),
                 GalleryComponents.text(m.tyWavy(), 13f, 400, false)
                         .decoration(TextDecoration.WAVY_UNDERLINE.withColor(Color.argb8(0xffd94b43))));
 
-        var truncation = Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+        var truncation = FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 GalleryComponents.text(m.tyEllipsis1(), 12.5f, 400, true).maxLines(1).overflow(TextOverflow.ELLIPSIS),
                 GalleryComponents.text(m.tyEllipsis2(), 12.5f, 400, true).maxLines(2).overflow(TextOverflow.ELLIPSIS));
 
         return GalleryComponents.surfaceCard(
-                Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         GalleryComponents.sectionHeader(m.tyRichTitle(), m.tyRichHelp(), switches),
                         GalleryComponents.subtlePanel(rich),
                         decorations,
@@ -216,7 +216,7 @@ final class TypographyPage {
                                             FontPicker.Opener openFontPicker) {
         var m = state.messages();
         var japanese = GalleryComponents.subtlePanel(
-                Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.START).children(
+                FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.START).children(
                         GalleryComponents.fieldLabel(m.tyScriptJa()),
                         new EnvironmentProvider(
                                 Environment.empty().with(Environment.LOCALE, Locale.JAPANESE)
@@ -231,7 +231,7 @@ final class TypographyPage {
                                         .fixedSize(72f, 118f))));
 
         var mongolian = GalleryComponents.subtlePanel(
-                Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.START).children(
+                FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.START).children(
                         GalleryComponents.fieldLabel(m.tyScriptMn()),
                         new EnvironmentProvider(
                                 Environment.empty().with(Environment.LOCALE, Locale.forLanguageTag("mn-Mong"))
@@ -240,7 +240,7 @@ final class TypographyPage {
                                 TextWidget.of(m.tyMnSample()).fixedSize(82f, 118f))));
 
         var arabic = GalleryComponents.subtlePanel(
-                Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         GalleryComponents.fieldLabel(m.tyScriptAr()),
                         new EnvironmentProvider(
                                 Environment.empty().with(Environment.LOCALE, Locale.forLanguageTag("ar"))
@@ -250,7 +250,7 @@ final class TypographyPage {
 
         var hyphenText = GalleryComponents.text(m.tyHyphenSample(), 13f, 400, false).hyphens(Hyphens.AUTO);
         var hyphenPanel = GalleryComponents.subtlePanel(
-                Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         GalleryComponents.fieldLabel(m.tyScriptHyphen()),
                         new EnvironmentProvider(
                                 Environment.empty().with(Environment.LOCALE, Locale.ENGLISH)
@@ -260,7 +260,7 @@ final class TypographyPage {
                         sliderField(m.tyHyphenWidth(), state.hyphenColumnWidth, 130f, 300f, 5f,
                                 v -> Math.round(v) + " px")));
 
-        var grid = ResponsiveGrid.of(210f, List.of(japanese, mongolian, arabic, hyphenPanel)).gap(12f).uniformRowHeight(false);
+        var grid = ResponsiveGridWidget.of(210f, List.of(japanese, mongolian, arabic, hyphenPanel)).gap(12f).uniformRowHeight(false);
 
         var uiFontPicker = FontPicker.trigger(state, FontPicker.Mode.UI, state.uiFontFamily,
                 state::uiFontDisplayLabel, activeFontPicker, selectUiFont, openFontPicker);
@@ -273,12 +273,12 @@ final class TypographyPage {
                 langTag(state, isAutoLocale, "ar", "العربية", () -> selectLocale.accept(Locale.forLanguageTag("ar"))),
                 langTag(state, isAutoLocale, "mn-Mong", "ᠮᠣᠩᠭᠣᠯ",
                         () -> selectLocale.accept(Locale.forLanguageTag("mn-Mong"))));
-        var langStrip = AdaptivePair.of(740f,
+        var langStrip = AdaptivePairWidget.of(740f,
                 GalleryComponents.studioField(m.tyUiLang(), langTags),
                 GalleryComponents.studioField(m.tyUiFont(), uiFontPicker)).gap(16f).weights(2.6f, 1f);
 
         return GalleryComponents.surfaceCard(
-                Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexWidget.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         GalleryComponents.sectionHeader(m.tyGlobalTitle(), m.tyGlobalHelp(), null),
                         grid,
                         GalleryComponents.divider(state.vertical()),

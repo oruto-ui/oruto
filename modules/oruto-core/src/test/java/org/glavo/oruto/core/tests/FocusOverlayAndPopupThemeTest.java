@@ -17,8 +17,8 @@ import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.host.WindowPresentationMode;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
 import org.glavo.oruto.base.resource.GlyphRun;
@@ -57,12 +57,12 @@ final class FocusOverlayAndPopupThemeTest {
                 Color.WHITE,
                 2f, 1f, 2f,
                 CornerRadii.all(4f));
-        var target = Box.create().fixedSize(80f, 30f).focusable(true);
-        var clipped = Box.create().clipContent(true).child(target);
+        var target = BoxWidget.create().fixedSize(80f, 30f).focusable(true);
+        var clipped = BoxWidget.create().clipContent(true).child(target);
         clipped.fixedSize(80f, 30f);
         var root = new EnvironmentProvider(
                 Environment.empty().with(Environment.FOCUS_VISUAL_STYLE, style),
-                Flex.create(FlexDirection.BLOCK).children(clipped));
+                FlexWidget.create(FlexDirection.BLOCK).children(clipped));
 
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(200f, 100f), 1f, Color.WHITE);
@@ -87,7 +87,7 @@ final class FocusOverlayAndPopupThemeTest {
 
     /// Disabling TRANSPARENCY_ENABLED suppresses OpticalGlassSpec projection.
     @Test void transparencyDisabledSuppressesOpticalGlass() {
-        var glassBox = Box.create().opticalGlass(OpticalGlassSpec.frosted(12f, Color.srgb(1f, 1f, 1f, 0.25f)));
+        var glassBox = BoxWidget.create().opticalGlass(OpticalGlassSpec.frosted(12f, Color.srgb(1f, 1f, 1f, 0.25f)));
         glassBox.fixedSize(100f, 60f);
         var root = new EnvironmentProvider(
                 Environment.empty().with(Environment.TRANSPARENCY_ENABLED, false),
@@ -114,7 +114,7 @@ final class FocusOverlayAndPopupThemeTest {
              var ui = new UIRuntime();
              var session = new WindowHostSession(host, window, ui, (surface, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-            var anchor = Box.create().fixedSize(40f, 20f);
+            var anchor = BoxWidget.create().fixedSize(40f, 20f);
             var root = new EnvironmentProvider(
                     Environment.empty()
                             .with(Environment.LOCALE, Locale.JAPAN)
@@ -123,7 +123,7 @@ final class FocusOverlayAndPopupThemeTest {
             session.mount(root);
             session.commit();
 
-            var popupRoot = Box.create().fixedSize(120f, 80f);
+            var popupRoot = BoxWidget.create().fixedSize(120f, 80f);
             try (var popup = session.openPopup(anchor,
                     new PopupAnchor(new Rect(0, 0, 40, 20), Point.ZERO, PopupFlipRule.NONE),
                     new Size(120f, 80f), popupRoot)) {

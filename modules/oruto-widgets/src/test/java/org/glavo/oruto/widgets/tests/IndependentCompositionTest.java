@@ -62,7 +62,7 @@ final class IndependentCompositionTest {
             var ui = new UIRuntime();
             try (var session = new WindowHostSession(host, surface, ui, cpu(), new ResourceLifecycleTracker(),
                     RenderThreadingMode.DEDICATED_RENDER_THREAD)) {
-                session.mount(Row.create().children(Spinner.create(), Spinner.create(), Spinner.create(), Spinner.create()));
+                session.mount(RowWidget.create().children(Spinner.create(), Spinner.create(), Spinner.create(), Spinner.create()));
                 assertEquals(PresentationCapabilities.FULLY_INDEPENDENT, session.presentationCapabilities());
                 var tracks = Objects.requireNonNull(ui.lastScene()).compositionTracks().tracks();
                 assertEquals(4, tracks.size());
@@ -111,7 +111,7 @@ final class IndependentCompositionTest {
             try (var session = new WindowHostSession(host, surface, ui, cpu(), tracker, RenderThreadingMode.INLINE)) {
                 var value = Signal.of("A");
                 var spinner = Spinner.create();
-                var row = Row.create().children(spinner, TextWidget.bind(value::get));
+                var row = RowWidget.create().children(spinner, TextWidget.bind(value::get));
                 tracker.registerOwned(org.glavo.oruto.spi.resource.ResourceKey.of(
                         new org.glavo.oruto.base.resource.FontResourceId(1)), () -> {});
                 session.mount(row, Environment.empty().with(TextWidget.FONTS, TestFonts.chain()));
@@ -126,7 +126,7 @@ final class IndependentCompositionTest {
                 assertEquals(initial.slotId(), current.slotId());
                 assertEquals(.25f, current.progressAt(time.get()));
                 assertNotEquals(prior, pixels(surface));
-                row.children(Box.create());
+                row.children(BoxWidget.create());
                 session.commit();
                 assertFalse(spinner.isMounted());
                 assertFalse(Objects.requireNonNull(ui.lastScene()).hasCompositionTracks());
@@ -216,7 +216,7 @@ final class IndependentCompositionTest {
                 var toggle = ToggleSwitch.controlled("Sync", checked, checked::set);
                 var progress = ProgressBar.indeterminate();
                 var skeleton = Skeleton.rounded(120f, 16f, 6f);
-                session.mount(Column.create().gap(8).children(toggle, progress, skeleton));
+                session.mount(ColumnWidget.create().gap(8).children(toggle, progress, skeleton));
                 checked.set(true);
                 session.commit();
                 assertEquals(0, ui.activeTickers());
@@ -286,7 +286,7 @@ final class IndependentCompositionTest {
                         skeletonBase.paint(c, canvas, box, scale);
                     }
                 });
-                session.mount(Column.create().gap(8).children(toggle, progress, skeleton));
+                session.mount(ColumnWidget.create().gap(8).children(toggle, progress, skeleton));
                 checked.set(true);
                 session.commit();
                 assertFalse(Objects.requireNonNull(ui.lastScene()).hasCompositionTracks());

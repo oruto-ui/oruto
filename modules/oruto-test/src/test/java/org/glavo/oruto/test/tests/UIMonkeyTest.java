@@ -5,8 +5,8 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.control.RangeSlider;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.focus.FocusTarget;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.spi.controller.UINavigationAction;
 import org.glavo.oruto.test.*;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -23,7 +23,7 @@ final class UIMonkeyTest {
     /// Creates a fresh tree with editable and text targets.
     private static MonkeyReport run(long seed) {
         try (var platform = HeadlessTestPlatform.create(new Size(280, 80), 1, Color.WHITE)) {
-            platform.mount(ScrollView.of(Column.create().children(
+            platform.mount(ScrollViewWidget.of(ColumnWidget.create().children(
                     RangeSlider.of(0, 10, 1, 2, 8), TextInput.of("Initial"))).fitWidth(true));
             var checks = new AtomicInteger();
             var report = UIMonkey.run(platform, MonkeyConfig.of(seed, 97).withInvariant(p -> {

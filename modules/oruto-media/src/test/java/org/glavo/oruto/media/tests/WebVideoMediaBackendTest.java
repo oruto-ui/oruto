@@ -5,9 +5,9 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.input.HitTestPolicy;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.ImageFit;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.media.*;
 import org.glavo.oruto.media.spi.MediaBackendRegistry;
 import org.glavo.oruto.spi.host.*;
@@ -157,7 +157,7 @@ class WebVideoMediaBackendTest {
             try (var session = new WindowHostSession(host, surface, new UIRuntime(), (s, scene, damage) -> true,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var view = VideoView.of(player).fit(ImageFit.COVER);
-                var root = Stack.create().children(view);
+                var root = StackWidget.create().children(view);
                 session.mount(root);
                 assertEquals(List.of("fit cover", "volume 0.6", "muted true", "rate 1.5", "loop true",
                         "open 1 movie.mp4", "seek 1.5", "SUBTITLE en", "play"), slot.calls);
@@ -182,7 +182,7 @@ class WebVideoMediaBackendTest {
                 assertEquals(new Size(640, 360), player.videoSize().get());
                 view.fit(ImageFit.FILL);
                 assertEquals("fit fill", slot.calls.getLast());
-                root.children(view, Box.create().size(320, 180).hitTestPolicy(HitTestPolicy.MODAL_BARRIER));
+                root.children(view, BoxWidget.create().size(320, 180).hitTestPolicy(HitTestPolicy.MODAL_BARRIER));
                 session.commit();
                 assertTrue(Objects.requireNonNull(slot.placement).occludedByModal());
                 listener.onEnded(1);
@@ -200,7 +200,7 @@ class WebVideoMediaBackendTest {
                 player.play();
                 listener.onState(3, "PLAYING");
                 assertEquals(MediaState.PLAYING, player.state().peek());
-                session.mount(Box.create());
+                session.mount(BoxWidget.create());
                 assertEquals("close", slot.calls.getLast());
                 assertEquals(MediaState.PAUSED, player.state().peek());
                 assertEquals("stop", slot.calls.get(slot.calls.size() - 2));

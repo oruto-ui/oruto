@@ -8,11 +8,11 @@ import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.EnvironmentProvider;
-import org.glavo.oruto.core.component.KeyedEach;
+import org.glavo.oruto.core.component.KeyedEachWidget;
 import org.glavo.oruto.core.component.MovableContent;
 import org.glavo.oruto.core.component.PropertyKey;
-import org.glavo.oruto.core.component.Show;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.ShowWidget;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.EnvironmentKey;
@@ -127,7 +127,7 @@ final class LifecycleTest {
         var b = new Item(2, "b");
         var c = new Item(3, "c");
         Signal<@Unmodifiable List<Item>> items = Signal.of(List.of(a, b, c));
-        var rows = KeyedEach.of(items, Item::key,
+        var rows = KeyedEachWidget.of(items, Item::key,
                 (item, index) -> new Probe(() -> item.get().label() + ":" + index.get()));
         try (var ui = new UIRuntime()) {
             ui.mount(rows);
@@ -171,7 +171,7 @@ final class LifecycleTest {
         var selection = Signal.of("one");
         var source = Signal.ofInt(1);
         var branches = new ArrayList<Probe>();
-        var show = Show.when(visible, () -> Switch.of(selection, key -> {
+        var show = ShowWidget.when(visible, () -> SwitchWidget.of(selection, key -> {
             var child = new Probe(() -> key + ":" + source.get());
             branches.add(child);
             return child;

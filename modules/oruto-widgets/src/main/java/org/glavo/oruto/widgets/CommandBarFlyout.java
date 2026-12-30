@@ -17,7 +17,7 @@ import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.theme.Theme;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -34,13 +34,13 @@ public final class CommandBarFlyout extends ContainerWidget {
     /// Inner command bar rendered inside the floating surface.
     private final CommandBar bar = new CommandBar().labelPosition(CommandBarLabelPosition.COLLAPSED);
     /// Elevated surface container holding the bar.
-    private final Box surface;
+    private final BoxWidget surface;
     /// Tracks whether the flyout placed above the anchor due to bottom edge pressure.
     private boolean placedAbove;
 
     /// Creates a hidden selection flyout.
     public CommandBarFlyout() {
-        surface = Box.create().child(bar);
+        surface = BoxWidget.create().child(bar);
         surface.hitTestPolicy(HitTestPolicy.OPAQUE);
         surface.style(s -> s.paddingInline(6).paddingBlock(4).borderWidth(1)
                 .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(Theme.from(environment()).metrics().popoverRadius()))

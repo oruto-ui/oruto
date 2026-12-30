@@ -3,7 +3,7 @@ package org.glavo.oruto.tui.tests;
 import java.util.List;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.input.KeyTipEntry;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.tui.CellBuffer;
 import org.glavo.oruto.tui.TUISceneRenderer;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -19,7 +19,7 @@ final class TUIAccessKeyTest {
         var buffer = new CellBuffer(20, 5);
         var renderer = new TUISceneRenderer();
         var tip = new KeyTipEntry(
-                Box.create(),
+                BoxWidget.create(),
                 "F",
                 new Rect(16f, 16f, 40f, 16f),
                 new Rect(16f, 16f, 24f, 16f),

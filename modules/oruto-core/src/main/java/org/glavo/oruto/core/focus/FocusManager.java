@@ -7,7 +7,7 @@ import java.util.IdentityHashMap;
 import org.jetbrains.annotations.Unmodifiable;
 import org.glavo.oruto.core.scroll.BringIntoViewOptions;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
-import org.glavo.oruto.core.widgets.VirtualList;
+import org.glavo.oruto.core.widgets.VirtualListWidget;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
@@ -549,7 +549,7 @@ public final class FocusManager {
         @Nullable FocusTarget chosen = null;
         for (var candidate : candidates(snapshot, false)) {
             if (candidate.equals(focused) || scope != null && !within(candidate.widget(), scope)
-                    || candidate.widget() instanceof VirtualList<?>) continue;
+                    || candidate.widget() instanceof VirtualListWidget<?>) continue;
             var r = Objects.requireNonNull(snapshot.visualBounds(candidate.widget(), candidate.partId(), pose));
             double dx = r.centerX() - origin.centerX(), dy = r.centerY() - origin.centerY();
             double forward = switch (direction) {

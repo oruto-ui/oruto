@@ -1,17 +1,17 @@
 package org.glavo.oruto.example.gallery;
 
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.host.ManagedWindow;
 import org.glavo.oruto.core.host.WindowManager;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.Row;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.ColorPicker;
@@ -40,9 +40,9 @@ final class SyncedInspectorWindow {
     /// Builds the reactive root widget for the secondary synced inspector window.
     static Widget build(GalleryState state, WindowManager manager, ManagedWindow self) {
         var localeKey = Signal.computed(() -> new LocaleKey(state.locale.get(), state.uiFontFamily.get()));
-        return Switch.of(localeKey, key -> {
+        return SwitchWidget.of(localeKey, key -> {
             var m = StudioMessages.forLocale(key.locale());
-            var content = Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+            var content = FlexWidget.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                     .children(
                             header(state, manager, m),
                             pageCard(state, m),
@@ -50,9 +50,9 @@ final class SyncedInspectorWindow {
                             projectCard(state, m),
                             collectionsCard(state, m),
                             footer(self, m));
-            var scroll = ScrollView.of(Box.create().style(s -> s.paddingInline(18f).paddingBlock(16f)).child(content))
+            var scroll = ScrollViewWidget.of(BoxWidget.create().style(s -> s.paddingInline(18f).paddingBlock(16f)).child(content))
                     .fitWidth(true);
-            var root = Box.create().child(scroll);
+            var root = BoxWidget.create().child(scroll);
             root.style(s -> s
                     .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(root.environment()).palette().canvas()))
                     .bind(StyleKey.FONT_FAMILY, () -> DemoFonts.familyStack(state.uiFontFamily.get())));
@@ -69,9 +69,9 @@ final class SyncedInspectorWindow {
         var badge = GalleryComponents.badge(
                 () -> m.mwWindowsOpen(manager.windows().get().size()),
                 GalleryComponents.Tone.INFORMATIVE);
-        return Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        FlexItem.grow(1).applyTo(GalleryComponents.text(m.mwTitle(), 18f, 700, false).maxLines(1)),
+        return FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                        FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.mwTitle(), 18f, 700, false).maxLines(1)),
                         badge),
                 GalleryComponents.text(m.mwSubtitle(), 12.5f, 400, true).maxLines(2));
     }
@@ -87,22 +87,22 @@ final class SyncedInspectorWindow {
             for (int i = row; i < Math.min(row + 2, names.size()); i++) {
                 int target = i;
                 String label = names.get(i);
-                pair.add(FlexItem.grow(1).applyTo(Switch.of(
+                pair.add(FlexItemWidget.grow(1).applyTo(SwitchWidget.of(
                         Signal.computed(() -> state.page.get() == target),
                         active -> ActionButton.of(label, () -> state.page.set(target))
                                 .size(ControlSize.S)
                                 .variant(active ? ControlVariant.ACCENT : ControlVariant.SECONDARY)
                                 .controlStyle(active ? ControlStyle.FILL : ControlStyle.OUTLINE))));
             }
-            rows.add(Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+            rows.add(FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                     .children(pair.toArray(Widget[]::new)));
         }
         return GalleryComponents.surfaceCard(
-                Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         GalleryComponents.fieldLabel(m.mwActivePage()),
                         GalleryComponents.boundText(() -> names.get(Math.clamp(state.page.get(), 0, names.size() - 1)),
                                 13f, 600, false).maxLines(1),
-                        Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                        FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                                 .children(rows.toArray(Widget[]::new))));
     }
 
@@ -119,7 +119,7 @@ final class SyncedInspectorWindow {
                 }).fullWidth(true);
         var picker = ColorPicker.controlled(state.accentPreview, state.accentPreview::set);
         return GalleryComponents.surfaceCard(
-                Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         FormField.of(m.menuTheme(), switcher),
                         FormField.of(m.ctColorPicker(), picker)));
     }
@@ -147,7 +147,7 @@ final class SyncedInspectorWindow {
                 () -> m.mwStarredCount(state.starredIds.get().size()),
                 GalleryComponents.Tone.POSITIVE);
 
-        var kanbanRow = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var kanbanRow = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 GalleryComponents.badge(() -> m.coBoardBacklog() + ": " + state.kanbanBacklog.get().size(),
                         GalleryComponents.Tone.NEUTRAL),
                 GalleryComponents.badge(() -> m.coBoardProgress() + ": " + state.kanbanInProgress.get().size(),
@@ -156,9 +156,9 @@ final class SyncedInspectorWindow {
                         GalleryComponents.Tone.POSITIVE));
 
         return GalleryComponents.surfaceCard(
-                Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                                FlexItem.grow(1).applyTo(GalleryComponents.fieldLabel(m.mwSelectedEntry())),
+                FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                        FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                                FlexItemWidget.grow(1).applyTo(GalleryComponents.fieldLabel(m.mwSelectedEntry())),
                                 starredBadge),
                         selectionText,
                         GalleryComponents.divider(false),
@@ -168,8 +168,8 @@ final class SyncedInspectorWindow {
 
     /// Builds the footer action closing only the secondary inspector window.
     private static Widget footer(ManagedWindow self, StudioMessages m) {
-        return Row.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItem.grow(1).applyTo(Box.create()),
+        return RowWidget.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
                 ActionButton.of(m.mwClose(), self::close)
                         .size(ControlSize.S)
                         .variant(ControlVariant.SECONDARY)

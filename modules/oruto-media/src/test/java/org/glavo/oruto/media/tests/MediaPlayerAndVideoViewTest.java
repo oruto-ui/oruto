@@ -6,12 +6,12 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.component.Show;
+import org.glavo.oruto.core.component.ShowWidget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.ImageFit;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.media.*;
 import org.glavo.oruto.media.spi.MediaBackendRegistry;
@@ -403,7 +403,7 @@ class MediaPlayerAndVideoViewTest {
             player.open(CLIP);
             player.seekTo(Duration.ZERO);
             var view = VideoView.of(player).fit(ImageFit.COVER);
-            platform.mount(Box.create().style(s -> s.paddingInline(20).paddingBlock(20)).child(view));
+            platform.mount(BoxWidget.create().style(s -> s.paddingInline(20).paddingBlock(20)).child(view));
             var poster = new ImageHandle(new ImageResourceId(1), new Size(1, 1));
             try (var pixels = platform.renderPixels(resources(player, poster))) {
                 assertEquals(0, rgb(pixels, 19, 120));
@@ -421,7 +421,7 @@ class MediaPlayerAndVideoViewTest {
              var platform = HeadlessTestPlatform.create(new Size(400, 400), 1, Color.BLACK)) {
             var visible = Signal.ofBoolean(true);
             var view = VideoView.of(player);
-            platform.mount(Stack.create().children(Show.when(visible, () -> view)));
+            platform.mount(StackWidget.create().children(ShowWidget.when(visible, () -> view)));
             assertEquals(320, Objects.requireNonNull(view.layoutGeometry()).metrics().width());
             player.open(CLIP);
             player.play();

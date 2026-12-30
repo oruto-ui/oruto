@@ -5,7 +5,7 @@ import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.host.*;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.platform.swing.*;
 import org.glavo.oruto.platform.swing.internal.SwingPixelStore;
@@ -85,7 +85,7 @@ class SwingEmbeddingTest {
                 label.setText("Clicked");
             });
             try (var context = OrutoSwingContext.create(config())) {
-                var first = context.createPanel(ctx -> Column.create().children(button,
+                var first = context.createPanel(ctx -> ColumnWidget.create().children(button,
                         TextWidget.bind(() -> "First " + count.get())));
                 var second = context.createPanel(ctx -> TextWidget.bind(() -> "Second " + count.get()));
                 assertSame(context.context(), first.context());

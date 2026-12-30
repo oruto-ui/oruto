@@ -64,15 +64,15 @@ import org.glavo.oruto.charts.trace.WaterfallTrace;
 import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.SegmentOption;
@@ -130,7 +130,7 @@ final class ChartsPage {
                 deck, deck::set).size(ControlSize.S);
         switcher.testTag("charts.deck");
 
-        var content = Switch.of(deck, selected -> switch (selected) {
+        var content = SwitchWidget.of(deck, selected -> switch (selected) {
             case 1 -> financeTab(m, exportChartPdf);
             case 2 -> statsTab(m, exportChartPdf);
             case 3 -> liveTab(m, exportChartPdf);
@@ -140,7 +140,7 @@ final class ChartsPage {
             default -> telemetryTab(m, exportChartPdf);
         });
 
-        return Column.create().gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+        return ColumnWidget.create().gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 GalleryComponents.sectionHeader(m.chTitle(), m.chSubtitle(),
                         GalleryComponents.badge(m::chEyebrow, GalleryComponents.Tone.ACCENT)),
                 switcher,
@@ -153,7 +153,7 @@ final class ChartsPage {
 
     /// Builds Tab 0 with 100k-point telemetry, linked multi-chart sync, and bubble scatter.
     private static Widget telemetryTab(StudioMessages m, Consumer<Scene> exportChartPdf) {
-        return Column.create().gap(16f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+        return ColumnWidget.create().gap(16f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 buildTelemetryCard(m, telemetry(), exportChartPdf),
                 buildLinkedSyncCard(m, linked(), exportChartPdf),
                 buildBubbleScatterCard(m, bubbles(), exportChartPdf));
@@ -203,11 +203,11 @@ final class ChartsPage {
             return String.format(Locale.ROOT, "%,d pts -> %,d vtx", s.totalDataPoints(), s.renderedVertices());
         }, GalleryComponents.Tone.INFORMATIVE);
 
-        var header = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItem.grow(1).applyTo(GalleryComponents.text(m.chTelemetryTitle(), 15f, 600, false)),
+        var header = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chTelemetryTitle(), 15f, 600, false)),
                 statsBadge, decimationControl);
-        return GalleryComponents.surfaceCard(Column.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(header, Box.create().height(340f).child(chart)));
+        return GalleryComponents.surfaceCard(ColumnWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(header, BoxWidget.create().height(340f).child(chart)));
     }
 
     /// Linked time-series latency trend + grouped/stacked bar request volume sharing zoom and crosshair.
@@ -248,13 +248,13 @@ final class ChartsPage {
                 SegmentOption.of(BarMode.STACK, m.chBarStack())),
                 barMode, barMode::set).size(ControlSize.S);
 
-        var header = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItem.grow(1).applyTo(GalleryComponents.text(m.chLinkedTitle(), 15f, 600, false)),
+        var header = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chLinkedTitle(), 15f, 600, false)),
                 GalleryComponents.text(m.chLinkedHint(), 12f, 400, true), barSwitch);
-        var pair = Row.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                FlexItem.grow(1).applyTo(Box.create().height(260f).child(chartA)),
-                FlexItem.grow(1).applyTo(Box.create().height(260f).child(chartB)));
-        return GalleryComponents.surfaceCard(Column.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        var pair = RowWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexItemWidget.grow(1).applyTo(BoxWidget.create().height(260f).child(chartA)),
+                FlexItemWidget.grow(1).applyTo(BoxWidget.create().height(260f).child(chartB)));
+        return GalleryComponents.surfaceCard(ColumnWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(header, pair));
     }
 
@@ -296,11 +296,11 @@ final class ChartsPage {
                 scaleChoice, scaleChoice::set).size(ControlSize.S);
         var logToggle = ToggleSwitch.controlled(m.chLogScale(), useLog, useLog::set);
 
-        var header = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItem.grow(1).applyTo(GalleryComponents.text(m.chBubbleTitle(), 15f, 600, false)),
+        var header = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chBubbleTitle(), 15f, 600, false)),
                 logToggle, paletteControl);
-        return GalleryComponents.surfaceCard(Column.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(header, Box.create().height(300f).child(chart)));
+        return GalleryComponents.surfaceCard(ColumnWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(header, BoxWidget.create().height(300f).child(chart)));
     }
 
     // -------------------------------------------------------------------------
@@ -356,11 +356,11 @@ final class ChartsPage {
                 SegmentOption.of(CandlestickStyle.OHLC, m.chStyleOhlc())),
                 candleStyle, candleStyle::set).size(ControlSize.S);
 
-        var header = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItem.grow(1).applyTo(GalleryComponents.text(m.chFinanceTitle(), 15f, 600, false)),
+        var header = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chFinanceTitle(), 15f, 600, false)),
                 styleControl);
-        return GalleryComponents.surfaceCard(Column.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(header, Box.create().height(540f).child(grid)));
+        return GalleryComponents.surfaceCard(ColumnWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(header, BoxWidget.create().height(540f).child(grid)));
     }
 
     // -------------------------------------------------------------------------
@@ -398,11 +398,11 @@ final class ChartsPage {
                 heatScale, heatScale::set).size(ControlSize.S);
         var valToggle = ToggleSwitch.controlled(m.chShowValues(), showValues, showValues::set);
 
-        var heatHeader = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItem.grow(1).applyTo(GalleryComponents.text(m.chHeatmapTitle(), 15f, 600, false)),
+        var heatHeader = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chHeatmapTitle(), 15f, 600, false)),
                 valToggle, scaleControl);
-        var heatCard = GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(heatHeader, Box.create().height(280f).child(heatChart)));
+        var heatCard = GalleryComponents.surfaceCard(ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(heatHeader, BoxWidget.create().height(280f).child(heatChart)));
 
         // Overlapping A/B Histograms + Gaussian KDE curves.
         var histModel = CartesianPlotModel.builder()
@@ -432,13 +432,13 @@ final class ChartsPage {
                         .id("boxes").color(Color.argb8(0xff0d9488)))
                 .build();
 
-        var pair = Row.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                FlexItem.grow(1).applyTo(GalleryComponents.surfaceCard(
-                        Box.create().height(290f).child(CartesianChart.of(histModel).onExportPDF(exportChartPdf)))),
-                FlexItem.grow(1).applyTo(GalleryComponents.surfaceCard(
-                        Box.create().height(290f).child(CartesianChart.of(boxModel).onExportPDF(exportChartPdf)))));
+        var pair = RowWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexItemWidget.grow(1).applyTo(GalleryComponents.surfaceCard(
+                        BoxWidget.create().height(290f).child(CartesianChart.of(histModel).onExportPDF(exportChartPdf)))),
+                FlexItemWidget.grow(1).applyTo(GalleryComponents.surfaceCard(
+                        BoxWidget.create().height(290f).child(CartesianChart.of(boxModel).onExportPDF(exportChartPdf)))));
 
-        return Column.create().gap(16f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(heatCard, pair);
+        return ColumnWidget.create().gap(16f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(heatCard, pair);
     }
 
     // -------------------------------------------------------------------------
@@ -447,7 +447,7 @@ final class ChartsPage {
 
     /// Builds Tab 3 with a zero-idle-wakeup live StreamingSeries oscilloscope and BOX_SELECT scatter.
     private static Widget liveTab(StudioMessages m, Consumer<Scene> exportChartPdf) {
-        return Column.create().gap(16f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+        return ColumnWidget.create().gap(16f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 new LiveStreamCard(m, exportChartPdf),
                 buildBoxSelectCard(m, brush(), exportChartPdf));
     }
@@ -530,7 +530,7 @@ final class ChartsPage {
             });
 
             var chart = CartesianChart.controlled(model).onExportPDF(exportChartPdf);
-            var toggleBtn = Switch.of(running, active ->
+            var toggleBtn = SwitchWidget.of(running, active ->
                     ActionButton.of(active ? m.chStreamPause() : m.chStreamStart(), () -> running.set(!running.peek()))
                             .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL));
             var clearBtn = ActionButton.of(m.clear(), () -> {
@@ -538,15 +538,15 @@ final class ChartsPage {
                 cursor[0] = 0.0;
             }).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE);
 
-            var header = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                    FlexItem.grow(1).applyTo(GalleryComponents.text(m.chStreamTitle(), 15f, 600, false)),
+            var header = FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                    FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chStreamTitle(), 15f, 600, false)),
                     GalleryComponents.badge(() -> {
                         series.revision().get();
                         return series.size() + " / " + series.capacity();
                     }, GalleryComponents.Tone.NEUTRAL),
                     toggleBtn, clearBtn);
-            return GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                    .children(header, Box.create().height(270f).child(chart)));
+            return GalleryComponents.surfaceCard(ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                    .children(header, BoxWidget.create().height(270f).child(chart)));
         }
 
         /// Deterministic composite harmonic signal for oscilloscope demo.
@@ -594,11 +594,11 @@ final class ChartsPage {
         var clearBtn = ActionButton.of(m.clear(), chart::clearSelection)
                 .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE);
 
-        var header = Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItem.grow(1).applyTo(GalleryComponents.text(m.chBrushTitle(), 15f, 600, false)),
+        var header = FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chBrushTitle(), 15f, 600, false)),
                 summary, clearBtn);
-        return GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(header, Box.create().height(290f).child(chart)));
+        return GalleryComponents.surfaceCard(ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(header, BoxWidget.create().height(290f).child(chart)));
     }
 
     // -------------------------------------------------------------------------
@@ -626,12 +626,12 @@ final class ChartsPage {
                 .addSlice(PieSlice.of("print", "Print & Web", 8))
                 .build());
         var pieChart = PieChart.controlled(pieModel).onExportPDF(exportChartPdf);
-        var pieCard = GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        var pieCard = GalleryComponents.surfaceCard(ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(
-                        Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                                FlexItem.grow(1).applyTo(GalleryComponents.text(m.chPieTitle(), 15f, 600, false)),
+                        FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chPieTitle(), 15f, 600, false)),
                                 ToggleSwitch.controlled(m.chPieDonut(), isDonut, isDonut::set)),
-                        Box.create().height(290f).child(pieChart)));
+                        BoxWidget.create().height(290f).child(pieChart)));
 
         var polarCats = CategoryColumn.of("Throughput", "Memory", "Latency", "Portability", "Vector AA", "Startup");
         var polarModel = Signal.computed(() -> PolarChartModel.builder()
@@ -648,16 +648,16 @@ final class ChartsPage {
                 .addTrace(PolarTrace.of("CPU Strips", DoubleColumn.of(62, 92, 70, 100, 98, 96)).id("cpu"))
                 .build());
         var polarChart = PolarChart.controlled(polarModel).onExportPDF(exportChartPdf);
-        var polarCard = GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        var polarCard = GalleryComponents.surfaceCard(ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(
-                        Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                                FlexItem.grow(1).applyTo(GalleryComponents.text(m.chPolarTitle(), 15f, 600, false)),
+                        FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chPolarTitle(), 15f, 600, false)),
                                 ToggleSwitch.controlled(m.chPolarCircle(), circleGrid, circleGrid::set)),
-                        Box.create().height(290f).child(polarChart)));
+                        BoxWidget.create().height(290f).child(polarChart)));
 
-        var topPair = Row.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                FlexItem.grow(1).applyTo(pieCard),
-                FlexItem.grow(1).applyTo(polarCard));
+        var topPair = RowWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                FlexItemWidget.grow(1).applyTo(pieCard),
+                FlexItemWidget.grow(1).applyTo(polarCard));
 
         // Waterfall: frame-time budget attribution in milliseconds.
         var wfLabels = CategoryColumn.of("Budget", "Reactive", "Layout", "Scene", "GPU Draw", "Cache Save", "Slack");
@@ -674,10 +674,10 @@ final class ChartsPage {
                 .addTrace(WaterfallTrace.of("Budget", wfLabels, wfValues, wfMeasures)
                         .id("wf-budget").showValues(true).showConnectors(true))
                 .build();
-        var wfCard = GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        var wfCard = GalleryComponents.surfaceCard(ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(
                         GalleryComponents.text(m.chWaterfallTitle(), 15f, 600, false),
-                        Box.create().height(280f).child(CartesianChart.of(wfModel).onExportPDF(exportChartPdf))));
+                        BoxWidget.create().height(280f).child(CartesianChart.of(wfModel).onExportPDF(exportChartPdf))));
 
         // Contour: 2D analytic twin-peak scalar field with filled toggle, ColorScale selector, and PDF export.
         var cd = contourData();
@@ -699,18 +699,18 @@ final class ChartsPage {
                     .build();
         });
         var contourChart = CartesianChart.controlled(contourModel).onExportPDF(exportChartPdf);
-        var contourControls = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                FlexItem.grow(1).applyTo(GalleryComponents.text(m.chContourTitle(), 15f, 600, false)),
+        var contourControls = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chContourTitle(), 15f, 600, false)),
                 ToggleSwitch.controlled(m.chContourFilled(), filledContour, filledContour::set),
                 SegmentedControl.controlled(List.of(
                         SegmentOption.of("viridis", "Viridis"),
                         SegmentOption.of("plasma", "Plasma"),
                         SegmentOption.of("cividis", "Cividis")),
                         contourScale, contourScale::set).size(ControlSize.S));
-        var contourCard = GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(contourControls, Box.create().height(310f).child(contourChart)));
+        var contourCard = GalleryComponents.surfaceCard(ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(contourControls, BoxWidget.create().height(310f).child(contourChart)));
 
-        return Column.create().gap(16f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        return ColumnWidget.create().gap(16f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(topPair, wfCard, contourCard);
     }
 
@@ -748,13 +748,13 @@ final class ChartsPage {
                 .palette(ChartPalette.ORUTO_MODERN)
                 .build();
         var treemap = TreemapChart.of(treemapModel).onExportPDF(exportChartPdf);
-        var treemapCard = GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        var treemapCard = GalleryComponents.surfaceCard(ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(
-                        Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                                FlexItem.grow(1).applyTo(GalleryComponents.text(m.chTreemapTitle(), 15f, 600, false)),
+                        FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                                FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chTreemapTitle(), 15f, 600, false)),
                                 ActionButton.of(m.chTreemapReset(), treemap::resetDrillDown)
                                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE)),
-                        Box.create().height(320f).child(treemap)));
+                        BoxWidget.create().height(320f).child(treemap)));
 
         var sankeyModel = SankeyModel.builder()
                 .title(m.chSankeyTitle())
@@ -777,12 +777,12 @@ final class ChartsPage {
                 .addLink(SankeyLink.of("scene", "pdf", 10))
                 .build();
         var sankey = SankeyChart.of(sankeyModel).onExportPDF(exportChartPdf);
-        var sankeyCard = GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        var sankeyCard = GalleryComponents.surfaceCard(ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(
                         GalleryComponents.text(m.chSankeyTitle(), 15f, 600, false),
-                        Box.create().height(310f).child(sankey)));
+                        BoxWidget.create().height(310f).child(sankey)));
 
-        return Column.create().gap(16f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        return ColumnWidget.create().gap(16f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(treemapCard, sankeyCard);
     }
 
@@ -1029,7 +1029,7 @@ final class ChartsPage {
                         SegmentOption.of(2, m.ch3dModeClusters())),
                 mode, mode::set);
 
-        var scaleChips = Flex.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER);
+        var scaleChips = FlexWidget.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER);
         var chipList = new ArrayList<Widget>();
         for (int i = 0; i < scaleNames.size(); i++) {
             int idx = i;
@@ -1040,22 +1040,22 @@ final class ChartsPage {
         }
         scaleChips.children(chipList.toArray(Widget[]::new));
 
-        var toggles = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var toggles = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 ToggleSwitch.controlled(m.ch3dWireframe(), wireframe, wireframe::set),
                 ToggleSwitch.controlled(m.ch3dFloor(), floorProj, floorProj::set),
                 scaleChips);
 
-        var toolbar = Flex.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var toolbar = FlexWidget.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 modeSwitch,
-                FlexItem.grow(1).applyTo(Box.create()),
+                FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
                 GalleryComponents.badge(hoverLabel::get, GalleryComponents.Tone.INFORMATIVE));
 
         return GalleryComponents.surfaceCard(
-                Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         GalleryComponents.sectionHeader(m.ch3dTitle(), null, null),
                         toolbar,
                         toggles,
-                        Box.create().height(460f).child(chart)));
+                        BoxWidget.create().height(460f).child(chart)));
     }
 
     /// Damped radial sinc wave intersected by a translucent coral horizontal threshold plane.

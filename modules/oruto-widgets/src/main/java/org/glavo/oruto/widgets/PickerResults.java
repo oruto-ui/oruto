@@ -42,7 +42,7 @@ final class PickerResults<T> {
     /// Row offsets including preceding headers.
     private final float[] offsets;
     /// Current scrolling surface.
-    private final ScrollView scroll;
+    private final ScrollViewWidget scroll;
     /// Bounded list view.
     final Widget view;
 
@@ -64,7 +64,7 @@ final class PickerResults<T> {
                 var heading = FormField.caption(env, item::group);
                 heading.style(s -> s.fontSize(11).fontWeight(600).bind(StyleKey.FOREGROUND,
                         () -> Theme.from(heading.environment()).palette().textSecondary()));
-                children.add(Box.create().height(24).style(s -> s.paddingInline(8)).child(heading));
+                children.add(BoxWidget.create().height(24).style(s -> s.paddingInline(8)).child(heading));
                 y += 24;
             }
             group = item.group();
@@ -77,10 +77,10 @@ final class PickerResults<T> {
             children.add(FormField.caption(env, () -> empty));
             y = 36;
         }
-        var column = Flex.create(FlexDirection.COLUMN).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        var column = FlexWidget.create(FlexDirection.COLUMN).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(children.toArray(Widget[]::new));
-        scroll = ScrollView.of(column).fitWidth(true);
-        view = Box.create().height(Math.min(limit, y)).child(scroll);
+        scroll = ScrollViewWidget.of(column).fitWidth(true);
+        view = BoxWidget.create().height(Math.min(limit, y)).child(scroll);
     }
 
     /// Moves among enabled rows while keeping keyboard focus in the input.
@@ -139,18 +139,18 @@ final class PickerResults<T> {
                 ? FormField.caption(env, row::label)
                 : RichTextWidget.bind(() -> highlights(row, Theme.from(env))).maxLines(1);
         if (text instanceof TextWidget label) label.maxLines(1);
-        parts.add(FlexItem.grow(1).applyTo(text));
+        parts.add(FlexItemWidget.grow(1).applyTo(text));
         if (row.description() != null) {
             var detail = FormField.caption(env, row::description);
             if (detail instanceof TextWidget label) label.maxLines(1);
             detail.style(s -> s.fontSize(11).bind(StyleKey.FOREGROUND,
                     () -> Theme.from(detail.environment()).palette().textSecondary()));
-            parts.add(FlexItem.grow(1).applyTo(detail));
+            parts.add(FlexItemWidget.grow(1).applyTo(detail));
         }
         if (row.shortcut() != null && !row.shortcut().isBlank()) {
             var hint = FormField.caption(env, row::shortcut);
             hint.style(s -> s.fontSize(11));
-            parts.add(Box.create().style(s -> s.rounded(4).borderWidth(1).paddingInline(5).paddingBlock(2)
+            parts.add(BoxWidget.create().style(s -> s.rounded(4).borderWidth(1).paddingInline(5).paddingBlock(2)
                     .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(hint.environment()).palette().surfaceSubtle()))
                     .bind(StyleKey.BORDER_COLOR, () -> Theme.from(hint.environment()).palette().borderSubtle())).child(hint));
         }
@@ -159,7 +159,7 @@ final class PickerResults<T> {
             check.style(s -> s.bind(StyleKey.FOREGROUND, () -> Theme.from(check.environment()).palette().accent()));
             parts.add(check);
         }
-        return Flex.create(FlexDirection.INLINE).gap(6).crossAxisAlignment(CrossAxisAlignment.CENTER)
+        return FlexWidget.create(FlexDirection.INLINE).gap(6).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(parts.toArray(Widget[]::new));
     }
 
@@ -173,7 +173,7 @@ final class PickerResults<T> {
         Entry(PickerResults<T> list, int index, Widget content) {
             var item = list.rows.get(index);
             semanticName(item.label());
-            child = Box.create().height(36).clipContent(true).child(content)
+            child = BoxWidget.create().height(36).clipContent(true).child(content)
                     .style(s -> s.paddingInline(8).rounded(5)
                             .bind(StyleKey.FOREGROUND, () -> item.disabled()
                                     ? Theme.from(environment()).palette().textDisabled()

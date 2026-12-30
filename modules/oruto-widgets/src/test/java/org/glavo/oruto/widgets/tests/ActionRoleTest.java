@@ -6,9 +6,9 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusedValueKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.theme.ActionRole;
 import org.glavo.oruto.theme.ControlStyle;
@@ -78,7 +78,7 @@ final class ActionRoleTest {
 
         var menu = Menu.of("Edit", List.of(legacy, item));
         var ui = HeadlessTestPlatform.create(new Size(320, 200), 1, Color.WHITE);
-        ui.runtime().mount(Column.create().children(menu), Environment.empty().with(Theme.KEY, Themes.light()));
+        ui.runtime().mount(ColumnWidget.create().children(menu), Environment.empty().with(Theme.KEY, Themes.light()));
         ui.runtime().commitFrame(1L);
         menu.open();
         ui.runtime().commitFrame(2L);
@@ -91,14 +91,14 @@ final class ActionRoleTest {
     /// Destructive dialog styles confirm button negative and auto-focuses Cancel by default.
     @Test void destructiveDialogAutoFocusesCancel() {
         var confirmed = new AtomicBoolean();
-        var dialog = Dialog.of("Delete file?", Box.create().fixedSize(100, 24))
+        var dialog = Dialog.of("Delete file?", BoxWidget.create().fixedSize(100, 24))
                 .actions("Delete", "Cancel")
                 .confirmRole(ActionRole.DESTRUCTIVE)
                 .onConfirm(() -> confirmed.set(true));
         assertThrows(IllegalArgumentException.class, () -> dialog.confirmRole(ActionRole.CANCEL));
 
         var ui = HeadlessTestPlatform.create(new Size(480, 320), 1, Color.WHITE);
-        ui.runtime().mount(Stack.create().children(Box.create(), dialog),
+        ui.runtime().mount(StackWidget.create().children(BoxWidget.create(), dialog),
                 Environment.empty().with(PlatformEtiquette.KEY, PlatformEtiquette.MACOS));
         ui.runtime().commitFrame(1L);
 
@@ -116,7 +116,7 @@ final class ActionRoleTest {
 
         // Focused value signal works across multi-pane widgets too.
         var key = FocusedValueKey.<String>of("pane");
-        var pane = Box.create().focusedValue(key, "inspector");
+        var pane = BoxWidget.create().focusedValue(key, "inspector");
         assertEquals("inspector", pane.localFocusedValue(key));
     }
 }

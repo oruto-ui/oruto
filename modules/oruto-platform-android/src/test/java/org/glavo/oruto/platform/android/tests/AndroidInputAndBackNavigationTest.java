@@ -22,8 +22,8 @@ import org.glavo.oruto.core.input.ScaleEndEvent;
 import org.glavo.oruto.core.input.ScaleGestureRecognizer;
 import org.glavo.oruto.core.input.ScaleStartEvent;
 import org.glavo.oruto.core.input.ScaleUpdateEvent;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.platform.android.AndroidPlatformHost;
 import org.glavo.oruto.platform.android.internal.AndroidControllers;
 import org.glavo.oruto.platform.android.internal.AndroidHostTesting;
@@ -139,10 +139,10 @@ final class AndroidInputAndBackNavigationTest {
 
         var uiThread = host.startUIThread(() -> {
             try {
-                var canvas = Box.create().width(360).height(800).addGestureRecognizer(recognizer);
+                var canvas = BoxWidget.create().width(360).height(800).addGestureRecognizer(recognizer);
                 var textInput = TextInput.of("Hi");
                 textInputRef.set(textInput);
-                var root = Stack.create().children(canvas, textInput);
+                var root = StackWidget.create().children(canvas, textInput);
                 var window = host.createWindow(new WindowDescriptor("Input", new Size(360, 800), true, true));
                 windowRef.set(window);
                 try (var session = new WindowHostSession(host, window, new UIRuntime(),
@@ -225,7 +225,7 @@ final class AndroidInputAndBackNavigationTest {
             // Back navigation: dismisses open popup first, then custom handler, then false.
             runSync(host, () -> session.openPopup(
                     new PopupAnchor(Rect.EMPTY, Point.ZERO, PopupFlipRule.NONE),
-                    new Size(80, 40), Box.create()));
+                    new Size(80, 40), BoxWidget.create()));
             assertTrue(host.onBackPressed());
             assertEquals(0, customBackCalls.get());
             assertTrue(host.onBackPressed());

@@ -6,8 +6,8 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.scroll.ScrollGeometry;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -19,7 +19,7 @@ final class ScrollGeometryChangeTest {
     /// Fires only when `offsetY > 100` changes state, ignoring intra-state pixel movement.
     @Test void deduplicatesScrollViewTransitions() {
         var events = new ArrayList<String>();
-        var scroll = new ScrollView(Box.create().size(200, 600))
+        var scroll = new ScrollViewWidget(BoxWidget.create().size(200, 600))
                 .onScrollGeometryChange(g -> g.offsetY() > 100, (prev, next) -> events.add(prev + "->" + next));
 
         try (var ui = new UIRuntime()) {

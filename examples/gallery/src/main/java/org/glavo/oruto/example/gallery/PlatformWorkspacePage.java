@@ -1,14 +1,14 @@
 package org.glavo.oruto.example.gallery;
 
-import org.glavo.oruto.core.widgets.ReadableStage;
+import org.glavo.oruto.core.widgets.ReadableStageWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.surface.WindowSurface;
 import org.glavo.oruto.widgets.TabItem;
@@ -36,13 +36,13 @@ final class PlatformWorkspacePage {
         items.add(TabItem.of(GalleryState.PLATFORM_TAB_MEDIA, m.navMedia(), () -> {
             var page = new MediaPage(state, host, window,
                     desktop == null || "web".equals(host.name()) ? null : desktop.probe());
-            var scroll = ScrollView.of(ReadableStage.of(1160f, page).compact(false));
+            var scroll = ScrollViewWidget.of(ReadableStageWidget.of(1160f, page).compact(false));
             return state.vertical() ? scroll.fitHeight(true) : scroll.fitWidth(true);
         }));
         if (desktop != null) {
             items.add(TabItem.of(GalleryState.PLATFORM_TAB_DESKTOP, m.navDesktop(), () -> {
                 var page = DesktopPage.embed(state, utility, window);
-                var scroll = ScrollView.of(ReadableStage.of(1160f, page).compact(false));
+                var scroll = ScrollViewWidget.of(ReadableStageWidget.of(1160f, page).compact(false));
                 return state.vertical() ? scroll.fitHeight(true) : scroll.fitWidth(true);
             }));
         } else if (state.platformTab.peek() >= items.size()) {
@@ -52,9 +52,9 @@ final class PlatformWorkspacePage {
         var tabs = Tabs.controlled(List.copyOf(items), state.platformTab, state.platformTab::set);
         tabs.bar().testTag("gallery.platform.tabs");
 
-        return Box.create().style(s -> s.paddingInline(22f).paddingBlock(16f)).child(
-                Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        return BoxWidget.create().style(s -> s.paddingInline(22f).paddingBlock(16f)).child(
+                FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(GalleryComponents.pageHeader(m.navPlatform(), null, null),
-                                FlexItem.grow(1).applyTo(tabs)));
+                                FlexItemWidget.grow(1).applyTo(tabs)));
     }
 }

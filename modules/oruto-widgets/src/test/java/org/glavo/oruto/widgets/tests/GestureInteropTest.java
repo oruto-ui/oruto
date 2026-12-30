@@ -5,8 +5,8 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.ActionButton;
@@ -74,7 +74,7 @@ final class GestureInteropTest {
             button.fixedSize(80, 40);
             button.animateTransform(new TranslationTrack(CompositionSlot.allocate().id(), 0, 0, 200, 0,
                     0, 1_000_000_000, new CompositionCurve.Linear(), CompositionRepeat.ONCE));
-            host.mount(Stack.create().children(button));
+            host.mount(StackWidget.create().children(button));
             var ui = host.runtime();
             var pose = EvaluatedPose.sample(Objects.requireNonNull(ui.lastScene()).compositionTracks(), 500_000_000);
             pointer(ui, pose, PointerAction.DOWN, 120);
@@ -97,7 +97,7 @@ final class GestureInteropTest {
             slider.animateTransform(MotionTransformTrack.translation(CompositionSlot.allocate().id(),
                     tx, new ScalarMotion.Constant(0)).withPivot(20, 0)
                     .withScale(new ScalarMotion.Constant(.5f), new ScalarMotion.Constant(1)));
-            var root = Stack.create().children(Stack.offset(slider, 20, 0));
+            var root = StackWidget.create().children(StackWidget.offset(slider, 20, 0));
             root.onPointer(EventPhase.CAPTURING, cx -> assertEquals(cx.event().x(), cx.localX()));
             slider.onPointer(EventPhase.AT_TARGET, cx -> {
                 assertEquals(2 * (cx.event().x() - 120), cx.localX(), .001f);
@@ -126,7 +126,7 @@ final class GestureInteropTest {
             button.onPointer(EventPhase.AT_TARGET, cx -> {
                 if (cx.event().action() == PointerAction.CANCEL) cancels.incrementAndGet();
             });
-            host.mount(Stack.create().children(button).addGestureRecognizer(competitor));
+            host.mount(StackWidget.create().children(button).addGestureRecognizer(competitor));
             host.click(10, 10);
             assertEquals(1, clicks.get());
             assertEquals(1, competitor.rejected);
@@ -144,7 +144,7 @@ final class GestureInteropTest {
         try (var host = HeadlessTestPlatform.create(new Size(360, 160), 1, Color.WHITE)) {
             var competitor = new Competitor();
             var destination = new AtomicInteger(-1);
-            var tabs = Tabs.of(List.of(TabItem.of(0, "First", Box::create), TabItem.of(1, "Second", Box::create)), 0)
+            var tabs = Tabs.of(List.of(TabItem.of(0, "First", BoxWidget::create), TabItem.of(1, "Second", BoxWidget::create)), 0)
                     .onReorder((from, to) -> destination.set(to));
             tabs.addGestureRecognizer(competitor);
             host.mount(tabs);
@@ -166,7 +166,7 @@ final class GestureInteropTest {
         try (var host = HeadlessTestPlatform.create(new Size(200, 100), 1, Color.WHITE)) {
             var competitor = new Competitor();
             var slider = Slider.of(0, 100, 1, 20);
-            host.mount(Stack.create().children(slider).addGestureRecognizer(competitor));
+            host.mount(StackWidget.create().children(slider).addGestureRecognizer(competitor));
             var ui = host.runtime();
             var input = ui.inputDispatcher();
             for (var action : List.of(PointerAction.DOWN, PointerAction.MOVE, PointerAction.UP)) {

@@ -13,8 +13,8 @@ import org.glavo.oruto.core.layout.IntrinsicContext;
 import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
 import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -69,7 +69,7 @@ final class IntrinsicTest {
         try (var ui = new UIRuntime()) {
             var host = new Host();
             var probe = new Aggregate();
-            var leaf = Box.create().size(10, 10);
+            var leaf = BoxWidget.create().size(10, 10);
             ui.mount(host.children(probe.children(leaf)));
             ui.configureViewport(new Size(100, 40), 1, Color.BLACK);
             ui.commitFrame(1);
@@ -96,7 +96,7 @@ final class IntrinsicTest {
     void deepBudget() {
         try (var ui = new UIRuntime()) {
             var host = new Host();
-            Widget node = Box.create();
+            Widget node = BoxWidget.create();
             for (int i = 0; i < 100; i++) node = new Aggregate().children(node);
             ui.mount(host.children(node));
             ui.layoutEngine().setMaxIntrinsicSteps(8);
@@ -116,7 +116,7 @@ final class IntrinsicTest {
         try (var ui = new UIRuntime()) {
             var host = new Host();
             host.duplicate = true;
-            ui.mount(host.children(Box.create()));
+            ui.mount(host.children(BoxWidget.create()));
             ui.configureViewport(new Size(100, 40), 1, Color.BLACK);
             var failure = assertThrows(IllegalStateException.class, () -> ui.commitFrame(1));
             assertEquals("Duplicate final layout", failure.getMessage());
@@ -133,7 +133,7 @@ final class IntrinsicTest {
                 var fallback = new FailingBox();
                 fallback.fail = reject;
                 var boundary = new ErrorBoundary(broken.fixedSize(30, 20), error -> fallback);
-                var root = Row.create().children(boundary, Box.create().size(10, 20));
+                var root = RowWidget.create().children(boundary, BoxWidget.create().size(10, 20));
                 ui.mount(root);
                 ui.configureViewport(new Size(100, 40), 1, Color.BLACK);
                 var prior = ui.commitFrame(1);

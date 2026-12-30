@@ -15,13 +15,13 @@ import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ErrorBoundary;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.layout.BorderWidth;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.ImageFit;
 import org.glavo.oruto.core.widgets.ImageWidget;
-import org.glavo.oruto.core.widgets.Row;
-import org.glavo.oruto.core.widgets.ScrollView;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.RowWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.font.GlyphOutlineSink;
 import org.glavo.oruto.image.AlphaMode;
@@ -108,9 +108,9 @@ final class CoreEndToEndRenderTest {
         private int builds;
 
         /// Configures a clipped card with a physical hairline.
-        private static Box card(TextWidget text) {
+        private static BoxWidget card(TextWidget text) {
             text.fonts(TestFonts.chain()).style(style -> style.fontSize(20).foreground(Color.WHITE));
-            return Box.create().size(96, 56).borderWidth(BorderWidth.physicalPixels(1)).clipContent(true)
+            return BoxWidget.create().size(96, 56).borderWidth(BorderWidth.physicalPixels(1)).clipContent(true)
                     .style(style -> style.rounded(8).borderColor(Color.BLACK).paddingInline(8).paddingBlock(8)
                             .bg(Gradient.linearOklab(0, 0, 96, 0, Color.srgb(0, 0, 1), Color.srgb(1, 0, 0)))
                             .shadow(Shadow.outer(0, 4, 6, Color.srgb(0, 0, 0, 0.6f))))
@@ -121,7 +121,7 @@ final class CoreEndToEndRenderTest {
         @Override
         protected Widget build(BuildContext cx) {
             builds++;
-            return Column.create().children(Row.create().gap(16).children(stable, card(label)));
+            return ColumnWidget.create().children(RowWidget.create().gap(16).children(stable, card(label)));
         }
     }
 
@@ -244,13 +244,13 @@ final class CoreEndToEndRenderTest {
     /// A nonzero viewport origin contributes exactly once, and opacity applies to the clipped content.
     @Test
     void nestedScrollAndClip() {
-        var ink = Box.create().size(16, 16).style(s -> s.bg(Color.WHITE));
-        var scroller = ScrollView.of(ink).scrollTo(4, 2);
-        var panel = Box.create().size(16, 16).clipContent(true).style(s -> s.rounded(5).opacity(0.5f))
+        var ink = BoxWidget.create().size(16, 16).style(s -> s.bg(Color.WHITE));
+        var scroller = ScrollViewWidget.of(ink).scrollTo(4, 2);
+        var panel = BoxWidget.create().size(16, 16).clipContent(true).style(s -> s.rounded(5).opacity(0.5f))
                 .child(scroller);
         try (var ui = new UIRuntime(); var pixels = surface(40, 32)) {
             ui.configureViewport(new Size(40, 32), 1, Color.TRANSPARENT);
-            ui.mount(Stack.create().children(Stack.offset(panel, 10, 6)));
+            ui.mount(StackWidget.create().children(StackWidget.offset(panel, 10, 6)));
             var scene = commit(ui, 1);
             assertInstanceOf(LayerNode.class, ui.sceneProjector().lastNode(panel));
             var node = assertInstanceOf(ScrollNode.class, ui.sceneProjector().lastNode(scroller));
@@ -271,8 +271,8 @@ final class CoreEndToEndRenderTest {
     @Test
     void fractionalScrollAtLargeOffset() {
         try (var ui = new UIRuntime(); var pixels = surface(8, 8)) {
-            var ink = Box.create().size(8, 8).style(s -> s.bg(Color.WHITE));
-            var scroll = ScrollView.of(Stack.create().children(Stack.offset(ink, 0, 20_000_000)));
+            var ink = BoxWidget.create().size(8, 8).style(s -> s.bg(Color.WHITE));
+            var scroll = ScrollViewWidget.of(StackWidget.create().children(StackWidget.offset(ink, 0, 20_000_000)));
             ui.configureViewport(new Size(8, 8), 1, Color.TRANSPARENT);
             ui.mount(scroll.scrollTo(0, 20_000_000));
             var renderer = new CPURenderer();
@@ -290,10 +290,10 @@ final class CoreEndToEndRenderTest {
         try (var ui = new UIRuntime(); var pixels = surface(63, 10)) {
             var cells = new Widget[5];
             for (int i = 0; i < cells.length; i++) {
-                cells[i] = Box.create().size(10, 8).style(s -> s.bg(Color.srgb(1, 1, 1, 0.5f)));
+                cells[i] = BoxWidget.create().size(10, 8).style(s -> s.bg(Color.srgb(1, 1, 1, 0.5f)));
             }
             ui.configureViewport(new Size(50, 8), 1.25f, Color.TRANSPARENT);
-            ui.mount(Row.create().children(cells));
+            ui.mount(RowWidget.create().children(cells));
             new CPURenderer().render(commit(ui, 1), target(pixels));
             for (int x = 0; x < 63; x++) {
                 assertEquals(128, channel(pixels, x, 4, 3), 1);
@@ -306,12 +306,12 @@ final class CoreEndToEndRenderTest {
     void projectionFailureRecoversInsideTheSameSlot() {
         try (var ui = new UIRuntime(); var pixels = surface(16, 8)) {
             var opacity = Signal.ofFloat(1);
-            var failing = Box.create().style(s -> s.bg(Color.BLACK).opacity(opacity::get));
-            var replacement = Box.create().style(s -> s.bg(Color.WHITE));
+            var failing = BoxWidget.create().style(s -> s.bg(Color.BLACK).opacity(opacity::get));
+            var replacement = BoxWidget.create().style(s -> s.bg(Color.WHITE));
             var boundary = new ErrorBoundary(failing, ignored -> replacement).fixedSize(8, 8);
-            var stable = Box.create().size(8, 8).style(s -> s.bg(Color.BLACK)).repaintBoundary(true);
+            var stable = BoxWidget.create().size(8, 8).style(s -> s.bg(Color.BLACK)).repaintBoundary(true);
             ui.configureViewport(new Size(16, 8), 1, Color.TRANSPARENT);
-            ui.mount(Row.create().children(stable, boundary));
+            ui.mount(RowWidget.create().children(stable, boundary));
             var first = commit(ui, 1);
             var cached = Objects.requireNonNull(ui.sceneProjector().lastNode(stable));
             opacity.set(-1);
@@ -330,7 +330,7 @@ final class CoreEndToEndRenderTest {
     @Test
     void atomicScenePublication() {
         try (var ui = new UIRuntime()) {
-            var box = Box.create().style(s -> s.bg(Color.WHITE)).repaintBoundary(true);
+            var box = BoxWidget.create().style(s -> s.bg(Color.WHITE)).repaintBoundary(true);
             ui.configureViewport(new Size(12, 8), 1, Color.TRANSPARENT);
             ui.mount(box);
             var accepted = commit(ui, 1);

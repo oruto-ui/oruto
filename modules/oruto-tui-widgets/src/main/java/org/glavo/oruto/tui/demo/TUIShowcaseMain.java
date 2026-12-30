@@ -16,12 +16,12 @@ import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.core.widgets.VirtualList;
+import org.glavo.oruto.core.widgets.VirtualListWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.Path;
@@ -101,13 +101,13 @@ public final class TUIShowcaseMain {
             logs.set(List.copyOf(copy));
         };
 
-        var header = Box.create()
+        var header = BoxWidget.create()
                 .style(s -> s.paddingInline(8).paddingBlock(0)
                         .bg(theme.palette().surfaceElevated())
                         .foreground(theme.palette().accent()))
                 .child(TextWidget.of("Oruto TUI Showcase  |  Pure-Java ANSI/VT Engine"));
 
-        Widget overview = Column.create()
+        Widget overview = ColumnWidget.create()
                 .style(s -> s.paddingInline(8).paddingBlock(8).gap(8))
                 .children(
                         TextWidget.bind(() -> "Hello, " + nameInput.get() + " | Clicks: " + clicks.get()),
@@ -116,10 +116,10 @@ public final class TUIShowcaseMain {
                         ProgressBar.controlled(progress),
                         TextWidget.bind(status::get));
 
-        Widget controls = Column.create()
+        Widget controls = ColumnWidget.create()
                 .style(s -> s.paddingInline(8).paddingBlock(8).gap(8))
                 .children(
-                        Row.create().style(s -> s.gap(16)).children(
+                        RowWidget.create().style(s -> s.gap(16)).children(
                                 ActionButton.of("Trigger", () -> {
                                     clicks.set(clicks.peek() + 1);
                                     status.set("Triggered action #" + clicks.peek());
@@ -146,11 +146,11 @@ public final class TUIShowcaseMain {
                         }),
                         TextField.controlled(nameInput, val -> nameInput.set(val)).placeholder("Enter name"));
 
-        Widget logPane = Column.create()
+        Widget logPane = ColumnWidget.create()
                 .style(s -> s.paddingInline(8).paddingBlock(8).gap(4))
                 .children(
                         TextWidget.of("Event Log (Scrollable VirtualList):"),
-                        FlexItem.grow(1).applyTo(VirtualList.of(
+                        FlexItemWidget.grow(1).applyTo(VirtualListWidget.of(
                                 logs,
                                 entry -> entry,
                                 (item, idx) -> TextWidget.bind(item::get),
@@ -161,9 +161,9 @@ public final class TUIShowcaseMain {
                 TabItem.of("controls", "Controls", () -> controls),
                 TabItem.of("logs", "Logs", () -> logPane)), "overview");
 
-        return Column.create()
+        return ColumnWidget.create()
                 .style(s -> s.bg(theme.palette().canvas()).fontSize(TUIMetrics.CELL_HEIGHT_PX))
-                .children(header, FlexItem.grow(1).applyTo(tabs));
+                .children(header, FlexItemWidget.grow(1).applyTo(tabs));
     }
 
     /// Generates initial log lines for the virtualized log viewer.

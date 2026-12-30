@@ -66,7 +66,7 @@ final class MultiContextConcurrencyTest {
                             var image = context.assets().registerPixels(1, 1, 4,
                                     ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, pixel(id));
                             assertEquals(1_000_000, image.value());
-                            return Row.create().children(ImageWidget.of(preload, new Size(1, 1)),
+                            return RowWidget.create().children(ImageWidget.of(preload, new Size(1, 1)),
                                     ImageWidget.of(image, new Size(1, 1)), TextWidget.bind(text::get));
                         })) {
                             var context = session.context();
@@ -231,7 +231,7 @@ final class MultiContextConcurrencyTest {
         try (var host = new VirtualOutputHost(); var server = new Server(); var shared = new SharedAppAssets();
              var pool = RenderExecutor.sharedPool(1)) {
             assertThrows(UnsupportedOperationException.class,
-                    () -> OrutoApp.runMultiSessionWithHost(host, builder.build(), ctx -> Box.create()));
+                    () -> OrutoApp.runMultiSessionWithHost(host, builder.build(), ctx -> BoxWidget.create()));
             try (var defaults = new Server()) {
                 OrutoApp.runMultiSessionWithHost(defaults, builder.build(), ctx -> TextWidget.of("Default"));
             }

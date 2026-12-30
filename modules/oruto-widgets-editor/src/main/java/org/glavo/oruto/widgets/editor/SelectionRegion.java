@@ -17,10 +17,10 @@ import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.scene.OverlayPainter;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.core.widgets.TextBlock;
-import org.glavo.oruto.core.widgets.VirtualList;
+import org.glavo.oruto.core.widgets.VirtualListWidget;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.SolidBrush;
 import org.glavo.oruto.spi.clipboard.DataTransfer;
@@ -110,11 +110,11 @@ public final class SelectionRegion extends ContainerWidget implements OverlayPai
             clip = clip.intersect(bounds);
             dx = x;
             dy = y;
-            if (child instanceof ScrollView view) {
+            if (child instanceof ScrollViewWidget view) {
                 dx -= view.scrollX();
                 dy -= view.scrollY();
-            } else if (child instanceof VirtualList<?> list) dy -= list.localScrollOffset();
-        } else if (child instanceof Box b && b.clipContent()) clip = clip.intersect(bounds);
+            } else if (child instanceof VirtualListWidget<?> list) dy -= list.localScrollOffset();
+        } else if (child instanceof BoxWidget b && b.clipContent()) clip = clip.intersect(bounds);
         for (var nested : child.children()) collect(nested, dx, dy, clip, out);
     }
 

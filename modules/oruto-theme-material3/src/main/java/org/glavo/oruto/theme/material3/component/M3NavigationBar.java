@@ -14,10 +14,10 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -70,14 +70,14 @@ public final class M3NavigationBar extends Component {
     @Override
     protected Widget build(BuildContext cx) {
         tabs.clear();
-        var row = Row.create().crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        var row = RowWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH);
         for (int i = 0; i < items.size(); i++) {
             var item = items.get(i);
             int idx = i;
             var tab = new M3Destination(item, false, M3NavigationRail.LabelBehavior.ALL,
                     Signal.computed(() -> selectedId.get().equals(item.id())),
                     () -> onSelect.accept(item.id()), delta -> moveFocus(idx, delta));
-            FlexItem.grow(1f).applyTo(tab);
+            FlexItemWidget.grow(1f).applyTo(tab);
             tabs.add(tab);
         }
         row.children(tabs.toArray(Widget[]::new));

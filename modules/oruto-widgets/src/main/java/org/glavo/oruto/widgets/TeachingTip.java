@@ -16,8 +16,8 @@ import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
@@ -57,7 +57,7 @@ public final class TeachingTip extends ContainerWidget {
     /// Optional close button label.
     private @Nullable String closeLabel;
     /// Built card widget containing hero, title, subtitle, and ordered action buttons.
-    private @Nullable Box card;
+    private @Nullable BoxWidget card;
     /// Ordered action buttons from the latest build for inspection/tests.
     private @Unmodifiable List<ActionButton> orderedButtons = List.of();
 
@@ -205,12 +205,12 @@ public final class TeachingTip extends ContainerWidget {
         var etiquette = environment().get(PlatformEtiquette.KEY);
         orderedButtons = etiquette.orderActions(rawButtons, ActionButton::role);
         if (!orderedButtons.isEmpty()) {
-            rows.add(Flex.create(FlexDirection.INLINE).gap(8)
+            rows.add(FlexWidget.create(FlexDirection.INLINE).gap(8)
                     .children(orderedButtons.toArray(Widget[]::new)));
         }
-        var content = Flex.create(FlexDirection.BLOCK).gap(8)
+        var content = FlexWidget.create(FlexDirection.BLOCK).gap(8)
                 .children(rows.toArray(Widget[]::new));
-        card = Box.create().child(content);
+        card = BoxWidget.create().child(content);
         card.hitTestPolicy(HitTestPolicy.OPAQUE);
         card.style(s -> s.paddingInline(16).paddingBlock(12).borderWidth(1)
                 .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(Theme.from(environment()).metrics().popoverRadius()))

@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class ScrollViewPhysicsTest {
     /// Publishes a square viewport.
-    private static UIRuntime mount(ScrollView scroll, boolean reduced) {
+    private static UIRuntime mount(ScrollViewWidget scroll, boolean reduced) {
         var ui = new UIRuntime();
         ui.configureViewport(new Size(100, 100), 1, Color.WHITE);
         ui.mount(scroll, Environment.empty().with(Environment.REDUCED_MOTION, reduced));
@@ -44,9 +44,9 @@ final class ScrollViewPhysicsTest {
 
     /// A child taller than the viewport has three distinct alignments.
     @Test void children() {
-        var column = Column.create().children(Box.create().size(100, 150), Box.create().size(100, 140),
-                Box.create().size(100, 200));
-        var scroll = ScrollView.of(column);
+        var column = ColumnWidget.create().children(BoxWidget.create().size(100, 150), BoxWidget.create().size(100, 140),
+                BoxWidget.create().size(100, 200));
+        var scroll = ScrollViewWidget.of(column);
         try (var ui = mount(scroll, true)) {
             scroll.snapAlignY(ScrollSnapAlign.START).scrollTo(0, 165).snapToNearest();
             assertEquals(150, scroll.scrollY());
@@ -60,7 +60,7 @@ final class ScrollViewPhysicsTest {
 
     /// A fast release and a large wheel tick each advance one stop.
     @Test void grid() {
-        var scroll = ScrollView.of(Box.create().size(500, 500)).scrollOne(true)
+        var scroll = ScrollViewWidget.of(BoxWidget.create().size(500, 500)).scrollOne(true)
                 .snapIntervalY(50).snapAlignY(ScrollSnapAlign.START)
                 .snapIntervalX(25).snapAlignX(ScrollSnapAlign.CENTER);
         try (var ui = mount(scroll, true)) {
@@ -82,7 +82,7 @@ final class ScrollViewPhysicsTest {
     @Test void gesture() {
         var clicks = new AtomicInteger();
         var button = Button.of("Tap", clicks::incrementAndGet);
-        var scroll = ScrollView.of(Box.create().size(100, 500).child(button));
+        var scroll = ScrollViewWidget.of(BoxWidget.create().size(100, 500).child(button));
         try (var ui = mount(scroll, false)) {
             touch(ui, PointerAction.DOWN, 80, 1);
             touch(ui, PointerAction.MOVE, 76, 10);
@@ -108,9 +108,9 @@ final class ScrollViewPhysicsTest {
 
     /// A boundary can contain or forward wheel motion.
     @Test void chaining() {
-        var inner = ScrollView.of(Box.create().size(100, 200)).scrollTo(0, 100).scrollChaining(false);
-        var outer = ScrollView.of(Column.create().children(Box.create().size(100, 100).child(inner),
-                Box.create().size(100, 200)));
+        var inner = ScrollViewWidget.of(BoxWidget.create().size(100, 200)).scrollTo(0, 100).scrollChaining(false);
+        var outer = ScrollViewWidget.of(ColumnWidget.create().children(BoxWidget.create().size(100, 100).child(inner),
+                BoxWidget.create().size(100, 200)));
         try (var ui = mount(outer, false)) {
             wheel(ui, 27);
             assertEquals(0, outer.scrollY());
@@ -122,7 +122,7 @@ final class ScrollViewPhysicsTest {
 
     /// Explicit changes, new contacts and disposal stop animation.
     @Test void interruption() {
-        var scroll = ScrollView.of(Box.create().size(100, 500)).snapIntervalY(50).snapAlignY(ScrollSnapAlign.START);
+        var scroll = ScrollViewWidget.of(BoxWidget.create().size(100, 500)).snapIntervalY(50).snapAlignY(ScrollSnapAlign.START);
         try (var ui = mount(scroll, false)) {
             wheel(ui, 1);
             assertEquals(1, ui.activeTickers());

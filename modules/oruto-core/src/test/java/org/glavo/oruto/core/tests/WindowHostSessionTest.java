@@ -22,7 +22,7 @@ import org.glavo.oruto.spi.ime.IMEInputMode;
 import org.glavo.oruto.spi.surface.HostKeyAction;
 import org.glavo.oruto.spi.surface.HostKeyEvent;
 import org.glavo.oruto.core.widgets.ImageWidget;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.spi.host.HostEventLoop;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.WindowDescriptor;
@@ -39,7 +39,7 @@ import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.ScrollPhase;
 import org.glavo.oruto.core.input.ScrollSource;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.spi.surface.PopupAnchor;
 import org.glavo.oruto.spi.surface.PopupFlipRule;
 import org.glavo.oruto.spi.surface.PopupSurface;
@@ -98,7 +98,7 @@ final class WindowHostSessionTest {
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var overlay = new Overlay();
             overlay.children(Button.of("Dismiss"));
-            session.mount(Stack.create().children(overlay));
+            session.mount(StackWidget.create().children(overlay));
             session.setBackHandler(() -> fail("Back reached application"));
             ui.inputDispatcher().setKeyFilter(key -> key.physicalKey() == org.glavo.oruto.core.input.PhysicalKey.ESCAPE);
             assertTrue(Objects.requireNonNull(host.back).getAsBoolean());
@@ -108,7 +108,7 @@ final class WindowHostSessionTest {
     /// Insets can change independently of scale, and Back dismisses popups before navigating.
     @Test void mobileSession() {
         var host = new MobileHost();
-        var root = Box.create();
+        var root = BoxWidget.create();
         try (var session = new WindowHostSession(host, host, new UIRuntime(), (surface, scene, damage) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(root);
@@ -144,7 +144,7 @@ final class WindowHostSessionTest {
         var received = new ArrayList<PointerEvent>();
         try (var session = new WindowHostSession(host, host, new UIRuntime(), (surface, scene, damage) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-            session.mount(Box.create().onPointer(EventPhase.AT_TARGET, cx -> received.add(cx.event())));
+            session.mount(BoxWidget.create().onPointer(EventPhase.AT_TARGET, cx -> received.add(cx.event())));
             host.listener().onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, HostPointerAction.SCROLL,
                     50, 50, 1, 2, 0, 0, 0, host.nanoTime(), HostScrollSource.TRACKPAD, HostScrollPhase.CHANGED, true, true));
             var sample = received.getFirst().withPredictedScrollEpoch(12).snapshot();
@@ -232,7 +232,7 @@ final class WindowHostSessionTest {
         var borrowed = new ImageResourceId(2);
         var frees = new AtomicInteger();
         var returns = new AtomicInteger();
-        var root = Stack.create().children(
+        var root = StackWidget.create().children(
                 ImageWidget.of(owned, new Size(20, 20)), ImageWidget.of(borrowed, new Size(10, 10)));
         tracker.registerOwned(ResourceKey.of(owned), () -> {
             assertFalse(host.closed);

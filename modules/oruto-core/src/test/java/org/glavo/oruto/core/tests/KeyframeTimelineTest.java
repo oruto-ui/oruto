@@ -10,7 +10,7 @@ import org.glavo.oruto.core.animation.Easing;
 import org.glavo.oruto.core.animation.KeyframePlayer;
 import org.glavo.oruto.core.animation.KeyframeTimeline;
 import org.glavo.oruto.core.animation.SpringSpec;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -62,7 +62,7 @@ final class KeyframeTimelineTest {
         var timeline = b.build(s -> s.get(x));
         var reduced = new AtomicBoolean(false);
         var trigger = Signal.of(0);
-        var root = Box.create();
+        var root = BoxWidget.create();
 
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(100, 100), 1f, Color.WHITE);

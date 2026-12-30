@@ -62,7 +62,7 @@ final class ProductivityControlsTest {
     @Test void single() {
         try (var app = host()) {
             var picker = Autocomplete.of(options(), null);
-            app.mount(Column.create().children(picker));
+            app.mount(ColumnWidget.create().children(picker));
             var target = new FocusTarget(picker.input());
             assertTrue(app.runtime().focusManager().requestFocus(target, true));
             app.pressKey(A, 0, "a");
@@ -88,7 +88,7 @@ final class ProductivityControlsTest {
     @Test void pointerSelection() {
         try (var app = host()) {
             var picker = Autocomplete.of(options(), null);
-            app.mount(Column.create().children(picker));
+            app.mount(ColumnWidget.create().children(picker));
             var box = bounds(app, picker.input());
             app.click(box.centerX(), box.centerY());
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.LIST_ITEM, "Azure")));
@@ -103,7 +103,7 @@ final class ProductivityControlsTest {
     @Test void multi() {
         try (var app = host()) {
             var picker = Autocomplete.multi(options(), List.of());
-            app.mount(Column.create().children(picker));
+            app.mount(ColumnWidget.create().children(picker));
             app.runtime().focusManager().requestFocus(new FocusTarget(picker.input()), true);
             app.pressKey(DOWN, 0, null);
             app.pressKey(ENTER, 0, null);
@@ -126,7 +126,7 @@ final class ProductivityControlsTest {
                     CommandItem.of("long", "Other great things", () -> result.set(2)),
                     CommandItem.of("open", "Open Graphics", () -> result.set(1))));
             var prior = ActionButton.of("Launch", palette::open);
-            var root = Stack.create().children(prior, palette);
+            var root = StackWidget.create().children(prior, palette);
             palette.registerShortcut(root);
             app.mount(root);
             app.pressKey(K, KeyEvent.CTRL, null);
@@ -177,7 +177,7 @@ final class ProductivityControlsTest {
 
     /// Creates one workspace item.
     private static TabItem<Integer> tab(int key) {
-        return TabItem.closable(key, "Tab " + key, () -> Box.create().height(60));
+        return TabItem.closable(key, "Tab " + key, () -> BoxWidget.create().height(60));
     }
 
     /// Gets the current header bounds.
@@ -240,7 +240,7 @@ final class ProductivityControlsTest {
     @Test void autocompleteChevronToggle() {
         try (var app = host()) {
             var picker = Autocomplete.of(options(), null);
-            app.mount(Column.create().children(picker));
+            app.mount(ColumnWidget.create().children(picker));
             var field = bounds(app, picker);
             float chevronX = field.maxX() - 12f;
             float chevronY = field.centerY();

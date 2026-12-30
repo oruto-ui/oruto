@@ -11,7 +11,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.widgets.TabItem;
 import org.glavo.oruto.widgets.Tabs;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -25,10 +25,10 @@ final class TabsCloseLockAndIndicatorTest {
     /// Pointer close engages width lock; pointer exit releases it cleanly with zero idle wakeups.
     @Test void pointerCloseLocksWidthUntilExit() {
         var list = Signal.of(List.of(
-                TabItem.closable("a", "One", () -> Box.create()),
-                TabItem.closable("b", "Two", () -> Box.create()),
-                TabItem.closable("c", "Three", () -> Box.create()),
-                TabItem.closable("d", "Four", () -> Box.create())));
+                TabItem.closable("a", "One", () -> BoxWidget.create()),
+                TabItem.closable("b", "Two", () -> BoxWidget.create()),
+                TabItem.closable("c", "Three", () -> BoxWidget.create()),
+                TabItem.closable("d", "Four", () -> BoxWidget.create())));
         var selected = Signal.of("a");
         var tabs = Tabs.dynamic(list, selected, selected::set)
                 .onClose(key -> {
@@ -69,8 +69,8 @@ final class TabsCloseLockAndIndicatorTest {
     @Test void slidingIndicatorFollowsSelection() {
         var selected = Signal.of("a");
         var tabs = Tabs.controlled(List.of(
-                TabItem.of("a", "First", () -> Box.create()),
-                TabItem.of("b", "Second", () -> Box.create())), selected, selected::set);
+                TabItem.of("a", "First", () -> BoxWidget.create()),
+                TabItem.of("b", "Second", () -> BoxWidget.create())), selected, selected::set);
 
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(300f, 100f), 1f, Color.WHITE);

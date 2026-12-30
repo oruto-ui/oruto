@@ -19,7 +19,7 @@ import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.style.TweenTransition;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.scene.DisplayListSink;
 import org.glavo.oruto.scene.GlyphHintingMode;
 import org.glavo.oruto.scene.OpticalGlassSpec;
@@ -102,13 +102,13 @@ final class DisplayMediumAndSubpixelTest {
             }
             @Override public boolean supportsIndependentPresentation(Surface surface) { return true; }
         };
-        var box = Box.create().width(100f).height(100f).style(s -> s
+        var box = BoxWidget.create().width(100f).height(100f).style(s -> s
                 .background(Color.argb8(0xFF2563EB))
                 .opacity(1f)
                 .pseudo(org.glavo.oruto.core.style.PseudoState.HOVERED, h -> h.opacity(0.05f))
                 .transition(org.glavo.oruto.core.style.StyleKey.OPACITY,
                         new TweenTransition(1_500_000_000L, Easing.LINEAR)));
-        var root = Box.create().children(box);
+        var root = BoxWidget.create().children(box);
         var ui = new UIRuntime();
         try (var session = new WindowHostSession(host, host, ui, presenter,
                 new ResourceLifecycleTracker(), RenderThreadingMode.DEDICATED_RENDER_THREAD)) {
@@ -156,7 +156,7 @@ final class DisplayMediumAndSubpixelTest {
             }
         };
 
-        var card = Box.create()
+        var card = BoxWidget.create()
                 .width(120f)
                 .height(80f)
                 .opticalGlass(OpticalGlassSpec.frosted(12f, Color.argb8(0x40FFFFFF)))

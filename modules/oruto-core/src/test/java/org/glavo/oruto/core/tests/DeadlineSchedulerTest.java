@@ -10,7 +10,7 @@ import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.ErrorBoundary;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.PopupAnchor;
 import org.glavo.oruto.spi.surface.PopupFlipRule;
@@ -109,8 +109,8 @@ final class DeadlineSchedulerTest {
     /// Mounted callbacks recover through the nearest boundary and retire sibling deadlines.
     @Test void mountedFailure() {
         try (var ui = new UIRuntime()) {
-            var child = Box.create();
-            var fallback = Box.create();
+            var child = BoxWidget.create();
+            var fallback = BoxWidget.create();
             ui.mount(new ErrorBoundary(child, error -> fallback));
             ui.commitFrame(0);
             var scope = child.mountScope();
@@ -151,7 +151,7 @@ final class DeadlineSchedulerTest {
         var calls = new AtomicInteger();
         try (var session = new WindowHostSession(host, host, ui, (surface, scene, damage) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-            session.mount(Box.create());
+            session.mount(BoxWidget.create());
             var queue = ui.deadlines();
             queue.scheduleAt(100, calls::incrementAndGet);
             queue.scheduleAt(200, calls::incrementAndGet);
@@ -173,7 +173,7 @@ final class DeadlineSchedulerTest {
             assertTrue(host.alarms.isEmpty());
             queue.scheduleAt(300, () -> fail("Window closed"));
             var anchor = new PopupAnchor(Rect.EMPTY, Point.ZERO, PopupFlipRule.NONE);
-            try (var popup = session.openPopup(anchor, new Size(50, 50), Box.create())) {
+            try (var popup = session.openPopup(anchor, new Size(50, 50), BoxWidget.create())) {
                 popup.runtime().deadlines().scheduleAt(400, () -> fail("Popup closed"));
                 assertEquals(2, host.alarms.size());
             }

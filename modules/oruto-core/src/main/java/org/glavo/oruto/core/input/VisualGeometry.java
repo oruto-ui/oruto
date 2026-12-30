@@ -6,7 +6,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.internal.PaintOrder;
 import org.glavo.oruto.core.internal.ProjectedTransform;
 import org.glavo.oruto.core.internal.ProjectedComposition;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.scene.RoundedRectClip;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -107,7 +107,7 @@ record VisualGeometry(@Nullable Transform transform, Clip clip, boolean elevated
     VisualGeometry clipped(Widget widget, Rect world, float scale) {
         var bounds = world;
         var radii = CornerRadii.ZERO;
-        if (!widget.isViewportClipBoundary() && widget instanceof Box box) {
+        if (!widget.isViewportClipBoundary() && widget instanceof BoxWidget box) {
             var shape = PaintOrder.contentClip(box, world, scale);
             bounds = shape.bounds();
             if (shape instanceof RoundedRectClip rounded) radii = rounded.roundedRect().normalizedRadii();

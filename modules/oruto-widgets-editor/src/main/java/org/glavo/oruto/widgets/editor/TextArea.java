@@ -164,9 +164,9 @@ public final class TextArea extends Component implements FormInputContainer {
             return limit == 0 || n < limit * .9 ? palette().textSecondary()
                     : n >= limit ? palette().negative() : palette().notice();
         }));
-        var row = Flex.create(FlexDirection.INLINE).mainAxisAlignment(MainAxisAlignment.END).children(label);
-        return Flex.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(FlexItem.grow(1).applyTo(new ContentSlot(editor)), row);
+        var row = FlexWidget.create(FlexDirection.INLINE).mainAxisAlignment(MainAxisAlignment.END).children(label);
+        return FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(FlexItemWidget.grow(1).applyTo(new ContentSlot(editor)), row);
     }
 
     /// Reserves padding outside the editor's own inline text inset.

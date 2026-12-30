@@ -1,7 +1,7 @@
 package org.glavo.oruto.example.gallery;
 
-import org.glavo.oruto.core.widgets.BreakpointSwitch;
-import org.glavo.oruto.core.widgets.ReadableStage;
+import org.glavo.oruto.core.widgets.BreakpointSwitchWidget;
+import org.glavo.oruto.core.widgets.ReadableStageWidget;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
@@ -11,7 +11,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.EnvironmentProvider;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusOrigin;
@@ -19,15 +19,15 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.host.WindowManager;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.Row;
-import org.glavo.oruto.core.widgets.ScrollView;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.devtools.DevToolsSession;
 import org.glavo.oruto.scene.Brush;
@@ -201,7 +201,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     /// Keeps the control mounted while the selected renderer changes.
     private Widget backendControl() {
         var options = Signal.computed(() -> renderers.options().apply(state.backendId.get()));
-        return Switch.of(options, choices -> choices.size() == 1
+        return SwitchWidget.of(options, choices -> choices.size() == 1
                 ? GalleryComponents.badge(() -> state.backendLabel(choices.getFirst()), GalleryComponents.Tone.INFORMATIVE)
                 : buildBackendCombo(choices));
     }
@@ -269,7 +269,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             state.chineseVertical.get();
             return new Layout(locale, state.writingMode());
         });
-        return ToastHost.of(state.toasts, Switch.of(shell, key -> localizedView(StudioMessages.forLocale(key.locale()))));
+        return ToastHost.of(state.toasts, SwitchWidget.of(shell, key -> localizedView(StudioMessages.forLocale(key.locale()))));
     }
 
     /// Locale and writing mode determine the layout direction.
@@ -286,43 +286,43 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
         var navDrawer = Drawer.controlled(m.appTitle(), state.navDrawerOpen, state.navDrawerOpen::set,
                 () -> buildRailContent(m, true)).side(DrawerSide.START).extent(268f);
 
-        var responsiveBody = BreakpointSwitch.ofCompact(COMPACT_BREAKPOINT, compact -> {
+        var responsiveBody = BreakpointSwitchWidget.ofCompact(COMPACT_BREAKPOINT, compact -> {
             // Create menus per responsive branch so switching compact/wide never re-attaches a live child.
-            var menus = Switch.of(checks, current -> buildMenuBar(m, current));
+            var menus = SwitchWidget.of(checks, current -> buildMenuBar(m, current));
             var controls = headerControls(tools, m, launcher, compact);
-            var header = buildHeader(state.vertical() ? Box.create() : menus,
-                    state.vertical() ? Box.create() : controls, m, compact);
+            var header = buildHeader(state.vertical() ? BoxWidget.create() : menus,
+                    state.vertical() ? BoxWidget.create() : controls, m, compact);
             var workspace = buildWorkspace(m, overlays, compact);
-            var body = Column.create().crossAxisAlignment(CrossAxisAlignment.STRETCH);
+            var body = ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.STRETCH);
             if (state.vertical()) {
                 var stripItems = new ArrayList<Widget>();
                 if (compact) stripItems.add(navToggle(m));
                 stripItems.add(menus);
-                stripItems.add(FlexItem.grow(1).applyTo(Box.create()));
+                stripItems.add(FlexItemWidget.grow(1).applyTo(BoxWidget.create()));
                 stripItems.add(controls);
-                var strip = Box.create().child(Flex.create(FlexDirection.INLINE).gap(6f)
+                var strip = BoxWidget.create().child(FlexWidget.create(FlexDirection.INLINE).gap(6f)
                         .crossAxisAlignment(CrossAxisAlignment.CENTER).children(stripItems.toArray(Widget[]::new)));
                 strip.style(s -> s.paddingBlock(8f).paddingInline(4f)
                         .bind(StyleKey.BACKGROUND, () -> Brush.solid(chrome(strip, false))));
-                var center = Flex.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+                var center = FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH);
                 if (compact) {
                     center.children(strip, chromeDivider(true),
-                            FlexItem.grow(1).applyTo(workspace),
+                            FlexItemWidget.grow(1).applyTo(workspace),
                             chromeDivider(true), buildStatusBar(m));
                 } else {
                     center.children(strip, chromeDivider(true), buildRail(m),
-                            chromeDivider(true), FlexItem.grow(1).applyTo(workspace),
+                            chromeDivider(true), FlexItemWidget.grow(1).applyTo(workspace),
                             chromeDivider(true), buildStatusBar(m));
                 }
                 var topTitle = new EnvironmentProvider(
                         Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB), header);
-                body.children(topTitle, FlexItem.grow(1).applyTo(center), utility.promptBar());
+                body.children(topTitle, FlexItemWidget.grow(1).applyTo(center), utility.promptBar());
             } else {
                 var center = compact
                         ? workspace
-                        : Flex.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                                buildRail(m), chromeDivider(true), FlexItem.grow(1).applyTo(workspace));
-                body.children(header, FlexItem.grow(1).applyTo(center),
+                        : FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                                buildRail(m), chromeDivider(true), FlexItemWidget.grow(1).applyTo(workspace));
+                body.children(header, FlexItemWidget.grow(1).applyTo(center),
                         chromeDivider(false), buildStatusBar(m), utility.promptBar());
             }
             body.onNavigation(cx -> {
@@ -340,13 +340,13 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             return body;
         });
 
-        var canvas = Box.create().child(responsiveBody);
+        var canvas = BoxWidget.create().child(responsiveBody);
         canvas.style(s -> s
                 .textOrientation(state.verticalRl() ? TextOrientation.CJK_SMART : TextOrientation.MIXED)
                 .combineDigits(state.verticalRl() ? 2 : 0)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(chrome(canvas, true)))
                 .bind(StyleKey.FONT_FAMILY, () -> DemoFonts.familyStack(state.uiFontFamily.get())));
-        var shell = Stack.create().children(canvas, navDrawer, overlays.reset(), overlays.apply(), overlays.drawer(),
+        var shell = StackWidget.create().children(canvas, navDrawer, overlays.reset(), overlays.apply(), overlays.drawer(),
                 overlays.preview(), launcher, Material3Page.snackbar(state), Material3Page.sheet(state),
                 Material3Page.dialog(state));
         launcher.registerShortcut(shell);
@@ -355,8 +355,8 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
 
     /// Reserves divider space only for themes using wireframe separation.
     private Widget chromeDivider(boolean vertical) {
-        return Switch.of(Signal.computed(() -> state.theme.get().extension(Material3Tokens.class) != null),
-                tonal -> tonal ? Box.create().size(0f, 0f) : GalleryComponents.divider(vertical));
+        return SwitchWidget.of(Signal.computed(() -> state.theme.get().extension(Material3Tokens.class) != null),
+                tonal -> tonal ? BoxWidget.create().size(0f, 0f) : GalleryComponents.divider(vertical));
     }
 
     /// Selects the window canvas or a recessed navigation surface.
@@ -375,7 +375,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
         var host = session.platformHost();
         var activeFontPicker = picker.active();
         var fontOpener = picker.open();
-        return Switch.of(state.page, current -> {
+        return SwitchWidget.of(state.page, current -> {
             var content = switch (current) {
                 case GalleryState.PAGE_DESIGN -> ControlsPage.build(state, overlays,
                         desktop == null ? null : () -> state.openSyncedInspector.run(),
@@ -395,8 +395,8 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                     || current == GalleryState.PAGE_PLATFORM) {
                 return content;
             }
-            var staged = ReadableStage.of(STAGE_MAX_WIDTH, content).compact(compact);
-            var scroll = ScrollView.of(staged);
+            var staged = ReadableStageWidget.of(STAGE_MAX_WIDTH, content).compact(compact);
+            var scroll = ScrollViewWidget.of(staged);
             scroll.testTag("gallery.workspaceScroll");
             return state.vertical() ? scroll.fitHeight(true) : scroll.fitWidth(true);
         });
@@ -529,7 +529,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                     .selected(tools.state().open());
             items.add(Tooltip.of(inspector, m.inspector()).shortcut("F12").placement(placement));
         }
-        return Flex.create(FlexDirection.INLINE).gap(2f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+        return FlexWidget.create(FlexDirection.INLINE).gap(2f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(items.toArray(Widget[]::new));
     }
 
@@ -554,30 +554,30 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
         /// Places the separator beside right-aligned caption controls.
         @Override protected Widget build(BuildContext cx) {
             if (!cx.environment().get(PlatformEtiquette.KEY).windowControlsOnRight()) return controls;
-            var separator = Box.create().size(1f, 16f);
+            var separator = BoxWidget.create().size(1f, 16f);
             separator.style(s -> s.bind(StyleKey.BACKGROUND,
                     () -> Brush.solid(GalleryComponents.m3Tokens(separator.environment()) == null
                             ? Theme.from(separator.environment()).palette().borderSubtle() : Color.TRANSPARENT)));
-            return Row.create().gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(controls, separator);
+            return RowWidget.create().gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(controls, separator);
         }
     }
 
     /// Uses native caption integration when available and shows a drawer toggle when compact.
     private Widget buildHeader(Widget menus, Widget trailing, StudioMessages m, boolean compact) {
-        var brand = Row.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+        var brand = RowWidget.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 GalleryIcons.brandEmblem(24f),
                 GalleryComponents.text(m.appTitle(), 14f, 700, false).maxLines(1));
         Widget leading;
         if (state.vertical()) {
-            leading = compact ? Row.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+            leading = compact ? RowWidget.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                     .children(navToggle(m), brand) : brand;
         } else if (compact) {
-            leading = Row.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+            leading = RowWidget.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                     .children(navToggle(m), brand);
         } else {
-            leading = Row.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                    Box.create().style(s -> s.paddingInline(6f)).child(brand),
-                    Box.create().size(1f, 18f).style(s -> s.bind(StyleKey.BACKGROUND,
+            leading = RowWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                    BoxWidget.create().style(s -> s.paddingInline(6f)).child(brand),
+                    BoxWidget.create().size(1f, 18f).style(s -> s.bind(StyleKey.BACKGROUND,
                             () -> Brush.solid(GalleryComponents.m3Tokens(brand.environment()) == null
                             ? Theme.from(brand.environment()).palette().borderSubtle() : Color.TRANSPARENT))),
                     menus);
@@ -590,18 +590,18 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                     .onClose(session.platformHost().eventLoop()::requestExit);
         }
 
-        var bar = Box.create().child(
-                Row.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        leading, FlexItem.grow(1).applyTo(Box.create()), trailing));
+        var bar = BoxWidget.create().child(
+                RowWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                        leading, FlexItemWidget.grow(1).applyTo(BoxWidget.create()), trailing));
         bar.style(s -> s.paddingInline(14f).paddingBlock(8f)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(chrome(bar, false))));
-        return Flex.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        return FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(bar, chromeDivider(false));
     }
 
     /// Builds the persistent wide sidebar rail with six curated destinations.
     private Widget buildRail(StudioMessages m) {
-        var rail = Box.create();
+        var rail = BoxWidget.create();
         rail.width(state.vertical() ? 268f : 220f);
         rail.child(buildRailContent(m, false));
         rail.style(s -> s.paddingInline(12f).paddingBlock(14f)
@@ -611,7 +611,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
 
     /// Builds the grouped navigation items and renderer selector shared by the rail and compact drawer.
     private Widget buildRailContent(StudioMessages m, boolean inDrawer) {
-        var navContent = Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+        var navContent = FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 navGroup(m.navDiscover(), List.of(
                         new NavSpec(GalleryState.PAGE_OVERVIEW, GalleryIcons.Icon.OVERVIEW, m.navOverview()),
                         new NavSpec(GalleryState.PAGE_DESIGN, GalleryIcons.Icon.CONTROLS, m.navControls()),
@@ -623,26 +623,26 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                         new NavSpec(GalleryState.PAGE_PLATFORM, GalleryIcons.Icon.PLATFORM, m.navPlatform())),
                         inDrawer));
 
-        var footer = Flex.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+        var footer = FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 chromeDivider(state.vertical() && !inDrawer),
                 GalleryComponents.text(m.menuRenderer(), 10.5f, 700, true).maxLines(1),
                 backendControl());
 
         if (inDrawer) {
             // Drawer already wraps its body in a ScrollView; avoid nesting an unbounded inner ScrollView.
-            return Flex.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+            return FlexWidget.create(FlexDirection.BLOCK).gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                     .children(navContent, footer);
         }
         var navScroll = state.vertical()
-                ? ScrollView.of(navContent).fitHeight(true)
-                : ScrollView.of(navContent).fitWidth(true);
+                ? ScrollViewWidget.of(navContent).fitHeight(true)
+                : ScrollViewWidget.of(navContent).fitWidth(true);
         if (state.vertical()) {
-            return Row.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                    FlexItem.grow(1).applyTo(navScroll),
+            return RowWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
+                    FlexItemWidget.grow(1).applyTo(navScroll),
                     footer);
         }
-        return Flex.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(FlexItem.grow(1).applyTo(navScroll), footer);
+        return FlexWidget.create(FlexDirection.BLOCK).gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                .children(FlexItemWidget.grow(1).applyTo(navScroll), footer);
     }
 
     /// Descriptor for one sidebar navigation destination.
@@ -652,7 +652,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     /// Builds a grouped sidebar navigation section.
     private Widget navGroup(String caption, List<NavSpec> specs, boolean closeDrawerOnClick) {
         var list = new ArrayList<Widget>(specs.size() + 1);
-        list.add(Box.create().style(s -> s.paddingInline(10f).paddingBlock(6f))
+        list.add(BoxWidget.create().style(s -> s.paddingInline(10f).paddingBlock(6f))
                 .child(GalleryComponents.text(caption, 10f, 700, true).maxLines(1)));
         for (var spec : specs) {
             var selected = Signal.computed(() -> state.page.get() == spec.page());
@@ -662,7 +662,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 state.statusMessage.set(state.messages().opened(spec.label()));
             }, "gallery.page." + spec.page()));
         }
-        return Flex.create(FlexDirection.BLOCK).gap(2f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        return FlexWidget.create(FlexDirection.BLOCK).gap(2f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(list.toArray(Widget[]::new));
     }
 
@@ -687,10 +687,10 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             return loc.toLanguageTag() + " " + dir;
         }, 11.5f, 500, true).maxLines(1));
 
-        var bar = Box.create().child(
-                Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                        FlexItem.grow(1).applyTo(left),
-                        Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+        var bar = BoxWidget.create().child(
+                FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
+                        FlexItemWidget.grow(1).applyTo(left),
+                        FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                                 .children(rightItems.toArray(Widget[]::new))));
         bar.style(s -> s.paddingInline(16f).paddingBlock(6f)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(chrome(bar, false))));

@@ -39,8 +39,8 @@ public final class ToastHost extends ContainerWidget {
     private ToastHost(ToastController controller, Widget child) {
         this.controller = controller;
         body = new EnvironmentProvider(Environment.empty().with(CONTROLLER, controller), child);
-        stack = KeyedEach.of(controller.activeToasts(), ToastEntry::id, (value, index) ->
-                Show.when(() -> index.get() < limit, () -> new Slot(value.peek(), index)));
+        stack = KeyedEachWidget.of(controller.activeToasts(), ToastEntry::id, (value, index) ->
+                ShowWidget.when(() -> index.get() < limit, () -> new Slot(value.peek(), index)));
         children(body, stack);
     }
 
@@ -149,7 +149,7 @@ public final class ToastHost extends ContainerWidget {
             parts.add(new Component() {
                 @Override protected Widget build(BuildContext cx) {
                     if (!cx.environment().containsLocal(TextWidget.FONTS) && cx.environment().get(Environment.FONT_MANAGER) == null)
-                        return Box.create().size(request.message().length() * 8, 20);
+                        return BoxWidget.create().size(request.message().length() * 8, 20);
                     return TextWidget.of(request.message()).maxLines(1).overflow(org.glavo.oruto.text.TextOverflow.ELLIPSIS)
                             .style(s -> s.bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().textPrimary()));
                 }
@@ -159,7 +159,7 @@ public final class ToastHost extends ContainerWidget {
                 Objects.requireNonNull(request.onAction()).run();
             }));
             if (request.dismissible()) parts.add(ActionButton.of("×", () -> controller.dismiss(entry.id())).controlStyle(ControlStyle.QUIET));
-            children(Box.create().child(Flex.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER).children(parts.toArray(Widget[]::new)))
+            children(BoxWidget.create().child(FlexWidget.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER).children(parts.toArray(Widget[]::new)))
                     .style(s -> s.rounded(8).paddingInline(6).paddingBlock(4)
                             .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().surfaceElevated()))));
             onFocusIn(e -> pause(hover, true));

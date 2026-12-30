@@ -3,7 +3,7 @@ package org.glavo.oruto.theme.fluent2;
 import java.util.Objects;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.OpticalGlassSpec;
 import org.glavo.oruto.spi.host.DisplayMedium;
@@ -61,7 +61,7 @@ public final class Fluent2Acrylic {
     }
 
     /// Applies reactive Fluent 2 Acrylic styling (or solid fallback) to {@code box}.
-    public static Box apply(Box box, AcrylicKind kind, Environment env) {
+    public static BoxWidget apply(BoxWidget box, AcrylicKind kind, Environment env) {
         Objects.requireNonNull(box, "box");
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(env, "env");

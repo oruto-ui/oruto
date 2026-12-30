@@ -5,7 +5,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.scene.ClipShape;
 import org.glavo.oruto.scene.RectClip;
 import org.glavo.oruto.scene.RoundedRectClip;
@@ -110,7 +110,7 @@ public final class PaintOrder {
     }
 
     /// The child clip lies inside the box border and respects its rounded corners.
-    public static ClipShape contentClip(Box box, Rect bounds, float scale) {
+    public static ClipShape contentClip(BoxWidget box, Rect bounds, float scale) {
         float bw = box.borderWidth().toLogical(scale);
         var inner = bw > 0 ? bounds.inset(bw, bw) : bounds;
         var r = RoundedRect.of(bounds, box.resolvedCornerRadii(scale)).normalizedRadii();

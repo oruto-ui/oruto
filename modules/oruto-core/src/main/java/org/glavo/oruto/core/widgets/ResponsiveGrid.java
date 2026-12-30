@@ -1,153 +1,104 @@
 package org.glavo.oruto.core.widgets;
 
-import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.component.ContainerWidget;
-import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.layout.*;
-import org.jetbrains.annotations.NotNullByDefault;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
+
+import java.util.ArrayList;
 import java.util.List;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSpec;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
-/// Auto-fitting equal inline tracks with logical block progression.
+/// Immutable declarative specification for {@link ResponsiveGridWidget}.
 @NotNullByDefault
-public final class ResponsiveGrid extends ContainerWidget {
-    /// Preferred minimum track extent.
-    private final float minimum;
-    /// Track and run gaps.
-    private float columnGap, rowGap;
-    /// Inclusive column range, capped by the item count.
-    private int minColumns = 1, maxColumns = Integer.MAX_VALUE;
-    /// Whether to equalize cells within a row.
-    private boolean uniform = true;
+public final class ResponsiveGrid extends AbstractWidgetSpec<ResponsiveGrid> {
+    /// Minimum column width in logical units.
+    private final float minColumnWidth;
+    /// Optional column gap.
+    private final @Nullable Float columnGap;
+    /// Optional row gap.
+    private final @Nullable Float rowGap;
+    /// Optional minimum column count.
+    private final @Nullable Integer minColumns;
+    /// Optional maximum column count.
+    private final @Nullable Integer maxColumns;
+    /// Whether rows share a uniform height.
+    private final boolean uniformRowHeight;
+    /// Ordered child specs.
+    private final @Unmodifiable List<WidgetSpec> children;
 
-    /// Retains each cell across track count changes.
-    private ResponsiveGrid(float minItemWidth, Widget[] items) {
-        minimum = AdaptiveLayout.positive(minItemWidth);
-        children(items);
+    /// Full immutable constructor.
+    private ResponsiveGrid(WidgetModifiers modifiers, float minColumnWidth,
+                               @Nullable Float columnGap, @Nullable Float rowGap,
+                               @Nullable Integer minColumns, @Nullable Integer maxColumns,
+                               boolean uniformRowHeight, @Unmodifiable List<WidgetSpec> children) {
+        super(modifiers);
+        this.minColumnWidth = minColumnWidth;
+        this.columnGap = columnGap;
+        this.rowGap = rowGap;
+        this.minColumns = minColumns;
+        this.maxColumns = maxColumns;
+        this.uniformRowHeight = uniformRowHeight;
+        this.children = children;
     }
 
-    /// Creates a grid in source order.
-    public static ResponsiveGrid of(float minItemWidth, Widget... items) {
-        return new ResponsiveGrid(minItemWidth, items);
+    /// Creates a responsive grid spec with {@code minColumnWidth}.
+    public static ResponsiveGrid of(float minColumnWidth, WidgetSpec... children) {
+        return new ResponsiveGrid(WidgetModifiers.EMPTY, minColumnWidth, null, null, null, null, false, List.of(children));
     }
 
-    /// Takes a snapshot of the item order.
-    public static ResponsiveGrid of(float minItemWidth, List<? extends Widget> items) {
-        return of(minItemWidth, items.toArray(Widget[]::new));
+    @Override
+    protected ResponsiveGrid withModifiers(WidgetModifiers next) {
+        return new ResponsiveGrid(next, minColumnWidth, columnGap, rowGap, minColumns, maxColumns, uniformRowHeight, children);
     }
 
-    /// Sets the column gap.
-    public ResponsiveGrid columnGap(float value) {
-        checkMutation();
-        columnGap = AdaptiveLayout.extent(value);
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
+    /// Returns a copy with uniform column and row gap.
+    public ResponsiveGrid gap(float gap) {
+        return new ResponsiveGrid(modifiers, minColumnWidth, gap, gap, minColumns, maxColumns, uniformRowHeight, children);
     }
 
-    /// Sets the row gap.
-    public ResponsiveGrid rowGap(float value) {
-        checkMutation();
-        rowGap = AdaptiveLayout.extent(value);
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
+    /// Returns a copy with distinct column and row gaps.
+    public ResponsiveGrid gaps(float columnGap, float rowGap) {
+        return new ResponsiveGrid(modifiers, minColumnWidth, columnGap, rowGap, minColumns, maxColumns, uniformRowHeight, children);
     }
 
-    /// Sets both gaps.
-    public ResponsiveGrid gap(float value) {
-        checkMutation();
-        columnGap = rowGap = AdaptiveLayout.extent(value);
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
-    }
-
-    /// Sets the minimum number of columns.
+    /// Returns a copy with minimum column count.
     public ResponsiveGrid minColumns(int count) {
-        checkMutation();
-        if (count < 1 || count > maxColumns) throw new IllegalArgumentException("Invalid column range");
-        minColumns = count;
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
+        return new ResponsiveGrid(modifiers, minColumnWidth, columnGap, rowGap, count, maxColumns, uniformRowHeight, children);
     }
 
-    /// Sets the maximum number of columns.
+    /// Returns a copy with maximum column count.
     public ResponsiveGrid maxColumns(int count) {
-        checkMutation();
-        if (count < 1 || count < minColumns) throw new IllegalArgumentException("Invalid column range");
-        maxColumns = count;
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
+        return new ResponsiveGrid(modifiers, minColumnWidth, columnGap, rowGap, minColumns, count, uniformRowHeight, children);
     }
 
-    /// Stretches cells to their row height when intrinsic sizes are available.
+    /// Returns a copy toggling uniform row height.
     public ResponsiveGrid uniformRowHeight(boolean enabled) {
-        checkMutation();
-        uniform = enabled;
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
+        return new ResponsiveGrid(modifiers, minColumnWidth, columnGap, rowGap, minColumns, maxColumns, enabled, children);
     }
 
-    /// Fits tracks without creating empty columns.
-    private int columns(float available) {
-        int fit = (int) Math.floor((available + columnGap) / (minimum + columnGap));
-        return Math.min(children().size(), Math.clamp(fit, minColumns, maxColumns));
+    /// Returns a copy replacing children.
+    public ResponsiveGrid children(WidgetSpec... children) {
+        return children(List.of(children));
     }
 
-    /// Measures each cell exactly once after optional per-row intrinsic aggregation.
-    @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-        var items = children();
-        if (items.isEmpty()) return LayoutMetrics.of(limits.minWidth(), limits.minHeight());
-        var mode = cx.writingMode();
-        boolean vertical = mode.isVertical();
-        float available = limits.maxInline(mode);
-        int cols = columns(available);
-        if (!Float.isFinite(available)) available = Math.max(limits.minInline(mode), cols * minimum + (cols - 1) * columnGap);
-        float gap = cols == 1 ? 0 : Math.min(columnGap, available / (cols - 1));
-        float width = Math.max(0, (available - gap * (cols - 1)) / cols);
-        float[] heights = new float[(items.size() - 1) / cols + 1];
-        float total = (heights.length - 1) * rowGap;
-        for (int row = 0; row < heights.length; row++) {
-            int start = row * cols, end = Math.min(items.size(), start + cols);
-            float height = 0;
-            if (uniform && end > start + 1) {
-                for (int i = start; i < end; i++) {
-                    height = Math.max(height, cx.intrinsic(items.get(i), IntrinsicKind.MAX_BLOCK, width));
-                }
-            }
-            var cell = BoxConstraints.fromLogical(mode, width, width, height, Float.POSITIVE_INFINITY);
-            for (int i = start; i < end; i++) {
-                height = Math.max(height, cx.layout(items.get(i), cell).blockSize(mode));
-            }
-            heights[row] = height;
-            total += height;
-        }
-        var size = AdaptiveLayout.constrain(limits, vertical, available, total);
-        boolean reverse = AdaptiveLayout.reverseX(this, mode);
-        float block = 0;
-        for (int i = 0; i < items.size(); i++) {
-            AdaptiveLayout.place(cx, items.get(i), size, vertical, reverse, (i % cols) * (width + gap), block);
-            if (i % cols == cols - 1) block += heights[i / cols] + rowGap;
-        }
-        return LayoutMetrics.of(size.width(), size.height());
+    /// Returns a copy replacing children from a list snapshot.
+    public ResponsiveGrid children(List<? extends WidgetSpec> children) {
+        return new ResponsiveGrid(modifiers, minColumnWidth, columnGap, rowGap, minColumns, maxColumns, uniformRowHeight, List.copyOf(children));
     }
 
-    /// Combines inline track preferences or the tallest contribution of each row.
-    @Override public float computeIntrinsic(IntrinsicContext cx, IntrinsicKind kind, float cross) {
-        if (children().isEmpty()) return 0;
-        if (AdaptiveLayout.inline(kind)) {
-            int count = Math.min(children().size(), kind == IntrinsicKind.MIN_INLINE ? minColumns : maxColumns);
-            float width = minimum;
-            for (var item : children()) width = Math.max(width, cx.intrinsic(item));
-            return count * width + (count - 1) * columnGap;
-        }
-        int cols = columns(cross);
-        float height = 0, row = 0;
-        for (int i = 0; i < children().size(); i++) {
-            if (i > 0 && i % cols == 0) {
-                height += row + rowGap;
-                row = 0;
-            }
-            row = Math.max(row, cx.intrinsic(children().get(i)));
-        }
-        return height + row;
+    @Override
+    protected Widget createWidget() {
+        var materialized = new ArrayList<Widget>(children.size());
+        for (var child : children) materialized.add(child.materialize());
+        var grid = ResponsiveGridWidget.of(minColumnWidth, materialized);
+        if (columnGap != null) grid.columnGap(columnGap);
+        if (rowGap != null) grid.rowGap(rowGap);
+        if (minColumns != null) grid.minColumns(minColumns);
+        if (maxColumns != null) grid.maxColumns(maxColumns);
+        if (uniformRowHeight) grid.uniformRowHeight(true);
+        return grid;
     }
 }

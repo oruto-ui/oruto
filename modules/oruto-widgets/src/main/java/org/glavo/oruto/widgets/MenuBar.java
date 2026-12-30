@@ -45,11 +45,11 @@ public final class MenuBar extends Component {
                 if (guard.isAlive() && action != null) action.run();
             });
             cx.scope().onDispose(app::clearApplicationMenu);
-            return Box.create().height(0);
+            return BoxWidget.create().height(0);
         }
         buttons = menus.stream().map(m -> Menu.of(m.title(), m.items())).toList();
         for (var button : buttons) button.bar = this;
-        return Flex.create(FlexDirection.INLINE).gap(2f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+        return FlexWidget.create(FlexDirection.INLINE).gap(2f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(buttons.toArray(Widget[]::new));
     }
 

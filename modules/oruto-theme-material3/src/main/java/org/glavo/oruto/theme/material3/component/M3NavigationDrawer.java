@@ -20,7 +20,7 @@ import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
@@ -40,12 +40,12 @@ import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.Row;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -180,8 +180,8 @@ public final class M3NavigationDrawer extends Component {
             return buildPanel(false);
         }
         watchPaint(open::get);
-        return Switch.of(Signal.computed(open::get), visible -> {
-            if (!visible) return Box.create();
+        return SwitchWidget.of(Signal.computed(open::get), visible -> {
+            if (!visible) return BoxWidget.create();
             var panel = buildPanel(true);
             panel.focusScope(FocusScopeConfig.trap());
             panel.hitTestPolicy(HitTestPolicy.OPAQUE);
@@ -200,7 +200,7 @@ public final class M3NavigationDrawer extends Component {
                         }
                     }).build());
 
-            var scrim = Box.create();
+            var scrim = BoxWidget.create();
             scrim.hitTestPolicy(HitTestPolicy.OPAQUE);
             scrim.style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(
                     M3StateLayer.overlayColor(Material3Tokens.from(environment()).colors().scrim(), 0.32f))));
@@ -238,16 +238,16 @@ public final class M3NavigationDrawer extends Component {
     private DrawerPanel buildPanel(boolean modal) {
         rows.clear();
         var entries = new ArrayList<Widget>();
-        var col = Column.create().gap(0f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        var col = ColumnWidget.create().gap(0f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
         if (header != null) {
             entries.add(new M3Slot(header));
         }
         for (int i = 0; i < items.size(); i++) {
             if (dividers.contains(i)) {
-                var div = Box.create().height(1f).style(s -> s
+                var div = BoxWidget.create().height(1f).style(s -> s
                         .bind(StyleKey.BACKGROUND, () -> Brush.solid(
                                 Material3Tokens.from(environment()).colors().outlineVariant())));
-                entries.add(Box.create().style(s -> s.paddingInline(16f).paddingBlock(8f)).child(div));
+                entries.add(BoxWidget.create().style(s -> s.paddingInline(16f).paddingBlock(8f)).child(div));
             }
             @Nullable String secTitle = sectionHeaders.get(i);
             if (secTitle != null) {
@@ -255,7 +255,7 @@ public final class M3NavigationDrawer extends Component {
                 M3Typography.apply(heading, Material3TypeScale::titleSmall);
                 heading.style(s -> s.bind(StyleKey.FOREGROUND,
                         () -> Material3Tokens.from(environment()).colors().onSurfaceVariant()));
-                entries.add(Box.create().style(s -> s.paddingInline(16f).paddingBlock(12f)).child(heading));
+                entries.add(BoxWidget.create().style(s -> s.paddingInline(16f).paddingBlock(12f)).child(heading));
             }
             var item = items.get(i);
             int idx = i;
@@ -268,7 +268,7 @@ public final class M3NavigationDrawer extends Component {
             entries.add(row);
         }
         col.children(entries.toArray(Widget[]::new));
-        return new DrawerPanel(width, modal, ScrollView.of(col));
+        return new DrawerPanel(width, modal, ScrollViewWidget.of(col));
     }
 
     /// Moves keyboard focus cyclically along drawer rows on Up/Down arrows.
@@ -320,7 +320,7 @@ public final class M3NavigationDrawer extends Component {
         /// Builds the fixed-width padded drawer sheet.
         @Override
         protected Widget build(BuildContext cx) {
-            return Box.create().width(width).style(s -> s.paddingInline(12f).paddingBlock(12f)).child(content);
+            return BoxWidget.create().width(width).style(s -> s.paddingInline(12f).paddingBlock(12f)).child(content);
         }
 
         /// Paints a trailing hairline border in standard permanent mode (mirrored in RTL).
@@ -448,8 +448,8 @@ public final class M3NavigationDrawer extends Component {
                                 || (pseudoStateMask() & PseudoState.FOCUS_VISIBLE.mask()) != 0;
                         return engaged ? colors.onSurface() : colors.onSurfaceVariant();
                     }));
-            FlexItem.grow(1f).applyTo(label);
-            var row = Row.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER);
+            FlexItemWidget.grow(1f).applyTo(label);
+            var row = RowWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER);
             var rowSlots = new ArrayList<Widget>();
             if (item.icon() != null) {
                 var baseIcon = item.icon();
@@ -468,8 +468,8 @@ public final class M3NavigationDrawer extends Component {
                     }));
                 }
                 Widget iconNode = selIcon == null || selIcon == baseIcon ? baseIcon
-                        : Switch.of(selected, active -> active ? selIcon : baseIcon);
-                rowSlots.add(Box.create().size(24f, 24f).child(iconNode));
+                        : SwitchWidget.of(selected, active -> active ? selIcon : baseIcon);
+                rowSlots.add(BoxWidget.create().size(24f, 24f).child(iconNode));
             }
             rowSlots.add(label);
             if (item.badge() != null && !item.badge().isEmpty()) {

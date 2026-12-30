@@ -55,7 +55,7 @@ public final class Breadcrumb extends Component {
                 parts.add(current);
             }
         }
-        return Flex.create(FlexDirection.INLINE).gap(4).crossAxisAlignment(CrossAxisAlignment.CENTER)
+        return FlexWidget.create(FlexDirection.INLINE).gap(4).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(parts.toArray(Widget[]::new));
     }
 }

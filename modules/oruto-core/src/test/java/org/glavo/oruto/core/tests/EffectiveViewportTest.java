@@ -7,10 +7,10 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.layout.EffectiveViewport;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -21,12 +21,12 @@ import static org.junit.jupiter.api.Assertions.*;
 final class EffectiveViewportTest {
     /// Tracks transitions from offscreen -> half visible -> fully visible and suppresses duplicate frames.
     @Test void visibilityRatioAndDeduplication() {
-        var target = Box.create().fixedSize(100f, 100f);
-        var content = Flex.create(FlexDirection.BLOCK).children(
-                Box.create().fixedSize(100f, 400f),
+        var target = BoxWidget.create().fixedSize(100f, 100f);
+        var content = FlexWidget.create(FlexDirection.BLOCK).children(
+                BoxWidget.create().fixedSize(100f, 400f),
                 target,
-                Box.create().fixedSize(100f, 400f));
-        var scroll = new ScrollView(content);
+                BoxWidget.create().fixedSize(100f, 400f));
+        var scroll = new ScrollViewWidget(content);
         List<EffectiveViewport> events = new ArrayList<>();
         target.onEffectiveViewportChanged(events::add);
 
@@ -71,16 +71,16 @@ final class EffectiveViewportTest {
 
     /// Respects intersection of outer clip containers and inner scroll viewports.
     @Test void nestedClipIntersection() {
-        var target = Box.create().fixedSize(100f, 100f);
-        var innerScroll = new ScrollView(target).fixedSize(200f, 200f);
-        var clip = Box.create().clipContent(true).child(innerScroll);
+        var target = BoxWidget.create().fixedSize(100f, 100f);
+        var innerScroll = new ScrollViewWidget(target).fixedSize(200f, 200f);
+        var clip = BoxWidget.create().clipContent(true).child(innerScroll);
         clip.fixedSize(200f, 50f);
         var holder = new ArrayList<EffectiveViewport>();
         target.onEffectiveViewportChanged(holder::add);
 
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(300f, 300f), 1f, Color.WHITE);
-            ui.mount(Flex.create(FlexDirection.BLOCK).children(clip));
+            ui.mount(FlexWidget.create(FlexDirection.BLOCK).children(clip));
             ui.commitFrame(0L);
 
             assertFalse(holder.isEmpty());
@@ -92,12 +92,12 @@ final class EffectiveViewportTest {
     @Test void zeroSubscriberFastPathAndUnmountCleanup() {
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(200f, 200f), 1f, Color.WHITE);
-            var plain = Box.create().fixedSize(50f, 50f);
+            var plain = BoxWidget.create().fixedSize(50f, 50f);
             ui.mount(plain);
             ui.commitFrame(0L);
             assertEquals(0, ui.effectiveViewportObserverCount());
 
-            var observed = Box.create().fixedSize(50f, 50f);
+            var observed = BoxWidget.create().fixedSize(50f, 50f);
             observed.onEffectiveViewportChanged(ignored -> {});
             ui.mount(observed);
             ui.commitFrame(16_000_000L);

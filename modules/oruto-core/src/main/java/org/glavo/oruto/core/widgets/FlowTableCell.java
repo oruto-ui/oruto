@@ -6,7 +6,7 @@ import org.glavo.oruto.scene.Brush;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Immutable cell description for a document {@link FlowTable}.
+/// Immutable cell description for a document {@link FlowTableWidget}.
 ///
 /// {@link Float#NaN} for {@code paddingInline} or {@code paddingBlock} inherits the table's default padding.
 ///

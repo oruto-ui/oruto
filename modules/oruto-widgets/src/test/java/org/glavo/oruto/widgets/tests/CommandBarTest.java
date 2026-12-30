@@ -9,7 +9,7 @@ import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PhysicalKey;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.widgets.CommandBar;
 import org.glavo.oruto.widgets.CommandBarFlyout;
@@ -42,7 +42,7 @@ final class CommandBarTest {
             ui.mount(new org.glavo.oruto.core.component.EnvironmentProvider(
                     org.glavo.oruto.core.environment.Environment.empty()
                             .with(org.glavo.oruto.core.widgets.TextWidget.FONTS, TestFonts.chain()),
-                    Flex.create(FlexDirection.BLOCK).children(bar)));
+                    FlexWidget.create(FlexDirection.BLOCK).children(bar)));
             ui.commitFrame(0L);
             assertEquals(0, bar.overflowedPrimaryCount());
 

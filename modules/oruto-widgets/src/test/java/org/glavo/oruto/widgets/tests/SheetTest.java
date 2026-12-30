@@ -13,8 +13,8 @@ import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.PresentationDetent;
 import org.glavo.oruto.widgets.Sheet;
@@ -40,19 +40,19 @@ final class SheetTest {
     /// Undimmed detent passes clicks to background content; larger detent blocks them and closes on Escape.
     @Test void undimmedPassThroughAndAllowCloseVeto() {
         var bgClicks = new AtomicInteger();
-        var background = Box.create().fixedSize(400, 600)
+        var background = BoxWidget.create().fixedSize(400, 600)
                 .hitTestPolicy(org.glavo.oruto.core.input.HitTestPolicy.OPAQUE);
         background.onPointer(EventPhase.AT_TARGET, cx -> {
             if (cx.event().action() == PointerAction.DOWN) bgClicks.incrementAndGet();
         });
         var canClose = new AtomicBoolean(true);
-        var sheet = Sheet.of(Box.create().fixedSize(320, 120))
+        var sheet = Sheet.of(BoxWidget.create().fixedSize(320, 120))
                 .detents(PresentationDetent.MEDIUM, PresentationDetent.LARGE)
                 .largestUndimmedDetent(PresentationDetent.MEDIUM)
                 .onCloseRequest(canClose::get);
 
         var ui = HeadlessTestPlatform.create(new Size(400, 600), 1f, Color.WHITE);
-        ui.runtime().mount(Stack.create().children(background, sheet),
+        ui.runtime().mount(StackWidget.create().children(background, sheet),
                 Environment.empty().with(Environment.REDUCED_MOTION, true));
         ui.runtime().commitFrame(1L);
         assertFalse(sheet.isOpen());

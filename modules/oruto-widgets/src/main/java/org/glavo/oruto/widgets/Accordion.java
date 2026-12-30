@@ -100,17 +100,17 @@ public final class Accordion extends Component {
             button.disabled(item.disabled());
             button.onKey(EventPhase.AT_TARGET, event -> navigate(index, event));
             headers.add(button);
-            nodes.add(item.trailing() == null ? button : Flex.create(FlexDirection.INLINE).gap(8)
+            nodes.add(item.trailing() == null ? button : FlexWidget.create(FlexDirection.INLINE).gap(8)
                     .crossAxisAlignment(CrossAxisAlignment.CENTER)
-                    .children(FlexItem.grow(1).applyTo(button), new ContentSlot(item.trailing())));
-            nodes.add(keep ? Box.create().clipContent(true).child(new Disclosure.Retained(item.content().get(), open, () -> {
+                    .children(FlexItemWidget.grow(1).applyTo(button), new ContentSlot(item.trailing())));
+            nodes.add(keep ? BoxWidget.create().clipContent(true).child(new Disclosure.Retained(item.content().get(), open, () -> {
                         if (!expanded.peek().contains(item.id())) toggle(item.id());
                     }))
-                    : Show.when(open::get, item.content()));
+                    : ShowWidget.when(open::get, item.content()));
         }
-        var body = Flex.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        var body = FlexWidget.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(nodes.toArray(Widget[]::new));
-        return Box.create().child(body).style(s -> s.rounded(10).borderWidth(1)
+        return BoxWidget.create().child(body).style(s -> s.rounded(10).borderWidth(1)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().surface()))
                 .bind(StyleKey.BORDER_COLOR, () -> {
                     var t = Theme.from(environment());

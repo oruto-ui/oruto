@@ -248,7 +248,7 @@ public final class NumberField extends Component {
 
     private Widget stepper(TextField editor, int direction) {
         boolean up = direction > 0;
-        return Switch.of(Signal.computed(() -> locked.get() || (up ? source.get() >= max : source.get() <= min)),
+        return SwitchWidget.of(Signal.computed(() -> locked.get() || (up ? source.get() >= max : source.get() <= min)),
                 disabled -> editor.button(up ? StandardIcon.PLUS : StandardIcon.MINUS,
                         up ? "Increment" : "Decrement", () -> commit(direction)).disabled(disabled));
     }
@@ -262,7 +262,7 @@ public final class NumberField extends Component {
         var suffix = FormField.caption(environment(), () -> unit);
         suffix.style(s -> s.fontSize(12).bind(StyleKey.FOREGROUND,
                 () -> Theme.from(environment()).palette().textSecondary()));
-        editor.accessory(Flex.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER)
+        editor.accessory(FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(suffix, stepper(editor, -1), stepper(editor, 1)));
         return editor;
     }

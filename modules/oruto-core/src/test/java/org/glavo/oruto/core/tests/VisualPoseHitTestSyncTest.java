@@ -12,9 +12,9 @@ import org.glavo.oruto.core.control.RangeSlider;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.input.*;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.ScrollView;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
@@ -86,7 +86,7 @@ final class VisualPoseHitTestSyncTest {
 
     /// Clearing one channel leaves other application tracks intact.
     @Test void clearCompositionChannels() {
-        var target = Box.create();
+        var target = BoxWidget.create();
         var bounds = new Rect(0, 0, 80, 40);
         var opacity = new OpacityTrack(CompositionSlot.allocate().id(), 0, 1, 0, DURATION,
                 LINEAR, CompositionRepeat.ONCE);
@@ -126,7 +126,7 @@ final class VisualPoseHitTestSyncTest {
                          host.createWindow(new WindowDescriptor("Translation", SIZE, false, false)),
                          new UIRuntime(), SurfacePresenter.of(new CPUSurfacePresenter()),
                          new ResourceLifecycleTracker(), mode)) {
-                session.mount(Stack.create().children(button));
+                session.mount(StackWidget.create().children(button));
                 awaitPresentation(session, 1);
                 long version = session.runtime().commitVersion();
                 clock.set(DURATION / 2);
@@ -156,7 +156,7 @@ final class VisualPoseHitTestSyncTest {
                      host.createWindow(new WindowDescriptor("Reveal", SIZE, false, false)),
                      new UIRuntime(), SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(),
                      RenderThreadingMode.INLINE)) {
-            session.mount(Stack.create().children(target));
+            session.mount(StackWidget.create().children(target));
             var ui = session.runtime();
             long version = ui.commitVersion();
             clock.set(DURATION / 2);
@@ -185,7 +185,7 @@ final class VisualPoseHitTestSyncTest {
 
     /// An outer aperture follows the scroll origin and parent transform but excludes both local transforms.
     @Test void nestedVisualDecorators() {
-        var target = Box.create().size(50, 20).style(s -> s.translateX(10));
+        var target = BoxWidget.create().size(50, 20).style(s -> s.translateX(10));
         target.hitTestPolicy(HitTestPolicy.OPAQUE);
         var constant = new ScalarMotion.Constant(0);
         target.animateClip(new MotionClipTrack(CompositionSlot.allocate().id(), new ScalarMotion.Constant(50),
@@ -193,11 +193,11 @@ final class VisualPoseHitTestSyncTest {
                 CompositionRepeat.ONCE), new ScalarMotion.Constant(80), constant));
         target.animateTransform(new ScaleTrack(CompositionSlot.allocate().id(), 30, 60,
                 1, 1, 2, 1, 0, DURATION, LINEAR, CompositionRepeat.ONCE));
-        var document = Stack.create().children(Box.create().size(240, 400), Stack.offset(target, 30, 60));
-        var scroll = ScrollView.of(document).scrollTo(0, 40);
+        var document = StackWidget.create().children(BoxWidget.create().size(240, 400), StackWidget.offset(target, 30, 60));
+        var scroll = ScrollViewWidget.of(document).scrollTo(0, 40);
         scroll.fixedSize(160, 100);
         scroll.animateTransform(move(20, 10));
-        try (var ui = mount(Stack.offset(scroll, 40, 30))) {
+        try (var ui = mount(StackWidget.offset(scroll, 40, 30))) {
             var frame = hits(ui);
             var pose = sample(ui, DURATION);
             int index = frame.entries().indexOf(frame.entry(target, null));
@@ -222,7 +222,7 @@ final class VisualPoseHitTestSyncTest {
              var session = new WindowHostSession(host,
                      host.createWindow(new WindowDescriptor("Retained", SIZE, false, false)),
                      new UIRuntime(), presenter, new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-            session.mount(Stack.create().children(button));
+            session.mount(StackWidget.create().children(button));
             clock.set(DURATION / 2);
             host.drainPending();
             assertTrue(attempts.get() > 1);
@@ -244,7 +244,7 @@ final class VisualPoseHitTestSyncTest {
                      host.createWindow(new WindowDescriptor("Replacement", SIZE, false, false)),
                      new UIRuntime(), SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(),
                      RenderThreadingMode.INLINE)) {
-            session.mount(Stack.create().children(target));
+            session.mount(StackWidget.create().children(target));
             var ui = session.runtime();
             var first = ui.visualPose();
             assertEquals(0, first.m02(0));
@@ -267,7 +267,7 @@ final class VisualPoseHitTestSyncTest {
     private static UIRuntime mount(Widget... children) {
         var ui = new UIRuntime();
         ui.configureViewport(SIZE, 1, Color.WHITE);
-        ui.mount(Stack.create().children(children));
+        ui.mount(StackWidget.create().children(children));
         ui.commitFrame(0);
         return ui;
     }
@@ -290,8 +290,8 @@ final class VisualPoseHitTestSyncTest {
 
     /// A transform added or removed by a paint-only update must also replace the hit ancestry.
     @Test void clipOutsideTransform() {
-        var child = Box.create().hitTestPolicy(HitTestPolicy.OPAQUE);
-        var outer = Box.create().size(150, 100).clipContent(true).child(child);
+        var child = BoxWidget.create().hitTestPolicy(HitTestPolicy.OPAQUE);
+        var outer = BoxWidget.create().size(150, 100).clipContent(true).child(child);
         try (var ui = mount(outer)) {
             var previous = hits(ui);
             assertFalse(previous.hasVisualTransforms());
@@ -316,10 +316,10 @@ final class VisualPoseHitTestSyncTest {
 
     /// The parent's clip moves with it but does not expand with its scaled child.
     @Test void clipInsideTransform() {
-        var child = Box.create().hitTestPolicy(HitTestPolicy.OPAQUE);
+        var child = BoxWidget.create().hitTestPolicy(HitTestPolicy.OPAQUE);
         child.animateTransform(new ScaleTrack(CompositionSlot.allocate().id(), 50, 20,
                 1, 1, 2, 2, 0, DURATION, LINEAR, CompositionRepeat.ONCE));
-        var moving = Box.create().size(100, 40).clipContent(true).child(child);
+        var moving = BoxWidget.create().size(100, 40).clipContent(true).child(child);
         moving.animateTransform(move(100, 0));
         try (var ui = mount(moving)) {
             var frame = hits(ui);
@@ -335,10 +335,10 @@ final class VisualPoseHitTestSyncTest {
 
     /// The rotated clip's bounding box contains corners where its oversized child must be rejected.
     @Test void rotatedClip() {
-        var child = Box.create().hitTestPolicy(HitTestPolicy.OPAQUE);
+        var child = BoxWidget.create().hitTestPolicy(HitTestPolicy.OPAQUE);
         child.animateTransform(new ScaleTrack(CompositionSlot.allocate().id(), 50, 20,
                 1, 1, 4, 4, 0, DURATION, LINEAR, CompositionRepeat.ONCE));
-        var outer = Box.create().size(100, 40).clipContent(true).child(child);
+        var outer = BoxWidget.create().size(100, 40).clipContent(true).child(child);
         outer.animateTransform(new RotationTrack(CompositionSlot.allocate().id(), 50, 20,
                 0, (float) Math.PI / 4, 0, DURATION, LINEAR, CompositionRepeat.ONCE));
         try (var ui = mount(outer)) {
@@ -352,14 +352,14 @@ final class VisualPoseHitTestSyncTest {
 
     /// Scaling in scrolled document coordinates must not double the viewport's own offset.
     @Test void scrollOrigin() {
-        var target = Box.create().size(50, 20).hitTestPolicy(HitTestPolicy.OPAQUE);
+        var target = BoxWidget.create().size(50, 20).hitTestPolicy(HitTestPolicy.OPAQUE);
         target.animateTransform(new ScaleTrack(CompositionSlot.allocate().id(), 0, 0,
                 1, 1, 2, 2, 0, DURATION, LINEAR, CompositionRepeat.ONCE));
-        var document = Stack.create().children(Box.create().size(240, 400), Stack.offset(target, 30, 60));
-        var scroll = ScrollView.of(document).scrollTo(0, 40);
+        var document = StackWidget.create().children(BoxWidget.create().size(240, 400), StackWidget.offset(target, 30, 60));
+        var scroll = ScrollViewWidget.of(document).scrollTo(0, 40);
         scroll.fixedSize(160, 100);
         scroll.animateTransform(move(20, 10));
-        try (var ui = mount(Stack.offset(scroll, 40, 30))) {
+        try (var ui = mount(StackWidget.offset(scroll, 40, 30))) {
             var frame = hits(ui);
             var pose = sample(ui, DURATION);
             assertEquals(new Rect(70, 50, 50, 20), Objects.requireNonNull(frame.entry(target, null)).worldBounds());
@@ -426,7 +426,7 @@ final class VisualPoseHitTestSyncTest {
     /// Tap completion uses the displayed target on release while callbacks retain viewport coordinates.
     @Test void gestureRelease() {
         var taps = new AtomicInteger();
-        var target = Box.create().size(80, 40).addGestureRecognizer(TapGestureRecognizer.onTap(event -> {
+        var target = BoxWidget.create().size(80, 40).addGestureRecognizer(TapGestureRecognizer.onTap(event -> {
             assertEquals(120, event.x());
             taps.incrementAndGet();
         }));
@@ -448,8 +448,8 @@ final class VisualPoseHitTestSyncTest {
         var left = new AtomicInteger();
         var right = new AtomicInteger();
         var first = button(left);
-        var second = Stack.offset(button(right), 100, 0);
-        var barrier = Box.create().size(100, 40).hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
+        var second = StackWidget.offset(button(right), 100, 0);
+        var barrier = BoxWidget.create().size(100, 40).hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
         barrier.animateTransform(move(100, 0));
         try (var ui = mount(first, second, barrier)) {
             var frame = hits(ui);
@@ -474,7 +474,7 @@ final class VisualPoseHitTestSyncTest {
         button.animateTransform(move(200, 0));
         try (var ui = new UIRuntime()) {
             ui.configureViewport(SIZE, 1, Color.WHITE);
-            ui.mount(Stack.create().children(button), Environment.empty().with(Environment.REDUCED_MOTION, true));
+            ui.mount(StackWidget.create().children(button), Environment.empty().with(Environment.REDUCED_MOTION, true));
             ui.commitFrame(0);
             assertFalse(Objects.requireNonNull(ui.lastScene()).hasCompositionTracks());
             assertTrue(hits(ui).hasVisualTransforms());
@@ -500,12 +500,12 @@ final class VisualPoseHitTestSyncTest {
         assertTrue(counter.isThreadAllocatedMemorySupported());
         if (!counter.isThreadAllocatedMemoryEnabled()) counter.setThreadAllocatedMemoryEnabled(true);
         var events = new AtomicInteger();
-        var target = Box.create().onPointer(EventPhase.AT_TARGET, cx -> {
+        var target = BoxWidget.create().onPointer(EventPhase.AT_TARGET, cx -> {
             if (cx.localX() == 50 && cx.localY() == 20) events.incrementAndGet();
         });
         target.animateTransform(new ScaleTrack(CompositionSlot.allocate().id(), 50, 20,
                 1, 1, 2, 2, 0, DURATION, LINEAR, CompositionRepeat.ONCE));
-        var parent = Box.create().size(100, 40).clipContent(true).child(target);
+        var parent = BoxWidget.create().size(100, 40).clipContent(true).child(target);
         parent.animateTransform(MotionTransformTrack.translation(CompositionSlot.allocate().id(),
                 new ScalarMotion.Tween(0, 200, 0, DURATION, LINEAR, CompositionRepeat.ONCE),
                 new ScalarMotion.Constant(0)));

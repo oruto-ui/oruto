@@ -4,7 +4,7 @@ import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorSpace;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.render.cpu.*;
 import org.glavo.oruto.scene.resource.SceneAlphaMode;
 import org.glavo.oruto.scene.resource.SceneImageView;
@@ -147,8 +147,8 @@ class WebView2LiveTest {
             });
             var browser = new WebViewWidget(controller);
             boolean offscreen = id.equals("webview2-osr");
-            session.mount(offscreen ? org.glavo.oruto.core.widgets.Stack.create().children(browser,
-                    Box.create().size(32, 32).style(s -> s.background(Color.BLACK))) : browser);
+            session.mount(offscreen ? org.glavo.oruto.core.widgets.StackWidget.create().children(browser,
+                    BoxWidget.create().size(32, 32).style(s -> s.background(Color.BLACK))) : browser);
             assertEquals(id, controller.activeEngineId());
             try (var timer = Executors.newSingleThreadScheduledExecutor()) {
                 var timeout = new PageTimeout();
@@ -363,12 +363,12 @@ class WebView2LiveTest {
                 controller.registerSchemeHandler("oruto", r ->
                         WebResourceResponse.html("<title>Visible Check</title><body style='margin:0'>OK</body>"));
                 var webView = new WebViewWidget(controller);
-                var root = org.glavo.oruto.core.widgets.Stack.create().children(
+                var root = org.glavo.oruto.core.widgets.StackWidget.create().children(
                         webView,
-                        org.glavo.oruto.core.component.Switch.of(modal, open -> open
-                                ? org.glavo.oruto.core.widgets.Box.create().size(360f, 240f)
+                        org.glavo.oruto.core.component.SwitchWidget.of(modal, open -> open
+                                ? org.glavo.oruto.core.widgets.BoxWidget.create().size(360f, 240f)
                                         .hitTestPolicy(org.glavo.oruto.core.input.HitTestPolicy.MODAL_BARRIER)
-                                : org.glavo.oruto.core.widgets.Box.create()));
+                                : org.glavo.oruto.core.widgets.BoxWidget.create()));
                 session.mount(root);
                 assertEquals("webview2", controller.activeEngineId());
                 var order = loop.childOrder(parentHwnd);

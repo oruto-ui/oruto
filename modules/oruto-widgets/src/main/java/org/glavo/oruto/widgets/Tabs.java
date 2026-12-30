@@ -16,7 +16,7 @@ import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -55,7 +55,7 @@ public final class Tabs<K> extends Component {
     /// Stable header retained across page replacements.
     private final Bar<K> bar;
     /// Retains a stable parent across remounts.
-    private @Nullable Flex body;
+    private @Nullable FlexWidget body;
 
     /// Rejects ambiguous keys and unavailable static selections.
     private Tabs(List<TabItem<K>> items, K initial, @Nullable ReadableSignal<K> external, Consumer<K> listener) {
@@ -75,7 +75,7 @@ public final class Tabs<K> extends Component {
     }
 
     /// Binds the selected panel by descriptor so reordering preserves its content.
-    private Flex createBody() {
+    private FlexWidget createBody() {
         var current = Signal.computed(() -> {
             var list = itemsSource.get();
             var key = selected.get();
@@ -87,10 +87,10 @@ public final class Tabs<K> extends Component {
             }
             return Optional.ofNullable(fallback);
         });
-        var body = Flex.create(FlexDirection.BLOCK)
+        var body = FlexWidget.create(FlexDirection.BLOCK)
                 .crossAxisAlignment(org.glavo.oruto.core.widgets.CrossAxisAlignment.STRETCH)
-                .children(workspace() ? new Strip() : bar, org.glavo.oruto.core.widgets.FlexItem.grow(1)
-                        .applyTo(Switch.of(current, page -> {
+                .children(workspace() ? new Strip() : bar, org.glavo.oruto.core.widgets.FlexItemWidget.grow(1)
+                        .applyTo(SwitchWidget.of(current, page -> {
                             if (page.isEmpty()) return new Panel<>(null, this);
                             var item = page.get();
                             return new Panel<>(item.key(), this).children(item.content().get()).semanticName(item.label());
@@ -193,7 +193,7 @@ public final class Tabs<K> extends Component {
     private final class Strip extends ContainerWidget {
         /// Replaces overflow commands only when the model changes.
         Strip() {
-            var menu = Switch.of(Signal.computed(() -> {
+            var menu = SwitchWidget.of(Signal.computed(() -> {
                 var key = selected.get();
                 var entries = new ArrayList<MenuItem>();
                 for (var item : itemsSource.get()) {
@@ -201,7 +201,7 @@ public final class Tabs<K> extends Component {
                             item.key().equals(key), List.of()));
                 }
                 return List.copyOf(entries);
-            }), entries -> entries.isEmpty() ? org.glavo.oruto.core.widgets.Box.create()
+            }), entries -> entries.isEmpty() ? org.glavo.oruto.core.widgets.BoxWidget.create()
                     : Menu.of("", entries).semanticName("All tabs"));
             if (add == null) children(bar, menu);
             else children(bar, menu, IconButton.of(StandardIcon.PLUS, "New tab", add));

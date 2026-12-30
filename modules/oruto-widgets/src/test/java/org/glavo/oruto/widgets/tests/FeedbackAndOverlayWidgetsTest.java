@@ -42,7 +42,7 @@ final class FeedbackAndOverlayWidgetsTest {
             var inner = ActionButton.of("Apply", calls::incrementAndGet);
             var popup = Popover.of(anchor, inner);
             anchor.onClick(popup::toggle);
-            app.mount(Row.create().gap(175).children(popup, outside));
+            app.mount(RowWidget.create().gap(175).children(popup, outside));
             app.click(button(app, "Open"));
             assertTrue(popup.isOpen());
             var focus = app.runtime().focusManager();
@@ -68,7 +68,7 @@ final class FeedbackAndOverlayWidgetsTest {
             var choice = ComboBox.of(List.of("Red", "Green"), "Red");
             var popup = Popover.of(ActionButton.of("Open"), choice);
             popup.open();
-            app.mount(Column.create().children(popup));
+            app.mount(ColumnWidget.create().children(popup));
             app.commit();
             assertEquals(new FocusTarget(choice), app.runtime().focusManager().currentFocus());
             app.pressKey(ENTER, 0, null);
@@ -89,7 +89,7 @@ final class FeedbackAndOverlayWidgetsTest {
                 calls.incrementAndGet();
                 open.set(value);
             }, () -> ActionButton.of("Inside")).padding(12, 12);
-            app.mount(Column.create().mainAxisAlignment(MainAxisAlignment.END)
+            app.mount(ColumnWidget.create().mainAxisAlignment(MainAxisAlignment.END)
                     .crossAxisAlignment(CrossAxisAlignment.END).children(popup),
                     Environment.empty().with(Environment.WRITING_MODE, mode).with(Environment.TEXT_DIRECTION, TextDirection.RTL));
             open.set(true);
@@ -109,7 +109,7 @@ final class FeedbackAndOverlayWidgetsTest {
             var count = Signal.ofInt(120);
             var badge = Badge.count(count, 99);
             var divider = Divider.auto().label("Group").inset(4);
-            app.mount(Flex.create(FlexDirection.BLOCK).children(divider, badge),
+            app.mount(FlexWidget.create(FlexDirection.BLOCK).children(divider, badge),
                     Environment.empty().with(Environment.WRITING_MODE, mode));
             var rect = requireNonNull(app.findByRoleAndName(SemanticRole.SEPARATOR, "Group")).bounds();
             assertEquals(mode.isVertical(), rect.height() > rect.width());
@@ -126,7 +126,7 @@ final class FeedbackAndOverlayWidgetsTest {
             var removed = new AtomicInteger();
             var first = Tag.of("Alpha").selectable(false, ignored -> {}).removable(removed::incrementAndGet);
             var second = Tag.of("Beta").selectable(true, ignored -> {});
-            app.mount(Column.create().children(Box.create().width(90).child(TagGroup.of(first, second))));
+            app.mount(ColumnWidget.create().children(BoxWidget.create().width(90).child(TagGroup.of(first, second))));
             var alpha = requireNonNull(app.findByRoleAndName(SemanticRole.CHECKBOX, "Alpha"));
             var beta = requireNonNull(app.findByRoleAndName(SemanticRole.CHECKBOX, "Beta"));
             assertTrue(beta.bounds().y() >= alpha.bounds().maxY());
@@ -144,8 +144,8 @@ final class FeedbackAndOverlayWidgetsTest {
     @Test void logicalWrapping() {
         for (var mode : WritingMode.values()) try (var app = host()) {
             var tags = TagGroup.of(Tag.of("First"), Tag.of("Second"), Tag.of("Third"));
-            var box = mode.isVertical() ? Box.create().height(84) : Box.create().width(84);
-            app.mount(Column.create().children(box.child(tags)), Environment.empty()
+            var box = mode.isVertical() ? BoxWidget.create().height(84) : BoxWidget.create().width(84);
+            app.mount(ColumnWidget.create().children(box.child(tags)), Environment.empty()
                     .with(Environment.WRITING_MODE, mode).with(Environment.TEXT_DIRECTION, TextDirection.RTL));
             var a = requireNonNull(app.findByRoleAndName(SemanticRole.TEXT, "First")).bounds();
             var b = requireNonNull(app.findByRoleAndName(SemanticRole.TEXT, "Second")).bounds();
@@ -165,7 +165,7 @@ final class FeedbackAndOverlayWidgetsTest {
             var calls = new AtomicInteger();
             var alert = InlineAlert.of(tone, "Update", "Check settings").action("Details", calls::incrementAndGet)
                     .dismissible(calls::incrementAndGet);
-            app.mount(Column.create().children(alert));
+            app.mount(ColumnWidget.create().children(alert));
             var role = tone == Tone.NEGATIVE || tone == Tone.WARNING ? SemanticRole.ALERT : SemanticRole.STATUS;
             assertNotNull(app.findByRoleAndName(role, "Update"));
             app.click(button(app, "Details"));
@@ -177,7 +177,7 @@ final class FeedbackAndOverlayWidgetsTest {
     @Test void collapsedPath() {
         try (var app = host()) {
             var calls = new AtomicInteger();
-            app.mount(Column.create().children(Breadcrumb.of(BreadcrumbItem.of("Root", calls::incrementAndGet),
+            app.mount(ColumnWidget.create().children(Breadcrumb.of(BreadcrumbItem.of("Root", calls::incrementAndGet),
                     BreadcrumbItem.of("Hidden", calls::incrementAndGet), BreadcrumbItem.current("Here")).maxVisible(2)));
             app.click(button(app, "Root"));
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "...")));
@@ -188,7 +188,7 @@ final class FeedbackAndOverlayWidgetsTest {
 
     private static List<AccordionItem> items() {
         return List.of(AccordionItem.of("a", "Alpha", () -> ActionButton.of("First")),
-                AccordionItem.of("b", "Beta", Box.create()).disabled(true),
+                AccordionItem.of("b", "Beta", BoxWidget.create()).disabled(true),
                 AccordionItem.of("c", "Gamma", () -> ActionButton.of("Last")));
     }
 
@@ -230,7 +230,7 @@ final class FeedbackAndOverlayWidgetsTest {
     @Test void renderAcrossThemesAndAxes() {
         for (var theme : List.of(Themes.dark(), Themes.light(), Themes.highContrast())) {
             for (var mode : WritingMode.values()) try (var app = host()) {
-                app.mount(Flex.create(FlexDirection.BLOCK).gap(6).children(
+                app.mount(FlexWidget.create(FlexDirection.BLOCK).gap(6).children(
                         Badge.dot(Tone.POSITIVE), Badge.of("Ready", Tone.ACCENT).variant(BadgeVariant.SOLID),
                         Badge.of("Info").variant(BadgeVariant.OUTLINE), Divider.auto(),
                         TagGroup.of(Tag.of("Mode").selectable(true, ignored -> {}), Tag.of("Filter")),

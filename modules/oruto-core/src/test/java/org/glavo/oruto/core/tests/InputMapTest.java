@@ -20,7 +20,7 @@ import org.glavo.oruto.core.input.KeyboardAccelerator;
 import org.glavo.oruto.core.input.ModifierMatch;
 import org.glavo.oruto.core.input.ModifierSpec;
 import org.glavo.oruto.core.input.PhysicalKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -88,7 +88,7 @@ final class InputMapTest {
                     cx.preventDefault();
                 })
                 .build());
-        var root = Box.create().child(btn);
+        var root = BoxWidget.create().child(btn);
         root.accelerator(KeyboardAccelerator.primary(PhysicalKey.K).withScope(AcceleratorScope.WINDOW),
                 windowHits::incrementAndGet);
 

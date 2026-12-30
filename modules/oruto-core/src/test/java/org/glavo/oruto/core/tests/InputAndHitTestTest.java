@@ -9,9 +9,9 @@ import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Row;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
@@ -145,10 +145,10 @@ final class InputAndHitTestTest {
     @Test
     void translucentPassThrough() {
         var order = new ArrayList<Integer>();
-        var below = Box.create().size(40, 30).onPointer(AT_TARGET, cx -> order.add(1));
-        var above = Box.create().size(40, 30).onPointer(AT_TARGET, cx -> order.add(2))
+        var below = BoxWidget.create().size(40, 30).onPointer(AT_TARGET, cx -> order.add(1));
+        var above = BoxWidget.create().size(40, 30).onPointer(AT_TARGET, cx -> order.add(2))
                 .hitTestPolicy(HitTestPolicy.TRANSLUCENT);
-        try (var ui = mount(Stack.create().children(below, above))) {
+        try (var ui = mount(StackWidget.create().children(below, above))) {
             ui.inputDispatcher().dispatch(sample(ui, MOUSE, DOWN, 5, 5));
             assertEquals(List.of(2, 1), order);
         }
@@ -157,9 +157,9 @@ final class InputAndHitTestTest {
     /// A ten-unit target gains seventeen units of touch reach on each side.
     @Test
     void touchSlopAndHover() {
-        var left = Box.create().size(10, 10).touchSlopEnabled(true).hitTestPolicy(HitTestPolicy.OPAQUE);
-        var right = Box.create().size(10, 10).touchSlopEnabled(true).hitTestPolicy(HitTestPolicy.OPAQUE);
-        try (var ui = mount(Row.create().gap(14).children(left, right))) {
+        var left = BoxWidget.create().size(10, 10).touchSlopEnabled(true).hitTestPolicy(HitTestPolicy.OPAQUE);
+        var right = BoxWidget.create().size(10, 10).touchSlopEnabled(true).hitTestPolicy(HitTestPolicy.OPAQUE);
+        try (var ui = mount(RowWidget.create().gap(14).children(left, right))) {
             var frame = Objects.requireNonNull(ui.lastHitTestSnapshot());
             assertEquals(ui.commitVersion(), frame.commitVersion());
             assertEquals(ui.surfaceGeneration(), frame.surfaceGeneration());
@@ -183,10 +183,10 @@ final class InputAndHitTestTest {
     /// Slop never escapes a parent clip or a modal barrier covering the target.
     @Test
     void clipsAndBarriers() {
-        var small = Box.create().size(10, 10).hitTestPolicy(HitTestPolicy.OPAQUE).touchSlopEnabled(true);
-        var clip = Box.create().size(10, 10).clipContent(true).child(small);
-        var barrier = Box.create().size(10, 10).hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
-        var root = Stack.create().children(clip);
+        var small = BoxWidget.create().size(10, 10).hitTestPolicy(HitTestPolicy.OPAQUE).touchSlopEnabled(true);
+        var clip = BoxWidget.create().size(10, 10).clipContent(true).child(small);
+        var barrier = BoxWidget.create().size(10, 10).hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
+        var root = StackWidget.create().children(clip);
         try (var ui = mount(root)) {
             assertNull(Objects.requireNonNull(ui.lastHitTestSnapshot()).hitTest(16, 5, TOUCH));
             clip.clipContent(false);
@@ -204,13 +204,13 @@ final class InputAndHitTestTest {
     @Test
     void staleClicks() {
         var deliveries = new AtomicInteger();
-        var below = Box.create().size(30, 30).onPointer(AT_TARGET, cx -> deliveries.incrementAndGet());
-        var above = Box.create().size(30, 30).onPointer(AT_TARGET, cx -> deliveries.incrementAndGet());
-        var stack = Stack.create().children(below, above);
+        var below = BoxWidget.create().size(30, 30).onPointer(AT_TARGET, cx -> deliveries.incrementAndGet());
+        var above = BoxWidget.create().size(30, 30).onPointer(AT_TARGET, cx -> deliveries.incrementAndGet());
+        var stack = StackWidget.create().children(below, above);
         try (var ui = mount(stack)) {
             var dispatch = ui.inputDispatcher();
             var prior = sample(ui, MOUSE, DOWN, 8, 8);
-            Stack.offset(above, 40, 0);
+            StackWidget.offset(above, 40, 0);
             ui.commitFrame(1);
             assertFalse(dispatch.dispatch(prior));
             var relocated = sample(ui, MOUSE, DOWN, 50, 8);
@@ -225,7 +225,7 @@ final class InputAndHitTestTest {
             below.disabled(false);
             ui.commitFrame(4);
             var available = sample(ui, MOUSE, DOWN, 8, 8);
-            var modal = Box.create().size(30, 30).hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
+            var modal = BoxWidget.create().size(30, 30).hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
             stack.children(below, modal);
             ui.commitFrame(5);
             assertFalse(dispatch.dispatch(available));
@@ -247,7 +247,7 @@ final class InputAndHitTestTest {
         var clicks = new AtomicInteger();
         var button = Button.of("Click", clicks::incrementAndGet);
         button.touchSlopEnabled(true);
-        try (var ui = mount(Stack.create().children(button))) {
+        try (var ui = mount(StackWidget.create().children(button))) {
             var frame = Objects.requireNonNull(ui.lastHitTestSnapshot());
             var bounds = Objects.requireNonNull(frame.entry(button, null)).worldBounds();
             float x = bounds.centerX(), y = bounds.maxY() + 2;
@@ -264,12 +264,12 @@ final class InputAndHitTestTest {
     void staleCapturedRelease() {
         var clicks = new AtomicInteger();
         var button = Button.of("Go", clicks::incrementAndGet);
-        try (var ui = mount(Stack.create().children(button))) {
+        try (var ui = mount(StackWidget.create().children(button))) {
             var dispatch = ui.inputDispatcher();
             dispatch.dispatch(sample(ui, MOUSE, DOWN, 10, 10));
             var stale = sample(ui, MOUSE, UP, 84, 10);
             assertNotNull(dispatch.capturedTarget(ID));
-            Stack.offset(button, 30, 0);
+            StackWidget.offset(button, 30, 0);
             ui.commitFrame(1);
             assertFalse(dispatch.dispatch(stale));
             assertNull(dispatch.capturedTarget(ID));
@@ -288,8 +288,8 @@ final class InputAndHitTestTest {
     @Test
     void captureAndUnmount() {
         var actions = new ArrayList<PointerAction>();
-        var target = Box.create().size(20, 20);
-        var stack = Stack.create().children(target);
+        var target = BoxWidget.create().size(20, 20);
+        var stack = StackWidget.create().children(target);
         try (var ui = mount(stack)) {
             var dispatch = ui.inputDispatcher();
             target.onPointer(AT_TARGET, cx -> {
@@ -362,8 +362,8 @@ final class InputAndHitTestTest {
     @Test
     void touchSlopInsideScrollViewAndRangeSlider() {
         var button = Button.of("Go").touchSlopEnabled(true);
-        var scroll = org.glavo.oruto.core.widgets.ScrollView.of(
-                org.glavo.oruto.core.widgets.Column.create().children(button));
+        var scroll = org.glavo.oruto.core.widgets.ScrollViewWidget.of(
+                org.glavo.oruto.core.widgets.ColumnWidget.create().children(button));
         scroll.hitTestPolicy(HitTestPolicy.OPAQUE);
         try (var ui = mount(scroll)) {
             var frame = Objects.requireNonNull(ui.lastHitTestSnapshot());
@@ -387,8 +387,8 @@ final class InputAndHitTestTest {
     @Test
     void translucentPassThroughPreservesFocus() {
         var field = org.glavo.oruto.core.control.TextInput.of("hello");
-        var glass = Box.create().size(180, 40).hitTestPolicy(HitTestPolicy.TRANSLUCENT);
-        var root = Stack.create().children(field, glass);
+        var glass = BoxWidget.create().size(180, 40).hitTestPolicy(HitTestPolicy.TRANSLUCENT);
+        var root = StackWidget.create().children(field, glass);
         try (var ui = mount(root)) {
             ui.focusManager().requestFocus(new FocusTarget(field), true);
             assertSame(field, Objects.requireNonNull(ui.focusManager().currentFocus()).widget());

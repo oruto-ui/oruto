@@ -124,9 +124,9 @@ final class AnimationTransactionAndFlipTest {
             var alpha = Signal.of(1f);
             var x = Signal.of(0f);
             var other = Signal.of(1f);
-            var a = Box.create().size(40, 40).style(s -> s.bg(Color.BLACK).opacity(alpha::get).translateX(x::get));
-            var b = Box.create().size(40, 40).style(s -> s.opacity(other::get));
-            rig.session.mount(Row.create().children(a, b));
+            var a = BoxWidget.create().size(40, 40).style(s -> s.bg(Color.BLACK).opacity(alpha::get).translateX(x::get));
+            var b = BoxWidget.create().size(40, 40).style(s -> s.opacity(other::get));
+            rig.session.mount(RowWidget.create().children(a, b));
             rig.ui.runEventBatch(() -> Signal.batch(() -> {
                 rig.ui.withAnimation(SpringSpec.SNAPPY, () -> alpha.set(.25f));
                 x.set(12f);
@@ -154,10 +154,10 @@ final class AnimationTransactionAndFlipTest {
     /// A first declaration on an existing mount starts from its default, but a new mount snaps.
     @Test void lateDeclaration() {
         try (var rig = new Rig()) {
-            var card = Box.create().size(40, 40);
-            var row = Row.create().children(card);
+            var card = BoxWidget.create().size(40, 40);
+            var row = RowWidget.create().children(card);
             rig.session.mount(row);
-            var added = Box.create().size(40, 40).style(s -> s.opacity(.3f));
+            var added = BoxWidget.create().size(40, 40).style(s -> s.opacity(.3f));
             rig.ui.withAnimation(LINEAR, () -> {
                 card.style(s -> s.opacity(.5f));
                 row.children(card, added);
@@ -188,13 +188,13 @@ final class AnimationTransactionAndFlipTest {
             model.fixedSize(40, 40);
             model.style(s -> s.opacity(1).pseudo(PseudoState.HOVERED, h -> h.opacity(.5f)));
             var alpha = Signal.of(1f);
-            var local = Box.create().size(40, 40).style(s -> s.bg(Color.BLACK).opacity(alpha::get).translateX(alpha::get)
+            var local = BoxWidget.create().size(40, 40).style(s -> s.bg(Color.BLACK).opacity(alpha::get).translateX(alpha::get)
                     .transition(StyleKey.OPACITY, LINEAR));
-            var suppressed = Box.create().size(40, 40).style(s -> s.opacity(alpha::get)
+            var suppressed = BoxWidget.create().size(40, 40).style(s -> s.opacity(alpha::get)
                     .transition(StyleKey.OPACITY, LINEAR));
-            var boundary = Row.create().children(local).transactionPolicy(TransactionPolicy.IGNORE_IMPLICIT);
+            var boundary = RowWidget.create().children(local).transactionPolicy(TransactionPolicy.IGNORE_IMPLICIT);
             suppressed.transactionPolicy(TransactionPolicy.DISABLE_ALL);
-            rig.session.mount(Row.create().children(model, boundary, suppressed));
+            rig.session.mount(RowWidget.create().children(model, boundary, suppressed));
             rig.ui.withAnimation(SpringSpec.SMOOTH, () -> {
                 alpha.set(.25f);
                 model.withAnimation(AnimationTransaction.tween(Duration.ofMillis(250), Easing.EASE_OUT),
@@ -224,9 +224,9 @@ final class AnimationTransactionAndFlipTest {
     @Test void implicitPaintTransition() {
         try (var rig = new Rig()) {
             var radius = Signal.of(0f);
-            var card = Box.create().size(80, 80)
+            var card = BoxWidget.create().size(80, 80)
                     .style(s -> s.bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(radius.get())));
-            rig.session.mount(Row.create().children(card));
+            rig.session.mount(RowWidget.create().children(card));
             rig.ui.withAnimation(LINEAR, () -> radius.set(20f));
             rig.session.commit();
             assertEquals(CornerRadii.ZERO, card.presented(StyleKey.CORNER_RADII));
@@ -244,10 +244,10 @@ final class AnimationTransactionAndFlipTest {
     /// Structural jobs retain their transaction when the child list is reconciled later.
     @Test void reorderSiblings() {
         try (var rig = new Rig()) {
-            var a = Box.create().size(40, 40).style(s -> s.bg(Color.BLACK))
+            var a = BoxWidget.create().size(40, 40).style(s -> s.bg(Color.BLACK))
                     .animateLayout(LayoutAnimationSpec.implicitPosition());
-            var b = Box.create().size(60, 40).animateLayout(LayoutAnimationSpec.implicitPosition());
-            var row = Row.create().children(a, b);
+            var b = BoxWidget.create().size(60, 40).animateLayout(LayoutAnimationSpec.implicitPosition());
+            var row = RowWidget.create().children(a, b);
             rig.session.mount(row);
             var mount = a.mountId();
             rig.ui.runEventBatch(() -> row.withAnimation(LINEAR, () -> row.children(b, a)));
@@ -265,9 +265,9 @@ final class AnimationTransactionAndFlipTest {
     /// A moving group already carries its children, so only relative changes need a second transform.
     @Test void nestedMotion() {
         try (var rig = new Rig()) {
-            var card = Box.create().size(40, 40).style(s -> s.bg(Color.BLACK));
-            var group = Row.create().children(card).animateLayout(SpringSpec.SMOOTH);
-            var outer = Row.create().children(Box.create().size(40, 40), group);
+            var card = BoxWidget.create().size(40, 40).style(s -> s.bg(Color.BLACK));
+            var group = RowWidget.create().children(card).animateLayout(SpringSpec.SMOOTH);
+            var outer = RowWidget.create().children(BoxWidget.create().size(40, 40), group);
             rig.session.mount(outer);
             outer.gap(120);
             rig.session.commit();
@@ -285,8 +285,8 @@ final class AnimationTransactionAndFlipTest {
             var clicks = new AtomicInteger();
             var target = Button.of("", clicks::incrementAndGet);
             target.fixedSize(48, 48);
-            var row = Flex.create(FlexDirection.ROW).gap(48)
-                    .children(Box.create().size(48, 48), Box.create().size(48, 48), target);
+            var row = FlexWidget.create(FlexDirection.ROW).gap(48)
+                    .children(BoxWidget.create().size(48, 48), BoxWidget.create().size(48, 48), target);
             row.animateLayout(SpringSpec.SNAPPY);
             rig.session.mount(row);
             assertTrue(rig.tracks().isEmpty());
@@ -315,9 +315,9 @@ final class AnimationTransactionAndFlipTest {
     /// The second switch occurs between presentations, not at the last presented sample.
     @Test void reverseBetweenFrames() {
         try (var rig = new Rig()) {
-            var card = Box.create().size(48, 48).style(s -> s.bg(Color.BLACK));
+            var card = BoxWidget.create().size(48, 48).style(s -> s.bg(Color.BLACK));
             card.animateLayout(LayoutAnimationSpec.implicitPosition());
-            var row = Flex.create(FlexDirection.ROW).gap(48).children(Box.create().size(48, 48), card);
+            var row = FlexWidget.create(FlexDirection.ROW).gap(48).children(BoxWidget.create().size(48, 48), card);
             rig.session.mount(row);
             rig.ui.withAnimation(SpringSpec.SMOOTH, () -> row.direction(FlexDirection.COLUMN));
             rig.session.commit();
@@ -353,10 +353,10 @@ final class AnimationTransactionAndFlipTest {
     @Test void expandBounds() {
         for (var mode : List.of(LayoutAnimationMode.BOUNDS_CLIP, LayoutAnimationMode.BOUNDS_SCALE)) {
             try (var rig = new Rig()) {
-                var card = Box.create().size(200, 80).style(s -> s.bg(Color.BLACK));
+                var card = BoxWidget.create().size(200, 80).style(s -> s.bg(Color.BLACK));
                 card.animateLayout(mode == LayoutAnimationMode.BOUNDS_CLIP
                         ? LayoutAnimationSpec.boundsClip(LINEAR) : LayoutAnimationSpec.boundsScale(LINEAR));
-                rig.session.mount(Row.create().children(card));
+                rig.session.mount(RowWidget.create().children(card));
                 card.size(400, 160);
                 rig.session.commit();
                 assertEquals(new Rect(0, 0, 200, 80), rig.visible(card));
@@ -388,9 +388,9 @@ final class AnimationTransactionAndFlipTest {
     /// Existing tracks are cancelled even when the disabled mutation targets an ancestor.
     @Test void snapExplicitLayout() {
         try (var rig = new Rig()) {
-            var card = Box.create().size(40, 40).style(s -> s.bg(Color.BLACK));
+            var card = BoxWidget.create().size(40, 40).style(s -> s.bg(Color.BLACK));
             card.animateLayout(SpringSpec.SNAPPY);
-            var row = Row.create().children(Box.create().size(40, 40), card);
+            var row = RowWidget.create().children(BoxWidget.create().size(40, 40), card);
             rig.session.mount(row);
             row.gap(100);
             rig.session.commit();
@@ -416,9 +416,9 @@ final class AnimationTransactionAndFlipTest {
     /// An unpublished placement must never become the starting point for a later transition.
     @Test void rejectProjection() {
         try (var rig = new Rig()) {
-            var card = Box.create().size(40, 40);
+            var card = BoxWidget.create().size(40, 40);
             card.animateLayout(SpringSpec.SMOOTH);
-            var row = Row.create().children(Box.create().size(40, 40), card);
+            var row = RowWidget.create().children(BoxWidget.create().size(40, 40), card);
             rig.session.mount(row);
             rig.ui.setPhaseHook(CommitPhase.ATOMIC_PUBLISH, () -> { throw new IllegalStateException("Rejected"); });
             row.gap(100);
@@ -435,10 +435,10 @@ final class AnimationTransactionAndFlipTest {
     /// A viewport offset changes screen position while the card stays fixed in its document.
     @Test void scrollImmunity() {
         try (var rig = new Rig()) {
-            var card = Box.create().size(100, 40);
+            var card = BoxWidget.create().size(100, 40);
             card.animateLayout(SpringSpec.SMOOTH);
-            var view = ScrollView.of(Stack.create().children(Box.create().size(300, 1000),
-                    Stack.offset(card, 20, 240)));
+            var view = ScrollViewWidget.of(StackWidget.create().children(BoxWidget.create().size(300, 1000),
+                    StackWidget.offset(card, 20, 240)));
             rig.session.mount(view);
             assertEquals(new Rect(20, 240, 100, 40), rig.visible(card));
             rig.ui.withAnimation(SpringSpec.SMOOTH, () -> view.scrollTo(0, 200));
@@ -453,8 +453,8 @@ final class AnimationTransactionAndFlipTest {
     @Test void virtualListImmunity() {
         try (var rig = new Rig()) {
             var source = Signal.of(IntStream.range(0, 1000).boxed().toList());
-            var list = VirtualList.of(source, i -> i,
-                    (value, index) -> Box.create().height(40).animateLayout(SpringSpec.SMOOTH), 40);
+            var list = VirtualListWidget.of(source, i -> i,
+                    (value, index) -> BoxWidget.create().height(40).animateLayout(SpringSpec.SMOOTH), 40);
             rig.session.mount(list);
             var first = list.children().getFirst();
             rig.ui.withAnimation(SpringSpec.SMOOTH, () -> list.scrollTo(40));

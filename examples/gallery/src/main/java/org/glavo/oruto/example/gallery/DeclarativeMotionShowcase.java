@@ -18,12 +18,12 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.widgets.Alignment;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -52,7 +52,7 @@ final class DeclarativeMotionShowcase {
     /// Count of card roots in the live tree, excluding departing snapshots.
     private final IntSignal count = Signal.ofInt(4);
     /// The same flex container handles both arrangements.
-    private final Flex grid = Flex.create(FlexDirection.ROW).gap(8);
+    private final FlexWidget grid = FlexWidget.create(FlexDirection.ROW).gap(8);
     /// Current arrangement.
     private boolean vertical;
     /// Adds a fresh mount.
@@ -60,7 +60,7 @@ final class DeclarativeMotionShowcase {
     /// Removes the last card.
     private final ActionButton remove;
     /// Changes between independently built thumbnail and detail trees.
-    private final Stack stage = Stack.create().alignment(Alignment.CENTER);
+    private final StackWidget stage = StackWidget.create().alignment(Alignment.CENTER);
     /// Stays outside the shared element so it can reverse an in-flight transition.
     private final ActionButton back;
 
@@ -95,25 +95,25 @@ final class DeclarativeMotionShowcase {
             notes.height(open.peek() ? 78 : 0);
         }));
         explain.bindLabel(() -> (open.get() ? "− " : "+ ") + m.grDeclExplain());
-        var commands = row().children(FlexItem.grow(2).applyTo(toggle), FlexItem.grow(1).applyTo(add),
-                FlexItem.grow(1).applyTo(remove), FlexItem.grow(1).applyTo(explain));
-        var reflow = GalleryComponents.subtlePanel(Box.create().height(176)
-                .child(Stack.create().alignment(Alignment.CENTER).children(grid)));
+        var commands = row().children(FlexItemWidget.grow(2).applyTo(toggle), FlexItemWidget.grow(1).applyTo(add),
+                FlexItemWidget.grow(1).applyTo(remove), FlexItemWidget.grow(1).applyTo(explain));
+        var reflow = GalleryComponents.subtlePanel(BoxWidget.create().height(176)
+                .child(StackWidget.create().alignment(Alignment.CENTER).children(grid)));
         var shared = GalleryComponents.subtlePanel(column().children(
-                GalleryComponents.sectionHeader(m.grDeclLandscapes(), null, back), Box.create().height(134).child(stage)));
-        var examples = row().children(FlexItem.grow(1).applyTo(reflow), FlexItem.grow(1).applyTo(shared));
+                GalleryComponents.sectionHeader(m.grDeclLandscapes(), null, back), BoxWidget.create().height(134).child(stage)));
+        var examples = row().children(FlexItemWidget.grow(1).applyTo(reflow), FlexItemWidget.grow(1).applyTo(shared));
         return GalleryComponents.surfaceCard(column().children(
                 GalleryComponents.sectionHeader(m.grDeclTitle(), m.grDeclHelp(), live), commands, examples, notes));
     }
 
     /// A row of controls or equal-width examples.
-    private static Flex row() {
-        return Flex.create(FlexDirection.INLINE).gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER);
+    private static FlexWidget row() {
+        return FlexWidget.create(FlexDirection.INLINE).gap(10).crossAxisAlignment(CrossAxisAlignment.CENTER);
     }
 
     /// Fills the available inline space.
-    private static Flex column() {
-        return Flex.create(FlexDirection.BLOCK).gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+    private static FlexWidget column() {
+        return FlexWidget.create(FlexDirection.BLOCK).gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH);
     }
 
     /// Adds a consistent, keyboard-accessible command.
@@ -146,8 +146,8 @@ final class DeclarativeMotionShowcase {
         };
         var number = TextWidget.of(Integer.toString(index + 1));
         number.style(s -> s.fontSize(14).fontWeight(700).foreground(Color.WHITE));
-        var card = Box.create().size(48, 28).style(s -> s.rounded(7).bg(Color.argb8(pigment)))
-                .child(Stack.create().alignment(Alignment.CENTER).children(number));
+        var card = BoxWidget.create().size(48, 28).style(s -> s.rounded(7).bg(Color.argb8(pigment)))
+                .child(StackWidget.create().alignment(Alignment.CENTER).children(number));
         card.testTag("motion-card-" + index);
         card.animateLayout(LayoutAnimationSpec.implicitPosition());
         card.transition(entering ? PRESENCE : null, PRESENCE);

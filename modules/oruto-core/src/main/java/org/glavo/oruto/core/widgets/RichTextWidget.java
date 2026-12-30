@@ -135,7 +135,7 @@ public final class RichTextWidget extends TextBlock {
         return true;
     }
 
-    /// Updates spans and embed copy texts during a parent {@link TextFlow} layout pass without dirtying.
+    /// Updates spans and embed copy texts during a parent {@link TextFlowWidget} layout pass without dirtying.
     void setMeasureSpans(List<TextSpan> values, @Nullable Map<Integer, String> copyTexts) {
         embedCopyTexts = copyTexts;
         spans = List.copyOf(values);

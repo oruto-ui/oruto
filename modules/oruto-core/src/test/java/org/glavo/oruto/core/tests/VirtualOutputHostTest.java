@@ -64,7 +64,7 @@ class VirtualOutputHostTest {
             });
             var count = Signal.ofInt(1);
             session.setBackgroundColor(Color.TRANSPARENT);
-            session.mount(Box.create().style(s -> s.bg(Color.WHITE).rounded(24).paddingInline(16).paddingBlock(16))
+            session.mount(BoxWidget.create().style(s -> s.bg(Color.WHITE).rounded(24).paddingInline(16).paddingBlock(16))
                     .child(TextWidget.bind(() -> "A".repeat(count.get())).fonts(TestFonts.chain())));
             clock[0]++;
             session.runtime().runEventBatch(() -> count.set(2));

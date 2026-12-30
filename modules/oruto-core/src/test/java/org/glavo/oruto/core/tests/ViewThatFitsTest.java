@@ -10,13 +10,13 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
-import org.glavo.oruto.core.widgets.ViewThatFits;
+import org.glavo.oruto.core.widgets.ViewThatFitsWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Tests {@link ViewThatFits} selection, single-measure invariant, isolation, and focus safety.
+/// Tests {@link ViewThatFitsWidget} selection, single-measure invariant, isolation, and focus safety.
 @NotNullByDefault
 final class ViewThatFitsTest {
     /// Fixed-size focusable probe counting how many times it actually ran {@link #measure}.
@@ -44,7 +44,7 @@ final class ViewThatFitsTest {
         var wide = new Probe(200, 32);
         var medium = new Probe(80, 32);
         var compact = new Probe(24, 24);
-        var fits = ViewThatFits.of(wide, medium, compact);
+        var fits = ViewThatFitsWidget.of(wide, medium, compact);
 
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(300, 100), 1f, Color.WHITE);

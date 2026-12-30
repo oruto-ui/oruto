@@ -726,7 +726,7 @@ public final class SliverViewport extends ContainerWidget
     /// Measures the estimated window once, then places it against corrected document geometry.
     @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
         observeHeaders();
-        var size = ScrollView.viewport(constraints);
+        var size = ScrollViewWidget.viewport(constraints);
         rememberAnchor();
         viewport = axis == ScrollAxis.VERTICAL ? size.height() : size.width();
         cross = axis == ScrollAxis.VERTICAL ? size.width() : size.height();

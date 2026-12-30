@@ -10,7 +10,7 @@ import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
-import org.glavo.oruto.core.component.KeyedEach;
+import org.glavo.oruto.core.component.KeyedEachWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.EditApplyResult;
@@ -28,10 +28,10 @@ import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticNode;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.widgets.AnchorGravity;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.core.widgets.VirtualList;
+import org.glavo.oruto.core.widgets.VirtualListWidget;
 import org.glavo.oruto.image.AlphaMode;
 import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.image.PixelBuffer;
@@ -123,12 +123,12 @@ final class Prototype1TortureTest {
             var password = TextInput.of("").passwordMode(true);
             var data = Signal.of(List.of(new Item(-1, 25)));
             var items = Signal.of(IntStream.range(0, 100_000).mapToObj(i -> new Item(i, 28 + i % 5)).toList());
-            var list = new VirtualList<>(items, Item::key, rows::leaf, 30, 32, 32, AnchorGravity.START);
-            var root = Column.create().gap(4).children(spinner.button,
+            var list = new VirtualListWidget<>(items, Item::key, rows::leaf, 30, 32, 32, AnchorGravity.START);
+            var root = ColumnWidget.create().gap(4).children(spinner.button,
                     Button.of("Run", clicks::inc).testTag("run"),
                     RangeSlider.of(0, 100, 1, 20, 80).testTag("range"),
                     input.testTag("input"), password.testTag("password"),
-                    KeyedEach.of(data, Item::key, keyed::leaf), list.testTag("list").fixedSize(300, 160));
+                    KeyedEachWidget.of(data, Item::key, keyed::leaf), list.testTag("list").fixedSize(300, 160));
             host.mount(root, Environment.empty().with(TextWidget.FONTS, TestFonts.chain()));
             host.runtime().addTicker(spinner.button.mountScope(), spinner);
             long version = host.runtime().commitVersion() + 1;
@@ -242,7 +242,7 @@ final class Prototype1TortureTest {
     @Test
     void idleTimeout() {
         try (var host = HeadlessTestPlatform.create(new Size(10, 10), 1, Color.BLACK)) {
-            host.mount(Box.create());
+            host.mount(BoxWidget.create());
             var failure = assertThrows(AssertionError.class,
                     () -> host.awaitCommit(host.runtime().commitVersion() + 1, Duration.ofMillis(64)));
             assertEquals(64_000_000L, host.nowNanos());

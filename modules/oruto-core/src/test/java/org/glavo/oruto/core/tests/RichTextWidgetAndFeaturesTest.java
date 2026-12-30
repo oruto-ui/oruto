@@ -40,7 +40,7 @@ final class RichTextWidgetAndFeaturesTest {
                     .children(TextSpan.builder("B").foreground(Color.BLACK).build(),
                             TextSpan.builder("A").decoration(TextDecoration.UNDERLINE.withColor(accent)).build())
                     .build());
-            var root = Box.create().child(rich);
+            var root = BoxWidget.create().child(rich);
             root.style(s -> s.fontFamily("Fixture").bind(StyleKey.FOREGROUND, foreground::get));
             ui.configureViewport(new Size(100, 40), 1, Color.WHITE);
             ui.mount(root, Environment.empty().with(Environment.FONT_MANAGER, fonts));

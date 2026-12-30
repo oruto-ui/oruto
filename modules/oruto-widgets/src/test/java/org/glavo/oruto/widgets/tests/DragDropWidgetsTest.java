@@ -14,9 +14,9 @@ import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.input.StylusTool;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.widgets.Draggable;
@@ -57,7 +57,7 @@ final class DragDropWidgetsTest {
     /// The wrapper forwards stationary activation to its retained drag source.
     @Test void longPressActivation() {
         try (var app = HeadlessTestPlatform.create(new Size(200, 100), 1f, Color.WHITE)) {
-            var draggable = Draggable.of(Box.create().fixedSize(80, 48), CARD, "Task")
+            var draggable = Draggable.of(BoxWidget.create().fixedSize(80, 48), CARD, "Task")
                     .activation(DragActivation.LONG_PRESS);
             app.mount(draggable);
             var source = draggable.children().getFirst();
@@ -79,9 +79,9 @@ final class DragDropWidgetsTest {
             for (TextDirection dir : new TextDirection[]{TextDirection.LTR, TextDirection.RTL}) {
                 try (var app = HeadlessTestPlatform.create(new Size(480, 240), 1f, Color.WHITE)) {
                     var dropped = new AtomicReference<@Nullable String>();
-                    var draggable = Draggable.of(Box.create().fixedSize(80, 48), CARD, "Task 1")
+                    var draggable = Draggable.of(BoxWidget.create().fixedSize(80, 48), CARD, "Task 1")
                             .preview(DragPreview.label("Task 1"));
-                    var zone = DropZone.of(Box.create().fixedSize(120, 64), CARD)
+                    var zone = DropZone.of(BoxWidget.create().fixedSize(120, 64), CARD)
                             .orientation(FlexDirection.BLOCK)
                             .indicator(DropIndicator.AFTER)
                             .onDrop((value, event) -> dropped.set(value));
@@ -90,7 +90,7 @@ final class DragDropWidgetsTest {
                             Environment.empty()
                                     .with(Theme.KEY, theme)
                                     .with(Environment.TEXT_DIRECTION, dir),
-                            Row.create().gap(16).children(draggable, zone));
+                            RowWidget.create().gap(16).children(draggable, zone));
                     app.mount(root);
 
                     Widget host = draggable.children().getFirst();
@@ -120,13 +120,13 @@ final class DragDropWidgetsTest {
     /// Composite widgets holding caller-supplied children survive mount -> unmount -> remount cycles.
     @Test void compositeWidgetsRemountCleanly() {
         var widgets = java.util.List.<Widget>of(
-                Draggable.of(Box.create().fixedSize(40, 24), CARD, "d"),
-                DropZone.of(Box.create().fixedSize(40, 24), CARD),
+                Draggable.of(BoxWidget.create().fixedSize(40, 24), CARD, "d"),
+                DropZone.of(BoxWidget.create().fixedSize(40, 24), CARD),
                 org.glavo.oruto.widgets.TextField.of("hello").clearable(true),
-                org.glavo.oruto.widgets.FormField.of("Name", Box.create().fixedSize(40, 20)),
-                org.glavo.oruto.widgets.Disclosure.of("More", Box.create().fixedSize(40, 20)),
+                org.glavo.oruto.widgets.FormField.of("Name", BoxWidget.create().fixedSize(40, 20)),
+                org.glavo.oruto.widgets.Disclosure.of("More", BoxWidget.create().fixedSize(40, 20)),
                 org.glavo.oruto.widgets.Accordion.of(java.util.List.of(
-                        org.glavo.oruto.widgets.AccordionItem.of("a", "One", Box.create().fixedSize(40, 20)))),
+                        org.glavo.oruto.widgets.AccordionItem.of("a", "One", BoxWidget.create().fixedSize(40, 20)))),
                 org.glavo.oruto.widgets.EmptyState.of("Empty", "None")
                         .primaryAction(org.glavo.oruto.widgets.ActionButton.of("Retry")),
                 org.glavo.oruto.widgets.InlineAlert.of(org.glavo.oruto.widgets.Tone.INFORMATIVE, "Notice")

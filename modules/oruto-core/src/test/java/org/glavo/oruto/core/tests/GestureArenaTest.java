@@ -12,10 +12,10 @@ import org.glavo.oruto.core.dnd.DragPayload;
 import org.glavo.oruto.core.dnd.DragStartRequest;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.ScrollView;
-import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
+import org.glavo.oruto.core.widgets.StackWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -142,7 +142,7 @@ final class GestureArenaTest {
             var second = new Probe();
             first.claim = MOVE;
             var raw = new ArrayList<PointerAction>();
-            var widget = Box.create().addGestureRecognizer(first).addGestureRecognizer(second)
+            var widget = BoxWidget.create().addGestureRecognizer(first).addGestureRecognizer(second)
                     .onPointer(EventPhase.AT_TARGET, cx -> {
                         raw.add(cx.event().action());
                         cx.preventDefault();
@@ -170,7 +170,7 @@ final class GestureArenaTest {
     @Test void registrationAndWithdrawal() {
         var a = new Probe();
         var b = new Probe();
-        var widget = Box.create().addGestureRecognizer(a).addGestureRecognizer(a).addGestureRecognizer(b);
+        var widget = BoxWidget.create().addGestureRecognizer(a).addGestureRecognizer(a).addGestureRecognizer(b);
         var snapshot = widget.gestureRecognizers();
         try (var ui = mount(widget)) {
             send(ui, DOWN);
@@ -194,7 +194,7 @@ final class GestureArenaTest {
                 var child = new Probe();
                 parent.priority = priority;
                 if (early) parent.claim = child.claim = DOWN;
-                var root = Stack.create().children(Box.create().size(40, 40).addGestureRecognizer(child))
+                var root = StackWidget.create().children(BoxWidget.create().size(40, 40).addGestureRecognizer(child))
                         .addGestureRecognizer(parent);
                 try (var ui = mount(root)) {
                     send(ui, DOWN);
@@ -218,12 +218,12 @@ final class GestureArenaTest {
             filtered.enabled = false;
             var front = new Probe();
             var back = new Probe();
-            var above = Box.create().size(40, 40).hitTestPolicy(HitTestPolicy.TRANSLUCENT)
+            var above = BoxWidget.create().size(40, 40).hitTestPolicy(HitTestPolicy.TRANSLUCENT)
                     .addGestureRecognizer(front).onPointer(EventPhase.AT_TARGET, cx -> {
                         if (stop) cx.stopPropagation();
                     });
-            var below = Box.create().size(40, 40).addGestureRecognizer(back);
-            var root = Stack.create().children(below, above).addGestureRecognizer(shared).addGestureRecognizer(filtered);
+            var below = BoxWidget.create().size(40, 40).addGestureRecognizer(back);
+            var root = StackWidget.create().children(below, above).addGestureRecognizer(shared).addGestureRecognizer(filtered);
             try (var ui = mount(root)) {
                 send(ui, DOWN);
                 assertEquals(1, shared.entries.size());
@@ -245,7 +245,7 @@ final class GestureArenaTest {
         var raw = new ArrayList<PointerAction>();
         var button = Button.of("Save", clicks::incrementAndGet)
                 .onPointer(EventPhase.AT_TARGET, cx -> raw.add(cx.event().action()));
-        try (var ui = mount(Stack.create().children(button).addGestureRecognizer(probe))) {
+        try (var ui = mount(StackWidget.create().children(button).addGestureRecognizer(probe))) {
             send(ui, DOWN);
             assertEquals(PENDING, probe.entry().state());
             send(ui, UP);
@@ -274,7 +274,7 @@ final class GestureArenaTest {
         var probe = new Probe();
         probe.claim = DOWN;
         var slider = RangeSlider.of(0, 100, 1, 20, 80);
-        var scroll = ScrollView.of(Column.create().children(slider, Box.create().size(100, 400)));
+        var scroll = ScrollViewWidget.of(ColumnWidget.create().children(slider, BoxWidget.create().size(100, 400)));
         scroll.addGestureRecognizer(probe);
         try (var ui = mount(scroll)) {
             var frame = Objects.requireNonNull(ui.lastHitTestSnapshot());
@@ -297,12 +297,12 @@ final class GestureArenaTest {
         for (boolean active : List.of(false, true)) {
             var probe = new Probe();
             if (active) probe.claim = DOWN;
-            var child = Box.create().size(50, 50).addGestureRecognizer(probe);
-            var parent = Stack.create().children(child);
+            var child = BoxWidget.create().size(50, 50).addGestureRecognizer(probe);
+            var parent = StackWidget.create().children(child);
             try (var ui = mount(parent)) {
                 send(ui, DOWN);
                 var old = probe.entry();
-                parent.children(Box.create());
+                parent.children(BoxWidget.create());
                 ui.commitFrame(1);
                 assertEquals(ENDED, old.state());
                 assertEquals(active ? 1 : 0, probe.ended);
@@ -323,15 +323,15 @@ final class GestureArenaTest {
             for (int reason = 0; reason < 6; reason++) {
                 var probe = new Probe();
                 if (active) probe.claim = DOWN;
-                var child = Box.create().size(50, 50).addGestureRecognizer(probe);
-                var parent = Stack.create().children(child);
+                var child = BoxWidget.create().size(50, 50).addGestureRecognizer(probe);
+                var parent = StackWidget.create().children(child);
                 try (var ui = mount(parent)) {
                     send(ui, DOWN);
                     switch (reason) {
                         case 0 -> child.disabled(true);
                         case 1 -> parent.disabled(true);
                         case 2 -> {
-                            parent.children(child, Box.create().size(100, 100).hitTestPolicy(HitTestPolicy.MODAL_BARRIER));
+                            parent.children(child, BoxWidget.create().size(100, 100).hitTestPolicy(HitTestPolicy.MODAL_BARRIER));
                             ui.commitFrame(1);
                         }
                         case 3 -> ui.inputDispatcher().cancelAllInteractions();
@@ -352,7 +352,7 @@ final class GestureArenaTest {
     /// One recognizer can track simultaneous contacts and safely ignore obsolete deadlines.
     @Test void independentSequences() {
         var probe = new Probe();
-        try (var ui = mount(Box.create().addGestureRecognizer(probe))) {
+        try (var ui = mount(BoxWidget.create().addGestureRecognizer(probe))) {
             send(ui, 1, DOWN, 5, 5);
             var old = probe.entry();
             send(ui, 2, DOWN, 5, 5);
@@ -377,7 +377,7 @@ final class GestureArenaTest {
     @Test void independentHolds() {
         var a = new Probe();
         var b = new Probe();
-        try (var ui = mount(Box.create().addGestureRecognizer(a).addGestureRecognizer(b))) {
+        try (var ui = mount(BoxWidget.create().addGestureRecognizer(a).addGestureRecognizer(b))) {
             send(ui, DOWN);
             a.entry().hold();
             a.entry().hold();
@@ -404,7 +404,7 @@ final class GestureArenaTest {
         var a = new Probe();
         var b = new Probe();
         b.eager = true;
-        try (var ui = mount(Box.create().addGestureRecognizer(a).addGestureRecognizer(b))) {
+        try (var ui = mount(BoxWidget.create().addGestureRecognizer(a).addGestureRecognizer(b))) {
             send(ui, DOWN);
             a.entry().resolve(REJECTED);
             assertEquals(ACTIVE, b.entry().state());
@@ -423,7 +423,7 @@ final class GestureArenaTest {
             var competitor = new Probe();
             if (claim) competitor.claim = MOVE;
             var key = DragDataKey.<String>of("item");
-            var source = Box.create().addGestureRecognizer(competitor);
+            var source = BoxWidget.create().addGestureRecognizer(competitor);
             source.dragSource((widget, event) -> DragStartRequest.move(DragPayload.of(key, "item"), null));
             try (var ui = mount(source)) {
                 send(ui, DOWN);
@@ -446,7 +446,7 @@ final class GestureArenaTest {
         var b = new Probe();
         var c = new Probe();
         b.failRejection = true;
-        try (var ui = mount(Box.create().addGestureRecognizer(a).addGestureRecognizer(b).addGestureRecognizer(c))) {
+        try (var ui = mount(BoxWidget.create().addGestureRecognizer(a).addGestureRecognizer(b).addGestureRecognizer(c))) {
             send(ui, DOWN);
             assertThrows(IllegalStateException.class, () -> a.entry().resolve(ACCEPTED));
             assertEquals(1, b.rejected);

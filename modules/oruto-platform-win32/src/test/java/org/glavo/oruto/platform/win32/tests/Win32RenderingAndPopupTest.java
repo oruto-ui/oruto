@@ -16,9 +16,9 @@ import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.KeyEvent;
-import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.Row;
+import org.glavo.oruto.core.widgets.BoxWidget;
+import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.image.AlphaMode;
 import org.glavo.oruto.image.DecodeOptions;
 import org.glavo.oruto.image.EncodeOptions;
@@ -63,9 +63,9 @@ class Win32RenderingAndPopupTest {
         try (var host = new Win32PlatformHost(); var ui = new UIRuntime()) {
             var window = host.createWindow(WINDOW);
             ui.configureViewport(new Size(20, 8), 1.25f, Color.BLACK);
-            ui.mount(Row.create().children(
-                    Box.create().size(10, 8).style(s -> s.bg(Color.srgb(1, 0, 0))),
-                    Box.create().size(10, 8).style(s -> s.bg(Color.srgb(0, 0, 1)))));
+            ui.mount(RowWidget.create().children(
+                    BoxWidget.create().size(10, 8).style(s -> s.bg(Color.srgb(1, 0, 0))),
+                    BoxWidget.create().size(10, 8).style(s -> s.bg(Color.srgb(0, 0, 1)))));
             ui.commitFrame(host.nanoTime());
             var capability = Objects.requireNonNull(window.queryCapability(SoftwarePresentCapability.class));
             assertNull(capability.acquireFrame(0, 10));
@@ -124,7 +124,7 @@ class Win32RenderingAndPopupTest {
                 var field = TextInput.of("b");
                 var keys = new ArrayList<KeyEvent>();
                 field.onKey(EventPhase.AT_TARGET, event -> keys.add(event.event()));
-                session.mount(Column.create().children(button, field));
+                session.mount(ColumnWidget.create().children(button, field));
                 long hwnd = Objects.requireNonNull(window.queryCapability(NativeHandleCapability.class)).nativeHandle();
                 for (Widget target : new Widget[] {button, field}) {
                     long point = center(target, window.metrics().scaleFactor());

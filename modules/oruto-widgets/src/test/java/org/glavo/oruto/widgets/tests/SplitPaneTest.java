@@ -10,7 +10,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.*;
 import java.util.List;
@@ -29,8 +29,8 @@ final class SplitPaneTest {
     @Test void dragAndClamp() {
         try (var app = host()) {
             var pane = SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
-                    SplitPaneItem.of(Box.create()).minExtent(80).maxExtent(300),
-                    SplitPaneItem.of(Box.create()).minExtent(60)));
+                    SplitPaneItem.of(BoxWidget.create()).minExtent(80).maxExtent(300),
+                    SplitPaneItem.of(BoxWidget.create()).minExtent(60)));
             app.mount(pane);
             assertNotNull(app.findByRoleAndName(SemanticRole.SEPARATOR, "Divider 1"));
             app.drag(210, 90, 395, 150, 4, PointerKind.MOUSE);
@@ -48,7 +48,7 @@ final class SplitPaneTest {
     @Test void collapseAndRestore() {
         try (var app = host()) {
             var pane = SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
-                    SplitPaneItem.of(Box.create()).collapsible(true), SplitPaneItem.of(Box.create())));
+                    SplitPaneItem.of(BoxWidget.create()).collapsible(true), SplitPaneItem.of(BoxWidget.create())));
             app.mount(pane, Environment.empty().with(Environment.TEXT_DIRECTION, org.glavo.oruto.text.TextDirection.RTL));
             app.click(210, 100);
             app.click(210, 100);
@@ -64,8 +64,8 @@ final class SplitPaneTest {
     @Test void resizeControlledVertical() {
         try (var app = host()) {
             var value = org.glavo.oruto.base.reactive.Signal.of(.25f);
-            var upper = Box.create();
-            var pane = SplitPane.vertical(upper, Box.create()).controlledRatio(value, value::set);
+            var upper = BoxWidget.create();
+            var pane = SplitPane.vertical(upper, BoxWidget.create()).controlledRatio(value, value::set);
             app.mount(pane);
             assertEquals(78, requireNonNull(upper.layoutGeometry()).snappedLogicalBounds().height());
             app.runtime().configureViewport(new Size(420, 408), 1, Color.WHITE);

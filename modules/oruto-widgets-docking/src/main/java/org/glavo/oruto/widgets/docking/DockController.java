@@ -14,7 +14,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.host.ManagedWindow;
 import org.glavo.oruto.core.host.WindowManager;
 import org.glavo.oruto.core.host.WindowSpec;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -212,9 +212,9 @@ public final class DockController {
     private Widget buildFloatingRoot(DockNode node) {
         if (node instanceof DockNode.DockTabGroupNode g) {
             @Nullable var slot = movableSlot(g.activePanelId());
-            return slot != null ? Box.create().child(slot) : Box.create();
+            return slot != null ? BoxWidget.create().child(slot) : BoxWidget.create();
         }
-        return Box.create();
+        return BoxWidget.create();
     }
 
     /// Closes all active floating window handles cleanly.

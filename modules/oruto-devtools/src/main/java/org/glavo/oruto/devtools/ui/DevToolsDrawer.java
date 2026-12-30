@@ -13,10 +13,10 @@ import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleInspection;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.core.widgets.FlexItem;
-import org.glavo.oruto.core.widgets.Row;
-import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.ColumnWidget;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
+import org.glavo.oruto.core.widgets.RowWidget;
+import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.devtools.DevToolsSession;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -153,8 +153,8 @@ public final class DevToolsDrawer extends ContainerWidget implements OverlayPain
 
     /// Distributes actions across a single row.
     private static Widget row(Widget... items) {
-        for (var item : items) FlexItem.grow(1).applyTo(item);
-        return Row.create().gap(2).children(items);
+        for (var item : items) FlexItemWidget.grow(1).applyTo(item);
+        return RowWidget.create().gap(2).children(items);
     }
 
     /// Overrides both axes as one preset.
@@ -165,7 +165,7 @@ public final class DevToolsDrawer extends ContainerWidget implements OverlayPain
 
     /// Scrollable commands for small windows.
     private Widget simulators() {
-        var list = Column.create().gap(8).children(
+        var list = ColumnWidget.create().gap(8).children(
                 row(simButton("LTR", () -> axes(TextDirection.LTR, WritingMode.HORIZONTAL_TB),
                                 () -> session.appRoot().environment().get(Environment.TEXT_DIRECTION) == TextDirection.LTR
                                         && session.appRoot().environment().get(Environment.WRITING_MODE) == WritingMode.HORIZONTAL_TB),
@@ -201,9 +201,9 @@ public final class DevToolsDrawer extends ContainerWidget implements OverlayPain
                 })),
                 row(button("Hibernate / Resume", session::hibernateAndResume),
                         button("Hot remount", session::triggerHotRemount)),
-                org.glavo.oruto.core.widgets.Box.create().height(100).child(new Rows(3)));
+                org.glavo.oruto.core.widgets.BoxWidget.create().height(100).child(new Rows(3)));
         list.hitTestPolicy(HitTestPolicy.OPAQUE);
-        var scroll = ScrollView.of(list).fitWidth(true);
+        var scroll = ScrollViewWidget.of(list).fitWidth(true);
         scroll.hitTestPolicy(HitTestPolicy.OPAQUE);
         scroll.onPointer(EventPhase.CAPTURING, route -> {
             if (route.event().action() == PointerAction.SCROLL && scroll.layoutGeometry() != null

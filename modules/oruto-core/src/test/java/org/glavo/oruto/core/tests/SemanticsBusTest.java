@@ -19,7 +19,7 @@ import org.glavo.oruto.core.semantics.SemanticFlag;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.semantics.SemanticTreePatch;
 import org.glavo.oruto.spi.a11y.A11yRole;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import java.util.ArrayList;
 import java.util.List;
@@ -100,7 +100,7 @@ final class SemanticsBusTest {
             var patches = new ArrayList<SemanticTreePatch>();
             var bus = ui.semanticsBus();
             bus.subscribe(patches::add);
-            var root = Box.create().semanticName("Initial");
+            var root = BoxWidget.create().semanticName("Initial");
             ui.mount(root);
             ui.commitFrame(1);
             var prior = bus.nodes();
@@ -136,7 +136,7 @@ final class SemanticsBusTest {
             button.disabled(true);
             assertEquals(ActionDispatchStatus.REJECTED_BLOCKED_OR_DISABLED, bus.dispatch(request));
             button.disabled(false);
-            var modal = Box.create().hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
+            var modal = BoxWidget.create().hitTestPolicy(HitTestPolicy.MODAL_BARRIER);
             root.children(button, modal);
             ui.commitFrame(2);
             assertEquals(ActionDispatchStatus.REJECTED_BLOCKED_OR_DISABLED, bus.dispatch(request));

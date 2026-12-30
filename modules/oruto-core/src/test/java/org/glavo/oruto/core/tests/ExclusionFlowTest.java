@@ -1,7 +1,10 @@
 package org.glavo.oruto.core.tests;
 
-import static org.glavo.oruto.core.spec.CoreUI.*;
 import static org.junit.jupiter.api.Assertions.*;
+import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.ExclusionFlow;
+import org.glavo.oruto.core.widgets.RichText;
+import org.glavo.oruto.core.widgets.Text;
 
 import java.lang.foreign.ValueLayout;
 import java.util.List;
@@ -12,7 +15,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.widgets.ExclusionFlow;
+import org.glavo.oruto.core.widgets.ExclusionFlowWidget;
 import org.glavo.oruto.core.widgets.FloatingItem;
 import org.glavo.oruto.core.widgets.RichTextWidget;
 import org.glavo.oruto.core.widgets.TextSpan;
@@ -30,7 +33,7 @@ import org.glavo.oruto.text.TextDirection;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
-/// Comprehensive tests for Slice 107D declarative {@link ExclusionFlow} and RTL float wrapping.
+/// Comprehensive tests for Slice 107D declarative {@link ExclusionFlowWidget} and RTL float wrapping.
 @NotNullByDefault
 final class ExclusionFlowTest {
     private static final float EPS = 0.05f;
@@ -42,15 +45,15 @@ final class ExclusionFlowTest {
     @Test
     void leadingFloatWrapsRichTextSinglePassAndHonorsMinHeight() {
         String prose = "Oruto delivers magazine-grade editorial text wrapping around floating drop-caps and thumbnails without CSS float-clearing quirks. Once prose clears the floating obstacle height, lines expand naturally back to full container width.";
-        var floatSpec = box().size(100f, 60f).background(Color.srgb(0.2f, 0.45f, 0.85f));
-        var flowSpec = exclusionFlow(
-                richText(List.of(TextSpan.of(prose))),
+        var floatSpec = Box.empty().size(100f, 60f).background(Color.srgb(0.2f, 0.45f, 0.85f));
+        var flowSpec = ExclusionFlow.of(
+                RichText.of(List.of(TextSpan.of(prose))),
                 FloatingItem.start(floatSpec, 12f, 8f)
         );
 
         try (var ui = new UIRuntime()) {
             var env = Environment.empty().with(TextWidget.FONTS, TestFonts.chain());
-            var flow = (ExclusionFlow) flowSpec.materialize();
+            var flow = (ExclusionFlowWidget) flowSpec.materialize();
             ui.configureViewport(new Size(320f, 300f), 1f, Color.WHITE);
             ui.mount(flow, env);
             ui.commitFrame(0);
@@ -74,9 +77,9 @@ final class ExclusionFlowTest {
         // Short text shorter than float still yields total height >= float bottom.
         try (var ui = new UIRuntime()) {
             var env = Environment.empty().with(TextWidget.FONTS, TestFonts.chain());
-            var shortFlow = (ExclusionFlow) exclusionFlow(
-                    text("Hi"),
-                    FloatingItem.start(box().size(80f, 90f), 10f, 6f)
+            var shortFlow = (ExclusionFlowWidget) ExclusionFlow.of(
+                    Text.of("Hi"),
+                    FloatingItem.start(Box.empty().size(80f, 90f), 10f, 6f)
             ).materialize();
             ui.configureViewport(new Size(300f, 200f), 1f, Color.WHITE);
             ui.mount(shortFlow, env);
@@ -89,9 +92,9 @@ final class ExclusionFlowTest {
     @Test
     void rtlPlacesStartFloatOnRightAndRendersWithoutOverlap() {
         String prose = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma";
-        var flowSpec = exclusionFlow(
-                text(prose).fontSize(14f).color(Color.BLACK),
-                FloatingItem.start(box().size(100f, 50f).background(Color.srgb(0.9f, 0.25f, 0.2f)), 10f, 6f)
+        var flowSpec = ExclusionFlow.of(
+                Text.of(prose).fontSize(14f).color(Color.BLACK),
+                FloatingItem.start(Box.empty().size(100f, 50f).background(Color.srgb(0.9f, 0.25f, 0.2f)), 10f, 6f)
         );
 
         var renderer = new CPURenderer();
@@ -101,7 +104,7 @@ final class ExclusionFlowTest {
             var env = Environment.empty()
                     .with(TextWidget.FONTS, TestFonts.chain())
                     .with(Environment.TEXT_DIRECTION, TextDirection.RTL);
-            var flow = (ExclusionFlow) flowSpec.materialize();
+            var flow = (ExclusionFlowWidget) flowSpec.materialize();
             ui.configureViewport(new Size(300f, 140f), 1f, Color.WHITE);
             ui.mount(flow, env);
             ui.commitFrame(0);

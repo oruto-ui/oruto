@@ -2,7 +2,7 @@ package org.glavo.oruto.core.widgets;
 
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Auto-placement progression and packing strategy for {@link Grid}.
+/// Auto-placement progression and packing strategy for {@link GridWidget}.
 @NotNullByDefault
 public enum GridAutoFlow {
     /// Sparse row-major placement advancing monotonically along columns then rows.

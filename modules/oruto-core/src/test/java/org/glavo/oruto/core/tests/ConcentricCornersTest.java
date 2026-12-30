@@ -7,7 +7,7 @@ import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.BorderWidth;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -18,12 +18,12 @@ import static org.junit.jupiter.api.Assertions.*;
 final class ConcentricCornersTest {
     /// Deflates outer radii by border + padding without inserting wrapper nodes.
     @Test void nestedBoxesDeflateAndClampAtZero() {
-        var inner = Box.create().concentricCorners(6f).size(40, 40);
-        var middle = Box.create().concentricCorners(true)
+        var inner = BoxWidget.create().concentricCorners(6f).size(40, 40);
+        var middle = BoxWidget.create().concentricCorners(true)
                 .borderWidth(BorderWidth.dp(2))
                 .style(s -> s.paddingInline(10).paddingBlock(10))
                 .child(inner);
-        var outer = Box.create()
+        var outer = BoxWidget.create()
                 .borderWidth(BorderWidth.dp(2))
                 .style(s -> s.set(StyleKey.CORNER_RADII, CornerRadii.all(24f)).paddingInline(8).paddingBlock(8))
                 .child(middle);
@@ -47,7 +47,7 @@ final class ConcentricCornersTest {
         }
 
         // Unnested concentric box uses its fallback radius.
-        var standalone = Box.create().concentricCorners(6f).size(30, 30);
+        var standalone = BoxWidget.create().concentricCorners(6f).size(30, 30);
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(100, 100), 1f, Color.WHITE);
             ui.mount(standalone, Environment.empty());

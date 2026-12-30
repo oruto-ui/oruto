@@ -16,7 +16,7 @@ import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
-import org.glavo.oruto.core.component.Switch;
+import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.TextInputClient;
 import org.glavo.oruto.core.environment.Environment;
@@ -33,11 +33,11 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItem;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.spi.host.DisplayMedium;
@@ -489,11 +489,11 @@ public final class OSKKeyboard extends Component {
 
     /// Builds the optional candidate bar and active layer key grid.
     @Override protected Widget build(BuildContext cx) {
-        var candidateStrip = Switch.of(
+        var candidateStrip = SwitchWidget.of(
                 candidates,
-                list -> list.isEmpty() ? Box.create() : buildCandidateBar(list)
+                list -> list.isEmpty() ? BoxWidget.create() : buildCandidateBar(list)
         );
-        var grid = Switch.of(
+        var grid = SwitchWidget.of(
                 Signal.computed(() -> {
                     var active = layout.get();
                     var id = layerId.get();
@@ -502,7 +502,7 @@ public final class OSKKeyboard extends Component {
                 }),
                 this::buildLayer
         );
-        return Flex.create(FlexDirection.BLOCK).gap(4).children(candidateStrip, grid);
+        return FlexWidget.create(FlexDirection.BLOCK).gap(4).children(candidateStrip, grid);
     }
 
     /// Builds the clickable horizontal candidate strip shown during active IME composition.
@@ -527,7 +527,7 @@ public final class OSKKeyboard extends Component {
             chip.semanticName(word);
             items.add(chip);
         }
-        var row = Flex.create(FlexDirection.INLINE).gap(4).crossAxisAlignment(CrossAxisAlignment.CENTER)
+        var row = FlexWidget.create(FlexDirection.INLINE).gap(4).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(items.toArray(Widget[]::new));
         row.focusable(false);
         return row;
@@ -550,14 +550,14 @@ public final class OSKKeyboard extends Component {
                         rowIndex,
                         colIndex
                 );
-                keyWidgets.add(FlexItem.grow(spec.widthWeight()).applyTo(keycap));
+                keyWidgets.add(FlexItemWidget.grow(spec.widthWeight()).applyTo(keycap));
             }
-            var row = Flex.create(FlexDirection.INLINE).gap(4)
+            var row = FlexWidget.create(FlexDirection.INLINE).gap(4)
                     .children(keyWidgets.toArray(Widget[]::new));
             row.focusable(false);
             rowWidgets.add(row);
         }
-        var column = Flex.create(FlexDirection.BLOCK).gap(4)
+        var column = FlexWidget.create(FlexDirection.BLOCK).gap(4)
                 .children(rowWidgets.toArray(Widget[]::new));
         column.focusable(false);
         return column;

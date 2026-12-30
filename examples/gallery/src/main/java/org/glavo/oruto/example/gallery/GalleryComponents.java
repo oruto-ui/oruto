@@ -26,11 +26,11 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.CrossAxisAlignment;
-import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.FlexItem;
+import org.glavo.oruto.core.widgets.FlexItemWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.font.VariationSetting;
 import org.glavo.oruto.scene.Brush;
@@ -92,15 +92,15 @@ final class GalleryComponents {
     /// Builds a page header with display title, optional subtitle, and optional trailing control.
     static Widget pageHeader(String title, @Nullable String subtitle, @Nullable Widget trailing) {
         var heading = text(title, 22f, 700, false).maxLines(1);
-        var textCol = Flex.create(FlexDirection.BLOCK).gap(3f).crossAxisAlignment(CrossAxisAlignment.START);
+        var textCol = FlexWidget.create(FlexDirection.BLOCK).gap(3f).crossAxisAlignment(CrossAxisAlignment.START);
         if (subtitle == null || subtitle.isEmpty()) {
             textCol.children(heading);
         } else {
             textCol.children(heading, text(subtitle, 13f, 400, true).maxLines(2));
         }
         return trailing == null ? textCol
-                : Flex.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(FlexItem.grow(1).applyTo(textCol), trailing);
+                : FlexWidget.create(FlexDirection.INLINE).gap(16f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(FlexItemWidget.grow(1).applyTo(textCol), trailing);
     }
 
     /// Returns the opt-in Material extension without synthesizing fallback tokens.
@@ -112,10 +112,10 @@ final class GalleryComponents {
     @NotNullByDefault
     private static final class CardSurface extends Component implements UnderlayPainter {
         /// Styled content shared by all theme packs.
-        private final Box box;
+        private final BoxWidget box;
 
         /// Retains a single padded child.
-        CardSurface(Box box) { this.box = box; }
+        CardSurface(BoxWidget box) { this.box = box; }
 
         /// Delegates layout to the original card.
         @Override protected Widget build(BuildContext cx) { return box; }
@@ -129,14 +129,14 @@ final class GalleryComponents {
     }
 
     /// Uses tonal separation except in high contrast and on keyboard focus.
-    private static float panelBorder(Box box) {
+    private static float panelBorder(BoxWidget box) {
         return m3Tokens(box.environment()) == null
                 || Theme.from(box.environment()).appearance() == ThemeAppearance.HIGH_CONTRAST ? 1f : 0f;
     }
 
     /// Reserves the focus outline so pressing a child cannot reflow the card under the pointer.
     static Widget surfaceCard(Widget content) {
-        var box = Box.create().child(content);
+        var box = BoxWidget.create().child(content);
         box.style(s -> s
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(box.environment()).palette().surface()))
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(box.environment()).palette().textPrimary())
@@ -156,8 +156,8 @@ final class GalleryComponents {
     }
 
     /// Creates a recessed tonal panel for previews, code strips, and grouped settings.
-    static Box subtlePanel(Widget content) {
-        var box = Box.create().child(content);
+    static BoxWidget subtlePanel(Widget content) {
+        var box = BoxWidget.create().child(content);
         box.style(s -> s
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(box.environment()).palette().surfaceSubtle()))
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(box.environment()).palette().textPrimary())
@@ -176,15 +176,15 @@ final class GalleryComponents {
     /// Builds a section heading with title, optional subtitle, and optional trailing accessory.
     static Widget sectionHeader(String title, @Nullable String subtitle, @Nullable Widget trailing) {
         var heading = text(title, 15f, 600, false).maxLines(1);
-        var textCol = Flex.create(FlexDirection.BLOCK).gap(2f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
+        var textCol = FlexWidget.create(FlexDirection.BLOCK).gap(2f).crossAxisAlignment(CrossAxisAlignment.STRETCH);
         if (subtitle == null || subtitle.isEmpty()) {
             textCol.children(heading);
         } else {
             textCol.children(heading, text(subtitle, 12.5f, 400, true).maxLines(2));
         }
         if (trailing == null) return textCol;
-        return Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(FlexItem.grow(1).applyTo(textCol), trailing);
+        return FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(FlexItemWidget.grow(1).applyTo(textCol), trailing);
     }
 
     /// Creates a static TextWidget bound to the active theme's primary or secondary ink.
@@ -214,7 +214,7 @@ final class GalleryComponents {
 
     /// Aligns each control with the start of its label and fills the available column.
     static Widget studioField(String label, Widget control) {
-        return Flex.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+        return FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(GalleryComponents.fieldLabel(label), control);
     }
 
@@ -235,7 +235,7 @@ final class GalleryComponents {
         readout.style(s -> s.fontSize(16.5f).fontWeight(600)
                 .bind(StyleKey.FOREGROUND, () -> Theme.from(readout.environment()).palette().textPrimary()));
         return subtlePanel(
-                Flex.create(FlexDirection.BLOCK).gap(4f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                FlexWidget.create(FlexDirection.BLOCK).gap(4f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(caption, readout));
     }
 
