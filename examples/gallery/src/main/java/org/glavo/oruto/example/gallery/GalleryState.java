@@ -340,6 +340,8 @@ final class GalleryState {
     final BooleanSignal navDrawerOpen = Signal.ofBoolean(false);
     /// Effective renderer identifier reflecting active device or fallback.
     final Signal<String> backendId = Signal.of("cpu");
+    /// Optional physical GPU adapter index disambiguating same-backend multi-GPU choices.
+    final Signal<@Nullable Integer> backendAdapterIndex = Signal.of(null);
     /// Contextual message shown in the bottom status strip.
     final Signal<String> statusMessage = Signal.of("");
     /// Gallery-wide toast notification queue.

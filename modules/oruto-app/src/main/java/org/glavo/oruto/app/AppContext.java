@@ -1,9 +1,22 @@
 package org.glavo.oruto.app;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.ServiceLoader;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.animation.AnimationTransaction;
 import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.component.Widget;
@@ -13,8 +26,11 @@ import org.glavo.oruto.core.host.ManagedWindow;
 import org.glavo.oruto.core.host.WindowManager;
 import org.glavo.oruto.core.host.WindowSpec;
 import org.glavo.oruto.core.style.TransitionSpec;
+import org.glavo.oruto.core.toast.ToastController;
 import org.glavo.oruto.core.widgets.TextWidget;
+import org.glavo.oruto.spi.gpu.GPUAdapterInfo;
 import org.glavo.oruto.spi.gpu.GPUBackend;
+import org.glavo.oruto.spi.gpu.GPUBackendProvider;
 import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.spi.host.DisplayMedium;
 import org.glavo.oruto.spi.host.PlatformHost;
@@ -22,19 +38,13 @@ import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.NativeHandleCapability;
+import org.glavo.oruto.spi.surface.NativeSurfaceKind;
 import org.glavo.oruto.spi.surface.RemoteGPUCapability;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.core.toast.ToastController;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.ThemeAppearance;
 import org.glavo.oruto.theme.Themes;
-import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.function.Function;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -75,12 +85,20 @@ public final class AppContext {
     private DisplayMedium displayMedium = DisplayMedium.STANDARD;
     /// Ordered GPU candidates selected for new native windows.
     private @Unmodifiable List<GPUBackend> gpuCandidates = List.of();
+    /// Whether {@link #gpuCandidates} came from an explicit runtime switch (inherited by new windows).
+    private boolean explicitGPUSelection;
+    /// All currently open managed windows and their presenters (platform thread only).
+    private final Map<ManagedWindow, AppPresenter> windowPresenters = new LinkedHashMap<>();
     /// Presenter selected when a windowless session acquires a primary surface.
     private final Signal<@Nullable AppPresenter> primaryPresenter = Signal.of(null);
     /// GPU atlas budget applied to presenters opened for secondary windows.
     private final long atlasBudgetBytes;
+    /// Reactive active backend identifier exposed by the primary window's presenter.
+    private final Signal<String> activeBackendId = Signal.of("cpu");
     /// Reactive active renderer label exposed by the primary window's presenter.
     private final Signal<String> activeBackendLabel = Signal.of("CPU");
+    /// Reactive active physical GPU adapter exposed by the primary window's presenter.
+    private final Signal<@Nullable GPUAdapterInfo> activeGPUAdapter = Signal.of(null);
     /// Reactive effect scope keeping theme/locale/window backgrounds synchronized with zero polling.
     private final EffectScope scope = new EffectScope();
     /// Whether system display-locale updates should be applied automatically.
@@ -123,14 +141,27 @@ public final class AppContext {
     /// Follows the primary backend even for subscribers created before the first window.
     void bindPrimary(@Nullable AppPresenter presenter) {
         gpuCandidates = presenter == null ? List.of() : presenter.gpuCandidates();
+        explicitGPUSelection = false;
         primaryPresenter.set(presenter);
+    }
+
+    /// Registers a live window presenter for multi-window runtime switching.
+    void registerWindowPresenter(ManagedWindow window, AppPresenter presenter) {
+        windowPresenters.put(Objects.requireNonNull(window), Objects.requireNonNull(presenter));
+    }
+
+    /// Removes a closed window presenter so it is never retained.
+    void unregisterWindowPresenter(ManagedWindow window) {
+        windowPresenters.remove(window);
     }
 
     /// Subscribes purely reactive, zero-idle-wakeup synchronizers for theme mode, canvas colors, and locale.
     private void bindReactiveSynchronizers() {
         scope.effect(() -> {
             @Nullable var presenter = primaryPresenter.get();
+            activeBackendId.set(presenter == null ? "cpu" : presenter.activeBackendId().get());
             activeBackendLabel.set(presenter == null ? "CPU" : presenter.activeBackendLabel().get());
+            activeGPUAdapter.set(presenter == null ? null : presenter.activeAdapter().get());
         });
 
         var lastMode = new @Nullable AppThemeMode[]{themeMode.peek()};
@@ -274,9 +305,189 @@ public final class AppContext {
         }
     }
 
+    /// Returns the reactive backend identifier of the primary window's active rendering backend.
+    public ReadableSignal<String> activeBackendId() {
+        return activeBackendId;
+    }
+
     /// Returns the reactive human-readable label of the primary window's active rendering backend.
     public ReadableSignal<String> activeBackendLabel() {
         return activeBackendLabel;
+    }
+
+    /// Returns the reactive descriptor of the primary window's active physical GPU adapter.
+    public ReadableSignal<@Nullable GPUAdapterInfo> activeGPUAdapter() {
+        return activeGPUAdapter;
+    }
+
+    /// Enumerates compatible physical GPU adapters using a fresh {@link ServiceLoader} scan.
+    public @Unmodifiable List<GPUAdapterInfo> enumerateGPUAdapters() {
+        var kind = currentNativeSurfaceKind();
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        var adapters = new ArrayList<GPUAdapterInfo>();
+        ServiceLoader.load(GPUBackendProvider.class).stream()
+                .map(ServiceLoader.Provider::get)
+                .filter(p -> p.isAvailable(kind))
+                .sorted(Comparator.comparingInt(GPUBackendProvider::priority).reversed()
+                        .thenComparingInt(p -> OrutoApp.osBackendRank(p.id(), os)))
+                .forEach(provider -> adapters.addAll(provider.enumerateAdapters(kind)));
+        return List.copyOf(adapters);
+    }
+
+    /// Switches all open windows to the specified physical GPU adapter under each window's present barrier.
+    /// Must be called on the platform UI thread.
+    public GPUSwitchResult switchGPU(GPUAdapterInfo adapter) {
+        Objects.requireNonNull(adapter, "adapter");
+        requirePlatformThread();
+        var kind = currentNativeSurfaceKind();
+        @Nullable var provider = ServiceLoader.load(GPUBackendProvider.class).stream()
+                .map(ServiceLoader.Provider::get)
+                .filter(p -> OrutoApp.matchesBackend(p.id(), adapter.backendId()))
+                .filter(p -> p.isAvailable(kind))
+                .max(Comparator.comparingInt(GPUBackendProvider::priority))
+                .orElse(null);
+        if (provider == null) {
+            return new GPUSwitchResult(false, activeBackendId.peek(), activeBackendLabel.peek(),
+                    activeGPUAdapter.peek(), "GPU backend unavailable: " + adapter.backendId());
+        }
+        GPUBackend factory;
+        try {
+            factory = provider.create(adapter.adapterIndex());
+        } catch (RuntimeException ex) {
+            return new GPUSwitchResult(false, activeBackendId.peek(), activeBackendLabel.peek(),
+                    activeGPUAdapter.peek(), "GPU adapter unavailable: " + ex.getMessage());
+        }
+        return switchAllWindows(
+                presenter -> presenter.switchGPU(factory, adapter),
+                () -> {
+                    gpuCandidates = List.of(factory);
+                    explicitGPUSelection = true;
+                });
+    }
+
+    /// Switches all open windows to CPU software rendering (or browser raster on remote hosts).
+    /// Must be called on the platform UI thread.
+    public GPUSwitchResult switchToCPU() {
+        requirePlatformThread();
+        return switchAllWindows(AppPresenter::switchToCPU, () -> {
+            gpuCandidates = List.of();
+            explicitGPUSelection = false;
+        });
+    }
+
+    /// Switches all open windows to the named backend (`"cpu"`, `"raster"`, `"auto"`, `"d3d11"`, `"vulkan"`, etc.).
+    /// Must be called on the platform UI thread.
+    public GPUSwitchResult switchBackend(String backendId) {
+        Objects.requireNonNull(backendId, "backendId");
+        requirePlatformThread();
+        String normalized = backendId.trim().toLowerCase(Locale.ROOT);
+        @Nullable var primary = leadWindow();
+        boolean isRemote = primary != null && primary.surface().queryCapability(RemoteGPUCapability.class) != null;
+        if ("cpu".equals(normalized) || "raster".equals(normalized)) {
+            return isRemote
+                    ? switchAllWindows(p -> p.switchRemoteMode(false), () -> {})
+                    : switchToCPU();
+        }
+        if ("auto".equals(normalized)) {
+            if (isRemote) {
+                return switchAllWindows(p -> p.switchRemoteMode(true), () -> {});
+            }
+            var adapters = enumerateGPUAdapters();
+            if (adapters.isEmpty()) return switchToCPU();
+            var preferred = adapters.stream()
+                    .filter(GPUAdapterInfo::defaultAdapter)
+                    .findFirst()
+                    .orElseGet(adapters::getFirst);
+            return switchGPU(preferred);
+        }
+        if (isRemote && ("webgpu".equals(normalized) || "webgl2".equals(normalized)
+                || "webgpu+webgl2".equals(normalized))) {
+            return switchAllWindows(p -> p.switchRemoteMode(true), () -> {});
+        }
+        var adapters = enumerateGPUAdapters();
+        @Nullable var match = adapters.stream()
+                .filter(a -> OrutoApp.matchesBackend(a.backendId(), normalized) && a.defaultAdapter())
+                .findFirst()
+                .orElseGet(() -> adapters.stream()
+                        .filter(a -> OrutoApp.matchesBackend(a.backendId(), normalized))
+                        .findFirst()
+                        .orElse(null));
+        if (match == null) {
+            return new GPUSwitchResult(false, activeBackendId.peek(), activeBackendLabel.peek(),
+                    activeGPUAdapter.peek(), "GPU backend unavailable: " + backendId);
+        }
+        return switchGPU(match);
+    }
+
+    /// Executes a coordinated barrier switch on the lead window first, aborting secondary switches on failure.
+    private GPUSwitchResult switchAllWindows(Function<AppPresenter, GPUSwitchResult> action, Runnable onPrimaryOk) {
+        @Nullable var primary = leadWindow();
+        if (primary == null) {
+            onPrimaryOk.run();
+            return new GPUSwitchResult(false, activeBackendId.peek(), activeBackendLabel.peek(),
+                    activeGPUAdapter.peek(), "No open windows");
+        }
+        var primaryPresenter = Objects.requireNonNull(windowPresenters.get(primary));
+        var primaryHolder = new AtomicReference<GPUSwitchResult>();
+        primary.session().runOnPresentBarrier(() -> primaryHolder.set(action.apply(primaryPresenter)));
+        primaryPresenter.syncSignalsOnOwnerThread();
+        var primaryResult = Objects.requireNonNull(primaryHolder.get());
+        if (!primaryResult.switched() && primaryResult.message() != null) {
+            return primaryResult;
+        }
+        onPrimaryOk.run();
+        boolean anySwitched = primaryResult.switched();
+        if (primaryResult.switched()) requestRedraw(primary);
+        for (var entry : List.copyOf(windowPresenters.entrySet())) {
+            var window = entry.getKey();
+            var presenter = entry.getValue();
+            if (window == primary || !window.isOpen()) continue;
+            var secHolder = new AtomicReference<GPUSwitchResult>();
+            window.session().runOnPresentBarrier(() -> secHolder.set(action.apply(presenter)));
+            presenter.syncSignalsOnOwnerThread();
+            var secResult = Objects.requireNonNull(secHolder.get());
+            if (secResult.switched()) {
+                anySwitched = true;
+                requestRedraw(window);
+            }
+        }
+        if (anySwitched && !primaryResult.switched()) {
+            return new GPUSwitchResult(true, primaryResult.activeBackendId(),
+                    primaryResult.activeBackendLabel(), primaryResult.activeAdapter(), primaryResult.message());
+        }
+        return primaryResult;
+    }
+
+    /// Resolves the lead window (primary when open, otherwise first live secondary window).
+    private @Nullable ManagedWindow leadWindow() {
+        @Nullable var primary = windows.primaryWindow();
+        if (primary != null && primary.isOpen() && windowPresenters.containsKey(primary)) return primary;
+        for (var window : windowPresenters.keySet()) {
+            if (window.isOpen()) return window;
+        }
+        return null;
+    }
+
+    /// Determines the native surface kind used for adapter enumeration.
+    private NativeSurfaceKind currentNativeSurfaceKind() {
+        @Nullable var lead = leadWindow();
+        if (lead == null) return NativeSurfaceKind.UNKNOWN;
+        @Nullable var handle = lead.surface().queryCapability(NativeHandleCapability.class);
+        return handle == null ? NativeSurfaceKind.UNKNOWN : handle.nativeSurfaceKind();
+    }
+
+    /// Requests a full paint pass and wakes the window host loop.
+    private static void requestRedraw(ManagedWindow window) {
+        if (!window.isOpen()) return;
+        window.runtime().requestCommit(DirtyDomain.PAINT);
+        window.surface().requestWakeup();
+    }
+
+    /// Rejects off-thread runtime switching calls immediately.
+    private void requirePlatformThread() {
+        if (!platformHost.eventLoop().isPlatformThread()) {
+            throw new IllegalStateException("Runtime GPU switching must run on the platform UI thread");
+        }
     }
 
     /// Returns true for normal interactive sessions and false for smoke/preview/headless runs.
@@ -429,16 +640,25 @@ public final class AppContext {
                 .primary(false)
                 .background(theme.peek().palette().canvas())
                 .presenterFactory(surface -> {
-                    var selected = surface.queryCapability(NativeHandleCapability.class) != null
-                            ? gpuCandidates : List.<GPUBackend>of();
+                    boolean inheritGPU = explicitGPUSelection
+                            || surface.queryCapability(NativeHandleCapability.class) != null;
+                    var selected = inheritGPU ? gpuCandidates : List.<GPUBackend>of();
                     @Nullable RemoteGPUCapability remote = surface.queryCapability(RemoteGPUCapability.class);
-                    var presenter = new AppPresenter(surface, assets, remote, atlasBudgetBytes, selected);
+                    @Nullable var primary = primaryPresenter.peek();
+                    var presenter = primary != null
+                            ? new AppPresenter(surface, assets.renderResources(), remote, atlasBudgetBytes,
+                                    selected, primary.gpuProvider(), primary.cpuProvider())
+                            : new AppPresenter(surface, assets, remote, atlasBudgetBytes, selected);
                     holder[0] = presenter;
                     return presenter;
                 })
                 .onWindowCreated(managed -> {
                     @Nullable var presenter = holder[0];
-                    if (presenter != null) presenter.attach(managed.session());
+                    if (presenter != null) {
+                        presenter.attach(managed.session());
+                        registerWindowPresenter(managed, presenter);
+                        managed.session().addCloseListener(() -> unregisterWindowPresenter(managed));
+                    }
                 });
         if (key != null) spec.key(key);
         return spec;

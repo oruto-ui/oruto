@@ -210,6 +210,15 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     private Widget buildBackendCombo(@Unmodifiable List<BackendOption> choices) {
         var selected = Signal.computed(() -> {
             String id = state.backendId.get();
+            @Nullable Integer index = state.backendAdapterIndex.get();
+            if (index != null) {
+                for (var option : choices) {
+                    if (option.id().equals(id) && option.adapter() != null
+                            && option.adapter().adapterIndex() == index) {
+                        return option;
+                    }
+                }
+            }
             for (var option : choices) {
                 if (option.id().equals(id)) return option;
             }

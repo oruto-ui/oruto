@@ -35,4 +35,7 @@ public final class MetalGPUBackend implements GPUBackend {
 
     /// Identifies the backend before the first device opens.
     @Override public String backendId() { return "metal"; }
+
+    /// Returns the pinned adapter enumeration index, or {@code -1} for automatic selection.
+    @Override public int adapterIndex() { return adapterIndex; }
 }

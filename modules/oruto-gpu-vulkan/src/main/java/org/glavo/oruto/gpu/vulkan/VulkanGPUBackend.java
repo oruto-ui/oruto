@@ -44,4 +44,7 @@ public final class VulkanGPUBackend implements GPUBackend {
 
     /// Identifies the backend before the first device opens.
     @Override public String backendId() { return "vulkan"; }
+
+    /// Returns the pinned adapter enumeration index, or {@code -1} for automatic selection.
+    @Override public int adapterIndex() { return adapterIndex; }
 }

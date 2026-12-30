@@ -357,9 +357,10 @@ public final class OrutoShowcase {
         }
     }
 
-    /// Updates the controlled renderer identifier.
+    /// Updates the controlled renderer identifier and optional physical adapter index.
     private void reflectBackend(BackendOption option) {
         state.backendId.set(option.id());
+        state.backendAdapterIndex.set(option.adapter() == null ? null : option.adapter().adapterIndex());
     }
 
     /// Resolves effective renderer choices, reflecting the negotiated browser GPU API when running remotely.
@@ -385,10 +386,17 @@ public final class OrutoShowcase {
                 : state.messages().switchFailed(state.backendLabel(requested)));
     }
 
-    /// Performs a synchronous backend handoff behind the session present barrier.
+    /// Performs a synchronous backend or physical-adapter handoff behind the session present barrier.
     private BackendSwitchResult switchTo(WindowHostSession session, String id) {
         var result = new AtomicReference<BackendSwitchResult>();
         session.runOnPresentBarrier(() -> result.set(presenter.switchBackend(id)));
+        return result.get();
+    }
+
+    /// Performs a synchronous handoff targeting a specific {@link BackendOption} behind the session present barrier.
+    private BackendSwitchResult switchToOption(WindowHostSession session, BackendOption option) {
+        var result = new AtomicReference<BackendSwitchResult>();
+        session.runOnPresentBarrier(() -> result.set(presenter.switchOption(option)));
         return result.get();
     }
 
@@ -453,7 +461,7 @@ public final class OrutoShowcase {
                 owner -> host.eventLoop().post(() -> showSummaryPopup(host, session, owner)), OrutoGalleryMain::probeMPV,
                 terminal);
         var renderers = new GalleryShell.Renderers(this::effectiveOptions, option -> {
-            var result = switchTo(session, option.id());
+            var result = switchToOption(session, option);
             session.runtime().runEventBatch(() -> reportSwitch(option, result));
         });
         return new GalleryShell(state, session, window, fonts, utility, files, picker, renderers, desktop,

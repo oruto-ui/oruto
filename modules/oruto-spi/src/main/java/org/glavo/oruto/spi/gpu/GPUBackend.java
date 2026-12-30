@@ -15,4 +15,7 @@ public interface GPUBackend {
 
     /// Stable provider identifier when the factory represents a known backend.
     default String backendId() { return "gpu"; }
+
+    /// Nonnegative enumeration index when pinned to a specific physical adapter, or {@code -1} for automatic selection.
+    default int adapterIndex() { return -1; }
 }

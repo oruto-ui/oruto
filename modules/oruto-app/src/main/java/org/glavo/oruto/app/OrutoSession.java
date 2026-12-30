@@ -162,6 +162,8 @@ public final class OrutoSession implements AutoCloseable {
                     var session = managed.session();
                     var presenter = Objects.requireNonNull(holder[0]);
                     presenter.attach(session);
+                    context.registerWindowPresenter(managed, presenter);
+                    session.addCloseListener(() -> context.unregisterWindowPresenter(managed));
                     session.setDisplayOverrides(config.displayMedium(), config.subpixelLayoutOverride());
                     if (managed.isPrimary()) {
                         context.bindPrimary(presenter);

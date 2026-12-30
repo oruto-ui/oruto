@@ -28,11 +28,13 @@ import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.scene.resource.SceneExternalSurface;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.tree.Scene;
+import org.glavo.oruto.spi.gpu.GPUAdapterInfo;
+import org.glavo.oruto.spi.gpu.GPUAdapterKind;
+import org.glavo.oruto.spi.gpu.GPUBackend;
 import org.glavo.oruto.spi.gpu.GPUBackendKind;
 import org.glavo.oruto.spi.gpu.GPUCapabilities;
 import org.glavo.oruto.spi.gpu.GPUDevice;
 import org.glavo.oruto.spi.gpu.GPUDeviceLostException;
-import org.glavo.oruto.spi.gpu.GPUBackend;
 import org.glavo.oruto.spi.gpu.SwapchainColorMode;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.surface.PresentationSurfaceResetCapability;
@@ -62,8 +64,8 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     private final Thread ownerThread = Thread.currentThread();
     /// Primary surface eligible for GPU swapchain presentation.
     private final Surface window;
-    /// Native device factories in selection order.
-    private final @Unmodifiable List<GPUBackend> candidates;
+    /// Native device factories in selection order (replaced atomically under monitor on runtime switches).
+    private volatile @Unmodifiable List<GPUBackend> candidates;
     /// Optional discovered GPU scene renderer provider.
     private final @Nullable GPUSceneRendererProvider gpuProvider;
     /// Optional discovered software scene renderer provider.
@@ -72,6 +74,8 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     private int candidateIndex;
     /// Optional browser remote GPU capability for WebGPU/WebGL2 negotiation.
     private final @Nullable RemoteGPUCapability remote;
+    /// Retains an explicit browser raster choice across remote renegotiations.
+    private boolean preferRemoteGPU = true;
     /// GPU atlas cache budget in bytes (clamped to {@link AppLaunchConfig#MIN_ATLAS_BUDGET_BYTES}).
     private final long atlasBudgetBytes;
     /// Borrowed only for the duration of a software submission.
@@ -86,6 +90,8 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     private final Signal<String> backendIdSignal;
     /// Reactive human-readable label of the currently active renderer backend.
     private final Signal<String> backendLabelSignal;
+    /// Reactive active physical GPU adapter descriptor, or null when using software rendering.
+    private final Signal<@Nullable GPUAdapterInfo> activeAdapterSignal = Signal.of(null);
     /// Reactive active swapchain color mode updated on UI thread.
     private final Signal<SwapchainColorMode> swapchainColorModeSignal = Signal.of(SwapchainColorMode.SDR_SRGB);
     /// On-demand swapchain color-space promotion and demotion hysteresis controller.
@@ -96,6 +102,10 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     private volatile String activeId;
     /// Latest effective backend label readable from any thread.
     private volatile String activeLabel;
+    /// Latest active physical GPU adapter descriptor readable from any thread.
+    private volatile @Nullable GPUAdapterInfo activeAdapter;
+    /// Explicit adapter descriptor requested by the most recent targeted switch.
+    private @Nullable GPUAdapterInfo targetAdapter;
     /// Attached window session used to resolve external pixel, shared, and 3D frames.
     private volatile @Nullable WindowHostSession session;
     /// Optional automatic CPU fallback handler for native GPU surfaces.
@@ -202,6 +212,11 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         return swapchainColorModeSignal;
     }
 
+    /// Reactive descriptor of the active physical GPU adapter, or {@code null} for software rendering.
+    public ReadableSignal<@Nullable GPUAdapterInfo> activeAdapter() {
+        return activeAdapterSignal;
+    }
+
     /// Returns the latest backend identifier without requiring reactive subscription.
     public String currentBackendId() {
         return activeId;
@@ -212,9 +227,29 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         return activeLabel;
     }
 
+    /// Returns the latest active physical GPU adapter descriptor, or {@code null} for software rendering.
+    public @Nullable GPUAdapterInfo currentAdapter() {
+        return activeAdapter;
+    }
+
+    /// Returns the latest effective swapchain color mode safely from any thread.
+    public SwapchainColorMode currentSwapchainColorMode() {
+        return colorController.activeMode();
+    }
+
     /// Returns true when frames are currently presented through a live GPU swapchain.
     public boolean isUsingGPU() {
         return gpuSession != null && (remote != null || (fallback != null && !fallback.isDegraded()));
+    }
+
+    /// Returns the GPU scene renderer provider used by this presenter, if any.
+    @Nullable GPUSceneRendererProvider gpuProvider() {
+        return gpuProvider;
+    }
+
+    /// Returns the software scene renderer provider used by this presenter, if any.
+    @Nullable SoftwareRendererProvider cpuProvider() {
+        return cpuProvider;
     }
 
     /// Converts a backend identifier into a compact user-facing label.
@@ -233,6 +268,17 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         };
     }
 
+    /// Formats a backend label qualified with the physical adapter name when informative.
+    public static String displayLabel(String backendId, @Nullable GPUAdapterInfo adapter) {
+        String base = displayLabel(backendId);
+        if (adapter == null) return base;
+        String name = adapter.name().trim();
+        if (name.isEmpty() || name.equalsIgnoreCase(backendId) || name.equalsIgnoreCase(base)) {
+            return base;
+        }
+        return base + " \u00B7 " + name;
+    }
+
     /// Maps negotiated browser remote GPU capabilities to a stable backend identifier.
     private static String remoteBackendId(GPUCapabilities caps) {
         if (caps.backendKind() == GPUBackendKind.GLES3) return "webgl2";
@@ -240,26 +286,219 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         return "webgpu";
     }
 
+    /// Resolves the active {@link GPUAdapterInfo} from the explicit request or device capabilities.
+    private @Nullable GPUAdapterInfo resolveActiveAdapter(GPUBackend factory, GPUDevice device) {
+        var caps = device.capabilities();
+        @Nullable var requested = targetAdapter;
+        if (requested != null
+                && OrutoApp.matchesBackend(requested.backendId(), factory.backendId())
+                && (factory.adapterIndex() < 0 || requested.adapterIndex() == factory.adapterIndex())) {
+            return requested;
+        }
+        return synthesizeAdapter(remote != null ? remoteBackendId(caps) : factory.backendId(),
+                factory.adapterIndex(), caps);
+    }
+
+    /// Synthesizes a minimal adapter descriptor from live device capabilities.
+    private static GPUAdapterInfo synthesizeAdapter(String backendId, int factoryIndex, GPUCapabilities caps) {
+        int index = Math.max(0, factoryIndex);
+        String name = caps.adapterName().isBlank() ? backendId : caps.adapterName();
+        return new GPUAdapterInfo(backendId, caps.backendKind(), index, name,
+                0, 0, GPUAdapterKind.UNKNOWN, 0L, null, factoryIndex < 0);
+    }
+
     /// Updates volatile snapshots and notifies UI-thread signals safely.
-    private void publishBackend(String id) {
-        if (activeId.equals(id)) return;
+    private void publishBackend(String id, @Nullable GPUAdapterInfo adapter) {
+        if (activeId.equals(id) && Objects.equals(activeAdapter, adapter)) return;
         String label = displayLabel(id);
         activeId = id;
         activeLabel = label;
+        activeAdapter = adapter;
         if (Thread.currentThread() == ownerThread) {
             backendIdSignal.set(id);
             backendLabelSignal.set(label);
+            activeAdapterSignal.set(adapter);
         } else {
             @Nullable var attached = session;
             if (attached != null) {
-                attached.runtime().scheduleAfterCommit(() -> {
-                    if (Thread.currentThread() == ownerThread) {
-                        backendIdSignal.set(activeId);
-                        backendLabelSignal.set(activeLabel);
+                attached.platformHost().eventLoop().post(() -> {
+                    if (!attached.runtime().isClosed()) {
+                        syncSignalsOnOwnerThread();
                     }
                 });
             }
         }
+    }
+
+    /// Flushes volatile backend snapshots into UI-thread signals immediately after a barrier switch.
+    void syncSignalsOnOwnerThread() {
+        if (Thread.currentThread() != ownerThread) return;
+        String id = activeId;
+        String label = activeLabel;
+        @Nullable var adapter = activeAdapter;
+        if (!Objects.equals(backendIdSignal.peek(), id)) backendIdSignal.set(id);
+        if (!Objects.equals(backendLabelSignal.peek(), label)) backendLabelSignal.set(label);
+        if (!Objects.equals(activeAdapterSignal.peek(), adapter)) activeAdapterSignal.set(adapter);
+    }
+
+    /// Checks whether {@code target} and {@code adapterInfo} identify the currently active GPU device.
+    private boolean isSameActiveTarget(GPUBackend target, @Nullable GPUAdapterInfo adapterInfo) {
+        if (gpuSession == null || !isUsingGPU()) return false;
+        if (!OrutoApp.matchesBackend(activeId, target.backendId())) return false;
+        int requestedIndex = adapterInfo != null ? adapterInfo.adapterIndex() : target.adapterIndex();
+        @Nullable var current = activeAdapter;
+        if (requestedIndex >= 0) {
+            return current != null && current.adapterIndex() == requestedIndex;
+        }
+        return current == null || current.defaultAdapter();
+    }
+
+    /// Atomically switches this presenter to {@code target} (and optional physical {@code adapterInfo}).
+    /// Callers presenting on a live {@link WindowHostSession} must invoke this inside
+    /// {@link WindowHostSession#runOnPresentBarrier(Runnable)}.
+    public synchronized GPUSwitchResult switchGPU(GPUBackend target, @Nullable GPUAdapterInfo adapterInfo) {
+        Objects.requireNonNull(target, "target");
+        if (gpuProvider == null) {
+            return new GPUSwitchResult(false, activeId, activeLabel, activeAdapter,
+                    "GPU scene renderer (oruto-render-gpu) is not on the module path");
+        }
+        if (isSameActiveTarget(target, adapterInfo)) {
+            return new GPUSwitchResult(false, activeId, activeLabel, activeAdapter, null);
+        }
+        var prevCandidates = this.candidates;
+        int prevIndex = this.candidateIndex;
+        boolean wasUsingGPU = isUsingGPU();
+        @Nullable var prevAdapter = this.activeAdapter;
+        @Nullable var prevTargetAdapter = this.targetAdapter;
+        String prevId = this.activeId;
+        @Nullable GPUBackend prevFactory = wasUsingGPU && prevIndex >= 0 && prevIndex < prevCandidates.size()
+                ? prevCandidates.get(prevIndex) : null;
+        try {
+            closeGPU();
+            resetSurface();
+            targetAdapter = adapterInfo;
+            openGPU(target);
+            var resolved = resolveActiveAdapter(target, Objects.requireNonNull(gpuSession).device());
+            candidates = List.of(target);
+            candidateIndex = 0;
+            fallback = new FallbackSurfacePresenter((SurfacePresenter.Sampled) this::presentGPU,
+                    (SurfacePresenter.Sampled) this::recover);
+            publishBackend(target.backendId(), resolved);
+            return new GPUSwitchResult(true, activeId, activeLabel, activeAdapter,
+                    "Switched to " + displayLabel(activeId, activeAdapter));
+        } catch (RuntimeException ex) {
+            closeGPU();
+            resetSurface();
+            if (wasUsingGPU && prevFactory != null) {
+                try {
+                    targetAdapter = prevTargetAdapter;
+                    openGPU(prevFactory);
+                    candidates = prevCandidates;
+                    candidateIndex = prevIndex;
+                    fallback = new FallbackSurfacePresenter((SurfacePresenter.Sampled) this::presentGPU,
+                            (SurfacePresenter.Sampled) this::recover);
+                    publishBackend(prevId, prevAdapter);
+                } catch (RuntimeException recoveryFailure) {
+                    closeGPU();
+                    resetSurface();
+                    targetAdapter = null;
+                    candidates = List.of();
+                    candidateIndex = 0;
+                    fallback = null;
+                    if (cpuProvider != null) {
+                        publishBackend("cpu", null);
+                    }
+                }
+            } else {
+                targetAdapter = null;
+                candidates = prevCandidates;
+                candidateIndex = prevIndex;
+                fallback = null;
+                publishBackend(prevId, prevAdapter);
+            }
+            String reason = ex.getMessage();
+            return new GPUSwitchResult(false, activeId, activeLabel, activeAdapter,
+                    "GPU switch failed" + (reason == null || reason.isBlank() ? "" : ": " + reason));
+        }
+    }
+
+    /// Atomically switches this presenter to CPU software rendering (or browser raster on remote hosts).
+    /// Callers presenting on a live {@link WindowHostSession} must invoke this inside
+    /// {@link WindowHostSession#runOnPresentBarrier(Runnable)}.
+    public synchronized GPUSwitchResult switchToCPU() {
+        if (remote != null) {
+            return switchRemoteMode(false);
+        }
+        if (cpuProvider == null) {
+            return new GPUSwitchResult(false, activeId, activeLabel, activeAdapter,
+                    "Software CPU renderer (oruto-render-cpu) is not on the module path");
+        }
+        if (!isUsingGPU() && "cpu".equals(activeId)) {
+            return new GPUSwitchResult(false, activeId, activeLabel, null, null);
+        }
+        closeGPU();
+        resetSurface();
+        candidates = List.of();
+        candidateIndex = 0;
+        fallback = null;
+        targetAdapter = null;
+        publishBackend("cpu", null);
+        return new GPUSwitchResult(true, "cpu", displayLabel("cpu"), null, "Switched to CPU");
+    }
+
+    /// Toggles between browser remote WebGPU/WebGL2 presentation and browser raster PNG fallback.
+    /// Callers presenting on a live {@link WindowHostSession} must invoke this inside
+    /// {@link WindowHostSession#runOnPresentBarrier(Runnable)}.
+    public synchronized GPUSwitchResult switchRemoteMode(boolean preferGPU) {
+        if (remote == null) {
+            return new GPUSwitchResult(false, activeId, activeLabel, activeAdapter,
+                    "Remote GPU capability is not available on this host");
+        }
+        if (!preferGPU && cpuProvider == null) {
+            return new GPUSwitchResult(false, activeId, activeLabel, activeAdapter,
+                    "Software CPU renderer (oruto-render-cpu) is not on the module path");
+        }
+        boolean ready = remote.isRemoteGPUReady();
+        if (preferGPU && !ready) {
+            return new GPUSwitchResult(false, activeId, activeLabel, activeAdapter,
+                    "Browser GPU unavailable");
+        }
+        preferRemoteGPU = preferGPU;
+        boolean wantGPU = preferGPU && ready;
+        if (wantGPU && isUsingGPU()) {
+            return new GPUSwitchResult(false, activeId, activeLabel, activeAdapter, null);
+        }
+        if (!wantGPU && !isUsingGPU() && "raster".equals(activeId)) {
+            return new GPUSwitchResult(false, activeId, activeLabel, null, null);
+        }
+        boolean previousPref = !preferGPU;
+        closeGPU();
+        if (wantGPU) {
+            @Nullable var factory = remote.createRemoteGPUBackend();
+            if (factory == null) {
+                preferRemoteGPU = previousPref;
+                publishBackend("raster", null);
+                return new GPUSwitchResult(false, activeId, activeLabel, null, "Browser GPU unavailable");
+            }
+            try {
+                openGPU(factory);
+                var caps = Objects.requireNonNull(gpuSession).device().capabilities();
+                String id = remoteBackendId(caps);
+                var adapter = synthesizeAdapter(id, factory.adapterIndex(), caps);
+                publishBackend(id, adapter);
+                return new GPUSwitchResult(true, activeId, activeLabel, activeAdapter,
+                        "Switched to " + activeLabel);
+            } catch (RuntimeException ex) {
+                closeGPU();
+                preferRemoteGPU = previousPref;
+                publishBackend("raster", null);
+                String reason = ex.getMessage();
+                return new GPUSwitchResult(false, activeId, activeLabel, null,
+                        "Browser GPU switch failed" + (reason == null || reason.isBlank() ? "" : ": " + reason));
+            }
+        }
+        publishBackend("raster", null);
+        return new GPUSwitchResult(true, "raster", displayLabel("raster"), null, "Switched to " + activeLabel);
     }
 
     /// Updates {@link #swapchainColorModeSignal} safely on the owning UI thread.
@@ -269,8 +508,8 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         } else {
             @Nullable var attached = session;
             if (attached != null) {
-                attached.runtime().scheduleAfterCommit(() -> {
-                    if (Thread.currentThread() == ownerThread) {
+                attached.platformHost().eventLoop().post(() -> {
+                    if (Thread.currentThread() == ownerThread && !attached.runtime().isClosed()) {
                         swapchainColorModeSignal.set(colorController.activeMode());
                     }
                 });
@@ -408,20 +647,21 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     /// Presents through negotiated browser remote WebGPU/WebGL2, falling back to raster PNG on loss.
     private boolean presentRemote(RemoteGPUCapability capability, Scene scene, @Nullable EvaluatedPose pose,
                                   @Nullable DamageRegion damage, long presentationId) {
-        if (gpuSession == null && !capability.isRemoteGPUReady()) publishBackend("raster");
+        if (gpuSession == null && !capability.isRemoteGPUReady()) publishBackend("raster", null);
         if (gpuSession != null && (gpuSession.device().isLost() || !capability.isRemoteGPUReady())) {
             closeGPU();
             damage = null;
-            publishBackend("raster");
+            publishBackend("raster", null);
         }
-        if (capability.isRemoteGPUReady()) {
+        if (preferRemoteGPU && capability.isRemoteGPUReady()) {
             try {
                 if (gpuSession == null) {
                     @Nullable var factory = capability.createRemoteGPUBackend();
                     if (factory == null) return presentCPU(window, scene, pose, null);
                     openGPU(factory);
                     var caps = Objects.requireNonNull(gpuSession).device().capabilities();
-                    publishBackend(remoteBackendId(caps));
+                    String id = remoteBackendId(caps);
+                    publishBackend(id, synthesizeAdapter(id, factory.adapterIndex(), caps));
                     damage = null;
                 }
                 return submitGPU(scene, pose, damage, presentationId);
@@ -444,7 +684,8 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
                     advanceCandidate();
                     continue;
                 }
-                publishBackend(next.backendId());
+                var resolved = resolveActiveAdapter(next, Objects.requireNonNull(gpuSession).device());
+                publishBackend(next.backendId(), resolved);
                 damage = null;
             }
             try {
@@ -497,12 +738,13 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     private boolean recover(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                             @Nullable DamageRegion damage, long presentationId) {
         closeGPU();
+        targetAdapter = null;
         if (remote == null) {
             fallback = null;
-            publishBackend("cpu");
+            publishBackend("cpu", null);
             resetSurface();
         } else {
-            publishBackend("raster");
+            publishBackend("raster", null);
         }
         if (cpuProvider == null) return false;
         return presentCPU(surface, scene, pose, null);

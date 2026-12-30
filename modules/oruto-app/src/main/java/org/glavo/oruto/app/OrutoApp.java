@@ -341,7 +341,7 @@ public final class OrutoApp {
     }
 
     /// Deterministic tie-breaking preference per operating system.
-    private static int osBackendRank(String providerId, String os) {
+    static int osBackendRank(String providerId, String os) {
         if (os.startsWith("windows")) {
             return switch (providerId) {
                 case "d3d11" -> 0;

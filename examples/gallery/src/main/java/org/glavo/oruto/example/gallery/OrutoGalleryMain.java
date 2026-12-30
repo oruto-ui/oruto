@@ -193,7 +193,7 @@ public final class OrutoGalleryMain {
         return backends(handles == null ? null : handles.nativeSurfaceKind(), remote, webMode);
     }
 
-    /// Filters native drivers by their presentation support.
+    /// Filters native drivers by their presentation support, expanding multi-GPU backends per adapter.
     private static @Unmodifiable List<BackendOption> backends(@Nullable NativeSurfaceKind kind,
                                                               @Nullable RemoteGPUCapability remote, String webMode) {
         if (remote != null) {
@@ -205,7 +205,18 @@ public final class OrutoGalleryMain {
             ServiceLoader.load(GPUBackendProvider.class).stream().map(ServiceLoader.Provider::get)
                     .filter(p -> p.isAvailable(kind))
                     .sorted(Comparator.comparingInt(GPUBackendProvider::priority).reversed())
-                    .forEach(provider -> options.add(BackendOption.of(provider.id())));
+                    .forEach(provider -> {
+                        var adapters = provider.enumerateAdapters(kind);
+                        if (adapters.size() > 1) {
+                            for (var adapter : adapters) {
+                                options.add(BackendOption.ofAdapter(adapter));
+                            }
+                        } else if (adapters.size() == 1) {
+                            options.add(BackendOption.of(provider.id(), adapters.getFirst(), false));
+                        } else {
+                            options.add(BackendOption.of(provider.id()));
+                        }
+                    });
         }
         options.add(BackendOption.of("cpu"));
         return List.copyOf(options);
@@ -213,13 +224,20 @@ public final class OrutoGalleryMain {
 
     /// Finds a driver only when a native swapchain can be created.
     static @Nullable GPUBackend gpu(String backend, @Nullable NativeHandleCapability handles) {
+        return gpu(backend, -1, handles);
+    }
+
+    /// Finds a driver pinned to {@code adapterIndex} (or default when negative).
+    static @Nullable GPUBackend gpu(String backend, int adapterIndex, @Nullable NativeHandleCapability handles) {
         if (backend.equals("cpu")) return null;
         boolean auto = backend.equals("auto");
         if (handles != null) {
             var provider = ServiceLoader.load(GPUBackendProvider.class).stream().map(ServiceLoader.Provider::get)
                     .filter(p -> auto || p.id().equals(backend)).filter(p -> p.isAvailable(handles.nativeSurfaceKind()))
                     .max(Comparator.comparingInt(GPUBackendProvider::priority));
-            if (provider.isPresent()) return provider.get().create();
+            if (provider.isPresent()) {
+                return adapterIndex >= 0 ? provider.get().create(adapterIndex) : provider.get().create();
+            }
         }
         if (!auto) throw new IllegalStateException("Unavailable renderer for this surface: " + backend);
         return null;

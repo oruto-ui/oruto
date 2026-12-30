@@ -59,4 +59,7 @@ public final class D3D11GPUBackend implements GPUBackend {
 
     /// Identifies the backend before the first device opens.
     @Override public String backendId() { return "d3d11"; }
+
+    /// Returns the pinned adapter enumeration index, or {@code -1} for automatic selection.
+    @Override public int adapterIndex() { return adapterIndex; }
 }
