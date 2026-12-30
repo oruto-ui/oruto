@@ -18,6 +18,9 @@ import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 /// Single-frame QOI decoder supporting cropped RGBA and BGRA output.
 @NotNullByDefault
 public final class QOIImageDecoder implements ImageDecoder {
+    /// Creates a stateless QOI decoder.
+    public QOIImageDecoder() {}
+
     /// Identifies the QOI container.
     @Override
     public ImageFormat format() {

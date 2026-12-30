@@ -40,6 +40,35 @@ public final class PNG {
     public static final int CHRM = 0x6348524d;
     /// Exif payload.
     public static final int EXIF = 0x65584966;
+    /// APNG animation control.
+    public static final int ACTL = 0x6163544c;
+    /// APNG frame control.
+    public static final int FCTL = 0x6663544c;
+    /// APNG frame data.
+    public static final int FDAT = 0x66644154;
+    /// Mastering display color volume (PNG Third Edition).
+    public static final int MDCV = 0x6d444376;
+    /// Content light level information (PNG Third Edition).
+    public static final int CLLI = 0x634c4c69;
+    /// Physical pixel dimensions.
+    public static final int PHYS = 0x70485973;
+    /// Uncompressed Latin-1 textual metadata.
+    public static final int TEXT = 0x74455874;
+    /// Compressed Latin-1 textual metadata.
+    public static final int ZTXT = 0x7a545874;
+    /// International UTF-8 textual metadata.
+    public static final int ITXT = 0x69545874;
+
+    /// APNG dispose op: leave canvas unchanged.
+    public static final int DISPOSE_NONE = 0;
+    /// APNG dispose op: clear frame region to transparent black.
+    public static final int DISPOSE_BACKGROUND = 1;
+    /// APNG dispose op: restore previous canvas contents.
+    public static final int DISPOSE_PREVIOUS = 2;
+    /// APNG blend op: overwrite destination pixels.
+    public static final int BLEND_SOURCE = 0;
+    /// APNG blend op: Porter-Duff Source-Over.
+    public static final int BLEND_OVER = 1;
 
     /// No instances.
     private PNG() {

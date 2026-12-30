@@ -16,6 +16,9 @@ import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 /// Noninterlaced PNG encoder with per-row adaptive filtering.
 @NotNullByDefault
 public final class PNGImageEncoder implements ImageEncoder {
+    /// Creates a stateless PNG encoder.
+    public PNGImageEncoder() {}
+
     /// Identifies PNG.
     @Override
     public ImageFormat format() {

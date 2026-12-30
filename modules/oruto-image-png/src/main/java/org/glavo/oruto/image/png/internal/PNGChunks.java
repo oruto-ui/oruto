@@ -25,21 +25,28 @@ public final class PNGChunks {
     private int supplied;
     /// Cooperative cancellation signal.
     private final CancellationToken token;
+    /// Whether this cursor validates the entire stream (including trailing APNG chunks) in one pass.
+    private final boolean fullScan;
     /// Checksum reused for each complete chunk.
     private final CRC32 crc = new CRC32();
     /// Bounded staging buffer for checksums.
     private final byte[] block = new byte[16384];
 
-    /// Starts before the PNG signature.
+    /// Starts before the PNG signature for incremental decoding.
     PNGChunks(CancellationToken token) {
+        this(token, false);
+    }
+
+    /// Starts before the PNG signature with explicit scan mode.
+    private PNGChunks(CancellationToken token, boolean fullScan) {
         this.token = token;
+        this.fullScan = fullScan;
     }
 
     /// Validates a complete source without expanding image data.
     public static PNGChunks scan(MemorySegment source, CancellationToken token) {
-        var chunks = new PNGChunks(token);
-        require(chunks.advance(source, null) == HEADER_READY && chunks.advance(source, null) == FRAME_COMPLETE,
-                "Incomplete PNG stream");
+        var chunks = new PNGChunks(token, true);
+        require(chunks.advance(source, null) == FRAME_COMPLETE, "Incomplete PNG stream");
         return chunks;
     }
 
@@ -95,11 +102,21 @@ public final class PNGChunks {
                 require(letter >= 'a' && letter <= 'z', "Invalid PNG chunk type");
             }
             require((offset == 8) == (tag == IHDR), "Missing or duplicate IHDR");
-            long next = offset + 12 + length;
+            long next = offset + 12L + length;
             if (tag == IDAT) {
                 if (first == 0) {
+                    if (!fullScan) {
+                        first = end = offset;
+                        return HEADER_READY;
+                    }
+                    require(size >= next, "Truncated PNG IDAT chunk");
                     first = end = offset;
-                    return HEADER_READY;
+                    verify(source, length);
+                    info.recordIdatForAPNG(offset + 8, length);
+                    end = next;
+                    supplied = 0;
+                    offset = next;
+                    continue;
                 }
                 require(offset == end, "Nonconsecutive IDAT chunks");
                 if (rows != null) {
@@ -117,10 +134,12 @@ public final class PNGChunks {
             }
             verify(source, length);
             if (tag == IDAT) {
+                info.recordIdatForAPNG(offset + 8, length);
                 end = next;
                 supplied = 0;
             } else if (tag == IEND) {
                 require(first != 0 && length == 0 && next == size, "Invalid PNG end");
+                info.verifyAPNGEnd();
                 if (rows != null) {
                     rows.verifyEnd();
                 }
