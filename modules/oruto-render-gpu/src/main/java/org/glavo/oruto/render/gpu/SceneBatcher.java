@@ -651,28 +651,7 @@ final class SceneBatcher extends SceneTraversal {
         float u1 = Math.clamp(region.x() + srcX0 + srcW, region.x(), region.x() + region.width());
         float v1 = Math.clamp(region.y() + srcY0 + srcH, region.y(), region.y() + region.height());
         if (u1 <= u0 || v1 <= v0) return;
-        if (source && sampling != ImageSampling.NEAREST) {
-            float cropW = u1 - u0;
-            float cropH = v1 - v0;
-            boolean croppedX = srcX0 > 0f || srcX0 + srcW < region.width();
-            boolean croppedY = srcY0 > 0f || srcY0 + srcH < region.height();
-            if (croppedX) {
-                double dstPhysW = Math.hypot(matrix[m] * w, matrix[m + 3] * w);
-                if (dstPhysW > cropW || cropW <= 1f) {
-                    float inset = Math.min(0.5f, cropW * 0.5f);
-                    u0 += inset;
-                    u1 -= inset;
-                }
-            }
-            if (croppedY) {
-                double dstPhysH = Math.hypot(matrix[m + 1] * h, matrix[m + 4] * h);
-                if (dstPhysH > cropH || cropH <= 1f) {
-                    float inset = Math.min(0.5f, cropH * 0.5f);
-                    v0 += inset;
-                    v1 -= inset;
-                }
-            }
-        }
+        // Pass exact source bounds; OrutoUIShaders.safeUV()/sampleImage() already clamp bilinear taps to texel centers.
         int i = stream.add(IMAGE_QUAD, SRC_OVER_PREMULTIPLIED, page,
                 sampling == ImageSampling.NEAREST ? NEAREST : LINEAR, null);
         stream.put(i, x(x, y), y(x, y), (float) (matrix[m] * w), (float) (matrix[m + 4] * h));

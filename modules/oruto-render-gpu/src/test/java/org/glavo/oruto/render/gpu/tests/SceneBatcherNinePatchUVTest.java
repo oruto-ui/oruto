@@ -22,13 +22,13 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Verifies {@code SceneBatcher} clamps magnified cropped UV endpoints inward to prevent atlas seam bleeding.
+/// Verifies {@code SceneBatcher} emits exact un-inset slice UVs so shader {@code safeUV()} clamps without double-insetting.
 @NotNullByDefault
 final class SceneBatcherNinePatchUVTest {
-    /// A 1-texel center slice stretched under LINEAR sampling collapses its UVs onto the exact texel center.
-    @Test void oneTexelCenterCollapsesToCenterUV() {
+    /// Emits exact non-overlapping source bounds for 9-patch slices under LINEAR sampling.
+    @Test void emitsExactSliceUVBoundsWithoutDoubleInset() {
         var id = new ImageResourceId(42);
-        // 5x5 texture: crisp 2x2 corners (cropW = 2, 1:1) surrounding a 1x1 center stretched to 100x100.
+        // 5x5 texture: crisp 2x2 corners surrounding a 1x1 center stretched to 100x100.
         byte[] pixels = new byte[5 * 5 * 4];
         var view = new SceneImageView(MemorySegment.ofArray(pixels), 5, 5, 20,
                 ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
@@ -41,18 +41,17 @@ final class SceneBatcherNinePatchUVTest {
             renderer.renderToTexture(scene, device.target(128, 128), resources, null);
             assertEquals(1, device.encoder.count);
             assertEquals(9, device.encoder.sizes[0]);
-            // Instance 4 is the 1x1 center slice stretched to 100x100.
             int base = device.encoder.first[0];
-            float u0 = device.lane(base + 4, 4);
-            float v0 = device.lane(base + 4, 5);
-            float u1 = device.lane(base + 4, 6);
-            float v1 = device.lane(base + 4, 7);
-            assertEquals(u0, u1, 1e-6f, "1-texel stretched center U must collapse to texel center");
-            assertEquals(v0, v1, 1e-6f, "1-texel stretched center V must collapse to texel center");
-            // Top-left corner (instance 0) is 1:1 and keeps its full texel span.
-            float cu0 = device.lane(base, 4);
-            float cu1 = device.lane(base, 6);
-            assertTrue(cu1 > cu0, "1:1 corner slice should keep un-clamped UV span");
+            // Top-left corner (instance 0) spans exactly 2 texels; center (instance 4) spans exactly 1 texel.
+            float cornerW = device.lane(base, 6) - device.lane(base, 4);
+            float cornerH = device.lane(base, 7) - device.lane(base, 5);
+            float centerW = device.lane(base + 4, 6) - device.lane(base + 4, 4);
+            float centerH = device.lane(base + 4, 7) - device.lane(base + 4, 5);
+            assertEquals(2.0f, cornerW / centerW, 1e-4f, "Corner U span must be exact 2x of 1-texel center");
+            assertEquals(2.0f, cornerH / centerH, 1e-4f, "Corner V span must be exact 2x of 1-texel center");
+            // Adjacent slices meet exactly without gap or overlap.
+            assertEquals(device.lane(base, 6), device.lane(base + 4, 4), 1e-6f);
+            assertEquals(device.lane(base, 7), device.lane(base + 4, 5), 1e-6f);
         }
     }
 }
