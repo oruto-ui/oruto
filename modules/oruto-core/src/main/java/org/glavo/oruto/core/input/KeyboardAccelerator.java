@@ -9,56 +9,96 @@ public record KeyboardAccelerator(
         PhysicalKey key,
         int modifiersMask,
         boolean usePrimaryModifier,
-        AcceleratorScope scope) {
-    /// Validates required key and scope fields.
+        AcceleratorScope scope,
+        ModifierSpec modifierSpec) {
+    /// Validates required fields.
     public KeyboardAccelerator {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(modifierSpec, "modifierSpec");
+    }
+
+    /// Preserves exact 4-argument callers by deriving an exact {@link ModifierSpec}.
+    public KeyboardAccelerator(PhysicalKey key, int modifiersMask, boolean usePrimaryModifier, AcceleratorScope scope) {
+        this(key, modifiersMask, usePrimaryModifier, scope, ModifierSpec.exact(modifiersMask, usePrimaryModifier));
     }
 
     /// Creates a window-scoped shortcut using the platform primary modifier (`Ctrl` or `Cmd`).
     public static KeyboardAccelerator primary(PhysicalKey key) {
-        return new KeyboardAccelerator(key, 0, true, AcceleratorScope.WINDOW);
+        return new KeyboardAccelerator(key, 0, true, AcceleratorScope.WINDOW, ModifierSpec.PRIMARY);
     }
 
     /// Creates a window-scoped shortcut using `Primary+Shift`.
     public static KeyboardAccelerator primaryShift(PhysicalKey key) {
-        return new KeyboardAccelerator(key, KeyEvent.SHIFT, true, AcceleratorScope.WINDOW);
+        return new KeyboardAccelerator(key, KeyEvent.SHIFT, true, AcceleratorScope.WINDOW, ModifierSpec.PRIMARY_SHIFT);
     }
 
     /// Creates a window-scoped shortcut using `Primary+Alt`.
     public static KeyboardAccelerator primaryAlt(PhysicalKey key) {
-        return new KeyboardAccelerator(key, KeyEvent.ALT, true, AcceleratorScope.WINDOW);
+        return new KeyboardAccelerator(key, KeyEvent.ALT, true, AcceleratorScope.WINDOW, ModifierSpec.PRIMARY_ALT);
     }
 
     /// Creates a window-scoped shortcut with explicit modifier flags.
     public static KeyboardAccelerator of(PhysicalKey key, int modifiersMask) {
-        return new KeyboardAccelerator(key, modifiersMask, false, AcceleratorScope.WINDOW);
+        return new KeyboardAccelerator(key, modifiersMask, false, AcceleratorScope.WINDOW,
+                ModifierSpec.exact(modifiersMask, false));
+    }
+
+    /// Creates a window-scoped shortcut backed by a three-state {@link ModifierSpec}.
+    public static KeyboardAccelerator of(PhysicalKey key, ModifierSpec modifierSpec) {
+        return new KeyboardAccelerator(key, modifierSpec.requiredMask(0), modifierSpec.usePrimaryModifier(),
+                AcceleratorScope.WINDOW, modifierSpec);
     }
 
     /// Creates a window-scoped unmodified shortcut (for function or navigation keys).
     public static KeyboardAccelerator of(PhysicalKey key) {
-        return new KeyboardAccelerator(key, 0, false, AcceleratorScope.WINDOW);
+        return new KeyboardAccelerator(key, 0, false, AcceleratorScope.WINDOW, ModifierSpec.NONE);
     }
 
     /// Returns a copy targeting {@code scope}.
     public KeyboardAccelerator withScope(AcceleratorScope scope) {
-        return this.scope == scope ? this : new KeyboardAccelerator(key, modifiersMask, usePrimaryModifier, scope);
+        return this.scope == scope ? this
+                : new KeyboardAccelerator(key, modifiersMask, usePrimaryModifier, scope, modifierSpec);
     }
 
-    /// Resolves the exact effective modifier bitmask for a host's primary modifier.
+    /// Returns a copy overriding the Shift modifier match state.
+    public KeyboardAccelerator withShift(ModifierMatch match) {
+        var next = modifierSpec.withShift(match);
+        return new KeyboardAccelerator(key, next.requiredMask(0), next.usePrimaryModifier(), scope, next);
+    }
+
+    /// Returns a copy overriding the Ctrl modifier match state.
+    public KeyboardAccelerator withCtrl(ModifierMatch match) {
+        var next = modifierSpec.withCtrl(match);
+        return new KeyboardAccelerator(key, next.requiredMask(0), next.usePrimaryModifier(), scope, next);
+    }
+
+    /// Returns a copy overriding the Alt modifier match state.
+    public KeyboardAccelerator withAlt(ModifierMatch match) {
+        var next = modifierSpec.withAlt(match);
+        return new KeyboardAccelerator(key, next.requiredMask(0), next.usePrimaryModifier(), scope, next);
+    }
+
+    /// Returns a copy overriding the Meta modifier match state.
+    public KeyboardAccelerator withMeta(ModifierMatch match) {
+        var next = modifierSpec.withMeta(match);
+        return new KeyboardAccelerator(key, next.requiredMask(0), next.usePrimaryModifier(), scope, next);
+    }
+
+    /// Resolves the exact required modifier bitmask for a host's primary modifier.
     public int effectiveModifiers(int primaryModifierMask) {
-        return usePrimaryModifier ? (modifiersMask | primaryModifierMask) : modifiersMask;
+        return modifierSpec.requiredMask(primaryModifierMask);
     }
 
     /// Reports whether {@code event} activates this accelerator under {@code primaryModifierMask}.
     public boolean matches(KeyEvent event, int primaryModifierMask) {
         return event.action() == KeyAction.DOWN
                 && event.physicalKey() == key
-                && event.modifiersMask() == effectiveModifiers(primaryModifierMask);
+                && modifierSpec.matches(event.modifiersMask(), primaryModifierMask);
     }
 
     /// Formats a human-readable shortcut label (`Ctrl+Shift+S` on Windows/Linux or `⇧⌘S` on macOS).
+    /// Only modifiers explicitly required to be {@link ModifierMatch#DOWN} are included.
     public String formatDisplay(int primaryModifierMask, boolean macSymbols) {
         int mods = effectiveModifiers(primaryModifierMask);
         var sb = new StringBuilder();
@@ -79,6 +119,7 @@ public record KeyboardAccelerator(
     }
 
     /// Formats a standardized accessibility accelerator string (`Control+Shift+S` / `Meta+Shift+S`).
+    /// Only modifiers explicitly required to be {@link ModifierMatch#DOWN} are included.
     public String formatA11y(int primaryModifierMask) {
         int mods = effectiveModifiers(primaryModifierMask);
         var sb = new StringBuilder();

@@ -5,8 +5,10 @@ import java.util.function.Consumer;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.control.InputMap;
 import org.glavo.oruto.core.control.InputMask;
 import org.glavo.oruto.core.control.TextEditFilter;
+import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.control.TextValidator;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
@@ -46,6 +48,8 @@ public final class TextFieldSpec extends AbstractWidgetSpec<TextFieldSpec> {
     private final @Nullable Boolean clearable;
     /// Optional submit action.
     private final @Nullable Runnable onSubmit;
+    /// Optional highest-priority input map override for the inner {@link TextInput}.
+    private final @Nullable InputMap<TextInput> inputMapOverride;
 
     /// Full immutable constructor.
     private TextFieldSpec(
@@ -65,6 +69,29 @@ public final class TextFieldSpec extends AbstractWidgetSpec<TextFieldSpec> {
             @Nullable Boolean clearable,
             @Nullable Runnable onSubmit
     ) {
+        this(modifiers, controller, source, onChange, placeholder, validator, editFilter,
+                inputMask, readOnly, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit, null);
+    }
+
+    /// Full immutable constructor including input map override.
+    private TextFieldSpec(
+            WidgetModifiers modifiers,
+            @Nullable TextInputController controller,
+            ReadableSignal<String> source,
+            Consumer<String> onChange,
+            @Nullable String placeholder,
+            @Nullable TextValidator validator,
+            @Nullable TextEditFilter editFilter,
+            @Nullable InputMask inputMask,
+            @Nullable Boolean readOnly,
+            @Nullable ReadableBooleanSignal invalid,
+            @Nullable ControlSize size,
+            @Nullable StandardIcon leadingIcon,
+            @Nullable StandardIcon trailingIcon,
+            @Nullable Boolean clearable,
+            @Nullable Runnable onSubmit,
+            @Nullable InputMap<TextInput> inputMapOverride
+    ) {
         super(modifiers);
         this.controller = controller;
         this.source = Objects.requireNonNull(source, "source");
@@ -80,6 +107,7 @@ public final class TextFieldSpec extends AbstractWidgetSpec<TextFieldSpec> {
         this.trailingIcon = trailingIcon;
         this.clearable = clearable;
         this.onSubmit = onSubmit;
+        this.inputMapOverride = inputMapOverride;
     }
 
     /// Creates a text field spec bound to {@code controller}.
@@ -98,7 +126,13 @@ public final class TextFieldSpec extends AbstractWidgetSpec<TextFieldSpec> {
     @Override
     protected TextFieldSpec withModifiers(WidgetModifiers next) {
         return new TextFieldSpec(next, controller, source, onChange, placeholder, validator, editFilter,
-                inputMask, readOnly, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit);
+                inputMask, readOnly, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit, inputMapOverride);
+    }
+
+    /// Returns a copy installing a highest-priority {@link InputMap} override.
+    public TextFieldSpec inputMapOverride(@Nullable InputMap<TextInput> override) {
+        return new TextFieldSpec(modifiers, controller, source, onChange, placeholder, validator, editFilter,
+                inputMask, readOnly, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit, override);
     }
 
     /// Returns a copy with placeholder text.
@@ -191,6 +225,7 @@ public final class TextFieldSpec extends AbstractWidgetSpec<TextFieldSpec> {
         if (trailingIcon != null) field.trailingIcon(trailingIcon);
         if (clearable != null) field.clearable(clearable);
         if (onSubmit != null) field.onSubmit(onSubmit);
+        if (inputMapOverride != null) field.inputMapOverride(inputMapOverride);
         if (controller != null) {
             var ctrl = controller;
             field.attachMountEffect(scope -> {

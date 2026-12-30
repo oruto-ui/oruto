@@ -20,4 +20,14 @@ public interface ControlBehavior<C extends Control<?, ?>> {
     default boolean perform(C control, @Nullable PartId part, SemanticAction action, @Nullable Object argument) {
         return false;
     }
+
+    /// Returns the shared immutable default {@link InputMap} for this control, or {@code null}.
+    default @Nullable InputMap<C> defaultInputMap() {
+        return null;
+    }
+
+    /// Returns a shared immutable platform/editor preset {@link InputMap} for {@code preset}, or {@code null}.
+    default @Nullable InputMap<C> presetInputMap(KeymapPreset preset) {
+        return null;
+    }
 }

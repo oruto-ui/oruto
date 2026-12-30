@@ -14,6 +14,10 @@ import org.glavo.oruto.core.input.HitTestEntry;
 import org.glavo.oruto.core.input.HitTestSnapshot;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
+import org.glavo.oruto.core.input.KeyPattern;
+import org.glavo.oruto.core.input.ModifierMatch;
+import org.glavo.oruto.core.input.ModifierSpec;
+import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
@@ -53,6 +57,47 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
         var action = delta >= 0 ? SemanticAction.INCREMENT : SemanticAction.DECREMENT;
         for (long i = Math.abs((long) delta); i > 0; i--) BEHAVIOR.perform(this, part, action, null);
         return true;
+    }
+
+    /// Shared immutable default keybinding table.
+    public static final InputMap<RangeSlider> DEFAULT_INPUT_MAP = buildDefaultInputMap();
+
+    private static InputMap<RangeSlider> buildDefaultInputMap() {
+        var mod = ModifierSpec.NONE.withShift(ModifierMatch.ANY);
+        var b = InputMap.<RangeSlider>builder();
+        for (var action : new KeyAction[]{KeyAction.DOWN, KeyAction.REPEAT}) {
+            b.bind(new KeyPattern(PhysicalKey.LEFT, action, mod), RangeSlider::stepDecrement);
+            b.bind(new KeyPattern(PhysicalKey.DOWN, action, mod), RangeSlider::stepDecrement);
+            b.bind(new KeyPattern(PhysicalKey.RIGHT, action, mod), RangeSlider::stepIncrement);
+            b.bind(new KeyPattern(PhysicalKey.UP, action, mod), RangeSlider::stepIncrement);
+            b.bind(new KeyPattern(PhysicalKey.HOME, action, mod), (c, cx) -> {
+                @Nullable PartId part = cx.targetPartId();
+                if (part != LOWER_THUMB && part != UPPER_THUMB) return;
+                c.adjust(part, c.min);
+                cx.preventDefault();
+            });
+            b.bind(new KeyPattern(PhysicalKey.END, action, mod), (c, cx) -> {
+                @Nullable PartId part = cx.targetPartId();
+                if (part != LOWER_THUMB && part != UPPER_THUMB) return;
+                c.adjust(part, c.max);
+                cx.preventDefault();
+            });
+        }
+        return b.build();
+    }
+
+    private static void stepDecrement(RangeSlider c, RoutedEventContext<KeyEvent> cx) {
+        @Nullable PartId part = cx.targetPartId();
+        if (part != LOWER_THUMB && part != UPPER_THUMB) return;
+        BEHAVIOR.perform(c, part, SemanticAction.DECREMENT, null);
+        cx.preventDefault();
+    }
+
+    private static void stepIncrement(RangeSlider c, RoutedEventContext<KeyEvent> cx) {
+        @Nullable PartId part = cx.targetPartId();
+        if (part != LOWER_THUMB && part != UPPER_THUMB) return;
+        BEHAVIOR.perform(c, part, SemanticAction.INCREMENT, null);
+        cx.preventDefault();
     }
 
     /// Default pointer feedback for this control.
@@ -287,22 +332,15 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
             }
         }
 
-        /// Keyboard navigation follows the focused endpoint and consumes its own arrows.
+        /// Exposes the shared immutable default slider keybindings.
         @Override
-        public void key(RangeSlider c, RoutedEventContext<KeyEvent> cx) {
-            if (cx.event().action() == KeyAction.UP) return;
-            if ((cx.event().modifiersMask() & (KeyEvent.CTRL | KeyEvent.ALT | KeyEvent.META)) != 0) return;
-            @Nullable PartId part = cx.targetPartId();
-            if (part != LOWER_THUMB && part != UPPER_THUMB) return;
-            switch (cx.event().physicalKey()) {
-                case LEFT, DOWN -> perform(c, part, SemanticAction.DECREMENT, null);
-                case RIGHT, UP -> perform(c, part, SemanticAction.INCREMENT, null);
-                case HOME -> c.adjust(part, c.min);
-                case END -> c.adjust(part, c.max);
-                default -> { return; }
-            }
-            cx.preventDefault();
+        public InputMap<RangeSlider> defaultInputMap() {
+            return DEFAULT_INPUT_MAP;
         }
+
+        /// Unmatched keys perform no action.
+        @Override
+        public void key(RangeSlider c, RoutedEventContext<KeyEvent> cx) {}
 
         /// Accessibility changes obey the same quantization and crossing rules as dragging.
         @Override

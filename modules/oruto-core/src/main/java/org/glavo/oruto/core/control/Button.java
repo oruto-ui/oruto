@@ -9,6 +9,9 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
+import org.glavo.oruto.core.input.KeyPattern;
+import org.glavo.oruto.core.input.ModifierMatch;
+import org.glavo.oruto.core.input.ModifierSpec;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerCaptureMode;
@@ -33,6 +36,11 @@ import org.jetbrains.annotations.Nullable;
 /// A press-and-release action with a centered label and replaceable skin.
 @NotNullByDefault
 public final class Button extends Control<Button, ControlBehavior<Button>> {
+    /// Shared immutable default keybinding table.
+    public static final InputMap<Button> DEFAULT_INPUT_MAP = InputMap.<Button>builder()
+            .bind(KeyPattern.down(PhysicalKey.ENTER, ModifierSpec.NONE.withShift(ModifierMatch.ANY)), c -> c.click.run())
+            .bind(KeyPattern.down(PhysicalKey.SPACE, ModifierSpec.NONE.withShift(ModifierMatch.ANY)), c -> c.click.run())
+            .build();
     /// Shared stateless interaction handler.
     private static final ControlBehavior<Button> BEHAVIOR = new Behavior();
     /// Shared stateless default skin.
@@ -127,17 +135,15 @@ public final class Button extends Control<Button, ControlBehavior<Button>> {
             }
         }
 
-        /// Repeats and releases do not reactivate a button.
+        /// Exposes the shared immutable default button keybindings.
         @Override
-        public void key(Button c, RoutedEventContext<KeyEvent> cx) {
-            var event = cx.event();
-            if ((event.modifiersMask() & (KeyEvent.CTRL | KeyEvent.ALT | KeyEvent.META)) != 0) return;
-            if (event.action() == KeyAction.DOWN
-                    && (event.physicalKey() == PhysicalKey.ENTER || event.physicalKey() == PhysicalKey.SPACE)) {
-                cx.preventDefault();
-                c.click.run();
-            }
+        public InputMap<Button> defaultInputMap() {
+            return DEFAULT_INPUT_MAP;
         }
+
+        /// Unmatched keys perform no action.
+        @Override
+        public void key(Button c, RoutedEventContext<KeyEvent> cx) {}
 
         /// Invokes the button without synthesizing pointer input.
         @Override

@@ -123,6 +123,12 @@ public sealed class TextField extends Component implements FormInputContainer pe
         return this;
     }
 
+    /// Installs or clears a highest-priority {@link InputMap} override on the inner {@link TextInput}.
+    public TextField inputMapOverride(@Nullable InputMap<TextInput> override) {
+        input.inputMapOverride(override);
+        return this;
+    }
+
     /// Observable three-state validation outcome from the inner {@link TextInput}.
     public ReadableSignal<ValidationState> validationStateSignal() {
         return input.validationStateSignal();

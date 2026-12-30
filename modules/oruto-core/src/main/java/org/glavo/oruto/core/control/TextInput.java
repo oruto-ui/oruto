@@ -19,6 +19,9 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.ClickSequenceTracker;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
+import org.glavo.oruto.core.input.KeyPattern;
+import org.glavo.oruto.core.input.ModifierMatch;
+import org.glavo.oruto.core.input.ModifierSpec;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
@@ -56,6 +59,168 @@ import org.jetbrains.annotations.Nullable;
 /// Single-line editor with a committed UTF-16 selection and a separate preedit overlay.
 @NotNullByDefault
 public final class TextInput extends Control<TextInput, ControlBehavior<TextInput>> implements TextInputClient {
+    /// Shared immutable standard CUA keybinding table for {@link TextInput}.
+    public static final InputMap<TextInput> DEFAULT_INPUT_MAP = buildDefaultInputMap();
+    /// Shared immutable macOS keybinding preset for {@link TextInput}.
+    public static final InputMap<TextInput> MACOS_INPUT_MAP = buildMacOSInputMap();
+    /// Shared immutable Emacs-style keybinding preset for {@link TextInput}.
+    public static final InputMap<TextInput> EMACS_INPUT_MAP = buildEmacsInputMap();
+
+    /// Helper binding both {@link KeyAction#DOWN} and {@link KeyAction#REPEAT}.
+    private static void bindPressOrRepeat(InputMap.Builder<TextInput> b, PhysicalKey key, ModifierSpec mods,
+                                          Consumer<TextInput> action) {
+        b.bind(new KeyPattern(key, KeyAction.DOWN, mods), action);
+        b.bind(new KeyPattern(key, KeyAction.REPEAT, mods), action);
+    }
+
+    private static InputMap<TextInput> buildDefaultInputMap() {
+        var b = InputMap.<TextInput>builder();
+        var none = ModifierSpec.NONE;
+        var shift = ModifierSpec.exact(KeyEvent.SHIFT, false);
+        var primary = ModifierSpec.PRIMARY;
+        var primaryShift = ModifierSpec.PRIMARY_SHIFT;
+
+        b.bind(KeyPattern.down(PhysicalKey.ENTER, none.withShift(ModifierMatch.ANY)), c -> {
+            c.applyValidatorFixup();
+            c.submit.run();
+        });
+        b.bind(KeyPattern.primary(PhysicalKey.A), c -> c.select(0, c.document.length()));
+        bindPressOrRepeat(b, PhysicalKey.HOME, primary, c -> c.selectDirectional(0, 0));
+        bindPressOrRepeat(b, PhysicalKey.HOME, primaryShift, c -> c.selectDirectional(c.selectionAnchor, 0));
+        bindPressOrRepeat(b, PhysicalKey.END, primary, c -> c.selectDirectional(c.document.length(), c.document.length()));
+        bindPressOrRepeat(b, PhysicalKey.END, primaryShift, c -> c.selectDirectional(c.selectionAnchor, c.document.length()));
+        bindPressOrRepeat(b, PhysicalKey.LEFT, primary, TextInput::moveWordLeft);
+        bindPressOrRepeat(b, PhysicalKey.LEFT, primaryShift, TextInput::selectWordLeft);
+        bindPressOrRepeat(b, PhysicalKey.RIGHT, primary, TextInput::moveWordRight);
+        bindPressOrRepeat(b, PhysicalKey.RIGHT, primaryShift, TextInput::selectWordRight);
+        bindPressOrRepeat(b, PhysicalKey.BACKSPACE, primary, TextInput::deleteWordLeft);
+        bindPressOrRepeat(b, PhysicalKey.DELETE, primary, TextInput::deleteWordRight);
+
+        bindPressOrRepeat(b, PhysicalKey.HOME, none, c -> c.select(0, 0));
+        bindPressOrRepeat(b, PhysicalKey.HOME, shift, c -> c.selectDirectional(c.selectionAnchor, 0));
+        bindPressOrRepeat(b, PhysicalKey.END, none, c -> c.select(c.document.length(), c.document.length()));
+        bindPressOrRepeat(b, PhysicalKey.END, shift, c -> c.selectDirectional(c.selectionAnchor, c.document.length()));
+        bindPressOrRepeat(b, PhysicalKey.LEFT, none, TextInput::moveCharLeft);
+        bindPressOrRepeat(b, PhysicalKey.LEFT, shift, TextInput::selectCharLeft);
+        bindPressOrRepeat(b, PhysicalKey.RIGHT, none, TextInput::moveCharRight);
+        bindPressOrRepeat(b, PhysicalKey.RIGHT, shift, TextInput::selectCharRight);
+        bindPressOrRepeat(b, PhysicalKey.BACKSPACE, none, TextInput::deleteCharLeft);
+        bindPressOrRepeat(b, PhysicalKey.DELETE, none, TextInput::deleteCharRight);
+        return b.build();
+    }
+
+    private static InputMap<TextInput> buildMacOSInputMap() {
+        var b = InputMap.<TextInput>builder();
+        var alt = ModifierSpec.exact(KeyEvent.ALT, false);
+        var altShift = ModifierSpec.exact(KeyEvent.ALT | KeyEvent.SHIFT, false);
+        var meta = ModifierSpec.exact(KeyEvent.META, false);
+        var metaShift = ModifierSpec.exact(KeyEvent.META | KeyEvent.SHIFT, false);
+        var ctrl = ModifierSpec.exact(KeyEvent.CTRL, false);
+
+        bindPressOrRepeat(b, PhysicalKey.LEFT, alt, TextInput::moveWordLeft);
+        bindPressOrRepeat(b, PhysicalKey.LEFT, altShift, TextInput::selectWordLeft);
+        bindPressOrRepeat(b, PhysicalKey.RIGHT, alt, TextInput::moveWordRight);
+        bindPressOrRepeat(b, PhysicalKey.RIGHT, altShift, TextInput::selectWordRight);
+        bindPressOrRepeat(b, PhysicalKey.BACKSPACE, alt, TextInput::deleteWordLeft);
+        bindPressOrRepeat(b, PhysicalKey.DELETE, alt, TextInput::deleteWordRight);
+        bindPressOrRepeat(b, PhysicalKey.LEFT, meta, c -> c.select(0, 0));
+        bindPressOrRepeat(b, PhysicalKey.LEFT, metaShift, c -> c.selectDirectional(c.selectionAnchor, 0));
+        bindPressOrRepeat(b, PhysicalKey.RIGHT, meta, c -> c.select(c.document.length(), c.document.length()));
+        bindPressOrRepeat(b, PhysicalKey.RIGHT, metaShift, c -> c.selectDirectional(c.selectionAnchor, c.document.length()));
+        b.bind(KeyPattern.down(PhysicalKey.A, meta), c -> c.select(0, c.document.length()));
+        bindPressOrRepeat(b, PhysicalKey.A, ctrl, c -> c.select(0, 0));
+        bindPressOrRepeat(b, PhysicalKey.E, ctrl, c -> c.select(c.document.length(), c.document.length()));
+        bindPressOrRepeat(b, PhysicalKey.B, ctrl, TextInput::moveCharLeft);
+        bindPressOrRepeat(b, PhysicalKey.F, ctrl, TextInput::moveCharRight);
+        bindPressOrRepeat(b, PhysicalKey.K, ctrl, TextInput::killToEnd);
+        return b.build();
+    }
+
+    private static InputMap<TextInput> buildEmacsInputMap() {
+        var b = InputMap.<TextInput>builder();
+        var ctrl = ModifierSpec.exact(KeyEvent.CTRL, false);
+        bindPressOrRepeat(b, PhysicalKey.A, ctrl, c -> c.select(0, 0));
+        bindPressOrRepeat(b, PhysicalKey.E, ctrl, c -> c.select(c.document.length(), c.document.length()));
+        bindPressOrRepeat(b, PhysicalKey.B, ctrl, TextInput::moveCharLeft);
+        bindPressOrRepeat(b, PhysicalKey.F, ctrl, TextInput::moveCharRight);
+        bindPressOrRepeat(b, PhysicalKey.K, ctrl, TextInput::killToEnd);
+        bindPressOrRepeat(b, PhysicalKey.D, ctrl, TextInput::deleteCharRight);
+        bindPressOrRepeat(b, PhysicalKey.H, ctrl, TextInput::deleteCharLeft);
+        bindPressOrRepeat(b, PhysicalKey.P, ctrl, c -> {});
+        bindPressOrRepeat(b, PhysicalKey.N, ctrl, c -> {});
+        return b.build();
+    }
+
+    private void moveCharLeft() {
+        int p = start < end ? start : GraphemeBreaker.previousBoundary(document, start);
+        select(p, p);
+    }
+
+    private void selectCharLeft() {
+        int focus = selectionAnchor == start ? end : start;
+        selectDirectional(selectionAnchor, GraphemeBreaker.previousBoundary(document, focus));
+    }
+
+    private void moveCharRight() {
+        int p = start < end ? end : GraphemeBreaker.nextBoundary(document, end);
+        select(p, p);
+    }
+
+    private void selectCharRight() {
+        int focus = selectionAnchor == start ? end : start;
+        selectDirectional(selectionAnchor, GraphemeBreaker.nextBoundary(document, focus));
+    }
+
+    private void moveWordLeft() {
+        int focus = selectionAnchor == start ? end : start;
+        int next = wordLeft(focus);
+        select(next, next);
+    }
+
+    private void selectWordLeft() {
+        int focus = selectionAnchor == start ? end : start;
+        selectDirectional(selectionAnchor, wordLeft(focus));
+    }
+
+    private void moveWordRight() {
+        int focus = selectionAnchor == start ? end : start;
+        int next = wordRight(focus);
+        select(next, next);
+    }
+
+    private void selectWordRight() {
+        int focus = selectionAnchor == start ? end : start;
+        selectDirectional(selectionAnchor, wordRight(focus));
+    }
+
+    private void deleteCharLeft() {
+        if (start < end || start > 0) replace(start < end ? start : GraphemeBreaker.previousBoundary(document, start), end, "");
+    }
+
+    private void deleteCharRight() {
+        if (start < end || end < document.length()) replace(start, start < end ? end : GraphemeBreaker.nextBoundary(document, end), "");
+    }
+
+    private void deleteWordLeft() {
+        if (start < end) replace(start, end, "");
+        else if (start > 0) replace(wordLeft(start), start, "");
+    }
+
+    private void deleteWordRight() {
+        if (start < end) replace(start, end, "");
+        else if (end < document.length()) replace(end, wordRight(end), "");
+    }
+
+    private void killToEnd() {
+        if (start < document.length()) replace(start, document.length(), "");
+    }
+
+    /// Bypasses layered input-map dispatch during active IME preedit or vertical writing mode.
+    @Override
+    protected boolean shouldConsultInputMap(KeyEvent event) {
+        return !hasPreedit() && !environment().get(Environment.WRITING_MODE).isVertical();
+    }
+
     /// Opt-in selection on sequential or directional entry.
     private boolean selectOnEntry;
     private String placeholder = "";
@@ -903,6 +1068,22 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                     c.dragPointer = -1;
                 }
             }
+        }
+
+        /// Exposes the shared immutable standard CUA bindings for {@link TextInput}.
+        @Override
+        public InputMap<TextInput> defaultInputMap() {
+            return DEFAULT_INPUT_MAP;
+        }
+
+        /// Exposes platform or editor presets for {@link TextInput}.
+        @Override
+        public @Nullable InputMap<TextInput> presetInputMap(KeymapPreset preset) {
+            return switch (preset) {
+                case STANDARD -> null;
+                case MACOS -> MACOS_INPUT_MAP;
+                case EMACS_TEXT -> EMACS_INPUT_MAP;
+            };
         }
 
         /// Handles composition keys before the enclosing submit command.

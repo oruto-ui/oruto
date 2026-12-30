@@ -62,6 +62,8 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     private @Nullable FontFallbackChain fonts;
     /// Independent interaction flags indexed by part identity, allocated on first non-zero state.
     private @Nullable Map<PartId, Integer> states;
+    /// Optional highest-priority per-control keybinding override layer.
+    private @Nullable InputMap<C> inputMapOverride;
 
     /// Initializes an opaque control. Composite controls can move focusability to their parts.
     @SuppressWarnings("this-escape") // The final setters only update private slots on this detached widget.
@@ -82,6 +84,32 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
     /// Current input behavior.
     public final B behavior() {
         return behavior;
+    }
+
+    /// Installs or clears a highest-priority {@link InputMap} override for this control instance.
+    public final C inputMapOverride(@Nullable InputMap<C> override) {
+        checkMutation();
+        this.inputMapOverride = override;
+        return self();
+    }
+
+    /// Returns the installed {@link InputMap} override, or {@code null} when using shared defaults.
+    public final @Nullable InputMap<C> inputMapOverride() {
+        return inputMapOverride;
+    }
+
+    /// Allows controls (such as {@link TextInput} during active IME preedit) to bypass input-map dispatch.
+    protected boolean shouldConsultInputMap(KeyEvent event) {
+        return true;
+    }
+
+    /// Reports whether the active layered {@link InputMap} claims {@code ShortcutOverrideEvent} for {@code event}.
+    public final boolean claimsInputMapOverride(KeyEvent event) {
+        if (isDisabled() || !shouldConsultInputMap(event)) return false;
+        int primaryMask = environment().get(Environment.PRIMARY_MODIFIER_MASK);
+        var preset = environment().get(KeymapPreset.KEY);
+        return InputMap.claimsShortcutOverride(
+                event, primaryMask, inputMapOverride, behavior.presetInputMap(preset), behavior.defaultInputMap());
     }
 
     /// Class key used by {@code SkinRegistry} when no skin is registered for {@link #getClass()}.
@@ -388,12 +416,21 @@ public abstract class Control<C extends Control<C, B>, B extends ControlBehavior
         }
     }
 
-    /// Performs the uncancelled keyboard action.
+    /// Performs the uncancelled keyboard action, consulting layered {@link InputMap}s before fallback behavior.
     public final void handleKey(RoutedEventContext<KeyEvent> cx) {
         @Nullable PartId part = cx.targetPartId();
         boolean partDisabled = part != null && (isPartDisabled(part)
                 || (partPseudoStateMask(part) & PseudoState.DISABLED.mask()) != 0);
-        if (!isDisabled() && !partDisabled) behavior.key(self(), cx);
+        if (isDisabled() || partDisabled) return;
+        if (shouldConsultInputMap(cx.event())) {
+            int primaryMask = environment().get(Environment.PRIMARY_MODIFIER_MASK);
+            var preset = environment().get(KeymapPreset.KEY);
+            var result = InputMap.resolveAndDispatch(
+                    self(), cx, primaryMask,
+                    inputMapOverride, behavior.presetInputMap(preset), behavior.defaultInputMap());
+            if (result != InputMap.Resolution.UNMATCHED) return;
+        }
+        behavior.key(self(), cx);
     }
 
     /// Invokes the semantic equivalent of an input action.

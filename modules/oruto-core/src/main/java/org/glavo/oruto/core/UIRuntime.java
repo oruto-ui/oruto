@@ -487,6 +487,10 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
                     handler.accept(overrideEvent);
                     if (overrideEvent.isOverridden()) return false;
                 }
+                if (cur instanceof org.glavo.oruto.core.control.Control<?, ?> control
+                        && control.claimsInputMapOverride(event)) {
+                    return false;
+                }
             }
         }
 
