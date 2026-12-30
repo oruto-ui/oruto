@@ -6,4 +6,5 @@ module org.glavo.oruto.widgets {
 
     exports org.glavo.oruto.widgets;
     exports org.glavo.oruto.widgets.icon;
+    exports org.glavo.oruto.widgets.spec;
 }

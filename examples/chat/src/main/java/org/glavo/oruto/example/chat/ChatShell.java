@@ -76,7 +76,8 @@ import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.Avatar;
 import org.glavo.oruto.widgets.AvatarStatus;
 import org.glavo.oruto.widgets.ContextMenu;
-import org.glavo.oruto.widgets.Dialog;
+import org.glavo.oruto.widgets.DialogController;
+import org.glavo.oruto.widgets.UI;
 import org.glavo.oruto.widgets.MenuItem;
 import org.glavo.oruto.widgets.SearchField;
 import org.glavo.oruto.widgets.SplitOrientation;
@@ -170,8 +171,8 @@ final class ChatShell implements AutoCloseable {
     private boolean registeringHotkey;
     /// Draft text bound to the Edit Announcement dialog input.
     private final Signal<String> announcementDraft = Signal.of("");
-    /// Edit Announcement dialog reference for the currently active locale shell.
-    private @Nullable Dialog announcementDialog;
+    /// Edit Announcement dialog controller surviving live locale shell rebuilds.
+    private final DialogController announcementDialog = new DialogController();
     /// Tracks the last locale applied to `ChatStore` to keep store text synced outside reactive propagation.
     private @Nullable Locale appliedStoreLocale;
     /// Whether this shell has started shutting down.
@@ -205,13 +206,14 @@ final class ChatShell implements AutoCloseable {
     /// Builds the complete localized shell choosing horizontal (LTR/RTL) or vertical (Mongolian `VERTICAL_LR`) chrome.
     private Widget buildLocalizedShell(ChatMessages m, Locale locale) {
         boolean vertical = ExampleLocales.isVertical(locale);
-        var announcementInput = TextField.controlled(announcementDraft, announcementDraft::set)
-                .placeholder(m.dialogAnnouncementPlaceholder());
-        var dialog = Dialog.of(m.dialogAnnouncementTitle(),
-                Box.create().width(vertical ? 340f : 400f).child(announcementInput))
+        var dialog = UI.dialog(
+                        announcementDialog,
+                        m.dialogAnnouncementTitle(),
+                        UI.box(UI.component(() -> TextField.controlled(announcementDraft, announcementDraft::set)
+                                .placeholder(m.dialogAnnouncementPlaceholder())))
+                                .width(vertical ? 340f : 400f))
                 .actions(m.btnSave(), m.btnCancel())
                 .onConfirm(() -> store.updateAnnouncement(announcementDraft.peek()));
-        announcementDialog = dialog;
 
         var content = new EnvironmentProvider(
                 Environment.empty()
@@ -1470,7 +1472,7 @@ final class ChatShell implements AutoCloseable {
     private void openAnnouncementDialog() {
         @Nullable var current = store.activeConversation().peek().announcement();
         announcementDraft.set(current == null ? "" : current.text());
-        if (announcementDialog != null) announcementDialog.open();
+        announcementDialog.open();
     }
 
     /// Submits the composer text and staged attachments, clearing the editor and scheduling offline replies.
