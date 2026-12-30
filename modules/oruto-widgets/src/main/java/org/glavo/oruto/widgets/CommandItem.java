@@ -23,6 +23,15 @@ public record CommandItem(String id,
     public static CommandItem of(String id, String label, @Nullable String shortcut, Runnable action) {
         return new CommandItem(id, label, null, null, shortcut, null, List.of(), false, action);
     }
+    /// Snapshots a first-class observable {@link UIAction} into a searchable command palette item.
+    public static CommandItem of(UIAction action) {
+        return java.util.Objects.requireNonNull(action, "action")
+                .toCommandItem(org.glavo.oruto.theme.PlatformEtiquette.current());
+    }
+    /// Snapshots a first-class observable {@link UIAction} using an explicit {@link org.glavo.oruto.theme.PlatformEtiquette}.
+    public static CommandItem of(UIAction action, org.glavo.oruto.theme.PlatformEtiquette etiquette) {
+        return java.util.Objects.requireNonNull(action, "action").toCommandItem(etiquette);
+    }
     /// Supplies alternate search terms.
     public CommandItem withKeywords(String... values) { return withKeywords(List.of(values)); }
     /// Returns a copy with updated description status.

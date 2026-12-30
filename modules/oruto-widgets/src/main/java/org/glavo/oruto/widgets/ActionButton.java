@@ -56,6 +56,25 @@ public final class ActionButton extends FormControl<ActionButton> {
         return of(label).onClick(action);
     }
 
+    /// Creates a command reactively bound to a first-class observable {@link UIAction}.
+    public static ActionButton of(UIAction action) {
+        Objects.requireNonNull(action, "action");
+        var button = new ActionButton(action.label().peek());
+        button.boundAction = action;
+        button.leading = action.icon().peek();
+        button.role(action.role().peek());
+        button.disabled(!action.enabled().peek());
+        button.onClick(action::trigger);
+        var acc = action.accelerator().peek();
+        if (acc != null) {
+            button.accelerator(acc, action::isEnabled, action::trigger);
+        }
+        return button;
+    }
+
+    /// Optional bound observable command synchronized while mounted.
+    private @Nullable UIAction boundAction;
+
     /// Visible command text.
     public String label() {
         return label;
@@ -275,6 +294,35 @@ public final class ActionButton extends FormControl<ActionButton> {
         super.onMount();
         if (localized != null) watchLayout(() -> label = Objects.requireNonNull(localized).get());
         if (expansion != null) watchPaint(expansion::getAsBoolean);
+        if (boundAction != null) {
+            var action = boundAction;
+            watchLayout(() -> {
+                label = action.label().get();
+                leading = action.icon().get();
+                var nextRole = action.role().get();
+                if (nextRole != role) {
+                    role = nextRole;
+                    if (!explicitVariant) {
+                        variant = switch (role) {
+                            case PRIMARY -> ControlVariant.ACCENT;
+                            case CANCEL, DEFAULT -> ControlVariant.SECONDARY;
+                            case DESTRUCTIVE -> ControlVariant.NEGATIVE;
+                        };
+                    }
+                    if (!explicitStyle) {
+                        treatment = role == ActionRole.CANCEL ? ControlStyle.OUTLINE : ControlStyle.FILL;
+                    }
+                }
+            });
+            watchPaint(() -> {
+                boolean enabled = action.enabled().get();
+                if (isDisabled() == enabled) {
+                    runtime().scheduleAfterCommit(() -> {
+                        if (isMounted() && isDisabled() == enabled) disabled(!enabled);
+                    });
+                }
+            });
+        }
     }
 
     ActionButton expansion(java.util.function.BooleanSupplier state) {
@@ -298,7 +346,7 @@ public final class ActionButton extends FormControl<ActionButton> {
     }
 
     @Override public @Nullable String semanticName() {
-        return localized == null ? super.semanticName() : label;
+        return localized == null && boundAction == null ? super.semanticName() : label;
     }
 
     @Override public boolean hasDynamicHitGeometry() { return false; }

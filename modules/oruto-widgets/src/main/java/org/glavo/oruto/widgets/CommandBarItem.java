@@ -37,6 +37,11 @@ public record CommandBarItem(
         return of(label, null, action);
     }
 
+    /// Snapshots a first-class observable {@link UIAction} into a command bar item.
+    public static CommandBarItem of(UIAction action) {
+        return Objects.requireNonNull(action, "action").toCommandBarItem();
+    }
+
     /// Creates a visual separator that collapses automatically when adjacent items overflow.
     public static CommandBarItem separator() {
         return new CommandBarItem("", null, null, 0, true, true, false, ActionRole.DEFAULT, null, true);

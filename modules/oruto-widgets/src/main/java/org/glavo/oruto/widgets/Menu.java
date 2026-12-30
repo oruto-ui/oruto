@@ -32,11 +32,19 @@ public final class Menu extends PopupChoice<Menu> implements HoverBoundary {
     @Override int parentIndex(int i) { return i < 0 ? -1 : parents[i]; }
     @Override public boolean isMenuBarItem() { return bar != null; }
     @Override int rootCount() { return roots; }
-    @Override boolean checked(int i) { return items.get(i).checked(); }
+    @Override boolean checked(int i) {
+        if (boundActions != null && i >= 0 && i < boundActions.size()) {
+            var action = boundActions.get(i);
+            return action != null && action.checkState().peek() == CheckState.CHECKED;
+        }
+        return items.get(i).checked();
+    }
     @Override boolean branch(int i) { return i >= 0 && !items.get(i).children().isEmpty(); }
 
     /// Displayed command collection.
     private final @Unmodifiable List<MenuItem> items;
+    /// Optional live observable actions aligned 1:1 with {@link #items} (null entries denote separators).
+    private final @Nullable @Unmodifiable List<@Nullable UIAction> boundActions;
     /// Trigger label.
     private final String title;
     /// A contextual row remains in place until the menu closes.
@@ -60,9 +68,10 @@ public final class Menu extends PopupChoice<Menu> implements HoverBoundary {
     }
 
     /// Creates an anchored menu.
-    private Menu(String title, List<MenuItem> items, int roots) {
+    private Menu(String title, List<MenuItem> items, int roots, @Nullable List<@Nullable UIAction> boundActions) {
         super(items.stream().map(MenuItem::label).toList(), false);
         this.items = List.copyOf(items);
+        this.boundActions = boundActions == null ? null : List.copyOf(boundActions);
         this.title = title;
         this.roots = roots;
         parents = new int[items.size()];
@@ -80,7 +89,24 @@ public final class Menu extends PopupChoice<Menu> implements HoverBoundary {
     public static Menu of(String title, List<MenuItem> items) {
         var flat = new ArrayList<>(items);
         for (int i = 0; i < flat.size(); i++) flat.addAll(flat.get(i).children());
-        return new Menu(title, flat, items.size());
+        return new Menu(title, flat, items.size(), null);
+    }
+
+    /// Builds a menu whose leaf entries read enabled, checked, role, and accelerator state live from {@link UIAction}s.
+    public static Menu ofActions(String title, List<@Nullable UIAction> actions) {
+        Objects.requireNonNull(actions, "actions");
+        var items = new ArrayList<MenuItem>(actions.size());
+        var live = new ArrayList<@Nullable UIAction>(actions.size());
+        for (var action : actions) {
+            if (action == null) {
+                items.add(MenuItem.separator());
+                live.add(null);
+            } else {
+                items.add(action.toMenuItem());
+                live.add(action);
+            }
+        }
+        return new Menu(title, items, items.size(), live);
     }
 
     /// Accessible description and visible trigger.
@@ -90,18 +116,30 @@ public final class Menu extends PopupChoice<Menu> implements HoverBoundary {
     @Override boolean separator(int i) { return !branch(i) && items.get(i).action() == null; }
 
     /// Skips unavailable actions during traversal.
-    @Override boolean disabledAt(int i) { return items.get(i).disabled() || separator(i); }
+    @Override boolean disabledAt(int i) {
+        if (boundActions != null && i >= 0 && i < boundActions.size()) {
+            var action = boundActions.get(i);
+            return action == null || !action.isEnabled();
+        }
+        return items.get(i).disabled() || separator(i);
+    }
 
     /// Marks destructive actions so popup skins apply negative emphasis ink.
     @Override boolean destructiveAt(int i) {
+        if (boundActions != null && i >= 0 && i < boundActions.size()) {
+            var action = boundActions.get(i);
+            return action != null && action.role().peek() == org.glavo.oruto.theme.ActionRole.DESTRUCTIVE;
+        }
         return items.get(i).role() == org.glavo.oruto.theme.ActionRole.DESTRUCTIVE;
     }
 
     /// Visible accelerator description, formatting structured accelerators using platform conventions.
     @Override String hint(int i) {
         var item = items.get(i);
-        if (!item.shortcut().isEmpty()) return item.shortcut();
-        var acc = item.accelerator();
+        var acc = boundActions != null && i >= 0 && i < boundActions.size() && boundActions.get(i) != null
+                ? boundActions.get(i).accelerator().peek()
+                : item.accelerator();
+        if (acc == null && !item.shortcut().isEmpty()) return item.shortcut();
         if (acc == null) return "";
         var etiquette = environment().get(org.glavo.oruto.theme.PlatformEtiquette.KEY);
         return acc.formatDisplay(
@@ -110,5 +148,12 @@ public final class Menu extends PopupChoice<Menu> implements HoverBoundary {
     }
 
     /// Executes a command after the popup has closed.
-    @Override void choose(int i) { Objects.requireNonNull(items.get(i).action()).run(); }
+    @Override void choose(int i) {
+        if (boundActions != null && i >= 0 && i < boundActions.size()) {
+            var action = boundActions.get(i);
+            if (action != null) action.trigger();
+            return;
+        }
+        Objects.requireNonNull(items.get(i).action()).run();
+    }
 }

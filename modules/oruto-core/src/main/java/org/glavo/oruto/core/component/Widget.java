@@ -47,6 +47,7 @@ import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.GestureRecognizer;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.input.KeyboardAccelerator;
+import org.glavo.oruto.core.input.ShortcutOverrideEvent;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
@@ -127,6 +128,8 @@ public abstract class Widget implements LayoutParticipant {
     private static final PropertyKey<Boolean> ACCESS_KEY_SCOPE = new PropertyKey<>();
     /// Optional custom handler invoked when this widget's access key matches.
     private static final PropertyKey<Runnable> ON_ACCESS_KEY = new PropertyKey<>();
+    /// Optional shortcut-override negotiation handler consulted before window-scoped accelerators fire.
+    private static final PropertyKey<Consumer<ShortcutOverrideEvent>> SHORTCUT_OVERRIDE = new PropertyKey<>();
 
     /// Single keyboard accelerator binding attached to a widget.
     @NotNullByDefault
@@ -1028,6 +1031,18 @@ public abstract class Widget implements LayoutParticipant {
     /// Reports whether this widget defines a nested access-key scope.
     public final boolean isAccessKeyScope() {
         return Boolean.TRUE.equals(property(ACCESS_KEY_SCOPE));
+    }
+
+    /// Registers a handler allowing this widget to preempt window-scoped accelerators when it or a descendant has focus.
+    public final Widget onShortcutOverride(@Nullable Consumer<ShortcutOverrideEvent> handler) {
+        checkMutation();
+        store(SHORTCUT_OVERRIDE, handler);
+        return this;
+    }
+
+    /// Returns this widget's shortcut-override handler, if registered.
+    public final @Nullable Consumer<ShortcutOverrideEvent> shortcutOverrideHandler() {
+        return property(SHORTCUT_OVERRIDE);
     }
 
     /// Installs or clears the callback invoked when this widget's access key is triggered.

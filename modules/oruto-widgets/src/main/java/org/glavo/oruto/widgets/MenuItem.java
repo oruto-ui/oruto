@@ -69,6 +69,11 @@ public record MenuItem(String label, String shortcut, boolean disabled, @Nullabl
         return new MenuItem(label, shortcut, false, action, false, List.of(), ActionRole.DESTRUCTIVE, null);
     }
 
+    /// Snapshots a first-class observable {@link UIAction} into a menu entry.
+    public static MenuItem of(UIAction action) {
+        return Objects.requireNonNull(action, "action").toMenuItem();
+    }
+
     /// Returns a copy of this item with the supplied {@link ActionRole}.
     public MenuItem withRole(ActionRole role) {
         Objects.requireNonNull(role, "role");

@@ -39,8 +39,19 @@ final class MacOSAppMenu implements AppMenuCapability {
             MacOSClasses.MENUS.put(target.address(), this);
             var bar = ptr(original, "copy");
             try {
+                var planned = MacOSMenuRelocator.plan(menus);
+                if (!planned.appMenuItems().isEmpty() && number(bar, "numberOfItems") > 0) {
+                    var appMenuItem = (MemorySegment) msg("pl", bar, "itemAtIndex:", 0L);
+                    var appSubmenu = ptr(appMenuItem, "submenu");
+                    if (appSubmenu.address() != 0) {
+                        for (long i = number(appSubmenu, "numberOfItems") - 1; i >= 0; i--) {
+                            msg("vl", appSubmenu, "removeItemAtIndex:", i);
+                        }
+                        populateExisting(appSubmenu, planned.appMenuItems(), trigger);
+                    }
+                }
                 for (long i = number(bar, "numberOfItems") - 1; i > 0; i--) msg("vl", bar, "removeItemAtIndex:", i);
-                for (var menu : menus) {
+                for (var menu : planned.remainingMenus()) {
                     var item = ptr(bar, "addItemWithTitle:action:keyEquivalent:", str(menu.title()), NULL, str(""));
                     populate(item, menu.title(), menu.items(), trigger);
                 }
@@ -58,28 +69,33 @@ final class MacOSAppMenu implements AppMenuCapability {
     private void populate(MemorySegment parent, String title, List<AppMenuItem> items, Consumer<String> trigger) {
         var menu = ptr(ptr(cls("NSMenu"), "alloc"), "initWithTitle:", str(title));
         try {
-            set(menu, "setAutoenablesItems:", false);
-            for (var entry : items) {
-                if (entry.separator()) {
-                    send(menu, "addItem:", ptr(cls("NSMenuItem"), "separatorItem"));
-                    continue;
-                }
-                boolean leaf = entry.children().isEmpty();
-                var key = MacOSMenuShortcut.parse(entry.shortcut());
-                var item = ptr(menu, "addItemWithTitle:action:keyEquivalent:", str(entry.label()),
-                        leaf ? sel("appMenuAction:") : NULL, str(key.key()));
-                msg("vl", item, "setKeyEquivalentModifierMask:", key.modifiers());
-                msg("vl", item, "setState:", entry.checked() ? 1L : 0L);
-                set(item, "setEnabled:", !entry.disabled());
-                if (!leaf) populate(item, entry.label(), entry.children(), trigger);
-                else if (!entry.disabled()) {
-                    send(item, "setTarget:", target);
-                    actions.put(item.address(), () -> trigger.accept(entry.id()));
-                }
-            }
+            populateExisting(menu, items, trigger);
             send(parent, "setSubmenu:", menu);
         } finally {
             send(menu, "release");
+        }
+    }
+
+    /// Populates an existing AppKit menu with Oruto menu items and preserves action callback IDs.
+    private void populateExisting(MemorySegment menu, List<AppMenuItem> items, Consumer<String> trigger) {
+        set(menu, "setAutoenablesItems:", false);
+        for (var entry : items) {
+            if (entry.separator()) {
+                send(menu, "addItem:", ptr(cls("NSMenuItem"), "separatorItem"));
+                continue;
+            }
+            boolean leaf = entry.children().isEmpty();
+            var key = MacOSMenuShortcut.parse(entry.shortcut());
+            var item = ptr(menu, "addItemWithTitle:action:keyEquivalent:", str(entry.label()),
+                    leaf ? sel("appMenuAction:") : NULL, str(key.key()));
+            msg("vl", item, "setKeyEquivalentModifierMask:", key.modifiers());
+            msg("vl", item, "setState:", entry.checked() ? 1L : 0L);
+            set(item, "setEnabled:", !entry.disabled());
+            if (!leaf) populate(item, entry.label(), entry.children(), trigger);
+            else if (!entry.disabled()) {
+                send(item, "setTarget:", target);
+                actions.put(item.address(), () -> trigger.accept(entry.id()));
+            }
         }
     }
 

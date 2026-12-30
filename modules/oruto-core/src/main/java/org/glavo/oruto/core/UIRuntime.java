@@ -32,11 +32,13 @@ import org.glavo.oruto.core.component.WidgetHost;
 import org.glavo.oruto.core.dnd.DragManager;
 import org.glavo.oruto.core.focus.FocusManager;
 import org.glavo.oruto.core.input.AccessKeyManager;
+import org.glavo.oruto.core.input.AcceleratorConflictPolicy;
 import org.glavo.oruto.core.input.AcceleratorScope;
 import org.glavo.oruto.core.input.HitTestSnapshot;
 import org.glavo.oruto.core.input.InputDispatcher;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.KeyTipEntry;
+import org.glavo.oruto.core.input.ShortcutOverrideEvent;
 import org.glavo.oruto.core.control.TextInputClient;
 import org.glavo.oruto.core.semantics.SemanticsBus;
 import org.glavo.oruto.core.layout.BoxConstraints;
@@ -54,6 +56,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.PriorityQueue;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 import java.util.function.LongSupplier;
@@ -62,6 +65,7 @@ import java.util.function.ObjLongConsumer;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 import static org.glavo.oruto.core.CommitPhase.*;
 
 /// Single-writer logical commit loop. No clock, thread or presentation wait is created here.
@@ -400,8 +404,31 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
     private final SemanticsBus semantics = new SemanticsBus(this);
     /// Registered mounted widgets owning keyboard accelerators.
     private final IdentityHashMap<Widget, Boolean> acceleratorOwners = new IdentityHashMap<>();
+    /// Conflict resolution strategy when multiple widget accelerators match the same key event.
+    private AcceleratorConflictPolicy acceleratorConflictPolicy = AcceleratorConflictPolicy.NEAREST_FOCUS;
+    /// Optional diagnostic callback invoked when multiple active accelerators match the same key event.
+    private @Nullable BiConsumer<KeyEvent, @Unmodifiable List<Widget>> ambiguousShortcutListener;
     /// Manages standalone-Alt KeyTip discovery mode and collision-avoided badge rects.
     private final AccessKeyManager accessKeys = new AccessKeyManager(this);
+
+    /// Configures how ambiguous matching keyboard accelerators are resolved.
+    public void setAcceleratorConflictPolicy(AcceleratorConflictPolicy policy) {
+        checkThread();
+        acceleratorConflictPolicy = Objects.requireNonNull(policy, "policy");
+    }
+
+    /// Returns the active accelerator conflict resolution policy.
+    public AcceleratorConflictPolicy acceleratorConflictPolicy() {
+        checkThread();
+        return acceleratorConflictPolicy;
+    }
+
+    /// Registers a diagnostic listener notified whenever multiple active accelerators match the same key event.
+    public void setAmbiguousShortcutListener(
+            @Nullable BiConsumer<KeyEvent, @Unmodifiable List<Widget>> listener) {
+        checkThread();
+        ambiguousShortcutListener = listener;
+    }
 
     /// Returns this runtime's access-key and KeyTip manager.
     public AccessKeyManager accessKeyManager() {
@@ -425,6 +452,10 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
         var pose = visualPose();
         boolean editingText = focus != null && focus.widget() instanceof TextInputClient client && client.acceptsEdits();
         var candidates = List.copyOf(acceleratorOwners.keySet());
+        var matchingOwners = new ArrayList<Widget>(2);
+        var matchingBindings = new ArrayList<Widget.AcceleratorBinding>(2);
+        boolean anyWindowScoped = false;
+
         for (var owner : candidates) {
             if (!owner.isMounted() || owner.isDisabled()) continue;
             @Nullable var hit = frame.entry(owner, null);
@@ -438,11 +469,58 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
                     if (focus == null || !isDescendantOrSelf(focus.widget(), owner)) continue;
                 }
                 if (binding.enabled() != null && !binding.enabled().getAsBoolean()) continue;
-                binding.action().run();
+                if (acc.scope() == AcceleratorScope.WINDOW) anyWindowScoped = true;
+                matchingOwners.add(owner);
+                matchingBindings.add(binding);
+            }
+        }
+        if (matchingBindings.isEmpty()) return false;
+
+        // Bubble ShortcutOverrideEvent before window-scoped accelerators trigger.
+        if (anyWindowScoped && focus != null) {
+            var overrideEvent = new ShortcutOverrideEvent(event, focus.widget());
+            for (@Nullable Widget cur = focus.widget(); cur != null; cur = cur.parent()) {
+                var handler = cur.shortcutOverrideHandler();
+                if (handler != null) {
+                    handler.accept(overrideEvent);
+                    if (overrideEvent.isOverridden()) return false;
+                }
+            }
+        }
+
+        if (matchingBindings.size() > 1) {
+            if (ambiguousShortcutListener != null) {
+                ambiguousShortcutListener.accept(event, List.copyOf(matchingOwners));
+            }
+            if (acceleratorConflictPolicy == AcceleratorConflictPolicy.DISALLOW_AMBIGUOUS) {
+                return false;
+            }
+            if (acceleratorConflictPolicy == AcceleratorConflictPolicy.NEAREST_FOCUS && focus != null) {
+                int bestIndex = 0;
+                int bestDistance = focusDistance(focus.widget(), matchingOwners.getFirst());
+                for (int i = 1; i < matchingOwners.size(); i++) {
+                    int dist = focusDistance(focus.widget(), matchingOwners.get(i));
+                    if (dist < bestDistance) {
+                        bestDistance = dist;
+                        bestIndex = i;
+                    }
+                }
+                matchingBindings.get(bestIndex).action().run();
                 return true;
             }
         }
-        return false;
+
+        matchingBindings.getFirst().action().run();
+        return true;
+    }
+
+    /// Computes ancestor distance from {@code focused} to {@code candidate}, or {@link Integer#MAX_VALUE} if unrelated.
+    private static int focusDistance(Widget focused, Widget candidate) {
+        int dist = 0;
+        for (@Nullable Widget cur = focused; cur != null; cur = cur.parent(), dist++) {
+            if (cur == candidate) return dist;
+        }
+        return Integer.MAX_VALUE;
     }
 
     /// Reports whether {@code widget} is {@code ancestor} or lies within its subtree.

@@ -7,6 +7,10 @@ import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.EventPhase;
+import org.glavo.oruto.core.input.KeyAction;
+import org.glavo.oruto.core.input.KeyEvent;
+import org.glavo.oruto.core.input.PhysicalKey;
+import org.glavo.oruto.core.input.ShortcutOverrideEvent;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.scroll.*;
 import org.glavo.oruto.core.semantics.SemanticRole;
@@ -100,6 +104,31 @@ public final class TerminalView extends Control<TerminalView, TerminalViewBehavi
         vertical.bindDriver(driver::overscrollY, (target, time) -> driver.animateTo(ScrollAxis.VERTICAL, target, time));
         onFocus(event -> session.sendFocus(true));
         onBlur(event -> session.sendFocus(false));
+        onShortcutOverride(this::handleShortcutOverride);
+    }
+
+    /// Preempts window-scoped shortcuts for terminal control chords when this terminal is focused.
+    private void handleShortcutOverride(ShortcutOverrideEvent override) {
+        if (!session.running().peek()) return;
+        KeyEvent event = override.keyEvent();
+        if (event.action() != KeyAction.DOWN) return;
+        int mods = event.modifiersMask();
+        boolean ctrlOnly = (mods & KeyEvent.CTRL) != 0 && (mods & (KeyEvent.ALT | KeyEvent.META)) == 0;
+        PhysicalKey key = event.physicalKey();
+        if (ctrlOnly) {
+            boolean shift = (mods & KeyEvent.SHIFT) != 0;
+            if (key == PhysicalKey.C && !shift && !selected) {
+                override.acceptOverride();
+                return;
+            }
+            if (key == PhysicalKey.D || key == PhysicalKey.Z || key == PhysicalKey.L || key == PhysicalKey.R) {
+                override.acceptOverride();
+                return;
+            }
+        }
+        if (key == PhysicalKey.ESCAPE && (mods & (KeyEvent.ALT | KeyEvent.META)) == 0) {
+            override.acceptOverride();
+        }
     }
 
     /// Creates a borrowed view. Call [#owned(boolean)] to close the terminal when this view leaves the tree.
