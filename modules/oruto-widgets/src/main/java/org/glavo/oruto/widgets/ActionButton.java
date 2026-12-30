@@ -25,6 +25,12 @@ public final class ActionButton extends FormControl<ActionButton> {
     private ControlVariant variant = ControlVariant.ACCENT;
     /// Background treatment.
     private ControlStyle treatment = ControlStyle.FILL;
+    /// Semantic action role.
+    private ActionRole role = ActionRole.DEFAULT;
+    /// Tracks whether the caller explicitly selected a color variant.
+    private boolean explicitVariant;
+    /// Tracks whether the caller explicitly selected a background treatment.
+    private boolean explicitStyle;
     /// Density-relative scale.
     private ControlSize size = ControlSize.M;
     /// Icon before the label.
@@ -70,6 +76,7 @@ public final class ActionButton extends FormControl<ActionButton> {
     public ActionButton variant(ControlVariant value) {
         checkMutation();
         variant = Objects.requireNonNull(value);
+        explicitVariant = true;
         markDirty(DirtyDomain.PAINT);
         return this;
     }
@@ -83,6 +90,30 @@ public final class ActionButton extends FormControl<ActionButton> {
     public ActionButton controlStyle(ControlStyle value) {
         checkMutation();
         treatment = Objects.requireNonNull(value);
+        explicitStyle = true;
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Semantic action role for this command.
+    public ActionRole role() {
+        return role;
+    }
+
+    /// Assigns a semantic action role and applies role-derived styling unless explicitly overridden.
+    public ActionButton role(ActionRole value) {
+        checkMutation();
+        role = Objects.requireNonNull(value, "role");
+        if (!explicitVariant) {
+            variant = switch (role) {
+                case PRIMARY -> ControlVariant.ACCENT;
+                case CANCEL, DEFAULT -> ControlVariant.SECONDARY;
+                case DESTRUCTIVE -> ControlVariant.NEGATIVE;
+            };
+        }
+        if (!explicitStyle) {
+            treatment = role == ActionRole.CANCEL ? ControlStyle.OUTLINE : ControlStyle.FILL;
+        }
         markDirty(DirtyDomain.PAINT);
         return this;
     }

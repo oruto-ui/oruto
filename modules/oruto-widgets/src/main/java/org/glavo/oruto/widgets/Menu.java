@@ -92,6 +92,11 @@ public final class Menu extends PopupChoice<Menu> implements HoverBoundary {
     /// Skips unavailable actions during traversal.
     @Override boolean disabledAt(int i) { return items.get(i).disabled() || separator(i); }
 
+    /// Marks destructive actions so popup skins apply negative emphasis ink.
+    @Override boolean destructiveAt(int i) {
+        return items.get(i).role() == org.glavo.oruto.theme.ActionRole.DESTRUCTIVE;
+    }
+
     /// Visible accelerator description.
     @Override String hint(int i) { return items.get(i).shortcut(); }
 

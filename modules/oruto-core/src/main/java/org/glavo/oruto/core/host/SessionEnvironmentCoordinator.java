@@ -18,6 +18,8 @@ import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.environment.RedactionReason;
+import org.glavo.oruto.core.environment.RedactionReasons;
 import org.glavo.oruto.core.environment.SubpixelLayoutResolver;
 import org.glavo.oruto.core.input.InputModality;
 import org.glavo.oruto.core.input.KeyAction;
@@ -177,6 +179,10 @@ final class SessionEnvironmentCoordinator {
     private ToneMappingMode configuredToneMapping = ToneMappingMode.BT2408;
     /// Optional observer notified when the active display medium changes.
     private @Nullable Consumer<DisplayMedium> displayMediumListener;
+    /// Explicit host privacy redaction toggle (e.g., screen sharing or mirroring observers).
+    private boolean privacyRedacted;
+    /// Automatically applies {@link RedactionReason#PRIVACY} while the window is unfocused.
+    private boolean autoRedactWhenUnfocused;
     /// Root bindings inherited by popups.
     private Environment environment = Environment.empty();
     /// Clear color retained across changes to physical scale.
@@ -343,6 +349,30 @@ final class SessionEnvironmentCoordinator {
         displayMediumListener = listener;
     }
 
+    /// Enables or disables explicit host-level privacy redaction.
+    void setPrivacyRedacted(boolean active) {
+        if (privacyRedacted == active) return;
+        privacyRedacted = active;
+        if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
+    }
+
+    /// Reports whether explicit host-level privacy redaction is active.
+    boolean isPrivacyRedacted() {
+        return privacyRedacted;
+    }
+
+    /// Enables or disables automatic privacy redaction while this window is unfocused.
+    void setAutoRedactWhenUnfocused(boolean enabled) {
+        if (autoRedactWhenUnfocused == enabled) return;
+        autoRedactWhenUnfocused = enabled;
+        if (ui.root() != null) ui.updateEnvironment(effectiveEnvironment());
+    }
+
+    /// Reports whether automatic privacy redaction when unfocused is enabled.
+    boolean autoRedactWhenUnfocused() {
+        return autoRedactWhenUnfocused;
+    }
+
     /// Installs or clears the application Back action.
     void setBackHandler(@Nullable BooleanSupplier handler) {
         backHandler = handler;
@@ -442,11 +472,15 @@ final class SessionEnvironmentCoordinator {
         return effectiveEnvironment(appearance == null ? null : systemAppearance());
     }
 
-    /// Applies optional OS appearance defaults and e-paper reduced-motion policy.
+    /// Applies optional OS appearance defaults, e-paper reduced-motion, and host privacy redaction.
     private Environment effectiveEnvironment(@Nullable SystemAppearance value) {
         Environment result = value == null ? environment : withAppearance(value);
         if (activeDisplayMedium == DisplayMedium.E_PAPER) {
             result = result.with(Environment.REDUCED_MOTION, true);
+        }
+        if (privacyRedacted || (autoRedactWhenUnfocused && !isWindowFocused.getAsBoolean())) {
+            result = result.with(Environment.REDACTION_REASONS,
+                    result.get(Environment.REDACTION_REASONS).with(RedactionReason.PRIVACY));
         }
         return result;
     }

@@ -1,5 +1,7 @@
 package org.glavo.oruto.core.focus;
 
+import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.MountGuard;
 import java.util.IdentityHashMap;
 import org.jetbrains.annotations.Unmodifiable;
@@ -67,6 +69,54 @@ public final class FocusManager {
     private boolean visible;
     /// Optional host hook for native text connections.
     private @Nullable Runnable focusListener;
+    /// Reactive snapshot of contextual values along the active focus chain.
+    private final Signal<FocusedValues> focusedValues = Signal.of(FocusedValues.EMPTY);
+
+    /// Returns the current focused-value snapshot on the UI thread.
+    public FocusedValues focusedValues() {
+        runtime.checkThread();
+        return focusedValues.peek();
+    }
+
+    /// Exposes the reactive snapshot of contextual values along the active focus chain.
+    public ReadableSignal<FocusedValues> focusedValuesSignal() {
+        return focusedValues;
+    }
+
+    /// Exposes a deduplicated derived signal for a single focused-value key.
+    public <T> ReadableSignal<@Nullable T> focusedValueSignal(FocusedValueKey<T> key) {
+        Objects.requireNonNull(key, "key");
+        return Signal.computed(() -> focusedValues.get().get(key));
+    }
+
+    /// Reports whether {@code widget} is currently focused or is an ancestor of the focused widget.
+    public boolean isAncestorOrSelfFocused(Widget widget) {
+        Objects.requireNonNull(widget, "widget");
+        return focused != null && within(focused.widget(), widget);
+    }
+
+    /// Recomputes focused values from the focused widget upward (nearest ancestor wins).
+    public void refreshFocusedValues() {
+        var current = focused;
+        FocusedValues next;
+        if (current == null || !current.widget().isMounted()) {
+            next = FocusedValues.EMPTY;
+        } else {
+            var resolved = new IdentityHashMap<FocusedValueKey<?>, Object>();
+            for (@Nullable Widget w = current.widget(); w != null; w = w.parent()) {
+                var local = w.localFocusedValuesMap();
+                if (!local.isEmpty()) {
+                    for (var entry : local.entrySet()) {
+                        resolved.putIfAbsent(entry.getKey(), entry.getValue());
+                    }
+                }
+            }
+            next = FocusedValues.snapshot(resolved);
+        }
+        if (!next.equals(focusedValues.peek())) {
+            focusedValues.set(next);
+        }
+    }
 
     /// Replaces the surface listener notified after a focus transition.
     public void setFocusListener(@Nullable Runnable listener) {
@@ -279,6 +329,7 @@ public final class FocusManager {
         }
         int exits = left, entries = right;
         Runnable notify = () -> {
+            refreshFocusedValues();
             for (int i = 0; i < exits; i++) {
                 var node = from.get(i);
                 if (!guarded || node.isMounted() && (focused == null || !within(focused.widget(), node)))

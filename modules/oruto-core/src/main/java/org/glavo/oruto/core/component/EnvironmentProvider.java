@@ -2,6 +2,7 @@ package org.glavo.oruto.core.component;
 
 import java.util.function.UnaryOperator;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.environment.RedactionReasons;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -17,6 +18,15 @@ public final class EnvironmentProvider extends ContainerWidget {
     public EnvironmentProvider(Environment overrides, Widget... children) {
         this.overrides = Objects.requireNonNull(overrides);
         children(children);
+    }
+
+    /// Creates a provider that unions {@code reasons} into {@link Environment#REDACTION_REASONS}.
+    public static EnvironmentProvider redact(RedactionReasons reasons, Widget... children) {
+        Objects.requireNonNull(reasons, "reasons");
+        var provider = new EnvironmentProvider(Environment.empty(), children);
+        provider.derive = env -> env.with(Environment.REDACTION_REASONS,
+                env.get(Environment.REDACTION_REASONS).union(reasons));
+        return provider;
     }
 
     /// Replaces descendant bindings while preserving live mounts, focus and local state.

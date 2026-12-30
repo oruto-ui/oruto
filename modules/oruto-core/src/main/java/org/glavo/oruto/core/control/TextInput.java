@@ -35,6 +35,8 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.environment.RedactionReason;
+import org.glavo.oruto.core.environment.RedactionReasons;
 import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.spi.ime.IMEAnchor;
 import org.glavo.oruto.spi.ime.IMEEvent;
@@ -902,6 +904,29 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                 : new Rect(box.x() + Skin.INSET, box.y() + 2,
                 Math.max(0, box.width() - 2 * Skin.INSET), Math.max(0, box.height() - 4));
         canvas.withClip(inner, clip -> {
+            @Nullable RedactionReason redaction = null;
+            if (!isUnredacted()) {
+                RedactionReasons reasons = environment().get(Environment.REDACTION_REASONS);
+                if (reasons.contains(RedactionReason.PRIVACY) && isSensitive()) {
+                    redaction = RedactionReason.PRIVACY;
+                } else if (reasons.contains(RedactionReason.PLACEHOLDER)) {
+                    redaction = RedactionReason.PLACEHOLDER;
+                }
+            }
+            if (redaction != null) {
+                float alpha = redaction == RedactionReason.PRIVACY ? 0.38f : 0.22f;
+                float barH = Math.max(4f, Math.min(inner.height() * 0.65f, current.extent().height() * 0.7f));
+                float barW = Math.max(0f, inner.width() * 0.8f);
+                var bar = vertical
+                        ? new Rect(inner.centerX() - barH / 2, inner.y() + 2, barH, Math.max(0f, inner.height() * 0.8f))
+                        : new Rect(inner.x(), inner.centerY() - barH / 2, barW, barH);
+                float radius = Math.min(4f, Math.min(bar.width(), bar.height()) * 0.5f);
+                var maskColor = Color.of(textColor.space(), textColor.c0(), textColor.c1(), textColor.c2(),
+                        textColor.alpha() * alpha);
+                if (!bar.isEmpty()) clip.fillRoundedRect(RoundedRect.of(bar,
+                        org.glavo.oruto.base.geometry.CornerRadii.all(radius)), Brush.solid(maskColor));
+                return;
+            }
             if (!hasPreedit() && start < end) {
                 int visA = password ? clusters(document, start) : start;
                 int visB = password ? clusters(document, end) : end;

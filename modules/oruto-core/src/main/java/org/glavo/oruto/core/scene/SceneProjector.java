@@ -3,6 +3,8 @@ package org.glavo.oruto.core.scene;
 import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.scene.tree.TransformNode;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.environment.RedactionReason;
+import org.glavo.oruto.core.environment.RedactionReasons;
 import org.jetbrains.annotations.Unmodifiable;
 import org.jetbrains.annotations.UnmodifiableView;
 import org.glavo.oruto.core.widgets.RichTextWidget;
@@ -636,6 +638,19 @@ public final class SceneProjector {
     /// Transparent zero-radius shadow substituted on e-paper displays.
     private static final Shadow NO_SHADOW = new Shadow(0f, 0f, 0f, 0f, Color.TRANSPARENT, false);
 
+    /// Resolves the effective redaction reason for a widget, respecting {@link Widget#unredacted(boolean)}.
+    static @Nullable RedactionReason effectiveRedaction(Widget widget) {
+        if (widget.isUnredacted()) return null;
+        RedactionReasons reasons = widget.environment().get(Environment.REDACTION_REASONS);
+        if (reasons.contains(RedactionReason.PRIVACY) && widget.isSensitive()) {
+            return RedactionReason.PRIVACY;
+        }
+        if (reasons.contains(RedactionReason.PLACEHOLDER)) {
+            return RedactionReason.PLACEHOLDER;
+        }
+        return null;
+    }
+
     /// Captures drawing inputs in local coordinates, without retaining a widget in the scene.
     private static @Nullable Consumer<Canvas> drawing(Widget widget, Rect bounds, float scale, boolean ePaper) {
         var area = new Rect(0, 0, bounds.width(), bounds.height());
@@ -652,12 +667,18 @@ public final class SceneProjector {
                     box.children().isEmpty() ? box.borderWidth().toLogical(scale) : 0f,
                     box.presented(BORDER_COLOR), box.children().isEmpty());
             case TextWidget text -> new Text(Objects.requireNonNull(text.lastLayoutResult(), "Missing text layout"),
-                    text.presented(FOREGROUND), null);
+                    text.presented(FOREGROUND), null, effectiveRedaction(text));
             case RichTextWidget text -> new Text(Objects.requireNonNull(text.lastLayoutResult()),
-                    text.presented(FOREGROUND), text.highlights());
-            case ImageWidget image -> image.ninePatch() != null
-                    ? new NinePatchImage(area, image.ninePatch(), image.sampling())
-                    : new Image(area, image.imageId(), image.intrinsicSize(), image.fit(), image.sampling());
+                    text.presented(FOREGROUND), text.highlights(), effectiveRedaction(text));
+            case ImageWidget image -> {
+                @Nullable var redaction = effectiveRedaction(image);
+                if (redaction != null) {
+                    yield new RedactedImage(area, redaction);
+                }
+                yield image.ninePatch() != null
+                        ? new NinePatchImage(area, image.ninePatch(), image.sampling())
+                        : new Image(area, image.imageId(), image.intrinsicSize(), image.fit(), image.sampling());
+            }
             default -> null;
         };
     }
@@ -734,13 +755,43 @@ public final class SceneProjector {
         }
     }
 
+    /// Layout-preserving placeholder rectangle emitted instead of redacted image draws.
+    @NotNullByDefault
+    private record RedactedImage(Rect area, RedactionReason reason) implements Consumer<Canvas> {
+        /// Paints a muted rounded block without referencing the underlying image resource.
+        @Override
+        public void accept(Canvas canvas) {
+            if (area.isEmpty()) return;
+            float alpha = reason == RedactionReason.PRIVACY ? 0.38f : 0.22f;
+            float radius = Math.min(6f, Math.min(area.width(), area.height()) * 0.25f);
+            canvas.fillRoundedRect(RoundedRect.of(area, CornerRadii.all(radius)), Brush.solid(Color.srgb(0.5f, 0.52f, 0.56f, alpha)));
+        }
+    }
+
     /// Text layout offsets already include each span's origin.
     @NotNullByDefault
     private record Text(TextLayoutResult layout, Color foreground,
-                        java.util.@Nullable @org.jetbrains.annotations.Unmodifiable List<RichTextWidget.Highlight> highlights) implements Consumer<Canvas> {
+                        java.util.@Nullable @org.jetbrains.annotations.Unmodifiable List<RichTextWidget.Highlight> highlights,
+                        @Nullable RedactionReason redaction) implements Consumer<Canvas> {
         /// Samples the live foreground even if the layout itself was reused.
         @Override
         public void accept(Canvas canvas) {
+            if (redaction != null) {
+                float alpha = redaction == RedactionReason.PRIVACY ? 0.38f : 0.22f;
+                var maskBrush = Brush.solid(Color.of(foreground.space(),
+                        foreground.c0(), foreground.c1(), foreground.c2(), foreground.alpha() * alpha));
+                boolean vertical = layout.writingMode().isVertical();
+                for (var line : layout.lines()) {
+                    var b = line.bounds();
+                    if (b.isEmpty()) continue;
+                    float inset = (vertical ? b.width() : b.height()) * 0.15f;
+                    var bar = vertical ? b.inset(inset, 0f) : b.inset(0f, inset);
+                    if (bar.isEmpty()) continue;
+                    float radius = Math.min(4f, Math.min(bar.width(), bar.height()) * 0.5f);
+                    canvas.fillRoundedRect(RoundedRect.of(bar, CornerRadii.all(radius)), maskBrush);
+                }
+                return;
+            }
             if (highlights != null) {
                 for (var h : highlights) canvas.fillRect(h.bounds(), Brush.solid(h.color()));
             }

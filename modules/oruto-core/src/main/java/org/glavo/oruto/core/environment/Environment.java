@@ -70,6 +70,9 @@ public final class Environment {
     public static final EnvironmentKey<TextDirection> TEXT_DIRECTION = EnvironmentKey.of(() -> TextDirection.AUTO);
     /// Suppresses motion where requested.
     public static final EnvironmentKey<Boolean> REDUCED_MOTION = EnvironmentKey.of(() -> false);
+    /// Active redaction reasons applied to descendants (placeholders and privacy masks).
+    public static final EnvironmentKey<RedactionReasons> REDACTION_REASONS =
+            EnvironmentKey.of(() -> RedactionReasons.NONE);
     /// Enables forced color overrides.
     public static final EnvironmentKey<Boolean> HIGH_CONTRAST = EnvironmentKey.of(() -> false);
     /// Optional host OS accent or Material You wallpaper seed color.

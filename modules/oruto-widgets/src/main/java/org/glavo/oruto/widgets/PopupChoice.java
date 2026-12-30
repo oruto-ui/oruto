@@ -91,6 +91,9 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
     /// Unavailable entries remain visible.
     boolean disabledAt(int i) { return false; }
 
+    /// Whether an entry carries destructive semantic emphasis.
+    boolean destructiveAt(int i) { return false; }
+
     /// Separators are noninteractive.
     boolean separator(int i) { return false; }
 
@@ -901,19 +904,20 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
         protected void paintRowContent(C c, Canvas canvas, Rect r, int i, boolean vertical, boolean rtl,
                                        float lead, boolean active, boolean selected, boolean disabled) {
             var p = c.theme().palette();
-            var ink = disabled ? p.textDisabled() : p.textPrimary();
+            boolean destructive = c.destructiveAt(i);
+            var ink = disabled ? p.textDisabled() : destructive ? p.negative() : p.textPrimary();
             if (c.branch(i)) {
                 var arrow = vertical ? StandardIcon.CHEVRON_DOWN
                         : rtl ? StandardIcon.CHEVRON_LEFT : StandardIcon.CHEVRON_RIGHT;
                 var icon = vertical ? new Rect(r.centerX() - 7, r.maxY() - 20, 14, 14)
                         : new Rect(rtl ? r.x() + 6 : r.maxX() - 20, r.centerY() - 7, 14, 14);
-                VectorIcons.paint(canvas, arrow, icon, disabled || active ? ink : p.textSecondary(), 1.5f);
+                VectorIcons.paint(canvas, arrow, icon, disabled || active || destructive ? ink : p.textSecondary(), 1.5f);
             }
             if (selected) {
                 var checkRect = vertical
                         ? new Rect(r.centerX() - 7, r.y() + 6, 14, 14)
                         : new Rect(rtl ? r.maxX() - 22 : r.x() + 8, r.centerY() - 7, 14, 14);
-                VectorIcons.paint(canvas, StandardIcon.CHECK, checkRect, p.accent(), 1.7f);
+                VectorIcons.paint(canvas, StandardIcon.CHECK, checkRect, destructive && !disabled ? p.negative() : p.accent(), 1.7f);
             }
             String shortcut = c.hint(i);
             float trailing = c.branch(i) ? 24f : 12f;
@@ -922,7 +926,8 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
                 float size = inlineSize(shortcut, hint, vertical);
                 var area = vertical ? new Rect(r.x(), r.maxY() - trailing - size, r.width(), size)
                         : new Rect(rtl ? r.x() + trailing : r.maxX() - trailing - size, r.y(), size, r.height());
-                drawStart(canvas, area, hint, disabled ? p.textDisabled() : p.textSecondary(), vertical, rtl);
+                var hintInk = disabled ? p.textDisabled() : destructive ? p.negative() : p.textSecondary();
+                drawStart(canvas, area, hint, hintInk, vertical, rtl);
                 trailing += size + 24;
             }
             var labelArea = vertical

@@ -96,6 +96,10 @@ public abstract class Widget implements LayoutParticipant {
     private static final PropertyKey<String> NAME = new PropertyKey<>();
     /// Optional sensitive registration.
     private static final PropertyKey<Boolean> SENSITIVE = new PropertyKey<>();
+    /// Optional opt-out from inherited redaction reasons.
+    private static final PropertyKey<Boolean> UNREDACTED = new PropertyKey<>();
+    /// Optional focus-chain contextual values keyed by identity.
+    private static final PropertyKey<Map<FocusedValueKey<?>, Object>> FOCUSED_VALUES = new PropertyKey<>();
     /// Optional pointer registration.
     private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<PointerEvent>>>> POINTER = new PropertyKey<>();
     /// Optional keyboard registration.
@@ -690,6 +694,59 @@ public abstract class Widget implements LayoutParticipant {
     /// Whether semantic data requires redaction.
     public final boolean isSensitive() {
         return Boolean.TRUE.equals(property(SENSITIVE));
+    }
+
+    /// Opts this widget out of inherited placeholder and privacy redaction.
+    public final Widget unredacted(boolean enabled) {
+        checkMutation();
+        boolean current = isUnredacted();
+        if (current != enabled) {
+            setProperty(UNREDACTED, enabled ? Boolean.TRUE : null);
+            markDirty(DirtyDomain.PAINT);
+        }
+        return this;
+    }
+
+    /// Reports whether this widget opts out of inherited redaction.
+    public final boolean isUnredacted() {
+        return Boolean.TRUE.equals(property(UNREDACTED));
+    }
+
+    /// Attaches or removes a typed contextual value surfaced along the active focus chain.
+    public final <T> Widget focusedValue(FocusedValueKey<T> key, @Nullable T value) {
+        checkMutation();
+        Objects.requireNonNull(key, "key");
+        @Nullable Map<FocusedValueKey<?>, Object> map = property(FOCUSED_VALUES);
+        if (value == null) {
+            if (map == null || !map.containsKey(key)) return this;
+            map.remove(key);
+            if (map.isEmpty()) store(FOCUSED_VALUES, null);
+        } else {
+            if (map == null) {
+                map = new java.util.IdentityHashMap<>();
+                store(FOCUSED_VALUES, map);
+            }
+            if (Objects.equals(map.get(key), value)) return this;
+            map.put(key, value);
+        }
+        if (isMounted() && runtime().focusManager().isAncestorOrSelfFocused(this)) {
+            runtime().focusManager().refreshFocusedValues();
+        }
+        return this;
+    }
+
+    /// Reads a focused value attached directly to this widget without walking ancestors.
+    @SuppressWarnings("unchecked")
+    public final <T> @Nullable T localFocusedValue(FocusedValueKey<T> key) {
+        Objects.requireNonNull(key, "key");
+        @Nullable Map<FocusedValueKey<?>, Object> map = property(FOCUSED_VALUES);
+        return map == null ? null : (T) map.get(key);
+    }
+
+    /// Exposes this widget's local focused-value bindings to {@link FocusManager}.
+    public final Map<FocusedValueKey<?>, Object> localFocusedValuesMap() {
+        @Nullable Map<FocusedValueKey<?>, Object> map = property(FOCUSED_VALUES);
+        return map == null ? Map.of() : map;
     }
 
     /// Appends a listener to a sparse per-phase chain.

@@ -7,6 +7,7 @@ import org.glavo.oruto.spi.surface.*;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.function.Consumer;
 
 /// A browser view of a native window. Mutations run on the supplied platform loop.
 @NotNullByDefault
@@ -19,6 +20,12 @@ public final class WebMirrorEndpoint implements AutoCloseable {
     private final WebWindowSurface window;
     /// Native popup identities mapped to browser surfaces.
     private final Map<Long, PopupSurface> popups = new HashMap<>();
+    /// Optional listener notified when {@link #hasObservers()} transitions.
+    private @Nullable Consumer<Boolean> observerPresenceListener;
+    /// Last boolean observer-presence value delivered to {@link #observerPresenceListener}.
+    private boolean lastObserverPresence;
+    /// Optional application viewer listener wrapped while observer-presence tracking is active.
+    private @Nullable Runnable userViewerListener;
 
     /// Binds immediately on the native event loop thread.
     public WebMirrorEndpoint(WebMirrorConfig config, HostEventLoop hostLoop, SurfaceMetrics initialMetrics,
@@ -73,8 +80,44 @@ public final class WebMirrorEndpoint implements AutoCloseable {
     public int controllerCount() { return host.controllers(); }
     /// Peers restricted to observation.
     public int observerCount() { return viewerCount() - controllerCount(); }
+    /// Reports whether at least one {@code OBSERVE_ONLY} peer is attached.
+    public boolean hasObservers() { return observerCount() > 0; }
     /// Replaces the platform-thread membership callback.
-    public void setViewerListener(@Nullable Runnable listener) { host.check(); host.viewerListener = listener; }
+    public void setViewerListener(@Nullable Runnable listener) {
+        host.check();
+        userViewerListener = listener;
+        syncViewerHook();
+    }
+    /// Observes transitions of {@link #hasObservers()} on the platform thread.
+    /// Emits the current state immediately on install and {@code false} on {@link #close()}.
+    public void setObserverPresenceListener(@Nullable Consumer<Boolean> listener) {
+        host.check();
+        observerPresenceListener = listener;
+        syncViewerHook();
+        if (listener != null) {
+            lastObserverPresence = hasObservers();
+            listener.accept(lastObserverPresence);
+        } else {
+            lastObserverPresence = false;
+        }
+    }
+    /// Connects the underlying host listener to both user and observer-presence callbacks.
+    private void syncViewerHook() {
+        if (userViewerListener == null && observerPresenceListener == null) {
+            host.viewerListener = null;
+            return;
+        }
+        host.viewerListener = () -> {
+            if (observerPresenceListener != null) {
+                boolean present = hasObservers();
+                if (present != lastObserverPresence) {
+                    lastObserverPresence = present;
+                    observerPresenceListener.accept(present);
+                }
+            }
+            if (userViewerListener != null) userViewerListener.run();
+        };
+    }
 
     /// Publishes native geometry and reflows owned popups.
     public void syncMetrics(SurfaceMetrics metrics) {
@@ -118,8 +161,14 @@ public final class WebMirrorEndpoint implements AutoCloseable {
 
     /// Closes all peers without requesting native loop exit.
     @Override public void close() {
-        setViewerListener(null);
+        @Nullable var observer = observerPresenceListener;
+        boolean notifyCleared = observer != null && lastObserverPresence;
+        observerPresenceListener = null;
+        lastObserverPresence = false;
+        userViewerListener = null;
+        host.viewerListener = null;
         popups.clear();
         host.close();
+        if (notifyCleared) observer.accept(false);
     }
 }

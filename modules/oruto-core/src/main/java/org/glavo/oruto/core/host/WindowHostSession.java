@@ -315,6 +315,14 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     public SubpixelLayout resolvedSubpixelLayout() { return envCoordinator.resolvedSubpixelLayout(); }
     /// Installs or clears an observer notified when the active display medium changes.
     public void setDisplayMediumListener(@Nullable Consumer<DisplayMedium> listener) { requireOpen(); envCoordinator.setDisplayMediumListener(listener); }
+    /// Enables or disables host-level privacy redaction for all sensitive descendants.
+    public void setPrivacyRedacted(boolean active) { requireOpen(); envCoordinator.setPrivacyRedacted(active); }
+    /// Reports whether host-level privacy redaction is currently active.
+    public boolean isPrivacyRedacted() { requireOpen(); return envCoordinator.isPrivacyRedacted(); }
+    /// Enables or disables automatic privacy redaction while this window is unfocused.
+    public void setAutoRedactWhenUnfocused(boolean enabled) { requireOpen(); envCoordinator.setAutoRedactWhenUnfocused(enabled); }
+    /// Reports whether automatic privacy redaction when unfocused is enabled.
+    public boolean autoRedactWhenUnfocused() { requireOpen(); return envCoordinator.autoRedactWhenUnfocused(); }
     /// Installs a drop target when supported. Reentrant delivery is deferred and reports no immediate effect.
     public void setDropHandler(@Nullable DropTargetHandler handler) { requireOpen(); mirrorCoordinator.setDropHandler(handler); }
     /// Associates a trusted input adapter without changing the native clipboard or focus owner.
