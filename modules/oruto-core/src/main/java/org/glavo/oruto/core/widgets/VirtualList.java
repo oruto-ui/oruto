@@ -373,10 +373,26 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
         return this;
     }
 
+    /// Deferred deduplicated scroll-geometry observers attached on mount.
+    private final java.util.List<Runnable> geometrySubscriptions = new java.util.ArrayList<>();
+
+    /// Registers a deduplicated scroll-geometry observer bound to this list's mount lifetime.
+    public <U> VirtualList<T> onScrollGeometryChange(
+            java.util.function.Function<ScrollMetrics, U> transform,
+            java.util.function.BiConsumer<U, U> onChange) {
+        Objects.requireNonNull(transform, "transform");
+        Objects.requireNonNull(onChange, "onChange");
+        Runnable attach = () -> verticalPosition.onGeometryChange(mountScope(), transform, onChange);
+        if (isMounted()) attach.run();
+        else geometrySubscriptions.add(attach);
+        return this;
+    }
+
     /// Subscribes for the lifetime of this mount.
     @Override
     protected void onMount() {
         verticalPosition.mount(runtime(), this::setOffset);
+        for (var sub : geometrySubscriptions) sub.run();
         watchLayout(items::get);
     }
 

@@ -1194,9 +1194,14 @@ public abstract class Widget implements LayoutParticipant {
         return false;
     }
 
-    /// Providers override the environment inherited by immediate descendants.
-    Environment childEnvironment() {
+    /// Providers and rounded containers override the environment inherited by immediate descendants.
+    protected Environment childEnvironment() {
         return environment;
+    }
+
+    /// Re-propagates {@link #childEnvironment()} to mounted descendants when derived context values change.
+    protected final void refreshChildEnvironment() {
+        if (isMounted()) host().refreshEnvironment(this);
     }
 
     /// Listens at the target or as an ancestor during bubbling.

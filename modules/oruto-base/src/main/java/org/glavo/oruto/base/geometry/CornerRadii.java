@@ -23,6 +23,26 @@ public record CornerRadii(float topLeft, float topRight, float bottomRight, floa
 
     /// Reports four square corners.
     public boolean isZero() {
-        return topLeft == 0 && topRight == 0 && bottomLeft == 0 && bottomRight == 0;
+        return topLeft == 0 && topRight == 0 && bottomRight == 0 && bottomLeft == 0;
+    }
+
+    /// Returns concentric inner corner radii reduced by {@code inset}, clamped at zero.
+    public CornerRadii inset(float inset) {
+        if (!Float.isFinite(inset)) throw new IllegalArgumentException("Invalid inset: " + inset);
+        if (inset <= 0f || isZero()) return this;
+        return new CornerRadii(
+                Math.max(0f, topLeft - inset),
+                Math.max(0f, topRight - inset),
+                Math.max(0f, bottomRight - inset),
+                Math.max(0f, bottomLeft - inset));
+    }
+
+    /// Returns concentric inner corner radii reduced by {@code min(horizontalInset, verticalInset)}, clamped at zero.
+    /// Using the smaller edge inset prevents inner curves from flattening prematurely on asymmetric padding.
+    public CornerRadii inset(float horizontalInset, float verticalInset) {
+        if (!Float.isFinite(horizontalInset) || !Float.isFinite(verticalInset)) {
+            throw new IllegalArgumentException("Invalid insets: " + horizontalInset + ", " + verticalInset);
+        }
+        return inset(Math.min(horizontalInset, verticalInset));
     }
 }

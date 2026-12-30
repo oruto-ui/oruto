@@ -582,12 +582,28 @@ public final class SliverViewport extends ContainerWidget
         if (!requested && !pinned && reading == null) reading = anchor();
     }
 
+    /// Deferred deduplicated scroll-geometry observers attached on mount.
+    private final List<Runnable> geometrySubscriptions = new ArrayList<>();
+
+    /// Registers a deduplicated scroll-geometry observer bound to this viewport's mount lifetime.
+    public <T> SliverViewport onScrollGeometryChange(
+            java.util.function.Function<ScrollMetrics, T> transform,
+            java.util.function.BiConsumer<T, T> onChange) {
+        Objects.requireNonNull(transform, "transform");
+        Objects.requireNonNull(onChange, "onChange");
+        Runnable attach = () -> position.onGeometryChange(mountScope(), transform, onChange);
+        if (isMounted()) attach.run();
+        else geometrySubscriptions.add(attach);
+        return this;
+    }
+
     /// Attaches descriptors and tracks both composition and current source dependencies.
     @Override protected void onMount() {
         direction = SliverScrollDirection.IDLE;
         position.mount(runtime(), initial -> {
             if (!requested) setOffset(initial);
         });
+        for (var sub : geometrySubscriptions) sub.run();
         validateSections(descriptors);
         attachSections(descriptors);
         watchLayout(() -> {

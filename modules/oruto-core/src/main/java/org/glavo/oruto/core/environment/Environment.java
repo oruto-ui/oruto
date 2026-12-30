@@ -2,6 +2,7 @@ package org.glavo.oruto.core.environment;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ToneMappingMode;
+import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.spi.host.AppMenuCapability;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
@@ -80,6 +81,8 @@ public final class Environment {
     public static final EnvironmentKey<@Nullable Color> SYSTEM_ACCENT_COLOR = EnvironmentKey.of(() -> null);
     /// Logical distances from the left, top, right and bottom edges in x, y, width and height respectively.
     public static final EnvironmentKey<Rect> SAFE_INSETS = EnvironmentKey.of(() -> Rect.EMPTY);
+    /// Deflated inner corner radii propagated by rounded containers for concentric nesting.
+    public static final EnvironmentKey<@Nullable CornerRadii> CONTAINER_CORNER_RADII = EnvironmentKey.of(() -> null);
     /// Device pixels per logical unit on the actual host.
     public static final EnvironmentKey<Float> RENDER_SCALE = EnvironmentKey.of(() -> 1f);
     /// Dynamic accessibility text scale multiplier applied to text and scaled metrics.

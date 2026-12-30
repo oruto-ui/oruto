@@ -1,9 +1,11 @@
 package org.glavo.oruto.core.widgets;
 
+import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.BorderWidth;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicContext;
@@ -14,6 +16,7 @@ import org.glavo.oruto.core.style.StyleBuilder;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.StyleSheet;
 import org.glavo.oruto.scene.ImageSampling;
+import org.glavo.oruto.scene.MeshGradient;
 import org.glavo.oruto.scene.NinePatch;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -71,6 +74,114 @@ public final class Box extends ContainerWidget {
         return ninePatchSampling;
     }
 
+    /// Optional mesh gradient background rendered inside the box's rounded outline.
+    private @Nullable MeshGradient meshGradientBackground;
+
+    /// Attaches or clears a {@link MeshGradient} background clipped to this box's corner radii.
+    public Box meshGradientBackground(@Nullable MeshGradient gradient) {
+        checkMutation();
+        if (!Objects.equals(meshGradientBackground, gradient)) {
+            meshGradientBackground = gradient;
+            markDirty(DirtyDomain.PAINT);
+        }
+        return this;
+    }
+
+    /// Returns the active {@link MeshGradient} background, or {@code null} when unset.
+    public @Nullable MeshGradient meshGradientBackground() {
+        return meshGradientBackground;
+    }
+
+    /// Whether this box derives its corner radii concentrically from {@link Environment#CONTAINER_CORNER_RADII}.
+    private boolean concentricCorners;
+    /// Optional fallback corner radii used when no ancestor provides {@link Environment#CONTAINER_CORNER_RADII}.
+    private @Nullable CornerRadii concentricFallback;
+    /// Last deflated corner radii propagated to immediate descendants.
+    private @Nullable CornerRadii lastPropagatedRadii;
+
+    /// Enables or disables concentric corner radius inheritance.
+    public Box concentricCorners(boolean enabled) {
+        checkMutation();
+        if (concentricCorners != enabled) {
+            concentricCorners = enabled;
+            markDirty(DirtyDomain.PAINT);
+            syncChildCornerRadii();
+        }
+        return this;
+    }
+
+    /// Enables concentric corner radius inheritance with a fallback radius when no container ancestor provides one.
+    public Box concentricCorners(float fallbackRadius) {
+        return concentricCorners(CornerRadii.all(fallbackRadius));
+    }
+
+    /// Enables concentric corner radius inheritance with fallback radii when no container ancestor provides them.
+    public Box concentricCorners(CornerRadii fallback) {
+        checkMutation();
+        Objects.requireNonNull(fallback, "fallback");
+        concentricCorners = true;
+        concentricFallback = fallback;
+        markDirty(DirtyDomain.PAINT);
+        syncChildCornerRadii();
+        return this;
+    }
+
+    /// Reports whether this box inherits concentric corner radii from its enclosing container.
+    public boolean usesConcentricCorners() {
+        return concentricCorners;
+    }
+
+    /// Resolves effective outer corner radii for this box at {@code scale}.
+    public CornerRadii resolvedCornerRadii(float scale) {
+        if (concentricCorners) {
+            @Nullable CornerRadii outer = environment().get(Environment.CONTAINER_CORNER_RADII);
+            if (outer != null) return outer;
+            return concentricFallback != null ? concentricFallback : presented(StyleKey.CORNER_RADII);
+        }
+        return presented(StyleKey.CORNER_RADII);
+    }
+
+    /// Computes deflated inner corner radii propagated to child widgets, or null when unrounded.
+    private @Nullable CornerRadii computeInnerCornerRadii() {
+        float scale = environment().get(Environment.RENDER_SCALE);
+        CornerRadii own = resolvedCornerRadii(scale);
+        @Nullable CornerRadii inherited = environment().get(Environment.CONTAINER_CORNER_RADII);
+        if (own.isZero() && inherited == null) return null;
+        float bw = borderWidth().toLogical(scale);
+        float padX = bw + presented(StyleKey.PADDING_INLINE);
+        float padY = bw + presented(StyleKey.PADDING_BLOCK);
+        return own.inset(padX, padY);
+    }
+
+    /// Propagates updated deflated corner radii into mounted descendants when changed.
+    private void syncChildCornerRadii() {
+        if (!isMounted() || children().isEmpty()) return;
+        @Nullable CornerRadii next = computeInnerCornerRadii();
+        if (!Objects.equals(lastPropagatedRadii, next)) {
+            lastPropagatedRadii = next;
+            refreshChildEnvironment();
+        }
+    }
+
+    /// Derives child environment containing deflated {@link Environment#CONTAINER_CORNER_RADII}.
+    @Override
+    protected Environment childEnvironment() {
+        var env = environment();
+        float scale = env.get(Environment.RENDER_SCALE);
+        CornerRadii own = resolvedCornerRadii(scale);
+        @Nullable CornerRadii inherited = env.get(Environment.CONTAINER_CORNER_RADII);
+        if (own.isZero() && inherited == null) {
+            lastPropagatedRadii = null;
+            return env;
+        }
+        float bw = borderWidth().toLogical(scale);
+        float padX = bw + presented(StyleKey.PADDING_INLINE);
+        float padY = bw + presented(StyleKey.PADDING_BLOCK);
+        CornerRadii inner = own.inset(padX, padY);
+        lastPropagatedRadii = inner;
+        return env.with(Environment.CONTAINER_CORNER_RADII, inner);
+    }
+
     /// Preferred logical width or NaN for content sizing.
     private float width = Float.NaN;
     /// Preferred logical height or NaN for content sizing.
@@ -121,6 +232,7 @@ public final class Box extends ContainerWidget {
         checkMutation();
         border = Objects.requireNonNull(width);
         markDirty(DirtyDomain.LAYOUT);
+        syncChildCornerRadii();
         return this;
     }
 

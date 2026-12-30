@@ -28,10 +28,46 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// A two-axis viewport. Scroll offsets are absolute logical content coordinates, without clamping.
 @NotNullByDefault
 public final class ScrollView extends ContainerWidget implements ScrollableViewport, org.glavo.oruto.core.scene.OverlayPainter, org.glavo.oruto.core.input.HoverBoundary {
+    /// Deferred deduplicated scroll-geometry observers attached on mount.
+    private final java.util.List<Runnable> geometrySubscriptions = new java.util.ArrayList<>();
+
+    /// Registers a deduplicated 2D scroll-geometry observer bound to this view's mount lifetime.
+    public <T> ScrollView onScrollGeometryChange(
+            java.util.function.Function<org.glavo.oruto.core.scroll.ScrollGeometry, T> transform,
+            java.util.function.BiConsumer<T, T> onChange) {
+        Objects.requireNonNull(transform, "transform");
+        Objects.requireNonNull(onChange, "onChange");
+        Runnable attach = () -> {
+            var hx = horizontalPosition.metricsSignal();
+            var vy = verticalPosition.metricsSignal();
+            @SuppressWarnings("unchecked")
+            T[] prev = (T[]) new Object[1];
+            boolean[] seeded = {false};
+            mountScope().effect(() -> {
+                var geom = org.glavo.oruto.core.scroll.ScrollGeometry.fromAxes(hx.get(), vy.get());
+                T next = transform.apply(geom);
+                if (!seeded[0]) {
+                    seeded[0] = true;
+                    prev[0] = next;
+                    return;
+                }
+                if (!Objects.equals(prev[0], next)) {
+                    T old = prev[0];
+                    prev[0] = next;
+                    onChange.accept(old, next);
+                }
+            });
+        };
+        if (isMounted()) attach.run();
+        else geometrySubscriptions.add(attach);
+        return this;
+    }
+
     /// Attaches both axes before layout.
     @Override protected void onMount() {
         horizontalPosition.mount(runtime(), v -> scrollX = v);
         verticalPosition.mount(runtime(), v -> scrollY = v);
+        for (var sub : geometrySubscriptions) sub.run();
     }
 
     /// Children occupy the full logical document.

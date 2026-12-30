@@ -39,7 +39,7 @@ public final class EnvironmentProvider extends ContainerWidget {
 
     /// Retains the inherited context for unspecified keys.
     @Override
-    Environment childEnvironment() {
+    protected Environment childEnvironment() {
         return derive.apply(environment.overlay(overrides));
     }
 

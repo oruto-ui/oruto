@@ -1,7 +1,13 @@
 package org.glavo.oruto.core.scroll;
 
 import java.time.Duration;
+import java.util.Objects;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.base.reactive.Signal;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// One logical axis of a viewport, in double-precision logical pixels.
@@ -62,4 +68,50 @@ public interface ScrollPosition {
 
     /// Reactive snapshot with layout adjustments published after commit.
     ReadableSignal<ScrollMetrics> metricsSignal();
+
+    /// Projects live scroll metrics into a deduplicated signal updating only on distinct values.
+    default <T> ReadableSignal<T> deriveGeometry(EffectScope scope, Function<ScrollMetrics, T> transform) {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(transform, "transform");
+        var source = metricsSignal();
+        Signal<T> out = Signal.of(transform.apply(source.peek()));
+        scope.effect(() -> {
+            T next = transform.apply(source.get());
+            if (!Objects.equals(next, out.peek())) {
+                out.set(next);
+            }
+        });
+        return out;
+    }
+
+    /// Invokes {@code onChange(previous, next)} only when the projected value changes after the initial seed.
+    default <T> void onGeometryChange(EffectScope scope, Function<ScrollMetrics, T> transform,
+                                      BiConsumer<T, T> onChange) {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(transform, "transform");
+        Objects.requireNonNull(onChange, "onChange");
+        var source = metricsSignal();
+        @SuppressWarnings("unchecked")
+        T[] prev = (T[]) new Object[1];
+        boolean[] initialized = {false};
+        scope.effect(() -> {
+            T next = transform.apply(source.get());
+            if (!initialized[0]) {
+                initialized[0] = true;
+                prev[0] = next;
+                return;
+            }
+            if (!Objects.equals(prev[0], next)) {
+                T old = prev[0];
+                prev[0] = next;
+                onChange.accept(old, next);
+            }
+        });
+    }
+
+    /// Invokes {@code onChange(next)} only when the projected value changes after the initial seed.
+    default <T> void onGeometryChange(EffectScope scope, Function<ScrollMetrics, T> transform, Consumer<T> onChange) {
+        Objects.requireNonNull(onChange, "onChange");
+        onGeometryChange(scope, transform, (_, next) -> onChange.accept(next));
+    }
 }

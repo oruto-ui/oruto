@@ -46,6 +46,14 @@ public interface Canvas {
     /// Draws indexed triangles in index order.
     void drawTriangleMesh(TriangleMesh mesh);
 
+    /// Tessellates and draws a 2D {@link MeshGradient} inside {@code destination}.
+    default void drawMeshGradient(MeshGradient gradient, Rect destination) {
+        java.util.Objects.requireNonNull(gradient, "gradient");
+        java.util.Objects.requireNonNull(destination, "destination");
+        if (destination.isEmpty() || gradient.opacity() <= 0f) return;
+        drawTriangleMesh(gradient.tessellate(destination));
+    }
+
     /// Refracts previously painted content inside a rounded box.
     void drawOpticalGlass(org.glavo.oruto.base.geometry.RoundedRect bounds, OpticalGlassSpec spec);
 

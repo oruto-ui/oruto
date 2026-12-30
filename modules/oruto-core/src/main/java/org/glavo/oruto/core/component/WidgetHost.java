@@ -226,8 +226,8 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
         }
     }
 
-    /// Publishes provider changes without reconciling the subtree.
-    final void refreshEnvironment(EnvironmentProvider provider) {
+    /// Publishes provider or container environment changes without reconciling the subtree.
+    final void refreshEnvironment(Widget provider) {
         refreshEnvironment(provider, provider.environment);
         environmentRevision.inc();
     }
@@ -1067,11 +1067,32 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
         if (ink != null && !ink.equals(resolver.presented(StyleKey.FOREGROUND))) {
             changes |= DirtyDomain.LAYOUT.mask();
         }
+        if (node instanceof org.glavo.oruto.core.widgets.Box && !node.children.isEmpty()) {
+            var nextEnv = node.childEnvironment();
+            var nextRadii = nextEnv.get(org.glavo.oruto.core.environment.Environment.CONTAINER_CORNER_RADII);
+            var firstChild = node.children.getFirst();
+            if (!Objects.equals(firstChild.environment.get(
+                    org.glavo.oruto.core.environment.Environment.CONTAINER_CORNER_RADII), nextRadii)) {
+                propagateContainerRadii(firstChild, nextEnv);
+            }
+        }
         dirty(node, changes);
         syncOverlayRank(node);
         if (resolver.isAnimating()) animatingStyleNodes.put(node, true);
         else animatingStyleNodes.remove(node);
         styleActive = !animatingStyleNodes.isEmpty();
+    }
+
+    /// Propagates updated container corner radii down descendants without dirtying hit tests for unrelated style updates.
+    private void propagateContainerRadii(Widget node, Environment env) {
+        node.environment = env;
+        dirty(node, DirtyDomain.STYLE.mask() | DirtyDomain.PAINT.mask());
+        if (!node.children.isEmpty()) {
+            var inherited = node.childEnvironment();
+            for (int i = 0, n = node.children.size(); i < n; i++) {
+                propagateContainerRadii(node.children.get(i), inherited);
+            }
+        }
     }
 
     /// Allows a layout hook to realize only its own unmeasured direct slots.

@@ -113,7 +113,7 @@ public final class PaintOrder {
     public static ClipShape contentClip(Box box, Rect bounds, float scale) {
         float bw = box.borderWidth().toLogical(scale);
         var inner = bw > 0 ? bounds.inset(bw, bw) : bounds;
-        var r = RoundedRect.of(bounds, box.presented(StyleKey.CORNER_RADII)).normalizedRadii();
+        var r = RoundedRect.of(bounds, box.resolvedCornerRadii(scale)).normalizedRadii();
         var radii = bw > 0 ? new CornerRadii(Math.max(0, r.topLeft() - bw), Math.max(0, r.topRight() - bw),
                 Math.max(0, r.bottomRight() - bw), Math.max(0, r.bottomLeft() - bw)) : r;
         return radii.isZero() ? new RectClip(inner) : new RoundedRectClip(RoundedRect.of(inner, radii));

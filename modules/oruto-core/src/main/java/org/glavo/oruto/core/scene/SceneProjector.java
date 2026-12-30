@@ -7,7 +7,9 @@ import org.glavo.oruto.core.environment.RedactionReason;
 import org.glavo.oruto.core.environment.RedactionReasons;
 import org.jetbrains.annotations.Unmodifiable;
 import org.jetbrains.annotations.UnmodifiableView;
+import org.glavo.oruto.core.widgets.MeshGradientWidget;
 import org.glavo.oruto.core.widgets.RichTextWidget;
+import org.glavo.oruto.scene.MeshGradient;
 import org.glavo.oruto.base.geometry.Affine;
 import org.glavo.oruto.base.resource.GlyphRun;
 import org.glavo.oruto.scene.Path;
@@ -659,13 +661,15 @@ public final class SceneProjector {
             case Component component when component.paintsDecoration() ->
                     new Decoration(RoundedRect.of(area, component.presented(CORNER_RADII)), null,
                             ePaper ? NO_SHADOW : component.presented(SHADOW), component.presented(BACKGROUND),
-                            null, ImageSampling.LINEAR,
+                            null, ImageSampling.LINEAR, null,
                             component.presented(BORDER_WIDTH), component.presented(BORDER_COLOR), true);
-            case Box box -> new Decoration(RoundedRect.of(area, box.presented(CORNER_RADII)),
+            case Box box -> new Decoration(RoundedRect.of(area, box.resolvedCornerRadii(scale)),
                     ePaper ? null : box.opticalGlass(), ePaper ? NO_SHADOW : box.presented(SHADOW),
                     box.presented(BACKGROUND), box.ninePatchBackground(), box.ninePatchSampling(),
+                    box.meshGradientBackground(),
                     box.children().isEmpty() ? box.borderWidth().toLogical(scale) : 0f,
                     box.presented(BORDER_COLOR), box.children().isEmpty());
+            case MeshGradientWidget mesh -> new MeshDrawing(mesh.gradient(), area);
             case TextWidget text -> new Text(Objects.requireNonNull(text.lastLayoutResult(), "Missing text layout"),
                     text.presented(FOREGROUND), null, effectiveRedaction(text));
             case RichTextWidget text -> new Text(Objects.requireNonNull(text.lastLayoutResult()),
@@ -693,10 +697,21 @@ public final class SceneProjector {
         }
     }
 
+    /// Leaf drawing record for a {@link MeshGradientWidget}.
+    @NotNullByDefault
+    private record MeshDrawing(MeshGradient gradient, Rect area) implements Consumer<Canvas> {
+        /// Tessellates and emits the gradient triangles across {@code area}.
+        @Override
+        public void accept(Canvas canvas) {
+            canvas.drawMeshGradient(gradient, area);
+        }
+    }
+
     /// Rounded decoration with a border entirely inside the snapped outer bounds.
     @NotNullByDefault
     private record Decoration(RoundedRect shape, @Nullable org.glavo.oruto.scene.OpticalGlassSpec glass, Shadow shadow,
                               Brush background, @Nullable NinePatch ninePatch, ImageSampling ninePatchSampling,
+                              @Nullable MeshGradient meshGradient,
                               float width, Color border, boolean includeForeground)
             implements Consumer<Canvas> {
         /// Keeps inset shadows above the background and outside shadows below it.
@@ -707,6 +722,13 @@ public final class SceneProjector {
             if (glass != null) canvas.drawOpticalGlass(shape, glass);
             if (!(background instanceof SolidBrush solid) || solid.color().alpha() > 0) {
                 canvas.fillRoundedRect(shape, background);
+            }
+            if (meshGradient != null) {
+                if (shape.normalizedRadii().isZero()) {
+                    canvas.drawMeshGradient(meshGradient, shape.bounds());
+                } else {
+                    canvas.withClip(shape, clip -> clip.drawMeshGradient(meshGradient, shape.bounds()));
+                }
             }
             if (ninePatch != null) {
                 canvas.drawNinePatch(ninePatch, shape.bounds(), ninePatchSampling, 1f);
