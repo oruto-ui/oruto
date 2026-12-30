@@ -288,6 +288,8 @@ enum Call {
     AppendMenuW(JAVA_INT, ADDRESS, JAVA_INT, PTR_INT, ADDRESS),
     /// Activates the popup owner.
     SetForegroundWindow(JAVA_INT, ADDRESS),
+    /// Enables or disables mouse and keyboard input for a native window.
+    EnableWindow(JAVA_INT, ADDRESS, JAVA_INT),
     /// Returns the selected command.
     TrackPopupMenuEx(JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS),
     /// Releases a popup menu.

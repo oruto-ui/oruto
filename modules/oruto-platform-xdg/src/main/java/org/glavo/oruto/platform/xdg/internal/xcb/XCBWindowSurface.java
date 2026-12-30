@@ -7,6 +7,7 @@ import java.lang.foreign.*;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.host.WindowInitialPlacement;
+import org.glavo.oruto.spi.host.WindowModality;
 import org.glavo.oruto.spi.surface.*;
 import org.glavo.oruto.spi.tray.TrayIconImage;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -14,7 +15,16 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 /// ICCCM top level.
 @NotNullByDefault
-final class XCBWindowSurface extends XCBSurface implements WindowSurface, WindowBackdropCapability, WindowPlacementCapability, NativeViewHostCapability {
+final class XCBWindowSurface extends XCBSurface implements WindowSurface, WindowBackdropCapability,
+        WindowPlacementCapability, NativeViewHostCapability, WindowModalityCapability {
+    /// Authoritative input gating lives in WindowManager.
+    @Override public void setNativeInputBlocked(boolean blocked) {}
+
+    /// Marks this blocking modal window with `_NET_WM_STATE_DEMANDS_ATTENTION`.
+    @Override public void requestAttention() {
+        change("_NET_WM_STATE_DEMANDS_ATTENTION", 0, true);
+        api.request("flush");
+    }
     /// Resolves the client origin after WM reparenting.
     @Override public Rect screenBounds() {
         int xy = api.translate(id, api.root, 0, 0);
@@ -65,6 +75,13 @@ final class XCBWindowSurface extends XCBSurface implements WindowSurface, Window
         super(host, descriptor.initialLogicalSize());
         resizable = descriptor.resizable();
         api.words(id, "WM_PROTOCOLS", 4, api.atom("WM_DELETE_WINDOW"));
+        api.words(id, "_NET_WM_WINDOW_TYPE", 4, api.atom(XDGWindowPolicy.x11WindowTypeAtom(descriptor.role())));
+        if (descriptor.ownerSurface() instanceof XCBWindowSurface owner) {
+            api.words(id, "WM_TRANSIENT_FOR", 33, owner.id); // XA_WINDOW = 33
+        }
+        if (descriptor.modality() != WindowModality.NONE) {
+            api.words(id, "_NET_WM_STATE", 4, api.atom("_NET_WM_STATE_MODAL"));
+        }
         if (!descriptor.decorated()) setTitlebarMode(TitlebarMode.MERGED);
         applyInitialPlacement(descriptor);
         setTitle(descriptor.title());
@@ -213,6 +230,7 @@ final class XCBWindowSurface extends XCBSurface implements WindowSurface, Window
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == WindowStateCapability.class) return type.cast(policy);
         if (type == PointerLockCapability.class) return type.cast(lock);
+        if (type == WindowModalityCapability.class) return type.cast(this);
         return super.queryCapability(type);
     }
 

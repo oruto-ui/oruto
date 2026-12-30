@@ -163,6 +163,7 @@ public final class WaylandHost implements XDGDisplay {
                     "zwp_text_input_manager_v3", "wp_cursor_shape_manager_v1", "zxdg_decoration_manager_v1",
                     "zwp_relative_pointer_manager_v1", "zwp_pointer_constraints_v1",
                     "zwp_idle_inhibit_manager_v1", "xdg_activation_v1", "wp_color_manager_v1",
+                    XDGWindowPolicy.XDG_DIALOG_GLOBAL,
                     WaylandPrimarySelection.GLOBAL_NAME -> 1;
             default -> 0;
         };

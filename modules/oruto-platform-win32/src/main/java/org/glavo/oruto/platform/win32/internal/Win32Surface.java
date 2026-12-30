@@ -478,6 +478,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
         if (this instanceof Win32WindowSurface window) {
             if (capabilityType == WindowStateCapability.class) return capabilityType.cast(window.policy.states);
             if (capabilityType == PointerLockCapability.class) return capabilityType.cast(input.pointer);
+            if (capabilityType == WindowModalityCapability.class) return capabilityType.cast(window);
         }
         if (capabilityType == WindowPlacementCapability.class && this instanceof WindowSurface) {
             loop.displays();

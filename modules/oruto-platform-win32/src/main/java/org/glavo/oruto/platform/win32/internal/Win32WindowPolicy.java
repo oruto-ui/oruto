@@ -2,6 +2,8 @@ package org.glavo.oruto.platform.win32.internal;
 
 import java.lang.foreign.*;
 import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.spi.host.WindowDescriptor;
+import org.glavo.oruto.spi.host.WindowRole;
 import org.glavo.oruto.spi.surface.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -26,6 +28,26 @@ public final class Win32WindowPolicy {
 
     /// Associates one policy with one HWND.
     Win32WindowPolicy(Win32WindowSurface window) { this.window = window; }
+
+    /// Computes Win32 standard window style bits for the descriptor's decoration, resizability, and role.
+    public static int windowStyle(WindowDescriptor descriptor) {
+        int style;
+        if (!descriptor.decorated()) {
+            style = 0x80000000; // WS_POPUP
+        } else if (descriptor.role() == WindowRole.DIALOG) {
+            style = 0x00C80000; // WS_CAPTION | WS_SYSMENU (omits WS_MINIMIZEBOX / WS_MAXIMIZEBOX)
+            if (descriptor.resizable()) style |= 0x00040000; // WS_THICKFRAME
+        } else {
+            style = 0x00CA0000; // WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+            if (descriptor.resizable()) style |= 0x00050000; // WS_THICKFRAME | WS_MAXIMIZEBOX
+        }
+        return style | 0x02000000; // WS_CLIPCHILDREN keeps parent painting from overdrawing native child slots.
+    }
+
+    /// Computes Win32 extended window style bits for the descriptor's role.
+    public static int extendedWindowStyle(WindowDescriptor descriptor) {
+        return descriptor.role() == WindowRole.UTILITY ? 0x00000080 : 0; // WS_EX_TOOLWINDOW
+    }
 
     /// ES_CONTINUOUS persists until replaced on the same thread.
     public static int executionFlags(boolean display, boolean system) {
@@ -137,7 +159,7 @@ public final class Win32WindowPolicy {
     }
 
     /// Flashes the caption and taskbar without stealing focus.
-    private void attention(@Nullable AttentionUrgency urgency) {
+    void attention(@Nullable AttentionUrgency urgency) {
         window.requireLive();
         try (var a = Arena.ofConfined()) {
             var layout = CURRENT.flashInfo;

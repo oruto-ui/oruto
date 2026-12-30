@@ -21,7 +21,20 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
 
 /// Top-level client surface with explicitly owned popup lifetimes.
 @NotNullByDefault
-final class Win32WindowSurface extends Win32Surface implements WindowSurface, WindowPlacementCapability, NativeViewHostCapability, PresentationSurfaceResetCapability {
+final class Win32WindowSurface extends Win32Surface implements WindowSurface, WindowPlacementCapability,
+        NativeViewHostCapability, PresentationSurfaceResetCapability, WindowModalityCapability {
+    /// Mirrors WindowManager's computed modal blocked state onto native EnableWindow.
+    @Override public void setNativeInputBlocked(boolean blocked) {
+        requireLive();
+        EnableWindow.number(hwnd, blocked ? 0 : 1);
+    }
+
+    /// Raises and briefly flashes this blocking modal window when a blocked owner is clicked.
+    @Override public void requestAttention() {
+        requireLive();
+        SetForegroundWindow.number(hwnd);
+        policy.attention(AttentionUrgency.INFORMATIONAL);
+    }
     /// Reports the restored outer frame while minimized, relative to the owning monitor.
     @Override public Rect screenBounds() {
         requireLive();
@@ -72,9 +85,9 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
 
     /// Converts the requested logical client size into the decorated outer size and applies initial placement.
     private static MemorySegment create(Win32EventLoop loop, WindowDescriptor descriptor) {
-        int style = descriptor.decorated() ? 0x00CA0000 : 0x80000000;
-        if (descriptor.resizable()) style |= 0x00050000;
-        style |= 0x02000000; // WS_CLIPCHILDREN keeps parent painting from overdrawing native child slots.
+        int style = Win32WindowPolicy.windowStyle(descriptor);
+        int exStyle = Win32WindowPolicy.extendedWindowStyle(descriptor);
+        MemorySegment ownerHwnd = descriptor.ownerSurface() instanceof Win32WindowSurface owner ? owner.hwnd : NULL;
         try (var temp = Arena.ofConfined()) {
             var placement = descriptor.initialPlacement();
             int systemDpi = Win32DPI.system();
@@ -134,7 +147,7 @@ final class Win32WindowSurface extends Win32Surface implements WindowSurface, Wi
                     y = Math.round(explicit.logicalOrigin().y() * scale);
                 }
             }
-            return loop.createHandle(0, style, descriptor.title(), x, y, outerW, outerH, NULL);
+            return loop.createHandle(exStyle, style, descriptor.title(), x, y, outerW, outerH, ownerHwnd);
         }
     }
 

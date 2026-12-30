@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
@@ -42,6 +43,8 @@ final class SessionMirrorCoordinator {
     private final Consumer<Runnable> input;
     /// IME coordinator receiving remote IME adapter updates.
     private final SessionIMECoordinator imeCoordinator;
+    /// Reports whether input is currently blocked by an active modal window.
+    private final BooleanSupplier isModalBlocked;
 
     /// Optional replication observer shared with owned popups.
     private @Nullable WindowHostSession.SurfaceObserver observer;
@@ -65,13 +68,15 @@ final class SessionMirrorCoordinator {
     /// Creates a mirror, embedding, and external-surface coordinator for one session.
     SessionMirrorCoordinator(Surface surface, ControllerSelectionPolicy controllerPolicy,
                              ControllerSubscriptions pads, List<PopupSession> popups,
-                             Consumer<Runnable> input, SessionIMECoordinator imeCoordinator) {
+                             Consumer<Runnable> input, SessionIMECoordinator imeCoordinator,
+                             BooleanSupplier isModalBlocked) {
         this.surface = surface;
         this.controllerPolicy = controllerPolicy;
         this.pads = pads;
         this.popups = popups;
         this.input = input;
         this.imeCoordinator = imeCoordinator;
+        this.isModalBlocked = isModalBlocked;
     }
 
     /// Installs an observer for future geometry and child changes.
@@ -102,8 +107,11 @@ final class SessionMirrorCoordinator {
     void setDropHandler(@Nullable DropTargetHandler handler) {
         dropTarget = surface.queryCapability(DropTargetCapability.class);
         dropDispatch = handler == null ? null : event -> {
+            if (isModalBlocked.getAsBoolean()) return DropEffect.NONE;
             var result = new DropEffect[] { DropEffect.NONE };
-            input.accept(() -> result[0] = handler.onDropEvent(event));
+            input.accept(() -> {
+                if (!isModalBlocked.getAsBoolean()) result[0] = handler.onDropEvent(event);
+            });
             return result[0];
         };
         if (dropTarget != null) dropTarget.setDropHandler(dropDispatch);

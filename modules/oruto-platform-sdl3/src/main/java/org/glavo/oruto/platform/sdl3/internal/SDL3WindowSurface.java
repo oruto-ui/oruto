@@ -16,7 +16,16 @@ import static org.glavo.oruto.platform.sdl3.internal.SDL3Constants.*;
 
 /// An SDL top-level window with logical desktop placement.
 @NotNullByDefault
-final class SDL3WindowSurface extends SDL3Surface implements WindowSurface, WindowPlacementCapability {
+final class SDL3WindowSurface extends SDL3Surface implements WindowSurface, WindowPlacementCapability,
+        WindowModalityCapability {
+    /// Authoritative input gating lives in WindowManager.
+    @Override public void setNativeInputBlocked(boolean blocked) {}
+
+    /// Flashes this blocking modal window for user attention.
+    @Override public void requestAttention() {
+        checkOpen();
+        flash(AttentionUrgency.INFORMATIONAL);
+    }
     /// Hit-test stubs outlive native window teardown.
     final Arena callbacks = Arena.ofShared();
     /// Client caption actions.
@@ -44,7 +53,13 @@ final class SDL3WindowSurface extends SDL3Surface implements WindowSurface, Wind
 
     /// Creates the native window hidden.
     SDL3WindowSurface(SDL3PlatformHost host, WindowDescriptor descriptor) {
-        super(host, create(host.sdl, descriptor, false));
+        super(host, create(host.sdl, descriptor, descriptor.role() == WindowRole.UTILITY));
+        if (descriptor.ownerSurface() instanceof SDL3WindowSurface owner) {
+            sdl.setWindowParent(window, owner.window);
+        }
+        if (descriptor.modality() != WindowModality.NONE) {
+            sdl.setWindowModal(window, true);
+        }
     }
 
     /// Creates a top-level or fallback utility window from properties.
@@ -135,6 +150,7 @@ final class SDL3WindowSurface extends SDL3Surface implements WindowSurface, Wind
         if (type == TitlebarCapability.class) return type.cast(titlebar);
         if (type == DropTargetCapability.class) return type.cast(drop);
         if (type == WindowPlacementCapability.class) return type.cast(this);
+        if (type == WindowModalityCapability.class) return type.cast(this);
         return super.queryCapability(type);
     }
 

@@ -8,9 +8,13 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.spi.host.WindowDescriptor;
+import org.glavo.oruto.spi.host.WindowModality;
+import org.glavo.oruto.spi.host.WindowRole;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.function.BooleanSupplier;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -50,6 +54,10 @@ public final class ManagedWindow implements AutoCloseable {
     private boolean closing;
     /// Flipped to true once teardown finishes.
     private boolean closed;
+    /// Last native input-blocked state pushed to {@link WindowModalityCapability}.
+    private boolean modalBlocked;
+    /// Completed once teardown finishes so callers can await modal dismissal asynchronously.
+    private final CompletableFuture<Void> closedFuture = new CompletableFuture<>();
 
     /// Constructs a managed window registered with the supplied manager.
     ManagedWindow(WindowManager manager, long id, @Nullable String key, boolean primary,
@@ -88,6 +96,25 @@ public final class ManagedWindow implements AutoCloseable {
 
     /// Descriptor used to create this window.
     public WindowDescriptor descriptor() { return descriptor; }
+
+    /// Semantic role assigned to this window.
+    public WindowRole role() { return descriptor.role(); }
+
+    /// Modality scope assigned to this window.
+    public WindowModality modality() { return descriptor.modality(); }
+
+    /// Completion stage resolved asynchronously once this window finishes closing.
+    public CompletionStage<Void> whenClosed() { return closedFuture.minimalCompletionStage(); }
+
+    /// Whether input to this window is currently blocked by an active modal window.
+    public boolean isModalBlocked() { return modalBlocked; }
+
+    /// Updates cached blocked state, returning true only when the flag actually changed.
+    boolean updateModalBlocked(boolean blocked) {
+        if (modalBlocked == blocked) return false;
+        modalBlocked = blocked;
+        return true;
+    }
 
     /// Native or headless window surface.
     public WindowSurface surface() { return surface; }
@@ -143,12 +170,16 @@ public final class ManagedWindow implements AutoCloseable {
         if (stateControl != null) stateControl.setStateListener(null);
         focused.set(false);
         if (owner != null) owner.removeOwnedChild(this);
-        if (ownsPresenter && presenter instanceof AutoCloseable closeable) {
-            try {
-                closeable.close();
-            } catch (Exception ex) {
-                throw ex instanceof RuntimeException runtime ? runtime : new IllegalStateException(ex);
+        try {
+            if (ownsPresenter && presenter instanceof AutoCloseable closeable) {
+                try {
+                    closeable.close();
+                } catch (Exception ex) {
+                    throw ex instanceof RuntimeException runtime ? runtime : new IllegalStateException(ex);
+                }
             }
+        } finally {
+            closedFuture.complete(null);
         }
     }
 

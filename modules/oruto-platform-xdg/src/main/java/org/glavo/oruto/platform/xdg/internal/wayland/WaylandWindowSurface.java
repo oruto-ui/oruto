@@ -5,6 +5,7 @@ import org.glavo.oruto.spi.nativeview.*;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.platform.xdg.internal.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
+import org.glavo.oruto.spi.host.WindowModality;
 import org.glavo.oruto.spi.surface.*;
 import java.lang.foreign.*;
 import java.util.*;
@@ -17,7 +18,15 @@ import static java.lang.foreign.ValueLayout.*;
 /// Desktop shell toplevel.
 @SuppressWarnings("restricted")
 @NotNullByDefault
-final class WaylandWindowSurface extends WaylandSurface implements WindowSurface, WindowBackdropCapability, WindowPlacementCapability, NativeViewHostCapability {
+final class WaylandWindowSurface extends WaylandSurface implements WindowSurface, WindowBackdropCapability,
+        WindowPlacementCapability, NativeViewHostCapability, WindowModalityCapability {
+    /// Authoritative input gating lives in WindowManager per xdg-dialog-v1 protocol semantics.
+    @Override public void setNativeInputBlocked(boolean blocked) {}
+
+    /// Requests compositor attention for this blocking modal window.
+    @Override public void requestAttention() {
+        attention(AttentionUrgency.INFORMATIONAL);
+    }
     /// Wayland exposes only surface-local bounds.
     @Override public org.glavo.oruto.base.geometry.Rect screenBounds() {
         var size = metrics().logicalSize();
@@ -61,6 +70,8 @@ final class WaylandWindowSurface extends WaylandSurface implements WindowSurface
 
     /// Optional decoration negotiation.
     private MemorySegment decoration = NULL;
+    /// Optional xdg-dialog-v1 hint proxy for modal windows.
+    private MemorySegment dialogHint = NULL;
     /// Latest advertised maximization.
     private boolean maximized;
 
@@ -98,6 +109,15 @@ final class WaylandWindowSurface extends WaylandSurface implements WindowSurface
         }
         var manager = host.global("zxdg_decoration_manager_v1");
         if (manager.address() != 0) decoration = host.create(manager, 1, "zxdg_toplevel_decoration_v1", role);
+        if (descriptor.ownerSurface() instanceof WaylandWindowSurface owner) {
+            host.request(role, 1, owner.role); // xdg_toplevel.set_parent
+        }
+        var dialogManager = host.global(XDGWindowPolicy.XDG_DIALOG_GLOBAL);
+        if (XDGWindowPolicy.supportsWaylandModalDialog(dialogManager.address() != 0,
+                descriptor.modality() != WindowModality.NONE)) {
+            dialogHint = host.create(dialogManager, 1, "xdg_dialog_v1", role);
+            host.request(dialogHint, 1); // xdg_dialog_v1.set_modal
+        }
         if (!descriptor.decorated()) setTitlebarMode(TitlebarMode.MERGED);
         else decorationChanged(TitlebarMode.SYSTEM);
         configure();
@@ -160,6 +180,8 @@ final class WaylandWindowSurface extends WaylandSurface implements WindowSurface
         lock.setPointerLocked(false);
         host.destroy(inhibitor, 0);
         attention(null);
+        host.destroy(dialogHint, 0);
+        dialogHint = NULL;
         host.destroy(effect, 0);
         host.destroy(decoration, 0);
         super.destroy();
@@ -218,6 +240,7 @@ final class WaylandWindowSurface extends WaylandSurface implements WindowSurface
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == WindowStateCapability.class) return type.cast(policy);
         if (type == PointerLockCapability.class) return type.cast(lock);
+        if (type == WindowModalityCapability.class) return type.cast(this);
         return super.queryCapability(type);
     }
 

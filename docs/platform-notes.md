@@ -43,3 +43,18 @@ Oruto separates three keyboard layers in `HostKeyEvent` / `KeyEvent`:
 | **Extended Function Keys** | `F1`–`F24` | `F1`–`F20` (Carbon limit) | `F1`–`F24` | `F1`–`F24` | `F1`–`F24` | `F1`–`F24` (browser may intercept `F5`/`F12`) | `F1`–`F12` | `F1`–`F12` + Kitty `F13`–`F24` |
 | **Left/Right Modifiers** | Distinct (`E0`) | Distinct | Distinct | Distinct | Distinct (`KEY_LOCATION_*`) | Distinct | Fallback | Merged |
 | **AltGr Protection** | `VK_RMENU` (`0x138`) + `Ctrl+Alt` | Option symbol | `ISO_Level3_Shift` | Driver-dependent | `VK_ALT_GRAPH` | `AltGraph` state | Meta/Alt | Limited |
+
+## Window Role (`UTILITY` / `DIALOG`) & Native Modality
+
+Opening a modal top-level window via `WindowManager.open(WindowSpec)` is strictly **non-blocking and asynchronous** (no `showAndWait()` nested event loops). Callers await dismissal through `ManagedWindow.whenClosed()`.
+
+Oruto enforces modality using a **dual-layer architecture**:
+1. **Authoritative `WindowManager` Modal Gate**: Tracks open modals in opening order, safely unwinds nested modals (`MainA -> Modal1 -> Modal2`) without prematurely unblocking `MainA`, drops pointer/key/accelerator/focus/DND/user-close events on blocked windows, cancels active captures/popups/IME on transition, and dispatches `requestAttention()` to the blocking modal on blocked clicks.
+2. **OS-Native Hints & Ownership**: Best-effort taskbar, stacking, owner, and input-disable hints across native hosts.
+
+| Feature | Win32 | macOS | XDG Wayland | XDG X11 | SDL3 | Web / Wasm / Headless |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`WindowRole.UTILITY`** | `WS_EX_TOOLWINDOW` + owner `HWND` | `NSPanel` + `UtilityWindow` + floating | `xdg_toplevel.set_parent` (stacking is compositor-owned) | `_NET_WM_WINDOW_TYPE_UTILITY` + `WM_TRANSIENT_FOR` | `utility` create prop + `SDL_SetWindowParent` | Hint ignored; core gate applies |
+| **`WindowRole.DIALOG`** | Omits min/max boxes + owner `HWND` | Omits miniaturize + child window | `xdg_toplevel.set_parent` | `_NET_WM_WINDOW_TYPE_DIALOG` + `WM_TRANSIENT_FOR` | `SDL_SetWindowParent` | Hint ignored |
+| **Native Modality Hint** | `EnableWindow` driven by `WindowManager` | Child-window order + core gate | Optional `xdg_wm_dialog_v1` `set_modal()` (hint-only; core gate required) | `_NET_WM_STATE_MODAL` | Optional `SDL_SetWindowModal` | Core gate only |
+| **Blocked-Click Attention** | `SetForegroundWindow` + `FlashWindowEx` | `makeKeyAndOrderFront:` + Dock bounce | `xdg_activation_v1` token | `_NET_WM_STATE_DEMANDS_ATTENTION` | `SDL_FlashWindow` | `requestWakeup()` |

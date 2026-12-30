@@ -18,7 +18,27 @@ import static org.glavo.oruto.platform.macos.internal.MacOSObjc.*;
 /// AppKit top-level window.
 @NotNullByDefault
 @SuppressWarnings("try")
-final class MacOSWindowSurface extends MacOSSurface implements WindowSurface, WindowBackdropCapability, WindowPlacementCapability, NativeViewHostCapability {
+final class MacOSWindowSurface extends MacOSSurface implements WindowSurface, WindowBackdropCapability,
+        WindowPlacementCapability, NativeViewHostCapability, WindowModalityCapability {
+    /// NSWindowStyleMaskUtilityWindow.
+    private static final long UTILITY_WINDOW = 1L << 4;
+    /// Optional owning parent window for child-window attachment.
+    private @Nullable MacOSWindowSurface ownerWindow;
+    /// Local record of WindowManager's authoritative blocked state.
+    private boolean modalBlocked;
+
+    /// Tracks WindowManager's authoritative blocked state (AppKit relies on core's gate plus child-window ordering).
+    @Override public void setNativeInputBlocked(boolean blocked) {
+        modalBlocked = blocked;
+    }
+
+    /// Brings this blocking modal window forward and triggers an alert attention cue.
+    @Override public void requestAttention() {
+        try (var scope = pool()) {
+            send(window, "makeKeyAndOrderFront:", NULL);
+            attention(AttentionUrgency.INFORMATIONAL);
+        }
+    }
     /// NSWindowStyleMaskTitled.
     private static final long TITLED = 1L;
     /// NSWindowStyleMaskClosable.
@@ -93,11 +113,27 @@ final class MacOSWindowSurface extends MacOSSurface implements WindowSurface, Wi
 
     /// Creates a hidden window positioned according to the descriptor's initial placement policy.
     MacOSWindowSurface(MacOSPlatformHost host, WindowDescriptor d) {
-        super(host, d.initialLogicalSize(), d.decorated()
-                ? TITLED | CLOSABLE | MINIATURIZABLE | (d.resizable() ? RESIZABLE : 0L) : 0L, false);
+        super(host, d.initialLogicalSize(), styleMask(d), d.role() == WindowRole.UTILITY);
         msg("vl", window, "setCollectionBehavior:", number(window, "collectionBehavior") | (1L << 7));
+        if (d.role() == WindowRole.UTILITY) {
+            set(window, "setFloatingPanel:", true);
+            set(window, "setHidesOnDeactivate:", true);
+        }
+        if (d.ownerSurface() instanceof MacOSWindowSurface owner) {
+            ownerWindow = owner;
+            msg("vpl", owner.window, "addChildWindow:ordered:", window, 1L); // NSWindowAbove
+        }
         setTitle(d.title());
         applyInitialPlacement(d.initialPlacement());
+    }
+
+    /// Computes AppKit style mask bits for the descriptor's decoration, resizability, and role.
+    private static long styleMask(WindowDescriptor d) {
+        if (!d.decorated()) return 0L;
+        long mask = TITLED | CLOSABLE | (d.resizable() ? RESIZABLE : 0L);
+        if (d.role() == WindowRole.NORMAL) mask |= MINIATURIZABLE;
+        if (d.role() == WindowRole.UTILITY) mask |= UTILITY_WINDOW;
+        return mask;
     }
 
     /// Positions the window within the chosen screen's visible work area using Cocoa coordinates.
@@ -203,6 +239,10 @@ final class MacOSWindowSurface extends MacOSSurface implements WindowSurface, Wi
         if (lifecycleState() == SurfaceLifecycleState.CLOSED) return;
         lock(false);
         attention(null);
+        if (ownerWindow != null) {
+            send(ownerWindow.window, "removeChildWindow:", window);
+            ownerWindow = null;
+        }
         for (var slot : java.util.List.copyOf(slots)) slot.close();
         for (var child : List.copyOf(host.surfaces))
             if (child instanceof MacOSPopupSurface panel && panel.owner==this) panel.close();
@@ -284,6 +324,7 @@ final class MacOSWindowSurface extends MacOSSurface implements WindowSurface, Wi
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == WindowStateCapability.class) return type.cast(states);
         if (type == PointerLockCapability.class) return type.cast(pointer);
+        if (type == WindowModalityCapability.class) return type.cast(this);
         return super.queryCapability(type);
     }
 

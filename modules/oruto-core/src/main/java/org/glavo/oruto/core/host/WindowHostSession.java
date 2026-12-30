@@ -110,6 +110,10 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private final List<Consumer<Boolean>> focusListeners = new ArrayList<>();
     /// Native activation state.
     private boolean windowFocused = true;
+    /// True when input is blocked by an active modal window managed by {@link WindowManager}.
+    private boolean modalBlocked;
+    /// Callback notifying the blocking modal window when the user tries to interact with this blocked surface.
+    private @Nullable Runnable modalAttentionHandler;
     /// Logical commits remain available when visual work is suspended.
     private boolean active;
     /// No callbacks or new submissions are accepted after retirement begins.
@@ -191,7 +195,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             envCoordinator.attachSubscriptions();
             pads = ControllerSubscriptions.attach(host, router, controllerPolicy);
             mirrorCoordinator = new SessionMirrorCoordinator(surface, controllerPolicy, pads, popups,
-                    this::input, imeCoordinator);
+                    this::input, imeCoordinator, () -> modalBlocked);
         } catch (RuntimeException | Error ex) {
             envCoordinator.unsubscribeBack();
             envCoordinator.unsubscribeTopology();
@@ -525,9 +529,54 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         });
     }
 
+    /// Whether input to this session is currently blocked by an active modal window.
+    public boolean isModalBlocked() { return modalBlocked; }
+
+    /// Updates authoritative modal blocking, cancelling active gestures, popups, and IME when blocked.
+    void setModalBlocked(boolean blocked, @Nullable Runnable attentionHandler) {
+        modalAttentionHandler = blocked ? attentionHandler : null;
+        if (modalBlocked == blocked) return;
+        modalBlocked = blocked;
+        if (blocked) {
+            if (!popups.isEmpty()) for (var child : List.copyOf(popups)) child.close();
+            hover = null;
+            router.reset();
+            if (pointerLock != null) pointerLock.setPointerLocked(false);
+            imeCoordinator.setSuspended(true);
+            if (!closed) {
+                whenIdle(() -> {
+                    if (closed || !modalBlocked) return;
+                    ui.inputDispatcher().cancelAllInteractions();
+                    ui.focusManager().suspendWindowFocus();
+                    imeCoordinator.syncEditor();
+                });
+            }
+        } else if (!closed) {
+            if (popups.isEmpty()) imeCoordinator.setSuspended(false);
+        }
+    }
+
+    /// Restores focus cleanly to this window after a blocking modal closes.
+    void restoreFocusAfterModal() {
+        if (closed || modalBlocked) return;
+        whenIdle(() -> {
+            if (closed || modalBlocked) return;
+            windowFocused = true;
+            router.focused = true;
+            ui.focusManager().restoreWindowFocus();
+            imeCoordinator.syncEditor();
+        });
+    }
+
     /// Uses the presented hit revision, keeping committed scrolling distinct from prediction.
     @Override public void onPointerEvent(HostPointerEvent event) {
         if (closed) return;
+        if (modalBlocked) {
+            if (event.action() == HostPointerAction.DOWN && modalAttentionHandler != null) {
+                modalAttentionHandler.run();
+            }
+            return;
+        }
         var visual = pump.presentedVisualPose();
         long version = visual == PresentedVisualPose.EMPTY ? pump.presented() : visual.commitVersion();
         @Nullable HitTestSnapshot hits = ui.hitTestSnapshot(version);
@@ -597,7 +646,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
 
     /// Printable text may arrive separately from its physical transition.
     @Override public void onKeyEvent(HostKeyEvent event) {
-        if (closed) return;
+        if (closed || modalBlocked) return;
         if (!popups.isEmpty()) {
             popups.getLast().deliverKeyEvent(event);
             return;
@@ -634,6 +683,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
 
     /// Saves the active mount across deactivation and cancels pointer gestures.
     @Override public void onFocusChanged(boolean focused) {
+        if (modalBlocked && focused) return;
         if (!focused && pointerLock != null) pointerLock.setPointerLocked(false);
         if (windowFocused == focused) return;
         windowFocused = focused;
@@ -705,7 +755,13 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     }
 
     /// Executes the selected close policy outside any active UI phase.
-    @Override public void onCloseRequested() { whenIdle(closeHandler); }
+    @Override public void onCloseRequested() {
+        if (modalBlocked) {
+            if (modalAttentionHandler != null) modalAttentionHandler.run();
+            return;
+        }
+        whenIdle(closeHandler);
+    }
 
     /// Retires all child renderers even when one presenter or disposal callback fails.
     private void closeChildren() {

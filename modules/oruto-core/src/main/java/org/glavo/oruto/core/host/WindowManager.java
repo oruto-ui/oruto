@@ -9,7 +9,11 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.EnvironmentKey;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.WindowDescriptor;
+import org.glavo.oruto.spi.host.WindowModality;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
+import org.glavo.oruto.spi.surface.AttentionUrgency;
+import org.glavo.oruto.spi.surface.WindowModalityCapability;
+import org.glavo.oruto.spi.surface.WindowStateCapability;
 import org.glavo.oruto.spi.surface.WindowSurface;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -39,6 +43,8 @@ public final class WindowManager implements AutoCloseable {
     private RenderExecutor defaultExecutor;
     /// Live managed windows in creation order.
     private final List<ManagedWindow> liveWindows = new ArrayList<>();
+    /// Live modal windows in opening order (stack for deterministic nested unwind).
+    private final List<ManagedWindow> activeModals = new ArrayList<>();
     /// Singleton window index keyed by {@link WindowSpec#key()}.
     private final Map<String, ManagedWindow> byKey = new LinkedHashMap<>();
     /// Reactive snapshot of currently open managed windows.
@@ -139,6 +145,9 @@ public final class WindowManager implements AutoCloseable {
             throw new IllegalStateException("Window already open for key: " + key);
         }
         @Nullable ManagedWindow owner = spec.owner();
+        if (spec.modality() == WindowModality.WINDOW_MODAL && owner == null) {
+            throw new IllegalArgumentException("WINDOW_MODAL requires an owner window");
+        }
         if (owner != null && (!owner.isOpen() || !liveWindows.contains(owner))) {
             throw new IllegalArgumentException("Owner window must be open and managed by this WindowManager");
         }
@@ -148,7 +157,12 @@ public final class WindowManager implements AutoCloseable {
             throw new IllegalStateException("Primary window is already open");
         }
 
-        WindowSurface surface = existing != null ? existing : host.createWindow(spec.descriptor());
+        WindowDescriptor effectiveDescriptor = spec.descriptor()
+                .withRole(spec.role())
+                .withModality(spec.modality())
+                .withOwnerSurface(owner == null ? null : owner.surface());
+
+        WindowSurface surface = existing != null ? existing : host.createWindow(effectiveDescriptor);
         SurfacePresenter presenter;
         boolean ownsPresenter;
         @Nullable SurfacePresenter explicitPresenter = spec.presenter();
@@ -198,7 +212,7 @@ public final class WindowManager implements AutoCloseable {
             throw ex;
         }
 
-        return registerManaged(key, isPrimary, owner, spec.descriptor(), surface, session, presenter,
+        return registerManaged(key, isPrimary, owner, effectiveDescriptor, surface, session, presenter,
                 ownsPresenter, spec.environment(), spec.closeGuard(), spec.background(), managed -> {
                     if (!spec.sizeConstraints().equals(WindowSizeConstraints.UNCONSTRAINED)) {
                         managed.setSizeConstraints(spec.sizeConstraints());
@@ -237,6 +251,7 @@ public final class WindowManager implements AutoCloseable {
         boolean addedLive = false;
         boolean addedKey = false;
         boolean addedChild = false;
+        boolean addedModal = false;
         boolean closeHandlerSet = false;
         try {
             focusListener = focused -> handleFocusChanged(managed, focused);
@@ -256,9 +271,18 @@ public final class WindowManager implements AutoCloseable {
                 managed.owner().addOwnedChild(managed);
                 addedChild = true;
             }
+            if (managed.modality() != WindowModality.NONE) {
+                activeModals.add(managed);
+                addedModal = true;
+                recomputeModality();
+            }
             publishWindows();
             if (session.isWindowFocused()) focusedSignal.set(managed);
         } catch (RuntimeException | Error ex) {
+            if (addedModal) {
+                activeModals.remove(managed);
+                recomputeModality();
+            }
             if (addedChild && managed.owner() != null) managed.owner().removeOwnedChild(managed);
             if (addedKey && managed.key() != null) byKey.remove(managed.key(), managed);
             if (managed.isPrimary()) primaryWindow = previousPrimary;
@@ -369,13 +393,82 @@ public final class WindowManager implements AutoCloseable {
         }
     }
 
+    /// Reports whether input to {@code window} is currently blocked by any open modal window.
+    public boolean isBlocked(ManagedWindow window) {
+        return blockingModal(window) != null;
+    }
+
+    /// Returns the newest open modal window currently blocking {@code window}, or null if interactive.
+    public @Nullable ManagedWindow blockingModal(ManagedWindow window) {
+        Objects.requireNonNull(window, "window");
+        for (int i = activeModals.size() - 1; i >= 0; i--) {
+            var modal = activeModals.get(i);
+            if (!modal.isOpen()) continue;
+            if (window == modal || isOwnedDescendant(window, modal)) continue;
+            if (modal.modality() == WindowModality.APPLICATION_MODAL) return modal;
+            @Nullable ManagedWindow owner = modal.owner();
+            if (modal.modality() == WindowModality.WINDOW_MODAL && owner != null) {
+                if (window == owner || isOwnedDescendant(window, owner) || isOwnedDescendant(owner, window)) {
+                    return modal;
+                }
+            }
+        }
+        return null;
+    }
+
+    /// Returns true when {@code candidate} descends from {@code ancestor} through {@link ManagedWindow#owner()}.
+    private static boolean isOwnedDescendant(ManagedWindow candidate, ManagedWindow ancestor) {
+        @Nullable ManagedWindow current = candidate.owner();
+        while (current != null) {
+            if (current == ancestor) return true;
+            current = current.owner();
+        }
+        return false;
+    }
+
+    /// Recomputes authoritative blocked status for every live window without prematurely unblocking nested owners.
+    private void recomputeModality() {
+        for (var window : List.copyOf(liveWindows)) {
+            if (!window.isOpen()) continue;
+            @Nullable ManagedWindow blocker = blockingModal(window);
+            boolean shouldBlock = blocker != null;
+            @Nullable Runnable attention = blocker == null ? null : () -> requestModalAttention(blocker);
+            window.session().setModalBlocked(shouldBlock, attention);
+            if (window.updateModalBlocked(shouldBlock)) {
+                @Nullable var cap = window.surface().queryCapability(WindowModalityCapability.class);
+                if (cap != null) cap.setNativeInputBlocked(shouldBlock);
+            }
+        }
+    }
+
+    /// Raises or flashes the active modal window when the user interacts with a blocked window.
+    private static void requestModalAttention(ManagedWindow modal) {
+        if (!modal.isOpen()) return;
+        @Nullable var cap = modal.surface().queryCapability(WindowModalityCapability.class);
+        if (cap != null) {
+            cap.requestAttention();
+        } else {
+            @Nullable var state = modal.surface().queryCapability(WindowStateCapability.class);
+            if (state != null) state.requestAttention(AttentionUrgency.INFORMATIONAL);
+        }
+        modal.surface().requestWakeup();
+    }
+
     /// Removes a closed window, releases its owned presenter, and evaluates the configured close policy.
     private void handleWindowClosed(ManagedWindow window) {
         boolean removed = liveWindows.remove(window);
+        boolean wasModal = activeModals.remove(window);
         if (window.key() != null) byKey.remove(window.key(), window);
         boolean wasPrimary = window == primaryWindow;
         if (wasPrimary) primaryWindow = null;
         if (focusedSignal.peek() == window) focusedSignal.set(null);
+        if (wasModal) {
+            recomputeModality();
+            @Nullable ManagedWindow owner = window.owner();
+            if (owner != null && owner.isOpen() && !isBlocked(owner)) {
+                owner.session().restoreFocusAfterModal();
+            }
+        }
         if (removed) publishWindows();
         try {
             window.markClosedAndReleasePresenter();
@@ -426,6 +519,7 @@ public final class WindowManager implements AutoCloseable {
         try {
             closeRemaining();
         } finally {
+            activeModals.clear();
             liveWindows.clear();
             byKey.clear();
             primaryWindow = null;

@@ -110,6 +110,12 @@ public final class WaylandProtocolDefs {
         define("xdg_popup", 7,
                 "destroy: grab:ou:wl_seat reposition:3ou:xdg_positioner",
                 "configure:iiii popup_done: repositioned:3u");
+        define("xdg_wm_dialog_v1", 1,
+                "destroy: get_xdg_dialog:no:xdg_dialog_v1:xdg_toplevel",
+                "");
+        define("xdg_dialog_v1", 1,
+                "destroy: set_modal: unset_modal:",
+                "");
         define("wp_fractional_scale_manager_v1", 1,
                 "destroy: get_fractional_scale:no:wp_fractional_scale_v1:wl_surface",
                 "");

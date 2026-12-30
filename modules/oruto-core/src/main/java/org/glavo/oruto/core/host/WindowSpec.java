@@ -7,6 +7,8 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.spi.host.WindowDescriptor;
+import org.glavo.oruto.spi.host.WindowModality;
+import org.glavo.oruto.spi.host.WindowRole;
 import org.glavo.oruto.spi.surface.WindowSurface;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
@@ -177,6 +179,10 @@ public final class WindowSpec {
     private WindowState initialState = WindowState.NORMAL;
     /// Logical client bounds.
     private WindowSizeConstraints constraints = WindowSizeConstraints.UNCONSTRAINED;
+    /// Semantic window role hinting native chrome and taskbar presence.
+    private WindowRole role = WindowRole.NORMAL;
+    /// Modality blocking scope coordinated by {@link WindowManager}.
+    private WindowModality modality = WindowModality.NONE;
 
     /// Initial state request.
     public WindowState initialState() { return initialState; }
@@ -196,5 +202,19 @@ public final class WindowSpec {
     /// Changes or clears the upper bound.
     public WindowSpec maxSize(@Nullable Size value) {
         return sizeConstraints(new WindowSizeConstraints(constraints.minLogicalSize(), value));
+    }
+    /// Semantic window role applied on creation.
+    public WindowRole role() { return role; }
+    /// Sets the semantic window role hinting OS chrome, taskbar entry, and floating behavior.
+    public WindowSpec role(WindowRole value) {
+        role = Objects.requireNonNull(value);
+        return this;
+    }
+    /// Modality scope enforced by {@link WindowManager}.
+    public WindowModality modality() { return modality; }
+    /// Sets the modality scope for this window. {@link WindowModality#WINDOW_MODAL} requires an {@link #owner(ManagedWindow)}.
+    public WindowSpec modality(WindowModality value) {
+        modality = Objects.requireNonNull(value);
+        return this;
     }
 }

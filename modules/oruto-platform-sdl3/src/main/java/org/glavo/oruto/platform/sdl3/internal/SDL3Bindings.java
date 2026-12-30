@@ -87,6 +87,10 @@ final class SDL3Bindings implements AutoCloseable {
     private final MethodHandle getWindowPosition;
     /// SDL_SetWindowResizable.
     private final MethodHandle setWindowResizable;
+    /// Optional SDL_SetWindowParent.
+    private final @Nullable MethodHandle setWindowParent;
+    /// Optional SDL_SetWindowModal.
+    private final @Nullable MethodHandle setWindowModal;
     /// SDL_SetWindowIcon.
     private final MethodHandle setWindowIcon;
     /// SDL_GetWindowFlags.
@@ -325,6 +329,12 @@ final class SDL3Bindings implements AutoCloseable {
         setWindowPosition = bind(symbols, "SDL_SetWindowPosition", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, JAVA_INT, JAVA_INT));
         getWindowPosition = bind(symbols, "SDL_GetWindowPosition", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, ADDRESS, ADDRESS));
         setWindowResizable = bind(symbols, "SDL_SetWindowResizable", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, JAVA_BYTE));
+        setWindowParent = symbols.find("SDL_SetWindowParent")
+                .map(addr -> LINKER.downcallHandle(addr, FunctionDescriptor.of(JAVA_BYTE, ADDRESS, ADDRESS)))
+                .orElse(null);
+        setWindowModal = symbols.find("SDL_SetWindowModal")
+                .map(addr -> LINKER.downcallHandle(addr, FunctionDescriptor.of(JAVA_BYTE, ADDRESS, JAVA_BYTE)))
+                .orElse(null);
         setWindowIcon = bind(symbols, "SDL_SetWindowIcon", FunctionDescriptor.of(JAVA_BYTE, ADDRESS, ADDRESS));
         getWindowFlags = bind(symbols, "SDL_GetWindowFlags", FunctionDescriptor.of(JAVA_LONG, ADDRESS));
         getDisplayForWindow = bind(symbols, "SDL_GetDisplayForWindow", FunctionDescriptor.of(JAVA_INT, ADDRESS));
@@ -788,6 +798,26 @@ final class SDL3Bindings implements AutoCloseable {
             return (byte) setWindowResizable.invokeExact(window, (byte) (resizable ? 1 : 0)) != 0;
         } catch (Throwable failure) {
             throw failed("SDL_SetWindowResizable", failure);
+        }
+    }
+
+    /// Calls optional SDL_SetWindowParent when exported by the loaded SDL3 library.
+    boolean setWindowParent(MemorySegment window, MemorySegment parent) {
+        if (setWindowParent == null) return false;
+        try {
+            return (byte) setWindowParent.invokeExact(window, parent) != 0;
+        } catch (Throwable failure) {
+            throw failed("SDL_SetWindowParent", failure);
+        }
+    }
+
+    /// Calls optional SDL_SetWindowModal when exported by the loaded SDL3 library.
+    boolean setWindowModal(MemorySegment window, boolean modal) {
+        if (setWindowModal == null) return false;
+        try {
+            return (byte) setWindowModal.invokeExact(window, (byte) (modal ? 1 : 0)) != 0;
+        } catch (Throwable failure) {
+            throw failed("SDL_SetWindowModal", failure);
         }
     }
 

@@ -2,6 +2,7 @@ package org.glavo.oruto.platform.xdg.internal;
 
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
+import org.glavo.oruto.spi.host.WindowRole;
 import org.glavo.oruto.spi.surface.*;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -35,6 +36,23 @@ public final class XDGWindowPolicy {
                 resizable ? maximum(max.width(), scale) : width,
                 resizable ? maximum(max.height(), scale) : height,
                 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    }
+
+    /// Wayland optional modal dialog protocol global name.
+    public static final String XDG_DIALOG_GLOBAL = "xdg_wm_dialog_v1";
+
+    /// Returns the EWMH {@code _NET_WM_WINDOW_TYPE} atom name corresponding to {@code role}.
+    public static String x11WindowTypeAtom(WindowRole role) {
+        return switch (role) {
+            case NORMAL -> "_NET_WM_WINDOW_TYPE_NORMAL";
+            case DIALOG -> "_NET_WM_WINDOW_TYPE_DIALOG";
+            case UTILITY -> "_NET_WM_WINDOW_TYPE_UTILITY";
+        };
+    }
+
+    /// Reports whether Wayland native modal hints can be emitted (otherwise client-side gating applies).
+    public static boolean supportsWaylandModalDialog(boolean dialogGlobalPresent, boolean modal) {
+        return dialogGlobalPresent && modal;
     }
 
     /// X11 has no separate flags per axis.
