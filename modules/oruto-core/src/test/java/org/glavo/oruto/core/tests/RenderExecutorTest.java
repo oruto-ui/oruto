@@ -2,7 +2,7 @@ package org.glavo.oruto.core.tests;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.scene.composition.*;
@@ -58,7 +58,7 @@ final class RenderExecutorTest {
                             busy.set(false);
                         }
                     };
-                    var session = new WindowHostSession(host, host.createWindow(WINDOW), new UiRuntime(),
+                    var session = new WindowHostSession(host, host.createWindow(WINDOW), new UIRuntime(),
                             presenter, new ResourceLifecycleTracker(), pool);
                     sessions.add(session);
                     var root = Box.create();
@@ -93,7 +93,7 @@ final class RenderExecutorTest {
             return now.get();
         }, 1); var pool = RenderExecutor.sharedPool(1)) {
             var surface = host.createWindow(WINDOW);
-            var session = new WindowHostSession(host, surface, new UiRuntime(), (target, scene, damage) -> {
+            var session = new WindowHostSession(host, surface, new UIRuntime(), (target, scene, damage) -> {
                 presented.countDown();
                 return true;
             }, new ResourceLifecycleTracker(), pool);

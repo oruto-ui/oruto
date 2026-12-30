@@ -2,7 +2,7 @@ package org.glavo.oruto.terminal.tests;
 
 import org.jetbrains.annotations.NotNullByDefault;
 import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.terminal.*;
 import org.glavo.oruto.terminal.spi.*;
@@ -174,7 +174,7 @@ final class VtParserProtocolTest {
     /// A partial synchronized burst has one monotonic fuse and does not publish intermediate metadata.
     @Test void synchronize() {
         var log = new AnsiLogTransport();
-        try (var ui = new UiRuntime(); var session = new TerminalSession(log)) {
+        try (var ui = new UIRuntime(); var session = new TerminalSession(log)) {
             var now = new AtomicLong(7);
             ui.setMonotonicClock(now::get);
             var wakes = new AtomicInteger();
@@ -201,7 +201,7 @@ final class VtParserProtocolTest {
     /// A final title update between notification and paint must not be lost when the guest goes idle.
     @Test void lateMetadata() {
         var log = new AnsiLogTransport();
-        try (var ui = new UiRuntime(); var session = new TerminalSession(log)) {
+        try (var ui = new UIRuntime(); var session = new TerminalSession(log)) {
             var queue = new ArrayDeque<Runnable>();
             session.attach(ui, queue::add, () -> {});
             session.snapshot();

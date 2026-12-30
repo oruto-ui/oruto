@@ -1,6 +1,6 @@
 package org.glavo.oruto.media.mpv.internal;
 
-import org.glavo.oruto.media.mpv.MpvProbeStatus;
+import org.glavo.oruto.media.mpv.MPVProbeStatus;
 import org.jetbrains.annotations.NotNullByDefault;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
@@ -17,24 +17,24 @@ final class WindowsLibrary {
     /// Process-lifetime system library.
     private static final SymbolLookup KERNEL = SymbolLookup.libraryLookup("kernel32.dll", Arena.global());
     /// Loads with per-call search flags.
-    private static final MethodHandle LOAD = bind(MpvAbi.LoadLibraryExW);
+    private static final MethodHandle LOAD = bind(MPVNativeABI.LoadLibraryExW);
     /// Captures the error before JVM transitions can overwrite the thread's last error.
     private static final StructLayout STATE = Linker.Option.captureStateLayout();
     /// Windows error field within the native call state.
     private static final long ERROR = STATE.byteOffset(MemoryLayout.PathElement.groupElement("GetLastError"));
     /// Resolves exported functions on this library only.
-    private static final MethodHandle ADDRESS = bind(MpvAbi.GetProcAddress);
+    private static final MethodHandle ADDRESS = bind(MPVNativeABI.GetProcAddress);
     /// Releases only unsuccessful probes.
-    private static final MethodHandle FREE = bind(MpvAbi.FreeLibrary);
+    private static final MethodHandle FREE = bind(MPVNativeABI.FreeLibrary);
 
     /// Static loader operations.
     private WindowsLibrary() {}
 
     /// Links kernel functions once.
-    private static MethodHandle bind(MpvAbi api) {
+    private static MethodHandle bind(MPVNativeABI api) {
         var address = KERNEL.find(api.name()).orElseThrow();
         var linker = Linker.nativeLinker();
-        return api == MpvAbi.LoadLibraryExW
+        return api == MPVNativeABI.LoadLibraryExW
                 ? linker.downcallHandle(address, api.descriptor, Linker.Option.captureCallState("GetLastError"))
                 : linker.downcallHandle(address, api.descriptor);
     }
@@ -53,12 +53,12 @@ final class WindowsLibrary {
             if (handle.address() == 0) {
                 int code = state.get(ValueLayout.JAVA_INT, ERROR);
                 var status = switch (code) {
-                    case 2, 3 -> MpvProbeStatus.NOT_FOUND;
-                    case 126 -> MpvProbeStatus.MISSING_DEPENDENCIES;
-                    case 193, 216 -> MpvProbeStatus.WRONG_ARCHITECTURE;
-                    default -> MpvProbeStatus.LOAD_FAILED;
+                    case 2, 3 -> MPVProbeStatus.NOT_FOUND;
+                    case 126 -> MPVProbeStatus.MISSING_DEPENDENCIES;
+                    case 193, 216 -> MPVProbeStatus.WRONG_ARCHITECTURE;
+                    default -> MPVProbeStatus.LOAD_FAILED;
                 };
-                throw new MpvLibrary.Failure(status, "LoadLibraryExW failed with Windows error " + code);
+                throw new MPVLibrary.Failure(status, "LoadLibraryExW failed with Windows error " + code);
             }
             handle.reinterpret(1, lifetime, WindowsLibrary::release);
             return name -> find(handle, name);

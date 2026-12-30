@@ -55,7 +55,7 @@ final class PolarChartPainter {
             top += sl.extent().height() + 4f;
         }
 
-        @Nullable Rect exportBtn = showExport ? ChartChrome.paintExportPdfButton(canvas, w, PAD, palette) : null;
+        @Nullable Rect exportBtn = showExport ? ChartChrome.paintExportPDFButton(canvas, w, PAD, palette) : null;
 
         var legends = new ArrayList<LegendHit>(model.traces().size());
         float legendRightReserve = 0f;
@@ -381,7 +381,7 @@ final class PolarChartPainter {
             top += sl.extent().height() + 4f;
         }
 
-        @Nullable Rect exportBtn = showExport ? ChartChrome.paintExportPdfButton(canvas, w, PAD, palette) : null;
+        @Nullable Rect exportBtn = showExport ? ChartChrome.paintExportPDFButton(canvas, w, PAD, palette) : null;
 
         double total = 0.0;
         for (var slice : model.slices()) {

@@ -67,7 +67,7 @@ public final class SankeyChart extends Widget implements OverlayPainter {
         return new SankeyChart(Objects.requireNonNull(model, "model"));
     }
 
-    public SankeyChart onExportPdf(@Nullable Consumer<Scene> exporter) {
+    public SankeyChart onExportPDF(@Nullable Consumer<Scene> exporter) {
         this.pdfExporter = exporter;
         markDirty(DirtyDomain.PAINT);
         return this;
@@ -140,7 +140,7 @@ public final class SankeyChart extends Widget implements OverlayPainter {
             top += sl.extent().height() + 6f;
         }
 
-        @Nullable Rect exportBtn = showExport ? ChartChrome.paintExportPdfButton(canvas, w, PAD, palette) : null;
+        @Nullable Rect exportBtn = showExport ? ChartChrome.paintExportPDFButton(canvas, w, PAD, palette) : null;
 
         // Reserve subtle label space on edges so outer column labels fit inside card cleanly.
         float flowX = PAD + 4f;

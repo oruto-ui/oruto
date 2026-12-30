@@ -45,7 +45,7 @@ final class EssentialFormWidgetsTest {
                     var box = requireNonNull(bounds).worldBounds();
                     assertEquals(theme.height(ControlSize.S), mode.isVertical() ? box.width() : box.height());
                     if (density == Density.COMFORTABLE && mode == WritingMode.HORIZONTAL_TB) {
-                        assertTrue(app.renderPng(SceneRenderResources.EMPTY).length > 100);
+                        assertTrue(app.renderPNG(SceneRenderResources.EMPTY).length > 100);
                     }
                 }
             }
@@ -87,7 +87,7 @@ final class EssentialFormWidgetsTest {
             assertEquals(0, escapes.get());
             app.pressKey(ESCAPE, 0, null);
             assertEquals(1, escapes.get());
-            assertTrue(app.renderPng(SceneRenderResources.EMPTY).length > 100);
+            assertTrue(app.renderPNG(SceneRenderResources.EMPTY).length > 100);
         }
     }
 

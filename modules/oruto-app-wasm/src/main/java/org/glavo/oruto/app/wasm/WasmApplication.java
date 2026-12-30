@@ -1,9 +1,9 @@
 package org.glavo.oruto.app.wasm;
 
 import org.glavo.oruto.core.font.FontManager;
-import org.glavo.oruto.core.font.SvgGlyphRendererProvider;
+import org.glavo.oruto.core.font.SVGGlyphRendererProvider;
 import org.glavo.oruto.spi.font.SystemFontProvider;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.platform.wasm.WasmCanvas;
@@ -48,8 +48,8 @@ public final class WasmApplication implements AutoCloseable {
     public FontManager createFontManager(SystemFontProvider provider) {
         if (closed) throw new IllegalStateException("Application closed");
         var fonts = new FontManager(provider, tracker);
-        ServiceLoader.load(SvgGlyphRendererProvider.class).findFirst()
-                .ifPresent(svgProvider -> fonts.setSvgGlyphRenderer(svgProvider.create()));
+        ServiceLoader.load(SVGGlyphRendererProvider.class).findFirst()
+                .ifPresent(svgProvider -> fonts.setSVGGlyphRenderer(svgProvider.create()));
         onClose(fonts::close);
         return fonts;
     }
@@ -70,7 +70,7 @@ public final class WasmApplication implements AutoCloseable {
             var canvas = WasmCanvas.open(canvasId);
             onClose(canvas::close);
             var presenter = new WasmPresenter(canvas, assetBase, resources, tracker);
-            var ui = new UiRuntime();
+            var ui = new UIRuntime();
             WindowHostSession window;
             try {
                 window = new WindowHostSession(canvas.host(), canvas.window(), ui, presenter, tracker,

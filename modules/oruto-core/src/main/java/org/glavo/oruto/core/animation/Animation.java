@@ -2,7 +2,7 @@ package org.glavo.oruto.core.animation;
 
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.core.FrameTicker;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -13,7 +13,7 @@ public abstract sealed class Animation implements FrameTicker permits AnimationC
     /// Natural duration at unit playback rate.
     private final long durationNanos;
     /// Optional owner for commit ticks and deferred cues.
-    private @Nullable UiRuntime runtime;
+    private @Nullable UIRuntime runtime;
     /// True after the bound scope closes.
     private boolean disposed;
     /// Controlling group for a dependent clock.
@@ -36,7 +36,7 @@ public abstract sealed class Animation implements FrameTicker permits AnimationC
     }
 
     /// Registers this clock for the lifetime of a UI scope. A clock can be bound only once.
-    public final void bind(UiRuntime runtime, EffectScope scope) {
+    public final void bind(UIRuntime runtime, EffectScope scope) {
         requireStandalone();
         Objects.requireNonNull(runtime).checkThread();
         if (scope.isDisposed()) throw new IllegalStateException("Disposed animation scope");

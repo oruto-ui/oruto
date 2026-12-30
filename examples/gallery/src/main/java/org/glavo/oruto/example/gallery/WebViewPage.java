@@ -224,7 +224,7 @@ final class WebViewPage {
 
         MarkdownPreview(WebViewEngineProvider engine) {
             controller = new WebViewController(WebViewConfig.builder()
-                    .initialUrl("oruto://markdown/index.html").build(), engine);
+                    .initialURL("oruto://markdown/index.html").build(), engine);
         }
 
         @Override protected Widget build(BuildContext cx) {
@@ -315,7 +315,7 @@ final class WebViewPage {
         /// Mounts one content source at a time.
         OsrViewport(@Nullable MarkdownPreview browser) {
             if (browser == null) {
-                fallback = new WebViewController(WebViewConfig.builder().initialHtml("<title>Telemetry</title>").build(), osr);
+                fallback = new WebViewController(WebViewConfig.builder().initialHTML("<title>Telemetry</title>").build(), osr);
                 surface = new WebViewWidget(fallback);
             } else {
                 fallback = null;

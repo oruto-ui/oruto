@@ -6,7 +6,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.CommitPhaseViolationException;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.dnd.*;
@@ -30,8 +30,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class ScrollDriverTest {
     /// Mounts a square viewport at animation time zero.
-    private static UiRuntime mount(Widget root, boolean reduced) {
-        var ui = new UiRuntime();
+    private static UIRuntime mount(Widget root, boolean reduced) {
+        var ui = new UIRuntime();
         ui.configureViewport(new Size(100, 100), 1, Color.WHITE);
         ui.mount(root, Environment.empty().with(Environment.REDUCED_MOTION, reduced));
         ui.commitFrame(0);
@@ -39,7 +39,7 @@ final class ScrollDriverTest {
     }
 
     /// Dispatches one contact and commits any resulting frame.
-    private static void touch(UiRuntime ui, PointerAction action, float x, float y, long ms) {
+    private static void touch(UIRuntime ui, PointerAction action, float x, float y, long ms) {
         long time = ms * 1_000_000;
         ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.TOUCH, action, x, y, time,
                 ui.surfaceGeneration(), ui.commitVersion()));
@@ -47,13 +47,13 @@ final class ScrollDriverTest {
     }
 
     /// Dispatches one wheel sample without committing a second frame.
-    private static void wheel(UiRuntime ui, float dx, float dy) {
+    private static void wheel(UIRuntime ui, float dx, float dy) {
         ui.inputDispatcher().dispatch(new PointerEvent(2, PointerKind.MOUSE, StylusTool.NONE,
                 SCROLL, 50, 50, 0, dx, dy, false, 0, 0, 0, 1, ui.surfaceGeneration(), ui.commitVersion()));
     }
 
     /// Sends a precision sample including zero-distance phase transitions.
-    private static void pad(UiRuntime ui, ScrollPhase phase, float dy, boolean momentum) {
+    private static void pad(UIRuntime ui, ScrollPhase phase, float dy, boolean momentum) {
         ui.inputDispatcher().dispatch(new PointerEvent(2, PointerKind.MOUSE, StylusTool.NONE,
                 SCROLL, 50, 50, 0, 0, dy, false, 0, 0, 0, 1, ui.surfaceGeneration(), ui.commitVersion())
                 .withScrollMetadata(ScrollSource.TRACKPAD, phase, true, momentum));

@@ -3,17 +3,17 @@ package org.glavo.oruto.charts.scene3d.tests;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.charts.scene3d.Chart3D;
-import org.glavo.oruto.charts.scene3d.Hover3dInfo;
-import org.glavo.oruto.charts.scene3d.Plot3dModel;
-import org.glavo.oruto.charts.scene3d.Plot3dSpace;
+import org.glavo.oruto.charts.scene3d.Hover3DInfo;
+import org.glavo.oruto.charts.scene3d.Plot3DModel;
+import org.glavo.oruto.charts.scene3d.Plot3DSpace;
 import org.glavo.oruto.charts.data.CategoryColumn;
 import org.glavo.oruto.charts.data.DoubleColumn;
 import org.glavo.oruto.charts.scale.AxisRange;
 import org.glavo.oruto.charts.scale.ColorScale;
 import org.glavo.oruto.charts.scale.LinearScale;
-import org.glavo.oruto.charts.scene3d.Line3dTrace;
-import org.glavo.oruto.charts.scene3d.Scatter3dTrace;
-import org.glavo.oruto.charts.scene3d.Surface3dTrace;
+import org.glavo.oruto.charts.scene3d.Line3DTrace;
+import org.glavo.oruto.charts.scene3d.Scatter3DTrace;
+import org.glavo.oruto.charts.scene3d.Surface3DTrace;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.print.PageOptions;
 import org.glavo.oruto.print.PDFDocument;
@@ -21,11 +21,11 @@ import org.glavo.oruto.print.PDFImageData;
 import org.glavo.oruto.print.PDFPixelFormat;
 import org.glavo.oruto.print.PDFResources;
 import org.glavo.oruto.scene.tree.Scene;
-import org.glavo.oruto.scene3d.Scene3d;
-import org.glavo.oruto.scene3d.Software3dRasterizer;
+import org.glavo.oruto.scene3d.Scene3D;
+import org.glavo.oruto.scene3d.Software3DRasterizer;
 import org.glavo.oruto.scene3d.math.Vec3;
 import org.glavo.oruto.scene3d.math.Vec4;
-import org.glavo.oruto.scene3d.mesh.Mesh3d;
+import org.glavo.oruto.scene3d.mesh.Mesh3D;
 import org.glavo.oruto.spi.gpu.GPUTopology;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.Themes;
@@ -45,8 +45,8 @@ import static org.junit.jupiter.api.Assertions.*;
 final class Charts37CTest {
     /// Verifies bidirectional asymmetric data <-> scene cube coordinate mapping with data Z mapped to scene +Y.
     @Test
-    void plot3dSpaceRoundTrip() {
-        var space = new Plot3dSpace(
+    void plot3DSpaceRoundTrip() {
+        var space = new Plot3DSpace(
                 new AxisRange(100.0, 200.0),
                 new AxisRange(-5.0, 5.0),
                 new AxisRange(0.0, 1000.0),
@@ -85,13 +85,13 @@ final class Charts37CTest {
                 plane[r * n + c] = 0.0;
             }
         }
-        var model = Plot3dModel.builder()
+        var model = Plot3DModel.builder()
                 .title("Intersecting Surfaces")
-                .addTrace(Surface3dTrace.of("Ripple", DoubleColumn.of(coords), DoubleColumn.of(coords), DoubleColumn.of(ripple))
+                .addTrace(Surface3DTrace.of("Ripple", DoubleColumn.of(coords), DoubleColumn.of(coords), DoubleColumn.of(ripple))
                         .colorScale(ColorScale.VIRIDIS)
                         .showWireframe(true)
                         .projectContourFloor(true))
-                .addTrace(Surface3dTrace.of("Plane", DoubleColumn.of(coords), DoubleColumn.of(coords), DoubleColumn.of(plane))
+                .addTrace(Surface3DTrace.of("Plane", DoubleColumn.of(coords), DoubleColumn.of(coords), DoubleColumn.of(plane))
                         .solidColor(Color.srgb(0.95f, 0.25f, 0.25f))
                         .opacity(0.9f))
                 .build();
@@ -100,23 +100,23 @@ final class Charts37CTest {
         try (var app = ChartTestSupport.host(640, 480)) {
             app.mount(ChartTestSupport.withEnv(chart, Themes.light()));
             app.commit();
-            Scene3d scene3d = chart.viewport().currentScene();
+            Scene3D scene3d = chart.viewport().currentScene();
             assertTrue(scene3d.nodes().stream().anyMatch(nd -> nd.id().equals("Ripple#wire")));
             assertTrue(scene3d.nodes().stream().anyMatch(nd -> nd.id().equals("Ripple#floor")));
 
             for (var nd : scene3d.nodes()) {
                 if (nd.mesh().topology() == GPUTopology.TRIANGLES && nd.id().equals("Ripple")) {
-                    Mesh3d m = nd.mesh();
+                    Mesh3D m = nd.mesh();
                     assertTrue(m.vertexCount() > 0);
                     for (int i = 0; i < m.vertexCount(); i++) {
-                        int o = i * Mesh3d.FLOATS_PER_VERTEX;
+                        int o = i * Mesh3D.FLOATS_PER_VERTEX;
                         Vec3 norm = new Vec3(m.vertexFloat(o + 4), m.vertexFloat(o + 5), m.vertexFloat(o + 6));
                         assertEquals(1f, norm.length(), 1e-2f, "Surface vertex normal must be unit length");
                     }
                 }
             }
 
-            int[] pixels = new Software3dRasterizer().render(scene3d, 160, 120);
+            int[] pixels = new Software3DRasterizer().render(scene3d, 160, 120);
             boolean sawRedPlane = false;
             boolean sawRipple = false;
             for (int px : pixels) {
@@ -131,9 +131,9 @@ final class Charts37CTest {
         }
     }
 
-    /// Verifies Scatter3dTrace batches all points into one Node3d Mesh3d and ray picking resolves exact index & label.
+    /// Verifies Scatter3DTrace batches all points into one Node3D Mesh3D and ray picking resolves exact index & label.
     @Test
-    void scatter3dBatchingAndExactRayPicking() {
+    void scatter3DBatchingAndExactRayPicking() {
         int count = 50;
         double[] xs = new double[count];
         double[] ys = new double[count];
@@ -153,15 +153,15 @@ final class Charts37CTest {
         // Place point #25 squarely at the center so a direct ray hits it cleanly.
         xs[25] = 0.0; ys[25] = 0.0; zs[25] = 5.0; sz[25] = 60.0;
 
-        var trace = Scatter3dTrace.of("Clusters", DoubleColumn.of(xs), DoubleColumn.of(ys), DoubleColumn.of(zs))
+        var trace = Scatter3DTrace.of("Clusters", DoubleColumn.of(xs), DoubleColumn.of(ys), DoubleColumn.of(zs))
                 .sizeColumn(DoubleColumn.of(sz), 0.03f, 0.09f)
                 .colorColumn(DoubleColumn.of(cv), ColorScale.PLASMA)
                 .labels(CategoryColumn.of(labels));
-        var hiddenTrace = Scatter3dTrace.of("Hidden", DoubleColumn.of(0.0), DoubleColumn.of(0.0), DoubleColumn.of(0.0))
+        var hiddenTrace = Scatter3DTrace.of("Hidden", DoubleColumn.of(0.0), DoubleColumn.of(0.0), DoubleColumn.of(0.0))
                 .id("hidden-trace")
                 .visible(false);
-        var model = Plot3dModel.builder().addTrace(trace).addTrace(hiddenTrace).showGridWalls(false).build();
-        var hovered = new AtomicReference<@Nullable Hover3dInfo>();
+        var model = Plot3DModel.builder().addTrace(trace).addTrace(hiddenTrace).showGridWalls(false).build();
+        var hovered = new AtomicReference<@Nullable Hover3DInfo>();
         var chart = Chart3D.of(model).onHover(hovered::set);
 
         try (var app = ChartTestSupport.host(640, 480)) {
@@ -171,7 +171,7 @@ final class Charts37CTest {
             // View straight down the Z axis so the surrounding radius-2 helix cannot occlude center point #25.
             chart.viewTop();
             app.commit();
-            Scene3d s = chart.viewport().currentScene();
+            Scene3D s = chart.viewport().currentScene();
             long scatterNodes = s.nodes().stream().filter(n -> n.id().equals("Clusters")).count();
             assertEquals(1, scatterNodes, "All scatter points must batch into a single Node3d");
 
@@ -182,18 +182,18 @@ final class Charts37CTest {
             float sx = vpRect.x() + (clip.x() / clip.w() * 0.5f + 0.5f) * vpRect.width();
             float sy = vpRect.y() + (0.5f - clip.y() / clip.w() * 0.5f) * vpRect.height();
             ChartTestSupport.pointer(app, PointerAction.MOVE, sx, sy, 0f, 0, 0, 10_000_000L);
-            Hover3dInfo info = requireNonNull(hovered.get(), "Hover pick must resolve point #25");
+            Hover3DInfo info = requireNonNull(hovered.get(), "Hover pick must resolve point #25");
             assertEquals(25, info.pointIndex());
             assertEquals("Pt-25", info.pointLabel());
         }
     }
 
-    /// Ensures Line3dTrace breaks cleanly across NaN entries with zero NaN vertices in the emitted LINES mesh.
+    /// Ensures Line3DTrace breaks cleanly across NaN entries with zero NaN vertices in the emitted LINES mesh.
     @Test
-    void line3dNanGapHandling() {
-        var model = Plot3dModel.builder()
+    void line3DNanGapHandling() {
+        var model = Plot3DModel.builder()
                 .showGridWalls(false)
-                .addTrace(Line3dTrace.of("Helix",
+                .addTrace(Line3DTrace.of("Helix",
                         DoubleColumn.of(0.0, 1.0, Double.NaN, 2.0, 3.0),
                         DoubleColumn.of(0.0, 1.0, 0.0, 2.0, 3.0),
                         DoubleColumn.of(0.0, 1.0, 0.0, 2.0, 3.0))
@@ -208,7 +208,7 @@ final class Charts37CTest {
             assertEquals(GPUTopology.LINES, node.mesh().topology());
             // Segment (0,1) + Segment (3,4) = 2 segments = 4 indices.
             assertEquals(4, node.mesh().indexCount(), "NaN break must yield exactly 2 line segments");
-            for (int i = 0; i < node.mesh().vertexCount() * Mesh3d.FLOATS_PER_VERTEX; i++) {
+            for (int i = 0; i < node.mesh().vertexCount() * Mesh3D.FLOATS_PER_VERTEX; i++) {
                 assertTrue(Float.isFinite(node.mesh().vertexFloat(i)), "Line3d mesh must contain no NaN values");
             }
         }
@@ -217,7 +217,7 @@ final class Charts37CTest {
     /// Checks adaptive back-wall flipping across opposite camera octants.
     @Test
     void adaptiveBackWallSelection() {
-        var space = new Plot3dSpace(new AxisRange(0, 1), new AxisRange(0, 1), new AxisRange(0, 1),
+        var space = new Plot3DSpace(new AxisRange(0, 1), new AxisRange(0, 1), new AxisRange(0, 1),
                 LinearScale.INSTANCE, LinearScale.INSTANCE, LinearScale.INSTANCE, 1f, 1f, 1f);
         float[] frontRightTop = space.backWallCoords(new Vec3(3f, 2f, 3f));
         assertArrayEquals(new float[] {-1f, -1f, -1f}, frontRightTop);
@@ -229,9 +229,9 @@ final class Charts37CTest {
     /// Verifies snapshotScene exports a valid PDF 1.7 document embedding the 3D raster image + selectable vector text.
     @Test
     void pdfExportRoundTrip() {
-        var model = Plot3dModel.builder()
+        var model = Plot3DModel.builder()
                 .title("Chart3D PDF Proof")
-                .addTrace(Surface3dTrace.of("Wave", 8, 8, DoubleColumn.range(0.0, 0.25, 64)))
+                .addTrace(Surface3DTrace.of("Wave", 8, 8, DoubleColumn.range(0.0, 0.25, 64)))
                 .build();
         var chart = Chart3D.of(model);
         try (var app = ChartTestSupport.host(640, 480)) {
@@ -263,9 +263,9 @@ final class Charts37CTest {
     /// Confirms stationary Chart3D mounts cleanly across Light, Dark, and High-Contrast themes with 0 active tickers.
     @Test
     void themeSafetyAndZeroIdleWakeups() {
-        var model = Plot3dModel.builder()
+        var model = Plot3DModel.builder()
                 .title("Idle Test")
-                .addTrace(Surface3dTrace.of("Grid", 6, 6, DoubleColumn.range(0.0, 0.5, 36)))
+                .addTrace(Surface3DTrace.of("Grid", 6, 6, DoubleColumn.range(0.0, 0.5, 36)))
                 .build();
         for (Theme theme : List.of(Themes.light(), Themes.dark(), Themes.highContrast())) {
             var chart = Chart3D.of(model);

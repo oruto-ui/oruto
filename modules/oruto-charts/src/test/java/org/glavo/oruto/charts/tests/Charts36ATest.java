@@ -388,7 +388,7 @@ final class Charts36ATest {
     }
 
     /// Verifies headless chart scenes export cleanly to valid PDF 1.7 with embedded subset fonts.
-    @Test void headlessPdfExportRoundTrip() {
+    @Test void headlessPDFExportRoundTrip() {
         var now = Instant.parse("2026-12-25T12:00:00Z");
         var time = TimeColumn.ofInstants(now, now.plusSeconds(60), now.plusSeconds(120), now.plusSeconds(180));
         var y = DoubleColumn.of(12.5, 24.0, 18.2, 31.8);
@@ -431,7 +431,7 @@ final class Charts36ATest {
                 var snap = chart.snapshotScene(new Size(640, 320));
                 assertEquals(new Size(640, 320), snap.viewportSize());
                 assertEquals(theme.palette().surface(), snap.backgroundColor());
-                ChartTestSupport.assertValidPdf(snap, "Theme " + theme.appearance());
+                ChartTestSupport.assertValidPDF(snap, "Theme " + theme.appearance());
             }
         }
     }

@@ -11,7 +11,7 @@ import org.glavo.oruto.base.geometry.IntSize;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.animation.Easing;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.SubpixelLayoutResolver;
@@ -109,7 +109,7 @@ final class DisplayMediumAndSubpixelTest {
                 .transition(org.glavo.oruto.core.style.StyleKey.OPACITY,
                         new TweenTransition(1_500_000_000L, Easing.LINEAR)));
         var root = Box.create().children(box);
-        var ui = new UiRuntime();
+        var ui = new UIRuntime();
         try (var session = new WindowHostSession(host, host, ui, presenter,
                 new ResourceLifecycleTracker(), RenderThreadingMode.DEDICATED_RENDER_THREAD)) {
             session.mount(root);
@@ -162,7 +162,7 @@ final class DisplayMediumAndSubpixelTest {
                 .opticalGlass(OpticalGlassSpec.frosted(12f, Color.argb8(0x40FFFFFF)))
                 .style(s -> s.background(Color.WHITE)
                         .shadow(Shadow.outer(0f, 4f, 8f, Color.argb8(0x66000000))));
-        var ui = new UiRuntime();
+        var ui = new UIRuntime();
         try (var session = new WindowHostSession(host, host, ui, presenter,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(card);

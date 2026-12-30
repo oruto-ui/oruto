@@ -6,7 +6,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.CommitPhase;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.animation.*;
 import org.glavo.oruto.core.component.MovableContent;
 import org.glavo.oruto.core.component.Widget;
@@ -66,7 +66,7 @@ final class PresenceAndSharedElementTest {
         /// Resource registrations outlive the departing widget.
         final ResourceLifecycleTracker resources = new ResourceLifecycleTracker();
         /// UI writer and logical commit count.
-        final UiRuntime ui = new UiRuntime();
+        final UIRuntime ui = new UIRuntime();
         /// Host-backed inline presentation.
         final WindowHostSession session;
 

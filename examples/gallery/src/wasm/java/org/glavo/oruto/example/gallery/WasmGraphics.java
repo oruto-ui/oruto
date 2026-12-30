@@ -48,7 +48,7 @@ final class WasmGraphics implements GraphicsPage.ImageActions {
             pending = true;
             int width = DemoImageStore.ARTWORK_WIDTH;
             int height = DemoImageStore.ARTWORK_HEIGHT;
-            WasmImages.encodePng(width, height, DemoImageStore.generateArtworkPixels(), encoded -> {
+            WasmImages.encodePNG(width, height, DemoImageStore.generateArtworkPixels(), encoded -> {
                 if (session.runtime().isClosed()) return;
                 WasmImages.decode(encoded, width * height, decoded -> {
                     pending = false;

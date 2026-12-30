@@ -5,7 +5,7 @@ module org.glavo.oruto.webview.system {
     exports org.glavo.oruto.webview.system;
     provides org.glavo.oruto.webview.spi.WebViewEngineProvider with
             org.glavo.oruto.webview.system.WebView2EngineProvider,
-            org.glavo.oruto.webview.system.WebView2OsrEngineProvider,
+            org.glavo.oruto.webview.system.WebView2OSREngineProvider,
             org.glavo.oruto.webview.system.WkWebViewEngineProvider,
             org.glavo.oruto.webview.system.WebKitGtkEngineProvider;
 }

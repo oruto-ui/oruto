@@ -7,7 +7,7 @@ import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.TextInput;
@@ -60,7 +60,7 @@ class Win32RenderingAndPopupTest {
     @Test
     void fractionalDpi() {
         assumeTrue(System.getProperty("os.name").startsWith("Windows"));
-        try (var host = new Win32PlatformHost(); var ui = new UiRuntime()) {
+        try (var host = new Win32PlatformHost(); var ui = new UIRuntime()) {
             var window = host.createWindow(WINDOW);
             ui.configureViewport(new Size(20, 8), 1.25f, Color.BLACK);
             ui.mount(Row.create().children(
@@ -116,7 +116,7 @@ class Win32RenderingAndPopupTest {
         try (var host = new Win32PlatformHost()) {
             host.setUncaughtUpcallHandler(errors::add);
             var window = host.createWindow(WINDOW);
-            var ui = new UiRuntime();
+            var ui = new UIRuntime();
             try (var session = new WindowHostSession(host, window, ui, new CPUSurfacePresenter()::present,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var clicks = new AtomicInteger();
@@ -170,7 +170,7 @@ class Win32RenderingAndPopupTest {
             var window = host.createWindow(WINDOW);
             long ownerHwnd = Objects.requireNonNull(window.queryCapability(NativeHandleCapability.class)).nativeHandle();
             var ownerIme = (Win32Ime) Objects.requireNonNull(window.queryCapability(IMEInputCapability.class));
-            var ui = new UiRuntime();
+            var ui = new UIRuntime();
             try (var session = new WindowHostSession(host, window, ui, new CPUSurfacePresenter()::present,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var ownerButton = Button.of("Open");

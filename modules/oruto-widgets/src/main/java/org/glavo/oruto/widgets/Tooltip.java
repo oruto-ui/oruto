@@ -20,10 +20,10 @@ import java.util.function.*;
 @NotNullByDefault
 public final class Tooltip extends ContainerWidget implements HoverBoundary {
     /// Last dismissal time per runtime, without extending the window lifetime.
-    private static final java.util.Map<UiRuntime, Long> CLOSED =
+    private static final java.util.Map<UIRuntime, Long> CLOSED =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     /// Current hint for direct pointer handoff between adjacent anchors.
-    private static final java.util.Map<UiRuntime, java.lang.ref.WeakReference<Tooltip>> ACTIVE =
+    private static final java.util.Map<UIRuntime, java.lang.ref.WeakReference<Tooltip>> ACTIVE =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     /// Content that retains its own layout and focus behavior.
     private final Widget target;

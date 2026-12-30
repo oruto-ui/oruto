@@ -58,9 +58,9 @@ public final class DocumentSnapshot implements CharSequence {
     }
 
     /// Accepts insertion points through the end of line content.
-    public int lineColumnToOffset(int line, int columnUtf16) {
+    public int lineColumnToOffset(int line, int columnUTF16) {
         int start = lineStartOffset(line);
-        return start + Objects.checkIndex(columnUtf16, lineEndOffset(line) - start + 1);
+        return start + Objects.checkIndex(columnUTF16, lineEndOffset(line) - start + 1);
     }
 
     /// Excludes any trailing line terminator.

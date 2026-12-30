@@ -47,7 +47,7 @@ final class FormControlsTest {
             host.pressKey(SPACE, 0, null);
             host.pressKey(ENTER, 0, null);
             assertEquals(3, clicks.get());
-            assertTrue(host.renderPng(SceneRenderResources.EMPTY).length > 128);
+            assertTrue(host.renderPNG(SceneRenderResources.EMPTY).length > 128);
             first.disabled(true);
             host.commit();
             assertEquals(ActionDispatchStatus.REJECTED_BLOCKED_OR_DISABLED,
@@ -153,7 +153,7 @@ final class FormControlsTest {
             assertEquals(.75, host.requireByTestTag("bar").valueNow());
             assertEquals(0, host.runtime().activeTickers());
             assertTrue(Objects.requireNonNull(host.runtime().lastScene()).hasCompositionTracks());
-            assertTrue(host.renderPng(SceneRenderResources.EMPTY).length > 128);
+            assertTrue(host.renderPNG(SceneRenderResources.EMPTY).length > 128);
         }
     }
 }

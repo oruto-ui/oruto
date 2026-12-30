@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.animation.Easing;
 import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.environment.Environment;
@@ -54,7 +54,7 @@ final class StyleTransitionOffloadingTest {
         final VirtualOutputSurface surface = host.createWindow(
                 new WindowDescriptor("Style transitions", new Size(48, 48), false, false));
         /// Logical publication source.
-        final UiRuntime ui = new UiRuntime();
+        final UIRuntime ui = new UIRuntime();
         /// Renders into the retained CPU surface.
         final WindowHostSession session = new WindowHostSession(host, surface, ui,
                 SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
@@ -177,7 +177,7 @@ final class StyleTransitionOffloadingTest {
     }
 
     /// A raw linear easing runs independently until a custom binding takes over at the current sample.
-    @Test void handBackToUi() {
+    @Test void handBackToUI() {
         var key = StyleKey.TRANSLATE_X;
         var sheet = new StyleBuilder().pseudo(PseudoState.HOVERED, h -> h.translateX(20))
                 .transition(key, new TweenTransition(100, Easing.LINEAR)).build();

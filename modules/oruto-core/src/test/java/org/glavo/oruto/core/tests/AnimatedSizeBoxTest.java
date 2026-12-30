@@ -2,7 +2,7 @@ package org.glavo.oruto.core.tests;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.animation.AnimationTransaction;
 import org.glavo.oruto.core.animation.Easing;
 import org.glavo.oruto.core.animation.SpringSpec;
@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class AnimatedSizeBoxTest {
     /// A loose child has room to change size in both dimensions.
-    private static void mount(UiRuntime ui, AnimatedSizeBox box) {
+    private static void mount(UIRuntime ui, AnimatedSizeBox box) {
         ui.configureViewport(new Size(400, 240), 1, Color.WHITE);
         ui.mount(Stack.create().children(box));
         ui.commitFrame(0);
@@ -30,7 +30,7 @@ final class AnimatedSizeBoxTest {
 
     /// A natural measurement discovers the destination, then each tick supplies intermediate constraints.
     @Test void springReflow() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var child = Box.create().size(100, 40);
             var box = AnimatedSizeBox.of(child).spring(SpringSpec.SNAPPY);
             mount(ui, box);
@@ -56,7 +56,7 @@ final class AnimatedSizeBoxTest {
 
     /// Transaction easing controls live reflow, and suppression can interrupt a running transition.
     @Test void tweenAndSuppression() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var child = Box.create().size(100, 40);
             var box = AnimatedSizeBox.of(child);
             mount(ui, box);
@@ -75,7 +75,7 @@ final class AnimatedSizeBoxTest {
 
     /// A queued frame tick cannot replace the policy of a simultaneous content replacement.
     @Test void suppressWhileTicking() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var child = Box.create().size(100, 40);
             var box = AnimatedSizeBox.of(child);
             mount(ui, box);
@@ -91,7 +91,7 @@ final class AnimatedSizeBoxTest {
 
     /// Reduced motion snaps an in-flight spring and unmounting always retires the local ticker.
     @Test void reducedMotionAndUnmount() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var child = Box.create().size(100, 40);
             var box = AnimatedSizeBox.of(child);
             mount(ui, box);

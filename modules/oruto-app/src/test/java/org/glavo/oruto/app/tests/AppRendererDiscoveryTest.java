@@ -11,7 +11,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.font.SvgGlyphRendererProvider;
+import org.glavo.oruto.core.font.SVGGlyphRendererProvider;
 import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.gpu.web.WebGpuDevice;
 import org.glavo.oruto.gpu.web.WebGpuTransport;
@@ -69,32 +69,32 @@ public final class AppRendererDiscoveryTest {
 
     /// CPU-only deployment presents cleanly even when GPU candidates are supplied.
     @Test
-    void cpuOnlyModeIgnoresGpuCandidates() {
+    void cpuOnlyModeIgnoresGPUCandidates() {
         var cpuCalls = new AtomicInteger();
-        SoftwareRendererProvider cpuProvider = stubCpu(cpuCalls);
-        GPUBackend unusedGpu = new StubHal("unused");
+        SoftwareRendererProvider cpuProvider = stubCPU(cpuCalls);
+        GPUBackend unusedGpu = new StubGPUBackend("unused");
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("CpuOnly", SIZE, true, true));
              var presenter = new AppPresenter(window, SceneRenderResources.EMPTY, null, 0,
                      List.of(unusedGpu), null, cpuProvider)) {
             assertTrue(presenter.present(window, blankScene(), (Rect) null));
             assertEquals("cpu", presenter.currentBackendId());
-            assertFalse(presenter.isUsingGpu());
+            assertFalse(presenter.isUsingGPU());
             assertEquals(1, cpuCalls.get());
         }
     }
 
     /// GPU-only deployment presents through the GPU provider without any software rasterizer.
     @Test
-    void gpuOnlyModePresentsWithoutCpuRenderer() {
+    void gpuOnlyModePresentsWithoutCPURenderer() {
         var gpuFrames = new AtomicInteger();
-        GPUSceneRendererProvider gpuProvider = stubGpu(gpuFrames, false);
+        GPUSceneRendererProvider gpuProvider = stubGPU(gpuFrames, false);
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("GpuOnly", SIZE, true, true));
              var presenter = new AppPresenter(window, SceneRenderResources.EMPTY, null, 0,
-                     List.of(new StubHal("webgpu")), gpuProvider, null)) {
+                     List.of(new StubGPUBackend("webgpu")), gpuProvider, null)) {
             assertTrue(presenter.present(window, blankScene(), (Rect) null));
-            assertTrue(presenter.isUsingGpu());
+            assertTrue(presenter.isUsingGPU());
             assertEquals("webgpu", presenter.currentBackendId());
             assertEquals(1, gpuFrames.get());
         }
@@ -102,18 +102,18 @@ public final class AppRendererDiscoveryTest {
 
     /// Dual-provider deployment falls back cleanly to CPU when GPU submission fails.
     @Test
-    void dualProviderFallsBackToCpuOnGpuFailure() {
+    void dualProviderFallsBackToCPUOnGPUFailure() {
         var gpuFrames = new AtomicInteger();
         var cpuFrames = new AtomicInteger();
-        GPUSceneRendererProvider failingGpu = stubGpu(gpuFrames, true);
-        SoftwareRendererProvider cpuProvider = stubCpu(cpuFrames);
+        GPUSceneRendererProvider failingGpu = stubGPU(gpuFrames, true);
+        SoftwareRendererProvider cpuProvider = stubCPU(cpuFrames);
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Fallback", SIZE, true, true));
              var presenter = new AppPresenter(window, SceneRenderResources.EMPTY, null, 0,
-                     List.of(new StubHal("webgpu")), failingGpu, cpuProvider)) {
+                     List.of(new StubGPUBackend("webgpu")), failingGpu, cpuProvider)) {
             assertTrue(presenter.present(window, blankScene(), (Rect) null));
             assertEquals("cpu", presenter.currentBackendId());
-            assertFalse(presenter.isUsingGpu());
+            assertFalse(presenter.isUsingGPU());
             assertEquals(1, gpuFrames.get());
             assertEquals(1, cpuFrames.get());
         }
@@ -121,14 +121,14 @@ public final class AppRendererDiscoveryTest {
 
     /// Confirms optional OpenType SVG glyph provider discovery succeeds via ServiceLoader.
     @Test
-    void discoversOptionalSvgGlyphProvider() {
-        var provider = ServiceLoader.load(SvgGlyphRendererProvider.class).findFirst();
+    void discoversOptionalSVGGlyphProvider() {
+        var provider = ServiceLoader.load(SVGGlyphRendererProvider.class).findFirst();
         assertTrue(provider.isPresent(), "Expected oruto-font-svg provider on test module path");
         assertNotNull(provider.get().create());
     }
 
     /// Builds a minimal software renderer provider counting presented frames.
-    private static SoftwareRendererProvider stubCpu(AtomicInteger calls) {
+    private static SoftwareRendererProvider stubCPU(AtomicInteger calls) {
         return new SoftwareRendererProvider() {
             @Override
             public SceneSurfacePresenter createSurfacePresenter(SceneRenderResources resources) {
@@ -147,7 +147,7 @@ public final class AppRendererDiscoveryTest {
     }
 
     /// Builds a stub GPU scene renderer provider using an in-memory WebGPU device double.
-    private static GPUSceneRendererProvider stubGpu(AtomicInteger frames, boolean throwLost) {
+    private static GPUSceneRendererProvider stubGPU(AtomicInteger frames, boolean throwLost) {
         return (window, factory, atlasBudgetBytes, subpixel, hinting) -> {
             var transport = new StubTransport(window);
             var device = new WebGpuDevice(transport, 1024, GPUTextureFormat.BGRA8_UNORM, 0);
@@ -177,7 +177,7 @@ public final class AppRendererDiscoveryTest {
 
     /// Minimal HAL double that never touches native APIs.
     @NotNullByDefault
-    private record StubHal(String backendId) implements GPUBackend {
+    private record StubGPUBackend(String backendId) implements GPUBackend {
         @Override public GPUDevice createDevice() { throw new UnsupportedOperationException(); }
     }
 

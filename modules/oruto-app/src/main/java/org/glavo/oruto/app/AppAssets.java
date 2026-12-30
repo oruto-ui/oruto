@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.resource.FontResourceId;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.font.FontManager;
-import org.glavo.oruto.core.font.SvgGlyphRendererProvider;
+import org.glavo.oruto.core.font.SVGGlyphRendererProvider;
 import org.glavo.oruto.core.host.DirectorySystemFontProvider;
 import org.glavo.oruto.font.FontFace;
 import org.glavo.oruto.font.TableTag;
@@ -110,8 +110,8 @@ public final class AppAssets implements AutoCloseable {
         this.codecs = Objects.requireNonNull(codecs, "codecs");
         var provider = systemFonts == null ? DirectorySystemFontProvider.systemDefault() : systemFonts;
         this.fontManager = new FontManager(provider, tracker);
-        ServiceLoader.load(SvgGlyphRendererProvider.class).findFirst()
-                .ifPresent(svgProvider -> fontManager.setSvgGlyphRenderer(svgProvider.create()));
+        ServiceLoader.load(SVGGlyphRendererProvider.class).findFirst()
+                .ifPresent(svgProvider -> fontManager.setSVGGlyphRenderer(svgProvider.create()));
         try {
             ensurePrimaryFace();
             this.defaultChain = fontManager.resolveChain(UI_STACK, 400,
@@ -304,7 +304,7 @@ public final class AppAssets implements AutoCloseable {
     }
 
     /// Encodes a {@link SceneImageView} into PNG bytes using this store's codec registry.
-    public byte[] encodePng(SceneImageView view) {
+    public byte[] encodePNG(SceneImageView view) {
         Objects.requireNonNull(view, "view");
         var format = switch (view.pixelFormat()) {
             case BGRA8_UNORM -> PixelFormat.BGRA8_UNORM;

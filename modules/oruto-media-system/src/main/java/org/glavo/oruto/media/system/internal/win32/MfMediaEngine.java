@@ -11,7 +11,7 @@ import java.lang.foreign.*;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-import static org.glavo.oruto.media.system.internal.MediaAbi.*;
+import static org.glavo.oruto.media.system.internal.MediaABI.*;
 import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.*;
 import static org.glavo.oruto.media.system.internal.Calls.*;

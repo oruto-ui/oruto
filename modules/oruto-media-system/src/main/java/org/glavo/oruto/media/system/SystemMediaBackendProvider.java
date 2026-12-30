@@ -3,7 +3,7 @@ package org.glavo.oruto.media.system;
 import org.glavo.oruto.media.*;
 import org.glavo.oruto.media.spi.*;
 import org.glavo.oruto.media.system.internal.gst.GstMediaEngine;
-import org.glavo.oruto.media.system.internal.macos.AvfMediaEngine;
+import org.glavo.oruto.media.system.internal.macos.AVFMediaEngine;
 import org.glavo.oruto.media.system.internal.win32.MfMediaEngine;
 import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
 import org.glavo.oruto.spi.host.PlatformHost;
@@ -46,7 +46,7 @@ public final class SystemMediaBackendProvider implements MediaBackendProvider {
             return false;
         }
         try {
-            return WINDOWS ? MfMediaEngine.available() : MAC ? AvfMediaEngine.available() : GST && GstMediaEngine.available();
+            return WINDOWS ? MfMediaEngine.available() : MAC ? AVFMediaEngine.available() : GST && GstMediaEngine.available();
         } catch (LinkageError | RuntimeException unavailable) {
             return false;
         }
@@ -54,7 +54,7 @@ public final class SystemMediaBackendProvider implements MediaBackendProvider {
 
     /// Unsupported URI headers are left for the next provider in the chain.
     @Override public boolean supportsSource(MediaSource source) {
-        if (!(source instanceof MediaSource.UriSource uri)) return true;
+        if (!(source instanceof MediaSource.URISource uri)) return true;
         @Nullable String scheme = uri.uri().getScheme();
         if (scheme == null || !Set.of("file", "http", "https").contains(scheme.toLowerCase(Locale.ROOT))) return false;
         if (WINDOWS && !uri.headers().isEmpty()) return false;
@@ -68,7 +68,7 @@ public final class SystemMediaBackendProvider implements MediaBackendProvider {
         if (!isAvailable(host)) throw new IllegalStateException("System media playback is unavailable");
         var caps = capabilities();
         if (WINDOWS) return new MfMediaEngine(config, channel, callbacks, caps).start();
-        if (MAC) return new AvfMediaEngine(config, channel, callbacks, caps).start();
+        if (MAC) return new AVFMediaEngine(config, channel, callbacks, caps).start();
         return new GstMediaEngine(config, channel, callbacks, caps).start();
     }
 }

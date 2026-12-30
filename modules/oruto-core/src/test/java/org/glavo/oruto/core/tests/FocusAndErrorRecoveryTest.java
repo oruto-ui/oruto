@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.CommitPhase;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.ErrorBoundary;
 import org.glavo.oruto.core.component.Widget;
@@ -35,8 +35,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class FocusAndErrorRecoveryTest {
     /// A viewport large enough for several adjacent controls.
-    private static UiRuntime window(Widget root) {
-        var ui = new UiRuntime();
+    private static UIRuntime window(Widget root) {
+        var ui = new UIRuntime();
         ui.configureViewport(new Size(360, 180), 1.25f, Color.WHITE);
         ui.mount(root);
         ui.commitFrame(0);
@@ -44,17 +44,17 @@ final class FocusAndErrorRecoveryTest {
     }
 
     /// Query the active target, failing if focus was lost.
-    private static FocusTarget current(UiRuntime ui) {
+    private static FocusTarget current(UIRuntime ui) {
         return Objects.requireNonNull(ui.focusManager().currentFocus());
     }
 
     /// Sends an unhandled physical navigation command.
-    private static void key(UiRuntime ui, PhysicalKey key, int modifiers) {
+    private static void key(UIRuntime ui, PhysicalKey key, int modifiers) {
         ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, key, null, modifiers, 0));
     }
 
     /// Reads the current hit bounds rather than guessing the control's position.
-    private static void down(UiRuntime ui, Widget widget) {
+    private static void down(UIRuntime ui, Widget widget) {
         var hits = Objects.requireNonNull(ui.lastHitTestSnapshot());
         var box = Objects.requireNonNull(hits.entry(widget, null)).worldBounds();
         assertTrue(ui.inputDispatcher().dispatch(new PointerEvent(7, PointerKind.MOUSE,

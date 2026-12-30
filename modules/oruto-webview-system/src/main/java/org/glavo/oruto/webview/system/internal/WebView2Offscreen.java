@@ -14,7 +14,7 @@ import static org.glavo.oruto.webview.system.internal.WebViewBridgeScripts.escap
 
 /// WebView2 composition controller with scene-local input and no visible child window.
 @NotNullByDefault
-public final class WebView2Offscreen extends WebView2Engine implements OsrWebViewEngine {
+public final class WebView2Offscreen extends WebView2Engine implements OSRWebViewEngine {
     /// Borrowed until detachment.
     private @Nullable ExternalSurfaceChannel channel;
     /// Owned visual and capture session.
@@ -170,7 +170,7 @@ public final class WebView2Offscreen extends WebView2Engine implements OsrWebVie
     }
 
     /// Sends composition text directly to the browser's active editor.
-    @Override public void sendImeEvent(IMEEvent event) {
+    @Override public void sendIMEEvent(IMEEvent event) {
         switch (event.kind()) {
             case COMMIT -> insert(event.text());
             case CANCEL, UPDATE_PREEDIT -> input("Input.imeSetComposition", "{\"text\":" + escapeJsString(event.text())

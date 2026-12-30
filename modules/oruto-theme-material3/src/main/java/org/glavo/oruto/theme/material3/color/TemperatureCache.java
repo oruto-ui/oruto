@@ -16,24 +16,24 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 final class TemperatureCache {
     /// Seed color whose temperature relationships are analyzed.
-    private final Hct input;
+    private final HCT input;
     /// Lazily computed complement color.
-    private @Nullable Hct precomputedComplement;
+    private @Nullable HCT precomputedComplement;
     /// Lazily computed 360-entry list of equal-chroma, equal-tone colors indexed by rounded hue.
-    private @Nullable List<Hct> precomputedHctsByHue;
+    private @Nullable List<HCT> precomputedHctsByHue;
     /// Lazily computed list of colors sorted from coldest to warmest.
-    private @Nullable List<Hct> precomputedHctsByTemp;
+    private @Nullable List<HCT> precomputedHctsByTemp;
     /// Lazily computed raw temperature map for every analyzed color.
-    private @Nullable Map<Hct, Double> precomputedTempsByHct;
+    private @Nullable Map<HCT, Double> precomputedTempsByHct;
 
     /// Creates a cache scoped to `input`.
-    TemperatureCache(Hct input) {
+    TemperatureCache(HCT input) {
         this.input = input;
     }
 
     /// Computes raw perceptual warmth/coolness for an HCT color (negative = cool, positive = warm).
-    static double rawTemperature(Hct color) {
-        double[] lab = ColorMath.labFromArgb(color.toArgb());
+    static double rawTemperature(HCT color) {
+        double[] lab = ColorMath.labFromARGB(color.toARGB());
         double hue = ColorMath.sanitizeDegreesDouble(Math.toDegrees(Math.atan2(lab[2], lab[1])));
         double chroma = Math.hypot(lab[1], lab[2]);
         return -0.5 + 0.02 * Math.pow(chroma, 1.07)
@@ -41,23 +41,23 @@ final class TemperatureCache {
     }
 
     /// Returns the color on the opposite half of the hue wheel with mirrored relative temperature.
-    Hct getComplement() {
-        Hct cached = precomputedComplement;
+    HCT getComplement() {
+        HCT cached = precomputedComplement;
         if (cached != null) {
             return cached;
         }
         double coldestHue = getColdest().hue();
-        double coldestTemp = getTempsByHct().getOrDefault(getColdest(), 0.0);
+        double coldestTemp = getTempsByHCT().getOrDefault(getColdest(), 0.0);
         double warmestHue = getWarmest().hue();
-        double warmestTemp = getTempsByHct().getOrDefault(getWarmest(), 0.0);
+        double warmestTemp = getTempsByHCT().getOrDefault(getWarmest(), 0.0);
         double range = warmestTemp - coldestTemp;
         boolean startHueIsColdestToWarmest = isBetween(input.hue(), coldestHue, warmestHue);
         double startHue = startHueIsColdestToWarmest ? warmestHue : coldestHue;
         double endHue = startHueIsColdestToWarmest ? coldestHue : warmestHue;
         double directionOfRotation = 1.0;
         double smallestError = 1000.0;
-        List<Hct> byHue = getHctsByHue();
-        Hct answer = byHue.get(Math.floorMod((int) Math.round(input.hue()), 360));
+        List<HCT> byHue = getHctsByHue();
+        HCT answer = byHue.get(Math.floorMod((int) Math.round(input.hue()), 360));
         double complementRelativeTemp = 1.0 - getRelativeTemperature(input);
         // Search the opposite temperature arc in 1-degree steps for the closest temperature match.
         for (double delta = 0.0; delta <= 360.0; delta += 1.0) {
@@ -65,8 +65,8 @@ final class TemperatureCache {
             if (!isBetween(hue, startHue, endHue)) {
                 continue;
             }
-            Hct possibleAnswer = byHue.get(Math.floorMod((int) Math.round(hue), 360));
-            double temp = getTempsByHct().getOrDefault(possibleAnswer, coldestTemp);
+            HCT possibleAnswer = byHue.get(Math.floorMod((int) Math.round(hue), 360));
+            double temp = getTempsByHCT().getOrDefault(possibleAnswer, coldestTemp);
             double relativeTemp = range == 0.0 ? 0.5 : (temp - coldestTemp) / range;
             double error = Math.abs(complementRelativeTemp - relativeTemp);
             if (error < smallestError) {
@@ -79,19 +79,19 @@ final class TemperatureCache {
     }
 
     /// Returns `count` analogous colors evenly spaced in temperature across `divisions` buckets.
-    @Unmodifiable List<Hct> getAnalogousColors(int count, int divisions) {
+    @Unmodifiable List<HCT> getAnalogousColors(int count, int divisions) {
         int startHue = Math.floorMod((int) Math.round(input.hue()), 360);
-        List<Hct> byHue = getHctsByHue();
-        Hct startHct = byHue.get(startHue);
+        List<HCT> byHue = getHctsByHue();
+        HCT startHct = byHue.get(startHue);
         double lastTemp = getRelativeTemperature(startHct);
 
-        List<Hct> allColors = new ArrayList<>();
+        List<HCT> allColors = new ArrayList<>();
         allColors.add(startHct);
 
         double absoluteTotalTempDelta = 0.0;
         for (int i = 0; i < 360; i++) {
             int hue = Math.floorMod(startHue + i, 360);
-            Hct hct = byHue.get(hue);
+            HCT hct = byHue.get(hue);
             double temp = getRelativeTemperature(hct);
             double tempDelta = Math.abs(temp - lastTemp);
             lastTemp = temp;
@@ -104,7 +104,7 @@ final class TemperatureCache {
         lastTemp = getRelativeTemperature(startHct);
         while (allColors.size() < divisions) {
             int hue = Math.floorMod(startHue + hueAddend, 360);
-            Hct hct = byHue.get(hue);
+            HCT hct = byHue.get(hue);
             double temp = getRelativeTemperature(hct);
             double tempDelta = Math.abs(temp - lastTemp);
             totalTempDelta += tempDelta;
@@ -128,7 +128,7 @@ final class TemperatureCache {
             }
         }
 
-        List<Hct> answers = new ArrayList<>(count);
+        List<HCT> answers = new ArrayList<>(count);
         answers.add(input);
         int ccwCount = (int) Math.floor((count - 1.0) / 2.0);
         for (int i = 1; i <= ccwCount; i++) {
@@ -144,8 +144,8 @@ final class TemperatureCache {
     }
 
     /// Returns the normalized temperature of `hct` within `[0, 1]` between coldest and warmest.
-    double getRelativeTemperature(Hct hct) {
-        Map<Hct, Double> temps = getTempsByHct();
+    double getRelativeTemperature(HCT hct) {
+        Map<HCT, Double> temps = getTempsByHCT();
         double coldestTemp = temps.getOrDefault(getColdest(), 0.0);
         double warmestTemp = temps.getOrDefault(getWarmest(), 0.0);
         double range = warmestTemp - coldestTemp;
@@ -156,52 +156,52 @@ final class TemperatureCache {
     }
 
     /// Returns the coldest color at input chroma and tone.
-    private Hct getColdest() {
+    private HCT getColdest() {
         return getHctsByTemp().getFirst();
     }
 
     /// Returns the warmest color at input chroma and tone.
-    private Hct getWarmest() {
+    private HCT getWarmest() {
         return getHctsByTemp().getLast();
     }
 
     /// Returns equal-chroma, equal-tone colors for every integer hue `0..359`.
-    private List<Hct> getHctsByHue() {
-        List<Hct> cached = precomputedHctsByHue;
+    private List<HCT> getHctsByHue() {
+        List<HCT> cached = precomputedHctsByHue;
         if (cached != null) {
             return cached;
         }
-        List<Hct> hcts = new ArrayList<>(360);
+        List<HCT> hcts = new ArrayList<>(360);
         for (int hue = 0; hue < 360; hue++) {
-            hcts.add(Hct.from(hue, input.chroma(), input.tone()));
+            hcts.add(HCT.from(hue, input.chroma(), input.tone()));
         }
         precomputedHctsByHue = List.copyOf(hcts);
         return precomputedHctsByHue;
     }
 
     /// Returns all sampled hue colors plus `input`, sorted from coldest to warmest.
-    private List<Hct> getHctsByTemp() {
-        List<Hct> cached = precomputedHctsByTemp;
+    private List<HCT> getHctsByTemp() {
+        List<HCT> cached = precomputedHctsByTemp;
         if (cached != null) {
             return cached;
         }
-        List<Hct> hcts = new ArrayList<>(getHctsByHue());
+        List<HCT> hcts = new ArrayList<>(getHctsByHue());
         hcts.add(input);
-        Map<Hct, Double> temps = getTempsByHct();
+        Map<HCT, Double> temps = getTempsByHCT();
         hcts.sort(Comparator.comparingDouble(h -> temps.getOrDefault(h, 0.0)));
         precomputedHctsByTemp = List.copyOf(hcts);
         return precomputedHctsByTemp;
     }
 
     /// Returns raw temperatures keyed by HCT color.
-    private Map<Hct, Double> getTempsByHct() {
-        Map<Hct, Double> cached = precomputedTempsByHct;
+    private Map<HCT, Double> getTempsByHCT() {
+        Map<HCT, Double> cached = precomputedTempsByHct;
         if (cached != null) {
             return cached;
         }
-        List<Hct> byHue = getHctsByHue();
-        Map<Hct, Double> temps = new HashMap<>(byHue.size() + 1);
-        for (Hct hct : byHue) {
+        List<HCT> byHue = getHctsByHue();
+        Map<HCT, Double> temps = new HashMap<>(byHue.size() + 1);
+        for (HCT hct : byHue) {
             temps.put(hct, rawTemperature(hct));
         }
         temps.put(input, rawTemperature(input));

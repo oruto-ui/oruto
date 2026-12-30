@@ -51,7 +51,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// Interactive 3D viewport widget with zero-readback hardware Z-buffer composition via {@link ExternalSurfaceChannel}
-/// and automatic pure-Java {@link Software3dRasterizer} fallback for CPU presenters, Web raster, and headless exports.
+/// and automatic pure-Java {@link Software3DRasterizer} fallback for CPU presenters, Web raster, and headless exports.
 ///
 /// Stationary viewports register zero tickers and submit new revisions only when scene, camera, dimensions,
 /// or rendering mode actually change.
@@ -69,17 +69,17 @@ public final class Viewport3D extends Widget implements OverlayPainter {
     /// Optional orbit camera controller backing interactive navigation.
     private final @Nullable OrbitCameraController orbitController;
     /// Optional reactive scene source for controlled/static modes.
-    private final @Nullable ReadableSignal<Scene3d> sceneSignal;
+    private final @Nullable ReadableSignal<Scene3D> sceneSignal;
     /// Static scene snapshot when neither signal nor orbit builder is supplied.
-    private final @Nullable Scene3d staticScene;
+    private final @Nullable Scene3D staticScene;
     /// Dynamic scene builder invoked with the orbit controller's latest camera.
-    private final @Nullable Function<Camera3d, Scene3d> sceneBuilder;
+    private final @Nullable Function<Camera3D, Scene3D> sceneBuilder;
     /// Lazy software Z-buffer rasterizer used for CPU fallback and forced software mode.
-    private final Software3dRasterizer software = new Software3dRasterizer();
+    private final Software3DRasterizer software = new Software3DRasterizer();
     /// Lock guarding {@link #software} when accessed lazily from a render thread.
     private final Object softwareLock = new Object();
     /// Current hardware 3D producer bound to the latest published scene.
-    private final Producer3d producer = new Producer3d();
+    private final Producer3D producer = new Producer3D();
 
     /// Unregistration callback returned by {@link WindowHostSession#registerExternalSurface}.
     private @Nullable Runnable removeChannel;
@@ -94,18 +94,18 @@ public final class Viewport3D extends Widget implements OverlayPainter {
     /// Optional explicit render scale override ({@code NaN} uses inherited {@link Environment#RENDER_SCALE}).
     private float explicitScale = Float.NaN;
     /// Optional ray-pick listener invoked on primary non-drag clicks.
-    private @Nullable Consumer<@Nullable PickHit3d> pickListener;
+    private @Nullable Consumer<@Nullable PickHit3D> pickListener;
     /// Optional listener notified whenever interactive input or reset mutates the orbit camera.
     private @Nullable Runnable cameraChangeListener;
 
     /// Revision counter bumped whenever camera orbit/pan/zoom/reset mutates internal state.
     private long cameraVersion;
     /// Last scene snapshot evaluated by {@link #watchPaint} or {@link #paintOverlay}.
-    private @Nullable Scene3d currentScene;
+    private @Nullable Scene3D currentScene;
     /// True when {@link #watchPaint} already evaluated {@link #sceneBuilder} for the upcoming paint.
     private boolean watchedSceneReady;
     /// Last submitted scene reference for change detection.
-    private @Nullable Scene3d lastSubmittedScene;
+    private @Nullable Scene3D lastSubmittedScene;
     /// Last submitted physical width.
     private int lastWidth;
     /// Last submitted physical height.
@@ -129,10 +129,10 @@ public final class Viewport3D extends Widget implements OverlayPainter {
     private final ClickSequenceTracker clicks = new ClickSequenceTracker(Duration.ofMillis(350), 6f, 16f);
 
     /// Internal constructor unifying static, controlled, and interactive orbit modes.
-    private Viewport3D(@Nullable Scene3d staticScene,
-                       @Nullable ReadableSignal<Scene3d> sceneSignal,
+    private Viewport3D(@Nullable Scene3D staticScene,
+                       @Nullable ReadableSignal<Scene3D> sceneSignal,
                        @Nullable OrbitCameraController orbitController,
-                       @Nullable Function<Camera3d, Scene3d> sceneBuilder) {
+                       @Nullable Function<Camera3D, Scene3D> sceneBuilder) {
         this.staticScene = staticScene;
         this.sceneSignal = sceneSignal;
         this.orbitController = orbitController;
@@ -150,18 +150,18 @@ public final class Viewport3D extends Widget implements OverlayPainter {
         onKey(EventPhase.AT_TARGET, this::handleKey);
     }
 
-    /// Creates a viewport displaying a static {@link Scene3d}.
-    public static Viewport3D of(Scene3d scene) {
+    /// Creates a viewport displaying a static {@link Scene3D}.
+    public static Viewport3D of(Scene3D scene) {
         return new Viewport3D(Objects.requireNonNull(scene), null, null, null);
     }
 
-    /// Creates a viewport reactively tracking a {@link ReadableSignal} of {@link Scene3d}.
-    public static Viewport3D controlled(ReadableSignal<Scene3d> scene) {
+    /// Creates a viewport reactively tracking a {@link ReadableSignal} of {@link Scene3D}.
+    public static Viewport3D controlled(ReadableSignal<Scene3D> scene) {
         return new Viewport3D(null, Objects.requireNonNull(scene), null, null);
     }
 
     /// Creates an interactive orbitable viewport rebuilt from {@code controller.camera()} on demand.
-    public static Viewport3D orbit(OrbitCameraController controller, Function<Camera3d, Scene3d> sceneBuilder) {
+    public static Viewport3D orbit(OrbitCameraController controller, Function<Camera3D, Scene3D> sceneBuilder) {
         return new Viewport3D(null, null, Objects.requireNonNull(controller), Objects.requireNonNull(sceneBuilder));
     }
 
@@ -190,7 +190,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
     }
 
     /// Selects hardware GPU 3D composition (with lazy software fallback) or forces pure-Java software Z-buffer rasterization.
-    public Viewport3D preferHardwareGpu(boolean value) {
+    public Viewport3D preferHardwareGPU(boolean value) {
         if (this.preferHardwareGpu != value) {
             this.preferHardwareGpu = value;
             if (isMounted()) markDirty(DirtyDomain.PAINT);
@@ -199,7 +199,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
     }
 
     /// Returns whether hardware GPU 3D rendering is preferred.
-    public boolean preferHardwareGpu() {
+    public boolean preferHardwareGPU() {
         return preferHardwareGpu;
     }
 
@@ -214,7 +214,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
     }
 
     /// Registers a listener invoked on primary non-drag clicks with the ray-pick result (or {@code null} on miss).
-    public Viewport3D onPick(@Nullable Consumer<@Nullable PickHit3d> listener) {
+    public Viewport3D onPick(@Nullable Consumer<@Nullable PickHit3D> listener) {
         this.pickListener = listener;
         return this;
     }
@@ -259,14 +259,14 @@ public final class Viewport3D extends Widget implements OverlayPainter {
         return channel;
     }
 
-    /// Evaluates and returns the active {@link Scene3d} snapshot.
-    public Scene3d currentScene() {
+    /// Evaluates and returns the active {@link Scene3D} snapshot.
+    public Scene3D currentScene() {
         return evaluateScene();
     }
 
     /// Renders the active scene through the pure-Java software Z-buffer into packed {@code 0xRRGGBBAA} pixels.
     public int[] renderSoftwareSnapshot(int width, int height) {
-        Scene3d scene = currentScene();
+        Scene3D scene = currentScene();
         synchronized (softwareLock) {
             return software.render(scene, width, height);
         }
@@ -357,7 +357,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
     public long ensureSurfaceReady(int width, int height) {
         int physW = Math.max(1, width);
         int physH = Math.max(1, height);
-        Scene3d scene = evaluateScene();
+        Scene3D scene = evaluateScene();
         boolean changed = channel.viewRevision() == 0L
                 || scene != lastSubmittedScene
                 || physW != lastWidth
@@ -382,7 +382,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
     }
 
     /// Evaluates the latest scene while avoiding duplicate {@link #sceneBuilder} calls in the same frame.
-    private Scene3d evaluateScene() {
+    private Scene3D evaluateScene() {
         if (watchedSceneReady && currentScene != null) {
             watchedSceneReady = false;
             return currentScene;
@@ -398,14 +398,14 @@ public final class Viewport3D extends Widget implements OverlayPainter {
     }
 
     /// Rasterizes {@code scene} through the software Z-buffer into an immutable {@link ExternalPixelFrame}.
-    private ExternalPixelFrame rasterizeFallback(Scene3d scene, int width, int height) {
+    private ExternalPixelFrame rasterizeFallback(Scene3D scene, int width, int height) {
         var pixels = rasterizePixels(scene, width, height);
         return new ExternalPixelFrame(channel.viewRevision(), width, height, width * 4,
                 GPUTextureFormat.RGBA8_UNORM, true, pixels, List.of());
     }
 
     /// Supplies RGBA bytes for both forced software rendering and lazy fallback.
-    private MemorySegment rasterizePixels(Scene3d scene, int width, int height) {
+    private MemorySegment rasterizePixels(Scene3D scene, int width, int height) {
         int[] pixels;
         synchronized (softwareLock) {
             pixels = software.render(scene, width, height);
@@ -558,7 +558,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
         float nx = Math.clamp(lx / w, 0f, 1f);
         float ny = Math.clamp(ly / h, 0f, 1f);
         float aspect = w / h;
-        Scene3d scene = evaluateScene();
+        Scene3D scene = evaluateScene();
         Ray ray = scene.camera().screenToRay(nx, ny, aspect);
         listener.accept(scene.pick(ray));
     }
@@ -603,24 +603,24 @@ public final class Viewport3D extends Widget implements OverlayPainter {
         }
     }
 
-    /// Render-thread hardware 3D producer caching a {@link Gpu3dSceneRenderer} per device generation.
+    /// Render-thread hardware 3D producer caching a {@link GPU3DSceneRenderer} per device generation.
     @NotNullByDefault
-    private static final class Producer3d implements External3DProducer {
+    private static final class Producer3D implements External3DProducer {
         /// Latest scene snapshot written on the UI thread and read on the render thread.
-        volatile @Nullable Scene3d scene;
+        volatile @Nullable Scene3D scene;
         /// Render-thread cached GPU 3D scene renderer.
-        private @Nullable Gpu3dSceneRenderer gpuRenderer;
+        private @Nullable GPU3DSceneRenderer gpuRenderer;
 
         /// Executes the 3D scene pass into {@code colorTarget} and {@code depthTarget}.
         @Override
         public void render(GPUDevice device, GPUCommandEncoder encoder, GPUTexture colorTarget, GPUTexture depthTarget) {
-            @Nullable Scene3d snapshot = scene;
+            @Nullable Scene3D snapshot = scene;
             if (snapshot == null) return;
             if (gpuRenderer == null || gpuRenderer.deviceGeneration() != device.deviceGeneration()) {
                 if (gpuRenderer != null) {
                     gpuRenderer.close();
                 }
-                gpuRenderer = new Gpu3dSceneRenderer(device);
+                gpuRenderer = new GPU3DSceneRenderer(device);
             }
             gpuRenderer.render(snapshot, encoder, colorTarget, depthTarget);
         }

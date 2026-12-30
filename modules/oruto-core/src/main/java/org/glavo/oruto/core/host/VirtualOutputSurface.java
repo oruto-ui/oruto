@@ -105,7 +105,7 @@ public sealed class VirtualOutputSurface implements WindowSurface, SoftwarePrese
     /// Replaces the synchronous receiver.
     public synchronized void setFrameSink(@Nullable RawFrameSink value) { sink = value; }
     /// Changes channel order between frames, discarding incompatible pixels.
-    public synchronized void setBgraOrder(boolean value) {
+    public synchronized void setBGRAOrder(boolean value) {
         if (leased) throw new IllegalStateException("Frame leased");
         if (bgra != value) { release(); bgra = value; }
     }

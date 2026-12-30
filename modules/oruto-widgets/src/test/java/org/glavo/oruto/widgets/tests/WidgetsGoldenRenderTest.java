@@ -57,7 +57,7 @@ final class WidgetsGoldenRenderTest {
             assertNull(app.runtime().lastFailure());
             double mean;
             try (var pixels = app.renderPixels(SceneRenderResources.EMPTY);
-                 var png = ImageCodecRegistry.withBuiltins().decode(MemorySegment.ofArray(app.renderPng(SceneRenderResources.EMPTY)),
+                 var png = ImageCodecRegistry.withBuiltins().decode(MemorySegment.ofArray(app.renderPNG(SceneRenderResources.EMPTY)),
                          DecodeOptions.builder().preferredPixelFormat(PixelFormat.RGBA8_UNORM).build())) {
                 assertEquals(-1, png.segment().mismatch(pixels.segment()));
                 int different = 0;
@@ -73,7 +73,7 @@ final class WidgetsGoldenRenderTest {
             app.runtime().runEventBatch(dialog::open);
             app.commit();
             assertNotNull(app.findByRoleAndName(SemanticRole.DIALOG, "Save"));
-            assertTrue(app.renderPng(SceneRenderResources.EMPTY).length > 1000);
+            assertTrue(app.renderPNG(SceneRenderResources.EMPTY).length > 1000);
             return mean;
         }
     }

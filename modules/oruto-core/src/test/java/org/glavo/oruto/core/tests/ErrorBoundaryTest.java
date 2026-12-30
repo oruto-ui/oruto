@@ -4,7 +4,7 @@ import org.glavo.oruto.base.reactive.BooleanSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
@@ -71,7 +71,7 @@ final class ErrorBoundaryTest {
     /// A failed build cannot leak subscriptions or publish partial children.
     @Test
     void tentativeRollback() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var broken = new Fault(STRUCTURAL_RECONCILIATION);
             broken.armed.set(true);
             var fallback = new ContainerWidget();
@@ -95,7 +95,7 @@ final class ErrorBoundaryTest {
     void recoversEveryMountedPhase() {
         for (var stage : List.of(REACTIVE_PROPAGATION, STRUCTURAL_RECONCILIATION, STYLE_RESOLUTION,
                 LAYOUT_AND_SNAP, SCENE_PROJECTION)) {
-            try (var ui = new UiRuntime()) {
+            try (var ui = new UIRuntime()) {
                 var fault = new Fault(stage);
                 var healthy = new ContainerWidget();
                 var fallback = new ContainerWidget();
@@ -151,7 +151,7 @@ final class ErrorBoundaryTest {
     /// A rejected fallback can escalate once to the enclosing boundary.
     @Test
     void escalation() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var broken = new Fault(STYLE_RESOLUTION);
             var inner = new ErrorBoundary(broken, ex -> { throw new IllegalStateException("Rejected"); });
             var replacement = new ContainerWidget();
@@ -169,7 +169,7 @@ final class ErrorBoundaryTest {
     /// A failed live fallback cannot be published by a subsequent idle frame.
     @Test
     void failedLiveFallbackStopsUntilReplacement() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var broken = new Fault(STYLE_RESOLUTION);
             var rejected = new ContainerWidget();
             ui.setLayoutHook((node, time) -> {
@@ -194,7 +194,7 @@ final class ErrorBoundaryTest {
     /// Root swap is provisional until the fallback and all downstream phases succeed.
     @Test
     void failedRootKeepsLastSnapshot() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var good = new ContainerWidget();
             ui.mount(good);
             var snapshot = ui.commitFrame(1);

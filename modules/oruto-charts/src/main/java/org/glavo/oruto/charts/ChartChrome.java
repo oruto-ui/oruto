@@ -48,17 +48,17 @@ public final class ChartChrome {
     }
 
     /// Draws the shared PDF export button in the top-right corner and returns its local hit rectangle.
-    static Rect paintExportPdfButton(Canvas canvas, float chartWidth, float pad, ThemePalette palette) {
+    static Rect paintExportPDFButton(Canvas canvas, float chartWidth, float pad, ThemePalette palette) {
         Rect btn = new Rect(chartWidth - pad - 24f, pad - 2f, 24f, 24f);
         var box = RoundedRect.of(btn.x(), btn.y(), 24f, 24f, 5f);
         canvas.fillRoundedRect(box, Brush.solid(palette.surfaceElevated()));
         canvas.strokeRoundedRect(box, 1f, Brush.solid(palette.borderSubtle()));
-        paintExportPdfIcon(canvas, btn, palette.textSecondary());
+        paintExportPDFIcon(canvas, btn, palette.textSecondary());
         return btn;
     }
 
     /// Strokes the crisp document-download PDF icon centered inside {@code bounds}.
-    static void paintExportPdfIcon(Canvas canvas, Rect bounds, Color color) {
+    static void paintExportPDFIcon(Canvas canvas, Rect bounds, Color color) {
         float cx = bounds.centerX();
         float cy = bounds.centerY();
         var p = Path.builder();

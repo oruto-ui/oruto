@@ -3,7 +3,7 @@ package org.glavo.oruto.core.tests;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.resource.FontResourceId;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.animation.Easing;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.font.FontManager;
@@ -309,7 +309,7 @@ final class FontManagerMatchingTest {
         var fonts = FontFallbackChain.of(new FontEntry(new FontResourceId(1), variable));
         var label = TextWidget.of("A").fonts(fonts);
         label.style(s -> s.fontWeight(400));
-        try (var runtime = new UiRuntime()) {
+        try (var runtime = new UIRuntime()) {
             runtime.configureViewport(new Size(240, 100), 1, Color.WHITE);
             runtime.mount(label, Environment.empty());
             runtime.commitFrame(0);

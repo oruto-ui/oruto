@@ -1,7 +1,7 @@
 package org.glavo.oruto.scene3d;
 
 import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.scene3d.math.Aabb;
+import org.glavo.oruto.scene3d.math.AABB;
 import org.glavo.oruto.scene3d.math.Mat4;
 import org.glavo.oruto.scene3d.math.Vec3;
 import org.glavo.oruto.spi.gpu.GPUDepthState;
@@ -16,13 +16,13 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 final class SoftwareDrawList {
     /// The renderer does not own the meshes, textures or user data of a previous frame.
-    private @Nullable WeakReference<Scene3d> prepared;
+    private @Nullable WeakReference<Scene3D> prepared;
     /// Camera projection aspect used by the cached matrices.
     private float preparedAspect;
     /// Only immutable camera and lighting values survive a scene change.
-    private @Nullable Camera3d preparedCamera;
+    private @Nullable Camera3D preparedCamera;
     /// Light rig for the cached shading constants.
-    private @Nullable LightRig3d preparedLights;
+    private @Nullable LightRig3D preparedLights;
     /// Combined projection and view for the cached camera and aspect.
     private Mat4 viewProjection = Mat4.IDENTITY;
     /// Changes when a new immutable scene or camera projection is prepared.
@@ -49,17 +49,17 @@ final class SoftwareDrawList {
     private float[] near = new float[16], far = new float[16];
 
     /// Rebuilds only when the scene snapshot or projection changes.
-    void prepare(Scene3d scene, float aspect) {
+    void prepare(Scene3D scene, float aspect) {
         if (prepared != null && prepared.refersTo(scene) && preparedAspect == aspect) return;
         prepared = null;
         revision++;
         clear = scene.backgroundColor().toPremultipliedRGBA8();
-        Camera3d camera = scene.camera();
+        Camera3D camera = scene.camera();
         boolean sameCamera = camera == preparedCamera;
         Mat4 vp = sameCamera && preparedAspect == aspect ? viewProjection : camera.viewProjectionMatrix(aspect);
         Vec3 camPos = camera.position();
 
-        @Unmodifiable List<Node3d> nodes = scene.nodes();
+        @Unmodifiable List<Node3D> nodes = scene.nodes();
         int opaque = 0, translucent = nodes.size();
         if (order.length < nodes.size()) {
             order = new long[nodes.size()];
@@ -70,7 +70,7 @@ final class SoftwareDrawList {
             far = new float[nodes.size()];
         }
         for (int i = 0; i < nodes.size(); i++) {
-            Node3d node = nodes.get(i);
+            Node3D node = nodes.get(i);
             if (!node.visible() || node.mesh().indexCount() == 0) continue;
             transform(i, vp, node.transform());
             if (outside(node.mesh().bounds(), i)) continue;
@@ -112,7 +112,7 @@ final class SoftwareDrawList {
     }
 
     /// The lighting half vector depends on the view direction, independently of viewport aspect.
-    private void prepareLighting(Camera3d camera, LightRig3d lights) {
+    private void prepareLighting(Camera3D camera, LightRig3D lights) {
         Color key = lights.keyColor().toLinearSRGB();
         keyR = key.c0() * lights.keyIntensity();
         keyG = key.c1() * lights.keyIntensity();
@@ -145,12 +145,12 @@ final class SoftwareDrawList {
     }
 
     /// Bounds one row of a stored clip transform.
-    private float bound(Aabb box, int p, boolean high) {
+    private float bound(AABB box, int p, boolean high) {
         return bound(box, transforms[p], transforms[p + 1], transforms[p + 2], transforms[p + 3], high);
     }
 
     /// Bounds a clip-space coordinate over an axis-aligned mesh box.
-    private static float bound(Aabb box, float a, float b, float c, float d, boolean high) {
+    private static float bound(AABB box, float a, float b, float c, float d, boolean high) {
         Vec3 lo = box.min(), hi = box.max();
         return a * ((a >= 0) == high ? hi.x() : lo.x())
                 + b * ((b >= 0) == high ? hi.y() : lo.y())
@@ -158,7 +158,7 @@ final class SoftwareDrawList {
     }
 
     /// Matches world-box center sorting without constructing intermediate boxes for affine transforms.
-    private static float distanceSquared(Node3d node, Vec3 eye) {
+    private static float distanceSquared(Node3D node, Vec3 eye) {
         var m = node.transform();
         var b = node.mesh().bounds();
         if (m.m30 == 0 && m.m31 == 0 && m.m32 == 0 && m.m33 == 1 && !b.isEmpty()) {
@@ -175,7 +175,7 @@ final class SoftwareDrawList {
     }
 
     /// Rejects boxes wholly outside the canonical clip volume, including nodes behind the eye.
-    private boolean outside(Aabb box, int i) {
+    private boolean outside(AABB box, int i) {
         int p = 16 * i;
         float w = bound(box, p + 12, true);
         if (w <= 1e-5f) return true;
@@ -196,7 +196,7 @@ final class SoftwareDrawList {
     }
 
     /// Bounds 1 - z / w using the much smaller variation of w - z under perspective.
-    private void refineDepth(Aabb box, int i, float minW, float maxW) {
+    private void refineDepth(AABB box, int i, float minW, float maxW) {
         float[] t = transforms;
         int z = 16 * i + 8, w = z + 4;
         float a = t[w] - t[z], b = t[w + 1] - t[z + 1];

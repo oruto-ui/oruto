@@ -201,7 +201,7 @@ public final class AppContext {
     }
 
     /// Runs {@code task} immediately on the platform thread or posts it to the host event loop.
-    public void runOnUi(Runnable task) {
+    public void runOnUI(Runnable task) {
         Objects.requireNonNull(task, "task");
         if (platformHost.eventLoop().isPlatformThread()) {
             task.run();
@@ -215,7 +215,7 @@ public final class AppContext {
     public void withAnimation(AnimationTransaction transaction, Runnable body) {
         Objects.requireNonNull(transaction);
         Objects.requireNonNull(body);
-        runOnUi(() -> {
+        runOnUI(() -> {
             @Nullable var window = windows.focusedWindow().peek();
             if (window == null) window = windows.primaryWindow();
             if (window == null && windows.windowCount() > 0) window = windows.windows().peek().getFirst();

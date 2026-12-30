@@ -3,7 +3,7 @@ package org.glavo.oruto.platform.web.tests;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.Column;
@@ -121,7 +121,7 @@ final class WebGpuProtocolEndToEndTest {
             var cap = Objects.requireNonNull(window.queryCapability(RemoteGPUCapability.class));
             assertNull(cap.createRemoteGPUBackend());
             var viewer = new Viewer();
-            var ui = new UiRuntime();
+            var ui = new UIRuntime();
             try (var session = new WindowHostSession(host, window, ui, (surface, scene, damage) ->
                     viewer.stream == null ? viewer.cpu.present(surface, scene, (Rect) null) : viewer.stream.present(scene),
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {

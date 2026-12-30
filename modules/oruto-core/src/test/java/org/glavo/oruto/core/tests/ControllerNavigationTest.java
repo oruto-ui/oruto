@@ -2,7 +2,7 @@ package org.glavo.oruto.core.tests;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.*;
@@ -27,7 +27,7 @@ class ControllerNavigationTest {
         try (var host = new VirtualOutputHost(() -> time[0], 1)) {
             var pad = Objects.requireNonNull(host.queryCapability(VirtualControllerCapability.class));
             var surface = host.createWindow(new WindowDescriptor("Test", new Size(200, 70), false, false));
-            var ui = new UiRuntime();
+            var ui = new UIRuntime();
             try (var session = new WindowHostSession(host, surface, ui, new CPUSurfacePresenter()::present,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var clicks = new AtomicInteger();
@@ -91,11 +91,11 @@ class ControllerNavigationTest {
         try (var host = new VirtualOutputHost()) {
             var pads = Objects.requireNonNull(host.queryCapability(VirtualControllerCapability.class));
             var spec = new WindowDescriptor("Test", new Size(180, 120), true, true);
-            try (var a = new WindowHostSession(host, host.createWindow(spec), new UiRuntime(),
+            try (var a = new WindowHostSession(host, host.createWindow(spec), new UIRuntime(),
                     new CPUSurfacePresenter()::present, new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 a.mount(Button.of("A"));
                 a.onFocusChanged(false);
-                try (var b = new WindowHostSession(host, host.createWindow(spec), new UiRuntime(),
+                try (var b = new WindowHostSession(host, host.createWindow(spec), new UIRuntime(),
                         new CPUSurfacePresenter()::present, new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                     var button = Button.of("B");
                     var route = new java.util.ArrayList<EventPhase>();

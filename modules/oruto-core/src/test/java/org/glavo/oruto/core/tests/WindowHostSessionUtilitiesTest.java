@@ -1,7 +1,7 @@
 package org.glavo.oruto.core.tests;
 
 import org.jetbrains.annotations.*;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.environment.Environment;
@@ -89,7 +89,7 @@ class WindowHostSessionUtilitiesTest {
         @Override public void cancelComposition() {}
         /// Inline presentation.
         WindowHostSession open(Host host) {
-            return new WindowHostSession(host, this, new UiRuntime(), (s, scene, damage) -> true,
+            return new WindowHostSession(host, this, new UIRuntime(), (s, scene, damage) -> true,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
         }
     }
@@ -168,7 +168,7 @@ class WindowHostSessionUtilitiesTest {
     /// All twelve function key positions reach the shortcut filter without printable text.
     @Test void functionRow() {
         var host = new WindowHostSessionTest.Host();
-        var runtime = new UiRuntime();
+        var runtime = new UIRuntime();
         var keys = new ArrayList<PhysicalKey>();
         try (var session = new WindowHostSession(host, host, runtime, (surface, scene, damage) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {

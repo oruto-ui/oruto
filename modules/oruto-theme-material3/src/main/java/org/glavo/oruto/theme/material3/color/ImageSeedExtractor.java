@@ -69,7 +69,7 @@ public final class ImageSeedExtractor {
             long row = image.rowOffset(y);
             for (int x = 0; x < width; x += stepX) {
                 long offset = row + (long) x * bpp;
-                int argb = readArgb(seg, offset, fmt, alphaMode);
+                int argb = readARGB(seg, offset, fmt, alphaMode);
                 if (argb != 0) {
                     buffer[count++] = argb;
                 }
@@ -79,7 +79,7 @@ public final class ImageSeedExtractor {
     }
 
     /// Decodes one pixel into opaque ARGB, or returns 0 when mostly transparent.
-    private static int readArgb(MemorySegment seg, long offset, PixelFormat fmt, AlphaMode alphaMode) {
+    private static int readARGB(MemorySegment seg, long offset, PixelFormat fmt, AlphaMode alphaMode) {
         return switch (fmt) {
             case RGBA8_UNORM -> packPixel(
                     seg.get(ValueLayout.JAVA_BYTE, offset) & 0xFF,
@@ -104,7 +104,7 @@ public final class ImageSeedExtractor {
                     alphaMode);
             case R8_UNORM -> {
                 int v = seg.get(ValueLayout.JAVA_BYTE, offset) & 0xFF;
-                yield ColorMath.argbFromRgb(v, v, v);
+                yield ColorMath.argbFromRGB(v, v, v);
             }
         };
     }
@@ -119,7 +119,7 @@ public final class ImageSeedExtractor {
             g = Math.min(255, (g * 255 + a / 2) / a);
             b = Math.min(255, (b * 255 + a / 2) / a);
         }
-        return ColorMath.argbFromRgb(r, g, b);
+        return ColorMath.argbFromRGB(r, g, b);
     }
 
     /// Runs Wu box-splitting quantization followed by weighted CIE Lab k-means refinement.
@@ -132,11 +132,11 @@ public final class ImageSeedExtractor {
     /// Ranks quantized clusters by chroma and hue-population share matching Material Score.
     private static @Unmodifiable List<Color> score(Map<Integer, Integer> colorsToPopulation,
                                                    int desired, Color fallback) {
-        List<Hct> colorsHct = new ArrayList<>();
+        List<HCT> colorsHct = new ArrayList<>();
         int[] huePopulation = new int[360];
         double populationSum = 0.0;
         for (var entry : colorsToPopulation.entrySet()) {
-            Hct hct = Hct.fromArgb(entry.getKey());
+            HCT hct = HCT.fromARGB(entry.getKey());
             colorsHct.add(hct);
             int hue = Math.floorMod((int) Math.floor(hct.hue()), 360);
             huePopulation[hue] += entry.getValue();
@@ -152,8 +152,8 @@ public final class ImageSeedExtractor {
                 hueExcitedProportions[Math.floorMod(i, 360)] += proportion;
             }
         }
-        List<ScoredHct> scored = new ArrayList<>(colorsHct.size());
-        for (Hct hct : colorsHct) {
+        List<ScoredHCT> scored = new ArrayList<>(colorsHct.size());
+        for (HCT hct : colorsHct) {
             int hue = Math.floorMod((int) Math.round(hct.hue()), 360);
             double proportion = hueExcitedProportions[hue];
             if (hct.chroma() < MIN_CHROMA || proportion <= 0.01) {
@@ -162,16 +162,16 @@ public final class ImageSeedExtractor {
             double proportionScore = proportion * 100.0 * 0.7;
             double chromaWeight = hct.chroma() < TARGET_CHROMA ? 0.1 : 0.3;
             double chromaScore = (hct.chroma() - TARGET_CHROMA) * chromaWeight;
-            scored.add(new ScoredHct(hct, proportionScore + chromaScore));
+            scored.add(new ScoredHCT(hct, proportionScore + chromaScore));
         }
-        scored.sort(Comparator.comparingDouble(ScoredHct::score).reversed());
+        scored.sort(Comparator.comparingDouble(ScoredHCT::score).reversed());
 
-        List<Hct> chosen = new ArrayList<>(desired);
+        List<HCT> chosen = new ArrayList<>(desired);
         for (int differenceDegrees = 90; differenceDegrees >= 15; differenceDegrees--) {
             chosen.clear();
-            for (ScoredHct entry : scored) {
+            for (ScoredHCT entry : scored) {
                 boolean duplicate = false;
-                for (Hct existing : chosen) {
+                for (HCT existing : chosen) {
                     if (ColorMath.differenceDegrees(entry.hct().hue(), existing.hue()) < differenceDegrees) {
                         duplicate = true;
                         break;
@@ -192,7 +192,7 @@ public final class ImageSeedExtractor {
             return List.of(fallback);
         }
         List<Color> result = new ArrayList<>(chosen.size());
-        for (Hct hct : chosen) {
+        for (HCT hct : chosen) {
             result.add(hct.toColor());
         }
         return List.copyOf(result);
@@ -200,7 +200,7 @@ public final class ImageSeedExtractor {
 
     /// Ranked HCT candidate.
     @NotNullByDefault
-    private record ScoredHct(Hct hct, double score) {}
+    private record ScoredHCT(HCT hct, double score) {}
 
     /// Pure-Java Wu 3D histogram color quantizer.
     @NotNullByDefault
@@ -219,9 +219,9 @@ public final class ImageSeedExtractor {
         /// Splits the quantized RGB cube into up to `maxColors` representative colors.
         int[] quantize(int[] pixels, int maxColors) {
             for (int argb : pixels) {
-                int r = ColorMath.redFromArgb(argb);
-                int g = ColorMath.greenFromArgb(argb);
-                int b = ColorMath.blueFromArgb(argb);
+                int r = ColorMath.redFromARGB(argb);
+                int g = ColorMath.greenFromARGB(argb);
+                int b = ColorMath.blueFromARGB(argb);
                 int index = getIndex((r >> 3) + 1, (g >> 3) + 1, (b >> 3) + 1);
                 weights[index]++;
                 momentsR[index] += r;
@@ -272,7 +272,7 @@ public final class ImageSeedExtractor {
                     int r = volume(cubes[k], momentsR) / weight;
                     int g = volume(cubes[k], momentsG) / weight;
                     int b = volume(cubes[k], momentsB) / weight;
-                    out[count++] = ColorMath.argbFromRgb(r, g, b);
+                    out[count++] = ColorMath.argbFromRGB(r, g, b);
                 }
             }
             return count == out.length ? out : java.util.Arrays.copyOf(out, count);
@@ -506,7 +506,7 @@ public final class ImageSeedExtractor {
             int[] counts = new int[pointCount];
             int idx = 0;
             for (var entry : pixelToCount.entrySet()) {
-                points[idx] = ColorMath.labFromArgb(entry.getKey());
+                points[idx] = ColorMath.labFromARGB(entry.getKey());
                 counts[idx] = entry.getValue();
                 idx++;
             }
@@ -518,7 +518,7 @@ public final class ImageSeedExtractor {
             double[][] clusters = new double[clusterCount][3];
             if (startingClusters.length > 0) {
                 for (int i = 0; i < clusterCount; i++) {
-                    clusters[i] = ColorMath.labFromArgb(startingClusters[i]);
+                    clusters[i] = ColorMath.labFromARGB(startingClusters[i]);
                 }
             } else {
                 var random = new Random(0x42688);

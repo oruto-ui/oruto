@@ -157,7 +157,7 @@ final class Charts36CTest {
             ChartTestSupport.pointer(app, PointerAction.UP, lx, ly, 0f, 1, 0, 1_010_000_000L);
             assertTrue(chart.hiddenSliceIds().contains("core"));
 
-            ChartTestSupport.assertValidPdf(chart.snapshotScene(new Size(520, 340)), "PieChart");
+            ChartTestSupport.assertValidPDF(chart.snapshotScene(new Size(520, 340)), "PieChart");
 
             // Verify TOP and BOTTOM legends render cleanly too.
             for (var pos : List.of(LegendPosition.TOP, LegendPosition.BOTTOM)) {
@@ -169,13 +169,13 @@ final class Charts36CTest {
                         .build());
                 app.mount(ChartTestSupport.withEnv(posChart));
                 app.commit();
-                ChartTestSupport.assertValidPdf(posChart.snapshotScene(new Size(480, 300)), "PieChart " + pos);
+                ChartTestSupport.assertValidPDF(posChart.snapshotScene(new Size(480, 300)), "PieChart " + pos);
             }
         }
     }
 
     /// Verifies Polar/Radar polygon & circle grids, initial visibility, legend positions, and PDF export.
-    @Test void polarChartPolygonCircleAndPdf() {
+    @Test void polarChartPolygonCircleAndPDF() {
         try (var app = host()) {
             var cats = CategoryColumn.of("Speed", "Memory", "Latency", "Portability", "Vector");
             var model = PolarChartModel.builder()
@@ -190,7 +190,7 @@ final class Charts36CTest {
             app.mount(ChartTestSupport.withEnv(chart));
             app.commit();
             assertEquals(Set.of("cpu"), chart.hiddenTraceIds(), "PolarChart must honor initiallyVisible(false)");
-            ChartTestSupport.assertValidPdf(chart.snapshotScene(new Size(500, 340)), "PolarChart Polygon");
+            ChartTestSupport.assertValidPDF(chart.snapshotScene(new Size(500, 340)), "PolarChart Polygon");
 
             var circleModel = PolarChartModel.builder()
                     .title("Circle Grid")
@@ -202,7 +202,7 @@ final class Charts36CTest {
             var circleChart = PolarChart.of(circleModel);
             app.mount(ChartTestSupport.withEnv(circleChart));
             app.commit();
-            ChartTestSupport.assertValidPdf(circleChart.snapshotScene(new Size(500, 340)), "PolarChart Circle");
+            ChartTestSupport.assertValidPDF(circleChart.snapshotScene(new Size(500, 340)), "PolarChart Circle");
         }
     }
 
@@ -240,7 +240,7 @@ final class Charts36CTest {
             chart.drillDown("core");
             app.commit();
             assertEquals("core", chart.currentRootId());
-            ChartTestSupport.assertValidPdf(chart.snapshotScene(new Size(640, 360)), "TreemapChart DrillDown");
+            ChartTestSupport.assertValidPDF(chart.snapshotScene(new Size(640, 360)), "TreemapChart DrillDown");
             chart.resetDrillDown();
             app.commit();
             assertEquals("all", chart.currentRootId());
@@ -248,7 +248,7 @@ final class Charts36CTest {
     }
 
     /// Verifies Sankey topological column ordering, validation, non-overlapping slots, and PDF export.
-    @Test void sankeyLayoutInvariantsAndPdf() {
+    @Test void sankeyLayoutInvariantsAndPDF() {
         assertThrows(IllegalArgumentException.class, () -> new SankeyNode("bad", "Bad", null, -1));
         var model = SankeyModel.builder()
                 .title("Render Pipeline")
@@ -278,12 +278,12 @@ final class Charts36CTest {
             var chart = SankeyChart.of(model);
             app.mount(ChartTestSupport.withEnv(chart));
             app.commit();
-            ChartTestSupport.assertValidPdf(chart.snapshotScene(new Size(720, 360)), "SankeyChart");
+            ChartTestSupport.assertValidPDF(chart.snapshotScene(new Size(720, 360)), "SankeyChart");
         }
     }
 
     /// Verifies Waterfall + Contour Cartesian charts export cleanly to PDF 1.7.
-    @Test void waterfallAndContourPdfRoundTrip() {
+    @Test void waterfallAndContourPDFRoundTrip() {
         var wf = WaterfallTrace.of("Frame", CategoryColumn.of("A", "B", "T"),
                 DoubleColumn.of(10, -3, 0),
                 List.of(WaterfallMeasure.RELATIVE, WaterfallMeasure.RELATIVE, WaterfallMeasure.TOTAL));
@@ -298,12 +298,12 @@ final class Charts36CTest {
             var wfChart = CartesianChart.of(CartesianPlotModel.builder().title("WF").addTrace(wf).build());
             app.mount(ChartTestSupport.withEnv(wfChart));
             app.commit();
-            ChartTestSupport.assertValidPdf(wfChart.snapshotScene(new Size(600, 320)), "Waterfall");
+            ChartTestSupport.assertValidPDF(wfChart.snapshotScene(new Size(600, 320)), "Waterfall");
 
             var ctChart = CartesianChart.of(CartesianPlotModel.builder().title("CT").addTrace(ct).build());
             app.mount(ChartTestSupport.withEnv(ctChart));
             app.commit();
-            ChartTestSupport.assertValidPdf(ctChart.snapshotScene(new Size(600, 320)), "Contour");
+            ChartTestSupport.assertValidPDF(ctChart.snapshotScene(new Size(600, 320)), "Contour");
         }
     }
 }

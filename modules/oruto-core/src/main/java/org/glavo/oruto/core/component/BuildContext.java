@@ -5,7 +5,7 @@ import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.LatestTaskSlot;
 import org.glavo.oruto.core.MountGuard;
 import org.glavo.oruto.core.StateOwner;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -22,7 +22,7 @@ public final class BuildContext {
     /// Guard against stale callbacks.
     private final MountGuard guard;
     /// UI writer responsible for this mount.
-    private final UiRuntime runtime;
+    private final UIRuntime runtime;
 
     /// Captures the generation before invoking user code.
     BuildContext(Component component, StateOwner owner) {
@@ -34,7 +34,7 @@ public final class BuildContext {
     }
 
     /// UI writer, including its animation clock.
-    public UiRuntime runtime() {
+    public UIRuntime runtime() {
         return runtime;
     }
 

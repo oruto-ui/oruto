@@ -6,7 +6,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.resource.ImageResourceId;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.*;
@@ -49,7 +49,7 @@ final class IndependentCompositionTest {
     /// Independent full draw of the final geometry.
     private static byte[] reference(VirtualOutputHost host) {
         var surface = host.createWindow(WINDOW);
-        try (var session = new WindowHostSession(host, surface, new UiRuntime(),
+        try (var session = new WindowHostSession(host, surface, new UIRuntime(),
                 SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(Row.create().children(box()));
             return surface.lastPresentedPixels().toArray(ValueLayout.JAVA_BYTE);
@@ -64,7 +64,7 @@ final class IndependentCompositionTest {
             for (boolean reduced : new boolean[]{false, true}) {
                 clock.set(0);
                 var surface = host.createWindow(WINDOW);
-                var ui = new UiRuntime();
+                var ui = new UIRuntime();
                 try (var session = new WindowHostSession(host, surface, ui,
                         SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                     session.mount(Row.create().children(animated()), Environment.empty().with(Environment.REDUCED_MOTION, reduced));
@@ -95,7 +95,7 @@ final class IndependentCompositionTest {
         var clock = new AtomicLong();
         try (var host = new VirtualOutputHost(clock::get, 1)) {
             var surface = host.createWindow(WINDOW);
-            var ui = new UiRuntime();
+            var ui = new UIRuntime();
             try (var session = new WindowHostSession(host, surface, ui,
                     SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var box = box();
@@ -134,7 +134,7 @@ final class IndependentCompositionTest {
                 if (id == 1) first.countDown();
                 if (id == 2) last.countDown();
             });
-            try (var session = new WindowHostSession(host, surface, new UiRuntime(),
+            try (var session = new WindowHostSession(host, surface, new UIRuntime(),
                     SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(),
                     RenderThreadingMode.DEDICATED_RENDER_THREAD)) {
                 session.mount(Row.create().children(animated()));
@@ -175,7 +175,7 @@ final class IndependentCompositionTest {
             surface.setFrameSink((id, w, h, stride, bgra, pixels, damage) -> {
                 if (id == 2) replaced.countDown();
             });
-            try (var session = new WindowHostSession(host, surface, new UiRuntime(),
+            try (var session = new WindowHostSession(host, surface, new UIRuntime(),
                     SurfacePresenter.of(new CPUSurfacePresenter()), tracker, RenderThreadingMode.DEDICATED_RENDER_THREAD)) {
                 var root = Row.create().children(animated(), ImageWidget.of(image, new Size(10, 10)));
                 session.mount(root);
@@ -204,7 +204,7 @@ final class IndependentCompositionTest {
         try (var host = new VirtualOutputHost(clock::get, 1)) {
             var expected = reference(host);
             var surface = host.createWindow(WINDOW);
-            var ui = new UiRuntime();
+            var ui = new UIRuntime();
             var cpu = new CPUSurfacePresenter();
             SurfacePresenter.Sampled flaky = (target, scene, pose, damage, id) -> {
                 if (id == 2) {

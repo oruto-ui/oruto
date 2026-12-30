@@ -11,7 +11,7 @@ import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.base.resource.ImageResourceId;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Show;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
@@ -474,7 +474,7 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         for (var font : chain.entries()) ledger.registerBorrowed(ResourceKey.of(font.id()), () -> {});
         ledger.registerBorrowed(ResourceKey.of(shot.id()), () -> {});
         var cpu = new CPUSurfacePresenter(fonts.resources(id -> id.equals(shot.id()) ? shot.view() : null));
-        var session = new WindowHostSession(host, target, new UiRuntime(), SurfacePresenter.of(cpu), ledger,
+        var session = new WindowHostSession(host, target, new UIRuntime(), SurfacePresenter.of(cpu), ledger,
                 RenderThreadingMode.INLINE);
         pin = session;
         try {

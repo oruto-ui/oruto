@@ -26,7 +26,7 @@ public final class DynamicSchemeResolver {
     /// Resolves a complete Material 3 color scheme from an Oruto sRGB seed color.
     public static Material3ColorScheme resolve(Color seed, Material3SchemeVariant variant,
                                                boolean isDark, double contrastLevel) {
-        return resolve(Hct.fromColor(seed), variant, isDark, contrastLevel);
+        return resolve(HCT.fromColor(seed), variant, isDark, contrastLevel);
     }
 
     /// Five chromatic/neutral tonal palettes derived for one scheme variant.
@@ -35,7 +35,7 @@ public final class DynamicSchemeResolver {
                             TonalPalette neutral, TonalPalette neutralVariant) {}
 
     /// Resolves a complete Material 3 color scheme from an HCT seed color.
-    public static Material3ColorScheme resolve(Hct source, Material3SchemeVariant variant,
+    public static Material3ColorScheme resolve(HCT source, Material3SchemeVariant variant,
                                                boolean isDark, double contrastLevel) {
         double contrast = Math.clamp(contrastLevel, -1.0, 1.0);
         double sourceHue = source.hue();
@@ -77,20 +77,20 @@ public final class DynamicSchemeResolver {
                     TonalPalette.fromHueAndChroma(sourceHue, 0.0),
                     TonalPalette.fromHueAndChroma(sourceHue, 0.0));
             case FIDELITY -> {
-                Hct complement = Hct.fixIfDisliked(new TemperatureCache(source).getComplement());
+                HCT complement = HCT.fixIfDisliked(new TemperatureCache(source).getComplement());
                 yield new Palettes(
                         TonalPalette.fromHueAndChroma(sourceHue, sourceChroma),
                         TonalPalette.fromHueAndChroma(sourceHue, Math.max(sourceChroma - 32.0, sourceChroma * 0.5)),
-                        TonalPalette.fromHct(complement),
+                        TonalPalette.fromHCT(complement),
                         TonalPalette.fromHueAndChroma(sourceHue, sourceChroma / 8.0),
                         TonalPalette.fromHueAndChroma(sourceHue, sourceChroma / 8.0 + 4.0));
             }
             case CONTENT -> {
-                Hct analogous = Hct.fixIfDisliked(new TemperatureCache(source).getAnalogousColors(3, 6).get(2));
+                HCT analogous = HCT.fixIfDisliked(new TemperatureCache(source).getAnalogousColors(3, 6).get(2));
                 yield new Palettes(
                         TonalPalette.fromHueAndChroma(sourceHue, sourceChroma),
                         TonalPalette.fromHueAndChroma(sourceHue, Math.max(sourceChroma - 32.0, sourceChroma * 0.5)),
-                        TonalPalette.fromHct(analogous),
+                        TonalPalette.fromHCT(analogous),
                         TonalPalette.fromHueAndChroma(sourceHue, sourceChroma / 8.0),
                         TonalPalette.fromHueAndChroma(sourceHue, sourceChroma / 8.0 + 4.0));
             }
@@ -172,7 +172,7 @@ public final class DynamicSchemeResolver {
         }
         Color primaryContainer = ensureContainerContrast(primary, primaryContainerTone,
                 containerBgContrast, isDark, highestSurface);
-        boolean primaryContainerIsDark = ColorMath.lstarFromArgb(primaryContainer.toARGB8()) < 50.0;
+        boolean primaryContainerIsDark = ColorMath.lstarFromARGB(primaryContainer.toARGB8()) < 50.0;
         int onPrimaryContainerPreferred = mono
                 ? (primaryContainerIsDark ? 100 : 0)
                 : (primaryContainerIsDark ? 90 : (contrast >= 0.99 ? 10 : 30));
@@ -200,7 +200,7 @@ public final class DynamicSchemeResolver {
             secondaryContainer = ensureContainerContrast(secondary, secondaryContainerTone,
                     containerBgContrast, isDark, highestSurface);
         }
-        boolean secondaryContainerIsDark = ColorMath.lstarFromArgb(secondaryContainer.toARGB8()) < 50.0;
+        boolean secondaryContainerIsDark = ColorMath.lstarFromARGB(secondaryContainer.toARGB8()) < 50.0;
         int onSecondaryContainerPreferred = mono
                 ? (secondaryContainerIsDark ? 90 : 10)
                 : (secondaryContainerIsDark ? 90 : (contrast >= 0.99 ? 10 : 30));
@@ -219,12 +219,12 @@ public final class DynamicSchemeResolver {
                 ? (isDark ? 60 : 49)
                 : (isDark ? curve(contrast, 25, 30, 35, 78) : curve(contrast, 94, 90, 84, 32));
         if (fidelity && contrast < 0.49) {
-            Hct proposed = Hct.fixIfDisliked(performAlbers(tertiary.hctAtTone(source.tone()), isDark));
+            HCT proposed = HCT.fixIfDisliked(performAlbers(tertiary.hctAtTone(source.tone()), isDark));
             tertiaryContainerTone = (int) Math.round(proposed.tone());
         }
         Color tertiaryContainer = ensureContainerContrast(tertiary, tertiaryContainerTone,
                 containerBgContrast, isDark, highestSurface);
-        boolean tertiaryContainerIsDark = ColorMath.lstarFromArgb(tertiaryContainer.toARGB8()) < 50.0;
+        boolean tertiaryContainerIsDark = ColorMath.lstarFromARGB(tertiaryContainer.toARGB8()) < 50.0;
         int onTertiaryContainerPreferred = mono
                 ? (tertiaryContainerIsDark ? 100 : 0)
                 : (tertiaryContainerIsDark ? 90 : (contrast >= 0.99 ? 10 : 30));
@@ -238,7 +238,7 @@ public final class DynamicSchemeResolver {
         int errorContainerTone = isDark ? curve(contrast, 25, 30, 35, 78) : curve(contrast, 94, 90, 84, 32);
         Color errorContainer = ensureContainerContrast(error, errorContainerTone,
                 containerBgContrast, isDark, highestSurface);
-        boolean errorContainerIsDark = ColorMath.lstarFromArgb(errorContainer.toARGB8()) < 50.0;
+        boolean errorContainerIsDark = ColorMath.lstarFromARGB(errorContainer.toARGB8()) < 50.0;
         int onErrorContainerPreferred = errorContainerIsDark ? 90 : (contrast >= 0.99 ? 10 : 30);
         Color onErrorContainer = ensureContrast(error, onErrorContainerPreferred,
                 errorContainer, bodyMinContrast, errorContainerIsDark);
@@ -318,14 +318,14 @@ public final class DynamicSchemeResolver {
     }
 
     /// Applies Albers background adaptation for `FIDELITY`/`CONTENT` container colors.
-    private static Hct performAlbers(Hct preCondition, boolean isDark) {
+    private static HCT performAlbers(HCT preCondition, boolean isDark) {
         return preCondition.inViewingConditions(ViewingConditions.defaultWithBackgroundLstar(isDark ? 30.0 : 80.0));
     }
 
     /// Searches toward higher chroma when the sRGB gamut caps chroma at `tone`.
     private static double findDesiredChromaByTone(double hue, double chroma, double tone, boolean byDecreasingTone) {
         double answer = tone;
-        Hct closestToChroma = Hct.from(hue, chroma, tone);
+        HCT closestToChroma = HCT.from(hue, chroma, tone);
         if (closestToChroma.chroma() < chroma) {
             double chromaPeak = closestToChroma.chroma();
             while (closestToChroma.chroma() < chroma) {
@@ -334,7 +334,7 @@ public final class DynamicSchemeResolver {
                     return answer;
                 }
                 answer = next;
-                Hct potentialSolution = Hct.from(hue, chroma, answer);
+                HCT potentialSolution = HCT.from(hue, chroma, answer);
                 if (chromaPeak > potentialSolution.chroma()) {
                     return answer;
                 }
@@ -372,7 +372,7 @@ public final class DynamicSchemeResolver {
     /// Adjusts foreground tone along `preferLighter` (or opposite if unattainable) until actual sRGB WCAG contrast meets `minRatio`.
     private static Color ensureContrast(TonalPalette palette, int preferredTone, Color background,
                                         double minRatio, boolean preferLighter) {
-        double bgY = ColorMath.xyzFromArgb(background.toARGB8())[1];
+        double bgY = ColorMath.xyzFromARGB(background.toARGB8())[1];
         int tone = Math.clamp(preferredTone, 0, 100);
         int candidate = palette.tone(tone);
         if (ratioWithBgY(candidate, bgY) >= minRatio) {
@@ -423,9 +423,9 @@ public final class DynamicSchemeResolver {
 
     /// Checks whether a foreground ARGB meets `minRatio` against every listed background.
     private static boolean meetsAll(int fgArgb, double minRatio, Color... backgrounds) {
-        double fgY = ColorMath.xyzFromArgb(fgArgb)[1];
+        double fgY = ColorMath.xyzFromARGB(fgArgb)[1];
         for (var bg : backgrounds) {
-            double bgY = ColorMath.xyzFromArgb(bg.toARGB8())[1];
+            double bgY = ColorMath.xyzFromARGB(bg.toARGB8())[1];
             if (Contrast.ratioOfYs(fgY, bgY) < minRatio) {
                 return false;
             }
@@ -435,6 +435,6 @@ public final class DynamicSchemeResolver {
 
     /// Computes actual sRGB WCAG contrast ratio against a precomputed background luminance Y.
     private static double ratioWithBgY(int fgArgb, double bgY) {
-        return Contrast.ratioOfYs(ColorMath.xyzFromArgb(fgArgb)[1], bgY);
+        return Contrast.ratioOfYs(ColorMath.xyzFromARGB(fgArgb)[1], bgY);
     }
 }

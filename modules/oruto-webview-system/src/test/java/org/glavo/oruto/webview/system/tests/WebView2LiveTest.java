@@ -20,7 +20,7 @@ import org.glavo.oruto.spi.output.SharedTextureExportCapability;
 import org.glavo.oruto.spi.output.SharedTextureHandleKind;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
 import org.glavo.oruto.spi.gpu.GPUTextureFormat;
@@ -120,7 +120,7 @@ class WebView2LiveTest {
 
     /// Exercises inline HTML and script messaging even when legacy WebKit lacks optional features.
     static void run(PlatformHost host, String id, boolean incognito, boolean customSchemes) {
-        var config = WebViewConfig.builder().preferredEngineId(id).incognito(incognito).initialHtml("""
+        var config = WebViewConfig.builder().preferredEngineId(id).incognito(incognito).initialHTML("""
                 <!doctype html><title>Oruto WebView2</title>
                 <style>html { background: red }</style>
                 <script>
@@ -135,7 +135,7 @@ class WebView2LiveTest {
         var failure = new AtomicReference<Throwable>();
         try (var window = host.createWindow(new WindowDescriptor("Browser", new Size(320, 200), true, true));
              var controller = new WebViewController(config);
-             var session = new WindowHostSession(host, window, new UiRuntime(), (s,scene,r) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (s,scene,r) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             controller.onMessage("ready", ready::set);
             controller.onMessage("reply", reply::set);
@@ -167,7 +167,7 @@ class WebView2LiveTest {
                             controller.postMessage("ping", "world");
                         } else if (result.get().isDone() && "world".equals(reply.get())) {
                             reply.set("done");
-                            if (customSchemes) controller.loadUrl("oruto://app/test");
+                            if (customSchemes) controller.loadURL("oruto://app/test");
                             else loop.requestExit();
                         }
                     } catch (Throwable error) { failure.set(error); loop.requestExit(); }
@@ -244,7 +244,7 @@ class WebView2LiveTest {
     @Test void offscreenBrowser() throws Exception {
         Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows") && Win32EventLoop.interactiveDesktop());
         try (var host = new Win32PlatformHost()) {
-            Assumptions.assumeTrue(new WebView2OsrEngineProvider().isAvailable(host));
+            Assumptions.assumeTrue(new WebView2OSREngineProvider().isAvailable(host));
             var before = profiles();
             run(host, "webview2-osr");
             for (int i = 0; i < 135 && !before.containsAll(profiles()); i++) Thread.sleep(100);
@@ -256,7 +256,7 @@ class WebView2LiveTest {
     @Test void offscreenPixels() {
         Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows") && Win32EventLoop.interactiveDesktop());
         try (var host = new Win32PlatformHost()) {
-            var provider = new WebView2OsrEngineProvider();
+            var provider = new WebView2OSREngineProvider();
             Assumptions.assumeTrue(provider.isAvailable(host));
             var loop = host.eventLoop();
             var config = WebViewConfig.builder().incognito(true).build();
@@ -268,7 +268,7 @@ class WebView2LiveTest {
                 long hwnd = Objects.requireNonNull(window.queryCapability(NativeViewHostCapability.class)).parentNativeHandle();
                 engine.attach(channel, hwnd);
                 engine.resize(200, 140, 1);
-                engine.loadHtml("""
+                engine.loadHTML("""
                         <!doctype html><style>html{background:red}</style>
                         <input id="editor">
                         <script>
@@ -305,7 +305,7 @@ class WebView2LiveTest {
                             stage[0]++;
                             engine.sendKeyEvent(new KeyEvent(KeyAction.DOWN, PhysicalKey.UNKNOWN, "a", 0, host.nanoTime()));
                             engine.sendKeyEvent(new KeyEvent(KeyAction.DOWN, PhysicalKey.SPACE, null, 0, host.nanoTime()));
-                            engine.sendImeEvent(new IMEEvent(IMEEventKind.COMMIT, "b", -1, -1, List.of(), 1, 1));
+                            engine.sendIMEEvent(new IMEEvent(IMEEventKind.COMMIT, "b", -1, -1, List.of(), 1, 1));
                         } else if (stage[0] == 3 && argb == 0xff00ff00) {
                             stage[0]++;
                             loop.requestExit();
@@ -347,14 +347,14 @@ class WebView2LiveTest {
             Assumptions.assumeTrue(new WebView2EngineProvider().isAvailable(host));
             var loop = (Win32EventLoop) host.eventLoop();
             var config = WebViewConfig.builder().preferredEngineId("webview2").incognito(true)
-                    .initialUrl("oruto://app/test").build();
+                    .initialURL("oruto://app/test").build();
             var modal = org.glavo.oruto.base.reactive.Signal.of(false);
             var sizedBefore = new AtomicReference<CompletableFuture<String>>();
             var sizedAfter = new AtomicReference<CompletableFuture<String>>();
             var failure = new AtomicReference<Throwable>();
             try (var window = host.createWindow(new WindowDescriptor("BrowserZOrder", new Size(360, 240), true, true));
                  var controller = new WebViewController(config);
-                 var session = new WindowHostSession(host, window, new UiRuntime(), (s, scene, r) -> true,
+                 var session = new WindowHostSession(host, window, new UIRuntime(), (s, scene, r) -> true,
                          new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var reset = Objects.requireNonNull(window.queryCapability(PresentationSurfaceResetCapability.class));
                 assertTrue(reset.resetPresentationSurface());

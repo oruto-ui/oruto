@@ -1,7 +1,7 @@
 package org.glavo.oruto.terminal.tests;
 
 import org.jetbrains.annotations.NotNullByDefault;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.terminal.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -18,7 +18,7 @@ final class TerminalFloodBackpressureTest {
         var pair = InMemoryTerminalPipe.pair();
         var queue = new ConcurrentLinkedQueue<Runnable>();
         var wakes = new AtomicInteger();
-        try (var ui = new UiRuntime(); var session = new TerminalSession(pair.host(), 80, 8, 32)) {
+        try (var ui = new UIRuntime(); var session = new TerminalSession(pair.host(), 80, 8, 32)) {
             session.attach(ui, queue::add, wakes::incrementAndGet);
             queue.remove().run();
             session.snapshot();

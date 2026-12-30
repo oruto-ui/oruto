@@ -26,7 +26,7 @@ final class GalleryMonkeyTest {
                         host.drainPending();
                         assertNull(runtime.lastFailure());
                     });
-                    var report = UiMonkey.run(platform, config);
+                    var report = UIMonkey.run(platform, config);
                     assertEquals(5, report.framesRendered());
                     assertTrue(report.scrolls() > 0);
                 }
@@ -46,7 +46,7 @@ final class GalleryMonkeyTest {
                             host.drainPending();
                             assertNull(runtime.lastFailure());
                         });
-                        var report = UiMonkey.run(platform, config);
+                        var report = UIMonkey.run(platform, config);
                         assertEquals(5, report.framesRendered());
                         assertTrue(report.navigations() > 0 && report.scrolls() > 0);
                     }

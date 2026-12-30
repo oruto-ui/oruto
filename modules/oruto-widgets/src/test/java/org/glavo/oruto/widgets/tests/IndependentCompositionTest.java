@@ -2,7 +2,7 @@ package org.glavo.oruto.widgets.tests;
 
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.*;
@@ -45,7 +45,7 @@ final class IndependentCompositionTest {
     }
 
     /// No event dispatch occurs while four spinners advance on one existing render worker.
-    @Test void blockedUi() throws InterruptedException {
+    @Test void blockedUI() throws InterruptedException {
         try (var host = new VirtualOutputHost()) {
             var surface = host.createWindow(WINDOW);
             var first = new CountDownLatch(1);
@@ -59,7 +59,7 @@ final class IndependentCompositionTest {
                 latest.set(copy);
                 first.countDown();
             });
-            var ui = new UiRuntime();
+            var ui = new UIRuntime();
             try (var session = new WindowHostSession(host, surface, ui, cpu(), new ResourceLifecycleTracker(),
                     RenderThreadingMode.DEDICATED_RENDER_THREAD)) {
                 session.mount(Row.create().children(Spinner.create(), Spinner.create(), Spinner.create(), Spinner.create()));
@@ -106,7 +106,7 @@ final class IndependentCompositionTest {
         var time = new AtomicLong();
         try (var host = new VirtualOutputHost(time::get, 1)) {
             var surface = host.createWindow(WINDOW);
-            var ui = new UiRuntime();
+            var ui = new UIRuntime();
             var tracker = new ResourceLifecycleTracker();
             try (var session = new WindowHostSession(host, surface, ui, cpu(), tracker, RenderThreadingMode.INLINE)) {
                 var value = Signal.of("A");
@@ -145,7 +145,7 @@ final class IndependentCompositionTest {
         var clock = new AtomicLong();
         try (var host = new VirtualOutputHost(clock::get, 1)) {
             var surface = host.createWindow(WINDOW);
-            var ui = new UiRuntime();
+            var ui = new UIRuntime();
             try (var session = new WindowHostSession(host, surface, ui, cpu(), new ResourceLifecycleTracker(),
                     RenderThreadingMode.INLINE)) {
                 var spinner = Spinner.create();
@@ -176,7 +176,7 @@ final class IndependentCompositionTest {
     @Test void customSkin() {
         var clock = new AtomicLong();
         try (var host = new VirtualOutputHost(clock::get, 1)) {
-            var ui = new UiRuntime();
+            var ui = new UIRuntime();
             try (var session = new WindowHostSession(host, host.createWindow(WINDOW), ui, cpu(),
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var spinner = Spinner.create();
@@ -209,7 +209,7 @@ final class IndependentCompositionTest {
         var clock = new AtomicLong();
         try (var host = new VirtualOutputHost(clock::get, 1)) {
             var surface = host.createWindow(new WindowDescriptor("Controls", new Size(360, 120), false, false));
-            var ui = new UiRuntime();
+            var ui = new UIRuntime();
             try (var session = new WindowHostSession(host, surface, ui, cpu(), new ResourceLifecycleTracker(),
                     RenderThreadingMode.INLINE)) {
                 var checked = Signal.ofBoolean(false);
@@ -252,7 +252,7 @@ final class IndependentCompositionTest {
     @Test void customSkinsFallbackToFrameTicker() {
         var clock = new AtomicLong();
         try (var host = new VirtualOutputHost(clock::get, 1)) {
-            var ui = new UiRuntime();
+            var ui = new UIRuntime();
             try (var session = new WindowHostSession(host, host.createWindow(new WindowDescriptor("Fallback", new Size(360, 120), false, false)),
                     ui, cpu(), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var checked = Signal.ofBoolean(false);
@@ -315,7 +315,7 @@ final class IndependentCompositionTest {
             var samples = new LinkedBlockingQueue<Integer>();
             destination.setFrameSink((id, w, h, stride, bgra, data, damage) ->
                     samples.add(Arrays.hashCode(data.toArray(ValueLayout.JAVA_BYTE))));
-            var ui = new UiRuntime();
+            var ui = new UIRuntime();
             try (var mirror = new MirroringSurfacePresenter(primary, cpu(), destination, cpu(), tracker, viewers::get);
                  var session = new WindowHostSession(host, primary, ui, mirror, tracker, RenderThreadingMode.INLINE)) {
                 session.mount(Spinner.create());

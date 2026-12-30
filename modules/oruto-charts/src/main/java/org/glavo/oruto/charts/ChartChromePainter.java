@@ -670,7 +670,7 @@ final class ChartChromePainter {
                 p.lineTo(cx + 3.2f, cy + 4.5f); p.lineTo(cx + 3.2f, cy - 1f);
                 canvas.strokePath(p.build(), stroke, brush);
             }
-            case EXPORT_PDF -> ChartChrome.paintExportPdfIcon(canvas, b, color);
+            case EXPORT_PDF -> ChartChrome.paintExportPDFIcon(canvas, b, color);
         }
     }
 

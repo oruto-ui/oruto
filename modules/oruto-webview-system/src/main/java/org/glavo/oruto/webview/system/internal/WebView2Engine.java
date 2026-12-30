@@ -135,7 +135,7 @@ public abstract class WebView2Engine implements WebViewEngine {
     }
     /// Queries a versioned interface.
     static MemorySegment query(MemorySegment obj, String iid) {
-        return query(obj, WebView2Com.guid(iid));
+        return query(obj, WebView2COM.guid(iid));
     }
 
     /// Queries a frequently used interface with a pre-encoded identifier.
@@ -146,8 +146,8 @@ public abstract class WebView2Engine implements WebViewEngine {
         }
     }
     /// Executes a creation step or terminates pending work on failure.
-    private WebView2Com step(String iid, Consumer<MemorySegment> action) {
-        return new WebView2Com(iid, true, (status, result) -> {
+    private WebView2COM step(String iid, Consumer<MemorySegment> action) {
+        return new WebView2COM(iid, true, (status, result) -> {
             if (closed) return;
             try {
                 check((int)status.address());
@@ -201,7 +201,7 @@ public abstract class WebView2Engine implements WebViewEngine {
         boolean offscreen = this instanceof WebView2Offscreen;
         var factory = offscreen ? query(env, "80a22ae3-be7c-4ce2-afe1-5a50056cdeeb") : env;
         String iid = offscreen ? "02fab84b-1428-4fb7-ad45-1b2e64736184" : "6c4819f3-c9b7-4260-8127-c9f5bde7f68c";
-        try (var handler = new WebView2Com(iid, true, (status, result) -> {
+        try (var handler = new WebView2COM(iid, true, (status, result) -> {
             if (closed && (int) status.address() < 0) return;
             try {
                 check((int) status.address());
@@ -225,7 +225,7 @@ public abstract class WebView2Engine implements WebViewEngine {
     }
     /// Registers an event and retains its token until teardown.
     final void listen(MemorySegment obj, int index, String iid, Consumer<MemorySegment> action) {
-        try (var a = Arena.ofConfined(); var handler = new WebView2Com(iid, false, (sender, args) -> {
+        try (var a = Arena.ofConfined(); var handler = new WebView2COM(iid, false, (sender, args) -> {
             if (!closed) action.accept(args);
         })) {
             var token = a.allocate(JAVA_LONG);
@@ -265,7 +265,7 @@ public abstract class WebView2Engine implements WebViewEngine {
         });
         listen(web, 44, "d4c185fe-c81c-4989-97af-2d3fa7ab5651", args -> {
             check(com("ipi", args, 6, 1));
-            host.onPopupRequested(URI.create(logicalUrl(string(args, 3))));
+            host.onPopupRequested(URI.create(logicalURL(string(args, 3))));
         });
         listen(web, 55, "ab00b74c-15f1-4646-80e8-e76341d25d71", this::resource);
         syncController(true);
@@ -283,7 +283,7 @@ public abstract class WebView2Engine implements WebViewEngine {
     /// Reports current browser history state.
     private void state(boolean busy) {
         loading = busy;
-        host.onStateChanged(new WebViewState(logicalUrl(string(web, 4)), string(web, 48), busy, busy ? 0 : 1,
+        host.onStateChanged(new WebViewState(logicalURL(string(web, 4)), string(web, 48), busy, busy ? 0 : 1,
                 number(web, 38) != 0, number(web, 39) != 0));
     }
     /// Lets the window claim accelerators before Edge handles them.
@@ -299,7 +299,7 @@ public abstract class WebView2Engine implements WebViewEngine {
         var request = get(args, 3);
         String uri;
         try { uri = string(request, 3); } finally { release(request); }
-        String logical = logicalUrl(uri);
+        String logical = logicalURL(uri);
         if (logical.equals(uri)) return;
         @Nullable WebResourceResponse response;
         try { response = host.resolveScheme(new WebResourceRequest(URI.create(logical))); }
@@ -332,14 +332,14 @@ public abstract class WebView2Engine implements WebViewEngine {
         });
     }
     /// Restores application-facing URLs for history and resource callbacks.
-    private String logicalUrl(String url) {
+    private String logicalURL(String url) {
         for (var pair : origins.entrySet()) {
             if (url.startsWith(pair.getValue())) return pair.getKey() + "/" + url.substring(pair.getValue().length());
         }
         return url;
     }
     /// Maps registered custom-scheme authorities to isolated virtual HTTPS origins.
-    private String virtualUrl(String url) {
+    private String virtualURL(String url) {
         var uri = URI.create(url);
         @Nullable String scheme = uri.getScheme();
         if (scheme != null) {
@@ -356,8 +356,8 @@ public abstract class WebView2Engine implements WebViewEngine {
         return url;
     }
     /// Edge only intercepts web origins on older runtimes. Isolate each custom authority.
-    @Override public void loadUrl(String url) {
-        text(5, virtualUrl(url));
+    @Override public void loadURL(String url) {
+        text(5, virtualURL(url));
     }
     /// Inserts a base tag after any doctype or head opening tag.
     private static String insertBase(String html, String baseTag) {
@@ -368,12 +368,12 @@ public abstract class WebView2Engine implements WebViewEngine {
         return baseTag + html;
     }
     /// Injects a base for relative resources.
-    @Override public void loadHtml(String html, @Nullable String base) {
+    @Override public void loadHTML(String html, @Nullable String base) {
         if (base == null) {
             text(6, html);
             return;
         }
-        String mapped = virtualUrl(base);
+        String mapped = virtualURL(base);
         text(6, insertBase(html, "<base href=\"" + mapped.replace("&", "&amp;").replace("\"", "&quot;") + "\">"));
     }
     /// Reloads the page.
@@ -390,7 +390,7 @@ public abstract class WebView2Engine implements WebViewEngine {
         if (closed) return CompletableFuture.failedFuture(new IllegalStateException("WebView closed"));
         scripts.add(future);
         submit(() -> {
-            try (var a = Arena.ofConfined(); var handler = new WebView2Com("49511172-cc67-4bca-9923-137112f4c4cc", true,
+            try (var a = Arena.ofConfined(); var handler = new WebView2COM("49511172-cc67-4bca-9923-137112f4c4cc", true,
                     (status, result) -> {
                         scripts.remove(future);
                         if ((int)status.address() < 0) future.completeExceptionally(new IllegalStateException("Script failed"));

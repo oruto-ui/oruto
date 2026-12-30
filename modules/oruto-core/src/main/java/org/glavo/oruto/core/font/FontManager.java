@@ -508,8 +508,8 @@ public final class FontManager implements AutoCloseable {
     public @Nullable FontFace resolveFace(FontResourceId id) { return artwork.resolve(id); }
 
     /// Installs an OpenType SVG compiler, or disables SVG artwork when null.
-    public void setSvgGlyphRenderer(@Nullable SvgGlyphRenderer renderer) {
-        artwork.setSvgGlyphRenderer(renderer);
+    public void setSVGGlyphRenderer(@Nullable SVGGlyphRenderer renderer) {
+        artwork.setSVGGlyphRenderer(renderer);
     }
 
     /// Supplies baseline-relative COLR, SVG and bitmap display lists.

@@ -1,7 +1,7 @@
 package org.glavo.oruto.core.host;
 
 import org.glavo.oruto.core.CommitPhase;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.spi.a11y.*;
@@ -16,7 +16,7 @@ final class HostAccessibility implements AccessibilityBridgeHandler, AutoCloseab
     /// Window publishing the tree.
     private final WindowHostSession session;
     /// Single writer for queries and commands.
-    private final UiRuntime ui;
+    private final UIRuntime ui;
     /// Native update sink.
     private final AccessibilityCapability capability;
     /// On-demand subscription.

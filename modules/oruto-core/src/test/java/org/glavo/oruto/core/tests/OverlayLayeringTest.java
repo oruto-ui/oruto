@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.input.HitTestPolicy;
@@ -78,7 +78,7 @@ final class OverlayLayeringTest {
     }
 
     /// Renders a mounted runtime into packed RGB (`0xRRGGBB`) at `(x, y)`.
-    private static int rgbAt(UiRuntime ui, int x, int y) {
+    private static int rgbAt(UIRuntime ui, int x, int y) {
         var scene = Objects.requireNonNull(ui.lastScene());
         int w = (int) scene.viewportSize().width();
         int h = (int) scene.viewportSize().height();
@@ -104,7 +104,7 @@ final class OverlayLayeringTest {
                 .style(s -> s.bg(Color.WHITE).borderWidth(4).borderColor(Color.srgb(0, 0, 1)))
                 .child(overlay);
         var root = Stack.create().children(card);
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(120, 100), 1f, Color.WHITE);
             ui.mount(root);
             ui.commitFrame(1);
@@ -131,7 +131,7 @@ final class OverlayLayeringTest {
         var overlay = new OverlayBox(0, greenOverlay);
         var content = Stack.create().children(Box.create().size(120, 400).style(s -> s.bg(Color.WHITE)), overlay);
         var scroll = ScrollView.of(content).scrollBarPolicy(ScrollBarPolicy.ALWAYS).fitWidth(true);
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(120, 100), 1f, Color.WHITE);
             ui.mount(scroll);
             ui.commitFrame(1);
@@ -174,7 +174,7 @@ final class OverlayLayeringTest {
 
         var column = Column.create().children(header, body);
         var root = Stack.create().children(column, modalOverlay);
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(120, 120), 1f, Color.WHITE);
             ui.mount(root);
             ui.commitFrame(1);
@@ -231,7 +231,7 @@ final class OverlayLayeringTest {
         var highOverlay = new OverlayBox(1, highTip);
 
         var root = Stack.create().children(card, highOverlay);
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(120, 120), 1f, Color.WHITE);
             ui.mount(root);
             lowOverlay.open = true;

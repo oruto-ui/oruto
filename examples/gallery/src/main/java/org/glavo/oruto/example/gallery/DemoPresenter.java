@@ -50,7 +50,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     private @Nullable GPUExternalSurface externalTexture(ExternalSurfaceId id) {
         @Nullable var attached = session;
         if (attached == null) return null;
-        if (device != null) attached.drainRetiredExternal3d(device.deviceGeneration());
+        if (device != null) attached.drainRetiredExternal3D(device.deviceGeneration());
         return switch (AppRenderResources.externalSurface(attached, id,
                 device != null && device.capabilities().supports3DDepthPass())) {
             case null -> null;
@@ -235,7 +235,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
                     open(factory);
                     id = remoteBackendId(Objects.requireNonNull(device).capabilities());
                 } catch (RuntimeException failure) {
-                    closeGpu();
+                    closeGPU();
                     preferRemoteGpu = automatic;
                     return new BackendSwitchResult(false, active, "Browser GPU unavailable: " + failure.getMessage());
                 }
@@ -260,12 +260,12 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
             if (next != null) open(next);
         } catch (RuntimeException failure) {
             try {
-                closeGpu();
+                closeGPU();
                 resetSurface();
                 if (previous != null) open(previous);
                 selectNative(previous);
             } catch (RuntimeException recovery) {
-                closeGpu();
+                closeGPU();
                 selectNative(null);
             }
             return new BackendSwitchResult(false, active, "Failed to switch to " + target + ": " + failure.getMessage());
@@ -282,14 +282,14 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     /// Releases the flip chain before painting the replacement DIB.
     private boolean recover(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                                @Nullable DamageRegion damage, long presentationId) {
-        closeGpu();
+        closeGPU();
         if (remote == null) {
             selectNative(null);
             resetSurface();
         } else {
             activate("raster");
         }
-        return presentCpu(surface, scene, pose, null);
+        return presentCPU(surface, scene, pose, null);
     }
 
     /// Submits the latest physical size or skips a minimized window.
@@ -301,7 +301,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     private final ThreadLocal<@Nullable PresentationMetrics> metrics = new ThreadLocal<>();
 
     /// Publishes counters only after a successful CPU submission.
-    private boolean presentCpu(Surface surface, Scene scene, @Nullable EvaluatedPose pose, @Nullable DamageRegion damage) {
+    private boolean presentCPU(Surface surface, Scene scene, @Nullable EvaluatedPose pose, @Nullable DamageRegion damage) {
         var presenter = software();
         if (!presenter.present(surface, scene, pose, damage)) return false;
         metrics.set(PresentationMetrics.from(presenter.lastRenderStats()));
@@ -328,10 +328,10 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                                      @Nullable DamageRegion damage, long presentationId) {
         metrics.remove();
-        if (surface != window) return presentCpu(surface, scene, pose, damage);
+        if (surface != window) return presentCPU(surface, scene, pose, damage);
         if (surface.metrics().physicalSize().isEmpty()) return false;
         if (remote != null) return browser(remote, scene, pose, damage, presentationId);
-        if (fallback == null) return presentCpu(surface, scene, pose, damage);
+        if (fallback == null) return presentCPU(surface, scene, pose, damage);
         return fallback.present(surface, scene, pose, damage, presentationId);
     }
 
@@ -340,7 +340,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
                                @Nullable DamageRegion damage, long presentationId) {
         if (device == null && !capability.isRemoteGPUReady()) activate("raster");
         if (device != null && (device.isLost() || !capability.isRemoteGPUReady())) {
-            closeGpu();
+            closeGPU();
             damage = null;
             activate("raster");
             System.out.println("Browser renderer: Raster PNG");
@@ -349,7 +349,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
             try {
                 if (device == null) {
                     @Nullable var factory = capability.createRemoteGPUBackend();
-                    if (factory == null) return presentCpu(window, scene, pose, null);
+                    if (factory == null) return presentCPU(window, scene, pose, null);
                     open(factory);
                     var caps = Objects.requireNonNull(device).capabilities();
                     activate(remoteBackendId(caps));
@@ -362,7 +362,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
                 return recover(window, scene, pose, null, presentationId);
             }
         }
-        return presentCpu(window, scene, pose, damage);
+        return presentCPU(window, scene, pose, damage);
     }
 
     /// Allocates a new device generation for the latest surface extent.
@@ -418,20 +418,20 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     /// Releases the entire device generation and software scratch memory.
     @Override public void hibernate() {
         try {
-            closeGpu();
+            closeGPU();
         } finally {
             for (var presenter : cpus) presenter.hibernate();
         }
     }
 
     /// Retires the GPU device generation without tearing down thread-local software presenters.
-    private void closeGpu() {
+    private void closeGPU() {
         @Nullable GPUDevice adapter = device;
         @Nullable GPURenderer batches = renderer;
         @Nullable GPUSwapchain queue = chain;
         if (adapter != null && session != null && !adapter.isLost()) {
             try {
-                session.releaseExternal3dResources(adapter.deviceGeneration());
+                session.releaseExternal3DResources(adapter.deviceGeneration());
             } catch (RuntimeException ignored) {
                 // Device loss or teardown race already invalidated cached 3D buffers.
             }
@@ -455,7 +455,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     /// Retires the swapchain and thread-local software presenters before the session destroys its HWND.
     @Override public void close() {
         try {
-            closeGpu();
+            closeGPU();
         } finally {
             for (var presenter : cpus) presenter.hibernate();
             cpus.clear();

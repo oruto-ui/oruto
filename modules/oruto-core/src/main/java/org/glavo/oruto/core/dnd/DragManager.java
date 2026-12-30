@@ -15,7 +15,7 @@ import org.glavo.oruto.core.DeadlineScheduler;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.MountId;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
@@ -152,7 +152,7 @@ public final class DragManager {
     }
 
     /// Owning single-writer UI runtime.
-    private final UiRuntime runtime;
+    private final UIRuntime runtime;
     /// Reactive dragging state flag.
     private final BooleanSignal dragging = Signal.ofBoolean(false);
     /// Reactive currently dragged source widget.
@@ -203,7 +203,7 @@ public final class DragManager {
     };
 
     /// Creates a drag manager bound to the given UI runtime.
-    public DragManager(UiRuntime runtime) {
+    public DragManager(UIRuntime runtime) {
         this.runtime = Objects.requireNonNull(runtime, "runtime");
     }
 

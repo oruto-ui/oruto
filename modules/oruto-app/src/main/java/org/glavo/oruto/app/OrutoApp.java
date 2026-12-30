@@ -140,21 +140,21 @@ public final class OrutoApp {
     }
 
     /// Discovers the preferred GPU HAL respecting explicit backend names and OS priority order.
-    public static @Nullable GPUBackend selectGpu(String requestedBackend, boolean nativeSurface) {
+    public static @Nullable GPUBackend selectGPU(String requestedBackend, boolean nativeSurface) {
         String backend = Objects.requireNonNull(requestedBackend, "requestedBackend").toLowerCase(Locale.ROOT);
-        var chain = selectGpuChain(backend, null, nativeSurface ? NativeSurfaceKind.UNKNOWN : null,
+        var chain = selectGPUChain(backend, null, nativeSurface ? NativeSurfaceKind.UNKNOWN : null,
                 HostEnvironmentInfo.current(), true);
         return chain.isEmpty() ? null : chain.getFirst();
     }
 
     /// Selects compatible factories in presentation order. An empty list requests software rendering.
-    public static @Unmodifiable List<GPUBackend> selectGpuChain(AppLaunchConfig config, @Nullable NativeSurfaceKind kind,
+    public static @Unmodifiable List<GPUBackend> selectGPUChain(AppLaunchConfig config, @Nullable NativeSurfaceKind kind,
                                                            HostEnvironmentInfo env) {
-        return selectGpuChain(config.backend(), config.gpuSelector(), kind, env, false);
+        return selectGPUChain(config.backend(), config.gpuSelector(), kind, env, false);
     }
 
     /// Preserves single-backend selection without creating unused fallback factories.
-    private static @Unmodifiable List<GPUBackend> selectGpuChain(String backend, @Nullable GpuSelector selector,
+    private static @Unmodifiable List<GPUBackend> selectGPUChain(String backend, @Nullable GPUSelector selector,
                                                             @Nullable NativeSurfaceKind kind, HostEnvironmentInfo env,
                                                             boolean firstOnly) {
         if (backend.equals("cpu")) return List.of();
@@ -194,7 +194,7 @@ public final class OrutoApp {
     }
 
     /// Writes the latest committed scene (or software surface frame) to disk as a PNG file.
-    public static void writePreviewPng(WindowSurface surface, WindowHostSession session,
+    public static void writePreviewPNG(WindowSurface surface, WindowHostSession session,
                                        AppAssets assets, Path path) throws IOException {
         Objects.requireNonNull(surface, "surface");
         Objects.requireNonNull(session, "session");
@@ -294,7 +294,7 @@ public final class OrutoApp {
                 }
                 @Nullable Path preview = config.previewOutput();
                 if (preview != null) {
-                    writePreviewPng(primary.surface(), primary.session(), assets, preview);
+                    writePreviewPNG(primary.surface(), primary.session(), assets, preview);
                 }
                 return;
             }
@@ -316,7 +316,7 @@ public final class OrutoApp {
                 primary.session().commit();
                 primary.session().commit();
                 assertHealthy(primary.session());
-                writePreviewPng(primary.surface(), primary.session(), assets, preview);
+                writePreviewPNG(primary.surface(), primary.session(), assets, preview);
                 return;
             }
 

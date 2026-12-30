@@ -13,7 +13,7 @@ import org.glavo.oruto.charts.LegendPosition;
 import org.glavo.oruto.charts.PieChart;
 import org.glavo.oruto.charts.PieChartModel;
 import org.glavo.oruto.charts.PieSlice;
-import org.glavo.oruto.charts.scene3d.Plot3dModel;
+import org.glavo.oruto.charts.scene3d.Plot3DModel;
 import org.glavo.oruto.charts.PolarChart;
 import org.glavo.oruto.charts.PolarChartModel;
 import org.glavo.oruto.charts.PolarGridStyle;
@@ -52,13 +52,13 @@ import org.glavo.oruto.charts.trace.HeatmapTrace;
 import org.glavo.oruto.charts.trace.HistogramNorm;
 import org.glavo.oruto.charts.trace.HistogramTrace;
 import org.glavo.oruto.charts.trace.LineInterpolation;
-import org.glavo.oruto.charts.scene3d.Line3dTrace;
+import org.glavo.oruto.charts.scene3d.Line3DTrace;
 import org.glavo.oruto.charts.trace.LineTrace;
 import org.glavo.oruto.charts.trace.MarkerShape;
 import org.glavo.oruto.charts.trace.ReferenceAnnotation;
-import org.glavo.oruto.charts.scene3d.Scatter3dTrace;
+import org.glavo.oruto.charts.scene3d.Scatter3DTrace;
 import org.glavo.oruto.charts.trace.ScatterTrace;
-import org.glavo.oruto.charts.scene3d.Surface3dTrace;
+import org.glavo.oruto.charts.scene3d.Surface3DTrace;
 import org.glavo.oruto.charts.trace.WaterfallMeasure;
 import org.glavo.oruto.charts.trace.WaterfallTrace;
 import org.glavo.oruto.core.FrameTicker;
@@ -192,7 +192,7 @@ final class ChartsPage {
                     .build();
         });
 
-        var chart = CartesianChart.controlled(model).onStats(stats::set).onExportPdf(exportChartPdf);
+        var chart = CartesianChart.controlled(model).onStats(stats::set).onExportPDF(exportChartPdf);
         var decimationControl = SegmentedControl.controlled(List.of(
                 SegmentOption.of(DecimationMode.AUTO, m.chModeAuto()),
                 SegmentOption.of(DecimationMode.LTTB, m.chModeLttb()),
@@ -240,8 +240,8 @@ final class ChartsPage {
                 .addTrace(BarTrace.of("POST", d.time, d.reqPost).id("post").color(Color.argb8(0xfff59e0b)))
                 .build());
 
-        var chartA = CartesianChart.of(trendModel).xRange(sharedX).hoverX(sharedHover).onExportPdf(exportChartPdf);
-        var chartB = CartesianChart.controlled(volumeModel).xRange(sharedX).hoverX(sharedHover).onExportPdf(exportChartPdf);
+        var chartA = CartesianChart.of(trendModel).xRange(sharedX).hoverX(sharedHover).onExportPDF(exportChartPdf);
+        var chartB = CartesianChart.controlled(volumeModel).xRange(sharedX).hoverX(sharedHover).onExportPDF(exportChartPdf);
 
         var barSwitch = SegmentedControl.controlled(List.of(
                 SegmentOption.of(BarMode.GROUP, m.chBarGroup()),
@@ -287,7 +287,7 @@ final class ChartsPage {
                     .build();
         });
 
-        var chart = CartesianChart.controlled(model).onExportPdf(exportChartPdf);
+        var chart = CartesianChart.controlled(model).onExportPDF(exportChartPdf);
         var paletteControl = SegmentedControl.controlled(List.of(
                 SegmentOption.of("viridis", "Viridis"),
                 SegmentOption.of("plasma", "Plasma"),
@@ -341,8 +341,8 @@ final class ChartsPage {
             exportChartPdf.accept(g != null ? g.snapshotScene(new Size(960, 560)) : fallback);
         };
 
-        var priceChart = CartesianChart.controlled(priceModel).onExportPdf(exportGrid);
-        var volumeChart = CartesianChart.of(volModel).onExportPdf(exportGrid);
+        var priceChart = CartesianChart.controlled(priceModel).onExportPDF(exportGrid);
+        var volumeChart = CartesianChart.of(volModel).onExportPDF(exportGrid);
         var grid = SubplotGrid.vertical(priceChart, volumeChart)
                 .rowWeights(0.68f, 0.32f)
                 .sharedXAxes(true)
@@ -390,7 +390,7 @@ final class ChartsPage {
                     .build();
         });
 
-        var heatChart = CartesianChart.controlled(heatModel).onExportPdf(exportChartPdf);
+        var heatChart = CartesianChart.controlled(heatModel).onExportPDF(exportChartPdf);
         var scaleControl = SegmentedControl.controlled(List.of(
                 SegmentOption.of("viridis", "Viridis"),
                 SegmentOption.of("plasma", "Plasma"),
@@ -434,9 +434,9 @@ final class ChartsPage {
 
         var pair = Row.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 FlexItem.grow(1).applyTo(GalleryComponents.surfaceCard(
-                        Box.create().height(290f).child(CartesianChart.of(histModel).onExportPdf(exportChartPdf)))),
+                        Box.create().height(290f).child(CartesianChart.of(histModel).onExportPDF(exportChartPdf)))),
                 FlexItem.grow(1).applyTo(GalleryComponents.surfaceCard(
-                        Box.create().height(290f).child(CartesianChart.of(boxModel).onExportPdf(exportChartPdf)))));
+                        Box.create().height(290f).child(CartesianChart.of(boxModel).onExportPDF(exportChartPdf)))));
 
         return Column.create().gap(16f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(heatCard, pair);
     }
@@ -529,7 +529,7 @@ final class ChartsPage {
                         .build();
             });
 
-            var chart = CartesianChart.controlled(model).onExportPdf(exportChartPdf);
+            var chart = CartesianChart.controlled(model).onExportPDF(exportChartPdf);
             var toggleBtn = Switch.of(running, active ->
                     ActionButton.of(active ? m.chStreamPause() : m.chStreamStart(), () -> running.set(!running.peek()))
                             .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL));
@@ -574,7 +574,7 @@ final class ChartsPage {
         var chart = CartesianChart.of(model)
                 .tool(ChartTool.BOX_SELECT)
                 .selection(selection)
-                .onExportPdf(exportChartPdf);
+                .onExportPDF(exportChartPdf);
 
         var summary = GalleryComponents.badge(() -> {
             @Nullable ChartSelection sel = selection.get();
@@ -625,7 +625,7 @@ final class ChartsPage {
                 .addSlice(PieSlice.of("widgets", "Widgets & Charts", 14))
                 .addSlice(PieSlice.of("print", "Print & Web", 8))
                 .build());
-        var pieChart = PieChart.controlled(pieModel).onExportPdf(exportChartPdf);
+        var pieChart = PieChart.controlled(pieModel).onExportPDF(exportChartPdf);
         var pieCard = GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(
                         Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
@@ -647,7 +647,7 @@ final class ChartsPage {
                 .addTrace(PolarTrace.of("OpenGL 3.3", DoubleColumn.of(78, 84, 80, 94, 86, 88)).id("gl"))
                 .addTrace(PolarTrace.of("CPU Strips", DoubleColumn.of(62, 92, 70, 100, 98, 96)).id("cpu"))
                 .build());
-        var polarChart = PolarChart.controlled(polarModel).onExportPdf(exportChartPdf);
+        var polarChart = PolarChart.controlled(polarModel).onExportPDF(exportChartPdf);
         var polarCard = GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(
                         Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
@@ -677,7 +677,7 @@ final class ChartsPage {
         var wfCard = GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(
                         GalleryComponents.text(m.chWaterfallTitle(), 15f, 600, false),
-                        Box.create().height(280f).child(CartesianChart.of(wfModel).onExportPdf(exportChartPdf))));
+                        Box.create().height(280f).child(CartesianChart.of(wfModel).onExportPDF(exportChartPdf))));
 
         // Contour: 2D analytic twin-peak scalar field with filled toggle, ColorScale selector, and PDF export.
         var cd = contourData();
@@ -698,7 +698,7 @@ final class ChartsPage {
                             .showColorBar(true).colorBarTitle("Z"))
                     .build();
         });
-        var contourChart = CartesianChart.controlled(contourModel).onExportPdf(exportChartPdf);
+        var contourChart = CartesianChart.controlled(contourModel).onExportPDF(exportChartPdf);
         var contourControls = Flex.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 FlexItem.grow(1).applyTo(GalleryComponents.text(m.chContourTitle(), 15f, 600, false)),
                 ToggleSwitch.controlled(m.chContourFilled(), filledContour, filledContour::set),
@@ -747,7 +747,7 @@ final class ChartsPage {
                 .enableDrillDown(true)
                 .palette(ChartPalette.ORUTO_MODERN)
                 .build();
-        var treemap = TreemapChart.of(treemapModel).onExportPdf(exportChartPdf);
+        var treemap = TreemapChart.of(treemapModel).onExportPDF(exportChartPdf);
         var treemapCard = GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(
                         Flex.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
@@ -776,7 +776,7 @@ final class ChartsPage {
                 .addLink(SankeyLink.of("scene", "cpu", 18))
                 .addLink(SankeyLink.of("scene", "pdf", 10))
                 .build();
-        var sankey = SankeyChart.of(sankeyModel).onExportPdf(exportChartPdf);
+        var sankey = SankeyChart.of(sankeyModel).onExportPDF(exportChartPdf);
         var sankeyCard = GalleryComponents.surfaceCard(Column.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(
                         GalleryComponents.text(m.chSankeyTitle(), 15f, 600, false),
@@ -1012,7 +1012,7 @@ final class ChartsPage {
         });
 
         var chart = Chart3D.controlled(modelSignal)
-                .onExportPdf(exportChartPdf)
+                .onExportPDF(exportChartPdf)
                 .onHover(info -> {
                     if (info == null) {
                         hoverLabel.set(m.ch3dPickNone());
@@ -1059,7 +1059,7 @@ final class ChartsPage {
     }
 
     /// Damped radial sinc wave intersected by a translucent coral horizontal threshold plane.
-    private static Plot3dModel buildIntersectingSurfacesModel(StudioMessages m, ColorScale scale,
+    private static Plot3DModel buildIntersectingSurfacesModel(StudioMessages m, ColorScale scale,
                                                             boolean wireframe, boolean floor) {
         int n = 36;
         double[] coords = new double[n];
@@ -1075,19 +1075,19 @@ final class ChartsPage {
                 plane[r * n + c] = 0.08;
             }
         }
-        return Plot3dModel.builder()
+        return Plot3DModel.builder()
                 .title(m.ch3dModeSurface())
                 .xAxis(AxisSpec.of("X").tickCountHint(5))
                 .yAxis(AxisSpec.of("Y").tickCountHint(5))
                 .zAxis(AxisSpec.of("Z").tickCountHint(5))
                 .aspectRatio(1.15f, 1.15f, 0.72f)
-                .addTrace(Surface3dTrace.of("sin(r)/r", DoubleColumn.of(coords), DoubleColumn.of(coords), DoubleColumn.of(wave))
+                .addTrace(Surface3DTrace.of("sin(r)/r", DoubleColumn.of(coords), DoubleColumn.of(coords), DoubleColumn.of(wave))
                         .colorScale(scale)
                         .colorBarTitle("Z")
                         .showWireframe(wireframe)
                         .wireframeStride(3)
                         .projectContourFloor(floor))
-                .addTrace(Surface3dTrace.of("Threshold z=0.08", DoubleColumn.of(coords), DoubleColumn.of(coords), DoubleColumn.of(plane))
+                .addTrace(Surface3DTrace.of("Threshold z=0.08", DoubleColumn.of(coords), DoubleColumn.of(coords), DoubleColumn.of(plane))
                         .solidColor(Color.argb8(0xfff43f5e))
                         .opacity(0.55f)
                         .specularStrength(0.45f)
@@ -1096,7 +1096,7 @@ final class ChartsPage {
     }
 
     /// 2,500-step Lorenz chaotic attractor trajectory colored continuously by speed plus wing markers.
-    private static Plot3dModel buildLorenzModel(StudioMessages m, ColorScale scale) {
+    private static Plot3DModel buildLorenzModel(StudioMessages m, ColorScale scale) {
         int steps = 2500;
         double[] xs = new double[steps];
         double[] ys = new double[steps];
@@ -1113,16 +1113,16 @@ final class ChartsPage {
             x += dx * dt; y += dy * dt; z += dz * dt;
         }
         double eq = Math.sqrt(beta * (rho - 1.0));
-        return Plot3dModel.builder()
+        return Plot3DModel.builder()
                 .title(m.ch3dModeLorenz())
                 .xAxis(AxisSpec.of("X").tickCountHint(5))
                 .yAxis(AxisSpec.of("Y").tickCountHint(5))
                 .zAxis(AxisSpec.of("Z").tickCountHint(5))
                 .aspectRatio(1.1f, 1.1f, 0.9f)
-                .addTrace(Line3dTrace.of("Trajectory", DoubleColumn.of(xs), DoubleColumn.of(ys), DoubleColumn.of(zs))
+                .addTrace(Line3DTrace.of("Trajectory", DoubleColumn.of(xs), DoubleColumn.of(ys), DoubleColumn.of(zs))
                         .colorColumn(DoubleColumn.of(speed), scale)
                         .colorBarTitle("Speed"))
-                .addTrace(Scatter3dTrace.of("Fixed Points",
+                .addTrace(Scatter3DTrace.of("Fixed Points",
                         DoubleColumn.of(-eq, eq),
                         DoubleColumn.of(-eq, eq),
                         DoubleColumn.of(rho - 1.0, rho - 1.0))
@@ -1133,7 +1133,7 @@ final class ChartsPage {
     }
 
     /// Three distinct labeled 3D Gaussian bubble clusters.
-    private static Plot3dModel buildClustersModel(StudioMessages m, ColorScale scale) {
+    private static Plot3DModel buildClustersModel(StudioMessages m, ColorScale scale) {
         int perCluster = 45;
         int total = perCluster * 3;
         double[] xs = new double[total];
@@ -1157,13 +1157,13 @@ final class ChartsPage {
                 idx++;
             }
         }
-        return Plot3dModel.builder()
+        return Plot3DModel.builder()
                 .title(m.ch3dModeClusters())
                 .xAxis(AxisSpec.of("X").tickCountHint(5))
                 .yAxis(AxisSpec.of("Y").tickCountHint(5))
                 .zAxis(AxisSpec.of("Z").tickCountHint(5))
                 .aspectRatio(1.1f, 1.1f, 0.9f)
-                .addTrace(Scatter3dTrace.of("Clusters", DoubleColumn.of(xs), DoubleColumn.of(ys), DoubleColumn.of(zs))
+                .addTrace(Scatter3DTrace.of("Clusters", DoubleColumn.of(xs), DoubleColumn.of(ys), DoubleColumn.of(zs))
                         .sizeColumn(DoubleColumn.of(sz), 0.025f, 0.068f)
                         .colorColumn(DoubleColumn.of(cv), scale)
                         .colorBarTitle("Group")

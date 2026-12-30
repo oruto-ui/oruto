@@ -8,7 +8,7 @@ import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.image.AlphaMode;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
-import org.glavo.oruto.theme.material3.color.Hct;
+import org.glavo.oruto.theme.material3.color.HCT;
 import org.glavo.oruto.theme.material3.color.ImageSeedExtractor;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -40,8 +40,8 @@ final class ImageSeedExtractorTest {
             }
             List<Color> seeds = ImageSeedExtractor.extractSeeds(img, 3, fallback);
             assertFalse(seeds.isEmpty());
-            Hct expected = Hct.fromColor(Color.srgb8(0, 150, 136, 255));
-            Hct actual = Hct.fromColor(seeds.getFirst());
+            HCT expected = HCT.fromColor(Color.srgb8(0, 150, 136, 255));
+            HCT actual = HCT.fromColor(seeds.getFirst());
             double diff = Math.abs(actual.hue() - expected.hue());
             diff = Math.min(diff, 360.0 - diff);
             assertTrue(diff < 20.0, () -> "Expected teal hue near " + expected.hue() + " but got " + actual);
@@ -50,7 +50,7 @@ final class ImageSeedExtractorTest {
 
     /// Supports BGRA8 pixel format and returns multiple distinct hues when present.
     @Test
-    void extractsDistinctSeedsFromBgraBuffer() {
+    void extractsDistinctSeedsFromBGRABuffer() {
         Color fallback = Color.argb8(0xFF6750A4);
         try (PixelBuffer img = PixelBuffer.allocateHeap(64, 64, PixelFormat.BGRA8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB)) {
             MemorySegment seg = img.segment();
@@ -120,7 +120,7 @@ final class ImageSeedExtractorTest {
             List<Color> seeds = ImageSeedExtractor.extractSeeds(img, 3, fallback);
             assertFalse(seeds.isEmpty());
             assertNotEquals(fallback, seeds.getFirst());
-            Hct primary = Hct.fromColor(seeds.getFirst());
+            HCT primary = HCT.fromColor(seeds.getFirst());
             assertTrue(primary.chroma() >= 5.0, () -> "Expected chromatic seed, got " + primary);
         }
     }

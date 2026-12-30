@@ -1,7 +1,7 @@
 package org.glavo.oruto.core.animation;
 
 import org.glavo.oruto.base.reactive.EffectScope;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -36,19 +36,19 @@ public final class AnimationController extends Animation {
     }
 
     /// Creates linear playback tied to the lifetime of a UI scope.
-    public AnimationController(UiRuntime runtime, EffectScope scope, long durationNanos) {
+    public AnimationController(UIRuntime runtime, EffectScope scope, long durationNanos) {
         this(durationNanos);
         bind(runtime, scope);
     }
 
     /// Creates eased playback tied to the lifetime of a UI scope.
-    public AnimationController(UiRuntime runtime, EffectScope scope, long durationNanos, Easing easing) {
+    public AnimationController(UIRuntime runtime, EffectScope scope, long durationNanos, Easing easing) {
         this(durationNanos, easing);
         bind(runtime, scope);
     }
 
     /// Creates timeline playback tied to the lifetime of a UI scope.
-    public AnimationController(UiRuntime runtime, EffectScope scope, long durationNanos, Timeline timeline) {
+    public AnimationController(UIRuntime runtime, EffectScope scope, long durationNanos, Timeline timeline) {
         this(durationNanos, timeline);
         bind(runtime, scope);
     }

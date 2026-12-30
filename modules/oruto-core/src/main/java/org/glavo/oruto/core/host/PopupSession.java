@@ -1,7 +1,7 @@
 package org.glavo.oruto.core.host;
 
 import org.glavo.oruto.core.CommitSnapshot;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.spi.surface.HostKeyEvent;
 import org.glavo.oruto.spi.surface.PopupSurface;
 import java.util.List;
@@ -34,7 +34,7 @@ public final class PopupSession implements AutoCloseable {
     }
 
     /// Returns this popup's UI writer.
-    public UiRuntime runtime() {
+    public UIRuntime runtime() {
         return session.runtime();
     }
 
@@ -54,8 +54,8 @@ public final class PopupSession implements AutoCloseable {
     }
 
     /// Restores parent IME binding once the last owned popup finishes closing.
-    void resumeParentIme() {
-        parent.resumeImeIfIdle();
+    void resumeParentIME() {
+        parent.resumeIMEIfIdle();
     }
 
     /// Releases popup resources without affecting the owner window.

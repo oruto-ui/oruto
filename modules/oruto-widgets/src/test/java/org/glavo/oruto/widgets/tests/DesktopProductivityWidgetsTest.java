@@ -107,7 +107,7 @@ final class DesktopProductivityWidgetsTest {
             app.mount(Row.create().children(first, second));
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Pin")));
             assertTrue(requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Pin")).hasFlag(SemanticFlag.CHECKED));
-            assertTrue(app.renderPng(SceneRenderResources.EMPTY).length > 100);
+            assertTrue(app.renderPNG(SceneRenderResources.EMPTY).length > 100);
         }
     }
 

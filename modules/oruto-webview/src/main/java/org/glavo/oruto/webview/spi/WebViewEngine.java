@@ -8,9 +8,9 @@ import java.util.concurrent.CompletableFuture;
 @NotNullByDefault
 public interface WebViewEngine extends AutoCloseable {
     /// Navigates the current view.
-    void loadUrl(String url);
+    void loadURL(String url);
     /// Loads an inline document.
-    void loadHtml(String html, @Nullable String baseUrl);
+    void loadHTML(String html, @Nullable String baseURL);
     /// Refreshes the current entry.
     void reload();
     /// Cancels loading.

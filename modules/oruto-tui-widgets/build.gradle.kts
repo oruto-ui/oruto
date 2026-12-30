@@ -22,7 +22,7 @@ dependencies {
     testImplementation(project(":oruto-charts"))
 }
 
-val demoClass = "org.glavo.oruto.tui.demo.TuiShowcaseMain"
+val demoClass = "org.glavo.oruto.tui.demo.TUIShowcaseMain"
 
 tasks.register<JavaExec>("runTuiDemo") {
     group = "application"

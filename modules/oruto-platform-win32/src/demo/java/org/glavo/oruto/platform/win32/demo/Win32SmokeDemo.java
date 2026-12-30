@@ -7,7 +7,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
@@ -92,7 +92,7 @@ public final class Win32SmokeDemo {
         try (var host = new Win32PlatformHost()) {
             host.setUncaughtUpcallHandler(error -> callbacks.compareAndSet(null, error));
             var window = host.createWindow(new WindowDescriptor("Oruto smoke", new Size(200, 100), false, false));
-            var runtime = new UiRuntime();
+            var runtime = new UIRuntime();
             long hwnd = Objects.requireNonNull(window.queryCapability(NativeViewHostCapability.class)).parentNativeHandle();
             var target = Objects.requireNonNull(window.queryCapability(NativeHandleCapability.class));
             var presenter = new DemoPresenter(window, resources, d3d11 ? new D3D11GpuHal() : null);

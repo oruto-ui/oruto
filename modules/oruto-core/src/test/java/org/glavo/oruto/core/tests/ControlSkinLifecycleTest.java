@@ -6,7 +6,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.ControlSkin;
@@ -61,7 +61,7 @@ final class ControlSkinLifecycleTest {
             }
         };
         var button = Button.of("Save", () -> log.add("click"));
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(100, 40), 1, Color.WHITE);
             ui.mount(button, Environment.empty().with(ControlSkinProvider.KEY, provider));
             ui.commitFrame(1);

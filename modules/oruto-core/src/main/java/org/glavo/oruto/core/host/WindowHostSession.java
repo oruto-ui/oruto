@@ -57,7 +57,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Primary or anchored target.
     private final Surface surface;
     /// Single-writer widget tree.
-    private final UiRuntime ui;
+    private final UIRuntime ui;
     /// Shared with owned popups.
     private final SurfacePresenter presenter;
     /// Resource lifetimes shared across the window family.
@@ -81,7 +81,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Live owned popup sessions.
     private final List<PopupSession> popups = new ArrayList<>();
     /// Coordinates IME binding, anchors, and text-editing clipboard shortcuts.
-    private final SessionImeCoordinator imeCoordinator;
+    private final SessionIMECoordinator imeCoordinator;
     /// Coordinates shared host capabilities, display resolution, and environment snapshots.
     private final SessionEnvironmentCoordinator envCoordinator;
     /// Coordinates mirror observers, drop targets, remote input, and external surfaces.
@@ -121,31 +121,31 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private @Nullable PopupSession registration;
 
     /// Takes ownership of the supplied window and UI runtime.
-    public WindowHostSession(PlatformHost host, WindowSurface window, UiRuntime runtime, SurfacePresenter presenter,
+    public WindowHostSession(PlatformHost host, WindowSurface window, UIRuntime runtime, SurfacePresenter presenter,
                              ResourceLifecycleTracker tracker, RenderThreadingMode mode) {
         this(host, window, runtime, presenter, tracker, mode, ControllerSelectionPolicy.automatic());
     }
 
     /// Takes ownership using the specified controller driver policy.
-    public WindowHostSession(PlatformHost host, WindowSurface window, UiRuntime runtime, SurfacePresenter presenter,
+    public WindowHostSession(PlatformHost host, WindowSurface window, UIRuntime runtime, SurfacePresenter presenter,
                              ResourceLifecycleTracker tracker, RenderThreadingMode mode, ControllerSelectionPolicy policy) {
         this(host, window, runtime, presenter, tracker, RenderExecutor.fromMode(mode), policy);
     }
 
     /// Attaches a surface with a borrowed scheduling policy and automatic controller selection.
-    public WindowHostSession(PlatformHost host, WindowSurface window, UiRuntime runtime, SurfacePresenter presenter,
+    public WindowHostSession(PlatformHost host, WindowSurface window, UIRuntime runtime, SurfacePresenter presenter,
                              ResourceLifecycleTracker tracker, RenderExecutor executor) {
         this(host, window, runtime, presenter, tracker, executor, ControllerSelectionPolicy.automatic());
     }
 
     /// Attaches a surface with explicit presentation and controller policies.
-    public WindowHostSession(PlatformHost host, WindowSurface window, UiRuntime runtime, SurfacePresenter presenter,
+    public WindowHostSession(PlatformHost host, WindowSurface window, UIRuntime runtime, SurfacePresenter presenter,
                              ResourceLifecycleTracker tracker, RenderExecutor executor, ControllerSelectionPolicy policy) {
         this(host, window, window, runtime, presenter, tracker, executor, policy);
     }
 
     /// Configures a new writer for either a primary window or a popup.
-    private WindowHostSession(PlatformHost host, WindowSurface ownerWindow, Surface surface, UiRuntime runtime,
+    private WindowHostSession(PlatformHost host, WindowSurface ownerWindow, Surface surface, UIRuntime runtime,
                               SurfacePresenter presenter, ResourceLifecycleTracker tracker, RenderExecutor executor,
                               ControllerSelectionPolicy policy) {
         controllerPolicy = Objects.requireNonNull(policy);
@@ -167,7 +167,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         pump = new FramePump(surface, presenter, tracker, executor, false, host::nanoTime,
                 surface::compositionIntervalNanos, () -> true);
         pump.setActive(active);
-        imeCoordinator = new SessionImeCoordinator(host, ui, ime, clipboard, this::input,
+        imeCoordinator = new SessionIMECoordinator(host, ui, ime, clipboard, this::input,
                 () -> closed, pump::presentedVisualPose, this::presentedHits);
         envCoordinator = new SessionEnvironmentCoordinator(this, host, ownerWindow, surface, ui, presenter,
                 pump, clipboard, this::input, this::whenIdle, () -> closed, () -> active,
@@ -263,7 +263,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Scheduling policy shared with this window's popup surfaces.
     public RenderExecutor renderExecutor() { return executor; }
     /// Writer of this window's logical commits.
-    public UiRuntime runtime() { return ui; }
+    public UIRuntime runtime() { return ui; }
 
     /// Runs between presentations and requests a full repaint even after a failed mutation.
     public void runOnPresentBarrier(Runnable action) {
@@ -364,7 +364,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         var popup = ownerWindow.createPopup(anchor, logicalSize);
         WindowHostSession child;
         try {
-            child = new WindowHostSession(host, ownerWindow, popup, new UiRuntime(), presenter,
+            child = new WindowHostSession(host, ownerWindow, popup, new UIRuntime(), presenter,
                     tracker, executor, controllerPolicy);
         } catch (RuntimeException | Error ex) {
             try (popup) { throw ex; }
@@ -484,7 +484,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     }
 
     /// Resumes owner IME binding once no owned popup remains open.
-    void resumeImeIfIdle() {
+    void resumeIMEIfIdle() {
         if (!closed && popups.isEmpty()) imeCoordinator.setSuspended(false);
     }
 
@@ -496,7 +496,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             return;
         }
         var key = new KeyEvent(KeyAction.valueOf(event.action().name()),
-                SessionImeCoordinator.physicalKey(event.virtualKeyCode()),
+                SessionIMECoordinator.physicalKey(event.virtualKeyCode()),
                 event.text(), event.modifiersMask(), event.timestampNanos());
         input(() -> {
             // Text editors already insert a space on physical SPACE.
@@ -642,7 +642,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         } catch (RuntimeException | Error ex) {
             failure = ex;
         } finally {
-            if (registration != null) registration.resumeParentIme();
+            if (registration != null) registration.resumeParentIME();
             envCoordinator.clearBackHandler();
             focusListeners.clear();
             var listeners = List.copyOf(closeListeners);
@@ -722,11 +722,11 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Transfers the GPU lease for an accelerated main view.
     public @Nullable ExternalSharedFrame resolveExternalSharedFrame(ExternalSurfaceId id) { return mirrorCoordinator.resolveExternalSharedFrame(id); }
     /// Resolves an offscreen hardware Z-buffered 3D frame descriptor for an accelerated main view.
-    public @Nullable External3DFrame resolveExternal3dFrame(ExternalSurfaceId id) { return mirrorCoordinator.resolveExternal3dFrame(id); }
+    public @Nullable External3DFrame resolveExternal3DFrame(ExternalSurfaceId id) { return mirrorCoordinator.resolveExternal3DFrame(id); }
     /// Releases cached GPU 3D resources for all retired and currently mounted channels on {@code deviceGeneration}.
-    public void releaseExternal3dResources(long deviceGeneration) { mirrorCoordinator.releaseExternal3dResources(deviceGeneration); }
+    public void releaseExternal3DResources(long deviceGeneration) { mirrorCoordinator.releaseExternal3DResources(deviceGeneration); }
     /// Drains any unmounted 3D producers and releases their resources for {@code deviceGeneration}.
-    public void drainRetiredExternal3d(long deviceGeneration) { mirrorCoordinator.drainRetiredExternal3d(deviceGeneration); }
+    public void drainRetiredExternal3D(long deviceGeneration) { mirrorCoordinator.drainRetiredExternal3D(deviceGeneration); }
     /// Sets the geometry destination before mounting child views.
     public void setNativeViewMirror(Surface mirror) { mirrorCoordinator.setNativeViewMirror(mirror); }
     /// Geometry-only mirror slot provider.

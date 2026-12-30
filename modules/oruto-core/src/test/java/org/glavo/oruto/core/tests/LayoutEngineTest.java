@@ -3,7 +3,7 @@ package org.glavo.oruto.core.tests;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.layout.BorderWidth;
 import org.glavo.oruto.core.layout.BoxConstraints;
@@ -27,8 +27,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class LayoutEngineTest {
     /// Configures a headless logical viewport.
-    private static UiRuntime viewport(float width, float height) {
-        var ui = new UiRuntime();
+    private static UIRuntime viewport(float width, float height) {
+        var ui = new UIRuntime();
         ui.configureViewport(new Size(width, height), 1, Color.TRANSPARENT);
         return ui;
     }
@@ -217,7 +217,7 @@ final class LayoutEngineTest {
         var wide = new FlexItem(0, 1, null).applyTo(Box.create().size(400, 20));
         var trailing = Box.create().size(80, 20);
         var row = Row.create().children(wide, trailing);
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(200, 40), 1, Color.WHITE);
             ui.mount(row);
             ui.commitFrame(0);

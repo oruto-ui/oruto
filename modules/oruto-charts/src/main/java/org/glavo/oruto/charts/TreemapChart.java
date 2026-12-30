@@ -74,7 +74,7 @@ public final class TreemapChart extends Widget implements OverlayPainter {
         return this;
     }
 
-    public TreemapChart onExportPdf(@Nullable Consumer<Scene> exporter) {
+    public TreemapChart onExportPDF(@Nullable Consumer<Scene> exporter) {
         this.pdfExporter = exporter;
         markDirty(DirtyDomain.PAINT);
         return this;
@@ -163,7 +163,7 @@ public final class TreemapChart extends Widget implements OverlayPainter {
             top += sl.extent().height() + 4f;
         }
 
-        @Nullable Rect exportBtn = showExport ? ChartChrome.paintExportPdfButton(canvas, w, PAD, palette) : null;
+        @Nullable Rect exportBtn = showExport ? ChartChrome.paintExportPDFButton(canvas, w, PAD, palette) : null;
 
         // Resolve drill-down root and breadcrumb chain.
         TreemapNode root = model.root();

@@ -77,7 +77,7 @@ final class ChartTestSupport {
     }
 
     /// Exports {@code scene} to PDF 1.7 bytes and validates header, page entry, EOF marker, and size.
-    static void assertValidPdf(Scene scene, String label) {
+    static void assertValidPDF(Scene scene, String label) {
         var resources = new PDFResources(id -> TestFonts.face(), id -> null, id -> null);
         byte[] pdf = PDFDocument.create()
                 .addPage(scene, PageOptions.exactViewport(scene.viewportSize()))

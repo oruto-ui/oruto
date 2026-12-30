@@ -5,7 +5,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.CommitPhaseViolationException;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
@@ -51,7 +51,7 @@ final class CommitSchedulerTest {
     /// A frame samples each hook once and idle frames do nothing.
     @Test
     void orderAndIdle() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var seen = new ArrayList<CommitPhase>();
             assertFalse(ui.hasPendingWork());
             assertNull(ui.commitFrame(0));
@@ -76,7 +76,7 @@ final class CommitSchedulerTest {
     /// Neither no-op writes nor indirect setters may bypass the barriers.
     @Test
     void phaseWritesAndReentry() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var n = Signal.ofInt(42);
             var node = new ContainerWidget();
             ui.mount(node);
@@ -110,7 +110,7 @@ final class CommitSchedulerTest {
     void isolatedLocalCutoffs() {
         var outside = Signal.ofInt(1);
         var local = new AtomicReference<IntSignal>();
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var first = new Factory(cx -> {
                 assertEquals(STRUCTURAL_RECONCILIATION, ui.currentPhase());
                 var count = cx.intState("count", 0);
@@ -150,7 +150,7 @@ final class CommitSchedulerTest {
         var keyedItems = Signal.of(List.of(1));
         var keyedLocal = new AtomicReference<IntSignal>();
         var faultArmed = Signal.ofBoolean(false);
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var sw = Switch.of(switchKey, key -> {
                 var own = Signal.ofInt(0);
                 own.set(key * 10);
@@ -225,7 +225,7 @@ final class CommitSchedulerTest {
     /// A new local source may change after its binding subscribed in the same build.
     @Test
     void settlesLocalInitialization() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var seen = new ArrayList<Integer>();
             ui.mount(new Factory(cx -> {
                 var count = cx.intState("count", 0);
@@ -244,7 +244,7 @@ final class CommitSchedulerTest {
     void effectPhase() {
         var n = Signal.ofInt(0);
         var seen = new ArrayList<Integer>();
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.mount(new Factory(cx -> {
                 cx.scope().effect(() -> {
                     if (n.get() > 0) {
@@ -273,7 +273,7 @@ final class CommitSchedulerTest {
     /// A virtualization grant cannot affect an already visited sibling or survive the callback.
     @Test
     void viewportOnly() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var sibling = new ContainerWidget();
             var viewport = new ContainerWidget();
             var root = new ContainerWidget().children(sibling, viewport);
@@ -305,7 +305,7 @@ final class CommitSchedulerTest {
     /// Retirement runs after atomic publication. Cleanup writes belong to the next batch.
     @Test
     void teardownSeesPublishedVersion() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var version = Signal.ofLong(0);
             ui.mount(new Factory(cx -> {
                 cx.scope().onDispose(() -> {
@@ -325,7 +325,7 @@ final class CommitSchedulerTest {
     /// Each recursively scheduled callback requires a distinct bounded publication.
     @Test
     void cascadeLimit() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var repeat = new AtomicReference<Runnable>();
             repeat.set(() -> ui.scheduleAfterCommit(repeat.get()));
             ui.scheduleAfterCommit(repeat.get());
@@ -339,7 +339,7 @@ final class CommitSchedulerTest {
     /// The host rejects a second writer before touching state.
     @Test
     void foreignThread() throws Exception {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var task = new FutureTask<>(() -> ui.commitFrame(0));
             Thread.startVirtualThread(task);
             assertInstanceOf(IllegalStateException.class, assertThrows(ExecutionException.class, task::get).getCause());

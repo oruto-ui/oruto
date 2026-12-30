@@ -4,7 +4,7 @@ import org.glavo.oruto.text.WritingMode;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.font.FontManager;
 import org.glavo.oruto.core.host.VirtualOutputHost;
@@ -48,7 +48,7 @@ final class TextWidgetEllipsisAndDecorationRenderTest {
                                BiConsumer<TextLayoutResult, MemorySegment> check) {
         var size = new Size(WIDTH, HEIGHT);
         try (var fonts = new FontManager(new SystemFontCatalog(List.of(), Map.of()));
-             var host = new VirtualOutputHost(); var ui = new UiRuntime()) {
+             var host = new VirtualOutputHost(); var ui = new UIRuntime()) {
             var font = fonts.registerFace("Fixture", TestFonts.face());
             var window = host.createWindow(new WindowDescriptor("Text", size, false, false));
             var cpu = new CPUSurfacePresenter(new SceneRenderResources(fonts.imageResolver(), fonts.outlineResolver(),
@@ -147,7 +147,7 @@ final class TextWidgetEllipsisAndDecorationRenderTest {
         int width = 80;
         var size = new Size(width, 64);
         try (var fonts = new FontManager(new SystemFontCatalog(List.of(), Map.of()));
-             var host = new VirtualOutputHost(); var ui = new UiRuntime()) {
+             var host = new VirtualOutputHost(); var ui = new UIRuntime()) {
             fonts.registerFace("Rectangle", TestFonts.face());
             var window = host.createWindow(new WindowDescriptor("Slant", size, false, false));
             var cpu = new CPUSurfacePresenter(new SceneRenderResources(fonts.imageResolver(), fonts.outlineResolver()));
@@ -177,7 +177,7 @@ final class TextWidgetEllipsisAndDecorationRenderTest {
             var underline = TextDecoration.UNDERLINE.withSkipInk(skip).withColor(Color.srgb(1, 0, 0)).withThicknessScale(2);
             var size = new Size(WIDTH, HEIGHT);
             try (var fonts = new FontManager(new SystemFontCatalog(List.of(), Map.of()));
-                 var host = new VirtualOutputHost(); var ui = new UiRuntime()) {
+                 var host = new VirtualOutputHost(); var ui = new UIRuntime()) {
                 var font = fonts.registerFace("Fixture", new TestFonts(true).build());
                 var window = host.createWindow(new WindowDescriptor("Text", size, false, false));
                 var cpu = new CPUSurfacePresenter(new SceneRenderResources(fonts.imageResolver(), fonts.outlineResolver(),

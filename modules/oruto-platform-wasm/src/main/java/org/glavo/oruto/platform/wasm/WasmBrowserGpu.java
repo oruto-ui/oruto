@@ -39,12 +39,12 @@ final class WasmBrowserGpu implements WebGpuTransport, AutoCloseable {
     private boolean closed;
 
     /// Begins negotiation without blocking the browser event loop.
-    WasmBrowserGpu(WasmWindowSurface window, JSObject canvas, String baseUrl, String api,
+    WasmBrowserGpu(WasmWindowSurface window, JSObject canvas, String baseURL, String api,
                    Consumer<@Nullable GPUDevice> ready, Runnable redraw, Consumer<WasmBrowserGpu> restored) {
         this.window = window;
         this.pending = ready;
         this.redraw = redraw;
-        binding = connect(canvas, JSString.of(baseUrl), JSString.of(api), this::connected, this::failed,
+        binding = connect(canvas, JSString.of(baseURL), JSString.of(api), this::connected, this::failed,
                 () -> restored.accept(this));
     }
 

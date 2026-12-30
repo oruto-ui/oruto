@@ -1,7 +1,7 @@
 package org.glavo.oruto.media.tests;
 
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.media.*;
 import org.glavo.oruto.media.spi.*;
@@ -98,7 +98,7 @@ class MediaBackendSwitchingTest {
         try (var player = MediaPlayer.create(config(first), null, Runnable::run);
              var host = new VirtualOutputHost()) {
             var surface = host.createWindow(new WindowDescriptor("Video", new Size(64, 48), true, true));
-            try (var session = new WindowHostSession(host, surface, new UiRuntime(), (s, scene, damage) -> true,
+            try (var session = new WindowHostSession(host, surface, new UIRuntime(), (s, scene, damage) -> true,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var view = VideoView.of(player);
                 session.mount(view);
@@ -152,7 +152,7 @@ class MediaBackendSwitchingTest {
              var host = new VirtualOutputHost()) {
             var surface = host.createWindow(new WindowDescriptor("Video", new Size(320, 180), true, true));
             surface.setNativeViewHost(slot);
-            try (var session = new WindowHostSession(host, surface, new UiRuntime(), (s, scene, damage) -> true,
+            try (var session = new WindowHostSession(host, surface, new UIRuntime(), (s, scene, damage) -> true,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var view = VideoView.of(player);
                 session.mount(view);

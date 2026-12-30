@@ -2,7 +2,7 @@ package org.glavo.oruto.platform.web.tests;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.geometry.*;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.platform.web.WebPlatformHost;
 import org.glavo.oruto.platform.web.internal.protocol.JsonCodec;
@@ -24,10 +24,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class WebNativeViewTest {
     /// Verifies placement, document replay, messages and removal.
     @Test void frame() {
-        var controller = new WebViewController(WebViewConfig.builder().initialHtml("hello").build());
+        var controller = new WebViewController(WebViewConfig.builder().initialHTML("hello").build());
         try (var host = new WebPlatformHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(240,160),false,true));
-             var session = new WindowHostSession(host, window, new UiRuntime(), (s,scene,r) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (s,scene,r) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var factory = Objects.requireNonNull(window.queryCapability(NativeViewHostCapability.class));
             assertEquals(NativeViewContainerKind.WEB_DOM, factory.containerKind());

@@ -1,6 +1,6 @@
 package org.glavo.oruto.core.input;
 
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.TextInputClient;
 import org.glavo.oruto.core.focus.FocusTarget;
 import java.util.List;
@@ -60,7 +60,7 @@ public final class KeyChordMatcher {
     }
 
     /// Uses the live text target to suspend shortcuts during IME composition.
-    public boolean matches(KeyEvent event, UiRuntime runtime) {
+    public boolean matches(KeyEvent event, UIRuntime runtime) {
         @Nullable FocusTarget focus = runtime.focusManager().currentFocus();
         return matches(event, focus != null && focus.widget() instanceof TextInputClient input && input.hasPreedit());
     }

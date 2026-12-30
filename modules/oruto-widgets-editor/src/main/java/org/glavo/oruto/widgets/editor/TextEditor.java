@@ -266,10 +266,10 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         if (raw.isEmpty()) return List.of();
         var filtered = new ArrayList<HighlightSpan>(raw.size());
         for (var span : raw) {
-            if (span.startUtf16InLine() < span.endUtf16InLine()) filtered.add(span);
+            if (span.startUTF16InLine() < span.endUTF16InLine()) filtered.add(span);
         }
         if (filtered.isEmpty()) return List.of();
-        if (filtered.size() > 1) filtered.sort(Comparator.comparingInt(HighlightSpan::startUtf16InLine));
+        if (filtered.size() > 1) filtered.sort(Comparator.comparingInt(HighlightSpan::startUTF16InLine));
         return List.copyOf(filtered);
     }
 
@@ -475,7 +475,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
 
     /// Routes native composition without adding provisional text to the history.
     @Override
-    public void applyImeEvent(IMEEvent event) {
+    public void applyIMEEvent(IMEEvent event) {
         if (!acceptsEdits() || event.kind() == IMEEventKind.START_COMPOSITION) return;
         boolean commit = event.kind() == IMEEventKind.COMMIT;
         boolean cancel = event.kind() == IMEEventKind.CANCEL;
@@ -618,8 +618,8 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         var end = s.offsetToLineColumn(document.preeditEnd());
         if (line < start.line() || line > end.line()) return text;
         if (line != start.line()) return "";
-        return text.substring(0, start.columnUtf16()) + document.preeditText()
-                + s.lineText(end.line()).substring(end.columnUtf16());
+        return text.substring(0, start.columnUTF16()) + document.preeditText()
+                + s.lineText(end.line()).substring(end.columnUTF16());
     }
 
     /// Resolves a row for a navigation request even when just outside the viewport.
@@ -651,7 +651,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
 
     /// Local X of the composition cursor or caret.
     private float caretX(LineColumn pos) {
-        return xAt(pos.line(), pos.columnUtf16() + (hasPreedit() ? cursor : 0));
+        return xAt(pos.line(), pos.columnUTF16() + (hasPreedit() ? cursor : 0));
     }
 
     /// Window-relative geometry of the active candidate and caret.
@@ -676,8 +676,8 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         var insertion = new Rect(x + caretX(pos), y, 1, lineHeight);
         Rect target = insertion;
         if (hasPreedit() && clauseEnd > clauseStart) {
-            float a = xAt(pos.line(), pos.columnUtf16() + clauseStart);
-            float b = xAt(pos.line(), pos.columnUtf16() + clauseEnd);
+            float a = xAt(pos.line(), pos.columnUTF16() + clauseStart);
+            float b = xAt(pos.line(), pos.columnUTF16() + clauseEnd);
             target = new Rect(x + Math.min(a, b), y, Math.abs(b - a), lineHeight);
         }
         return new IMEAnchor(target, insertion, IMETextOrientation.HORIZONTAL);
@@ -1165,9 +1165,9 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
             } else {
                 int cursor = 0;
                 for (var span : spans) {
-                    if (span.endUtf16InLine() > len) continue;
-                    int spanStart = Math.max(cursor, span.startUtf16InLine());
-                    int spanEnd = span.endUtf16InLine();
+                    if (span.endUTF16InLine() > len) continue;
+                    int spanStart = Math.max(cursor, span.startUTF16InLine());
+                    int spanEnd = span.endUTF16InLine();
                     if (spanStart >= spanEnd) continue;
                     if (spanStart > cursor) {
                         for (var rect : layout.selectionRects(cursor, spanStart)) {
@@ -1203,7 +1203,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         }
         if (line != pos.line()) return;
         if (hasPreedit()) {
-            float a = xAt(line, pos.columnUtf16()), b = xAt(line, pos.columnUtf16() + document.preeditText().length());
+            float a = xAt(line, pos.columnUTF16()), b = xAt(line, pos.columnUTF16() + document.preeditText().length());
             canvas.fillRect(new Rect(x + Math.min(a, b), y + lineHeight - 2, Math.abs(a - b), 1.5f),
                     Brush.solid(palette.accent()));
         }

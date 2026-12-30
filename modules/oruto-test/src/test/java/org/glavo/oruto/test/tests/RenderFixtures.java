@@ -5,7 +5,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.layout.BoxConstraints;
@@ -61,7 +61,7 @@ final class RenderFixtures {
     @NotNullByDefault
     static final class Spinner implements ControlSkin<Button>, FrameTicker {
         /// Host for scheduling the next repaint.
-        private final UiRuntime runtime;
+        private final UIRuntime runtime;
         /// Button that owns this skin.
         final Button button = Button.of("Loading").skin(this);
         /// Current rotation in radians.
@@ -70,7 +70,7 @@ final class RenderFixtures {
         int ticks;
 
         /// Binds a presentation to the virtual clock.
-        Spinner(UiRuntime runtime) {
+        Spinner(UIRuntime runtime) {
             this.runtime = runtime;
         }
 

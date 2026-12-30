@@ -7,7 +7,7 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Switch;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
@@ -160,7 +160,7 @@ public final class OrutoShowcase {
     }
 
     /// Runs a synchronous driver against a mounted gallery with bundled assets and no native window.
-    public static void runHeadless(VirtualOutputHost host, int page, BiConsumer<UiRuntime, SceneRenderResources> driver)
+    public static void runHeadless(VirtualOutputHost host, int page, BiConsumer<UIRuntime, SceneRenderResources> driver)
             throws IOException {
         var tracker = new ResourceLifecycleTracker();
         try (var fonts = new DemoFonts(tracker)) {
@@ -176,7 +176,7 @@ public final class OrutoShowcase {
                                    String backend, String webMode, boolean smoke, boolean devtools,
                                    @Nullable WebMirrorConfig mirrorConfig,
                                    ResourceLifecycleTracker tracker, DemoFonts fonts,
-                                   @Nullable BiConsumer<UiRuntime, SceneRenderResources> driver,
+                                   @Nullable BiConsumer<UIRuntime, SceneRenderResources> driver,
                                    boolean enableLocalTerminal) throws IOException {
         var windowSize = new Size(Math.max(320, previewWidth), Math.max(240, previewHeight));
         var galleryDescriptor = new WindowDescriptor("Oruto Gallery", windowSize, true, true);
@@ -209,7 +209,7 @@ public final class OrutoShowcase {
         var presenter = new DemoPresenter(window, fonts.resources(imageStore), hal, remote);
         boolean dedicated = browser || state.interactive && Boolean.getBoolean("oruto.gallery.dedicatedRenderThread");
         var mode = dedicated ? RenderThreadingMode.DEDICATED_RENDER_THREAD : RenderThreadingMode.INLINE;
-        var runtime = new UiRuntime();
+        var runtime = new UIRuntime();
         var available = browser && remote == null
                 ? List.of(BackendOption.of("raster"))
                 : OrutoGalleryMain.availableBackends(headlessExport ? null

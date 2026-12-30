@@ -293,12 +293,12 @@ public final class WkWebViewEngine implements NativeHostWebViewEngine {
     }
 
     /// Loads a request.
-    @Override public void loadUrl(String value) {
+    @Override public void loadURL(String value) {
         if (closed || web.address() == 0) return;
         ptr(web, "loadRequest:", ptr(cls("NSURLRequest"), "requestWithURL:", url(value)));
     }
     /// Loads HTML with a document base.
-    @Override public void loadHtml(String html, @Nullable String base) {
+    @Override public void loadHTML(String html, @Nullable String base) {
         if (closed || web.address() == 0) return;
         call("ppppp", SEND, web, sel("loadHTMLString:baseURL:"), str(html), base == null ? NULL : url(base));
     }
@@ -319,15 +319,15 @@ public final class WkWebViewEngine implements NativeHostWebViewEngine {
             var future = owner.scripts.remove(data.get(JAVA_LONG, 40));
             if (future == null) return;
             if (error.address() != 0) future.completeExceptionally(new IllegalStateException(text(ptr(error, "localizedDescription"))));
-            else future.complete(toJson(result));
+            else future.complete(toJSON(result));
         } catch (Throwable ignored) { }
     }
     /// Formats Objective-C JavaScript evaluation results as JSON literals.
-    private static String toJson(MemorySegment result) {
+    private static String toJSON(MemorySegment result) {
         if (result.address() == 0
                 || (byte)call("bppp", SEND, result, sel("isKindOfClass:"), cls("NSNull")) != 0) return "null";
         if ((byte)call("bppp", SEND, result, sel("isKindOfClass:"), cls("NSString")) != 0) {
-            return quoteJson(text(result));
+            return quoteJSON(text(result));
         }
         if ((byte)call("bppp", SEND, result, sel("isKindOfClass:"), cls("NSNumber")) != 0) {
             String objcType = utf8(ptr(result, "objCType"));
@@ -348,10 +348,10 @@ public final class WkWebViewEngine implements NativeHostWebViewEngine {
                 }
             }
         }
-        return quoteJson(text(ptr(result, "description")));
+        return quoteJSON(text(ptr(result, "description")));
     }
     /// Escapes a string as a JSON literal without reflection or external codecs.
-    private static String quoteJson(String value) {
+    private static String quoteJSON(String value) {
         var out = new StringBuilder(value.length() + 2).append('"');
         for (int i = 0; i < value.length(); i++) {
             char ch = value.charAt(i);

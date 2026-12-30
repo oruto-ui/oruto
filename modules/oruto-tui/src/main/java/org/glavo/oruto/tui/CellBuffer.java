@@ -115,12 +115,12 @@ public final class CellBuffer {
     }
 
     /// Returns the 24-bit `0x00RRGGBB` foreground color at `(col, row)`.
-    public int fgRgb(int col, int row) {
+    public int fgRGB(int col, int row) {
         return fgRgb[index(col, row)];
     }
 
     /// Returns the 24-bit `0x00RRGGBB` background color at `(col, row)`.
-    public int bgRgb(int col, int row) {
+    public int bgRGB(int col, int row) {
         return bgRgb[index(col, row)];
     }
 
@@ -205,28 +205,28 @@ public final class CellBuffer {
             return;
         }
         int idx = row * columns + col;
-        int src = packRgb(color);
+        int src = packRGB(color);
         if (alpha >= 0.999f) {
             bgRgb[idx] = src;
         } else {
-            bgRgb[idx] = blendRgb(bgRgb[idx], src, alpha);
+            bgRgb[idx] = blendRGB(bgRgb[idx], src, alpha);
         }
     }
 
     /// Alpha-composites an sRGB color onto the foreground of cell `(col, row)`.
     public int blendFg(int col, int row, Color color) {
         if (col < 0 || col >= columns || row < 0 || row >= rows) {
-            return packRgb(color);
+            return packRGB(color);
         }
         float alpha = color.alpha();
-        int src = packRgb(color);
+        int src = packRGB(color);
         if (alpha >= 0.999f) {
             return src;
         }
         if (alpha <= 0f) {
             return bgRgb[row * columns + col];
         }
-        return blendRgb(bgRgb[row * columns + col], src, alpha);
+        return blendRGB(bgRgb[row * columns + col], src, alpha);
     }
 
     /// Sets the glyph character at `(col, row)` while preserving existing colors and clearing wide orphans.
@@ -270,7 +270,7 @@ public final class CellBuffer {
     }
 
     /// Converts an Oruto color to packed 24-bit sRGB `0x00RRGGBB`.
-    public static int packRgb(Color color) {
+    public static int packRGB(Color color) {
         Color srgb = color.space() == ColorSpace.SRGB ? color : color.toSRGB();
         int r = Math.round(Math.clamp(srgb.c0(), 0f, 1f) * 255f);
         int g = Math.round(Math.clamp(srgb.c1(), 0f, 1f) * 255f);
@@ -279,7 +279,7 @@ public final class CellBuffer {
     }
 
     /// Linearly blends packed sRGB `src` over `dst` using coverage `alpha` in `[0, 1]`.
-    public static int blendRgb(int dst, int src, float alpha) {
+    public static int blendRGB(int dst, int src, float alpha) {
         float inv = 1f - alpha;
         int r = Math.round(((dst >>> 16) & 0xFF) * inv + ((src >>> 16) & 0xFF) * alpha);
         int g = Math.round(((dst >>> 8) & 0xFF) * inv + ((src >>> 8) & 0xFF) * alpha);

@@ -5,7 +5,7 @@ import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.animation.Easing;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.MovableContent;
@@ -44,14 +44,14 @@ final class IncrementalPipelineTest {
     }
 
     /// Publishes the reference viewport.
-    private static void mount(UiRuntime ui, Widget root) {
+    private static void mount(UIRuntime ui, Widget root) {
         ui.configureViewport(new Size(256, 64), 1, Color.WHITE);
         ui.mount(root);
         ui.commitFrame(1);
     }
 
     /// Renders the accepted scene into a fresh RGBA surface.
-    private static byte[] pixels(UiRuntime ui) {
+    private static byte[] pixels(UIRuntime ui) {
         var bytes = new byte[256 * 64 * 4];
         var target = CPURenderTarget.of(MemorySegment.ofArray(bytes), 256, 64, 1024,
                 ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
@@ -60,7 +60,7 @@ final class IncrementalPipelineTest {
     }
 
     /// Checks both the work bound and the visible result.
-    private static void checkPaint(UiRuntime ui, Color expected) {
+    private static void checkPaint(UIRuntime ui, Color expected) {
         var work = ui.lastCommitMetrics();
         assertEquals(0, work.layoutVisitedNodes());
         assertEquals(0, work.layoutMeasuredNodes());
@@ -69,7 +69,7 @@ final class IncrementalPipelineTest {
         assertTrue(work.recordedDisplayLists() <= 2);
         assertTrue(work.projectedNodes() <= 60);
         assertFalse(work.hitTestRebuilt());
-        try (var fresh = new UiRuntime()) {
+        try (var fresh = new UIRuntime()) {
             mount(fresh, tree(4, Button.of("").style(s -> s.background(expected))));
             assertArrayEquals(pixels(fresh), pixels(ui));
         }
@@ -78,7 +78,7 @@ final class IncrementalPipelineTest {
     /// Both reactive and direct overrides reuse input and layout.
     @Test
     void tenThousandNodeButtonColorChange() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var color = Signal.of(Color.BLACK);
             var button = Button.of("").style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(color.get())));
             mount(ui, tree(4, button));
@@ -109,7 +109,7 @@ final class IncrementalPipelineTest {
     /// A new paragraph does not force sibling measurements.
     @Test
     void tenThousandNodeFixedContainerTextRelayout() {
-        try (var ui = new UiRuntime(); var fresh = new UiRuntime()) {
+        try (var ui = new UIRuntime(); var fresh = new UIRuntime()) {
             var value = Signal.of("A");
             var root = textTree(value);
             mount(ui, root);
@@ -143,7 +143,7 @@ final class IncrementalPipelineTest {
     /// Intrinsic invalidation passes through a tight branch.
     @Test
     void intrinsicConsumerPenetratesRelayoutBoundary() {
-        try (var ui = new UiRuntime(); var fresh = new UiRuntime()) {
+        try (var ui = new UIRuntime(); var fresh = new UIRuntime()) {
             var leaf = Box.create().width(10);
             var parent = new Probe();
             mount(ui, parent.children(Box.create().child(leaf)));
@@ -160,7 +160,7 @@ final class IncrementalPipelineTest {
     /// A local winner shields its descendants.
     @Test
     void inheritedStylePropagatesOnlyToAffectedBranch() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var root = tree(4, Box.create());
             var branch = root.children().getFirst().children().getFirst();
             var shield = branch.children().getFirst();
@@ -193,7 +193,7 @@ final class IncrementalPipelineTest {
     /// Clip, policy, elevation and disabled state invalidate the input projection.
     @Test
     void hitGeometryInvalidatesOnClipDisabledPolicyAndOverlay() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var popup = new Popup();
             var box = Box.create().size(32, 32).child(Box.create()).style(s -> s.background(Color.WHITE));
             popup.children(box);
@@ -234,7 +234,7 @@ final class IncrementalPipelineTest {
     /// Disabling one thumb changes only its captured entry, preserving the previous snapshot.
     @Test
     void disabledPartSnapshot() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var slider = RangeSlider.of(0, 100, 1, 25, 75);
             mount(ui, slider);
             var previous = Objects.requireNonNull(ui.lastHitTestSnapshot());
@@ -251,7 +251,7 @@ final class IncrementalPipelineTest {
     /// Moving live content rebinds inheritance and depth.
     @Test
     void movableContent() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var leaf = Box.create().size(12, 12);
             var live = new MovableContent(leaf);
             var from = Stack.create().children(live).style(s -> s.foreground(Color.BLACK));
@@ -269,7 +269,7 @@ final class IncrementalPipelineTest {
     /// Only the animated resolver participates in subsequent frames.
     @Test
     void animatingStyleTransitionTicksAndQuiesces() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var color = Signal.of(Color.BLACK);
             var box = Box.create().style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(color.get()))
                     .transition(StyleKey.BACKGROUND, new TweenTransition(100, Easing.LINEAR)));
@@ -289,7 +289,7 @@ final class IncrementalPipelineTest {
     /// A stable inner constraint survives resize but scale changes resnap the entire tree.
     @Test
     void windowResizeRelayoutsAndReusesUnchangedFixedSubtrees() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var leaf = Box.create().fixedSize(20, 20);
             var root = Stack.create().children(Box.create().child(leaf).fixedSize(20, 20));
             mount(ui, root);

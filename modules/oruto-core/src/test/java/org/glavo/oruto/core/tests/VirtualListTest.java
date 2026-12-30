@@ -10,7 +10,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.CommitPhaseViolationException;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
@@ -109,7 +109,7 @@ final class VirtualListTest {
     }
 
     /// Commits until the viewport has no outstanding measurements.
-    private static void settle(UiRuntime runtime) {
+    private static void settle(UIRuntime runtime) {
         for (int i = 0; i < 10 && runtime.hasPendingWork(); i++) runtime.commitFrame(runtime.commitVersion() + 1);
         assertFalse(runtime.hasPendingWork());
     }
@@ -128,7 +128,7 @@ final class VirtualListTest {
     /// Seeking across a large variable-height list retains only a window of live observers.
     @Test
     void largeDocumentLifetimes() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var source = Signal.of(IntStream.range(0, 100_000).mapToObj(i -> new Item(i, 18 + i % 5)).toList());
             var shared = Signal.ofInt(0);
             var created = new ArrayList<Probe>();
@@ -166,7 +166,7 @@ final class VirtualListTest {
     /// Inserting earlier data and correcting a preceding measured height leave the anchor fixed.
     @Test
     void keyedUpdatesAndAnchorCompensation() {
-        try (var ui = new UiRuntime(); var scope = new EffectScope()) {
+        try (var ui = new UIRuntime(); var scope = new EffectScope()) {
             var source = Signal.of(rows(50));
             var shared = Signal.ofInt(0);
             var list = new VirtualList<>(source, Item::key, (item, index) -> new Probe(item, index, shared),
@@ -209,7 +209,7 @@ final class VirtualListTest {
     /// Appended messages track the tail only while the reader is already there.
     @Test
     void endGravity() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var source = Signal.of(rows(8));
             var list = new VirtualList<>(source, Item::key, (item, index) -> new Cell(item),
                     20, 40, 12, AnchorGravity.END);
@@ -239,7 +239,7 @@ final class VirtualListTest {
     /// A large absolute offset retains its fraction through local placement and scene translation.
     @Test
     void doublePrecision() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var source = Signal.of(IntStream.range(0, 100_000).boxed().toList());
             var list = new VirtualList<>(source, i -> i, (item, index) -> Box.create().height(250),
                     250, 0, 4, AnchorGravity.START);
@@ -276,7 +276,7 @@ final class VirtualListTest {
     /// Window continuation must not remeasure siblings or grant access to another viewport.
     @Test
     void budgetAndIsolation() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var parent = new ContainerWidget();
             var sibling = new ContainerWidget();
             var built = new ArrayList<Integer>();
@@ -306,7 +306,7 @@ final class VirtualListTest {
     /// Components realized during virtual layout may initialize and write fresh local signals.
     @Test
     void localSignalWriteDuringRealize() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var observed = new ArrayList<Integer>();
             var list = new VirtualList<>(Signal.of(rows(3)), Item::key, (item, index) -> new Component() {
                 @Override

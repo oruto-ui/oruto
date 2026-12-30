@@ -364,7 +364,7 @@ final class PickersAndDisplayWidgetsTest {
             status.set(AvatarStatus.BUSY);
             app.commit();
             assertEquals(AvatarStatus.BUSY, rounded.status());
-            assertTrue(app.renderPng(SceneRenderResources.EMPTY).length > 100);
+            assertTrue(app.renderPNG(SceneRenderResources.EMPTY).length > 100);
         }
     }
 

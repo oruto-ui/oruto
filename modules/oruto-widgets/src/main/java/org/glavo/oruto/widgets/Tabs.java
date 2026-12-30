@@ -378,7 +378,7 @@ public final class Tabs<K> extends Component {
         }
 
         /// Provides routed input access to the shared behavior.
-        private org.glavo.oruto.core.UiRuntime ui() { return runtime(); }
+        private org.glavo.oruto.core.UIRuntime ui() { return runtime(); }
 
         /// Bounds of the strip in pointer coordinates.
         private Rect world() { return hitEntry().worldBounds(); }

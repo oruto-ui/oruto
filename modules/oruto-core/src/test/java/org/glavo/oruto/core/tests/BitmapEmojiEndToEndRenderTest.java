@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.font.FontManager;
 import org.glavo.oruto.core.host.VirtualOutputHost;
@@ -89,7 +89,7 @@ final class BitmapEmojiEndToEndRenderTest {
     /// The CPU presenter resolves the same decoded strike across repeated presentations.
     private static void render(boolean apple) {
         try (var manager = new FontManager(new SystemFontCatalog(List.of(), Map.of()));
-             var host = new VirtualOutputHost(); var ui = new UiRuntime()) {
+             var host = new VirtualOutputHost(); var ui = new UIRuntime()) {
             var family = apple ? "Apple Fixture" : "Bitmap Fixture";
             var id = manager.registerFace(family, org.glavo.oruto.font.FontFace.parse(MemorySegment.ofArray(font(apple))));
             var size = new Size(64, 40);

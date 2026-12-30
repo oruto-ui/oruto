@@ -13,7 +13,7 @@ import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.LayoutPhaseHook;
 import org.glavo.oruto.core.MountId;
 import org.glavo.oruto.core.ProjectionPhaseHook;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
@@ -44,9 +44,9 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 import static org.glavo.oruto.core.CommitPhase.*;
 
-/// Tree ownership and reconciliation shared by the commit phases. Only UiRuntime can drive them.
+/// Tree ownership and reconciliation shared by the commit phases. Only UIRuntime can drive them.
 @NotNullByDefault
-public abstract sealed class WidgetHost implements CommitScheduler permits UiRuntime {
+public abstract sealed class WidgetHost implements CommitScheduler permits UIRuntime {
     /// Work captured for a particular mount, never for a later reuse of the same node.
     @NotNullByDefault
     private record Job(Widget widget, MountId id, Runnable action, @Nullable AnimationTransaction transaction) {}
@@ -161,9 +161,9 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UiRun
     /// Creates an empty tree on the current thread.
     protected WidgetHost() {}
 
-    /// The sealed host is always driven by a UiRuntime.
-    final UiRuntime runtime() {
-        return (UiRuntime) this;
+    /// The sealed host is always driven by a UIRuntime.
+    final UIRuntime runtime() {
+        return (UIRuntime) this;
     }
 
     /// Rejects access from other threads and after shutdown.

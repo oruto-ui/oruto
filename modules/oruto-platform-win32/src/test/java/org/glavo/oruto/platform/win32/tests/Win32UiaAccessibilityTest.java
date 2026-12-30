@@ -2,7 +2,7 @@ package org.glavo.oruto.platform.win32.tests;
 
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.RangeSlider;
 import org.glavo.oruto.core.control.TextInput;
@@ -98,7 +98,7 @@ class Win32UiaAccessibilityTest {
         try (var host = new Win32PlatformHost(); var arena = Arena.ofConfined()) {
             host.setUncaughtUpcallHandler(failures::add);
             var window = host.createWindow(new WindowDescriptor("Automation", new Size(500, 600), false, false));
-            var ui = new UiRuntime();
+            var ui = new UIRuntime();
             var bridge = (Win32Uia) Objects.requireNonNull(window.queryCapability(AccessibilityCapability.class));
             var out = arena.allocate(24, 8);
             MemorySegment button;

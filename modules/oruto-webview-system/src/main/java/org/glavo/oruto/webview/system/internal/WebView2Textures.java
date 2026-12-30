@@ -23,7 +23,7 @@ final class WebView2Textures implements AutoCloseable {
     /// Typed DXGI_FORMAT_B8G8R8A8_UNORM matching Windows Graphics Capture.
     private static final int BGRA = 87;
     /// IDXGIResource exposes a borrowed legacy handle with the lifetime of the texture.
-    private static final MemorySegment RESOURCE = WebView2Com.guid("035f3ab4-482e-4e50-b41f-8a7f8bd8960b");
+    private static final MemorySegment RESOURCE = WebView2COM.guid("035f3ab4-482e-4e50-b41f-8a7f8bd8960b");
     /// Independent COM references for leases that outlive capture shutdown or resize.
     private final MemorySegment device, context;
     /// Physical extent of every texture in this pool.

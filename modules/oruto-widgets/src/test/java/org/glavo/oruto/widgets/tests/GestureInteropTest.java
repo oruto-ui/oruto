@@ -2,7 +2,7 @@ package org.glavo.oruto.widgets.tests;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.widgets.Box;
@@ -59,7 +59,7 @@ final class GestureInteropTest {
     }
 
     /// Sends a sample with the exact pose visible to the user.
-    private static void pointer(UiRuntime ui, EvaluatedPose pose, PointerAction action, float x) {
+    private static void pointer(UIRuntime ui, EvaluatedPose pose, PointerAction action, float x) {
         var dispatcher = ui.inputDispatcher();
         assertTrue(dispatcher.dispatch(new PointerEvent(1, PointerKind.MOUSE, action, x, 10, 500_000_000,
                 ui.surfaceGeneration(), ui.commitVersion()), pose));

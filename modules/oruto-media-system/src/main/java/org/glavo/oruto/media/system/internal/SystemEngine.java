@@ -143,7 +143,7 @@ public abstract class SystemEngine implements MediaEngine {
     private String url(MediaSource source) throws IOException {
         return switch (source) {
             case MediaSource.FileSource local -> local.path().toAbsolutePath().toUri().toASCIIString();
-            case MediaSource.UriSource remote -> remote.uri().toASCIIString();
+            case MediaSource.URISource remote -> remote.uri().toASCIIString();
             case MediaSource.BytesSource bytes -> {
                 String suffix = switch (bytes.mimeType()) {
                     case "audio/wav", "audio/x-wav" -> ".wav";

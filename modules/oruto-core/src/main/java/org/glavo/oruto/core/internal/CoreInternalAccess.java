@@ -15,7 +15,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.UnmodifiableView;
 
-/// Reflection-free bridge allowing {@code UiRuntime} to call package-internal hooks on exported classes
+/// Reflection-free bridge allowing {@code UIRuntime} to call package-internal hooks on exported classes
 /// without exposing {@code org.glavo.oruto.core.internal} types in public or protected signatures.
 @NotNullByDefault
 public final class CoreInternalAccess {

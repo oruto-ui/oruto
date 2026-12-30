@@ -2,7 +2,7 @@ package org.glavo.oruto.core.tests;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Button;
@@ -30,8 +30,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class InputAndHitTestTest {
     /// Publishes a fixed logical viewport.
-    private static UiRuntime mount(Widget root) {
-        var ui = new UiRuntime();
+    private static UIRuntime mount(Widget root) {
+        var ui = new UIRuntime();
         ui.configureViewport(new Size(120, 90), 1.25f, Color.TRANSPARENT);
         ui.mount(root);
         ui.commitFrame(0);
@@ -42,7 +42,7 @@ final class InputAndHitTestTest {
     private static final int ID = 4_257;
 
     /// Constructs a sample tagged with the current presentation.
-    private static PointerEvent sample(UiRuntime ui, PointerKind kind, PointerAction action, float x, float y) {
+    private static PointerEvent sample(UIRuntime ui, PointerKind kind, PointerAction action, float x, float y) {
         return new PointerEvent(ID, kind, action, x, y, 12, ui.surfaceGeneration(), ui.commitVersion());
     }
 

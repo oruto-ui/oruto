@@ -1,7 +1,7 @@
 package org.glavo.oruto.core.tests;
 
 import org.glavo.oruto.base.reactive.EffectScope;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.animation.AnimationController;
 import org.glavo.oruto.core.animation.AnimationGroup;
 import org.glavo.oruto.core.animation.Easing;
@@ -144,13 +144,13 @@ final class AnimationTest {
     /// A bound controller requests frames only during playback and drops late cues on disposal.
     @Test
     void runtimeBinding() {
-        try (var runtime = new UiRuntime()) {
+        try (var runtime = new UIRuntime()) {
             runtimeBinding(runtime);
         }
     }
 
     /// Exercises the same timestamp path used by the host.
-    private static void runtimeBinding(UiRuntime runtime) {
+    private static void runtimeBinding(UIRuntime runtime) {
         var cues = new ArrayList<Long>();
         var timeline = Timeline.of(new KeyFrame(0, 0), new KeyFrame(1, 1))
                 .cue(0.5f, () -> cues.add(runtime.commitVersion()));
@@ -182,7 +182,7 @@ final class AnimationTest {
     @Test
     void resumeNotifiesWorkPending() {
         var wakeups = new java.util.concurrent.atomic.AtomicInteger();
-        try (var runtime = new UiRuntime(); var scope = new EffectScope()) {
+        try (var runtime = new UIRuntime(); var scope = new EffectScope()) {
             runtime.setWorkPendingListener(wakeups::incrementAndGet);
             var track = new AnimationController(runtime, scope, 100, Timeline.of(new KeyFrame(0, 0), new KeyFrame(1, 1)));
             assertEquals(0, wakeups.get());

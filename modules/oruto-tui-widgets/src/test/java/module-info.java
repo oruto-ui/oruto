@@ -6,5 +6,5 @@ open module org.glavo.oruto.tui.widgets.tests {
     requires org.junit.jupiter.api;
 
     provides org.glavo.oruto.tui.spi.TerminalTransportProvider with
-            org.glavo.oruto.tui.widgets.tests.Tui41ATest.MemoryProvider;
+            org.glavo.oruto.tui.widgets.tests.TUI41ATest.MemoryProvider;
 }

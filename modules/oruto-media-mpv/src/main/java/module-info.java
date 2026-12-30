@@ -6,5 +6,5 @@ module org.glavo.oruto.media.mpv {
     exports org.glavo.oruto.media.mpv;
 
     provides org.glavo.oruto.media.spi.MediaBackendProvider
-            with org.glavo.oruto.media.mpv.MpvMediaBackendProvider;
+            with org.glavo.oruto.media.mpv.MPVMediaBackendProvider;
 }

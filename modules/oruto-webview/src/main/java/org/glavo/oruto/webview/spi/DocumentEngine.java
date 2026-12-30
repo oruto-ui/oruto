@@ -24,9 +24,9 @@ public abstract class DocumentEngine implements WebViewEngine {
     /// Current URL.
     protected String url() { return index < 0 ? "" : history.get(index).url; }
     /// Navigates to a new entry.
-    @Override public void loadUrl(String url) { navigate(new Page(url, null)); }
+    @Override public void loadURL(String url) { navigate(new Page(url, null)); }
     /// Loads inline markup.
-    @Override public void loadHtml(String html, @Nullable String base) {
+    @Override public void loadHTML(String html, @Nullable String base) {
         navigate(new Page(Objects.requireNonNullElse(base, "about:blank"), html));
     }
     /// Discards forward history on new navigation.

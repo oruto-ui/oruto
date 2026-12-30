@@ -4,7 +4,7 @@ import org.glavo.oruto.app.AppAssets;
 import org.glavo.oruto.app.OrutoApp;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.RenderThreadingMode;
@@ -87,7 +87,7 @@ public final class ExampleAppHost {
 
             boolean forceCpu = options.preview() != null || options.smoke();
             boolean nativeHandle = window.queryCapability(NativeHandleCapability.class) != null;
-            @Nullable GPUBackend hal = forceCpu ? null : OrutoApp.selectGpu(options.backend(), nativeHandle);
+            @Nullable GPUBackend hal = forceCpu ? null : OrutoApp.selectGPU(options.backend(), nativeHandle);
             boolean interactive = !options.smoke() && options.preview() == null;
             var mode = host.name().equals("web")
                     ? RenderThreadingMode.DEDICATED_RENDER_THREAD : RenderThreadingMode.INLINE;
@@ -97,7 +97,7 @@ public final class ExampleAppHost {
             var followSystemLocale = Signal.of(options.locale() == null || options.locale().equalsIgnoreCase("system"));
             var initialLocale = ExampleLocales.resolveTag(options.locale());
             var locale = Signal.of(initialLocale);
-            var runtime = new UiRuntime();
+            var runtime = new UIRuntime();
 
             try (var presenter = new ExamplePresenter(window, appAssets.renderResources(), hal);
                  var session = new WindowHostSession(host, window, runtime, presenter, tracker, mode)) {
@@ -201,9 +201,9 @@ public final class ExampleAppHost {
         context.theme().set(context.theme().peek().withAppearance(next));
     }
 
-    /// Writes the latest committed scene to disk as a PNG via {@link OrutoApp#writePreviewPng}.
+    /// Writes the latest committed scene to disk as a PNG via {@link OrutoApp#writePreviewPNG}.
     static void writeScenePng(WindowSurface window, WindowHostSession session, ExampleFonts fonts,
                               ExampleImageRegistry images, Path path) throws IOException {
-        OrutoApp.writePreviewPng(window, session, fonts.assets(), path);
+        OrutoApp.writePreviewPNG(window, session, fonts.assets(), path);
     }
 }

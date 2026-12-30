@@ -93,7 +93,7 @@ final class DevToolsInspectorAndOverlayTest {
             assertEquals(.75f, sample.targetValue());
             assertEquals(.75f, sample.presentedValue());
             assertTrue(DisplayList.record(c -> painter.paintOverlay(c, area)).commandCount() >= 3);
-            assertTrue(app.renderPng(SceneRenderResources.EMPTY).length > 1000);
+            assertTrue(app.renderPNG(SceneRenderResources.EMPTY).length > 1000);
             tools.setPickerActive(true);
             app.commit();
             var field = app.requireByTestTag("editor").bounds();

@@ -196,7 +196,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         };
         if (target == Backend.CPU) restoreGl = false;
         if (target == backend.peek()) return;
-        useCpu();
+        useCPU();
         if (target != Backend.CPU) request(target, () -> {
             if (backend.peek() == Backend.CPU) failed.run();
         });
@@ -223,21 +223,21 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
             ready.run();
             redraw();
         };
-        if (target == Backend.WEBGL2) canvas.requestWebGl2(assetBase, connected, this::redraw, this::restoreWebGl2);
+        if (target == Backend.WEBGL2) canvas.requestWebGl2(assetBase, connected, this::redraw, this::restoreWebGL2);
         else canvas.requestWebGpu(assetBase, connected, this::redraw);
     }
 
     /// A restored context cannot reuse the previous device's textures or pipelines.
-    private void restoreWebGl2() {
+    private void restoreWebGL2() {
         if (!restoreGl || session == null) return;
-        if (device != null && device.isLost()) useCpu();
+        if (device != null && device.isLost()) useCPU();
         if (backend.peek() == Backend.CPU) request(Backend.WEBGL2, () -> {});
     }
 
     /// Retires the current GPU generation and schedules a full software frame.
-    private void useCpu() {
+    private void useCPU() {
         if (device == null) return;
-        closeGpu();
+        closeGPU();
         repaint = true;
         backend.set(Backend.CPU);
         redraw();
@@ -276,10 +276,10 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     @Override public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                                      @Nullable DamageRegion damage, long presentationId) {
         if (!readyToPresent) return true;
-        if (device == null || renderer == null) return presentCpu(surface, scene, pose, damage);
+        if (device == null || renderer == null) return presentCPU(surface, scene, pose, damage);
         try {
             if (device.isLost()) throw new GPUDeviceLostException("Canvas device lost");
-            if (session != null) session.drainRetiredExternal3d(device.deviceGeneration());
+            if (session != null) session.drainRetiredExternal3D(device.deviceGeneration());
             var size = surface.metrics().physicalSize();
             if (chain == null) {
                 chain = device.createSwapchain(surface, size.width(), size.height(), FramePacingConfig.DEFAULT);
@@ -295,14 +295,14 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
             return renderer.renderToSwapchain(scene, pose, chain, resources, null, presentationId) != null;
         } catch (GPUDeviceLostException lost) {
             boolean tryGl = automatic && backend.peek() == Backend.WEBGPU;
-            useCpu();
+            useCPU();
             if (tryGl) request(Backend.WEBGL2, () -> {});
-            return presentCpu(surface, scene, pose, damage);
+            return presentCPU(surface, scene, pose, damage);
         }
     }
 
     /// The new canvas must receive all pixels before it can accept damage updates.
-    private boolean presentCpu(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+    private boolean presentCPU(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                                @Nullable DamageRegion damage) {
         if (cpu == null) {
             cpu = new CPUSurfacePresenter(software, 1);
@@ -316,7 +316,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     }
 
     /// Drops GPU resources after retiring the device so no pending fence can block collection.
-    private void closeGpu() {
+    private void closeGPU() {
         @Nullable var swapchain = chain;
         @Nullable var batches = renderer;
         @Nullable var adapter = device;
@@ -326,7 +326,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         cancelDemotion();
         colorController.reset();
         try (batches; swapchain; adapter) {
-            if (session != null && adapter != null) session.releaseExternal3dResources(adapter.deviceGeneration());
+            if (session != null && adapter != null) session.releaseExternal3DResources(adapter.deviceGeneration());
         }
     }
 
@@ -347,7 +347,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     /// Releases all presentation resources with the window.
     @Override public void close() {
         cancelDemotion();
-        closeGpu();
+        closeGPU();
         session = null;
         releaseSoftware();
     }

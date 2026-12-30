@@ -12,7 +12,7 @@ import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.SurfacePresenter;
@@ -129,7 +129,7 @@ final class AndroidSurfaceLifecycleTest {
                 rootRef.set(root);
                 var window = host.createWindow(new WindowDescriptor("App", new Size(360, 800), true, true));
                 windowRef.set(window);
-                try (var session = new WindowHostSession(host, window, new UiRuntime(), presenter,
+                try (var session = new WindowHostSession(host, window, new UIRuntime(), presenter,
                         new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                     sessionRef.set(session);
                     session.setBackgroundColor(new Color(ColorSpace.SRGB, 1f, 0f, 0f, 1f));

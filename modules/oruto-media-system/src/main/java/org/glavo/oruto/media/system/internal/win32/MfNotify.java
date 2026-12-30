@@ -1,7 +1,7 @@
 package org.glavo.oruto.media.system.internal.win32;
 
 import org.jetbrains.annotations.NotNullByDefault;
-import org.glavo.oruto.media.system.internal.MediaAbi;
+import org.glavo.oruto.media.system.internal.MediaABI;
 
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandles;
@@ -24,9 +24,9 @@ final class MfNotify {
     /// Live COM identities including any still shutting down asynchronously.
     private static final ConcurrentHashMap<Long, MfNotify> LIVE = new ConcurrentHashMap<>();
     /// IUnknown identity.
-    private static final MemorySegment UNKNOWN = MediaAbi.guid(Arena.global(), "00000000-0000-0000-c000-000000000046");
+    private static final MemorySegment UNKNOWN = MediaABI.guid(Arena.global(), "00000000-0000-0000-c000-000000000046");
     /// IMFMediaEngineNotify identity.
-    private static final MemorySegment NOTIFY = MediaAbi.guid(Arena.global(), "fee7c112-e776-42b5-9bbf-0048524e2bd5");
+    private static final MemorySegment NOTIFY = MediaABI.guid(Arena.global(), "fee7c112-e776-42b5-9bbf-0048524e2bd5");
     /// Stable stubs independent of individual session lifetimes.
     private static final MemorySegment TABLE = table();
     /// Owning native pointer.

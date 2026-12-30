@@ -1,7 +1,7 @@
 package org.glavo.oruto.core.tests;
 
 import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.RenderThreadingMode;
@@ -87,7 +87,7 @@ final class SystemAppearanceAndHibernateTest {
         var other = TextInput.create();
         var observed = new AtomicReference<SystemAppearance>();
         assertNull(Environment.empty().get(Environment.FILE_DIALOG));
-        try (var session = new WindowHostSession(host, host, new UiRuntime(), (s, f, d) -> true,
+        try (var session = new WindowHostSession(host, host, new UIRuntime(), (s, f, d) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.setAppearanceListener(observed::set);
             session.mount(root);
@@ -95,7 +95,7 @@ final class SystemAppearanceAndHibernateTest {
             assertSame(host.picker, root.environment().get(Environment.FILE_DIALOG));
             assertTrue(root.environment().get(Environment.HIGH_CONTRAST));
             assertTrue(root.environment().get(Environment.REDUCED_MOTION));
-            try (var second = new WindowHostSession(host, new WindowHostSessionTest.Host(), new UiRuntime(),
+            try (var second = new WindowHostSession(host, new WindowHostSessionTest.Host(), new UIRuntime(),
                     (s, f, d) -> true, new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 second.mount(other, Environment.empty().with(Environment.REDUCED_MOTION, false)
                         .with(Environment.HIGH_CONTRAST, false));
@@ -121,7 +121,7 @@ final class SystemAppearanceAndHibernateTest {
             var host = new Host();
             var recorder = new Recorder();
             var field = TextInput.of("notes");
-            try (var session = new WindowHostSession(host, host, new UiRuntime(), recorder,
+            try (var session = new WindowHostSession(host, host, new UIRuntime(), recorder,
                     new ResourceLifecycleTracker(), mode)) {
                 session.mount(field);
                 var id = field.mountId();

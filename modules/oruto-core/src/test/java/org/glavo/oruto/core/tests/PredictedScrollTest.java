@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.CommitPhase;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.input.EventPhase;
@@ -28,8 +28,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class PredictedScrollTest {
     /// Publishes a viewport with room for a scrolling target and a fixed overlay.
-    private static UiRuntime mount(Widget root) {
-        var ui = new UiRuntime();
+    private static UIRuntime mount(Widget root) {
+        var ui = new UIRuntime();
         ui.configureViewport(new Size(180, 60), 1, Color.TRANSPARENT);
         ui.mount(root);
         ui.commitFrame(0);
@@ -37,7 +37,7 @@ final class PredictedScrollTest {
     }
 
     /// Samples an unpredicted mouse event at the most recent publication.
-    private static PointerEvent sample(UiRuntime ui, PointerAction action, float x) {
+    private static PointerEvent sample(UIRuntime ui, PointerAction action, float x) {
         return new PointerEvent(1, PointerKind.MOUSE, action, x, 10, 1, ui.surfaceGeneration(), ui.commitVersion());
     }
 

@@ -6,9 +6,9 @@ import java.util.List;
 
 /// Engine creation preferences. Native adapters may support a subset.
 @NotNullByDefault
-public record WebViewConfig(@Nullable String initialUrl,
-                            @Nullable String initialHtml,
-                            @Nullable String baseUrl,
+public record WebViewConfig(@Nullable String initialURL,
+                            @Nullable String initialHTML,
+                            @Nullable String baseURL,
                             @Nullable Path userDataDir,
                             boolean incognito,
                             boolean transparentBackground,
@@ -19,9 +19,9 @@ public record WebViewConfig(@Nullable String initialUrl,
                             @Unmodifiable List<String> engineFallbackOrder,
                             @Nullable WebViewEngineSelector engineSelector) {
     /// Preserves the original single-provider preferences.
-    public WebViewConfig(@Nullable String initialUrl,
-                         @Nullable String initialHtml,
-                         @Nullable String baseUrl,
+    public WebViewConfig(@Nullable String initialURL,
+                         @Nullable String initialHTML,
+                         @Nullable String baseURL,
                          @Nullable Path userDataDir,
                          boolean incognito,
                          boolean transparentBackground,
@@ -29,7 +29,7 @@ public record WebViewConfig(@Nullable String initialUrl,
                          String preferredEngineId,
                          WebViewPopupPolicy popupPolicy,
                          @Nullable String userAgent) {
-        this(initialUrl, initialHtml, baseUrl, userDataDir, incognito, transparentBackground,
+        this(initialURL, initialHTML, baseURL, userDataDir, incognito, transparentBackground,
                 devToolsEnabled, preferredEngineId, popupPolicy, userAgent, List.of(), null);
     }
 
@@ -38,7 +38,7 @@ public record WebViewConfig(@Nullable String initialUrl,
         engineFallbackOrder = List.copyOf(engineFallbackOrder);
         java.util.Objects.requireNonNull(preferredEngineId);
         java.util.Objects.requireNonNull(popupPolicy);
-        if (initialUrl != null && initialHtml != null) throw new IllegalArgumentException("Multiple initial documents");
+        if (initialURL != null && initialHTML != null) throw new IllegalArgumentException("Multiple initial documents");
     }
     /// Starts with automatic provider selection and blocked popups.
     public static Builder builder() { return new Builder(); }
@@ -70,17 +70,17 @@ public record WebViewConfig(@Nullable String initialUrl,
         /// Starts empty.
         public Builder() {}
         /// Initial navigation.
-        private @Nullable String initialUrl = null;
+        private @Nullable String initialURL = null;
         /// Initial navigation.
-        public Builder initialUrl(@Nullable String value) { initialUrl = value; return this; }
+        public Builder initialURL(@Nullable String value) { initialURL = value; return this; }
         /// Inline document.
-        private @Nullable String initialHtml = null;
+        private @Nullable String initialHTML = null;
         /// Inline document.
-        public Builder initialHtml(@Nullable String value) { initialHtml = value; return this; }
+        public Builder initialHTML(@Nullable String value) { initialHTML = value; return this; }
         /// Resolution base.
-        private @Nullable String baseUrl = null;
+        private @Nullable String baseURL = null;
         /// Resolution base.
-        public Builder baseUrl(@Nullable String value) { baseUrl = value; return this; }
+        public Builder baseURL(@Nullable String value) { baseURL = value; return this; }
         /// Profile directory.
         private @Nullable Path userDataDir = null;
         /// Profile directory.
@@ -111,7 +111,7 @@ public record WebViewConfig(@Nullable String initialUrl,
         public Builder userAgent(@Nullable String value) { userAgent = value; return this; }
         /// Freezes this configuration.
         public WebViewConfig build() {
-            return new WebViewConfig(initialUrl, initialHtml, baseUrl, userDataDir, incognito, transparentBackground,
+            return new WebViewConfig(initialURL, initialHTML, baseURL, userDataDir, incognito, transparentBackground,
                     devToolsEnabled, preferredEngineId, popupPolicy, userAgent, engineFallbackOrder, engineSelector);
         }
     }

@@ -128,7 +128,7 @@ class ColorFontTest implements COLRPainter {
             var id = fonts.registerFace(face);
             var resolver = fonts.colorResolver();
             var calls = new java.util.ArrayList<Color>();
-            fonts.setSvgGlyphRenderer((font, doc, gid, units, size, fg, colors) -> {
+            fonts.setSVGGlyphRenderer((font, doc, gid, units, size, fg, colors) -> {
                 assertEquals(2, gid);
                 calls.add(colors.getFirst());
                 return org.glavo.oruto.scene.DisplayList.record(canvas -> {});
@@ -139,7 +139,7 @@ class ColorFontTest implements COLRPainter {
             assertSame(vector, resolver.resolve(id, 2, 24, Color.BLACK));
             assertNotNull(resolver.resolve(id, 2, 24, Color.WHITE));
             assertEquals(java.util.List.of(Color.BLACK, Color.WHITE), calls);
-            fonts.setSvgGlyphRenderer(null);
+            fonts.setSVGGlyphRenderer(null);
             var strike = resolver.resolve(id, 2, 24, Color.BLACK);
             assertNotNull(strike);
             assertNotSame(vector, strike);

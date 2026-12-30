@@ -177,7 +177,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
             return presenter;
         });
         this.fallback = hal != null && this.remote == null
-                ? new FallbackSurfacePresenter((SurfacePresenter.Sampled) this::presentGpu,
+                ? new FallbackSurfacePresenter((SurfacePresenter.Sampled) this::presentGPU,
                 (SurfacePresenter.Sampled) this::recover)
                 : null;
     }
@@ -213,7 +213,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     }
 
     /// Returns true when frames are currently presented through a live GPU swapchain.
-    public boolean isUsingGpu() {
+    public boolean isUsingGPU() {
         return gpuSession != null && (remote != null || (fallback != null && !fallback.isDegraded()));
     }
 
@@ -317,7 +317,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         @Nullable var attached = session;
         @Nullable var current = gpuSession;
         @Nullable GPUDevice adapter = current == null ? null : current.device();
-        if (attached != null && adapter != null) attached.drainRetiredExternal3d(adapter.deviceGeneration());
+        if (attached != null && adapter != null) attached.drainRetiredExternal3D(adapter.deviceGeneration());
         return AppRenderResources.externalSurface(attached, id,
                 adapter != null && adapter.capabilities().supports3DDepthPass());
     }
@@ -358,7 +358,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     }
 
     /// Publishes counters only after a successful CPU submission.
-    private boolean presentCpu(Surface surface, Scene scene, @Nullable EvaluatedPose pose, @Nullable DamageRegion damage) {
+    private boolean presentCPU(Surface surface, Scene scene, @Nullable EvaluatedPose pose, @Nullable DamageRegion damage) {
         if (cpuProvider == null) {
             throw new IllegalStateException("No software scene renderer module (oruto-render-cpu) on module path");
         }
@@ -398,10 +398,10 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     public boolean present(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                            @Nullable DamageRegion logicalDamage, long presentationId) {
         metrics.remove();
-        if (surface != window) return presentCpu(surface, scene, pose, logicalDamage);
+        if (surface != window) return presentCPU(surface, scene, pose, logicalDamage);
         if (surface.metrics().physicalSize().isEmpty()) return false;
         if (remote != null) return presentRemote(remote, scene, pose, logicalDamage, presentationId);
-        if (fallback == null) return presentCpu(surface, scene, pose, logicalDamage);
+        if (fallback == null) return presentCPU(surface, scene, pose, logicalDamage);
         return fallback.present(surface, scene, pose, logicalDamage, presentationId);
     }
 
@@ -410,7 +410,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
                                   @Nullable DamageRegion damage, long presentationId) {
         if (gpuSession == null && !capability.isRemoteGPUReady()) publishBackend("raster");
         if (gpuSession != null && (gpuSession.device().isLost() || !capability.isRemoteGPUReady())) {
-            closeGpu();
+            closeGPU();
             damage = null;
             publishBackend("raster");
         }
@@ -418,28 +418,28 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
             try {
                 if (gpuSession == null) {
                     @Nullable var factory = capability.createRemoteGPUBackend();
-                    if (factory == null) return presentCpu(window, scene, pose, null);
-                    openGpu(factory);
+                    if (factory == null) return presentCPU(window, scene, pose, null);
+                    openGPU(factory);
                     var caps = Objects.requireNonNull(gpuSession).device().capabilities();
                     publishBackend(remoteBackendId(caps));
                     damage = null;
                 }
-                return submitGpu(scene, pose, damage, presentationId);
+                return submitGPU(scene, pose, damage, presentationId);
             } catch (GPUDeviceLostException lost) {
                 return recover(window, scene, pose, null, presentationId);
             }
         }
-        return presentCpu(window, scene, pose, damage);
+        return presentCPU(window, scene, pose, damage);
     }
 
     /// Exhausts GPU candidates before the fallback presenter commits to software.
-    private boolean presentGpu(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
+    private boolean presentGPU(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                                @Nullable DamageRegion damage, long presentationId) {
         while (candidateIndex < candidates.size()) {
             if (gpuSession == null) {
                 var next = candidates.get(candidateIndex);
                 try {
-                    openGpu(next);
+                    openGPU(next);
                 } catch (IllegalStateException | UnsupportedOperationException | GPUDeviceLostException unavailable) {
                     advanceCandidate();
                     continue;
@@ -448,11 +448,11 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
                 damage = null;
             }
             try {
-                if (submitGpu(scene, pose, damage, presentationId)) return true;
+                if (submitGPU(scene, pose, damage, presentationId)) return true;
             } catch (GPUDeviceLostException lost) {
                 // Retry the same submission against a fresh surface.
             }
-            closeGpu();
+            closeGPU();
             advanceCandidate();
         }
         return false;
@@ -467,13 +467,13 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     @Unmodifiable List<GPUBackend> gpuCandidates() { return candidates; }
 
     /// Allocates a device generation via the discovered {@link GPUSceneRendererProvider}.
-    private void openGpu(GPUBackend factory) {
+    private void openGPU(GPUBackend factory) {
         var provider = Objects.requireNonNull(gpuProvider, "GPU scene renderer provider unavailable");
         gpuSession = provider.openSession(window, factory, atlasBudgetBytes, textSubpixel, textHinting);
     }
 
     /// Submits the latest scene to the active swapchain, resizing between frames when necessary.
-    private boolean submitGpu(Scene scene, @Nullable EvaluatedPose pose,
+    private boolean submitGPU(Scene scene, @Nullable EvaluatedPose pose,
                               @Nullable DamageRegion damage, long presentationId) {
         var current = Objects.requireNonNull(gpuSession);
         var swapchain = current.swapchain();
@@ -496,7 +496,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     /// Releases failed GPU state and paints the replacement software frame cleanly.
     private boolean recover(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                             @Nullable DamageRegion damage, long presentationId) {
-        closeGpu();
+        closeGPU();
         if (remote == null) {
             fallback = null;
             publishBackend("cpu");
@@ -505,14 +505,14 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
             publishBackend("raster");
         }
         if (cpuProvider == null) return false;
-        return presentCpu(surface, scene, pose, null);
+        return presentCPU(surface, scene, pose, null);
     }
 
     /// Releases GPU resources and trims software scratch buffers on hibernation.
     @Override
     public void hibernate() {
         try {
-            closeGpu();
+            closeGPU();
         } finally {
             for (var presenter : cpus) presenter.hibernate();
         }
@@ -522,7 +522,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     @Override
     public void close() {
         try {
-            closeGpu();
+            closeGPU();
         } finally {
             for (var presenter : cpus) presenter.hibernate();
             cpus.clear();
@@ -531,7 +531,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     }
 
     /// Safely releases the active GPU generation without disturbing thread-local software presenters.
-    private void closeGpu() {
+    private void closeGPU() {
         @Nullable GPUSceneSession current = gpuSession;
         if (current == null) return;
         gpuSession = null;
@@ -539,7 +539,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
         var adapter = current.device();
         if (attached != null && !adapter.isLost()) {
             try {
-                attached.releaseExternal3dResources(adapter.deviceGeneration());
+                attached.releaseExternal3DResources(adapter.deviceGeneration());
             } catch (RuntimeException ignored) {
                 // Device loss or teardown race already invalidated cached 3D buffers.
             }

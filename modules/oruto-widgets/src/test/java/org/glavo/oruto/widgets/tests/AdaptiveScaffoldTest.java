@@ -7,7 +7,7 @@ import java.util.Objects;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.*;
 import org.glavo.oruto.core.host.*;
@@ -53,7 +53,7 @@ class AdaptiveScaffoldTest {
         });
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1280, 800), true, true));
-             var session = new WindowHostSession(host, window, new UiRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(shell);
             assertEquals(SIDEBAR, shell.activeMode().peek());
@@ -107,7 +107,7 @@ class AdaptiveScaffoldTest {
                 () -> ListDetailPane.controlled(detail, () -> detail.set(false), Box::create, Box::create));
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(500, 800), true, true));
-             var session = new WindowHostSession(host, window, new UiRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(shell);
             window.setFocused(true);

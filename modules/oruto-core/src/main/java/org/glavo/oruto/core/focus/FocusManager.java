@@ -6,7 +6,7 @@ import org.jetbrains.annotations.Unmodifiable;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.glavo.oruto.core.widgets.VirtualList;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.PartId;
@@ -56,7 +56,7 @@ public final class FocusManager {
     }
 
     /// Owning writer.
-    private final UiRuntime runtime;
+    private final UIRuntime runtime;
     /// Narrow host permission for an ancestor surviving a guarded teardown.
     private final BiConsumer<Widget, Boolean> restore;
     /// Current widget or subpart.
@@ -75,7 +75,7 @@ public final class FocusManager {
     }
 
     /// Connects a runtime and its internal restoration path.
-    public FocusManager(UiRuntime runtime, BiConsumer<Widget, Boolean> restore) {
+    public FocusManager(UIRuntime runtime, BiConsumer<Widget, Boolean> restore) {
         this.runtime = Objects.requireNonNull(runtime);
         this.restore = Objects.requireNonNull(restore);
     }

@@ -3,7 +3,7 @@ package org.glavo.oruto.core.tests;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.widgets.Box;
@@ -21,8 +21,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class ScaleGestureRecognizerTest {
     /// Starts with one published surface.
-    private static UiRuntime mount(Widget root) {
-        var ui = new UiRuntime();
+    private static UIRuntime mount(Widget root) {
+        var ui = new UIRuntime();
         ui.configureViewport(new Size(500, 400), 1, Color.WHITE);
         ui.mount(root);
         ui.commitFrame(0);
@@ -52,14 +52,14 @@ final class ScaleGestureRecognizerTest {
         }
 
         /// Dispatches one contact using ids outside the integer cache.
-        void send(UiRuntime ui, int id, PointerAction action, float x, float y) {
+        void send(UIRuntime ui, int id, PointerAction action, float x, float y) {
             time += 10_000_000;
             ui.inputDispatcher().dispatch(new PointerEvent(5000 + id, PointerKind.TOUCH, action,
                     x, y, time, ui.surfaceGeneration(), ui.commitVersion()));
         }
 
         /// Starts with two contacts 100 logical units apart.
-        void pair(UiRuntime ui) {
+        void pair(UIRuntime ui) {
             send(ui, 1, DOWN, 100, 100);
             send(ui, 2, DOWN, 200, 100);
         }

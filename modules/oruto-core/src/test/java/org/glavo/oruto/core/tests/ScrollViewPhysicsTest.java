@@ -2,7 +2,7 @@ package org.glavo.oruto.core.tests;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.*;
@@ -19,8 +19,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class ScrollViewPhysicsTest {
     /// Publishes a square viewport.
-    private static UiRuntime mount(ScrollView scroll, boolean reduced) {
-        var ui = new UiRuntime();
+    private static UIRuntime mount(ScrollView scroll, boolean reduced) {
+        var ui = new UIRuntime();
         ui.configureViewport(new Size(100, 100), 1, Color.WHITE);
         ui.mount(scroll, Environment.empty().with(Environment.REDUCED_MOTION, reduced));
         ui.commitFrame(0);
@@ -28,7 +28,7 @@ final class ScrollViewPhysicsTest {
     }
 
     /// Dispatches a single contact and advances the frame.
-    private static void touch(UiRuntime ui, PointerAction action, float y, long ms) {
+    private static void touch(UIRuntime ui, PointerAction action, float y, long ms) {
         long time = ms * 1_000_000L;
         ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.TOUCH, action, 50, y, time,
                 ui.surfaceGeneration(), ui.commitVersion()));
@@ -36,7 +36,7 @@ final class ScrollViewPhysicsTest {
     }
 
     /// Sends logical vertical wheel motion.
-    private static void wheel(UiRuntime ui, float dy) {
+    private static void wheel(UIRuntime ui, float dy) {
         ui.inputDispatcher().dispatch(new PointerEvent(2, PointerKind.MOUSE, StylusTool.NONE,
                 PointerAction.SCROLL, 50, 50, 0, 0, dy, false, 0, 0, 0, 1,
                 ui.surfaceGeneration(), ui.commitVersion()));

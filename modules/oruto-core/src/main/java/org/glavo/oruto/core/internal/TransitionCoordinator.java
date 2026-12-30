@@ -5,7 +5,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.DeadlineHandle;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.MountId;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.animation.*;
 import org.glavo.oruto.core.component.CompositionBinding;
 import org.glavo.oruto.core.component.Widget;
@@ -45,7 +45,7 @@ public final class TransitionCoordinator {
                              @Nullable TransitionSpec timing, @Nullable SceneNode snapshot, @Nullable Ghost fallback) {}
 
     /// Writer owning the one-shot cleanup alarm.
-    private final UiRuntime ui;
+    private final UIRuntime ui;
     /// Independent node identities for every frozen generation.
     private final GhostSnapshot snapshots = new GhostSnapshot();
     /// Accepted exit snapshots.
@@ -74,7 +74,7 @@ public final class TransitionCoordinator {
     private long armed = Long.MAX_VALUE;
 
     /// Binds the coordinator to one runtime.
-    public TransitionCoordinator(UiRuntime ui) { this.ui = ui; }
+    public TransitionCoordinator(UIRuntime ui) { this.ui = ui; }
 
     /// Captures immutable scene data before disposal or reparenting changes the retained path.
     public void capture(Widget widget, @Nullable AnimationTransaction transaction, HitTestSnapshot hits,

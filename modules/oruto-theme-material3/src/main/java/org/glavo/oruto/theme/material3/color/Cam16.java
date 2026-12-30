@@ -53,13 +53,13 @@ public final class Cam16 {
     }
 
     /// Converts an ARGB color to CAM16 under default sRGB viewing conditions.
-    public static Cam16 fromArgb(int argb) {
-        return fromArgbInViewingConditions(argb, ViewingConditions.DEFAULT);
+    public static Cam16 fromARGB(int argb) {
+        return fromARGBInViewingConditions(argb, ViewingConditions.DEFAULT);
     }
 
     /// Converts an ARGB color to CAM16 under explicit viewing conditions.
-    public static Cam16 fromArgbInViewingConditions(int argb, ViewingConditions vc) {
-        double[] xyz = ColorMath.xyzFromArgb(argb);
+    public static Cam16 fromARGBInViewingConditions(int argb, ViewingConditions vc) {
+        double[] xyz = ColorMath.xyzFromARGB(argb);
         return fromXyzInViewingConditions(xyz[0], xyz[1], xyz[2], vc);
     }
 
@@ -153,7 +153,7 @@ public final class Cam16 {
     }
 
     /// Converts this color back to opaque ARGB under default viewing conditions.
-    public int toArgb() {
+    public int toARGB() {
         return viewed(ViewingConditions.DEFAULT);
     }
 

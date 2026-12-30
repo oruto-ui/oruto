@@ -5,7 +5,7 @@ import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Switch;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.dnd.DragDataKey;
@@ -54,14 +54,14 @@ final class DragAndDropTest {
     private static final DragDataKey<Integer> NUMBER_KEY = DragDataKey.of("number");
 
     /// Creates a configured single-writer runtime.
-    private static UiRuntime runtime() {
-        var ui = new UiRuntime();
+    private static UIRuntime runtime() {
+        var ui = new UIRuntime();
         ui.configureViewport(new Size(400, 300), 1f, Color.WHITE);
         return ui;
     }
 
     /// Sends a mouse pointer event against the latest committed snapshot.
-    private static void pointer(UiRuntime ui, PointerAction action, float x, float y, int modifiers) {
+    private static void pointer(UIRuntime ui, PointerAction action, float x, float y, int modifiers) {
         int button = action == PointerAction.DOWN || action == PointerAction.UP ? 1 : 0;
         int buttons = action == PointerAction.DOWN || action == PointerAction.MOVE ? 1 : 0;
         var event = new PointerEvent(1, PointerKind.MOUSE, StylusTool.NONE, action,
@@ -71,12 +71,12 @@ final class DragAndDropTest {
     }
 
     /// Sends a mouse pointer event without keyboard modifiers.
-    private static void pointer(UiRuntime ui, PointerAction action, float x, float y) {
+    private static void pointer(UIRuntime ui, PointerAction action, float x, float y) {
         pointer(ui, action, x, y, 0);
     }
 
     /// Returns the committed world center of a widget.
-    private static Point center(UiRuntime ui, Widget widget) {
+    private static Point center(UIRuntime ui, Widget widget) {
         Rect b = requireNonNull(requireNonNull(ui.lastHitTestSnapshot()).entry(widget, null)).worldBounds();
         return new Point(b.centerX(), b.centerY());
     }

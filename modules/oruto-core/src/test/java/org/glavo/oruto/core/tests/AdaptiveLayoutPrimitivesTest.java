@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.*;
@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 class AdaptiveLayoutPrimitivesTest {
     /// Sizes the root at a physical logical extent.
-    private static void frame(UiRuntime ui, float width, float height) {
+    private static void frame(UIRuntime ui, float width, float height) {
         ui.configureViewport(new Size(width, height), 1, Color.TRANSPARENT);
         ui.commitFrame(ui.commitVersion() + 1);
     }
@@ -40,7 +40,7 @@ class AdaptiveLayoutPrimitivesTest {
 
     /// Consumed edges never double-pad, while disabled edges remain available.
     @Test void safeArea() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var content = Box.create();
             var inner = SafeArea.of(content);
             var outer = SafeArea.of(inner).bottom(false).minimum(6);
@@ -60,7 +60,7 @@ class AdaptiveLayoutPrimitivesTest {
 
     /// Runs wrap independently and mirror in both writing orientations.
     @Test void wrap() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var a = Box.create().size(40, 20);
             var b = Box.create().size(40, 10);
             var c = Box.create().size(40, 10);
@@ -98,7 +98,7 @@ class AdaptiveLayoutPrimitivesTest {
 
     /// A cross-axis probe accounts for wrapping without trial measurements.
     @Test void intrinsic() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var a = Box.create().size(40, 20);
             var probe = new Probe();
             ui.mount(probe.children(Wrap.of(a, Box.create().size(30, 12)).gap(5)));
@@ -113,7 +113,7 @@ class AdaptiveLayoutPrimitivesTest {
 
     /// Grid counts, uniform heights and vertical block progression.
     @Test void grid() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var a = Box.create().height(30);
             var b = Box.create().height(20);
             var grid = ResponsiveGrid.of(300, a, b, Box.create().height(40), Box.create().height(50)).gap(10);
@@ -141,7 +141,7 @@ class AdaptiveLayoutPrimitivesTest {
 
     /// Both mounts survive changes to ordering, allocation and writing direction.
     @Test void pair() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var a = Box.create().height(30);
             var b = Box.create().height(18);
             var pair = AdaptivePair.of(600, a, b).weights(1, 2).gap(10).stackedGap(6).reverseWhenStacked(true);
@@ -164,7 +164,7 @@ class AdaptiveLayoutPrimitivesTest {
 
     /// Reading margins adapt without clamping the vertical block axis.
     @Test void stage() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var child = Box.create().size(80, 30);
             ui.mount(ReadableStage.of(800, child));
             frame(ui, 1200, 600);
@@ -181,7 +181,7 @@ class AdaptiveLayoutPrimitivesTest {
     @Test void firstFrame() {
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1280, 800), true, true));
-             var session = new WindowHostSession(host, window, new UiRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var built = new ArrayList<WindowSizeClass>();
             var root = BreakpointSwitch.ofSizeClass(key -> { built.add(key); return Box.create(); });
@@ -196,7 +196,7 @@ class AdaptiveLayoutPrimitivesTest {
 
     /// A local width can differ from the viewport. Detached pending switches are discarded.
     @Test void containerQuery() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var local = BreakpointSwitch.ofCompact(600, _ -> Box.create());
             var row = Row.create().children(Box.create().width(600), local);
             ui.mount(row);
@@ -209,7 +209,7 @@ class AdaptiveLayoutPrimitivesTest {
 
     /// Fault isolation detaches the pending branch before the post-commit callback.
     @Test void retiredBranch() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var local = BreakpointSwitch.of(false, _ -> true, _ -> Box.create());
             var broken = new ContainerWidget() {
                 /// Requests a local switch before the boundary recovers.

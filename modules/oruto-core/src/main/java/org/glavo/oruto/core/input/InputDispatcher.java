@@ -5,7 +5,7 @@ import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusManager;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.MountId;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.PartId;
@@ -60,7 +60,7 @@ public final class InputDispatcher {
     }
 
     /// UI writer and owner of the published frame.
-    private final UiRuntime runtime;
+    private final UIRuntime runtime;
     /// One tracker keyed by mount, without a composite key per press.
     private final ClickSequenceTracker clicks = new ClickSequenceTracker();
     /// Primary hit subpart shared by all translucent branches of one press.
@@ -128,7 +128,7 @@ public final class InputDispatcher {
     }
 
     /// Uses the supplied UI writer's focus and hit snapshots.
-    public InputDispatcher(UiRuntime runtime) {
+    public InputDispatcher(UIRuntime runtime) {
         this.runtime = Objects.requireNonNull(runtime);
         gestureArena = new GestureArenaManager(runtime, this);
     }
@@ -198,7 +198,7 @@ public final class InputDispatcher {
         activePose = pendingPose == null ? runtime.visualPose() : pendingPose;
         try {
             delivered = pending instanceof PointerEvent event ? pointerEvent(event)
-                    : pending instanceof UiNavigationEvent intent ? navigation(intent)
+                    : pending instanceof UINavigationEvent intent ? navigation(intent)
                     : keyEvent((KeyEvent) Objects.requireNonNull(pending), keyRequireConsumption);
         } finally {
             activePose = null;
@@ -787,10 +787,10 @@ public final class InputDispatcher {
     }
 
     /// Routes a semantic intent within the current focus scope.
-    public boolean dispatch(UiNavigationEvent event) { return dispatchEvent(event, null); }
+    public boolean dispatch(UINavigationEvent event) { return dispatchEvent(event, null); }
 
     /// Allows routed handlers to replace defaults before focus or activation changes.
-    private boolean navigation(UiNavigationEvent event) {
+    private boolean navigation(UINavigationEvent event) {
         var manager = runtime.focusManager();
         @Nullable var frame = runtime.lastHitTestSnapshot();
         if (frame == null || frame.surfaceGeneration() != runtime.surfaceGeneration()) return false;
@@ -798,7 +798,7 @@ public final class InputDispatcher {
         @Nullable var focus = manager.currentFocus();
         @Nullable var target = focus == null ? manager.navigationRoot(frame) : focus.widget();
         if (target == null || frame.isBlocked(target, focus == null ? null : focus.partId(), activePose)) return false;
-        var context = new RoutedEventContext<UiNavigationEvent>();
+        var context = new RoutedEventContext<UINavigationEvent>();
         context.begin(event, target, focus == null ? null : focus.partId());
         try {
             traverse(context, Widget::deliverNavigation);
@@ -837,7 +837,7 @@ public final class InputDispatcher {
     }
 
     /// Reuses control behavior without changing host input modality.
-    private boolean activate(PhysicalKey key, UiNavigationEvent event) {
+    private boolean activate(PhysicalKey key, UINavigationEvent event) {
         boolean consumed = keyEvent(new KeyEvent(KeyAction.DOWN, key, null, 0, event.timestampNanos()), true);
         keyEvent(new KeyEvent(KeyAction.UP, key, null, 0, event.timestampNanos()));
         return consumed;

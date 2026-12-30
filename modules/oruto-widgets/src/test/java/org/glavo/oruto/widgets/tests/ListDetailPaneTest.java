@@ -4,7 +4,7 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.Box;
@@ -23,7 +23,7 @@ class ListDetailPaneTest {
     @Test void selection() {
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1000, 600), true, true));
-             var session = new WindowHostSession(host, window, new UiRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             Signal<@Nullable String> selected = Signal.of(null);
             var list = new AtomicReference<Box>();
@@ -73,7 +73,7 @@ class ListDetailPaneTest {
     @Test void controlled() {
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1000, 600), true, true));
-             var session = new WindowHostSession(host, window, new UiRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var list = Box.create();
             var visible = Signal.ofBoolean(true);

@@ -74,7 +74,7 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
     /// Thread-confined path extraction state.
     private final ThreadLocal<State> outlines = ThreadLocal.withInitial(State::new);
     /// Optional OpenType SVG renderer shared by the catalog.
-    private volatile @Nullable SvgGlyphRenderer svgRenderer;
+    private volatile @Nullable SVGGlyphRenderer svgRenderer;
     /// Frequently used vector fragments.
     private final LinkedHashMap<Vector, DisplayList> vectors = new LinkedHashMap<>(64, .75f, true);
     /// Lightweight identities survive pixel eviction and keep cached display lists valid.
@@ -188,7 +188,7 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
     }
 
     /// Discards fragments compiled by the previous renderer.
-    synchronized void setSvgGlyphRenderer(@Nullable SvgGlyphRenderer renderer) {
+    synchronized void setSVGGlyphRenderer(@Nullable SVGGlyphRenderer renderer) {
         svgRenderer = renderer;
         vectors.clear();
     }

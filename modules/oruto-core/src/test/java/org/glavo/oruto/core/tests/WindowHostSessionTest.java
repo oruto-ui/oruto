@@ -9,7 +9,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.focus.FocusTarget;
@@ -93,7 +93,7 @@ final class WindowHostSessionTest {
     /// A consumed overlay dismissal must not reach application navigation.
     @Test void overlayBack() {
         var host = new MobileHost();
-        var ui = new UiRuntime();
+        var ui = new UIRuntime();
         try (var session = new WindowHostSession(host, host, ui, (surface, scene, damage) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var overlay = new Overlay();
@@ -109,7 +109,7 @@ final class WindowHostSessionTest {
     @Test void mobileSession() {
         var host = new MobileHost();
         var root = Box.create();
-        try (var session = new WindowHostSession(host, host, new UiRuntime(), (surface, scene, damage) -> true,
+        try (var session = new WindowHostSession(host, host, new UIRuntime(), (surface, scene, damage) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(root);
             assertEquals(host.metrics().safeInsets(), root.environment().get(Environment.SAFE_INSETS));
@@ -142,7 +142,7 @@ final class WindowHostSessionTest {
     @Test void scrollMetadata() {
         var host = new Host();
         var received = new ArrayList<PointerEvent>();
-        try (var session = new WindowHostSession(host, host, new UiRuntime(), (surface, scene, damage) -> true,
+        try (var session = new WindowHostSession(host, host, new UIRuntime(), (surface, scene, damage) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(Box.create().onPointer(EventPhase.AT_TARGET, cx -> received.add(cx.event())));
             host.listener().onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, HostPointerAction.SCROLL,
@@ -184,7 +184,7 @@ final class WindowHostSessionTest {
     @Test
     void inlineAndOcclusion() {
         var host = new Host();
-        var ui = new UiRuntime();
+        var ui = new UIRuntime();
         var clicks = new AtomicInteger();
         var frames = new ArrayList<Long>();
         try (var session = new WindowHostSession(host, host, ui, (surface, scene, damage) -> {
@@ -223,7 +223,7 @@ final class WindowHostSessionTest {
     @Test
     void dedicatedCoalescesAndDrains() throws InterruptedException {
         var host = new Host();
-        var ui = new UiRuntime();
+        var ui = new UIRuntime();
         var tracker = new ResourceLifecycleTracker();
         var running = new CountDownLatch(1);
         var release = new CountDownLatch(1);
@@ -288,7 +288,7 @@ final class WindowHostSessionTest {
         var image = new ImageResourceId(42);
         var releases = new AtomicInteger();
         tracker.registerOwned(ResourceKey.of(image), releases::incrementAndGet);
-        var session = new WindowHostSession(host, host, new UiRuntime(), (surface, scene, damage) -> {
+        var session = new WindowHostSession(host, host, new UIRuntime(), (surface, scene, damage) -> {
             throw new IllegalStateException("Presentation failed");
         }, tracker, RenderThreadingMode.DEDICATED_RENDER_THREAD);
         session.mount(ImageWidget.of(image, new Size(10, 10)));
@@ -305,7 +305,7 @@ final class WindowHostSessionTest {
         var host = new Host();
         var anchor = new PopupAnchor(Rect.EMPTY, Point.ZERO, PopupFlipRule.NONE);
         var size = new Size(20, 20);
-        var session = new WindowHostSession(host, host, new UiRuntime(), (surface, scene, damage) -> {
+        var session = new WindowHostSession(host, host, new UIRuntime(), (surface, scene, damage) -> {
             if (surface instanceof PopupSurface) throw new IllegalStateException("Popup failed");
             return true;
         }, new ResourceLifecycleTracker(), RenderThreadingMode.DEDICATED_RENDER_THREAD);
@@ -327,7 +327,7 @@ final class WindowHostSessionTest {
             @Override public void post(Runnable task) { posted.addLast(task); }
         };
         var anchor = new PopupAnchor(new Rect(0, 0, 10, 10), Point.ZERO, PopupFlipRule.NONE);
-        var session = new WindowHostSession(host, host, new UiRuntime(), (surface, scene, damage) -> true,
+        var session = new WindowHostSession(host, host, new UIRuntime(), (surface, scene, damage) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
         session.mount(Button.of("Root"));
         var button = Button.of("PopupBtn");
@@ -342,7 +342,7 @@ final class WindowHostSessionTest {
 
     /// Owner keystrokes route to the frontmost popup while owner IME suspends and resumes on popup close.
     @Test
-    void ownerKeysRouteToPopupAndSuspendOwnerIme() {
+    void ownerKeysRouteToPopupAndSuspendOwnerIME() {
         var posted = new java.util.ArrayDeque<Runnable>();
         var ownerImeActive = new boolean[1];
         var ownerImeTransitions = new ArrayList<Boolean>();
@@ -367,7 +367,7 @@ final class WindowHostSessionTest {
         var ownerField = TextInput.create();
         var popupField = TextInput.create();
         var anchor = new PopupAnchor(new Rect(0, 0, 10, 10), Point.ZERO, PopupFlipRule.NONE);
-        try (var session = new WindowHostSession(host, host, new UiRuntime(), (surface, scene, damage) -> true,
+        try (var session = new WindowHostSession(host, host, new UIRuntime(), (surface, scene, damage) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(ownerField);
             session.runtime().runEventBatch(() ->

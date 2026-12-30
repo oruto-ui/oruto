@@ -14,29 +14,29 @@ public final class TonalPalette {
     /// Target CAM16 chroma.
     private final double chroma;
     /// Representative key color in HCT.
-    private final Hct keyColor;
+    private final HCT keyColor;
     /// Lazily populated tone-to-ARGB cache.
     private final ConcurrentHashMap<Integer, Integer> cache = new ConcurrentHashMap<>();
 
     /// Stores the palette coordinates and representative key color.
-    private TonalPalette(double hue, double chroma, Hct keyColor) {
+    private TonalPalette(double hue, double chroma, HCT keyColor) {
         this.hue = ColorMath.sanitizeDegreesDouble(hue);
         this.chroma = Math.max(0.0, chroma);
         this.keyColor = keyColor;
     }
 
     /// Builds a tonal palette from an opaque ARGB color.
-    public static TonalPalette fromArgb(int argb) {
-        return fromHct(Hct.fromArgb(argb));
+    public static TonalPalette fromARGB(int argb) {
+        return fromHCT(HCT.fromARGB(argb));
     }
 
     /// Builds a tonal palette from an Oruto color.
     public static TonalPalette fromColor(Color color) {
-        return fromHct(Hct.fromColor(color));
+        return fromHCT(HCT.fromColor(color));
     }
 
     /// Builds a tonal palette anchored to an HCT color.
-    public static TonalPalette fromHct(Hct hct) {
+    public static TonalPalette fromHCT(HCT hct) {
         return new TonalPalette(hct.hue(), hct.chroma(), hct);
     }
 
@@ -49,7 +49,7 @@ public final class TonalPalette {
 
     /// Resolves the representative key color closest to tone 50 that achieves `requestedChroma`,
     /// or the highest achievable chroma via binary search over integer tones `[0, 100]`.
-    private static Hct computeKeyColor(double hue, double requestedChroma) {
+    private static HCT computeKeyColor(double hue, double requestedChroma) {
         Map<Integer, Double> chromaCache = new HashMap<>();
         int pivotTone = 50;
         int toneStepSize = 1;
@@ -66,7 +66,7 @@ public final class TonalPalette {
                     upperTone = midTone;
                 } else {
                     if (lowerTone == midTone) {
-                        return Hct.from(hue, requestedChroma, lowerTone);
+                        return HCT.from(hue, requestedChroma, lowerTone);
                     }
                     lowerTone = midTone;
                 }
@@ -78,18 +78,18 @@ public final class TonalPalette {
                 }
             }
         }
-        return Hct.from(hue, requestedChroma, lowerTone);
+        return HCT.from(hue, requestedChroma, lowerTone);
     }
 
     /// Computes and caches the maximum in-gamut CAM16 chroma at an integer tone.
     private static double maxChroma(double hue, int tone, Map<Integer, Double> cache) {
-        return cache.computeIfAbsent(tone, t -> Hct.from(hue, 200.0, t).chroma());
+        return cache.computeIfAbsent(tone, t -> HCT.from(hue, 200.0, t).chroma());
     }
 
     /// Returns the packed opaque ARGB color at the requested integer tone (`0..100`).
     public int tone(int tone) {
         int clamped = Math.clamp(tone, 0, 100);
-        return cache.computeIfAbsent(clamped, t -> Hct.from(hue, chroma, t).toArgb());
+        return cache.computeIfAbsent(clamped, t -> HCT.from(hue, chroma, t).toARGB());
     }
 
     /// Returns the Oruto sRGB `Color` at the requested integer tone (`0..100`).
@@ -98,12 +98,12 @@ public final class TonalPalette {
     }
 
     /// Returns the palette's HCT color at an arbitrary tone (`0..100`).
-    public Hct hctAtTone(double tone) {
-        return Hct.from(hue, chroma, Math.clamp(tone, 0.0, 100.0));
+    public HCT hctAtTone(double tone) {
+        return HCT.from(hue, chroma, Math.clamp(tone, 0.0, 100.0));
     }
 
     /// Representative key color for this palette.
-    public Hct keyColor() { return keyColor; }
+    public HCT keyColor() { return keyColor; }
 
     /// Palette hue in degrees `[0, 360)`.
     public double hue() { return hue; }

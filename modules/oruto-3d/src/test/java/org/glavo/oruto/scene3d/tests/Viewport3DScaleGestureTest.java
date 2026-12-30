@@ -3,11 +3,11 @@ package org.glavo.oruto.scene3d.tests;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.input.*;
-import org.glavo.oruto.scene3d.LightRig3d;
+import org.glavo.oruto.scene3d.LightRig3D;
 import org.glavo.oruto.scene3d.OrbitCameraController;
-import org.glavo.oruto.scene3d.Scene3d;
+import org.glavo.oruto.scene3d.Scene3D;
 import org.glavo.oruto.scene3d.Viewport3D;
 import org.junit.jupiter.api.Test;
 
@@ -21,12 +21,12 @@ import static org.junit.jupiter.api.Assertions.*;
 final class Viewport3DScaleGestureTest {
     /// Uses an empty scene to isolate camera input from picking.
     private static Viewport3D viewport(OrbitCameraController camera) {
-        return Viewport3D.orbit(camera, cam -> new Scene3d(cam, LightRig3d.STUDIO_DEFAULT, Color.BLACK, List.of()));
+        return Viewport3D.orbit(camera, cam -> new Scene3D(cam, LightRig3D.STUDIO_DEFAULT, Color.BLACK, List.of()));
     }
 
     /// Publishes the viewport's input geometry.
-    private static UiRuntime mount(Viewport3D viewport) {
-        var ui = new UiRuntime();
+    private static UIRuntime mount(Viewport3D viewport) {
+        var ui = new UIRuntime();
         ui.configureViewport(new Size(400, 300), 1, Color.WHITE);
         ui.mount(viewport);
         ui.commitFrame(0);
@@ -34,7 +34,7 @@ final class Viewport3DScaleGestureTest {
     }
 
     /// Sends a direct touch on the viewport.
-    private static void send(UiRuntime ui, int id, PointerAction action, float x, float y) {
+    private static void send(UIRuntime ui, int id, PointerAction action, float x, float y) {
         ui.inputDispatcher().dispatch(new PointerEvent(id, PointerKind.TOUCH, action, x, y,
                 1, ui.surfaceGeneration(), ui.commitVersion()));
     }

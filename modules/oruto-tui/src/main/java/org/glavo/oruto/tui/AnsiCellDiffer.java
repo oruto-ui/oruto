@@ -117,7 +117,7 @@ public final class AnsiCellDiffer {
                     curAttrs = attr;
                 }
 
-                writeCodepointUtf8(cp == 0 ? ' ' : cp);
+                writeCodepointUTF8(cp == 0 ? ' ' : cp);
                 curCol += (width == CellBuffer.WIDTH_WIDE) ? 2 : 1;
             }
         }
@@ -307,7 +307,7 @@ public final class AnsiCellDiffer {
     }
 
     /// Encodes one Unicode codepoint directly into UTF-8 bytes without allocating strings.
-    private void writeCodepointUtf8(int cp) {
+    private void writeCodepointUTF8(int cp) {
         if (cp < 0x80) {
             out.write(cp);
         } else if (cp < 0x800) {

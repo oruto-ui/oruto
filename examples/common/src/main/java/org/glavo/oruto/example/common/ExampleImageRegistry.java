@@ -68,7 +68,7 @@ public final class ExampleImageRegistry implements ImageResourceResolver, AutoCl
             synchronized (this) {
                 cached = encodedPng;
                 if (cached == null) {
-                    cached = encodePng(codecs, view);
+                    cached = encodePNG(codecs, view);
                     encodedPng = cached;
                 }
                 return cached;
@@ -207,12 +207,12 @@ public final class ExampleImageRegistry implements ImageResourceResolver, AutoCl
     }
 
     /// Encodes a CPU image view into PNG bytes without relying on `java.desktop`.
-    public static byte[] encodePng(SceneImageView view) {
-        return encodePng(CODECS, view);
+    public static byte[] encodePNG(SceneImageView view) {
+        return encodePNG(CODECS, view);
     }
 
     /// Encodes a CPU image view using the supplied codec registry.
-    private static byte[] encodePng(ImageCodecRegistry registry, SceneImageView view) {
+    private static byte[] encodePNG(ImageCodecRegistry registry, SceneImageView view) {
         var format = view.pixelFormat() == ScenePixelFormat.BGRA8_UNORM
                 ? PixelFormat.BGRA8_UNORM : PixelFormat.RGBA8_UNORM;
         var alpha = switch (view.alphaMode()) {

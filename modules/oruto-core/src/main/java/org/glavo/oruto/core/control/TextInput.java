@@ -253,7 +253,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     }
 
     /// Applies a platform event without committing a provisional selection replacement.
-    public void applyImeEvent(IMEEvent event) {
+    public void applyIMEEvent(IMEEvent event) {
         if (!editable() || password || event.kind() == IMEEventKind.START_COMPOSITION) return;
         boolean cancel = event.kind() == IMEEventKind.CANCEL;
         if (cancel && !hasPreedit()) return;

@@ -3,7 +3,7 @@ package org.glavo.oruto.core.scroll;
 import java.time.Duration;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -56,7 +56,7 @@ public final class AxisScrollPosition implements ScrollPosition {
     /// Normal programmatic seek.
     private final DoubleConsumer jump;
     /// Writer for the current mount.
-    private @Nullable UiRuntime runtime;
+    private @Nullable UIRuntime runtime;
     /// Optional application handle retained across mounts.
     private @Nullable ScrollController controller;
     /// Allocated on first observation.
@@ -108,7 +108,7 @@ public final class AxisScrollPosition implements ScrollPosition {
     }
 
     /// Initializes the plain offset before first layout without issuing a mounted mutation.
-    public void mount(UiRuntime writer, DoubleConsumer initialize) {
+    public void mount(UIRuntime writer, DoubleConsumer initialize) {
         runtime = writer;
         if (controller != null) controller.attach(this, initialize);
         notifyMetricsChanged();
@@ -125,10 +125,10 @@ public final class AxisScrollPosition implements ScrollPosition {
     public void resetPendingPublication() { publishScheduled = false; }
 
     /// Current writer for controller binding notifications.
-    @Nullable UiRuntime runtime() { return runtime; }
+    @Nullable UIRuntime runtime() { return runtime; }
 
     /// Whether the writer currently prohibits signal updates.
-    static boolean defer(@Nullable UiRuntime writer) {
+    static boolean defer(@Nullable UIRuntime writer) {
         return writer != null && switch (writer.currentPhase()) {
             case IDLE, EVENT_BATCH, POST_COMMIT_EFFECTS -> false;
             default -> true;

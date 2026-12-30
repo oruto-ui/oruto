@@ -32,7 +32,7 @@ public final class WebViewController implements AutoCloseable, WebViewHostCallba
     /// Selected factory.
     private @Nullable WebViewEngineProvider provider;
     /// Current OSR host.
-    @Nullable OsrWebViewHost osr;
+    @Nullable OSRWebViewHost osr;
     /// Explicit disposal flag.
     private boolean closed;
 
@@ -83,8 +83,8 @@ public final class WebViewController implements AutoCloseable, WebViewHostCallba
 
     /// Loads only after the native slot or pixel channel exists.
     void start() {
-        if (config.initialHtml() != null) loadHtml(config.initialHtml(), config.baseUrl());
-        else if (config.initialUrl() != null) loadUrl(config.initialUrl());
+        if (config.initialHTML() != null) loadHTML(config.initialHTML(), config.baseURL());
+        else if (config.initialURL() != null) loadURL(config.initialURL());
     }
 
     /// Releases the engine on unmount.
@@ -110,9 +110,9 @@ public final class WebViewController implements AutoCloseable, WebViewHostCallba
         return provider.presentationMode();
     }
     /// Navigates the current view.
-    public void loadUrl(String url) { engine().loadUrl(url); }
+    public void loadURL(String url) { engine().loadURL(url); }
     /// Loads an inline document.
-    public void loadHtml(String html, @Nullable String baseUrl) { engine().loadHtml(html, baseUrl); }
+    public void loadHTML(String html, @Nullable String baseURL) { engine().loadHTML(html, baseURL); }
     /// Refreshes the current entry.
     public void reload() { engine().reload(); }
     /// Cancels loading.
@@ -159,14 +159,14 @@ public final class WebViewController implements AutoCloseable, WebViewHostCallba
     @Override public void onPopupRequested(URI uri) {
         switch (config.popupPolicy()) {
             case BLOCK -> {}
-            case OPEN_IN_SAME_VIEW -> loadUrl(uri.toString());
+            case OPEN_IN_SAME_VIEW -> loadURL(uri.toString());
             case DELEGATE_CALLBACK -> { if (popup != null) popup.accept(uri); }
         }
     }
     /// Routes pointer feedback.
     @Override public void onCursorChanged(CursorShape shape) { if (osr != null) osr.cursorShape(shape); }
     /// Routes IME placement.
-    @Override public void onImeAnchorChanged(IMEAnchor value) { if (osr != null) osr.anchor = value; }
+    @Override public void onIMEAnchorChanged(IMEAnchor value) { if (osr != null) osr.anchor = value; }
     /// Disposes the engine and application callbacks.
     @Override public void close() {
         closed = true;

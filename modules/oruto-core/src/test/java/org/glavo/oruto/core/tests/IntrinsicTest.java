@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.ErrorBoundary;
 import org.glavo.oruto.core.component.Widget;
@@ -66,7 +66,7 @@ final class IntrinsicTest {
     /// A cached query does not consume work until content or the cross constraint changes.
     @Test
     void intrinsicMemo() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var host = new Host();
             var probe = new Aggregate();
             var leaf = Box.create().size(10, 10);
@@ -94,7 +94,7 @@ final class IntrinsicTest {
     /// No partial aggregation escapes a depleted traversal.
     @Test
     void deepBudget() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var host = new Host();
             Widget node = Box.create();
             for (int i = 0; i < 100; i++) node = new Aggregate().children(node);
@@ -113,7 +113,7 @@ final class IntrinsicTest {
     /// A parent cannot reuse the final layout capability for a trial pass.
     @Test
     void duplicateMeasurement() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var host = new Host();
             host.duplicate = true;
             ui.mount(host.children(Box.create()));
@@ -128,7 +128,7 @@ final class IntrinsicTest {
     @Test
     void isolatedFailure() {
         for (boolean reject : List.of(false, true)) {
-            try (var ui = new UiRuntime()) {
+            try (var ui = new UIRuntime()) {
                 var broken = new FailingBox();
                 var fallback = new FailingBox();
                 fallback.fail = reject;

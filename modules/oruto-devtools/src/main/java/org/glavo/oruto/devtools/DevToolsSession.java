@@ -22,7 +22,7 @@ import org.jetbrains.annotations.*;
 @NotNullByDefault
 public final class DevToolsSession implements AutoCloseable {
     /// Runtime detached on close.
-    private @Nullable UiRuntime ui;
+    private @Nullable UIRuntime ui;
     /// Factory retained until close.
     private @Nullable Supplier<Widget> factory;
     /// Rendering adapter.
@@ -53,7 +53,7 @@ public final class DevToolsSession implements AutoCloseable {
     private @Nullable Boolean contrast, reduced;
 
     /// Installs shortcuts without subscribing to publications.
-    private DevToolsSession(UiRuntime ui, SurfacePresenter base, Supplier<Widget> factory, DevToolsConfig config) {
+    private DevToolsSession(UIRuntime ui, SurfacePresenter base, Supplier<Widget> factory, DevToolsConfig config) {
         this.ui = ui;
         this.factory = factory;
         this.config = config;
@@ -65,22 +65,22 @@ public final class DevToolsSession implements AutoCloseable {
     }
 
     /// Defers construction until the host asks for the root.
-    public static DevToolsSession attach(UiRuntime ui, SurfacePresenter base, Supplier<Widget> factory) {
+    public static DevToolsSession attach(UIRuntime ui, SurfacePresenter base, Supplier<Widget> factory) {
         return attach(ui, base, factory, DevToolsConfig.DEFAULT);
     }
 
     /// Attaches with custom startup settings.
-    public static DevToolsSession attach(UiRuntime ui, SurfacePresenter base, Supplier<Widget> factory, DevToolsConfig config) {
+    public static DevToolsSession attach(UIRuntime ui, SurfacePresenter base, Supplier<Widget> factory, DevToolsConfig config) {
         return new DevToolsSession(ui, base, factory, config);
     }
 
     /// A static root supports inspection without replacement.
-    public static DevToolsSession attach(UiRuntime ui, SurfacePresenter base, Widget root) {
+    public static DevToolsSession attach(UIRuntime ui, SurfacePresenter base, Widget root) {
         return attach(ui, base, () -> root);
     }
 
     /// Checks session lifetime.
-    UiRuntime runtime() { return Objects.requireNonNull(ui, "Closed inspector"); }
+    UIRuntime runtime() { return Objects.requireNonNull(ui, "Closed inspector"); }
 
     /// Creates the application once and wraps it in the dock.
     private Dock host() {

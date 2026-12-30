@@ -2,7 +2,7 @@ package org.glavo.oruto.core.tests;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.spi.host.WindowDescriptor;
@@ -31,7 +31,7 @@ class FramePumpPresentBarrierTest {
             };
             try (var host = new VirtualOutputHost();
                  var session = new WindowHostSession(host, host.createWindow(
-                         new WindowDescriptor("Barrier", new Size(80, 60), false, false)), new UiRuntime(),
+                         new WindowDescriptor("Barrier", new Size(80, 60), false, false)), new UIRuntime(),
                          presenter, new ResourceLifecycleTracker(), mode)) {
                 session.mount(Box.create());
                 session.runtime().runEventBatch(() -> assertThrows(IllegalStateException.class,

@@ -77,7 +77,7 @@ public final class PieChart extends Widget implements OverlayPainter {
         return this;
     }
 
-    public PieChart onExportPdf(@Nullable Consumer<Scene> exporter) {
+    public PieChart onExportPDF(@Nullable Consumer<Scene> exporter) {
         this.pdfExporter = exporter;
         markDirty(DirtyDomain.PAINT);
         return this;

@@ -26,7 +26,7 @@ final class OverlayBars {
     /// Supported axes for track layout and thumb dragging.
     private final ScrollableViewport viewport;
     /// Runtime is available only while mounted.
-    private final Supplier<UiRuntime> ui;
+    private final Supplier<UIRuntime> ui;
     /// Physical tracks.
     private final Track vertical = new Track(), horizontal = new Track();
     /// Visibility applies to all supported axes.
@@ -39,7 +39,7 @@ final class OverlayBars {
     private @Nullable Track hover, drag;
 
     /// Binds a single scroll host.
-    <V extends Widget & ScrollableViewport> OverlayBars(V owner, Supplier<UiRuntime> ui) {
+    <V extends Widget & ScrollableViewport> OverlayBars(V owner, Supplier<UIRuntime> ui) {
         this.viewport = owner;
         this.owner = owner;
         this.ui = ui;

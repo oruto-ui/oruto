@@ -5,7 +5,7 @@ import org.glavo.oruto.spi.surface.*;
 import org.glavo.oruto.base.reactive.BooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import java.util.ArrayList;
@@ -96,7 +96,7 @@ public final class ManagedWindow implements AutoCloseable {
     public WindowHostSession session() { return session; }
 
     /// Single-writer UI runtime bound to this window.
-    public UiRuntime runtime() { return session.runtime(); }
+    public UIRuntime runtime() { return session.runtime(); }
 
     /// Whether this window has not finished closing.
     public boolean isOpen() { return !closed; }

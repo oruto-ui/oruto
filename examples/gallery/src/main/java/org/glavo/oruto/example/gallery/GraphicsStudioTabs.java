@@ -64,18 +64,18 @@ import org.glavo.oruto.scene.RadialGradient;
 import org.glavo.oruto.scene.Shadow;
 import org.glavo.oruto.scene.Stroke;
 import org.glavo.oruto.scene.TriangleMesh;
-import org.glavo.oruto.scene3d.Camera3d;
-import org.glavo.oruto.scene3d.LightRig3d;
-import org.glavo.oruto.scene3d.Material3d;
-import org.glavo.oruto.scene3d.Node3d;
+import org.glavo.oruto.scene3d.Camera3D;
+import org.glavo.oruto.scene3d.LightRig3D;
+import org.glavo.oruto.scene3d.Material3D;
+import org.glavo.oruto.scene3d.Node3D;
 import org.glavo.oruto.scene3d.OrbitCameraController;
-import org.glavo.oruto.scene3d.Scene3d;
-import org.glavo.oruto.scene3d.Texture3d;
+import org.glavo.oruto.scene3d.Scene3D;
+import org.glavo.oruto.scene3d.Texture3D;
 import org.glavo.oruto.scene3d.Viewport3D;
 import org.glavo.oruto.scene3d.math.Mat4;
 import org.glavo.oruto.scene3d.math.Vec3;
-import org.glavo.oruto.scene3d.mesh.Mesh3d;
-import org.glavo.oruto.scene3d.mesh.Primitives3d;
+import org.glavo.oruto.scene3d.mesh.Mesh3D;
+import org.glavo.oruto.scene3d.mesh.Primitives3D;
 import org.glavo.oruto.spi.gpu.GPUCullMode;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.surface.CursorShape;
@@ -86,7 +86,7 @@ import org.glavo.oruto.widgets.IconButton;
 import org.glavo.oruto.widgets.SegmentedControl;
 import org.glavo.oruto.widgets.SegmentOption;
 import org.glavo.oruto.widgets.Slider;
-import org.glavo.oruto.widgets.svg.SvgIcons;
+import org.glavo.oruto.widgets.svg.SVGIcons;
 import org.glavo.oruto.widgets.editor.TextArea;
 import org.glavo.oruto.widgets.FormField;
 import org.glavo.oruto.widgets.ComboBox;
@@ -146,14 +146,14 @@ final class GraphicsStudioTabs {
         var pickedId = Signal.of("");
         var pickedText = Signal.of(m.gr3dPickNone());
 
-        Mesh3d cubeMesh = Primitives3d.box(1.55f, 1.55f, 1.55f);
-        Texture3d checker = Primitives3d.checkerTexture(64, 8, Color.argb8(0xffe2e8f0), Color.argb8(0xff334155));
-        Mesh3d torusMesh = Primitives3d.torus(1.18f, 0.34f, 40, 20);
-        Mesh3d sphereMesh = Primitives3d.uvSphere(0.62f, 28, 18);
-        Mesh3d gridMesh = Primitives3d.gridLines(3.6f, 12, Color.argb8(0xff475569), Color.argb8(0xff1e293b));
-        Mesh3d axesMesh = Primitives3d.axesLines(2.2f);
+        Mesh3D cubeMesh = Primitives3D.box(1.55f, 1.55f, 1.55f);
+        Texture3D checker = Primitives3D.checkerTexture(64, 8, Color.argb8(0xffe2e8f0), Color.argb8(0xff334155));
+        Mesh3D torusMesh = Primitives3D.torus(1.18f, 0.34f, 40, 20);
+        Mesh3D sphereMesh = Primitives3D.uvSphere(0.62f, 28, 18);
+        Mesh3D gridMesh = Primitives3D.gridLines(3.6f, 12, Color.argb8(0xff475569), Color.argb8(0xff1e293b));
+        Mesh3D axesMesh = Primitives3D.axesLines(2.2f);
 
-        java.util.function.Function<Camera3d, Scene3d> buildScene = cam -> {
+        java.util.function.Function<Camera3D, Scene3D> buildScene = cam -> {
             boolean isLit = lit.get();
             float spin = spinAngle.get();
             String selected = pickedId.get();
@@ -164,32 +164,32 @@ final class GraphicsStudioTabs {
             Color sphereColor = "Sphere".equals(selected)
                     ? Color.argb8(0xccfb7185) : Color.argb8(0x9934d399);
 
-            var cubeMat = Material3d.builder().lit(isLit).baseColor(cubeColor)
+            var cubeMat = Material3D.builder().lit(isLit).baseColor(cubeColor)
                     .albedoTexture(checker).specularStrength(0.28f).shininess(24f).build();
-            var torusMat = Material3d.builder().lit(isLit).baseColor(torusColor)
+            var torusMat = Material3D.builder().lit(isLit).baseColor(torusColor)
                     .specularStrength(0.55f).shininess(48f).build();
-            var sphereMat = Material3d.builder().lit(isLit).baseColor(sphereColor)
+            var sphereMat = Material3D.builder().lit(isLit).baseColor(sphereColor)
                     .specularStrength(0.65f).shininess(64f).transparent(true).build();
-            var lineMat = Material3d.builder().lit(false).cullMode(GPUCullMode.NONE).build();
+            var lineMat = Material3D.builder().lit(false).cullMode(GPUCullMode.NONE).build();
 
-            return new Scene3d(
+            return new Scene3D(
                     cam,
-                    LightRig3d.STUDIO_DEFAULT,
+                    LightRig3D.STUDIO_DEFAULT,
                     Color.argb8(0xff0b1220),
                     List.of(
-                            Node3d.helper("Grid", gridMesh, lineMat, Mat4.translation(0f, -0.95f, 0f)),
-                            Node3d.helper("Axes", axesMesh, lineMat, Mat4.translation(0f, -0.94f, 0f)),
-                            Node3d.of("Cube", cubeMesh, cubeMat, groupRot.multiply(Mat4.translation(0f, 0.1f, 0f))),
-                            Node3d.of("Torus", torusMesh, torusMat,
+                            Node3D.helper("Grid", gridMesh, lineMat, Mat4.translation(0f, -0.95f, 0f)),
+                            Node3D.helper("Axes", axesMesh, lineMat, Mat4.translation(0f, -0.94f, 0f)),
+                            Node3D.of("Cube", cubeMesh, cubeMat, groupRot.multiply(Mat4.translation(0f, 0.1f, 0f))),
+                            Node3D.of("Torus", torusMesh, torusMat,
                                     groupRot.multiply(Mat4.translation(0f, 0.1f, 0f))
                                             .multiply(Mat4.rotationZ(0.45f))
                                             .multiply(Mat4.rotationX(0.92f))),
-                            Node3d.of("Sphere", sphereMesh, sphereMat,
+                            Node3D.of("Sphere", sphereMesh, sphereMat,
                                     groupRot.multiply(Mat4.translation(1.55f, 0.95f, 0.65f)))));
         };
 
         var viewport = Viewport3D.orbit(controller, buildScene);
-        viewport.preferHardwareGpu(useGpu3d.peek());
+        viewport.preferHardwareGPU(useGpu3d.peek());
         viewport.onPick(hit -> {
             if (hit == null) {
                 pickedId.set("");
@@ -212,7 +212,7 @@ final class GraphicsStudioTabs {
         });
         var gpuToggle = ToggleSwitch.controlled(m.gr3dHw(), useGpu3d, on -> {
             useGpu3d.set(on);
-            viewport.preferHardwareGpu(on);
+            viewport.preferHardwareGPU(on);
         });
 
         var modeBadge = GalleryComponents.badge(
@@ -800,10 +800,10 @@ final class GraphicsStudioTabs {
         var preview = new SvgStudioPreview(docSignal, zoom, tint);
 
         var iconRow = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                IconButton.custom(SvgIcons.painter(sparkDoc), "Spark", () -> applySource.accept(SVG_ICON_SPARK)),
-                IconButton.custom(SvgIcons.painter(layersDoc), "Layers", () -> applySource.accept(SVG_ICON_LAYERS)),
-                IconButton.custom(SvgIcons.painter(compassDoc), "Compass", () -> applySource.accept(SVG_ICON_COMPASS)),
-                IconButton.custom(SvgIcons.painter(penDoc), "Pen", () -> applySource.accept(SVG_ICON_PEN)));
+                IconButton.custom(SVGIcons.painter(sparkDoc), "Spark", () -> applySource.accept(SVG_ICON_SPARK)),
+                IconButton.custom(SVGIcons.painter(layersDoc), "Layers", () -> applySource.accept(SVG_ICON_LAYERS)),
+                IconButton.custom(SVGIcons.painter(compassDoc), "Compass", () -> applySource.accept(SVG_ICON_COMPASS)),
+                IconButton.custom(SVGIcons.painter(penDoc), "Pen", () -> applySource.accept(SVG_ICON_PEN)));
 
         var editor = TextArea.controlled(source, applySource::accept).rows(8);
 

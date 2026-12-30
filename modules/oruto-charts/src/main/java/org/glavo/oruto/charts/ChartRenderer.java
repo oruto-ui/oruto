@@ -62,9 +62,9 @@ public final class ChartRenderer {
     /// Renders into an existing canvas and returns the computed {@link ChartLayout} for interactive hit-testing.
     static ChartLayout renderInto(Canvas canvas, CartesianPlotModel model, Rect area, Theme theme,
                                   FontFallbackChain fonts, Locale locale, ChartViewState viewState,
-                                  ChartTool activeTool, boolean showExportPdf, int hoveredModeBarIndex,
+                                  ChartTool activeTool, boolean showExportPDF, int hoveredModeBarIndex,
                                   boolean pointerInsideChart) {
-        var key = new PlotKey(model, area, theme, fonts, locale, viewState, showExportPdf);
+        var key = new PlotKey(model, area, theme, fonts, locale, viewState, showExportPDF);
         var interaction = new Interaction(viewState, activeTool, hoveredModeBarIndex, pointerInsideChart);
         return paintPlot(canvas, canvas, key, null, interaction);
     }
@@ -76,7 +76,7 @@ public final class ChartRenderer {
     /// Inputs that affect the retained traces, legend, labels and hit geometry.
     @NotNullByDefault
     record PlotKey(CartesianPlotModel model, Rect area, Theme theme, FontFallbackChain fonts,
-                   Locale locale, ChartViewState view, boolean showExportPdf) {
+                   Locale locale, ChartViewState view, boolean showExportPDF) {
         /// Transient pointer coordinates do not affect the static layers.
         PlotKey {
             if (view.hoverX() != null || view.hoverY() != null) view = view.withHover(null, null);
@@ -126,7 +126,7 @@ public final class ChartRenderer {
         var fonts = key.fonts();
         var locale = key.locale();
         var viewState = key.view();
-        boolean showExportPdf = key.showExportPdf();
+        boolean showExportPDF = key.showExportPDF();
 
         float w = Math.max(0f, area.width());
         float h = Math.max(0f, area.height());
@@ -171,7 +171,7 @@ public final class ChartRenderer {
 
         float topCursor = OUTER_PAD;
         float titleReserveRight = viewState.showInteractiveOverlays() && model.showModeBar()
-                ? (showExportPdf ? 7 : 6) * (MODE_BAR_BTN + MODE_BAR_GAP) + 8f : 0f;
+                ? (showExportPDF ? 7 : 6) * (MODE_BAR_BTN + MODE_BAR_GAP) + 8f : 0f;
         if (titleLayout != null) {
             canvas.drawGlyphRuns(titleLayout.glyphRuns(), OUTER_PAD, topCursor, Brush.solid(palette.textPrimary()));
             topCursor += titleLayout.extent().height() + 2f;
@@ -274,7 +274,7 @@ public final class ChartRenderer {
         // Place ModeBar buttons in the top-right corner.
         var modeBarButtons = new ArrayList<ChartLayout.ModeBarButton>();
         if (viewState.showInteractiveOverlays() && model.showModeBar()) {
-            var actions = showExportPdf
+            var actions = showExportPDF
                     ? new ChartLayout.ModeBarAction[]{
                             ChartLayout.ModeBarAction.ZOOM_BOX,
                             ChartLayout.ModeBarAction.PAN,

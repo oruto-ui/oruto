@@ -1,7 +1,7 @@
 package org.glavo.oruto.tui.tests;
 
 import org.glavo.oruto.tui.InMemoryTerminalTransport;
-import org.glavo.oruto.tui.TuiPlatformHost;
+import org.glavo.oruto.tui.TUIPlatformHost;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -17,7 +17,7 @@ final class PlatformDeadlineTest {
     /// An earlier cancelled alarm cannot mask the next live wakeup.
     @Test @Timeout(10)
     void oneShot() {
-        try (var host = new TuiPlatformHost(new InMemoryTerminalTransport(80, 24))) {
+        try (var host = new TUIPlatformHost(new InMemoryTerminalTransport(80, 24))) {
             var loop = host.eventLoop();
             var calls = new ArrayList<Long>();
             long now = host.nanoTime();

@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.core.CommitPhase;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.scroll.ScrollAxis;
 import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.scroll.ScrollMetrics;
@@ -30,7 +30,7 @@ final class ScrollPositionAndViewportTest {
         assertThrows(IllegalArgumentException.class, () -> new ScrollMetrics(0, 1, 0, 0, 1));
         assertThrows(IllegalArgumentException.class, () -> new ScrollMetrics(0, 0, 1, -1, 1));
         assertThrows(IllegalArgumentException.class, () -> new ScrollMetrics(0, 0, 1, 1, -1));
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(100, 100), 1, Color.WHITE);
             var view = ScrollView.of(Box.create().size(200, 200)).scrollTo(400, 95);
             ui.mount(view);
@@ -58,7 +58,7 @@ final class ScrollPositionAndViewportTest {
 
     /// Geometry changes publish after layout, while direct seeks skip layout entirely.
     @Test void coalescedGeometryAndPaintOnlyTravel() {
-        try (var ui = new UiRuntime(); var scope = new EffectScope()) {
+        try (var ui = new UIRuntime(); var scope = new EffectScope()) {
             var child = Box.create().size(120, 400);
             var controller = new ScrollController(20);
             var view = ScrollView.of(child).verticalController(controller);
@@ -100,7 +100,7 @@ final class ScrollPositionAndViewportTest {
 
     /// A rejected frame cannot strand the next metrics update behind a discarded callback.
     @Test void retryMetricsAfterProjectionFailure() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var view = ScrollView.of(Box.create().size(100, 400));
             var metrics = view.verticalScrollPosition().metricsSignal();
             ui.configureViewport(new Size(100, 100), 1, Color.WHITE);
@@ -123,7 +123,7 @@ final class ScrollPositionAndViewportTest {
         assertEquals(15, controller.initialOffset());
         assertEquals(20, controller.consumeDelta(20));
         assertThrows(IllegalArgumentException.class, () -> controller.consumeDelta(Double.NaN));
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(100, 100), 1, Color.WHITE);
             var view = ScrollView.of(Box.create().size(500, 500)).verticalController(controller);
             ui.mount(view);

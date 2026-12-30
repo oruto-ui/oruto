@@ -5,7 +5,7 @@ import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DeadlineHandle;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.terminal.internal.*;
 import org.glavo.oruto.terminal.spi.*;
@@ -84,16 +84,16 @@ public final class TerminalSession implements AutoCloseable {
     }
 
     /// Chooses the highest-priority supported local backend.
-    private static Optional<TerminalPtyProvider> provider() {
-        return ServiceLoader.load(TerminalPtyProvider.class).stream().map(ServiceLoader.Provider::get)
-                .filter(TerminalPtyProvider::isAvailable).max(Comparator.comparingInt(TerminalPtyProvider::priority));
+    private static Optional<TerminalPTYProvider> provider() {
+        return ServiceLoader.load(TerminalPTYProvider.class).stream().map(ServiceLoader.Provider::get)
+                .filter(TerminalPTYProvider::isAvailable).max(Comparator.comparingInt(TerminalPTYProvider::priority));
     }
 
     /// Whether a local terminal provider is installed and usable.
-    public static boolean isPtyAvailable() { return provider().isPresent(); }
+    public static boolean isPTYAvailable() { return provider().isPresent(); }
 
     /// Launches a shell through an optional provider.
-    public static TerminalSession spawnPty(TerminalPtyConfig config) throws IOException {
+    public static TerminalSession spawnPTY(TerminalPTYConfig config) throws IOException {
         var backend = provider().orElseThrow(() ->
                 new UnsupportedOperationException("No supported PTY provider. Install oruto-terminal-pty."));
         var transport = backend.spawn(config);
@@ -166,7 +166,7 @@ public final class TerminalSession implements AutoCloseable {
     @NotNullByDefault
     private final class Attachment {
         /// Host scheduler for the sync safety fuse.
-        private final UiRuntime ui;
+        private final UIRuntime ui;
         /// Thread-safe UI dispatcher.
         private final Executor executor;
         /// View invalidation callback.
@@ -181,7 +181,7 @@ public final class TerminalSession implements AutoCloseable {
         private volatile boolean held;
 
         /// Binds a single UI subscription.
-        private Attachment(UiRuntime ui, Executor executor, Runnable refresh) {
+        private Attachment(UIRuntime ui, Executor executor, Runnable refresh) {
             this.ui = ui;
             this.executor = executor;
             this.refresh = refresh;
@@ -231,7 +231,7 @@ public final class TerminalSession implements AutoCloseable {
     }
 
     /// Subscribes one view to coalesced changes.
-    public void attach(UiRuntime ui, Executor executor, Runnable refreshed) {
+    public void attach(UIRuntime ui, Executor executor, Runnable refreshed) {
         detach();
         var link = new Attachment(ui, executor, refreshed);
         attached = link;

@@ -5,7 +5,7 @@ import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.animation.Easing;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.control.PartId;
@@ -68,7 +68,7 @@ final class PartStyleTest {
     @Test
     void stateAndPixels() {
         var slider = RangeSlider.of(0, 100, 1, 25, 75);
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(180, 32), 1, Color.WHITE);
             ui.mount(slider);
             ui.commitFrame(0);
@@ -110,7 +110,7 @@ final class PartStyleTest {
         slider.style(s -> s.part(LOWER_THUMB, p -> p.bg(ramp).borderWidth(2).borderColor(Color.srgb(1, 0, 0)))
                 .part(INDICATOR, p -> p.bg(Color.srgb(0, 1, 0)))
                 .part(UPPER_THUMB, p -> p.bg(Color.BLACK).opacity(0)));
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(180, 32), 1, Color.WHITE);
             ui.mount(slider);
             ui.commitFrame(0);
@@ -147,7 +147,7 @@ final class PartStyleTest {
     void disabledAncestor() {
         var slider = RangeSlider.of(0, 100, 1, 25, 75);
         slider.style(s -> s.pseudo(PseudoState.DISABLED, d -> d.part(LOWER_THUMB, p -> p.opacity(.5f))));
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.mount(new ContainerWidget().children(slider).disabled(true));
             ui.commitFrame(0);
             assertEquals(.5f, slider.partPresentedOrNull(LOWER_THUMB, StyleKey.OPACITY));
@@ -162,7 +162,7 @@ final class PartStyleTest {
         var sheet = new StyleBuilder().part(UPPER_THUMB, p -> p.bind(StyleKey.BACKGROUND, value::get))
                 .part(UPPER_THUMB, p -> p.transition(StyleKey.BACKGROUND, new TweenTransition(100, Easing.LINEAR))).build();
         slider.style(sheet);
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.mount(slider);
             ui.commitFrame(0);
             value.set(Brush.solid(Color.WHITE));
@@ -194,7 +194,7 @@ final class PartStyleTest {
     }
 
     /// Captures the committed range slider in straight RGBA.
-    private static byte[] render(UiRuntime ui) {
+    private static byte[] render(UIRuntime ui) {
         var bytes = new byte[180 * 32 * 4];
         var target = CPURenderTarget.of(MemorySegment.ofArray(bytes), 180, 32, 720,
                 ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);

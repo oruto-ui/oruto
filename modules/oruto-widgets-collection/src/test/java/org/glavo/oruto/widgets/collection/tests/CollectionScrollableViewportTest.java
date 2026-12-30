@@ -3,7 +3,7 @@ package org.glavo.oruto.widgets.collection.tests;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.dnd.DragDataKey;
 import org.glavo.oruto.core.dnd.DragPayload;
 import org.glavo.oruto.core.dnd.DragStartRequest;
@@ -104,7 +104,7 @@ final class CollectionScrollableViewportTest {
         try (var host = new VirtualOutputHost(() -> time[0], 1)) {
             var pad = requireNonNull(host.queryCapability(VirtualControllerCapability.class));
             var surface = host.createWindow(new WindowDescriptor("Test", new Size(300, 150), false, false));
-            try (var session = new WindowHostSession(host, surface, new UiRuntime(), new CPUSurfacePresenter()::present,
+            try (var session = new WindowHostSession(host, surface, new UIRuntime(), new CPUSurfacePresenter()::present,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var grid = grid(new SelectionModel<>(SelectionMode.SINGLE));
                 session.mount(grid);

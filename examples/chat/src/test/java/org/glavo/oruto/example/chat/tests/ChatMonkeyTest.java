@@ -34,7 +34,7 @@ final class ChatMonkeyTest {
                             host.drainPending();
                             assertNull(runtime.lastFailure());
                         });
-                        var report = UiMonkey.run(platform, config);
+                        var report = UIMonkey.run(platform, config);
                         assertEquals(8, report.framesRendered());
                         assertTrue(report.clicks() > 0 && report.drags() > 0);
                     }

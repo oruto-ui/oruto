@@ -43,7 +43,7 @@ final class TextEditorTest {
             h.pressKey(PhysicalKey.H, 0, "hello");
             long version = e.editRevision();
             for (String text : List.of("nihao", "\u4f60\u597d")) {
-                e.applyImeEvent(new IMEEvent(IMEEventKind.UPDATE_PREEDIT, text, -1, -1, List.of(),
+                e.applyIMEEvent(new IMEEvent(IMEEventKind.UPDATE_PREEDIT, text, -1, -1, List.of(),
                         text.length(), text.length()));
                 h.commit();
                 assertTrue(e.hasPreedit());
@@ -145,7 +145,7 @@ final class TextEditorTest {
 
     /// Word navigation, word deletion, and rejected IME updates preserve caret and document invariants.
     @Test
-    void wordNavigationAndRejectedIme() {
+    void wordNavigationAndRejectedIME() {
         try (var h = host()) {
             var e = TextEditor.of("one two three").fonts(TestFonts.chain());
             h.mount(e, Environment.empty().with(PlatformEtiquette.KEY, PlatformEtiquette.WINDOWS_LINUX));
@@ -155,7 +155,7 @@ final class TextEditorTest {
             assertEquals(8, e.selectionEndUTF16());
             h.pressKey(PhysicalKey.BACKSPACE, KeyEvent.CTRL, null);
             assertEquals("one three", e.document().snapshot().fullText());
-            e.applyImeEvent(new IMEEvent(IMEEventKind.UPDATE_PREEDIT, "xx", 999, 1001, List.of(), 0, 2));
+            e.applyIMEEvent(new IMEEvent(IMEEventKind.UPDATE_PREEDIT, "xx", 999, 1001, List.of(), 0, 2));
             assertFalse(e.hasPreedit());
             assertEquals("one three", e.document().snapshot().fullText());
         }

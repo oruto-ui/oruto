@@ -1,7 +1,7 @@
 package org.glavo.oruto.platform.web.tests;
 
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.focus.FocusTarget;
@@ -55,7 +55,7 @@ final class WebCapabilitiesAndLifecycleTest {
     /// CJK preedit, confirmation, protected input and lazy semantic subscription share one session.
     @Test void compositionAndAccessibility() {
         try (var host = new WebPlatformHost();
-             var session = new WindowHostSession(host, window(host), new UiRuntime(), (s, scene, damage) -> true,
+             var session = new WindowHostSession(host, window(host), new UIRuntime(), (s, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var clicks = new AtomicInteger();
             var submits = new AtomicInteger();

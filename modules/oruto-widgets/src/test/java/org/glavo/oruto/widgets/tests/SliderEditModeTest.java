@@ -3,7 +3,7 @@ package org.glavo.oruto.widgets.tests;
 import org.glavo.oruto.widgets.Slider;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.focus.*;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.style.PseudoState;
@@ -18,14 +18,14 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class SliderEditModeTest {
     /// Routes a controller action through the current hit snapshot.
-    private static void send(UiRuntime ui, UINavigationAction action) {
-        assertTrue(ui.inputDispatcher().dispatch(new UiNavigationEvent(action, false, 1, 1)));
+    private static void send(UIRuntime ui, UINavigationAction action) {
+        assertTrue(ui.inputDispatcher().dispatch(new UINavigationEvent(action, false, 1, 1)));
     }
 
     /// The bubble follows editing independently of focus visibility.
     @Test void adjust() {
         var slider = Slider.of(0, 10, 1, 4).showValueBubble(true);
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(216, 64), 1, Color.WHITE);
             ui.mount(slider);
             ui.commitFrame(1);

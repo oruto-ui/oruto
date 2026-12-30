@@ -10,7 +10,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.HostFileTransfer;
@@ -124,7 +124,7 @@ final class HostFileTransferTest {
                 return null;
             }
         };
-        try (var session = new WindowHostSession(nativeHost, nativeHost, new UiRuntime(), (_, _, _) -> true,
+        try (var session = new WindowHostSession(nativeHost, nativeHost, new UIRuntime(), (_, _, _) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var root = Button.of("Native");
             session.mount(root);
@@ -136,7 +136,7 @@ final class HostFileTransferTest {
                 return type == FileDialogCapability.class ? type.cast(dialogs) : null;
             }
         };
-        try (var session = new WindowHostSession(dialogOnlyHost, dialogOnlyHost, new UiRuntime(), (_, _, _) -> true,
+        try (var session = new WindowHostSession(dialogOnlyHost, dialogOnlyHost, new UIRuntime(), (_, _, _) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var root = Button.of("Adapted");
             session.mount(root);
@@ -144,7 +144,7 @@ final class HostFileTransferTest {
         }
 
         var bareHost = new WindowHostSessionTest.Host();
-        try (var session = new WindowHostSession(bareHost, bareHost, new UiRuntime(), (_, _, _) -> true,
+        try (var session = new WindowHostSession(bareHost, bareHost, new UIRuntime(), (_, _, _) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var root = Button.of("Bare");
             session.mount(root);

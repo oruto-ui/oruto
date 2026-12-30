@@ -16,7 +16,7 @@ import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.SubpixelLayoutResolver;
 import org.glavo.oruto.core.input.InputModality;
@@ -94,7 +94,7 @@ final class SessionEnvironmentCoordinator {
     /// Surface bound to this session.
     private final Surface surface;
     /// Single-writer UI runtime receiving environment snapshots.
-    private final UiRuntime ui;
+    private final UIRuntime ui;
     /// Shared surface presenter configured with subpixel and hinting policy.
     private final SurfacePresenter presenter;
     /// Frame pump coordinating text-configuration barriers.
@@ -184,7 +184,7 @@ final class SessionEnvironmentCoordinator {
 
     /// Creates an environment and shared-capability coordinator for a single session.
     SessionEnvironmentCoordinator(WindowHostSession session, PlatformHost host, WindowSurface ownerWindow,
-                                  Surface surface, UiRuntime ui, SurfacePresenter presenter, FramePump pump,
+                                  Surface surface, UIRuntime ui, SurfacePresenter presenter, FramePump pump,
                                   @Nullable ClipboardCapability clipboard, Consumer<Runnable> input,
                                   Consumer<Runnable> whenIdle, BooleanSupplier isClosed,
                                   BooleanSupplier isActive, BooleanSupplier isWindowFocused,

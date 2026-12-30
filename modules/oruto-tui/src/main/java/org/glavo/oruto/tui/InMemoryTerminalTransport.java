@@ -110,12 +110,12 @@ public final class InMemoryTerminalTransport implements TerminalTransport {
     }
 
     /// Returns all emitted bytes decoded as UTF-8.
-    public String capturedUtf8() {
+    public String capturedUTF8() {
         return new String(capturedBytes(), StandardCharsets.UTF_8);
     }
 
     /// Returns an immutable snapshot of each atomic write emitted so far.
-    public @Unmodifiable List<String> capturedFramesUtf8() {
+    public @Unmodifiable List<String> capturedFramesUTF8() {
         lock.lock();
         try {
             var copy = new ArrayList<String>(frames.size());
@@ -139,7 +139,7 @@ public final class InMemoryTerminalTransport implements TerminalTransport {
     }
 
     /// Returns the most recently written UTF-8 frame, or an empty string if none were written.
-    public String lastFrameUtf8() {
+    public String lastFrameUTF8() {
         lock.lock();
         try {
             if (frames.isEmpty()) return "";

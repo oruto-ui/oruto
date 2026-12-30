@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.base.resource.FontResourceId;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.style.StyleKey;
@@ -27,7 +27,7 @@ import org.openjdk.jmh.infra.Blackhole;
 @State(Scope.Thread)
 public class IncrementalCommitBenchmark {
     /// Writer owned by this worker.
-    private final UiRuntime ui = new UiRuntime();
+    private final UIRuntime ui = new UIRuntime();
     /// Local fill binding.
     private final Signal<Color> color = Signal.of(Color.BLACK);
     /// Fixed-slot text binding.

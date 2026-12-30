@@ -1,6 +1,6 @@
 package org.glavo.oruto.devtools.reload;
 
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Control;
@@ -32,7 +32,7 @@ public final class HotReloadCoordinator implements AutoCloseable {
     private boolean pending;
 
     /// A slot must contain just the inspected app.
-    public HotReloadCoordinator(UiRuntime runtime, ContainerWidget slot, Supplier<Widget> rootFactory) {
+    public HotReloadCoordinator(UIRuntime runtime, ContainerWidget slot, Supplier<Widget> rootFactory) {
         mount = new Mount(runtime, slot, rootFactory);
     }
 
@@ -116,7 +116,7 @@ public final class HotReloadCoordinator implements AutoCloseable {
 
     /// The lifetime of a host and its app factory.
     @NotNullByDefault
-    private record Mount(UiRuntime runtime, ContainerWidget slot, Supplier<Widget> factory) {}
+    private record Mount(UIRuntime runtime, ContainerWidget slot, Supplier<Widget> factory) {}
 
     /// Logical offsets retain their full precision.
     @NotNullByDefault
@@ -154,7 +154,7 @@ public final class HotReloadCoordinator implements AutoCloseable {
         }
 
         /// Focus requires published hit-test geometry.
-        void restore(Widget widget, String path, UiRuntime runtime) {
+        void restore(Widget widget, String path, UIRuntime runtime) {
             var key = key(widget, path);
             if (widget instanceof ScrollableViewport scroll) {
                 @Nullable Offset offset = offsets.get(key);

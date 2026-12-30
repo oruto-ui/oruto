@@ -87,7 +87,7 @@ public final class GenerateGalleryIcons {
 
         for (int edge : PWA_SIZES) {
             var scene = mark.toScene(new Size(edge, edge), Color.TRANSPARENT, SVGRenderOptions.DEFAULT);
-            Files.write(output.resolve("icon-" + edge + ".png"), renderPng(renderer, codecs, scene, edge));
+            Files.write(output.resolve("icon-" + edge + ".png"), renderPNG(renderer, codecs, scene, edge));
         }
 
         // Prefer the white-ring dark logomark over #142045 for crisp contrast inside launchers.
@@ -101,11 +101,11 @@ public final class GenerateGalleryIcons {
         var maskableScene = Scene.of(0, new Size(MASKABLE_SIZE, MASKABLE_SIZE), 1f, MASKABLE_BACKGROUND,
                 new GroupNode(3, List.of(centered)));
         Files.write(output.resolve("icon-maskable-512.png"),
-                renderPng(renderer, codecs, maskableScene, MASKABLE_SIZE));
+                renderPNG(renderer, codecs, maskableScene, MASKABLE_SIZE));
     }
 
     /// Renders a square scene into straight RGBA8 storage and encodes it as a PNG byte array.
-    private static byte[] renderPng(CPURenderer renderer, ImageCodecRegistry codecs, Scene scene, int edge) {
+    private static byte[] renderPNG(CPURenderer renderer, ImageCodecRegistry codecs, Scene scene, int edge) {
         var rgba = new byte[edge * edge * 4];
         var storage = MemorySegment.ofArray(rgba);
         var target = CPURenderTarget.of(storage, edge, edge, edge * 4, ScenePixelFormat.RGBA8_UNORM,

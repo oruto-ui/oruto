@@ -6,7 +6,7 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DeadlineHandle;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.ErrorBoundary;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class DeadlineSchedulerTest {
     /// Equal deadlines preserve registration order even when callbacks enqueue more work.
     @Test void orderingAndIdle() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.setMonotonicClock(() -> 100);
             ui.setFrameClock(time -> time / 10);
             var queue = ui.deadlines();
@@ -63,7 +63,7 @@ final class DeadlineSchedulerTest {
 
     /// Buried cancellations do not disturb a live head or create extra alarms.
     @Test void cancellationAndOverflow() {
-        var ui = new UiRuntime();
+        var ui = new UIRuntime();
         var queue = ui.deadlines();
         try (ui) {
             ui.setMonotonicClock(() -> Long.MAX_VALUE - 5);
@@ -96,7 +96,7 @@ final class DeadlineSchedulerTest {
 
     /// A single event turn cannot be monopolized by a chain of immediately due actions.
     @Test void boundedDispatch() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var calls = new AtomicInteger();
             for (int i = 0; i < 300; i++) ui.deadlines().scheduleAt(1, calls::incrementAndGet);
             assertTrue(ui.dispatchDueDeadlines(1));
@@ -108,7 +108,7 @@ final class DeadlineSchedulerTest {
 
     /// Mounted callbacks recover through the nearest boundary and retire sibling deadlines.
     @Test void mountedFailure() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var child = Box.create();
             var fallback = Box.create();
             ui.mount(new ErrorBoundary(child, error -> fallback));
@@ -147,7 +147,7 @@ final class DeadlineSchedulerTest {
     /// Each surface owns one independent alarm, including after an early native delivery.
     @Test void windowsAndPopups() {
         var host = new Host();
-        var ui = new UiRuntime();
+        var ui = new UIRuntime();
         var calls = new AtomicInteger();
         try (var session = new WindowHostSession(host, host, ui, (surface, scene, damage) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {

@@ -4,7 +4,7 @@ import java.time.Duration;
 import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -63,7 +63,7 @@ public final class ScrollController {
 
         /// Defers lifecycle notifications made during structural work.
         void changed(ScrollPosition source) {
-            @Nullable UiRuntime writer = source instanceof AxisScrollPosition axis ? axis.runtime() : null;
+            @Nullable UIRuntime writer = source instanceof AxisScrollPosition axis ? axis.runtime() : null;
             if (writer != null && writer.isClosed()) return;
             if (writer != null && AxisScrollPosition.defer(writer)) writer.scheduleAfterCommit(revision::inc);
             else revision.inc();

@@ -5,7 +5,7 @@ import java.util.List;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.resource.FontResourceId;
 import org.glavo.oruto.font.color.SVGGlyphDocument;
-import org.glavo.oruto.font.svg.OpenTypeSvgGlyphRenderer;
+import org.glavo.oruto.font.svg.OpenTypeSVGGlyphRenderer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -16,7 +16,7 @@ final class OpenTypeRendererTest {
     /// Revisits one range with different sizes and IDs.
     @Test
     void sharedDocument() {
-        var renderer = new OpenTypeSvgGlyphRenderer();
+        var renderer = new OpenTypeSVGGlyphRenderer();
         var font = new FontResourceId(42);
         var xml = "<svg><rect id='glyph1' width='20' height='20'/><circle id='glyph2' r='20'/></svg>";
         var doc = new SVGGlyphDocument(1, 3, xml.getBytes(StandardCharsets.UTF_8));

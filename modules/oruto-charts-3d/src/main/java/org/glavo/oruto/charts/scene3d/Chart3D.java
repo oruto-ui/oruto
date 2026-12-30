@@ -34,10 +34,10 @@ import org.glavo.oruto.scene.ImageSampling;
 import org.glavo.oruto.scene.Stroke;
 import org.glavo.oruto.scene.tree.DisplayListNode;
 import org.glavo.oruto.scene.tree.Scene;
-import org.glavo.oruto.scene3d.Camera3d;
+import org.glavo.oruto.scene3d.Camera3D;
 import org.glavo.oruto.scene3d.OrbitCameraController;
-import org.glavo.oruto.scene3d.PickHit3d;
-import org.glavo.oruto.scene3d.Scene3d;
+import org.glavo.oruto.scene3d.PickHit3D;
+import org.glavo.oruto.scene3d.Scene3D;
 import org.glavo.oruto.scene3d.Viewport3D;
 import org.glavo.oruto.scene3d.math.Mat4;
 import org.glavo.oruto.scene3d.math.Ray;
@@ -71,7 +71,7 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
     private static final float COLORBAR_RESERVE = 64f;
 
     /// Reactive plot model source.
-    private final ReadableSignal<Plot3dModel> modelSource;
+    private final ReadableSignal<Plot3DModel> modelSource;
     /// Interactive orbit camera controller shared with {@link #viewport}.
     private OrbitCameraController cameraController;
     /// Inner 3D viewport handling GPU/software Z-buffer rendering and camera gestures.
@@ -79,18 +79,18 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
     /// Hidden trace IDs toggled via the legend.
     private final Signal<@Unmodifiable Set<String>> hiddenIds;
     /// Currently hovered 3D trace/point readout.
-    private final Signal<@Nullable Hover3dInfo> hovered = Signal.of(null);
+    private final Signal<@Nullable Hover3DInfo> hovered = Signal.of(null);
     /// Pointer coordinates in local widget space for tooltip anchoring.
     private float hoverX, hoverY;
     /// Optional hover listener callback.
-    private @Nullable Consumer<@Nullable Hover3dInfo> hoverListener;
+    private @Nullable Consumer<@Nullable Hover3DInfo> hoverListener;
     /// Optional PDF export callback receiving a self-contained {@link Scene}.
     private @Nullable Consumer<Scene> pdfExporter;
 
     /// Cached compiled trace meshes keyed by {@code (model, hiddenIds)}.
-    private @Nullable Plot3dModel cachedModel;
+    private @Nullable Plot3DModel cachedModel;
     private @Unmodifiable Set<String> cachedHidden = Set.of();
-    private @Nullable Plot3dMeshBuilder.CompiledPlot compiled;
+    private @Nullable Plot3DMeshBuilder.CompiledPlot compiled;
 
     /// Interactive hit boxes captured during the latest overlay paint.
     private List<LegendHit> legendHits = List.of();
@@ -100,7 +100,7 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
     private final ChartChrome.LegendClickState legendClicks = new ChartChrome.LegendClickState();
 
     /// Creates a 3D chart from a reactive model source.
-    private Chart3D(ReadableSignal<Plot3dModel> source) {
+    private Chart3D(ReadableSignal<Plot3DModel> source) {
         this.modelSource = Objects.requireNonNull(source, "source");
         this.hiddenIds = Signal.of(initialHiddenIds(source.peek()));
         this.cameraController = defaultCamera();
@@ -114,10 +114,10 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
         onPointer(EventPhase.AT_TARGET, this::handleHoverPointer);
     }
 
-    /// Collects IDs of traces configured with {@link Trace3d#initiallyVisible()} set to {@code false}.
-    private static @Unmodifiable Set<String> initialHiddenIds(Plot3dModel model) {
+    /// Collects IDs of traces configured with {@link Trace3D#initiallyVisible()} set to {@code false}.
+    private static @Unmodifiable Set<String> initialHiddenIds(Plot3DModel model) {
         var hidden = new LinkedHashSet<String>();
-        for (Trace3d t : model.traces()) {
+        for (Trace3D t : model.traces()) {
             if (!t.initiallyVisible()) hidden.add(t.id());
         }
         return hidden.isEmpty() ? Set.of() : Set.copyOf(hidden);
@@ -128,13 +128,13 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
         return new OrbitCameraController(Vec3.ZERO, 4.6f, 0.72f, 0.48f, 42f).distanceBounds(1.6f, 18f);
     }
 
-    /// Creates a 3D chart displaying a static {@link Plot3dModel}.
-    public static Chart3D of(Plot3dModel model) {
+    /// Creates a 3D chart displaying a static {@link Plot3DModel}.
+    public static Chart3D of(Plot3DModel model) {
         return new Chart3D(Signal.of(Objects.requireNonNull(model, "model")));
     }
 
-    /// Creates a 3D chart reactively bound to a {@link ReadableSignal} of {@link Plot3dModel}.
-    public static Chart3D controlled(ReadableSignal<Plot3dModel> model) {
+    /// Creates a 3D chart reactively bound to a {@link ReadableSignal} of {@link Plot3DModel}.
+    public static Chart3D controlled(ReadableSignal<Plot3DModel> model) {
         return new Chart3D(Objects.requireNonNull(model, "model"));
     }
 
@@ -153,24 +153,24 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
     }
 
     /// Selects hardware GPU 3D rendering (with lazy software fallback) or forces pure-Java software Z-buffering.
-    public Chart3D preferHardwareGpu(boolean value) {
-        viewport.preferHardwareGpu(value);
+    public Chart3D preferHardwareGPU(boolean value) {
+        viewport.preferHardwareGPU(value);
         return this;
     }
 
     /// Returns whether hardware GPU 3D rendering is preferred.
-    public boolean preferHardwareGpu() {
-        return viewport.preferHardwareGpu();
+    public boolean preferHardwareGPU() {
+        return viewport.preferHardwareGPU();
     }
 
     /// Registers a listener notified whenever hover ray picking changes.
-    public Chart3D onHover(@Nullable Consumer<@Nullable Hover3dInfo> listener) {
+    public Chart3D onHover(@Nullable Consumer<@Nullable Hover3DInfo> listener) {
         this.hoverListener = listener;
         return this;
     }
 
     /// Enables the PDF export button in the floating ModeBar.
-    public Chart3D onExportPdf(@Nullable Consumer<Scene> exporter) {
+    public Chart3D onExportPDF(@Nullable Consumer<Scene> exporter) {
         this.pdfExporter = exporter;
         markDirty(DirtyDomain.PAINT);
         return this;
@@ -229,9 +229,9 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
         var theme = Theme.from(env);
         var fonts = env.get(TextWidget.FONTS);
         var locale = env.get(Environment.LOCALE);
-        Plot3dModel model = modelSource.peek();
+        Plot3DModel model = modelSource.peek();
         @Unmodifiable Set<String> hidden = hiddenIds.peek();
-        Plot3dMeshBuilder.CompiledPlot cp = ensureCompiled(model, hidden);
+        Plot3DMeshBuilder.CompiledPlot cp = ensureCompiled(model, hidden);
         Rect full = new Rect(0f, 0f, logicalSize.width(), logicalSize.height());
         LayoutInfo layout = computeLayout(full, model, cp);
 
@@ -273,8 +273,8 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
         float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 640f;
         float h = Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : 420f;
         Size size = limits.constrain(new Size(w, h));
-        Plot3dModel model = modelSource.peek();
-        Plot3dMeshBuilder.CompiledPlot cp = ensureCompiled(model, hiddenIds.peek());
+        Plot3DModel model = modelSource.peek();
+        Plot3DMeshBuilder.CompiledPlot cp = ensureCompiled(model, hiddenIds.peek());
         var env = environment();
         LayoutInfo layout = computeLayout(new Rect(0f, 0f, size.width(), size.height()), model, cp);
         lastPlotRect = layout.plotRect();
@@ -292,35 +292,35 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
         var theme = Theme.from(env);
         var fonts = env.get(TextWidget.FONTS);
         var locale = env.get(Environment.LOCALE);
-        Plot3dModel model = modelSource.peek();
+        Plot3DModel model = modelSource.peek();
         @Unmodifiable Set<String> hidden = hiddenIds.peek();
-        Plot3dMeshBuilder.CompiledPlot cp = ensureCompiled(model, hidden);
+        Plot3DMeshBuilder.CompiledPlot cp = ensureCompiled(model, hidden);
         LayoutInfo layout = computeLayout(area, model, cp);
         lastPlotRect = layout.plotRect();
         paintOverlayContent(canvas, area, model, cp, layout, theme, fonts, locale, hidden, hovered.peek(), true);
     }
 
     /// Builds or reuses the compiled trace geometry cache.
-    private Plot3dMeshBuilder.CompiledPlot ensureCompiled(Plot3dModel model, @Unmodifiable Set<String> hidden) {
+    private Plot3DMeshBuilder.CompiledPlot ensureCompiled(Plot3DModel model, @Unmodifiable Set<String> hidden) {
         if (compiled == null || cachedModel != model || !Objects.equals(cachedHidden, hidden)) {
             cachedModel = model;
             cachedHidden = hidden;
-            compiled = Plot3dMeshBuilder.compile(model, hidden);
+            compiled = Plot3DMeshBuilder.compile(model, hidden);
         }
         return compiled;
     }
 
-    /// Builds the live {@link Scene3d} for the current camera position and active theme.
-    private Scene3d buildScene(Camera3d camera) {
-        Plot3dModel model = modelSource.get();
-        Plot3dMeshBuilder.CompiledPlot cp = ensureCompiled(model, hiddenIds.get());
+    /// Builds the live {@link Scene3D} for the current camera position and active theme.
+    private Scene3D buildScene(Camera3D camera) {
+        Plot3DModel model = modelSource.get();
+        Plot3DMeshBuilder.CompiledPlot cp = ensureCompiled(model, hiddenIds.get());
         var env = environment();
         var p = Theme.from(env).palette();
         var locale = env.get(Environment.LOCALE);
         Color wallFill = ChartChrome.withAlpha(p.surfaceSubtle(), 0.42f);
         Color grid = p.borderSubtle();
         Color spine = p.borderStrong();
-        return Plot3dMeshBuilder.assembleScene(model, cp, camera, p.surface(), wallFill, grid, spine, locale);
+        return Plot3DMeshBuilder.assembleScene(model, cp, camera, p.surface(), wallFill, grid, spine, locale);
     }
 
     /// Intercepts ModeBar and legend clicks before they reach {@link #viewport}.
@@ -381,19 +381,19 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
             setHover(null);
             return;
         }
-        Plot3dModel model = modelSource.peek();
-        Plot3dMeshBuilder.CompiledPlot cp = ensureCompiled(model, hiddenIds.peek());
-        Camera3d cam = cameraController.camera();
+        Plot3DModel model = modelSource.peek();
+        Plot3DMeshBuilder.CompiledPlot cp = ensureCompiled(model, hiddenIds.peek());
+        Camera3D cam = cameraController.camera();
         Ray ray = cam.screenToRay(px / w, py / h, w / h);
-        var pickScene = new Scene3d(cam, model.lights(), Color.TRANSPARENT, cp.traceNodes());
-        @Nullable PickHit3d hit = pickScene.pick(ray);
-        @Nullable Hover3dInfo info = hit == null ? null : Plot3dMeshBuilder.decodePick(cp, hit, model);
+        var pickScene = new Scene3D(cam, model.lights(), Color.TRANSPARENT, cp.traceNodes());
+        @Nullable PickHit3D hit = pickScene.pick(ray);
+        @Nullable Hover3DInfo info = hit == null ? null : Plot3DMeshBuilder.decodePick(cp, hit, model);
         setHover(info);
     }
 
     /// Updates hover signal and notifies optional listener.
-    private void setHover(@Nullable Hover3dInfo next) {
-        @Nullable Hover3dInfo prev = hovered.peek();
+    private void setHover(@Nullable Hover3DInfo next) {
+        @Nullable Hover3DInfo prev = hovered.peek();
         if (Objects.equals(prev, next)) return;
         hovered.set(next);
         if (hoverListener != null) hoverListener.accept(next);
@@ -408,9 +408,9 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
 
     /// Single-click toggles trace visibility; double-click isolates or restores all traces.
     private void handleLegendClick(String traceId, PointerEvent event) {
-        Plot3dModel model = modelSource.peek();
+        Plot3DModel model = modelSource.peek();
         var allIds = new ArrayList<String>(model.traces().size());
-        for (Trace3d t : model.traces()) {
+        for (Trace3D t : model.traces()) {
             if (t.showInLegend()) allIds.add(t.id());
         }
         hiddenIds.set(legendClicks.onClick(traceId, event, hiddenIds.peek(), allIds));
@@ -420,7 +420,7 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
     }
 
     /// Computes reserved bands for title, legend, optional color bar, and inner 3D plot rectangle.
-    private LayoutInfo computeLayout(Rect area, Plot3dModel model, Plot3dMeshBuilder.CompiledPlot cp) {
+    private LayoutInfo computeLayout(Rect area, Plot3DModel model, Plot3DMeshBuilder.CompiledPlot cp) {
         float top = PAD;
         if (!model.title().isEmpty()) top += 22f;
         if (!model.subtitle().isEmpty()) top += 16f;
@@ -429,7 +429,7 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
         float bottom = PAD;
         float right = PAD;
         boolean hasLegend = model.legendPosition() != LegendPosition.NONE
-                && model.traces().stream().anyMatch(Trace3d::showInLegend);
+                && model.traces().stream().anyMatch(Trace3D::showInLegend);
         if (hasLegend && model.legendPosition() == LegendPosition.TOP) {
             top += 24f;
         } else if (hasLegend && model.legendPosition() == LegendPosition.BOTTOM) {
@@ -447,9 +447,9 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
     }
 
     /// Renders all 2D overlay layers cleanly onto {@code canvas}.
-    private void paintOverlayContent(Canvas canvas, Rect area, Plot3dModel model, Plot3dMeshBuilder.CompiledPlot cp,
+    private void paintOverlayContent(Canvas canvas, Rect area, Plot3DModel model, Plot3DMeshBuilder.CompiledPlot cp,
                                      LayoutInfo layout, Theme theme, FontFallbackChain fonts, Locale locale,
-                                     @Unmodifiable Set<String> hidden, @Nullable Hover3dInfo hoverInfo,
+                                     @Unmodifiable Set<String> hidden, @Nullable Hover3DInfo hoverInfo,
                                      boolean interactive) {
         var p = theme.palette();
         float y = PAD;
@@ -497,7 +497,7 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
     }
 
     /// Draws wrapping horizontal or stacked vertical legend items.
-    private static void paintLegend(Canvas canvas, Rect area, Plot3dModel model, LayoutInfo layout, float startY,
+    private static void paintLegend(Canvas canvas, Rect area, Plot3DModel model, LayoutInfo layout, float startY,
                                     Theme theme, FontFallbackChain fonts,
                                     @Unmodifiable Set<String> hidden, List<LegendHit> hits) {
         var p = theme.palette();
@@ -508,9 +508,9 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
         float y = model.legendPosition() == LegendPosition.BOTTOM
                 ? layout.plotRect().y() + layout.plotRect().height() + 6f : startY;
 
-        List<Trace3d> traces = model.traces();
+        List<Trace3D> traces = model.traces();
         for (int i = 0; i < traces.size(); i++) {
-            Trace3d t = traces.get(i);
+            Trace3D t = traces.get(i);
             if (!t.showInLegend()) continue;
             boolean isHidden = hidden.contains(t.id());
             Color c = t.color() != null ? t.color() : model.palette().colorAt(i);
@@ -534,9 +534,9 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
     }
 
     /// Projects tick endpoints and axis titles through {@code camera.viewProjectionMatrix(aspect)} onto 2D pixels.
-    private void paintProjectedAxes(Canvas canvas, Rect plotRect, Plot3dModel model, Plot3dSpace space,
+    private void paintProjectedAxes(Canvas canvas, Rect plotRect, Plot3DModel model, Plot3DSpace space,
                                     Color tickColor, Color titleColor, FontFallbackChain fonts, Locale locale) {
-        Camera3d cam = cameraController.camera();
+        Camera3D cam = cameraController.camera();
         float w = plotRect.width(), h = plotRect.height();
         if (w <= 1f || h <= 1f) return;
         Mat4 vp = cam.viewProjectionMatrix(w / h);
@@ -654,7 +654,7 @@ public final class Chart3D extends ContainerWidget implements OverlayPainter {
     }
 
     /// Paints an elevated hover tooltip card clamped strictly inside the chart bounds.
-    private void paintHoverHud(Canvas canvas, Rect area, Hover3dInfo info, Plot3dSpace space,
+    private void paintHoverHud(Canvas canvas, Rect area, Hover3DInfo info, Plot3DSpace space,
                                Theme theme, FontFallbackChain fonts, Locale locale) {
         var p = theme.palette();
         var engine = ChartChrome.textEngine();

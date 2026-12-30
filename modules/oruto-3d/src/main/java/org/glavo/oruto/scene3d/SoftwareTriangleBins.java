@@ -1,6 +1,6 @@
 package org.glavo.oruto.scene3d;
 
-import org.glavo.oruto.scene3d.mesh.Mesh3d;
+import org.glavo.oruto.scene3d.mesh.Mesh3D;
 import org.glavo.oruto.spi.gpu.GPUCullMode;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -56,7 +56,7 @@ final class SoftwareTriangleBins {
     }
 
     /// Bins projected faces in reverse order. False requests the streaming fallback.
-    boolean build(Mesh3d mesh, float[] vertices, int stride, int instances, GPUCullMode cull, int w, int h) {
+    boolean build(Mesh3D mesh, float[] vertices, int stride, int instances, GPUCullMode cull, int w, int h) {
         width = w;
         height = h;
         pitch = Math.ceilDiv(w, SIZE);
@@ -75,7 +75,7 @@ final class SoftwareTriangleBins {
     }
 
     /// Prepends one projected instance in reverse triangle order.
-    private boolean prepend(Mesh3d mesh, float[] vertices, int stride, int instance, GPUCullMode cull) {
+    private boolean prepend(Mesh3D mesh, float[] vertices, int stride, int instance, GPUCullMode cull) {
         int base = instance * mesh.vertexCount();
         int offset = instance * mesh.indexCount();
         for (int i = mesh.indexCount() - 3; i >= 0; i -= 3) {

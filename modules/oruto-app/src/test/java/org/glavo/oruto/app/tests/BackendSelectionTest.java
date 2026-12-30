@@ -5,7 +5,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.gpu.d3d11.D3D11GpuHalProvider;
@@ -93,13 +93,13 @@ public class BackendSelectionTest {
                     .filter(a -> !a.isSoftware() && !a.name().equals("broken"))
                     .sorted(Comparator.comparing(GPUAdapterInfo::isDiscrete).reversed()).toList();
         });
-        assertEquals(List.of("adapter-3", "adapter-0"), OrutoApp.selectGpuChain(config.build(), kind, env)
+        assertEquals(List.of("adapter-3", "adapter-0"), OrutoApp.selectGPUChain(config.build(), kind, env)
                 .stream().map(GPUBackend::backendId).toList());
-        assertTrue(OrutoApp.selectGpuChain(config.gpuSelector((all, s, e) -> List.of()).build(), kind, env).isEmpty());
-        assertEquals(4, OrutoApp.selectGpuChain(config.backendFallbackOrder(List.of("gl", "opengl")).build(),
+        assertTrue(OrutoApp.selectGPUChain(config.gpuSelector((all, s, e) -> List.of()).build(), kind, env).isEmpty());
+        assertEquals(4, OrutoApp.selectGPUChain(config.backendFallbackOrder(List.of("gl", "opengl")).build(),
                 kind, env).size());
-        assertTrue(OrutoApp.selectGpuChain(config.backendFallbackOrder(List.of("cpu", "gl")).build(), kind, env).isEmpty());
-        assertThrows(IllegalStateException.class, () -> OrutoApp.selectGpuChain(
+        assertTrue(OrutoApp.selectGPUChain(config.backendFallbackOrder(List.of("cpu", "gl")).build(), kind, env).isEmpty());
+        assertThrows(IllegalStateException.class, () -> OrutoApp.selectGPUChain(
                 config.gpuSelector(null).backend("missing").build(), kind, env));
     }
 
@@ -116,7 +116,7 @@ public class BackendSelectionTest {
             return all.stream().filter(adapter -> adapter.backendKind() == GPUBackendKind.D3D11)
                     .sorted(Comparator.comparing(GPUAdapterInfo::isSoftware)).limit(1).toList();
         }).build();
-        var candidates = OrutoApp.selectGpuChain(config, surface, HostEnvironmentInfo.current());
+        var candidates = OrutoApp.selectGPUChain(config, surface, HostEnvironmentInfo.current());
         assertEquals(1, candidates.size());
         try (var device = candidates.getFirst().createDevice()) {
             assertEquals(chosen.name(), device.capabilities().adapterName());
@@ -127,7 +127,7 @@ public class BackendSelectionTest {
              var window = host.createWindow(config.windowDescriptor());
              var presenter = new AppPresenter(window, SceneRenderResources.EMPTY, null, 0, candidates)) {
             assertTrue(presenter.present(window, scene, (Rect) null));
-            assertTrue(presenter.isUsingGpu());
+            assertTrue(presenter.isUsingGPU());
             assertEquals(chosen.backendId(), presenter.activeBackendId().peek());
         }
     }
@@ -187,19 +187,19 @@ public class BackendSelectionTest {
                 assertTrue(presenter.present(surface, scene, (Rect) null));
                 assertEquals(1, first.frames);
                 assertEquals("webgpu", presenter.activeBackendId().peek());
-                assertTrue(presenter.isUsingGpu());
+                assertTrue(presenter.isUsingGPU());
                 first.lost = true;
                 assertTrue(presenter.present(surface, scene, (Rect) null));
                 assertEquals(1, first.releases);
                 assertEquals(1, second.frames);
-                assertTrue(presenter.isUsingGpu());
+                assertTrue(presenter.isUsingGPU());
             }
             assertEquals(1, second.releases);
             try (var presenter = new AppPresenter(surface, SceneRenderResources.EMPTY, null, 0,
                     List.of(new Failed("one"), new Failed("two")))) {
                 assertTrue(presenter.present(surface, scene, (Rect) null));
                 assertEquals("cpu", presenter.currentBackendId());
-                assertFalse(presenter.isUsingGpu());
+                assertFalse(presenter.isUsingGPU());
                 assertEquals(1, surface.presentedFrameCount());
                 assertEquals(64 * 48 * 4, surface.lastPresentedPixels().byteSize());
             }
@@ -249,7 +249,7 @@ public class BackendSelectionTest {
     /// Creates an isolated window on the same virtual controller stream.
     private static WindowHostSession session(VirtualOutputHost host, ControllerSelectionPolicy policy) {
         var window = host.createWindow(new WindowDescriptor("Test", SIZE, true, true));
-        return new WindowHostSession(host, window, new UiRuntime(), (s, scene, damage) -> true,
+        return new WindowHostSession(host, window, new UIRuntime(), (s, scene, damage) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE, policy);
     }
 

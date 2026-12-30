@@ -2,7 +2,7 @@ package org.glavo.oruto.core.tests;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.PartId;
@@ -116,8 +116,8 @@ final class GestureArenaTest {
     }
 
     /// Publishes a touch viewport.
-    private static UiRuntime mount(Widget root) {
-        var ui = new UiRuntime();
+    private static UIRuntime mount(Widget root) {
+        var ui = new UIRuntime();
         ui.configureViewport(new Size(200, 100), 1, Color.WHITE);
         ui.mount(root);
         ui.commitFrame(0);
@@ -125,13 +125,13 @@ final class GestureArenaTest {
     }
 
     /// Dispatches using the current presentation.
-    private static void send(UiRuntime ui, int id, PointerAction action, float x, float y) {
+    private static void send(UIRuntime ui, int id, PointerAction action, float x, float y) {
         ui.inputDispatcher().dispatch(new PointerEvent(id, PointerKind.TOUCH, action, x, y, 100,
                 ui.surfaceGeneration(), ui.commitVersion()));
     }
 
     /// Uses a contact outside the boxed integer cache.
-    private static void send(UiRuntime ui, PointerAction action) {
+    private static void send(UIRuntime ui, PointerAction action) {
         send(ui, 5000, action, 5, 5);
     }
 

@@ -19,7 +19,7 @@ import org.jetbrains.annotations.Nullable;
 
 /// Interactive telemetry surface. Only resizing replaces the backing stores.
 @NotNullByDefault
-final class DemoOsrWebViewEngine extends DocumentEngine implements OsrWebViewEngine {
+final class DemoOsrWebViewEngine extends DocumentEngine implements OSRWebViewEngine {
     /// One provider belongs to one workbench and follows viewport remounts.
     @NotNullByDefault
     static final class Provider implements WebViewEngineProvider {
@@ -187,7 +187,7 @@ final class DemoOsrWebViewEngine extends DocumentEngine implements OsrWebViewEng
     @Override public void postMessage(String channel, String payload) {}
     @Override public void setFocused(boolean focused) {}
     @Override public void sendKeyEvent(KeyEvent event) {}
-    @Override public void sendImeEvent(IMEEvent event) {}
+    @Override public void sendIMEEvent(IMEEvent event) {}
     @Override public void close() {
         channel = null;
         ripple = 34;

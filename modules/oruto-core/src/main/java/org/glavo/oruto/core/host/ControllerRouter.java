@@ -150,7 +150,7 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
 
     /// Applies feedback only to the originating device.
     private void navigate(long id, UINavigationAction action, boolean repeat, long time) {
-        boolean handled = session.runtime().inputDispatcher().dispatch(new UiNavigationEvent(action, repeat, id, time));
+        boolean handled = session.runtime().inputDispatcher().dispatch(new UINavigationEvent(action, repeat, id, time));
         if (!handled && action == CANCEL) session.cancelPopup();
         if (haptics && (action == CONFIRM || !handled && (action == LEFT || action == RIGHT || action == UP || action == DOWN))) {
             @Nullable var driver = session.driverFor(id);

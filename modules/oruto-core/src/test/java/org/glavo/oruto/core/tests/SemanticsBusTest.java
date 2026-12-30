@@ -3,7 +3,7 @@ package org.glavo.oruto.core.tests;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.CommitPhase;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Button;
@@ -39,8 +39,8 @@ final class SemanticsBusTest {
     }
 
     /// Starts with a configured surface and no subscribers.
-    private static UiRuntime runtime() {
-        var ui = new UiRuntime();
+    private static UIRuntime runtime() {
+        var ui = new UIRuntime();
         ui.configureViewport(new Size(120, 80), 1, Color.WHITE);
         return ui;
     }

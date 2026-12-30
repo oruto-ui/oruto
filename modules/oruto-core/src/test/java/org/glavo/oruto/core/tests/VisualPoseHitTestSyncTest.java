@@ -5,7 +5,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.control.RangeSlider;
@@ -124,7 +124,7 @@ final class VisualPoseHitTestSyncTest {
             try (var host = new VirtualOutputHost(clock::get, 1);
                  var session = new WindowHostSession(host,
                          host.createWindow(new WindowDescriptor("Translation", SIZE, false, false)),
-                         new UiRuntime(), SurfacePresenter.of(new CPUSurfacePresenter()),
+                         new UIRuntime(), SurfacePresenter.of(new CPUSurfacePresenter()),
                          new ResourceLifecycleTracker(), mode)) {
                 session.mount(Stack.create().children(button));
                 awaitPresentation(session, 1);
@@ -154,7 +154,7 @@ final class VisualPoseHitTestSyncTest {
         try (var host = new VirtualOutputHost(clock::get, 1);
              var session = new WindowHostSession(host,
                      host.createWindow(new WindowDescriptor("Reveal", SIZE, false, false)),
-                     new UiRuntime(), SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(),
+                     new UIRuntime(), SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(),
                      RenderThreadingMode.INLINE)) {
             session.mount(Stack.create().children(target));
             var ui = session.runtime();
@@ -221,7 +221,7 @@ final class VisualPoseHitTestSyncTest {
         try (var host = new VirtualOutputHost(clock::get, 1);
              var session = new WindowHostSession(host,
                      host.createWindow(new WindowDescriptor("Retained", SIZE, false, false)),
-                     new UiRuntime(), presenter, new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+                     new UIRuntime(), presenter, new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(Stack.create().children(button));
             clock.set(DURATION / 2);
             host.drainPending();
@@ -242,7 +242,7 @@ final class VisualPoseHitTestSyncTest {
         try (var host = new VirtualOutputHost(clock::get, 1);
              var session = new WindowHostSession(host,
                      host.createWindow(new WindowDescriptor("Replacement", SIZE, false, false)),
-                     new UiRuntime(), SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(),
+                     new UIRuntime(), SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(),
                      RenderThreadingMode.INLINE)) {
             session.mount(Stack.create().children(target));
             var ui = session.runtime();
@@ -264,8 +264,8 @@ final class VisualPoseHitTestSyncTest {
     }
 
     /// Publishes a single logical snapshot for arbitrary pose samples.
-    private static UiRuntime mount(Widget... children) {
-        var ui = new UiRuntime();
+    private static UIRuntime mount(Widget... children) {
+        var ui = new UIRuntime();
         ui.configureViewport(SIZE, 1, Color.WHITE);
         ui.mount(Stack.create().children(children));
         ui.commitFrame(0);
@@ -273,12 +273,12 @@ final class VisualPoseHitTestSyncTest {
     }
 
     /// Returns the hit revision paired with the latest scene.
-    private static HitTestSnapshot hits(UiRuntime ui) {
+    private static HitTestSnapshot hits(UIRuntime ui) {
         return Objects.requireNonNull(ui.lastHitTestSnapshot());
     }
 
     /// Evaluates the latest immutable scene without changing the UI revision.
-    private static EvaluatedPose sample(UiRuntime ui, long time) {
+    private static EvaluatedPose sample(UIRuntime ui, long time) {
         return EvaluatedPose.sample(Objects.requireNonNull(ui.lastScene()).compositionTracks(), time);
     }
 
@@ -393,7 +393,7 @@ final class VisualPoseHitTestSyncTest {
     }
 
     /// Delivers one pointer sample tagged with the committed hit revision.
-    private static PointerEvent pointer(UiRuntime ui, PointerAction action, float x, float y) {
+    private static PointerEvent pointer(UIRuntime ui, PointerAction action, float x, float y) {
         return new PointerEvent(4_257, PointerKind.MOUSE, action, x, y, DURATION,
                 ui.surfaceGeneration(), ui.commitVersion());
     }
@@ -472,7 +472,7 @@ final class VisualPoseHitTestSyncTest {
         var clicks = new AtomicInteger();
         var button = button(clicks);
         button.animateTransform(move(200, 0));
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.configureViewport(SIZE, 1, Color.WHITE);
             ui.mount(Stack.create().children(button), Environment.empty().with(Environment.REDUCED_MOTION, true));
             ui.commitFrame(0);

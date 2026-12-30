@@ -7,7 +7,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.ErrorBoundary;
 import org.glavo.oruto.core.environment.*;
@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 class AdaptiveContextSwitchTest {
     /// Resizes a headless root and completes any local reconciliation.
-    private static void frame(UiRuntime ui, float w, float h) {
+    private static void frame(UIRuntime ui, float w, float h) {
         ui.configureViewport(new Size(w, h), 1, Color.WHITE);
         ui.commitFrame(ui.commitVersion() + 1);
     }
@@ -64,7 +64,7 @@ class AdaptiveContextSwitchTest {
             return Box.create();
         });
         assertEquals("unmounted", query.activeKey().peek());
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.mount(query);
             frame(ui, 800, 700);
             frame(ui, 800, 420);
@@ -80,7 +80,7 @@ class AdaptiveContextSwitchTest {
         var seen = new AtomicReference<AdaptiveContext>();
         var query = BreakpointSwitch.ofContext(ctx -> { seen.set(ctx); return ctx.heightSizeClass(); },
                 _ -> Box.create().height(1000));
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.mount(ScrollView.of(query).fitWidth(true));
             frame(ui, 800, 420);
             assertEquals(Float.POSITIVE_INFINITY, Objects.requireNonNull(query.lastLayoutConstraints()).maxHeight());
@@ -95,7 +95,7 @@ class AdaptiveContextSwitchTest {
         var built = new ArrayList<Boolean>();
         var query = BreakpointSwitch.ofContext(ctx -> ctx.isWidthBelow(900) && ctx.isWidthBelow(threshold.get()),
                 key -> { built.add(key); return Box.create(); });
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.mount(Row.create().children(Box.create().width(200), query));
             frame(ui, 1000, 600);
             threshold.set(1000f);
@@ -121,7 +121,7 @@ class AdaptiveContextSwitchTest {
         });
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1920, 1080), true, true));
-             var session = new WindowHostSession(host, window, new UiRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(query);
             assertEquals(List.of("desktop"), built);
@@ -149,7 +149,7 @@ class AdaptiveContextSwitchTest {
                 throw new IllegalArgumentException("Replace");
             }
         };
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.mount(new ErrorBoundary(broken.children(query), _ -> Box.create()));
             frame(ui, 800, 600);
             assertFalse(query.isMounted());

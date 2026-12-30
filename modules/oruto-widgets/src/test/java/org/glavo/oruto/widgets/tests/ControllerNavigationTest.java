@@ -2,7 +2,7 @@ package org.glavo.oruto.widgets.tests;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.*;
@@ -24,7 +24,7 @@ class ControllerNavigationTest {
         try (var host = new VirtualOutputHost()) {
             var pad = Objects.requireNonNull(host.queryCapability(VirtualControllerCapability.class));
             var window = host.createWindow(new WindowDescriptor("Test", new Size(640, 400), true, true));
-            var ui = new UiRuntime();
+            var ui = new UIRuntime();
             try (var session = new WindowHostSession(host, window, ui, new CPUSurfacePresenter()::present,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var button = ActionButton.of("Open", () -> {});

@@ -1,7 +1,7 @@
 package org.glavo.oruto.platform.web.tests;
 
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.widgets.Box;
@@ -67,7 +67,7 @@ class WebVideoNativeViewTest {
         try (var host = new WebPlatformHost();
              var window = host.createWindow(new WindowDescriptor("Video", new Size(240, 160), false, true));
              var player = MediaPlayer.create(MediaPlayerConfig.DEFAULT, host, host.eventLoop()::post);
-             var session = new WindowHostSession(host, window, new UiRuntime(), (s, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (s, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var factory = Objects.requireNonNull(window.queryCapability(NativeViewHostCapability.class));
             try (var legacy = factory.createNativeViewSlot(new NativeViewSlotConfig("Document", false));

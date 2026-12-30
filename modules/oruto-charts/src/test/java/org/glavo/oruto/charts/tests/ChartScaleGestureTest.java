@@ -7,7 +7,7 @@ import org.glavo.oruto.charts.data.DoubleColumn;
 import org.glavo.oruto.charts.scale.AxisRange;
 import org.glavo.oruto.charts.scale.AxisSpec;
 import org.glavo.oruto.charts.trace.LineTrace;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.input.*;
 import org.junit.jupiter.api.Test;
 
@@ -27,7 +27,7 @@ final class ChartScaleGestureTest {
     }
 
     /// Several input samples may precede a single render.
-    private static void send(UiRuntime ui, int id, PointerAction action, float x, float y) {
+    private static void send(UIRuntime ui, int id, PointerAction action, float x, float y) {
         ui.inputDispatcher().dispatch(new PointerEvent(id, PointerKind.TOUCH, action, x, y,
                 1, ui.surfaceGeneration(), ui.commitVersion()));
     }

@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.animation.CompositionAnimator;
 import org.glavo.oruto.core.component.CompositionBinding;
 import org.glavo.oruto.core.control.Button;
@@ -53,7 +53,7 @@ final class CompositionAnimatorTest {
         final VirtualOutputSurface surface = host.createWindow(
                 new WindowDescriptor("Motion", new Size(160, 48), false, false));
         /// Source of logical commits.
-        final UiRuntime ui = new UiRuntime();
+        final UIRuntime ui = new UIRuntime();
         /// Inline frame pump driven only by queued wakeups.
         final WindowHostSession session = new WindowHostSession(host, surface, ui,
                 SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);

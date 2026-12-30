@@ -70,7 +70,7 @@ public final class PolarChart extends Widget implements OverlayPainter {
         return new PolarChart(Objects.requireNonNull(model, "model"));
     }
 
-    public PolarChart onExportPdf(@Nullable Consumer<Scene> exporter) {
+    public PolarChart onExportPDF(@Nullable Consumer<Scene> exporter) {
         this.pdfExporter = exporter;
         markDirty(DirtyDomain.PAINT);
         return this;

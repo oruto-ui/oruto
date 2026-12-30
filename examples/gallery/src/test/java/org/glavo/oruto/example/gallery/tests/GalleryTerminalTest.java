@@ -1,6 +1,6 @@
 package org.glavo.oruto.example.gallery.tests;
 
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.example.gallery.OrutoShowcase;
 import org.glavo.oruto.core.semantics.SemanticRole;
@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class GalleryTerminalTest {
     /// Returns the currently mounted endpoint, independent of its control parts.
-    private static TerminalView terminal(UiRuntime runtime) {
+    private static TerminalView terminal(UIRuntime runtime) {
         return Objects.requireNonNull(runtime.lastHitTestSnapshot()).entries().stream()
                 .filter(e -> e.widget() instanceof TerminalView).map(e -> (TerminalView) e.widget())
                 .findFirst().orElseThrow();

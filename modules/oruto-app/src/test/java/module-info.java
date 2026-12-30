@@ -14,7 +14,7 @@ module org.glavo.oruto.app.tests {
     requires java.net.http;
     requires org.glavo.oruto.app;
 
-    uses org.glavo.oruto.core.font.SvgGlyphRendererProvider;
+    uses org.glavo.oruto.core.font.SVGGlyphRendererProvider;
 
     provides org.glavo.oruto.spi.gpu.GPUBackendProvider with
             org.glavo.oruto.app.tests.BackendSelectionTest.Adapters;

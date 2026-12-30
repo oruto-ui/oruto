@@ -7,7 +7,7 @@ import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.IntSize;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.SurfacePresenter;
@@ -48,7 +48,7 @@ final class DisplayColorEnvironmentTest {
         var hdr = new DisplayCapabilities(120f, DisplaySubpixelOrder.NONE,
                 DisplayColorSpace.EXTENDED_LINEAR_SRGB, 3.0f, DisplayMedium.OLED, 160f);
         var host = new ColorTestHost(sdr);
-        var ui = new UiRuntime();
+        var ui = new UIRuntime();
         var root = Box.create().width(100f).height(100f);
         SurfacePresenter presenter = (Surface _, Scene _, @Nullable Rect _) -> true;
 

@@ -2,7 +2,7 @@ package org.glavo.oruto.core.tests;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Button;
@@ -35,7 +35,7 @@ class SceneProjectorAndHitTestReuseTest {
         var first = new ContainerWidget();
         var second = new ContainerWidget();
         var root = new ContainerWidget().children(first, second);
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(120, 90), 1, Color.TRANSPARENT);
             ui.mount(root);
             ui.commitFrame(0);

@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.*;
@@ -35,8 +35,8 @@ final class VirtualCollectionScrollTest {
     private static final Duration SEEK = Duration.ofMillis(200);
 
     /// Mounts a four-row table viewport on a deterministic frame clock.
-    private static UiRuntime mount(Widget root, boolean reduced) {
-        var ui = new UiRuntime();
+    private static UIRuntime mount(Widget root, boolean reduced) {
+        var ui = new UIRuntime();
         ui.configureViewport(new Size(300, 160), 1, Color.WHITE);
         ui.mount(root, Environment.empty().with(Environment.REDUCED_MOTION, reduced));
         ui.commitFrame(0);
@@ -44,7 +44,7 @@ final class VirtualCollectionScrollTest {
     }
 
     /// Publishes a primary pointer sample and the resulting logical frame.
-    private static void send(UiRuntime ui, PointerKind kind, PointerAction action, float x, float y, long ms) {
+    private static void send(UIRuntime ui, PointerKind kind, PointerAction action, float x, float y, long ms) {
         long time = ms * 1_000_000;
         int buttons = action == UP || action == CANCEL ? 0 : 1;
         ui.inputDispatcher().dispatch(new PointerEvent(1, kind, StylusTool.NONE, action, x, y, 1,
@@ -53,12 +53,12 @@ final class VirtualCollectionScrollTest {
     }
 
     /// Sends one direct contact sample.
-    private static void touch(UiRuntime ui, PointerAction action, float x, float y, long ms) {
+    private static void touch(UIRuntime ui, PointerAction action, float x, float y, long ms) {
         send(ui, PointerKind.TOUCH, action, x, y, ms);
     }
 
     /// Routes a single wheel event through the body and all enclosing viewports.
-    private static void wheel(UiRuntime ui, float dx, float dy) {
+    private static void wheel(UIRuntime ui, float dx, float dy) {
         ui.inputDispatcher().dispatch(new PointerEvent(2, PointerKind.MOUSE, StylusTool.NONE, SCROLL,
                 90, 80, 0, dx, dy, false, 0, 0, 0, 1, ui.surfaceGeneration(), ui.commitVersion()));
     }
@@ -112,7 +112,7 @@ final class VirtualCollectionScrollTest {
     }
 
     /// Reads the placement used by this frame's hit tests.
-    private static Rect bounds(UiRuntime ui, Widget widget) {
+    private static Rect bounds(UIRuntime ui, Widget widget) {
         var frame = Objects.requireNonNull(ui.lastHitTestSnapshot());
         return Objects.requireNonNull(frame.entry(widget, null)).worldBounds();
     }
@@ -124,7 +124,7 @@ final class VirtualCollectionScrollTest {
     }
 
     /// Checks retained center cells, header alignment and pinned edges against absolute offsets.
-    private static void checkGeometry(UiRuntime ui, VirtualTable<Integer> table) {
+    private static void checkGeometry(UIRuntime ui, VirtualTable<Integer> table) {
         var row = table.children().getFirst();
         var cells = row.children();
         var center = bounds(ui, cells.getFirst());

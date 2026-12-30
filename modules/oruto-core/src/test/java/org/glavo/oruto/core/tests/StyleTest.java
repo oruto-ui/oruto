@@ -6,7 +6,7 @@ import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.animation.Easing;
 import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.component.ContainerWidget;
@@ -102,7 +102,7 @@ final class StyleTest {
                         .opacity(0.5f))
                 .variant(v -> v.opacity(0.3f)));
         var parent = new ContainerWidget().children(themed, widget, variant).style(s -> s.fontSize(16));
-        try (var runtime = new UiRuntime()) {
+        try (var runtime = new UIRuntime()) {
             runtime.mount(parent, env);
             runtime.commitFrame(1);
             assertEquals(0.1f, themed.target(StyleKey.OPACITY));
@@ -169,7 +169,7 @@ final class StyleTest {
     @Test
     void tween() {
         var value = Signal.ofFloat(0f);
-        try (var runtime = new UiRuntime()) {
+        try (var runtime = new UIRuntime()) {
             var widget = new ContainerWidget().style(s -> s.opacity(() -> {
                 assertEquals(CommitPhase.STYLE_RESOLUTION, runtime.currentPhase());
                 return value.get();
@@ -206,7 +206,7 @@ final class StyleTest {
         var old = Signal.ofFloat(0f);
         var widget = new ContainerWidget().style(s -> s.opacity(old::get));
         var transition = new TweenTransition(100, t -> t);
-        try (var runtime = new UiRuntime()) {
+        try (var runtime = new UIRuntime()) {
             runtime.mount(widget);
             runtime.commitFrame(0);
             runtime.runEventBatch(() -> widget.style(s -> s.opacity(1f).transition(StyleKey.OPACITY, transition)));
@@ -229,7 +229,7 @@ final class StyleTest {
             var value = Signal.ofFloat(0f);
             var widget = new ContainerWidget().style(s -> s.bind(StyleKey.GAP, value::get)
                     .transition(StyleKey.GAP, new SpringTransition(SpringSpec.SMOOTH)));
-            try (var runtime = new UiRuntime()) {
+            try (var runtime = new UIRuntime()) {
                 runtime.mount(widget, Environment.empty().with(Environment.REDUCED_MOTION, reduced));
                 runtime.commitFrame(0);
                 runtime.runEventBatch(() -> value.set(10));
@@ -284,7 +284,7 @@ final class StyleTest {
         var leaf = new ContainerWidget();
         var middle = new ContainerWidget().children(leaf);
         var root = new ContainerWidget().children(middle).style(s -> s.fontWeight(700f));
-        try (var runtime = new UiRuntime()) {
+        try (var runtime = new UIRuntime()) {
             runtime.mount(root);
             runtime.commitFrame(1);
             assertEquals(700f, leaf.presented(StyleKey.FONT_WEIGHT));

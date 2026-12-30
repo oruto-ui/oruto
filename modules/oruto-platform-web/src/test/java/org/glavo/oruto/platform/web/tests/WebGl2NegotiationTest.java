@@ -4,7 +4,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.widgets.Box;
@@ -95,7 +95,7 @@ final class WebGl2NegotiationTest {
 
             var cap = Objects.requireNonNull(window.queryCapability(RemoteGPUCapability.class));
             var viewer = new ViewerState();
-            var ui = new UiRuntime();
+            var ui = new UIRuntime();
             try (var session = new WindowHostSession(host, window, ui, (surface, scene, damage) ->
                     viewer.stream == null ? viewer.cpu.present(surface, scene, (Rect) null) : viewer.stream.present(scene),
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
@@ -168,7 +168,7 @@ final class WebGl2NegotiationTest {
              var window = host.createWindow(new WindowDescriptor("Mixed", new Size(320, 200), true, true))) {
             var cap = Objects.requireNonNull(window.queryCapability(RemoteGPUCapability.class));
             var viewer = new ViewerState();
-            var ui = new UiRuntime();
+            var ui = new UIRuntime();
             try (var session = new WindowHostSession(host, window, ui, (surface, scene, damage) ->
                     viewer.stream == null ? viewer.cpu.present(surface, scene, (Rect) null) : viewer.stream.present(scene),
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {

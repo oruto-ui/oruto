@@ -4,8 +4,8 @@ module org.glavo.oruto.font.svg {
     requires transitive org.glavo.oruto.core;
     requires transitive org.glavo.oruto.svg;
 
-    provides org.glavo.oruto.core.font.SvgGlyphRendererProvider
-            with org.glavo.oruto.font.svg.OpenTypeSvgGlyphRendererProvider;
+    provides org.glavo.oruto.core.font.SVGGlyphRendererProvider
+            with org.glavo.oruto.font.svg.OpenTypeSVGGlyphRendererProvider;
 
     exports org.glavo.oruto.font.svg;
 }

@@ -1,6 +1,6 @@
 package org.glavo.oruto.scene3d;
 
-import org.glavo.oruto.scene3d.math.Aabb;
+import org.glavo.oruto.scene3d.math.AABB;
 import org.glavo.oruto.scene3d.math.Mat4;
 import org.glavo.oruto.scene3d.math.Vec3;
 import java.util.Objects;
@@ -141,7 +141,7 @@ public final class OrbitCameraController {
     }
 
     /// Frames the supplied world-space bounds with padding.
-    public void fitBounds(Aabb bounds, float paddingFactor) {
+    public void fitBounds(AABB bounds, float paddingFactor) {
         if (bounds.isEmpty()) return;
         target = bounds.center();
         float radius = Math.max(0.1f, bounds.radius());

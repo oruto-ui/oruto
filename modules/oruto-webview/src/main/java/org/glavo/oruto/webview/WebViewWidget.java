@@ -56,7 +56,7 @@ public final class WebViewWidget extends Component {
             if (ownsController) controller.close();
             else controller.disconnect();
         });
-        if (engine instanceof OsrWebViewEngine osr) return new OsrWebViewHost(controller, osr);
+        if (engine instanceof OSRWebViewEngine osr) return new OSRWebViewHost(controller, osr);
         if (session.nativeViews() == null) {
             controller.disconnect();
             return org.glavo.oruto.core.widgets.Box.create();

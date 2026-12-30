@@ -17,7 +17,7 @@ public final class WasmImages {
     public record Decoded(int width, int height, byte[] pixels, long decodeMicros) {}
 
     /// Encodes a straight RGBA8 snapshot as PNG on the browser thread.
-    public static void encodePng(int width, int height, byte[] pixels, Consumer<byte[]> loaded, Consumer<String> failed) {
+    public static void encodePNG(int width, int height, byte[] pixels, Consumer<byte[]> loaded, Consumer<String> failed) {
         if (width <= 0 || height <= 0 || (long) width * height != pixels.length / 4 || pixels.length % 4 != 0) {
             throw new IllegalArgumentException("Invalid RGBA dimensions");
         }

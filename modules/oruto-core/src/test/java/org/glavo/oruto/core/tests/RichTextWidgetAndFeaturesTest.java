@@ -9,7 +9,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.font.FontManager;
 import org.glavo.oruto.core.host.VirtualOutputHost;
@@ -32,7 +32,7 @@ final class RichTextWidgetAndFeaturesTest {
     /// Inherited glyphs and underlines follow the live foreground without recoloring explicit overrides.
     @Test void inheritedForegroundChanges() {
         try (var fonts = new FontManager(new SystemFontCatalog(List.of(), Map.of()));
-             var ui = new UiRuntime()) {
+             var ui = new UIRuntime()) {
             fonts.registerFace("Fixture", TestFonts.face());
             var foreground = Signal.of(Color.BLACK);
             var accent = Color.srgb(1, 0, 0);
@@ -62,7 +62,7 @@ final class RichTextWidgetAndFeaturesTest {
     /// Asynchronous family registration must invalidate the shaped runs of an unchanged paragraph.
     @Test void lateFaceRegistration() {
         try (var fonts = new FontManager(new SystemFontCatalog(List.of(), Map.of()));
-             var ui = new UiRuntime()) {
+             var ui = new UIRuntime()) {
             var initial = fonts.registerFace("Fallback", TestFonts.face());
             var rich = RichTextWidget.of(TextSpan.builder("A").fontFamily("Preferred", "Fallback").build());
             ui.configureViewport(new Size(100, 40), 1, Color.WHITE);
@@ -81,7 +81,7 @@ final class RichTextWidgetAndFeaturesTest {
     @Test void link() {
         var size = new Size(100, 40);
         try (var fonts = new FontManager(new SystemFontCatalog(List.of(), Map.of()));
-             var host = new VirtualOutputHost(); var ui = new UiRuntime()) {
+             var host = new VirtualOutputHost(); var ui = new UIRuntime()) {
             fonts.registerFace("Fixture", TestFonts.face());
             var clicks = new AtomicInteger();
             var rich = RichTextWidget.of(TextSpan.builder("A").fontSize(20).children(

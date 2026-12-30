@@ -2,7 +2,7 @@ package org.glavo.oruto.terminal.tests;
 
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.input.KeyEvent;
@@ -81,7 +81,7 @@ final class TerminalViewInteractionTest {
         final VirtualOutputSurface surface = host.createWindow(
                 new WindowDescriptor("Terminal", new Size(240, 120), false, false));
         /// Single writer.
-        final UiRuntime ui = new UiRuntime();
+        final UIRuntime ui = new UIRuntime();
         /// CPU frame pump.
         final WindowHostSession window = new WindowHostSession(host, surface, ui,
                 SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
@@ -221,11 +221,11 @@ final class TerminalViewInteractionTest {
                     view.imeAnchor().caretLogical());
             assertEquals("\033[I\033[<0;4;2M\033[<0;4;2m", rig.guest.input.toString(UTF_8));
             rig.guest.input.reset();
-            view.applyImeEvent(new IMEEvent(IMEEventKind.UPDATE_PREEDIT, "ni", -1, -1, List.of(), 2, 2));
+            view.applyIMEEvent(new IMEEvent(IMEEventKind.UPDATE_PREEDIT, "ni", -1, -1, List.of(), 2, 2));
             rig.window.commit();
             assertTrue(view.hasPreedit());
             assertEquals(0, rig.guest.input.size());
-            view.applyImeEvent(new IMEEvent(IMEEventKind.COMMIT, "\u4F60", -1, -1, List.of(), 1, 1));
+            view.applyIMEEvent(new IMEEvent(IMEEventKind.COMMIT, "\u4F60", -1, -1, List.of(), 1, 1));
             assertFalse(view.hasPreedit());
             view.pasteText("abc");
             assertEquals("\u4F60\033[200~abc\033[201~", rig.guest.input.toString(UTF_8));

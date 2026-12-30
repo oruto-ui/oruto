@@ -9,7 +9,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.base.resource.FontResourceId;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.CommitPhase;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ErrorBoundary;
@@ -142,7 +142,7 @@ final class CoreEndToEndRenderTest {
     }
 
     /// Requires a completed, version-matched publication.
-    private static Scene commit(UiRuntime ui, long time) {
+    private static Scene commit(UIRuntime ui, long time) {
         var snapshot = Objects.requireNonNull(ui.commitFrame(time));
         var scene = Objects.requireNonNull(ui.lastScene());
         assertEquals(snapshot.commitVersion(), scene.commitVersion());
@@ -154,7 +154,7 @@ final class CoreEndToEndRenderTest {
     void renderCardsAndRepaintOnlyDamage() {
         var renderer = new CPURenderer();
         var resources = new SceneRenderResources(ImageResourceResolver.EMPTY, OUTLINES);
-        try (var ui = new UiRuntime(); var prior = surface(280, 100); var fresh = surface(280, 100)) {
+        try (var ui = new UIRuntime(); var prior = surface(280, 100); var fresh = surface(280, 100)) {
             var cards = new Cards();
             ui.configureViewport(new Size(224, 80), 1.25f, Color.TRANSPARENT);
             ui.mount(cards);
@@ -202,7 +202,7 @@ final class CoreEndToEndRenderTest {
     /// Center crops, letterboxing, stretching and unscaled rendering use distinct source coordinates.
     @Test
     void imageFit() {
-        try (var ui = new UiRuntime(); var source = surface(4, 2); var pixels = surface(8, 8)) {
+        try (var ui = new UIRuntime(); var source = surface(4, 2); var pixels = surface(8, 8)) {
             var id = new ImageResourceId(42);
             var image = ImageWidget.of(id, new Size(4, 2)).sampling(ImageSampling.NEAREST);
             ui.configureViewport(new Size(8, 8), 1, Color.TRANSPARENT);
@@ -248,7 +248,7 @@ final class CoreEndToEndRenderTest {
         var scroller = ScrollView.of(ink).scrollTo(4, 2);
         var panel = Box.create().size(16, 16).clipContent(true).style(s -> s.rounded(5).opacity(0.5f))
                 .child(scroller);
-        try (var ui = new UiRuntime(); var pixels = surface(40, 32)) {
+        try (var ui = new UIRuntime(); var pixels = surface(40, 32)) {
             ui.configureViewport(new Size(40, 32), 1, Color.TRANSPARENT);
             ui.mount(Stack.create().children(Stack.offset(panel, 10, 6)));
             var scene = commit(ui, 1);
@@ -270,7 +270,7 @@ final class CoreEndToEndRenderTest {
     /// Large content coordinates cancel before converting the fractional device edge to float.
     @Test
     void fractionalScrollAtLargeOffset() {
-        try (var ui = new UiRuntime(); var pixels = surface(8, 8)) {
+        try (var ui = new UIRuntime(); var pixels = surface(8, 8)) {
             var ink = Box.create().size(8, 8).style(s -> s.bg(Color.WHITE));
             var scroll = ScrollView.of(Stack.create().children(Stack.offset(ink, 0, 20_000_000)));
             ui.configureViewport(new Size(8, 8), 1, Color.TRANSPARENT);
@@ -287,7 +287,7 @@ final class CoreEndToEndRenderTest {
     /// Uniform translucent coverage detects both overlaps and seams at shared edges.
     @Test
     void snappedCoverage() {
-        try (var ui = new UiRuntime(); var pixels = surface(63, 10)) {
+        try (var ui = new UIRuntime(); var pixels = surface(63, 10)) {
             var cells = new Widget[5];
             for (int i = 0; i < cells.length; i++) {
                 cells[i] = Box.create().size(10, 8).style(s -> s.bg(Color.srgb(1, 1, 1, 0.5f)));
@@ -304,7 +304,7 @@ final class CoreEndToEndRenderTest {
     /// A bad opacity from a live binding fails while constructing the isolated scene layer.
     @Test
     void projectionFailureRecoversInsideTheSameSlot() {
-        try (var ui = new UiRuntime(); var pixels = surface(16, 8)) {
+        try (var ui = new UIRuntime(); var pixels = surface(16, 8)) {
             var opacity = Signal.ofFloat(1);
             var failing = Box.create().style(s -> s.bg(Color.BLACK).opacity(opacity::get));
             var replacement = Box.create().style(s -> s.bg(Color.WHITE));
@@ -329,7 +329,7 @@ final class CoreEndToEndRenderTest {
     /// Failed publication cannot replace the accepted snapshot or any boundary fragment.
     @Test
     void atomicScenePublication() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var box = Box.create().style(s -> s.bg(Color.WHITE)).repaintBoundary(true);
             ui.configureViewport(new Size(12, 8), 1, Color.TRANSPARENT);
             ui.mount(box);

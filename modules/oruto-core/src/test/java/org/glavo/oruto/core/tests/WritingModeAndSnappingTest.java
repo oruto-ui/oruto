@@ -2,7 +2,7 @@ package org.glavo.oruto.core.tests;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.EnvironmentProvider;
 import org.glavo.oruto.core.component.Widget;
@@ -70,7 +70,7 @@ final class WritingModeAndSnappingTest {
     @Test
     void verticalColumns() {
         for (var mode : List.of(WritingMode.VERTICAL_LR, WritingMode.VERTICAL_RL)) {
-            try (var ui = new UiRuntime()) {
+            try (var ui = new UIRuntime()) {
                 ui.configureViewport(new Size(300, 80), 1, Color.TRANSPARENT);
                 var first = TextWidget.of("A").fonts(TestFonts.chain());
                 var second = TextWidget.of("B").fonts(TestFonts.chain());
@@ -104,7 +104,7 @@ final class WritingModeAndSnappingTest {
     /// A logical RTL line follows the horizontal reading order.
     @Test
     void horizontalRtl() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(60, 20), 1, Color.TRANSPARENT);
             var a = Box.create().size(10, 10);
             var b = Box.create().size(20, 10);
@@ -120,7 +120,7 @@ final class WritingModeAndSnappingTest {
     @Test
     void adjacentDeviceEdges() {
         for (int count : List.of(2, 3, 5)) {
-            try (var ui = new UiRuntime()) {
+            try (var ui = new UIRuntime()) {
                 ui.configureViewport(new Size(10 * count, 10), 1.25f, Color.TRANSPARENT);
                 Widget[] items = new Widget[count];
                 for (int i = 0; i < count; i++) items[i] = Box.create().size(10, 10);
@@ -148,7 +148,7 @@ final class WritingModeAndSnappingTest {
             assertEquals(1, width.toDevicePixels(scale));
             assertEquals(1, width.toLogical(scale) * scale);
             assertEquals(scale, BorderWidth.dp(1).toDevicePixels(scale));
-            try (var ui = new UiRuntime()) {
+            try (var ui = new UIRuntime()) {
                 ui.configureViewport(new Size(40, 40), scale, Color.TRANSPARENT);
                 var child = Box.create();
                 ui.mount(Box.create().borderWidth(width).child(child));
@@ -162,7 +162,7 @@ final class WritingModeAndSnappingTest {
     /// Vertical-RL horizontal scroll views preserve the reading offset from the right edge.
     @Test
     void verticalRlScrollPreservesReadingPosition() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var child = Box.create().size(300, 80);
             var scroll = ScrollView.of(child).fitHeight(true);
             ui.configureViewport(new Size(100, 80), 1, Color.TRANSPARENT);

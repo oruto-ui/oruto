@@ -174,8 +174,8 @@ class OrutoApp40ATest {
     @Test
     void assetLifecycle() {
         var tracker = new ResourceLifecycleTracker();
-        byte[] png = samplePngBytes();
-        byte[] fontBytes = minimalSfntBytes();
+        byte[] png = samplePNGBytes();
+        byte[] fontBytes = minimalSFNTBytes();
         String svgXml = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\">"
                 + "<rect x=\"2\" y=\"2\" width=\"20\" height=\"20\" fill=\"#2266cc\"/></svg>";
 
@@ -235,7 +235,7 @@ class OrutoApp40ATest {
 
     /// Exports a valid non-empty PNG preview during a headless run.
     @Test
-    void previewPngExport(@TempDir Path dir) throws Exception {
+    void previewPNGExport(@TempDir Path dir) throws Exception {
         Path png = dir.resolve("preview.png");
         var config = AppLaunchConfig.builder("Preview", new Size(240, 160))
                 .previewOutput(png)
@@ -254,7 +254,7 @@ class OrutoApp40ATest {
     }
 
     /// Generates a valid 2x2 RGBA8 PNG payload without relying on `java.desktop`.
-    private static byte[] samplePngBytes() {
+    private static byte[] samplePNGBytes() {
         byte[] rgba = new byte[]{
                 (byte) 255, 0, 0, (byte) 255,   0, (byte) 255, 0, (byte) 255,
                 0, 0, (byte) 255, (byte) 255,   (byte) 255, (byte) 255, 0, (byte) 255
@@ -266,7 +266,7 @@ class OrutoApp40ATest {
     }
 
     /// Builds a tiny valid OpenType CFF font byte array for registration tests.
-    private static byte[] minimalSfntBytes() {
+    private static byte[] minimalSFNTBytes() {
         var cmap = ByteBuffer.allocate(274).putInt(1).putInt(0x10000).putInt(12).putInt(262);
         cmap.put(18 + 'A', (byte) 1);
         var cff = ByteBuffer.allocate(128);

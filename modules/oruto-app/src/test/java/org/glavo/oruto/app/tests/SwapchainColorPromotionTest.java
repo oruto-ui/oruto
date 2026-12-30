@@ -41,7 +41,7 @@ final class SwapchainColorPromotionTest {
 
     /// Pure SDR scenes never promote even when both display and swapchain support P3 and HDR.
     @Test
-    void sdrSceneNeverPromotesOnHdrDisplay() {
+    void sdrSceneNeverPromotesOnHDRDisplay() {
         var swapchain = new MockSwapchain(EnumSet.allOf(SwapchainColorMode.class));
         var config = new AtomicReference<@Nullable SceneColorConfig>();
         var controller = new SwapchainColorController(100L, () -> 0L, null, null);
@@ -61,7 +61,7 @@ final class SwapchainColorPromotionTest {
 
     /// Wide-gamut P3 scenes choose Display P3 directly where supported and scRGB on Windows D3D11.
     @Test
-    void wideGamutSceneUsesP3OrWindowsScRgb() {
+    void wideGamutSceneUsesP3OrWindowsScRGB() {
         Scene p3Scene = scene(Color.of(ColorSpace.DISPLAY_P3, 1f, 0f, 0f, 1f));
         var config = new AtomicReference<@Nullable SceneColorConfig>();
 
@@ -118,7 +118,7 @@ final class SwapchainColorPromotionTest {
 
     /// Demotion waits behind the 2-second deadline and cancels cleanly if HDR content returns.
     @Test
-    void demotionUsesHysteresisAndCancelsOnHdrReturn() {
+    void demotionUsesHysteresisAndCancelsOnHDRReturn() {
         var now = new AtomicLong(1_000L);
         var scheduled = new ArrayList<Long>();
         var modes = new ArrayList<SwapchainColorMode>();

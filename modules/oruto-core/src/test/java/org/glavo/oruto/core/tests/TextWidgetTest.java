@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.ErrorBoundary;
 import org.glavo.oruto.core.environment.Environment;
@@ -30,7 +30,7 @@ final class TextWidgetTest {
     /// An unchanged binding has no layout cost. A changed value keeps the same mount.
     @Test
     void bindingAndLineLimit() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var source = Signal.ofInt(0);
             var label = TextWidget.bind(() -> source.get() < 2 ? "A\nB\nC" : "A")
                     .textAlign(TextAlign.CENTER).lineHeightMultiplier(1.5f).letterSpacing(1).maxLines(2);
@@ -60,7 +60,7 @@ final class TextWidgetTest {
     /// An inherited font changes layout. An inherited color updates only the scene.
     @Test
     void inheritedStyleChanges() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var label = TextWidget.of("AB").fonts(TestFonts.chain());
             label.repaintBoundary(true);
             var group = new ContainerWidget().children(new ContainerWidget().children(label));
@@ -84,7 +84,7 @@ final class TextWidgetTest {
     /// A missing font chain during the first layout is a recoverable subtree error.
     @Test
     void missingFonts() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var label = TextWidget.of("A");
             var fallback = Box.create().style(s -> s.bg(Color.BLACK));
             ui.mount(new ErrorBoundary(label, ex -> fallback));
@@ -101,7 +101,7 @@ final class TextWidgetTest {
     /// Loose inline text shrinks beside a flexible slider and centers cleanly inside a Stack.
     @Test
     void looseInlineShrinkAndCentering() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var label = TextWidget.of("Font weight  300 / 600");
             var slider = RangeSlider.of(100, 900, 1, 300, 600);
             var row = Row.create().gap(16).children(label, FlexItem.grow(1).applyTo(slider));

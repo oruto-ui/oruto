@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Button;
 import org.glavo.oruto.core.environment.Environment;
@@ -31,8 +31,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class SliverViewportTest {
     /// Mounts a square viewport at animation time zero.
-    private static UiRuntime mount(Widget root, boolean reduced) {
-        var ui = new UiRuntime();
+    private static UIRuntime mount(Widget root, boolean reduced) {
+        var ui = new UIRuntime();
         ui.configureViewport(new Size(100, 100), 1, Color.WHITE);
         ui.mount(root, Environment.empty().with(Environment.REDUCED_MOTION, reduced));
         ui.commitFrame(0);
@@ -40,7 +40,7 @@ final class SliverViewportTest {
     }
 
     /// Dispatches one contact and commits any resulting frame.
-    private static void touch(UiRuntime ui, PointerAction action, float x, float y, long ms) {
+    private static void touch(UIRuntime ui, PointerAction action, float x, float y, long ms) {
         long time = ms * 1_000_000;
         ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.TOUCH, action, x, y, time,
                 ui.surfaceGeneration(), ui.commitVersion()));
@@ -48,13 +48,13 @@ final class SliverViewportTest {
     }
 
     /// Dispatches one wheel sample without committing a second frame.
-    private static void wheel(UiRuntime ui, float dx, float dy) {
+    private static void wheel(UIRuntime ui, float dx, float dy) {
         ui.inputDispatcher().dispatch(new PointerEvent(2, PointerKind.MOUSE, StylusTool.NONE,
                 SCROLL, 50, 50, 0, dx, dy, false, 0, 0, 0, 1, ui.surfaceGeneration(), ui.commitVersion()));
     }
 
     /// Allows budget and measurement continuations to finish without polling at rest.
-    private static void settle(UiRuntime ui) {
+    private static void settle(UIRuntime ui) {
         for (int i = 0; i < 20 && ui.hasPendingWork(); i++) ui.commitFrame(ui.commitVersion() + 1);
         assertFalse(ui.hasPendingWork());
         assertEquals(0, ui.activeTickers());
@@ -71,7 +71,7 @@ final class SliverViewportTest {
     }
 
     /// Reads the final world position including scene translation.
-    private static Rect bounds(UiRuntime ui, Widget widget) {
+    private static Rect bounds(UIRuntime ui, Widget widget) {
         var frame = Objects.requireNonNull(ui.lastHitTestSnapshot());
         return Objects.requireNonNull(frame.entry(widget, null)).worldBounds();
     }

@@ -12,7 +12,7 @@ import org.glavo.oruto.spi.host.PlatformHostKind;
 import org.glavo.oruto.spi.host.PlatformHostProvider;
 import org.glavo.oruto.spi.host.RemoteEndpointCapability;
 import org.glavo.oruto.terminal.TerminalSession;
-import org.glavo.oruto.terminal.spi.TerminalPtyConfig;
+import org.glavo.oruto.terminal.spi.TerminalPTYConfig;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.nio.file.Path;
@@ -52,24 +52,24 @@ public final class OrutoGalleryMain {
     static @Nullable TerminalPage.Launcher nativeShell(@Nullable WebServerConfig web, @Nullable WebMirrorConfig mirror,
                                                        boolean explicit) {
         if (!localTerminalEnabled(web, mirror, explicit)) return null;
-        if (!TerminalSession.isPtyAvailable()) {
+        if (!TerminalSession.isPTYAvailable()) {
             if (explicit) throw new UnsupportedOperationException("Local terminal requested but no PTY provider is available");
             return null;
         }
         if (web != null || mirror != null) {
             System.err.println("Local terminal enabled. Anyone with input access can run commands as the host user.");
         }
-        return () -> TerminalSession.spawnPty(new TerminalPtyConfig());
+        return () -> TerminalSession.spawnPTY(new TerminalPTYConfig());
     }
 
     /// Applies a desktop library preference only after successful client initialization.
     static MediaPage.Probe probeMpv(String path) {
         try {
             @Nullable Path selected = path.isBlank() ? null : Path.of(path.strip());
-            var result = org.glavo.oruto.media.mpv.MpvMediaBackendProvider.probe(selected);
+            var result = org.glavo.oruto.media.mpv.MPVMediaBackendProvider.probe(selected);
             if (!result.isOk()) return new MediaPage.Probe(false, result.status() + " · " + result.message());
-            org.glavo.oruto.media.mpv.MpvMediaBackendProvider.configuredLibraryPath(selected);
-            return new MediaPage.Probe(true, "OK · libmpv " + result.clientApiVersionString() + " · "
+            org.glavo.oruto.media.mpv.MPVMediaBackendProvider.configuredLibraryPath(selected);
+            return new MediaPage.Probe(true, "OK · libmpv " + result.clientAPIVersionString() + " · "
                     + result.mpvVersion() + " · FFmpeg " + result.ffmpegVersion());
         } catch (IllegalArgumentException ex) {
             return new MediaPage.Probe(false, ex.toString());

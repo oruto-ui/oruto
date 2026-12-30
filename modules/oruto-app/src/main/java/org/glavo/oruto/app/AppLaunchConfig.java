@@ -71,7 +71,7 @@ public final class AppLaunchConfig {
     /// Options for any platform host, with web options taking precedence on web hosts.
     private final @Unmodifiable Map<String, String> platformOptions;
     /// Optional adapter policy for native rendering.
-    private final @Nullable GpuSelector gpuSelector;
+    private final @Nullable GPUSelector gpuSelector;
     /// Controller driver policy.
     private final ControllerSelectionPolicy controllerPolicy;
     /// Optional customization applied to the default image registry.
@@ -204,7 +204,7 @@ public final class AppLaunchConfig {
     public @Unmodifiable Map<String, String> platformOptions() { return platformOptions; }
 
     /// Optional adapter policy for native rendering.
-    public @Nullable GpuSelector gpuSelector() { return gpuSelector; }
+    public @Nullable GPUSelector gpuSelector() { return gpuSelector; }
 
     /// Controller driver policy.
     public ControllerSelectionPolicy controllerPolicy() { return controllerPolicy; }
@@ -309,7 +309,7 @@ public final class AppLaunchConfig {
         /// Options for any platform host, with web options taking precedence on web hosts.
         private Map<String, String> platformOptions = new HashMap<>();
         /// Optional adapter policy for native rendering.
-        private @Nullable GpuSelector gpuSelector;
+        private @Nullable GPUSelector gpuSelector;
         /// Controller driver policy.
         private ControllerSelectionPolicy controllerPolicy = ControllerSelectionPolicy.automatic();
         /// Optional customization applied to the default image registry.
@@ -435,7 +435,7 @@ public final class AppLaunchConfig {
         }
 
         /// Optional adapter policy for native rendering.
-        public Builder gpuSelector(@Nullable GpuSelector value) {
+        public Builder gpuSelector(@Nullable GPUSelector value) {
             gpuSelector = value;
             return this;
         }

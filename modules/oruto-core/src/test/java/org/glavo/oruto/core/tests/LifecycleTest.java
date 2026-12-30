@@ -3,7 +3,7 @@ package org.glavo.oruto.core.tests;
 import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.StateOwner;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.BuildContext;
 import org.glavo.oruto.core.component.Component;
 import org.glavo.oruto.core.component.ContainerWidget;
@@ -73,7 +73,7 @@ final class LifecycleTest {
     /// Rebinding invalidates old callbacks, while a compatible owner preserves keyed state.
     @Test
     void buildOnceAndCompatibleRemount() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var first = new Probe(() -> "first");
             ui.mount(first);
             ui.commitFrame(0);
@@ -129,7 +129,7 @@ final class LifecycleTest {
         Signal<@Unmodifiable List<Item>> items = Signal.of(List.of(a, b, c));
         var rows = KeyedEach.of(items, Item::key,
                 (item, index) -> new Probe(() -> item.get().label() + ":" + index.get()));
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.mount(rows);
             ui.commitFrame(0);
             var retained = (Probe) rows.children().getFirst();
@@ -176,7 +176,7 @@ final class LifecycleTest {
             branches.add(child);
             return child;
         }));
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.mount(show);
             ui.commitFrame(0);
             assertTrue(branches.isEmpty());
@@ -214,7 +214,7 @@ final class LifecycleTest {
         var left = new ContainerWidget().children(movable);
         var right = new ContainerWidget();
         var root = new ContainerWidget().children(left, right);
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.mount(root);
             ui.commitFrame(0);
             var guard = child.mountGuard();
@@ -271,7 +271,7 @@ final class LifecycleTest {
                 .with(Environment.REDUCED_MOTION, true);
         var child = new Probe(() -> "child");
         var sibling = new Probe(() -> "sibling");
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.mount(new ContainerWidget().children(new EnvironmentProvider(overrides, child), sibling), popup);
             ui.commitFrame(0);
             var cx = child.builds.getFirst();

@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.spi.host.*;
 import org.glavo.oruto.spi.surface.*;
@@ -20,7 +20,7 @@ class StylusAndPointerLockTest {
     @Test void deviceInput() {
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(400, 300), true, true));
-             var session = new WindowHostSession(host, window, new UiRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var events = new ArrayList<PointerEvent>();
             session.mount(Box.create().onPointer(EventPhase.AT_TARGET, cx -> events.add(cx.event())));

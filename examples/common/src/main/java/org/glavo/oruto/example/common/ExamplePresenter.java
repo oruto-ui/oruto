@@ -41,7 +41,7 @@ public final class ExamplePresenter implements SurfacePresenter, AutoCloseable {
 
     /// Returns true while presentation is actively using a GPU swapchain.
     public boolean usingGpu() {
-        return delegate.isUsingGpu();
+        return delegate.isUsingGPU();
     }
 
     /// Renders one frame for either the primary window or an anchored popup.

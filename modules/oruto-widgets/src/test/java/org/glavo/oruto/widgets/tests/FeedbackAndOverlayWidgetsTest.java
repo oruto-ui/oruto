@@ -236,7 +236,7 @@ final class FeedbackAndOverlayWidgetsTest {
                         TagGroup.of(Tag.of("Mode").selectable(true, ignored -> {}), Tag.of("Filter")),
                         InlineAlert.of(Tone.WARNING, "Alert"), Accordion.of(items())),
                         Environment.empty().with(Theme.KEY, theme).with(Environment.WRITING_MODE, mode));
-                assertTrue(app.renderPng(SceneRenderResources.EMPTY).length > 100);
+                assertTrue(app.renderPNG(SceneRenderResources.EMPTY).length > 100);
             }
         }
     }

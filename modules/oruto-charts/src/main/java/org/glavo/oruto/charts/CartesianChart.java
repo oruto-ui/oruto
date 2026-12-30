@@ -177,7 +177,7 @@ public final class CartesianChart extends Widget implements OverlayPainter {
     }
 
     /// Enables the ModeBar PDF export action delivering a clean vector {@link Scene} snapshot.
-    public CartesianChart onExportPdf(@Nullable Consumer<Scene> exporter) {
+    public CartesianChart onExportPDF(@Nullable Consumer<Scene> exporter) {
         this.pdfExporter = exporter;
         markDirty(DirtyDomain.PAINT);
         return this;

@@ -8,7 +8,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.*;
@@ -40,7 +40,7 @@ class InspectorPaneTest {
                 () -> inspector.updateAndGet(_ -> Box.create())).inspectorRatio(.25f);
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1200, 800), true, true));
-             var session = new WindowHostSession(host, window, new UiRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(pane);
             window.setFocused(true);
@@ -150,7 +150,7 @@ class InspectorPaneTest {
         pane.open();
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1200, 800), true, true));
-             var session = new WindowHostSession(host, window, new UiRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(pane);
             window.setFocused(true);
@@ -170,7 +170,7 @@ class InspectorPaneTest {
                             () -> InspectorPane.controlled(open, open::set, Box::create, Box::create)));
             try (var host = new VirtualOutputHost();
                  var window = host.createWindow(new WindowDescriptor("Test", new Size(500, 800), true, true));
-                 var session = new WindowHostSession(host, window, new UiRuntime(), (surface, scene, damage) -> true,
+                 var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
                          new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 session.mount(shell);
                 window.setFocused(true);
@@ -199,7 +199,7 @@ class InspectorPaneTest {
         pane.open();
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(600, 800), true, true));
-             var session = new WindowHostSession(host, window, new UiRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(pane);
             window.setFocused(true);

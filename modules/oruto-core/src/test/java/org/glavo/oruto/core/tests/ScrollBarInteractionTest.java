@@ -3,7 +3,7 @@ package org.glavo.oruto.core.tests;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.widgets.*;
@@ -21,8 +21,8 @@ import java.util.stream.IntStream;
 @NotNullByDefault
 final class ScrollBarInteractionTest {
     /// Starts a square viewport.
-    private static UiRuntime mount(Widget widget, Environment env) {
-        var ui = new UiRuntime();
+    private static UIRuntime mount(Widget widget, Environment env) {
+        var ui = new UIRuntime();
         ui.configureViewport(new Size(100, 100), 1, Color.TRANSPARENT);
         ui.mount(widget, env);
         ui.commitFrame(0);
@@ -30,7 +30,7 @@ final class ScrollBarInteractionTest {
     }
 
     /// Dispatches a physical mouse sample and publishes the new position.
-    private static void pointer(UiRuntime ui, PointerAction action, float x, float y) {
+    private static void pointer(UIRuntime ui, PointerAction action, float x, float y) {
         ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, action, x, y, 1,
                 ui.surfaceGeneration(), ui.commitVersion()));
         ui.commitFrame(ui.commitVersion());

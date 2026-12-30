@@ -346,7 +346,7 @@ final class Charts36BTest {
     }
 
     /// Verifies RangeSliderStrip drag handles/window updates and SubplotGrid pixel-aligned margins + PDF export.
-    @Test void rangeSliderAndSubplotGridAlignmentAndPdf() {
+    @Test void rangeSliderAndSubplotGridAlignmentAndPDF() {
         try (var app = host()) {
             var x = DoubleColumn.range(0.0, 1.0, 40);
             var ySmall = DoubleColumn.range(0.1, 0.01, 40);
@@ -421,7 +421,7 @@ final class Charts36BTest {
 
             // SubplotGrid exports cleanly to valid PDF 1.7.
             var scene = grid.snapshotScene(new Size(760, 520));
-            ChartTestSupport.assertValidPdf(scene, "SubplotGrid");
+            ChartTestSupport.assertValidPDF(scene, "SubplotGrid");
         }
     }
 }

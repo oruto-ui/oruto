@@ -16,7 +16,7 @@ public interface WebViewHostCallbacks {
     /// Changes pointer feedback.
     void onCursorChanged(org.glavo.oruto.spi.surface.CursorShape cursor);
     /// Updates the window-relative caret.
-    void onImeAnchorChanged(org.glavo.oruto.spi.ime.IMEAnchor anchor);
+    void onIMEAnchorChanged(org.glavo.oruto.spi.ime.IMEAnchor anchor);
     /// Resolves registered custom schemes.
     @Nullable WebResourceResponse resolveScheme(WebResourceRequest request);
 

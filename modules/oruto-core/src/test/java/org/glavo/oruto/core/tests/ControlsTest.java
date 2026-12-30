@@ -3,7 +3,7 @@ package org.glavo.oruto.core.tests;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Button;
@@ -32,8 +32,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class ControlsTest {
     /// Headless surface with an active semantic observer.
-    private static UiRuntime mount(Widget root) {
-        var ui = new UiRuntime();
+    private static UIRuntime mount(Widget root) {
+        var ui = new UIRuntime();
         ui.configureViewport(new Size(216, 40), 1, Color.WHITE);
         ui.semanticsBus().subscribe(patch -> {});
         ui.mount(root);
@@ -42,12 +42,12 @@ final class ControlsTest {
     }
 
     /// Dispatches one keyboard gesture against the active focus.
-    private static void press(UiRuntime ui, PhysicalKey key) {
+    private static void press(UIRuntime ui, PhysicalKey key) {
         ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, key, null, 0, 1));
     }
 
     /// Dispatches a sample on the track center line.
-    private static void pointer(UiRuntime ui, int id, PointerAction action, float x) {
+    private static void pointer(UIRuntime ui, int id, PointerAction action, float x) {
         ui.inputDispatcher().dispatch(new PointerEvent(id, PointerKind.MOUSE, action,
                 x, 20, 1, ui.surfaceGeneration(), ui.commitVersion()));
     }
@@ -314,7 +314,7 @@ final class ControlsTest {
         var root = org.glavo.oruto.core.widgets.Row.create().children(org.glavo.oruto.core.component.Show.when(show::get, () -> field));
         try (var ui = mount(root)) {
             assertTrue(ui.focusManager().requestFocus(new FocusTarget(field, null), true));
-            field.applyImeEvent(new org.glavo.oruto.spi.ime.IMEEvent(
+            field.applyIMEEvent(new org.glavo.oruto.spi.ime.IMEEvent(
                     org.glavo.oruto.spi.ime.IMEEventKind.UPDATE_PREEDIT, "x", -1, -1, java.util.List.of(), 1, 1));
             assertTrue(field.hasPreedit());
             show.set(false);
@@ -341,7 +341,7 @@ final class ControlsTest {
 
     /// Verifies initial selectionAnchor, CRLF IME commit, double-click word selection, password word nav, and control stripping.
     @Test
-    void textInputWordSelectionImeCrlfAndGuards() {
+    void textInputWordSelectionIMECrlfAndGuards() {
         var field = TextInput.of("hello world").fonts(TestFonts.chain());
         try (var ui = mount(field)) {
             assertTrue(ui.focusManager().requestFocus(new FocusTarget(field, null), true));
@@ -352,7 +352,7 @@ final class ControlsTest {
             ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.TAB, "\t", 0, 2));
             assertEquals("hello world", field.text());
             field.select(field.text().length(), field.text().length());
-            field.applyImeEvent(new org.glavo.oruto.spi.ime.IMEEvent(
+            field.applyIMEEvent(new org.glavo.oruto.spi.ime.IMEEvent(
                     org.glavo.oruto.spi.ime.IMEEventKind.COMMIT, "a\r\nb", -1, -1, java.util.List.of(), 4, 4));
             assertEquals("hello worlda b", field.text());
             // Password mode hides word boundaries from Ctrl+Left.

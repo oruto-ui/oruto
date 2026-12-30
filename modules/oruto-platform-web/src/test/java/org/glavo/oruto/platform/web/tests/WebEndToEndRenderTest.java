@@ -1,7 +1,7 @@
 package org.glavo.oruto.platform.web.tests;
 
 import org.glavo.oruto.base.geometry.*;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.Column;
@@ -109,7 +109,7 @@ final class WebEndToEndRenderTest {
     @Test void controlsPopupAndDpr() {
         try (var host = new WebPlatformHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(640, 360), true, true));
-             var session = new WindowHostSession(host, window, new UiRuntime(), new CPUSurfacePresenter()::present,
+             var session = new WindowHostSession(host, window, new UIRuntime(), new CPUSurfacePresenter()::present,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var clicks = new AtomicInteger();
             var button = ActionButton.of("Run", clicks::incrementAndGet);

@@ -2,7 +2,7 @@ package org.glavo.oruto.webview.tests;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.geometry.*;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.widgets.*;
@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.*;
 public class WebViewCoreTest {
     /// Creates a host with an inline renderer.
     private WindowHostSession session(VirtualOutputHost host, VirtualOutputSurface window) {
-        return new WindowHostSession(host, window, new UiRuntime(), new CPUSurfacePresenter()::present,
+        return new WindowHostSession(host, window, new UIRuntime(), new CPUSurfacePresenter()::present,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
     }
 
@@ -58,7 +58,7 @@ public class WebViewCoreTest {
         @Override public String id() { return "mock-osr"; }
         /// Creates a fresh offscreen engine.
         @Override public WebViewEngine create(WebViewConfig config, PlatformHost host, WebViewHostCallbacks callbacks) {
-            return new MockOsrWebViewEngine.Provider().create(config, host, callbacks);
+            return new MockOSRWebViewEngine.Provider().create(config, host, callbacks);
         }
     }
 
@@ -66,7 +66,7 @@ public class WebViewCoreTest {
     @Test void engineFallback() {
         var first = new FailingProvider();
         var selected = WebViewConfig.builder().engineSelector((all, host, env) ->
-                List.of(first, new MockOsrWebViewEngine.Provider())).build();
+                List.of(first, new MockOSRWebViewEngine.Provider())).build();
         var named = WebViewConfig.builder().engineFallbackOrder("unknown", "broken", "mock-osr").build();
         for (var config : List.of(selected, named)) {
             try (var host = new VirtualOutputHost(); var controller = new WebViewController(config);
@@ -80,8 +80,8 @@ public class WebViewCoreTest {
 
     /// Navigation, messages, pointer, keyboard and IME.
     @Test void offscreen() {
-        var provider = new MockOsrWebViewEngine.Provider();
-        var config = WebViewConfig.builder().initialUrl("oruto://app/hello").build();
+        var provider = new MockOSRWebViewEngine.Provider();
+        var config = WebViewConfig.builder().initialURL("oruto://app/hello").build();
         try (var host = new VirtualOutputHost(); var controller = new WebViewController(config, provider);
              var session = session(host, host.createWindow(new WindowDescriptor("Test", new Size(320,180), true,true)))) {
             controller.registerSchemeHandler("ORUTO", request -> WebResourceResponse.html("Welcome"));
@@ -93,7 +93,7 @@ public class WebViewCoreTest {
             assertEquals("mock-osr", controller.activeEngineId());
             assertEquals("Welcome", controller.evaluateJs("document.body.innerHTML").join());
             assertEquals(320, session.resolveExternalPixelFrame(channel.viewId()).width());
-            controller.loadHtml("Inline", null);
+            controller.loadHTML("Inline", null);
             assertTrue(controller.state().get().canGoBack());
             controller.goBack();
             assertEquals("oruto://app/hello", controller.state().get().url());
@@ -110,14 +110,14 @@ public class WebViewCoreTest {
             session.commit();
             assertNotNull(engine.lastPointer());
             assertNotNull(session.resolveExternalPixelFrame(channel.popupId()));
-            var osr = (OsrWebViewHost) view.children().getFirst();
+            var osr = (OSRWebViewHost) view.children().getFirst();
             assertEquals(CursorShape.TEXT, osr.cursorShape(false, false));
             session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 65, 0, "a", 0, 2));
             assertNotNull(engine.lastKey());
             for (var kind : List.of(IMEEventKind.UPDATE_PREEDIT, IMEEventKind.COMMIT)) {
                 var event = new IMEEvent(kind,"abc",-1,-1,List.of(),3,3);
-                osr.applyImeEvent(event);
-                assertSame(event, engine.lastIme());
+                osr.applyIMEEvent(event);
+                assertSame(event, engine.lastIME());
                 assertEquals(kind == IMEEventKind.UPDATE_PREEDIT, osr.hasPreedit());
             }
             assertEquals(36, osr.imeAnchor().caretLogical().x());
@@ -174,11 +174,11 @@ public class WebViewCoreTest {
         }
     }
 
-    /// Verifies OsrWebViewHost releases pointer capture on unmount, ignores off-thread cursor updates after unmount,
+    /// Verifies OSRWebViewHost releases pointer capture on unmount, ignores off-thread cursor updates after unmount,
     /// and WebViewWidget closes internally created controllers on disposal.
     @Test void unmountCaptureAndCursorSafetyAndIframeBase() {
-        var provider = new MockOsrWebViewEngine.Provider();
-        var config = WebViewConfig.builder().initialHtml("<html><head></head><body>Hi</body></html>").build();
+        var provider = new MockOSRWebViewEngine.Provider();
+        var config = WebViewConfig.builder().initialHTML("<html><head></head><body>Hi</body></html>").build();
         try (var host = new VirtualOutputHost();
              var session = session(host, host.createWindow(new WindowDescriptor("Test", new Size(320, 180), true, true)))) {
             var widget = new WebViewWidget(config, provider);
@@ -188,7 +188,7 @@ public class WebViewCoreTest {
             assertDoesNotThrow(() -> controller.onMessageFromJs("chan", "ignored"));
 
             session.mount(widget);
-            var osr = (OsrWebViewHost) widget.children().getFirst();
+            var osr = (OSRWebViewHost) widget.children().getFirst();
             session.onPointerEvent(new HostPointerEvent(7, HostPointerKind.MOUSE, HostPointerAction.DOWN,
                     10, 10, 0, 0, 1, 1, 0, 1));
             session.commit();
@@ -202,7 +202,7 @@ public class WebViewCoreTest {
             assertDoesNotThrow(() -> t.join(2000));
             assertNull(workerError.get());
             // Owned controller was closed on unmount so reopening rejects new loads.
-            assertThrows(IllegalStateException.class, () -> controller.loadUrl("about:blank"));
+            assertThrows(IllegalStateException.class, () -> controller.loadURL("about:blank"));
         }
 
         // Exercise WebIframeWebViewEngineProvider base-tag insertion.
@@ -236,7 +236,7 @@ public class WebViewCoreTest {
         try (var ctrl = new WebViewController(WebViewConfig.builder().build())) {
             var eng = (NativeHostWebViewEngine) iframeProvider.create(WebViewConfig.builder().build(), webHost, ctrl);
             eng.attach(iframeHandle);
-            eng.loadHtml("<!DOCTYPE html><html><head><title>T</title></head><body>x</body></html>", "https://example.com/a/");
+            eng.loadHTML("<!DOCTYPE html><html><head><title>T</title></head><body>x</body></html>", "https://example.com/a/");
             assertTrue(htmlOut.get() != null && htmlOut.get().contains("<head><base href='https://example.com/a/'>"));
             eng.close();
         }

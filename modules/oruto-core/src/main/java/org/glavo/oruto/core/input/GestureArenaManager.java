@@ -1,7 +1,7 @@
 package org.glavo.oruto.core.input;
 
 import org.glavo.oruto.core.MountId;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -17,7 +17,7 @@ import java.util.function.Predicate;
 @NotNullByDefault
 public final class GestureArenaManager {
     /// Writer and source of the latest committed geometry for delayed resolutions.
-    private final UiRuntime runtime;
+    private final UIRuntime runtime;
     /// Raw capture owner.
     private final InputDispatcher dispatcher;
     /// A handful of simultaneous contacts, indexed without boxing device ids.
@@ -32,7 +32,7 @@ public final class GestureArenaManager {
     private long nextSequence = 1;
 
     /// Binds arbitration to the dispatcher's writer.
-    GestureArenaManager(UiRuntime runtime, InputDispatcher dispatcher) {
+    GestureArenaManager(UIRuntime runtime, InputDispatcher dispatcher) {
         this.runtime = runtime;
         this.dispatcher = dispatcher;
     }

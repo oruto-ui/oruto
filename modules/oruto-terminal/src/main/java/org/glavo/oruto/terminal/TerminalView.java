@@ -405,7 +405,7 @@ public final class TerminalView extends Control<TerminalView, TerminalViewBehavi
     @Override public long editRevision() { return revision; }
 
     /// Keeps unconfirmed text out of the guest stream.
-    @Override public void applyImeEvent(IMEEvent event) {
+    @Override public void applyIMEEvent(IMEEvent event) {
         if (event.kind() == IMEEventKind.START_COMPOSITION) return;
         boolean commit = event.kind() == IMEEventKind.COMMIT;
         applyTextEdit(new TextEditTransaction(sessionId(), revision, input.nextSequence(), 0, 0,

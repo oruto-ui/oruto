@@ -5,7 +5,7 @@ import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.PartId;
@@ -49,7 +49,7 @@ public final class SemanticsBus implements AutoCloseable {
     }
 
     /// Owning writer.
-    private final UiRuntime runtime;
+    private final UIRuntime runtime;
     /// Ordered recipients of committed deltas.
     private final List<Subscription> subscribers = new ArrayList<>();
     /// Commands independent of mounted menus.
@@ -68,7 +68,7 @@ public final class SemanticsBus implements AutoCloseable {
     private boolean closed;
 
     /// Creates a dormant bus with no semantic tree.
-    public SemanticsBus(UiRuntime runtime) {
+    public SemanticsBus(UIRuntime runtime) {
         this.runtime = Objects.requireNonNull(runtime);
     }
 

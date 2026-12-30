@@ -6,6 +6,6 @@ module org.glavo.oruto.terminal.pty {
 
     exports org.glavo.oruto.terminal.pty;
 
-    provides org.glavo.oruto.terminal.spi.TerminalPtyProvider
-            with org.glavo.oruto.terminal.pty.NativeTerminalPtyProvider;
+    provides org.glavo.oruto.terminal.spi.TerminalPTYProvider
+            with org.glavo.oruto.terminal.pty.NativeTerminalPTYProvider;
 }

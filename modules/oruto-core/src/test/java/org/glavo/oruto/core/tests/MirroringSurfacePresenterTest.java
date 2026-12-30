@@ -32,7 +32,7 @@ final class MirroringSurfacePresenterTest {
                     catch (InterruptedException ex) { throw new AssertionError(ex); }
                 }, tracker, viewers::get)) {
             try {
-                try (var session = new WindowHostSession(host, host, new UiRuntime(), mirror, tracker,
+                try (var session = new WindowHostSession(host, host, new UIRuntime(), mirror, tracker,
                         RenderThreadingMode.INLINE)) {
                     session.mount(ImageWidget.of(image, new Size(10, 10)));
                     assertTrue(started.await(5, TimeUnit.SECONDS));
@@ -57,7 +57,7 @@ final class MirroringSurfacePresenterTest {
         var frames = new LinkedBlockingQueue<Long>();
         var release = new CountDownLatch(1);
         var primary = new AtomicInteger();
-        var ui = new UiRuntime();
+        var ui = new UIRuntime();
         tracker.registerBorrowed(ResourceKey.of(image), () -> {});
         SurfacePresenter slow = (surface, scene, damage) -> {
             frames.add(scene.commitVersion());

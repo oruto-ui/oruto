@@ -9,7 +9,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// Immutable orthographic camera mapping canonical clip-space depth to {@code [0, 1]}.
 @NotNullByDefault
 public record OrthographicCamera(Vec3 position, Vec3 target, Vec3 up,
-                                 float halfHeight, float near, float far) implements Camera3d {
+                                 float halfHeight, float near, float far) implements Camera3D {
     /// Validates non-null vectors and positive frustum parameters.
     public OrthographicCamera {
         Objects.requireNonNull(position);

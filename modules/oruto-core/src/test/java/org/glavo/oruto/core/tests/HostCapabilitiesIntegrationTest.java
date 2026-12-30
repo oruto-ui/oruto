@@ -2,7 +2,7 @@ package org.glavo.oruto.core.tests;
 
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.base.resource.FontResourceId;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.spi.resource.ResourceKey;
 import org.glavo.oruto.text.WritingMode;
@@ -85,7 +85,7 @@ final class HostCapabilitiesIntegrationTest {
         WindowHostSession open() {
             var tracker = new ResourceLifecycleTracker();
             tracker.registerBorrowed(ResourceKey.of(new FontResourceId(1)), () -> {});
-            return new WindowHostSession(this, this, new UiRuntime(), (s, scene, damage) -> true,
+            return new WindowHostSession(this, this, new UIRuntime(), (s, scene, damage) -> true,
                     tracker, RenderThreadingMode.INLINE);
         }
 

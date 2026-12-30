@@ -3,7 +3,7 @@ package org.glavo.oruto.core.tests;
 import java.util.ArrayList;
 import java.util.List;
 import org.glavo.oruto.base.geometry.*;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.environment.*;
 import org.glavo.oruto.core.host.*;
@@ -47,7 +47,7 @@ class WindowSizeClassEnvironmentTest {
     @Test void window() {
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1280, 800), true, true));
-             var session = new WindowHostSession(host, window, new UiRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var root = new Probe();
             session.mount(root);

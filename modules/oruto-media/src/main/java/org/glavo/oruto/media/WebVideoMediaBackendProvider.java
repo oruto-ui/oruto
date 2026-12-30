@@ -53,7 +53,7 @@ public final class WebVideoMediaBackendProvider implements MediaBackendProvider 
         return switch (source) {
             case MediaSource.FileSource ignored -> !wasm;
             case MediaSource.BytesSource ignored -> true;
-            case MediaSource.UriSource url -> {
+            case MediaSource.URISource url -> {
                 @Nullable var scheme = url.uri().getScheme();
                 yield url.headers().isEmpty() && (scheme == null || switch (scheme.toLowerCase(Locale.ROOT)) {
                     case "http", "https", "blob", "data" -> true;
@@ -139,7 +139,7 @@ public final class WebVideoMediaBackendProvider implements MediaBackendProvider 
             if (slot == null || source == null || loaded || stopped) return;
             loaded = true;
             switch (source) {
-                case MediaSource.UriSource url -> slot.openURL(generation, url.uri().toString());
+                case MediaSource.URISource url -> slot.openURL(generation, url.uri().toString());
                 case MediaSource.BytesSource bytes -> slot.openBytes(generation, bytes.data(), bytes.mimeType());
                 case MediaSource.FileSource file -> slot.openFile(generation, file.path(), null);
             }

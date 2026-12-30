@@ -396,8 +396,8 @@ public final class VtInputParser {
         boolean wheel = (cb & 64) != 0;
         int btnCode = cb & 3;
 
-        float lx = TuiMetrics.vtColumnToLogicalX(cx);
-        float ly = TuiMetrics.vtRowToLogicalY(cy);
+        float lx = TUIMetrics.vtColumnToLogicalX(cx);
+        float ly = TUIMetrics.vtRowToLogicalY(cy);
 
         if (wheel) {
             float dy = btnCode == 0 ? -WHEEL_STEP : btnCode == 1 ? WHEEL_STEP : 0f;

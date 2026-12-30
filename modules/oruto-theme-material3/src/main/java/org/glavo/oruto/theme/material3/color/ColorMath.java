@@ -26,22 +26,22 @@ final class ColorMath {
     private ColorMath() {}
 
     /// Packs opaque sRGB channel bytes into 0xAARRGGBB.
-    static int argbFromRgb(int red, int green, int blue) {
+    static int argbFromRGB(int red, int green, int blue) {
         return (255 << 24) | ((red & 255) << 16) | ((green & 255) << 8) | (blue & 255);
     }
 
     /// Extracts the 8-bit red component from ARGB.
-    static int redFromArgb(int argb) {
+    static int redFromARGB(int argb) {
         return (argb >> 16) & 255;
     }
 
     /// Extracts the 8-bit green component from ARGB.
-    static int greenFromArgb(int argb) {
+    static int greenFromARGB(int argb) {
         return (argb >> 8) & 255;
     }
 
     /// Extracts the 8-bit blue component from ARGB.
-    static int blueFromArgb(int argb) {
+    static int blueFromARGB(int argb) {
         return argb & 255;
     }
 
@@ -65,7 +65,7 @@ final class ColorMath {
 
     /// Packs linear RGB values in 0..100 into an opaque ARGB integer.
     static int argbFromLinrgb(double[] linrgb) {
-        return argbFromRgb(delinearized(linrgb[0]), delinearized(linrgb[1]), delinearized(linrgb[2]));
+        return argbFromRGB(delinearized(linrgb[0]), delinearized(linrgb[1]), delinearized(linrgb[2]));
     }
 
     /// Computes CIE Y (0..100) from CIE L* (0..100).
@@ -79,8 +79,8 @@ final class ColorMath {
     }
 
     /// Computes CIE L* tone (0..100) for an ARGB color.
-    static double lstarFromArgb(int argb) {
-        double y = xyzFromArgb(argb)[1];
+    static double lstarFromARGB(int argb) {
+        double y = xyzFromARGB(argb)[1];
         return 116.0 * labF(y / 100.0) - 16.0;
     }
 
@@ -88,14 +88,14 @@ final class ColorMath {
     static int argbFromLstar(double lstar) {
         double y = yFromLstar(lstar);
         int component = delinearized(y);
-        return argbFromRgb(component, component, component);
+        return argbFromRGB(component, component, component);
     }
 
     /// Converts an ARGB color to CIE XYZ D65 scaled to Y = 100.
-    static double[] xyzFromArgb(int argb) {
-        double r = linearized(redFromArgb(argb));
-        double g = linearized(greenFromArgb(argb));
-        double b = linearized(blueFromArgb(argb));
+    static double[] xyzFromARGB(int argb) {
+        double r = linearized(redFromARGB(argb));
+        double g = linearized(greenFromARGB(argb));
+        double b = linearized(blueFromARGB(argb));
         return matrixMultiply(new double[]{r, g, b}, SRGB_TO_XYZ);
     }
 
@@ -106,8 +106,8 @@ final class ColorMath {
     }
 
     /// Converts an ARGB color into CIE Lab (D65) coordinates.
-    static double[] labFromArgb(int argb) {
-        double[] xyz = xyzFromArgb(argb);
+    static double[] labFromARGB(int argb) {
+        double[] xyz = xyzFromARGB(argb);
         double fx = labF(xyz[0] / WHITE_POINT_D65[0]);
         double fy = labF(xyz[1] / WHITE_POINT_D65[1]);
         double fz = labF(xyz[2] / WHITE_POINT_D65[2]);

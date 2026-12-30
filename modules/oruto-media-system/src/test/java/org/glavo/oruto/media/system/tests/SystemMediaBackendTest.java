@@ -3,7 +3,7 @@ package org.glavo.oruto.media.system.tests;
 import org.glavo.oruto.media.*;
 import org.glavo.oruto.media.spi.*;
 import org.glavo.oruto.media.system.SystemMediaBackendProvider;
-import org.glavo.oruto.media.system.internal.MediaAbi;
+import org.glavo.oruto.media.system.internal.MediaABI;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.ValueLayout;
@@ -86,26 +86,26 @@ final class SystemMediaBackendTest {
     /// ABI checks run even on hosts without any playback libraries.
     @Test void layouts() {
         try (var arena = Arena.ofConfined()) {
-            var guid = MediaAbi.guid(arena, "c60381b8-83a4-41f8-a3d0-de05076849a9");
+            var guid = MediaABI.guid(arena, "c60381b8-83a4-41f8-a3d0-de05076849a9");
             assertEquals("b88103c6a483f841a3d0de05076849a9", HexFormat.of().formatHex(guid.toArray(ValueLayout.JAVA_BYTE)));
             var time = arena.allocate(24, 8);
-            assertTrue(Double.isNaN(MediaAbi.seconds(time)));
+            assertTrue(Double.isNaN(MediaABI.seconds(time)));
             time.set(ValueLayout.JAVA_LONG, 0, 3750);
             time.set(ValueLayout.JAVA_INT, 8, 1000);
             time.set(ValueLayout.JAVA_INT, 12, 1);
-            assertEquals(3.75, MediaAbi.seconds(time));
+            assertEquals(3.75, MediaABI.seconds(time));
             time.set(ValueLayout.JAVA_INT, 12, 17);
-            assertTrue(Double.isNaN(MediaAbi.seconds(time)));
+            assertTrue(Double.isNaN(MediaABI.seconds(time)));
         }
-        assertEquals(10, MediaAbi.METADATA);
-        assertEquals(1000, MediaAbi.FORMAT_CHANGE);
-        assertEquals(MediaErrorCode.IO_ERROR, MediaAbi.error(2));
-        assertEquals(MediaErrorCode.DECODE_FAILED, MediaAbi.error(3));
-        assertEquals(MediaErrorCode.UNSUPPORTED_FORMAT, MediaAbi.error(4));
-        assertEquals(64, MediaAbi.MESSAGE_TYPE);
-        assertEquals(104, MediaAbi.MAP_SIZE);
-        assertEquals(256, MediaAbi.pitch(63, 40, 256 * 40));
-        assertThrows(IllegalArgumentException.class, () -> MediaAbi.pitch(64, 40, 256 * 40 - 1));
+        assertEquals(10, MediaABI.METADATA);
+        assertEquals(1000, MediaABI.FORMAT_CHANGE);
+        assertEquals(MediaErrorCode.IO_ERROR, MediaABI.error(2));
+        assertEquals(MediaErrorCode.DECODE_FAILED, MediaABI.error(3));
+        assertEquals(MediaErrorCode.UNSUPPORTED_FORMAT, MediaABI.error(4));
+        assertEquals(64, MediaABI.MESSAGE_TYPE);
+        assertEquals(104, MediaABI.MAP_SIZE);
+        assertEquals(256, MediaABI.pitch(63, 40, 256 * 40));
+        assertThrows(IllegalArgumentException.class, () -> MediaABI.pitch(64, 40, 256 * 40 - 1));
     }
 
     /// Marshals callbacks to the writer.

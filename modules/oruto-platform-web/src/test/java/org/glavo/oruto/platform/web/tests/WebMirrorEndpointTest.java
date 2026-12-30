@@ -206,7 +206,7 @@ final class WebMirrorEndpointTest {
             };
             try (var presenter = new MirroringSurfacePresenter(window, (s, frame, d) -> primary.incrementAndGet() > 0,
                     endpoint.mirrorSurface(), gpu, tracker, endpoint::hasViewers);
-                 var session = new WindowHostSession(host, window, new org.glavo.oruto.core.UiRuntime(),
+                 var session = new WindowHostSession(host, window, new org.glavo.oruto.core.UIRuntime(),
                          presenter, tracker, RenderThreadingMode.INLINE)) {
                 endpoint.setViewerListener(presenter::requestMirrorRefresh);
                 cap.setRemoteGPUStateListener(presenter::requestMirrorRefresh);

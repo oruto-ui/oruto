@@ -6,7 +6,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.CommitPhase;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.animation.*;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
@@ -56,7 +56,7 @@ final class AnimationTransactionAndFlipTest {
         final VirtualOutputSurface surface = host.createWindow(
                 new WindowDescriptor("Layout", new Size(480, 320), false, false));
         /// Publishes one logical snapshot per change.
-        final UiRuntime ui = new UiRuntime();
+        final UIRuntime ui = new UIRuntime();
         /// Allows deterministic sampling through the normal frame pump.
         final WindowHostSession session = new WindowHostSession(host, surface, ui,
                 SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);

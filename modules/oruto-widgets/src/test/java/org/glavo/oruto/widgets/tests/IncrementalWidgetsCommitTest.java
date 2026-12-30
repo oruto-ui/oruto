@@ -2,7 +2,7 @@ package org.glavo.oruto.widgets.tests;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.widgets.Stack;
@@ -19,7 +19,7 @@ final class IncrementalWidgetsCommitTest {
     /// A local brush change leaves all other controls intact.
     @Test
     void themedButtonPaint() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var rows = new Widget[32];
             for (int i = 0; i < rows.length; i++) {
                 var row = new Widget[32];

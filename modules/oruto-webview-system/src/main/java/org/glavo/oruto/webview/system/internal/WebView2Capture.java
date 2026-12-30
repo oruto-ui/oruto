@@ -25,11 +25,11 @@ public final class WebView2Capture implements AutoCloseable {
     /// IGraphicsCaptureItemStatics with CreateFromVisual.
     private static final String ITEM = "a87ebea5-457c-5788-ab47-0cf1d3637e74";
     /// Direct3D surface access used by each arriving frame.
-    private static final MemorySegment ACCESS = WebView2Com.guid("a9b3d012-3df2-4ee3-b8d1-8695f457d3c1");
+    private static final MemorySegment ACCESS = WebView2COM.guid("a9b3d012-3df2-4ee3-b8d1-8695f457d3c1");
     /// ID3D11Texture2D returned by the WinRT surface.
-    private static final MemorySegment TEXTURE = WebView2Com.guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c");
+    private static final MemorySegment TEXTURE = WebView2COM.guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c");
     /// IClosable implemented by capture frames and sessions.
-    private static final MemorySegment CLOSABLE = WebView2Com.guid("30d5a829-7fa4-4026-83bb-d75bae4ea99e");
+    private static final MemorySegment CLOSABLE = WebView2COM.guid("30d5a829-7fa4-4026-83bb-d75bae4ea99e");
     /// DXGI_FORMAT_B8G8R8A8_UNORM.
     private static final int BGRA = 87;
     /// Dispatcher shared by simultaneously mounted browsers on one STA.
@@ -75,7 +75,7 @@ public final class WebView2Capture implements AutoCloseable {
             var hstring = out.get(ADDRESS, 0);
             try {
                 if (iid == null) check((int) call("ipp", symbol(WINRT, "RoActivateInstance"), hstring, out));
-                else check((int) call("ippp", symbol(WINRT, "RoGetActivationFactory"), hstring, WebView2Com.guid(iid), out));
+                else check((int) call("ippp", symbol(WINRT, "RoGetActivationFactory"), hstring, WebView2COM.guid(iid), out));
                 return out.get(ADDRESS, 0);
             } finally { call("ip", symbol(WINRT, "WindowsDeleteString"), hstring); }
         }
@@ -189,7 +189,7 @@ public final class WebView2Capture implements AutoCloseable {
             try { check(com("ippiilp", pools, 6, wrapper, BGRA, 2, pair(w, h), out)); }
             finally { release(pools); }
             pool = out.get(ADDRESS, 0);
-            try (var handler = new WebView2Com("51a947f7-79cf-5a3e-a3a5-1289cfa6dfe8", false, (sender, args) -> frame())) {
+            try (var handler = new WebView2COM("51a947f7-79cf-5a3e-a3a5-1289cfa6dfe8", false, (sender, args) -> frame())) {
                 var registration = a.allocate(JAVA_LONG);
                 check(com("ippp", pool, 8, handler.self, registration));
                 token = registration.get(JAVA_LONG, 0);

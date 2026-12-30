@@ -5,13 +5,13 @@ import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.CommitSnapshot;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.EditApplyResult;
 import org.glavo.oruto.core.control.TextEditTransaction;
 import org.glavo.oruto.core.control.TextInputClient;
 import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.input.UiNavigationEvent;
+import org.glavo.oruto.core.input.UINavigationEvent;
 import org.glavo.oruto.spi.controller.UINavigationAction;
 import org.glavo.oruto.core.input.HitTestEntry;
 import org.glavo.oruto.core.input.KeyAction;
@@ -54,7 +54,7 @@ public final class HeadlessTestPlatform implements AutoCloseable {
     /// Upper bound on each virtual animation step.
     private static final long STEP = 16_000_000L;
     /// Headless UI writer.
-    private final UiRuntime runtime;
+    private final UIRuntime runtime;
     /// Whether this driver owns the mounted runtime.
     private final boolean owned;
     /// Assets used for automatic frame checks.
@@ -73,7 +73,7 @@ public final class HeadlessTestPlatform implements AutoCloseable {
     private long now;
 
     /// Enables semantic projection before the first mount.
-    private HeadlessTestPlatform(UiRuntime runtime, SceneRenderResources resources, boolean owned) {
+    private HeadlessTestPlatform(UIRuntime runtime, SceneRenderResources resources, boolean owned) {
         this.runtime = runtime;
         this.resources = resources;
         this.owned = owned;
@@ -85,13 +85,13 @@ public final class HeadlessTestPlatform implements AutoCloseable {
 
     /// Starts at zero virtual nanoseconds without opening a window.
     public static HeadlessTestPlatform create(Size viewportSize, float scaleFactor, Color backgroundColor) {
-        var runtime = new UiRuntime();
+        var runtime = new UIRuntime();
         runtime.configureViewport(viewportSize, scaleFactor, backgroundColor);
         return new HeadlessTestPlatform(runtime, SceneRenderResources.EMPTY, true);
     }
 
     /// Borrows a mounted, idle headless session on its writer thread. The caller retains ownership.
-    public static HeadlessTestPlatform attach(UiRuntime runtime, SceneRenderResources resources) {
+    public static HeadlessTestPlatform attach(UIRuntime runtime, SceneRenderResources resources) {
         Objects.requireNonNull(runtime.lastScene(), "Expected a mounted session");
         return new HeadlessTestPlatform(runtime, Objects.requireNonNull(resources), false);
     }
@@ -102,7 +102,7 @@ public final class HeadlessTestPlatform implements AutoCloseable {
     }
 
     /// Exposes the host for custom batch, ticker and diagnostic operations.
-    public UiRuntime runtime() {
+    public UIRuntime runtime() {
         return runtime;
     }
 
@@ -274,7 +274,7 @@ public final class HeadlessTestPlatform implements AutoCloseable {
 
     /// Routes a single controller or rotary intent at the current virtual time.
     public void sendNavigation(UINavigationAction action) {
-        runtime.inputDispatcher().dispatch(new UiNavigationEvent(action, false, 1, now));
+        runtime.inputDispatcher().dispatch(new UINavigationEvent(action, false, 1, now));
         commit();
     }
 
@@ -314,7 +314,7 @@ public final class HeadlessTestPlatform implements AutoCloseable {
     }
 
     /// Encodes the latest published scene with the built-in PNG codec.
-    public byte[] renderPng(SceneRenderResources resources) {
+    public byte[] renderPNG(SceneRenderResources resources) {
         try (var pixels = renderPixels(resources)) {
             return ImageCodecRegistry.withBuiltins().encodeToBytes(ImageFormat.PNG, pixels, EncodeOptions.defaults());
         }

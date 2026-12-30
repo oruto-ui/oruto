@@ -5,7 +5,7 @@ import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.font.FontManager;
 import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
@@ -28,7 +28,7 @@ final class TextInputFeaturesTest {
     @Test void placeholderPaintsOnlyWhileEmpty() {
         var size = new Size(120, 32);
         try (var fonts = new FontManager(new SystemFontCatalog(List.of(), Map.of()));
-             var host = new VirtualOutputHost(); var ui = new UiRuntime()) {
+             var host = new VirtualOutputHost(); var ui = new UIRuntime()) {
             fonts.registerFace("Fixture", TestFonts.face());
             var input = TextInput.create().chromeless(true).placeholder("AAA");
             input.fonts(fonts.resolveChain(List.of("Fixture"), 400, FontSlant.NORMAL, FontSynthesis.NONE, Locale.ROOT));
@@ -59,7 +59,7 @@ final class TextInputFeaturesTest {
     }
 
     @Test void placeholderAndEditPolicy() {
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             var input = TextInput.create().placeholder("Example").chromeless(true);
             ui.configureViewport(new Size(120, 22), 1, Color.WHITE);
             ui.mount(input);

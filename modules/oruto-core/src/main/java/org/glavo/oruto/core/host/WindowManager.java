@@ -4,7 +4,7 @@ import org.glavo.oruto.spi.surface.WindowState;
 import org.glavo.oruto.spi.surface.WindowSizeConstraints;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.EnvironmentKey;
 import org.glavo.oruto.spi.host.PlatformHost;
@@ -175,7 +175,7 @@ public final class WindowManager implements AutoCloseable {
             @Nullable var mode = spec.renderThreadingMode();
             executor = mode == null ? defaultExecutor : RenderExecutor.fromMode(mode);
         }
-        var runtime = new UiRuntime();
+        var runtime = new UIRuntime();
         WindowHostSession session;
         try {
             session = new WindowHostSession(host, surface, runtime, presenter, tracker, executor, controllerPolicy);

@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.font.*;
 import org.glavo.oruto.core.host.VirtualOutputHost;
@@ -53,7 +53,7 @@ final class WebFontUnicodeRangeLazyLoadTest {
     }
 
     private static int render(FontManager manager, String value) {
-        try (var host = new VirtualOutputHost(); var ui = new UiRuntime()) {
+        try (var host = new VirtualOutputHost(); var ui = new UIRuntime()) {
             var size = new Size(128, 56);
             var window = host.createWindow(new WindowDescriptor("Slices", size, false, false));
             var text = TextWidget.of(value).fontFamily("Slices");

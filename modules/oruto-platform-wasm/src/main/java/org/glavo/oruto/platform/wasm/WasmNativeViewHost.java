@@ -217,7 +217,7 @@ final class WasmNativeViewHost implements NativeViewHostCapability, AutoCloseabl
 
         /// Opens a browser URL.
         @Override public void openURL(long gen, String url) {
-            if (!removed) loadUrl(binding, gen, url);
+            if (!removed) loadURL(binding, gen, url);
         }
 
         /// Creates a browser-owned Blob from the encoded payload.
@@ -269,7 +269,7 @@ final class WasmNativeViewHost implements NativeViewHostCapability, AutoCloseabl
     /// Loads a URL using the shared DOM controller.
     @JS.Coerce
     @JS(args = {"slot", "generation", "url"}, value = "slot.video({op:'open', generation, url});")
-    private static native void loadUrl(JSObject slot, double generation, String url);
+    private static native void loadURL(JSObject slot, double generation, String url);
 
     /// Transfers encoded bytes only once per source.
     @JS.Coerce

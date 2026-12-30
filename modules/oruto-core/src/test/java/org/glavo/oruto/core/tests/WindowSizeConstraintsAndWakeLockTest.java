@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.spi.host.*;
 import org.glavo.oruto.spi.surface.*;

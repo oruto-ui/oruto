@@ -9,7 +9,7 @@ import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.RenderThreadingMode;
@@ -234,7 +234,7 @@ final class ScreenshotOverlay implements AutoCloseable {
         var presenter = ctx.createWindowPresenter(target,
                 ctx.fonts().resources(id -> id.equals(bgId) ? bgView : null), atlasBudget);
         overlayPresenter = presenter;
-        var session = new WindowHostSession(ctx.host(), target, new UiRuntime(), presenter,
+        var session = new WindowHostSession(ctx.host(), target, new UIRuntime(), presenter,
                 ledger, RenderThreadingMode.INLINE);
         overlaySession = session;
         try {
@@ -300,7 +300,7 @@ final class ScreenshotOverlay implements AutoCloseable {
         for (var entry : fontChain.entries()) ledger.registerBorrowed(ResourceKey.of(entry.id()), () -> {});
         ledger.registerBorrowed(ResourceKey.of(imageId), () -> {});
         var presenter = new CPUSurfacePresenter(ctx.fonts().resources(ctx.images()));
-        var session = new WindowHostSession(ctx.host(), target, new UiRuntime(), SurfacePresenter.of(presenter),
+        var session = new WindowHostSession(ctx.host(), target, new UIRuntime(), SurfacePresenter.of(presenter),
                 ledger, RenderThreadingMode.INLINE);
         pins.add(session);
         Runnable closeThis = () -> {

@@ -1,7 +1,7 @@
 package org.glavo.oruto.widgets.tests;
 
 import org.glavo.oruto.base.geometry.*;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.theme.ThemeAppearance;
 import org.glavo.oruto.core.control.RangeSlider;
@@ -87,7 +87,7 @@ final class CursorResolutionTest {
     /// A retained control re-resolves accessibility colors when its environment changes.
     @Test void liveContrast() {
         var host = new Host();
-        var ui = new UiRuntime();
+        var ui = new UIRuntime();
         try (var session = new WindowHostSession(host, host, ui, (surface, scene, damage) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var button = ActionButton.of("Save");
@@ -110,7 +110,7 @@ final class CursorResolutionTest {
     /// Capture overrides hover until release and style changes refresh a stationary pointer.
     @Test void resolvesCursor() {
         var host = new Host();
-        var ui = new UiRuntime();
+        var ui = new UIRuntime();
         try (var session = new WindowHostSession(host, host, ui, (surface, scene, damage) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var button = ActionButton.of("Save");

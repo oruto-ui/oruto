@@ -1,6 +1,6 @@
 package org.glavo.oruto.example.gallery.tests;
 
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.core.input.PointerKind;
@@ -25,14 +25,14 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class GalleryCompositionTest {
     /// Locates the reveal aperture in the current committed scene.
-    private static MotionClipTrack reveal(UiRuntime runtime) {
+    private static MotionClipTrack reveal(UIRuntime runtime) {
         return Objects.requireNonNull(runtime.lastScene()).compositionTracks().tracks().stream()
                 .filter(track -> track instanceof MotionClipTrack)
                 .map(track -> (MotionClipTrack) track).findFirst().orElseThrow();
     }
 
     /// Finds the live control or card, excluding any overlay retained for an exit animation.
-    private static Widget tagged(UiRuntime runtime, String tag) {
+    private static Widget tagged(UIRuntime runtime, String tag) {
         return Objects.requireNonNull(runtime.lastHitTestSnapshot()).entries().stream()
                 .filter(entry -> tag.equals(entry.widget().testTag())).findFirst()
                 .orElseThrow(() -> new AssertionError("Missing live widget " + tag)).widget();

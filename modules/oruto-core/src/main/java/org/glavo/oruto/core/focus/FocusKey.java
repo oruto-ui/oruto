@@ -1,7 +1,7 @@
 package org.glavo.oruto.core.focus;
 
 import org.jetbrains.annotations.*;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import java.util.Objects;
 import java.util.function.Function;
@@ -53,7 +53,7 @@ public final class FocusKey {
     }
 
     /// Restores only if neither the slot nor the focused viewport changed meanwhile.
-    public void realized(UiRuntime runtime, @Nullable Widget slot) {
+    public void realized(UIRuntime runtime, @Nullable Widget slot) {
         if (key == null || slot == null) return;
         var focus = runtime.focusManager().currentFocus();
         if (!pending && (focus == null || focus.widget() != owner)) return;

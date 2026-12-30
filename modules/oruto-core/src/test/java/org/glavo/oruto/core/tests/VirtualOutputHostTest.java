@@ -4,7 +4,7 @@ import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.render.cpu.*;
@@ -51,7 +51,7 @@ class VirtualOutputHostTest {
         var frames = new ArrayList<Long>();
         var tracker = new ResourceLifecycleTracker();
         for (var font : TestFonts.chain().entries()) tracker.registerBorrowed(ResourceKey.of(font.id()), () -> {});
-        try (host; var session = new WindowHostSession(host, surface, new UiRuntime(), cpu::present,
+        try (host; var session = new WindowHostSession(host, surface, new UIRuntime(), cpu::present,
                 tracker, RenderThreadingMode.INLINE)) {
             surface.setFrameSink((id, w, h, stride, bgra, data, damage) -> {
                 assertFalse(bgra);
@@ -83,7 +83,7 @@ class VirtualOutputHostTest {
         try (var host = new VirtualOutputHost()) {
             var window = host.createWindow(new WindowDescriptor("Test", new Size(2, 2), false, false));
             var popup = window.createPopup(new PopupAnchor(Rect.EMPTY, Point.ZERO, PopupFlipRule.NONE), new Size(1, 1));
-            window.setBgraOrder(true);
+            window.setBGRAOrder(true);
             try (var frame = Objects.requireNonNull(window.acquireFrame(2, 2))) {
                 assertTrue(frame.bgraOrder());
                 assertThrows(IllegalStateException.class, () -> window.acquireFrame(2, 2));

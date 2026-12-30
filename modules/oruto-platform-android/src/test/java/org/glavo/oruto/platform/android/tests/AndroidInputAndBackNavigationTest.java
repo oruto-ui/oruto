@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.host.RenderThreadingMode;
@@ -145,7 +145,7 @@ final class AndroidInputAndBackNavigationTest {
                 var root = Stack.create().children(canvas, textInput);
                 var window = host.createWindow(new WindowDescriptor("Input", new Size(360, 800), true, true));
                 windowRef.set(window);
-                try (var session = new WindowHostSession(host, window, new UiRuntime(),
+                try (var session = new WindowHostSession(host, window, new UIRuntime(),
                         (s, scene, damage) -> true, new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                     sessionRef.set(session);
                     session.mount(root);

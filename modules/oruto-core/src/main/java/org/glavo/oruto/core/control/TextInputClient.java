@@ -36,7 +36,7 @@ public interface TextInputClient {
     long editRevision();
 
     /// Receives a host composition event.
-    void applyImeEvent(IMEEvent event);
+    void applyIMEEvent(IMEEvent event);
 
     /// Applies an atomic replacement or rejects a stale operation.
     EditApplyResult applyTextEdit(TextEditTransaction transaction);

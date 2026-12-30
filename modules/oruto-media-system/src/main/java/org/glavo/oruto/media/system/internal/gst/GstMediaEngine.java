@@ -3,7 +3,7 @@ package org.glavo.oruto.media.system.internal.gst;
 import org.glavo.oruto.media.*;
 import org.glavo.oruto.media.spi.MediaEngineCallbacks;
 import org.glavo.oruto.media.system.internal.SystemEngine;
-import org.glavo.oruto.media.system.internal.MediaAbi;
+import org.glavo.oruto.media.system.internal.MediaABI;
 import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
 import org.glavo.oruto.spi.gpu.GPUTextureFormat;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -139,7 +139,7 @@ public final class GstMediaEngine extends SystemEngine {
         callVPP(fn("g_value_set_string"), uri, a.allocateFrom(url));
         set(a, pipeline, "uri", uri);
         bus = callPP(fn("gst_element_get_bus"), pipeline);
-        headers = source instanceof MediaSource.UriSource remote ? remote.headers() : Map.of();
+        headers = source instanceof MediaSource.URISource remote ? remote.headers() : Map.of();
         installHooks(a);
         settings();
         change(3);
@@ -167,7 +167,7 @@ public final class GstMediaEngine extends SystemEngine {
     /// Copies event fields before releasing the bus message on the posting thread.
     private int message(MemorySegment owner, MemorySegment msg, MemorySegment data) {
         try {
-            int type = msg.reinterpret(MediaAbi.MESSAGE_TYPE + 4).get(JAVA_INT, MediaAbi.MESSAGE_TYPE);
+            int type = msg.reinterpret(MediaABI.MESSAGE_TYPE + 4).get(JAVA_INT, MediaABI.MESSAGE_TYPE);
             if ((type & (1 | 2 | 32 | 1 << 21)) != 0) {
                 int percent = 100;
                 if (type == 32) {
@@ -280,11 +280,11 @@ public final class GstMediaEngine extends SystemEngine {
                 if (ready) callbacks.onVideoSizeChanged(generation, new org.glavo.oruto.base.geometry.Size(w, h));
             }
             var buffer = callPP(fn("gst_sample_get_buffer"), sample);
-            var map = temp.allocate(MediaAbi.MAP_SIZE, 8);
+            var map = temp.allocate(MediaABI.MAP_SIZE, 8);
             if (callIPPI(fn("gst_buffer_map"), buffer, map, 1) == 0) return;
             try {
                 long bytes = map.get(JAVA_LONG, 24);
-                int pitch = MediaAbi.pitch(w, h, bytes);
+                int pitch = MediaABI.pitch(w, h, bytes);
                 if (current()) channel.submitPixels(w, h, pitch, GPUTextureFormat.RGBA8_UNORM,
                         false, map.get(ADDRESS, 16).reinterpret(bytes), List.of());
             } finally {

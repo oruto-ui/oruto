@@ -3,7 +3,7 @@ package org.glavo.oruto.platform.win32.tests;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.widgets.ImageWidget;
@@ -213,7 +213,7 @@ class Win32HostLifecycleTest {
         try (var host = new Win32PlatformHost()) {
             var window = host.createWindow(new WindowDescriptor("Fence", new Size(96, 64), false, true));
             tracker.registerOwned(ResourceKey.of(id), () -> states.add(window.lifecycleState()));
-            var ui = new UiRuntime();
+            var ui = new UIRuntime();
             var session = new WindowHostSession(host, window, ui, (target, scene, damage) -> {
                 if (!cpu.present(target, scene, damage)) return false;
                 frames.add(scene.commitVersion());

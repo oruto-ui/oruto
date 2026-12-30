@@ -4,7 +4,7 @@ import org.glavo.oruto.core.control.RangeSlider;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.focus.*;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.style.PseudoState;
@@ -19,14 +19,14 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class DualModeFocusEditTest {
     /// Routes a controller action through the current hit snapshot.
-    private static void send(UiRuntime ui, UINavigationAction action) {
-        assertTrue(ui.inputDispatcher().dispatch(new UiNavigationEvent(action, false, 1, 1)));
+    private static void send(UIRuntime ui, UINavigationAction action) {
+        assertTrue(ui.inputDispatcher().dispatch(new UINavigationEvent(action, false, 1, 1)));
     }
 
     /// Traversal, adjustment and cancellation preserve independent thumb state.
     @Test void encoder() {
         var slider = RangeSlider.of(0, 100, 5, 25, 75);
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(216, 40), 1, Color.WHITE);
             ui.mount(slider);
             ui.commitFrame(1);
@@ -66,7 +66,7 @@ final class DualModeFocusEditTest {
     @Test void lifecycle() {
         var slider = RangeSlider.of(0, 100, 5, 25, 75);
         var root = new ContainerWidget().children(slider);
-        try (var ui = new UiRuntime()) {
+        try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(216, 40), 1, Color.WHITE);
             ui.mount(root);
             ui.commitFrame(1);

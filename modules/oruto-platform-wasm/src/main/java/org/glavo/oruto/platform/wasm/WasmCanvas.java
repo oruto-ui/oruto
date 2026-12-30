@@ -170,24 +170,24 @@ public final class WasmCanvas implements AutoCloseable {
     ///
     /// Software presentation remains available while retrying. Changing context types replaces the
     /// DOM canvas, preserving its attributes and Oruto input. Failed retries leave the canvas intact.
-    public void requestWebGpu(String baseUrl, Consumer<@Nullable GPUDevice> ready, Runnable redraw) {
-        requestGpu("webgpu", baseUrl, ready, redraw, () -> {});
+    public void requestWebGpu(String baseURL, Consumer<@Nullable GPUDevice> ready, Runnable redraw) {
+        requestGpu("webgpu", baseURL, ready, redraw, () -> {});
     }
 
     /// Requests WebGL2 with the same lifetime and callbacks as [#requestWebGpu].
     /// The asset directory must contain webgl2.js and oruto-webgl2-shaders.json.
-    public void requestWebGl2(String baseUrl, Consumer<@Nullable GPUDevice> ready, Runnable redraw) {
-        requestWebGl2(baseUrl, ready, redraw, () -> {});
+    public void requestWebGl2(String baseURL, Consumer<@Nullable GPUDevice> ready, Runnable redraw) {
+        requestWebGl2(baseURL, ready, redraw, () -> {});
     }
 
     /// Also signals when a lost WebGL2 context becomes available for a new device request.
     /// Another request or closing the window suppresses this notification.
-    public void requestWebGl2(String baseUrl, Consumer<@Nullable GPUDevice> ready, Runnable redraw, Runnable restored) {
-        requestGpu("webgl2", baseUrl, ready, redraw, Objects.requireNonNull(restored));
+    public void requestWebGl2(String baseURL, Consumer<@Nullable GPUDevice> ready, Runnable redraw, Runnable restored) {
+        requestGpu("webgl2", baseURL, ready, redraw, Objects.requireNonNull(restored));
     }
 
     /// Negotiates one device generation without disturbing a live software frame.
-    private void requestGpu(String api, String baseUrl, Consumer<@Nullable GPUDevice> ready, Runnable redraw,
+    private void requestGpu(String api, String baseURL, Consumer<@Nullable GPUDevice> ready, Runnable redraw,
                             Runnable restored) {
         host.checkThread();
         if (closed || window.lifecycleState() == SurfaceLifecycleState.CLOSED
@@ -198,7 +198,7 @@ public final class WasmCanvas implements AutoCloseable {
         // Validate the next device offscreen so the current canvas stays interactive on failure.
         boolean replace = output != null || gpu != null;
         var target = replace ? cloneCanvas(element) : element;
-        gpu = new WasmBrowserGpu(window, target, Objects.requireNonNull(baseUrl), api, device -> {
+        gpu = new WasmBrowserGpu(window, target, Objects.requireNonNull(baseURL), api, device -> {
             if (device != null && replace) {
                 replaceCanvas(target);
                 output = null;

@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.host.RenderThreadingMode;
@@ -111,7 +111,7 @@ final class Win32ImeAndTitlebarTest {
             assertEquals(count, events.size());
             ime.setListener(null);
 
-            var ui = new UiRuntime();
+            var ui = new UIRuntime();
             var submits = new AtomicInteger();
             var field = TextInput.create().onSubmit(submits::incrementAndGet);
             try (var session = new WindowHostSession(host, window, ui, (surface, scene, damage) -> true,

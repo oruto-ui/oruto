@@ -1,7 +1,7 @@
 package org.glavo.oruto.theme.material3.tests;
 
 import org.glavo.oruto.spi.resource.ResourceKey;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -626,7 +626,7 @@ final class Material3ComponentsTest {
         resources.registerBorrowed(ResourceKey.of(new FontResourceId(1)), () -> {});
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(1280, 800), true, true));
-             var session = new WindowHostSession(host, window, new UiRuntime(), (surface, scene, damage) -> true,
+             var session = new WindowHostSession(host, window, new UIRuntime(), (surface, scene, damage) -> true,
                      resources, RenderThreadingMode.INLINE)) {
             session.mount(scaffold, env());
             assertEquals(M3AdaptiveNavigationScaffold.WindowSizeClass.LARGE, scaffold.activeSizeClass());

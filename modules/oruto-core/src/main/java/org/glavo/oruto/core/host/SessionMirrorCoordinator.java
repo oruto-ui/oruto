@@ -41,7 +41,7 @@ final class SessionMirrorCoordinator {
     /// Executes guarded input callbacks on the UI writer.
     private final Consumer<Runnable> input;
     /// IME coordinator receiving remote IME adapter updates.
-    private final SessionImeCoordinator imeCoordinator;
+    private final SessionIMECoordinator imeCoordinator;
 
     /// Optional replication observer shared with owned popups.
     private @Nullable WindowHostSession.SurfaceObserver observer;
@@ -65,7 +65,7 @@ final class SessionMirrorCoordinator {
     /// Creates a mirror, embedding, and external-surface coordinator for one session.
     SessionMirrorCoordinator(Surface surface, ControllerSelectionPolicy controllerPolicy,
                              ControllerSubscriptions pads, List<PopupSession> popups,
-                             Consumer<Runnable> input, SessionImeCoordinator imeCoordinator) {
+                             Consumer<Runnable> input, SessionIMECoordinator imeCoordinator) {
         this.surface = surface;
         this.controllerPolicy = controllerPolicy;
         this.pads = pads;
@@ -128,7 +128,7 @@ final class SessionMirrorCoordinator {
         for (var popup : popups) popup.remoteControllers(remotePads);
         remoteDrop = remote == null ? null : remote.queryCapability(DropTargetCapability.class);
         if (remoteDrop != null) remoteDrop.setDropHandler(dropDispatch);
-        imeCoordinator.setRemoteIme(remote == null ? null : remote.queryCapability(
+        imeCoordinator.setRemoteIME(remote == null ? null : remote.queryCapability(
                 org.glavo.oruto.spi.ime.IMEInputCapability.class));
     }
 
@@ -217,14 +217,14 @@ final class SessionMirrorCoordinator {
     }
 
     /// Resolves an offscreen hardware Z-buffered 3D frame descriptor for an accelerated main view.
-    @Nullable External3DFrame resolveExternal3dFrame(ExternalSurfaceId id) {
+    @Nullable External3DFrame resolveExternal3DFrame(ExternalSurfaceId id) {
         @Nullable var channel = externalChannels.get(id);
         return channel != null && id.equals(channel.viewId()) ? channel.frame3D() : null;
     }
 
     /// Releases cached GPU 3D resources for all retired and currently mounted channels on {@code deviceGeneration}.
-    void releaseExternal3dResources(long deviceGeneration) {
-        drainRetiredExternal3d(deviceGeneration);
+    void releaseExternal3DResources(long deviceGeneration) {
+        drainRetiredExternal3D(deviceGeneration);
         for (var entry : externalChannels.entrySet()) {
             var ch = entry.getValue();
             if (!entry.getKey().equals(ch.viewId())) continue;
@@ -234,7 +234,7 @@ final class SessionMirrorCoordinator {
     }
 
     /// Drains any unmounted 3D producers and releases their resources for {@code deviceGeneration}.
-    void drainRetiredExternal3d(long deviceGeneration) {
+    void drainRetiredExternal3D(long deviceGeneration) {
         @Nullable External3DProducer producer;
         while ((producer = retired3d.poll()) != null) {
             producer.releaseDeviceResources(deviceGeneration);

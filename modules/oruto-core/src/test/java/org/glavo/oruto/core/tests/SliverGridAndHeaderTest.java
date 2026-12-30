@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.Button;
@@ -32,8 +32,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class SliverGridAndHeaderTest {
     /// Publishes the first layout without hiding any continuation.
-    private static UiRuntime mount(Widget root, int width, int height) {
-        var ui = new UiRuntime();
+    private static UIRuntime mount(Widget root, int width, int height) {
+        var ui = new UIRuntime();
         ui.configureViewport(new Size(width, height), 1, Color.WHITE);
         ui.mount(root, Environment.empty().with(Environment.REDUCED_MOTION, true));
         ui.commitFrame(0);
@@ -41,7 +41,7 @@ final class SliverGridAndHeaderTest {
     }
 
     /// Dispatches one contact and commits any resulting frame.
-    private static void touch(UiRuntime ui, PointerAction action, float x, float y, long ms) {
+    private static void touch(UIRuntime ui, PointerAction action, float x, float y, long ms) {
         long time = ms * 1_000_000;
         ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.TOUCH, action, x, y, time,
                 ui.surfaceGeneration(), ui.commitVersion()));
@@ -49,7 +49,7 @@ final class SliverGridAndHeaderTest {
     }
 
     /// Allows budget and measurement continuations to finish without polling at rest.
-    private static void settle(UiRuntime ui) {
+    private static void settle(UIRuntime ui) {
         for (int i = 0; i < 20 && ui.hasPendingWork(); i++) ui.commitFrame(ui.commitVersion() + 1);
         assertFalse(ui.hasPendingWork());
         assertEquals(0, ui.activeTickers());
@@ -66,19 +66,19 @@ final class SliverGridAndHeaderTest {
     }
 
     /// Reads the final world position including scene translation.
-    private static Rect bounds(UiRuntime ui, Widget widget) {
+    private static Rect bounds(UIRuntime ui, Widget widget) {
         var frame = Objects.requireNonNull(ui.lastHitTestSnapshot());
         return Objects.requireNonNull(frame.entry(widget, null)).worldBounds();
     }
 
     /// Commits a logical offset and any newly exposed slots.
-    private static void seek(UiRuntime ui, SliverViewport view, double offset) {
+    private static void seek(UIRuntime ui, SliverViewport view, double offset) {
         view.scrollTo(offset);
         settle(ui);
     }
 
     /// Sends a complete tap at a single world coordinate.
-    private static void tap(UiRuntime ui, float x, float y, long ms) {
+    private static void tap(UIRuntime ui, float x, float y, long ms) {
         touch(ui, DOWN, x, y, ms);
         touch(ui, UP, x, y, ms + 1);
     }
@@ -328,7 +328,7 @@ final class SliverGridAndHeaderTest {
     }
 
     /// The last painted direct slot is also the first eligible hit target.
-    private static long lastPainted(UiRuntime ui) {
+    private static long lastPainted(UIRuntime ui) {
         var root = Objects.requireNonNull(ui.lastScene()).root();
         var scroll = assertInstanceOf(ScrollNode.class, root);
         return assertInstanceOf(GroupNode.class, scroll.child()).children().getLast().nodeId();

@@ -36,7 +36,7 @@ public final class AppRenderResources {
                                                                  ExternalSurfaceId id, boolean depthPass) {
         if (session == null) return null;
         if (depthPass) {
-            @Nullable var scene = session.resolveExternal3dFrame(id);
+            @Nullable var scene = session.resolveExternal3DFrame(id);
             if (scene != null) {
                 return new SceneExternalSurface.Rendered3D(scene.width(), scene.height(), scene.revision(),
                         scene.producer());

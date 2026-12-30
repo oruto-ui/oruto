@@ -16,7 +16,7 @@ public record Ray(Vec3 origin, Vec3 direction) {
     }
 
     /// Slab intersection test returning the nearest non-negative hit distance, or {@link Float#NaN} on miss.
-    public float intersectAabb(Aabb box) {
+    public float intersectAABB(AABB box) {
         if (box.isEmpty()) return Float.NaN;
         float tmin = 0f;
         float tmax = Float.POSITIVE_INFINITY;

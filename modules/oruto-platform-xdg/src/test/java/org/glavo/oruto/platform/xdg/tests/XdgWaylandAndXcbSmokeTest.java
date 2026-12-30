@@ -2,7 +2,7 @@ package org.glavo.oruto.platform.xdg.tests;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.widgets.Box;
@@ -187,7 +187,7 @@ final class XdgWaylandAndXcbSmokeTest {
                 var cursor = Objects.requireNonNull(window.queryCapability(CursorCapability.class));
                 for (var shape : CursorShape.values()) cursor.setCursor(shape);
                 assertNotNull(window.queryCapability(DropTargetCapability.class));
-                try (var session = new WindowHostSession(host, window, new UiRuntime(), new CPUSurfacePresenter()::present,
+                try (var session = new WindowHostSession(host, window, new UIRuntime(), new CPUSurfacePresenter()::present,
                         new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                     session.mount(Box.create().width(60).height(32));
                     long initial = session.presentedCommitVersion();

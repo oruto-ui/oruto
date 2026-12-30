@@ -149,7 +149,7 @@ final class Material3ControlSkinsTest {
 
     /// Confirms `Spinner`, indeterminate `ProgressBar`, and `ToggleSwitch` offload animation to compositor tracks.
     @Test
-    void compositionOffloadReportsZeroUiTickers() {
+    void compositionOffloadReportsZeroUITickers() {
         var toggle = ToggleSwitch.controlled("Anim", Signal.ofBoolean(false), ignored -> {});
         var progress = ProgressBar.indeterminate();
         var spinner = Spinner.create();

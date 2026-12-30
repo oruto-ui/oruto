@@ -172,7 +172,7 @@ final class HeadlessOutputRunner {
     /// Advances virtual time exactly once per committed frame.
     private static void render(VirtualOutputHost host, VirtualOutputSurface window, SurfacePresenter presenter,
                                long[] clock, int count, boolean transparent) {
-        try (var session = new WindowHostSession(host, window, new UiRuntime(), presenter,
+        try (var session = new WindowHostSession(host, window, new UIRuntime(), presenter,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.setBackgroundColor(transparent ? Color.TRANSPARENT : Color.argb8(0xffedf2fa));
             var card = new LowerThird();

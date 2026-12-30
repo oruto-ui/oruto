@@ -158,13 +158,13 @@ final class ThemeAndContrastTest {
             app.mount(Column.create().gap(12).children(outer, local));
             var id = inner.mountId();
             var behavior = inner.behavior();
-            var initial = app.renderPng(SceneRenderResources.EMPTY);
+            var initial = app.renderPNG(SceneRenderResources.EMPTY);
             app.runtime().runEventBatch(() -> signal.set(Themes.dark().withDensity(Density.TOUCH)));
             app.commit();
             assertSame(Themes.light(), outer.theme());
             assertEquals(ThemeAppearance.DARK, inner.theme().appearance());
             assertEquals(40, app.requireByTestTag("inside").bounds().height());
-            assertFalse(Arrays.equals(initial, app.renderPng(SceneRenderResources.EMPTY)));
+            assertFalse(Arrays.equals(initial, app.renderPNG(SceneRenderResources.EMPTY)));
             var skins = SkinRegistry.EMPTY.with(ActionButton.class, Block::new);
             app.runtime().runEventBatch(() -> signal.set(Themes.light().withSkins(skins)));
             app.commit();

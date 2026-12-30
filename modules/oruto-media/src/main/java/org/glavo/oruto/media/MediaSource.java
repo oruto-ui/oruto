@@ -14,9 +14,9 @@ import java.util.Objects;
 public sealed interface MediaSource {
     /// A resource with optional request headers.
     @NotNullByDefault
-    record UriSource(URI uri, @Unmodifiable Map<String, String> headers) implements MediaSource {
+    record URISource(URI uri, @Unmodifiable Map<String, String> headers) implements MediaSource {
         /// Copies all headers and rejects null entries.
-        public UriSource {
+        public URISource {
             Objects.requireNonNull(uri);
             headers = Map.copyOf(headers);
         }
@@ -43,10 +43,10 @@ public sealed interface MediaSource {
     }
 
     /// Opens a URI without additional request headers.
-    static UriSource of(URI uri) { return of(uri, Map.of()); }
+    static URISource of(URI uri) { return of(uri, Map.of()); }
 
     /// Opens a URI with a snapshot of the request headers.
-    static UriSource of(URI uri, Map<String, String> headers) { return new UriSource(uri, headers); }
+    static URISource of(URI uri, Map<String, String> headers) { return new URISource(uri, headers); }
 
     /// Refers to a local file.
     static FileSource of(Path path) { return new FileSource(path); }

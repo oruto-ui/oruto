@@ -279,12 +279,12 @@ public final class WebKitGtkEngine implements NativeHostWebViewEngine {
         }
     }
     /// Loads a URL.
-    @Override public void loadUrl(String url) {
+    @Override public void loadURL(String url) {
         if (closed || web.address() == 0) return;
         try (var a = Arena.ofConfined()) { call("vpp", fn("webkit_web_view_load_uri"), web, a.allocateFrom(url)); }
     }
     /// Loads an inline document.
-    @Override public void loadHtml(String html, @Nullable String base) {
+    @Override public void loadHTML(String html, @Nullable String base) {
         if (closed || web.address() == 0) return;
         try (var a = Arena.ofConfined()) {
             call("vppp", fn("webkit_web_view_load_html"), web, a.allocateFrom(html), base == null ? NULL : a.allocateFrom(base));

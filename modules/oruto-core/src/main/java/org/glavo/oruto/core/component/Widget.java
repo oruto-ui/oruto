@@ -22,7 +22,7 @@ import org.glavo.oruto.core.dnd.DragActivation;
 import org.glavo.oruto.core.dnd.DragSourceHandler;
 import org.glavo.oruto.core.dnd.WidgetDropHandler;
 import org.glavo.oruto.core.focus.*;
-import org.glavo.oruto.core.input.UiNavigationEvent;
+import org.glavo.oruto.core.input.UINavigationEvent;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.EffectScope;
@@ -35,7 +35,7 @@ import org.glavo.oruto.core.MountGuard;
 import org.glavo.oruto.core.MountId;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.semantics.SemanticRole;
-import org.glavo.oruto.core.UiRuntime;
+import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.GestureRecognizer;
@@ -80,7 +80,7 @@ public abstract class Widget implements LayoutParticipant {
     private static final PropertyKey<FocusNeighbors> NEIGHBORS = new PropertyKey<>();
 
     /// Optional semantic handlers share the sparse event store.
-    private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<UiNavigationEvent>>>> NAVIGATION = new PropertyKey<>();
+    private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<UINavigationEvent>>>> NAVIGATION = new PropertyKey<>();
 
     /// Optional policy registration.
     private static final PropertyKey<HitTestPolicy> POLICY = new PropertyKey<>();
@@ -862,7 +862,7 @@ public abstract class Widget implements LayoutParticipant {
     protected void onMount() {}
 
     /// Current single-writer host. Requires a mounted widget.
-    public final UiRuntime runtime() {
+    public final UIRuntime runtime() {
         return host().runtime();
     }
 
@@ -1109,18 +1109,18 @@ public abstract class Widget implements LayoutParticipant {
     }
 
     /// Listens at the target or as an ancestor during bubbling.
-    public final Widget onNavigation(Consumer<RoutedEventContext<UiNavigationEvent>> listener) {
+    public final Widget onNavigation(Consumer<RoutedEventContext<UINavigationEvent>> listener) {
         onNavigation(EventPhase.AT_TARGET, listener);
         return onNavigation(EventPhase.BUBBLING, listener);
     }
 
     /// Installs a semantic handler for one routing phase.
-    public final Widget onNavigation(EventPhase phase, Consumer<RoutedEventContext<UiNavigationEvent>> listener) {
+    public final Widget onNavigation(EventPhase phase, Consumer<RoutedEventContext<UINavigationEvent>> listener) {
         return listen(NAVIGATION, phase, listener);
     }
 
     /// Delivers the current navigation phase.
-    public final void deliverNavigation(RoutedEventContext<UiNavigationEvent> context) {
+    public final void deliverNavigation(RoutedEventContext<UINavigationEvent> context) {
         deliver(NAVIGATION, context);
     }
 
