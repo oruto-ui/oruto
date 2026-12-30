@@ -417,6 +417,8 @@ final class SessionEnvironmentCoordinator {
         if (desktop != null) environment = environment.with(Environment.DESKTOP_LAUNCH, desktop);
         environment = environment.with(Environment.SYSTEM_POWER, powerState);
         if (clipboard != null) environment = environment.with(Environment.CLIPBOARD, clipboard);
+        @Nullable var primarySelection = host.queryCapability(org.glavo.oruto.spi.clipboard.PrimarySelectionCapability.class);
+        if (primarySelection != null) environment = environment.with(Environment.PRIMARY_SELECTION, primarySelection);
         environment = environment.with(Environment.UI_EXECUTOR, task -> host.eventLoop().post(() -> input.accept(task)));
         @Nullable var dialogs = host.queryCapability(FileDialogCapability.class);
         if (dialogs != null) environment = environment.with(Environment.FILE_DIALOG, dialogs);

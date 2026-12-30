@@ -162,7 +162,8 @@ public final class WaylandHost implements XDGDisplay {
             case "ext_background_effect_manager_v1", "wl_shm", "wp_fractional_scale_manager_v1", "wp_viewporter",
                     "zwp_text_input_manager_v3", "wp_cursor_shape_manager_v1", "zxdg_decoration_manager_v1",
                     "zwp_relative_pointer_manager_v1", "zwp_pointer_constraints_v1",
-                    "zwp_idle_inhibit_manager_v1", "xdg_activation_v1", "wp_color_manager_v1" -> 1;
+                    "zwp_idle_inhibit_manager_v1", "xdg_activation_v1", "wp_color_manager_v1",
+                    WaylandPrimarySelection.GLOBAL_NAME -> 1;
             default -> 0;
         };
         if (max == 0 || globals.containsKey(name)) return;
@@ -267,6 +268,20 @@ public final class WaylandHost implements XDGDisplay {
     }
 
     /// Optional global or a null pointer.
+    /// Lazily created optional Wayland primary selection handler.
+    private @Nullable WaylandPrimarySelection primarySelection;
+
+    /// Returns the Wayland primary selection handler, or {@code null} when the compositor lacks the global.
+    public @Nullable WaylandPrimarySelection primarySelection() {
+        var manager = global(WaylandPrimarySelection.GLOBAL_NAME);
+        var seatProxy = global("wl_seat");
+        if (manager.address() == 0 || seatProxy.address() == 0) return null;
+        if (primarySelection == null) {
+            primarySelection = new WaylandPrimarySelection(this, manager, seatProxy);
+        }
+        return primarySelection;
+    }
+
     MemorySegment global(String name) { return globals.getOrDefault(name, NULL); }
 
     /// Protocol version inherited by new child proxies.

@@ -170,6 +170,15 @@ public final class XDGPlatformHost implements PlatformHost {
         if (type == org.glavo.oruto.spi.host.SystemPowerCapability.class) return type.cast(power);
         if (type == FileDialogCapability.class) return type.cast(dialogs);
         if (type == SystemAppearanceCapability.class) return type.cast(appearance);
+        if (type == org.glavo.oruto.spi.clipboard.PrimarySelectionCapability.class) {
+            if (display instanceof org.glavo.oruto.platform.xdg.internal.xcb.XCBHost xcb) {
+                return type.cast(xcb.primarySelection());
+            }
+            if (display instanceof org.glavo.oruto.platform.xdg.internal.wayland.WaylandHost wl) {
+                return type.cast(wl.primarySelection());
+            }
+            return null;
+        }
         return type == ClipboardCapability.class ? type.cast(display) : null;
     }
 

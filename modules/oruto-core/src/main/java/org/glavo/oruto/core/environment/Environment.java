@@ -20,6 +20,7 @@ import org.glavo.oruto.spi.host.DesktopLaunchCapability;
 import org.glavo.oruto.spi.host.DisplayMedium;
 import org.glavo.oruto.spi.host.SystemPowerState;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
+import org.glavo.oruto.spi.clipboard.PrimarySelectionCapability;
 import org.glavo.oruto.spi.dialog.FileDialogCapability;
 import org.glavo.oruto.spi.dialog.FileTransferCapability;
 import org.glavo.oruto.spi.host.SystemAppearance;
@@ -61,6 +62,9 @@ public final class Environment {
     public static final EnvironmentKey<ClipboardCapability> CLIPBOARD = EnvironmentKey.of(() -> {
         throw new IllegalStateException("No host clipboard");
     });
+    /// Optional X11/Wayland primary selection (middle-click paste) distinct from {@link #CLIPBOARD}.
+    public static final EnvironmentKey<@Nullable PrimarySelectionCapability> PRIMARY_SELECTION =
+            EnvironmentKey.of(() -> null);
     /// Marshals background completions onto the UI thread. Headless inline callbacks must run on that thread.
     public static final EnvironmentKey<Executor> UI_EXECUTOR = EnvironmentKey.of(() -> Runnable::run);
     /// Resolves inherited family and style preferences for text widgets.

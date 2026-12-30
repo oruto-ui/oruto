@@ -11,7 +11,7 @@ dependencies {
     testImplementation(project(":oruto-gpu-vulkan"))
 }
 
-val access = listOf("internal", "internal.wayland", "internal.dbus", "internal.portal", "internal.a11y").map {
+val access = listOf("internal", "internal.wayland", "internal.xcb", "internal.dbus", "internal.portal", "internal.a11y").map {
     "--add-exports=org.glavo.oruto.platform.xdg/org.glavo.oruto.platform.xdg.$it=org.glavo.oruto.platform.xdg.tests"
 }
 tasks.compileTestJava { options.compilerArgs.addAll(access) }

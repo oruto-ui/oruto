@@ -42,6 +42,17 @@ public final class DevToolsOverlayPainter implements OverlayPainter {
                 if (!r.isEmpty() && fade > 0) flash(canvas, r, fade, 32 / session.scaleFactor());
             }
         }
+        boolean showOverdraw = session.isOverdrawEnabled();
+        boolean showLayers = session.isLayerBoundsEnabled();
+        @Nullable OverdrawAnalyzer.Result analysis = null;
+        if (showOverdraw || showLayers) {
+            @Nullable var scene = session.lastScene();
+            if (scene != null) {
+                analysis = OverdrawAnalyzer.analyze(scene, area, OverdrawAnalyzer.DEFAULT_CELL_SIZE, showOverdraw, showLayers);
+                if (showOverdraw) paintOverdraw(canvas, area, analysis);
+                if (showLayers) paintLayerBoundaries(canvas, area, analysis);
+            }
+        }
         @Nullable Widget target = session.isPickerActive() ? session.hovered() : null;
         if (target == null) target = session.selected();
         if (target != null && target.isMounted()) highlight(canvas, area, target);
@@ -54,12 +65,57 @@ public final class DevToolsOverlayPainter implements OverlayPainter {
                         : String.format(Locale.ROOT, "%.2f ms%s", last.presentMicros() / 1000d,
                         stage.isEmpty() ? "" : " (" + stage + ")");
                 String regions = last.transferRegions() > 0 ? "  " + last.transferRegions() + " regions" : "";
-                String label = String.format(Locale.ROOT, "%d FPS  Commit %.2f ms  Present %s  %.0f%%  %d rects  %d tiles%s  Sync %s  %d nodes  %d tickers",
+                String overdrawInfo = analysis != null && showOverdraw
+                        ? String.format(Locale.ROOT, "  Overdraw %.1fx (max %dx)",
+                        analysis.averageOverdraw(), analysis.maxOverdraw())
+                        : "";
+                String label = String.format(Locale.ROOT, "%d FPS  Commit %.2f ms  Present %s  %.0f%%  %d rects  %d tiles%s%s  Sync %s  %d nodes  %d tickers",
                         session.telemetry().fps(), last.commitMicros() / 1000d, present,
-                        last.damageRatio() * 100, last.damageRects(), last.tiles(), regions, last.syncLabel(),
+                        last.damageRatio() * 100, last.damageRects(), last.tiles(), regions, overdrawInfo, last.syncLabel(),
                         last.nodes(), last.tickers());
                 pill(canvas, area, 10, area.maxY() - 34, label);
             }
+        }
+    }
+
+    /// Renders coarse false-color overdraw cells (`2x` blue, `3x` green, `4x` amber, `5x+` red).
+    private static void paintOverdraw(Canvas canvas, Rect area, OverdrawAnalyzer.Result result) {
+        int size = result.cellSize();
+        var blue = Brush.solid(Color.srgb8(40, 120, 255, 64));
+        var green = Brush.solid(Color.srgb8(34, 197, 94, 72));
+        var amber = Brush.solid(Color.srgb8(245, 158, 11, 88));
+        var red = Brush.solid(Color.srgb8(239, 68, 68, 104));
+        for (int r = 0; r < result.rows(); r++) {
+            float y = area.y() + r * size;
+            float h = Math.min(size, area.maxY() - y);
+            for (int c = 0; c < result.cols(); c++) {
+                int count = result.countAt(c, r);
+                if (count < 2) continue;
+                float x = area.x() + c * size;
+                float w = Math.min(size, area.maxX() - x);
+                var brush = count == 2 ? blue : count == 3 ? green : count == 4 ? amber : red;
+                canvas.fillRect(new Rect(x, y, w, h), brush);
+            }
+        }
+    }
+
+    /// Outlines layers (teal for `STATIC_SUBTREE`, violet otherwise), scroll viewports (cyan), and clips (amber).
+    private static void paintLayerBoundaries(Canvas canvas, Rect area, OverdrawAnalyzer.Result result) {
+        var teal = Brush.solid(Color.srgb8(20, 184, 166, 220));
+        var violet = Brush.solid(Color.srgb8(139, 92, 246, 200));
+        var cyan = Brush.solid(Color.srgb8(6, 182, 212, 180));
+        var amber = Brush.solid(Color.srgb8(245, 158, 11, 160));
+        for (var entry : result.boundaries()) {
+            var r = entry.bounds().intersect(area);
+            if (r.isEmpty()) continue;
+            var brush = switch (entry.kind()) {
+                case STATIC_SUBTREE_LAYER -> teal;
+                case LAYER -> violet;
+                case SCROLL -> cyan;
+                case CLIP -> amber;
+            };
+            float stroke = entry.kind() == OverdrawAnalyzer.BoundaryKind.STATIC_SUBTREE_LAYER ? 2f : 1f;
+            canvas.strokeRoundedRect(RoundedRect.of(r, org.glavo.oruto.base.geometry.CornerRadii.ZERO), stroke, brush);
         }
     }
 

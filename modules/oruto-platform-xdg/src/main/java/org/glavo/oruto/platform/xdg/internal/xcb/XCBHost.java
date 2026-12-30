@@ -91,6 +91,13 @@ public final class XCBHost implements XDGDisplay, GlobalShortcutCapability {
     final Map<Integer, XCBSurface> windows = new HashMap<>();
     /// Selection owner independent of visible windows.
     final XCBSelection selection;
+    /// Optional X11 PRIMARY selection owner for middle-click paste.
+    private final XCBPrimarySelection primarySelection;
+
+    /// Returns the X11 `XA_PRIMARY` selection handler.
+    public XCBPrimarySelection primarySelection() {
+        return primarySelection;
+    }
     /// Cursor font shared across windows.
     private final int font;
     /// Allocated cursor handles.
@@ -113,6 +120,7 @@ public final class XCBHost implements XDGDisplay, GlobalShortcutCapability {
             resizeRoot(u16(api.screen,20),u16(api.screen,22));
             api.request("change_window_attributes", api.root, 1 << 11, api.arena.allocateFrom(JAVA_INT,1 << 17));
             selection = new XCBSelection(this);
+            primarySelection = new XCBPrimarySelection(this);
             font = api.id();
             api.request("open_font", font, 6, api.arena.allocateFrom("cursor"));
         } catch (Throwable t) {
@@ -237,7 +245,12 @@ public final class XCBHost implements XDGDisplay, GlobalShortcutCapability {
         if (selection.notification(type, event)) return;
         if (type == 28) selection.propertyChanged(event);
         if (type == 34) { keymap.clear(); return; }
-        if (type >= 29 && type <= 31) { selection.event(type, event); return; }
+        if (type >= 29 && type <= 31) {
+            if (!primarySelection.event(type, event)) {
+                selection.event(type, event);
+            }
+            return;
+        }
         int offset = type >= 2 && type <= 8 ? 12 : type == 22 || type == 18 || type == 19 ? 8 : 4;
         @Nullable var window = windows.get(event.get(JAVA_INT, offset));
         if (window == null) return;
@@ -277,6 +290,7 @@ public final class XCBHost implements XDGDisplay, GlobalShortcutCapability {
                     else first.addSuppressed(failure);
                 }
             }
+            primarySelection.close();
             selection.close();
         } finally {
             api.close();

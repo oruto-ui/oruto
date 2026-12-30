@@ -19,6 +19,10 @@ public final class DevToolsState {
     final Signal<Boolean> flash = Signal.of(false);
     /// Statistics pill.
     final Signal<Boolean> hud = Signal.of(false);
+    /// Overdraw density heatmap overlay.
+    final Signal<Boolean> overdraw = Signal.of(false);
+    /// Layer, clip, scroll, and static-subtree raster cache boundary overlay.
+    final Signal<Boolean> layerBounds = Signal.of(false);
 
     /// Owned by a session.
     DevToolsState() {}
@@ -35,4 +39,8 @@ public final class DevToolsState {
     public ReadableSignal<Boolean> dirtyFlashEnabled() { return flash; }
     /// Statistics pill.
     public ReadableSignal<Boolean> hudVisible() { return hud; }
+    /// Overdraw density heatmap overlay.
+    public ReadableSignal<Boolean> overdrawEnabled() { return overdraw; }
+    /// Layer, clip, scroll, and static-subtree raster cache boundary overlay.
+    public ReadableSignal<Boolean> layerBoundsEnabled() { return layerBounds; }
 }

@@ -143,6 +143,8 @@ public final class DevToolsSession implements AutoCloseable {
             setSimulatedDelayMillis(0);
             state.picker.set(false);
             state.hud.set(false);
+            state.overdraw.set(false);
+            state.layerBounds.set(false);
             setDirtyFlashEnabled(false);
             hover = null;
         }
@@ -245,6 +247,26 @@ public final class DevToolsSession implements AutoCloseable {
     }
     /// Statistics visibility.
     public boolean isHudVisible() { return state.hud.peek(); }
+    /// Overdraw heatmap overlay visibility.
+    public boolean isOverdrawEnabled() { return state.overdraw.peek(); }
+    /// Enables or disables the overdraw heatmap overlay.
+    public void setOverdrawEnabled(boolean value) {
+        if (value) setOpen(true);
+        state.overdraw.set(value);
+        refresh();
+    }
+    /// Layer/clip/scroll/cache boundary overlay visibility.
+    public boolean isLayerBoundsEnabled() { return state.layerBounds.peek(); }
+    /// Enables or disables the layer, clip, scroll, and static-subtree cache boundary overlay.
+    public void setLayerBoundsEnabled(boolean value) {
+        if (value) setOpen(true);
+        state.layerBounds.set(value);
+        refresh();
+    }
+    /// Latest published scene snapshot for read-only inspection overlays.
+    public @Nullable org.glavo.oruto.scene.tree.Scene lastScene() {
+        return runtime().lastScene();
+    }
     /// Shows the corner HUD.
     public void setHudVisible(boolean value) {
         if (value) setOpen(true);

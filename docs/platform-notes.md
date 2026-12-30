@@ -1,0 +1,31 @@
+# Oruto Platform Notes & Capability Matrix
+
+This document summarizes real platform capabilities, rendering paths, input semantics, and OS-specific limitations across all Oruto platform hosts.
+
+## Capability Matrix
+
+| Capability | Win32 | macOS | XDG Wayland | XDG X11 | KMS | Android | SDL3 | Web (JVM) | Wasm | Swing | TUI |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **GPU Backends** | D3D11 / Vulkan / GL 3.3 | Metal | Vulkan / GL 3.3 / GLES 3.0 | Vulkan / GL 3.3 / GLES 3.0 | GBM/EGL GLES 3.0 | Vulkan / GLES 3.0 | CPU only | WebGPU / WebGL2 | WebGPU / WebGL2 | CPU bridge | Cell grid |
+| **Software Render / Rotation** | Yes / Yes | Yes / Yes | Yes / Yes | Yes / Yes | Yes / Yes | Yes / Yes | Yes / Yes | Raster PNG / Yes | Canvas 2D / Yes | Yes / Yes | ANSI/VT |
+| **HiDPI / Fractional Scale** | Per-monitor | Retina | `wp_fractional_scale_v1` | XRandR/DPI | Config/EDID | Density DPI | Display scale | `devicePixelRatio` | `devicePixelRatio` | Component scale | 1× cells |
+| **IME / Surrounding Text** | TSF/IMM32 | `NSTextInputClient` | `zwp_text_input_manager_v3` | XIM | None | Android Input | Driver-dependent | DOM IME | DOM IME | Swing IME | Limited |
+| **Clipboard & Lazy MIME** | Yes (delayed render) | Yes | Yes | Yes (INCR) | No | Android bridge | Driver-dependent | Async Web API | Async Web API | AWT Clipboard | OSC 52 opt-in |
+| **Primary Selection (Middle-Click)** | No | No | Optional (`zwp_primary_selection_device_manager_v1`) | Yes (`XA_PRIMARY`) | No | No | No | No | No | No | No |
+| **Appearance / Accent / Text Scale** | Registry + DWM | AppKit | Portal D-Bus | Portal D-Bus | Default | Android config | SDL prefs | CSS media / root em | CSS media / root em | Default | Default |
+| **App Menu / Tray / Notifications** | Tray | `AppMenuRole` relocation + Tray | SNI Tray + Portal | SNI Tray + Portal | No | No | Driver-dependent | Browser title | Browser title | Host JFrame | No |
+| **File Dialogs** | Win32 IFileDialog | `NSOpenPanel` / `NSSavePanel` | XDG Portal | XDG Portal | No | No | Driver-dependent | Browser picker | Browser picker | Host JFrame | No |
+| **Native Views / WebView** | WebView2 / OSR | `WKWebView` | — | WebKitGTK | No | No | No | Sandboxed `<iframe>` | Sandboxed `<iframe>` | No | No |
+| **Controllers / Gamepad** | XInput / RawInput / GameInput | GameController | `evdev` / `inotify` | `evdev` / `inotify` | `evdev` / `libinput` | No | On-demand SDL3 | Gamepad API | Gamepad API | No | No |
+| **Wake Lock (`DISPLAY`/`SYSTEM`)** | Distinct | Distinct | Idle inhibit | Idle inhibit | No | No | SDL idle inhibit | Screen Wake Lock | Screen Wake Lock | No | No |
+| **Pointer Lock** | Yes | Yes | `zwp_pointer_constraints_v1` | Yes | No | No | Driver-dependent | Pointer Lock API | Pointer Lock API | No | No |
+
+## Host-Specific Notes
+
+- **Windows (`oruto-platform-win32`)**: 64-bit JVMs prefer D3D11 (flip-discard with WARP fallback), then Vulkan and OpenGL 3.3 Core. Win11 DWM exposes `DWMWA_WINDOW_CORNER_PREFERENCE`, `DWMWA_BORDER_COLOR`, and dark titlebar synchronization via `WindowFrameStyleCapability`. 32-bit Windows uses `oruto-win32-abi` (`stdcall`) or `oruto-platform-sdl3` with CPU rendering.
+- **macOS (`oruto-platform-macos`)**: `MacOSAppMenu` runs `MacOSMenuRelocator` to move `AppMenuRole.ABOUT`, `PREFERENCES`, `APPLICATION_SPECIFIC`, and `QUIT` into the system Application Menu (index 0) and removes emptied menus automatically.
+- **XDG Wayland (`oruto-platform-xdg`)**: Wayland compositors do not expose global window coordinates or client-side window minimization acknowledgments. Primary selection is exposed only when the compositor advertises `zwp_primary_selection_device_manager_v1`.
+- **XDG X11 (`oruto-platform-xdg`)**: Supports both `CLIPBOARD` (including ICCCM `INCR` transfers) and predefined atom `XA_PRIMARY` (`1`) for middle-click paste.
+- **Direct Console (`oruto-platform-kms`)**: Single full-screen DRM/KMS output on little-endian 64-bit Linux/FreeBSD. Software scanout rotation disables GBM/EGL zero-copy presentation for that frame.
+- **Browser Hosts (`oruto-platform-web`, `oruto-platform-wasm`)**: Support only `NORMAL` and `FULLSCREEN` window states subject to user activation. `WebMirrorRole.OBSERVE_ONLY` mirrors trigger automatic privacy redaction notifications via `WebMirrorEndpoint`.
+- **Swing Bridge (`oruto-platform-swing`)**: Isolates all `java.desktop` dependencies in an optional module; the Swing EDT owns UI mutations, input, and presentation callbacks.

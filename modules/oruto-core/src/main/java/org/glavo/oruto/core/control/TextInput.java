@@ -432,6 +432,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         start = first;
         end = last;
         selectionAnchor = first;
+        publishPrimarySelection();
         markDirty(DirtyDomain.PAINT);
     }
 
@@ -442,7 +443,17 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         int next = boundary(Math.max(0, focusOffset));
         start = Math.min(selectionAnchor, next);
         end = Math.max(selectionAnchor, next);
+        publishPrimarySelection();
         markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Publishes non-empty non-password selections to the optional Linux primary selection.
+    private void publishPrimarySelection() {
+        if (password || start >= end || !isMounted()) return;
+        @Nullable var primary = environment().get(Environment.PRIMARY_SELECTION);
+        if (primary != null) {
+            primary.writePrimary(document.substring(start, end));
+        }
     }
 
     /// Collapses line breaks so single-line inputs never expand vertically on multi-line paste.
@@ -790,6 +801,25 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         public void pointer(TextInput c, RoutedEventContext<PointerEvent> cx) {
             var event = cx.event();
             var action = event.action();
+            if (event.button() == 2 && action == PointerAction.DOWN) {
+                if (!c.editable()) return;
+                @Nullable var primary = c.environment().get(Environment.PRIMARY_SELECTION);
+                if (primary == null) return;
+                c.runtime().focusManager().requestFocus(new FocusTarget(c, null), false);
+                int caret = c.layout == null || c.hasPreedit() ? c.start : hitOffset(c, cx);
+                c.select(caret, caret);
+                var guard = c.mountGuard();
+                var executor = c.environment().get(Environment.UI_EXECUTOR);
+                primary.readPrimaryAsync().thenAccept(text -> {
+                    if (text == null || text.isEmpty()) return;
+                    executor.execute(() -> {
+                        if (!guard.isAlive() || !c.editable()) return;
+                        c.replace(c.start, c.end, text);
+                    });
+                });
+                cx.preventDefault();
+                return;
+            }
             if (event.button() > 1 && (action == PointerAction.DOWN || action == PointerAction.UP)) return;
             var dispatcher = c.runtime().inputDispatcher();
             if (action == PointerAction.DOWN) {

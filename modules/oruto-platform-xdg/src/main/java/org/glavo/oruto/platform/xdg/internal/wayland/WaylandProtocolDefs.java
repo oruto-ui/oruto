@@ -53,6 +53,18 @@ public final class WaylandProtocolDefs {
         define("wl_data_device_manager", 4,
                 "create_data_source:n:wl_data_source get_data_device:no:wl_data_device:wl_seat release:4",
                 "");
+        define("zwp_primary_selection_offer_v1", 1,
+                "receive:sh destroy:",
+                "offer:s");
+        define("zwp_primary_selection_source_v1", 1,
+                "offer:s destroy:",
+                "send:sh cancelled:");
+        define("zwp_primary_selection_device_v1", 1,
+                "set_selection:?ou:zwp_primary_selection_source_v1 destroy:",
+                "data_offer:n:zwp_primary_selection_offer_v1 selection:?o:zwp_primary_selection_offer_v1");
+        define("zwp_primary_selection_device_manager_v1", 1,
+                "create_source:n:zwp_primary_selection_source_v1 get_device:no:zwp_primary_selection_device_v1:wl_seat destroy:",
+                "");
         define("wl_surface", 7,
                 "destroy: attach:?oii:wl_buffer damage:iiii frame:n:wl_callback set_opaque_region:?o:wl_region set_input_region:?o:wl_region commit: set_buffer_transform:2i set_buffer_scale:3i damage_buffer:4iiii offset:5ii get_release:7n:wl_callback",
                 "enter:o:wl_output leave:o:wl_output preferred_buffer_scale:6i preferred_buffer_transform:6u");

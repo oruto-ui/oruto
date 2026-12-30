@@ -180,6 +180,10 @@ public final class DevToolsDrawer extends ContainerWidget implements OverlayPain
                         simButton("Reduced motion", () -> session.setReducedMotionOverride(
                                 !session.appRoot().environment().get(Environment.REDUCED_MOTION)),
                                 () -> session.appRoot().environment().get(Environment.REDUCED_MOTION))),
+                row(simButton("Overdraw", () -> session.setOverdrawEnabled(!session.isOverdrawEnabled()),
+                                session::isOverdrawEnabled),
+                        simButton("Layers", () -> session.setLayerBoundsEnabled(!session.isLayerBoundsEnabled()),
+                                session::isLayerBoundsEnabled)),
                 row(button("Time 1x", () -> session.setTimeScale(1)),
                         button("Time 0.25x", () -> session.setTimeScale(.25f)),
                         button("Time 0.1x", () -> session.setTimeScale(.1f))),
