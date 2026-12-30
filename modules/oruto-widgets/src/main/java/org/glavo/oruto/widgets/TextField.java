@@ -12,7 +12,7 @@ import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.style.*;
 import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.scene.Brush;
-import org.glavo.oruto.spi.ime.ImeInputMode;
+import org.glavo.oruto.spi.ime.IMEInputMode;
 import org.glavo.oruto.widgets.icon.*;
 import org.glavo.oruto.theme.*;
 import org.jetbrains.annotations.*;
@@ -98,7 +98,7 @@ public sealed class TextField extends Component implements FormInputContainer pe
         markDirty(DirtyDomain.STYLE);
         return this;
     }
-    public TextField inputMode(ImeInputMode mode) { input.inputMode(mode); return this; }
+    public TextField inputMode(IMEInputMode mode) { input.inputMode(mode); return this; }
     public TextField selectAllOnKeyboardFocus(boolean enabled) { input.selectAllOnKeyboardFocus(enabled); return this; }
     public TextField onChange(Consumer<String> change) { listener = change; return this; }
     public TextField onSubmit(Runnable action) { input.onSubmit(action); return this; }

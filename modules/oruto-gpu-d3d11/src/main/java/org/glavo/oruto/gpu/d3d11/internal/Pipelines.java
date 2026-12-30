@@ -18,13 +18,13 @@ final class Pipelines implements AutoCloseable {
     /// Created references in ownership order.
     private final ArrayList<Com> states = new ArrayList<>();
     /// Vertex programs by portable pipeline.
-    final MemorySegment @Unmodifiable [] vs = new MemorySegment[GpuPipelineKind.values().length];
+    final MemorySegment @Unmodifiable [] vs = new MemorySegment[GPUPipelineKind.values().length];
     /// Pixel programs by portable pipeline.
     final MemorySegment @Unmodifiable [] ps = new MemorySegment[vs.length];
     /// Blend states.
-    final MemorySegment @Unmodifiable [] blends = new MemorySegment[GpuBlendState.values().length];
+    final MemorySegment @Unmodifiable [] blends = new MemorySegment[GPUBlendState.values().length];
     /// Clamp samplers.
-    final MemorySegment @Unmodifiable [] samplers = new MemorySegment[GpuFilterMode.values().length];
+    final MemorySegment @Unmodifiable [] samplers = new MemorySegment[GPUFilterMode.values().length];
     /// Instance elements.
     final MemorySegment layout;
     /// Scissored triangle strips.
@@ -34,12 +34,12 @@ final class Pipelines implements AutoCloseable {
     /// Device pointer.
     private final MemorySegment device;
     /// Lazily initialized 3D mesh pipelines and state caches.
-    private final MemorySegment @Unmodifiable [] meshVs = new MemorySegment[Gpu3dPipelineKind.values().length];
-    private final MemorySegment @Unmodifiable [] meshPs = new MemorySegment[Gpu3dPipelineKind.values().length];
+    private final MemorySegment @Unmodifiable [] meshVs = new MemorySegment[GPU3DPipelineKind.values().length];
+    private final MemorySegment @Unmodifiable [] meshPs = new MemorySegment[GPU3DPipelineKind.values().length];
     private @Nullable MemorySegment meshLayout;
     private @Nullable MemorySegment meshUniforms;
-    private final MemorySegment @Nullable [] cullRasters = new MemorySegment[GpuCullMode.values().length];
-    private final Map<GpuDepthState, MemorySegment> depthStates = new HashMap<>();
+    private final MemorySegment @Nullable [] cullRasters = new MemorySegment[GPUCullMode.values().length];
+    private final Map<GPUDepthState, MemorySegment> depthStates = new HashMap<>();
     /// Process-wide shader cache independent of device generations.
     private static final Map<String, MemorySegment> CACHE = new HashMap<>();
 
@@ -48,7 +48,7 @@ final class Pipelines implements AutoCloseable {
         this.device = device;
         try (var arena = Arena.ofConfined()) {
             MemorySegment input = NULL;
-            for (var pipeline : GpuPipelineKind.values()) {
+            for (var pipeline : GPUPipelineKind.values()) {
                 int i = pipeline.ordinal();
                 String name = pipeline.name().toLowerCase(Locale.ROOT);
                 var vertex = compiled("vs_" + name, "vs_5_0");
@@ -60,11 +60,11 @@ final class Pipelines implements AutoCloseable {
             layout = input;
             uniforms = keep(create(CreateBuffer, device, ints(arena, 32, 0, 4, 0, 0, 0), NULL));
             raster = keep(create(CreateRasterizerState, device, ints(arena, 3, 1, 0, 0, 0, 0, 1, 1, 0, 0)));
-            for (var filter : GpuFilterMode.values()) {
-                var desc = ints(arena, filter == GpuFilterMode.NEAREST ? 0 : 0x15, 3, 3, 3, 0, 1, 1, 0, 0, 0, 0, 0, 0);
+            for (var filter : GPUFilterMode.values()) {
+                var desc = ints(arena, filter == GPUFilterMode.NEAREST ? 0 : 0x15, 3, 3, 3, 0, 1, 1, 0, 0, 0, 0, 0, 0);
                 samplers[filter.ordinal()] = keep(create(CreateSamplerState, device, desc));
             }
-            for (var mode : GpuBlendState.values()) blends[mode.ordinal()] = blend(arena, mode);
+            for (var mode : GPUBlendState.values()) blends[mode.ordinal()] = blend(arena, mode);
         } catch (RuntimeException | Error failure) {
             close();
             throw failure;
@@ -89,7 +89,7 @@ final class Pipelines implements AutoCloseable {
     }
 
     /// D3D11_BLEND factors for associated linear color. Complex layer blends run in the pixel shader.
-    private MemorySegment blend(Arena arena, GpuBlendState mode) {
+    private MemorySegment blend(Arena arena, GPUBlendState mode) {
         int zero = 1, one = 2, sa = 5, invSa = 6, da = 7, invDa = 8;
         int src = one, dst = invSa;
         switch (mode) {
@@ -116,14 +116,14 @@ final class Pipelines implements AutoCloseable {
         if (meshLayout != null) return;
         try (var arena = Arena.ofConfined()) {
             MemorySegment input = NULL;
-            for (var kind : Gpu3dPipelineKind.values()) {
+            for (var kind : GPU3DPipelineKind.values()) {
                 int i = kind.ordinal();
-                String vsName = kind == Gpu3dPipelineKind.MESH_LIT
-                        ? org.glavo.oruto.shader.ui.Oruto3dShaders.VS_LIT
-                        : org.glavo.oruto.shader.ui.Oruto3dShaders.VS_UNLIT;
-                String fsName = kind == Gpu3dPipelineKind.MESH_LIT
-                        ? org.glavo.oruto.shader.ui.Oruto3dShaders.FS_LIT
-                        : org.glavo.oruto.shader.ui.Oruto3dShaders.FS_UNLIT;
+                String vsName = kind == GPU3DPipelineKind.MESH_LIT
+                        ? org.glavo.oruto.shader.ui.Oruto3DShaders.VS_LIT
+                        : org.glavo.oruto.shader.ui.Oruto3DShaders.VS_UNLIT;
+                String fsName = kind == GPU3DPipelineKind.MESH_LIT
+                        ? org.glavo.oruto.shader.ui.Oruto3DShaders.FS_LIT
+                        : org.glavo.oruto.shader.ui.Oruto3DShaders.FS_UNLIT;
                 var vertex = compiled(vsName, "vs_5_0", true);
                 var pixel = compiled(fsName, "ps_5_0", true);
                 meshVs[i] = keep(create(CreateVertexShader, device, vertex, vertex.byteSize(), NULL));
@@ -132,11 +132,11 @@ final class Pipelines implements AutoCloseable {
             }
             meshLayout = input;
             meshUniforms = keep(create(CreateBuffer, device,
-                    ints(arena, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES, 2, 4, 0x10000, 0, 0), NULL));
+                    ints(arena, GPU3DPipelineKind.UNIFORM_SIZE_BYTES, 2, 4, 0x10000, 0, 0), NULL));
         }
     }
 
-    /// Four R32G32B32A32_FLOAT per-vertex elements matching {@link Gpu3dPipelineKind}.
+    /// Four R32G32B32A32_FLOAT per-vertex elements matching {@link GPU3DPipelineKind}.
     private MemorySegment meshInputLayout(Arena arena, MemorySegment vertex) {
         var elements = arena.allocate(128, 8);
         String[] semantics = {"POSITION", "NORMAL", "TEXCOORD", "COLOR"};
@@ -149,7 +149,7 @@ final class Pipelines implements AutoCloseable {
     }
 
     /// Returns cached rasterizer state for {@code cullMode} with CCW front faces.
-    MemorySegment rasterFor(GpuCullMode cullMode) {
+    MemorySegment rasterFor(GPUCullMode cullMode) {
         int idx = cullMode.ordinal();
         @Nullable MemorySegment cached = cullRasters[idx];
         if (cached != null) return cached;
@@ -168,7 +168,7 @@ final class Pipelines implements AutoCloseable {
     }
 
     /// Returns cached depth-stencil state matching {@code state}.
-    MemorySegment depthStateFor(GpuDepthState state) {
+    MemorySegment depthStateFor(GPUDepthState state) {
         @Nullable MemorySegment cached = depthStates.get(state);
         if (cached != null) return cached;
         int func = switch (state.compareOp()) {
@@ -195,9 +195,9 @@ final class Pipelines implements AutoCloseable {
     }
 
     /// Cached 3D vertex shader pointer.
-    MemorySegment meshVs(Gpu3dPipelineKind kind) { return meshVs[kind.ordinal()]; }
+    MemorySegment meshVs(GPU3DPipelineKind kind) { return meshVs[kind.ordinal()]; }
     /// Cached 3D pixel shader pointer.
-    MemorySegment meshPs(Gpu3dPipelineKind kind) { return meshPs[kind.ordinal()]; }
+    MemorySegment meshPs(GPU3DPipelineKind kind) { return meshPs[kind.ordinal()]; }
     /// Cached 3D vertex input layout pointer.
     MemorySegment meshLayout() { return Objects.requireNonNull(meshLayout); }
     /// Dedicated 256-byte constant buffer used when a draw passes a non-zero uniform offset.
@@ -259,7 +259,7 @@ final class Pipelines implements AutoCloseable {
     /// Lazy fallback avoids generating 3D HLSL source when precompiled DXBC is bundled.
     @NotNullByDefault
     private static final class Source3d {
-        static final byte @Unmodifiable [] HLSL = org.glavo.oruto.shader.ui.Oruto3dShaders.hlslSource()
+        static final byte @Unmodifiable [] HLSL = org.glavo.oruto.shader.ui.Oruto3DShaders.hlslSource()
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 
@@ -278,7 +278,7 @@ final class Pipelines implements AutoCloseable {
     @NotNullByDefault
     private static final class Source {
         /// Shared across all stages.
-        static final byte @Unmodifiable [] HLSL = org.glavo.oruto.shader.ui.OrutoUiShaders.hlslSource()
+        static final byte @Unmodifiable [] HLSL = org.glavo.oruto.shader.ui.OrutoUIShaders.hlslSource()
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 
@@ -289,7 +289,7 @@ final class Pipelines implements AutoCloseable {
     public static void main(String[] args) throws IOException {
         if (!Call.isAvailable()) throw new UnsupportedOperationException("Direct3D 11 compiler unavailable");
         var directory = java.nio.file.Files.createDirectories(java.nio.file.Path.of(args[0]));
-        for (var pipeline : GpuPipelineKind.values()) {
+        for (var pipeline : GPUPipelineKind.values()) {
             for (var stage : java.util.List.of("vs", "ps")) {
                 String name = stage + "_" + pipeline.name().toLowerCase(Locale.ROOT);
                 var bytes = compiled(name, stage + "_5_0").toArray(JAVA_BYTE);
@@ -297,10 +297,10 @@ final class Pipelines implements AutoCloseable {
             }
         }
         for (var entry : java.util.List.of(
-                new String[]{org.glavo.oruto.shader.ui.Oruto3dShaders.VS_LIT, "vs_5_0"},
-                new String[]{org.glavo.oruto.shader.ui.Oruto3dShaders.FS_LIT, "ps_5_0"},
-                new String[]{org.glavo.oruto.shader.ui.Oruto3dShaders.VS_UNLIT, "vs_5_0"},
-                new String[]{org.glavo.oruto.shader.ui.Oruto3dShaders.FS_UNLIT, "ps_5_0"})) {
+                new String[]{org.glavo.oruto.shader.ui.Oruto3DShaders.VS_LIT, "vs_5_0"},
+                new String[]{org.glavo.oruto.shader.ui.Oruto3DShaders.FS_LIT, "ps_5_0"},
+                new String[]{org.glavo.oruto.shader.ui.Oruto3DShaders.VS_UNLIT, "vs_5_0"},
+                new String[]{org.glavo.oruto.shader.ui.Oruto3DShaders.FS_UNLIT, "ps_5_0"})) {
             var bytes = compiled(entry[0], entry[1], true).toArray(JAVA_BYTE);
             java.nio.file.Files.write(directory.resolve(entry[0] + ".dxbc"), bytes);
         }

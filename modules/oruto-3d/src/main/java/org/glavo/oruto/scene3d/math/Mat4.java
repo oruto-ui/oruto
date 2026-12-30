@@ -6,7 +6,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Immutable row-major 4x4 float matrix aligned directly with {@code Oruto3dShaders}'s row-packed uniform slots.
+/// Immutable row-major 4x4 float matrix aligned directly with {@code Oruto3DShaders}'s row-packed uniform slots.
 ///
 /// Projection matrices follow right-handed Y-up coordinates and map canonical clip-space depth to {@code [0, 1]}
 /// ({@code -near -> 0.0}, {@code -far -> 1.0}).

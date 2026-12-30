@@ -102,7 +102,7 @@ final class BitmapEmojiEndToEndRenderTest {
             var scene = Objects.requireNonNull(ui.lastScene());
             assertTrue(scene.fontDependencies().contains(id));
             var images = new ArrayList<SceneImageView>();
-            var presenter = new CpuSurfacePresenter(new SceneRenderResources(imageId -> {
+            var presenter = new CPUSurfacePresenter(new SceneRenderResources(imageId -> {
                 var view = Objects.requireNonNull(manager.imageResolver().resolve(imageId));
                 images.add(view);
                 return view;

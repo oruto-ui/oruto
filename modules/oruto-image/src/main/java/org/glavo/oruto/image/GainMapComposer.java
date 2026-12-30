@@ -20,7 +20,7 @@ public final class GainMapComposer {
     private GainMapComposer() {}
 
     /// Reconstructs an {@code EXTENDED_LINEAR_SRGB} {@code RGBA16_FLOAT} buffer at {@code targetHeadroom}.
-    public static PixelBuffer compose(PixelBuffer base, PixelBuffer gainMap, HdrGainMapMetadata metadata,
+    public static PixelBuffer compose(PixelBuffer base, PixelBuffer gainMap, HDRGainMapMetadata metadata,
                                       float targetHeadroom, PixelBufferAllocator allocator) {
         Objects.requireNonNull(base, "base");
         Objects.requireNonNull(gainMap, "gainMap");
@@ -42,7 +42,7 @@ public final class GainMapComposer {
         double rawWeight = capSpan <= 0.0
                 ? (logHeadroom >= metadata.hdrCapacityMax() ? 1.0 : 0.0)
                 : Math.clamp((logHeadroom - metadata.hdrCapacityMin()) / capSpan, 0.0, 1.0);
-        double weight = metadata.baseIsHdr() ? rawWeight - 1.0 : rawWeight;
+        double weight = metadata.baseIsHDR() ? rawWeight - 1.0 : rawWeight;
 
         PixelBuffer out = allocator.allocate(width, height, PixelFormat.RGBA16_FLOAT,
                 base.alphaMode(), ColorSpace.EXTENDED_LINEAR_SRGB);
@@ -59,8 +59,8 @@ public final class GainMapComposer {
             boolean exactSize = gmWidth == width && gmHeight == height;
             double invGamma = 1.0 / metadata.gamma();
             double logBoostRange = metadata.maxContentBoost() - metadata.minContentBoost();
-            double offsetSdr = metadata.offsetSdr();
-            double offsetHdr = metadata.offsetHdr();
+            double offsetSDR = metadata.offsetSDR();
+            double offsetHDR = metadata.offsetHDR();
             AlphaMode alphaMode = base.alphaMode();
             boolean bypassGain = weight == 0.0;
 
@@ -100,11 +100,11 @@ public final class GainMapComposer {
                             }
                         }
                         r = applyGain(r, gmPx[0], metadata.minContentBoost(), logBoostRange, invGamma,
-                                offsetSdr, offsetHdr, weight);
+                                offsetSDR, offsetHDR, weight);
                         g = applyGain(g, gmPx[1], metadata.minContentBoost(), logBoostRange, invGamma,
-                                offsetSdr, offsetHdr, weight);
+                                offsetSDR, offsetHDR, weight);
                         b = applyGain(b, gmPx[2], metadata.minContentBoost(), logBoostRange, invGamma,
-                                offsetSdr, offsetHdr, weight);
+                                offsetSDR, offsetHDR, weight);
                     }
 
                     if (alphaMode == AlphaMode.PREMULTIPLIED) {
@@ -128,11 +128,11 @@ public final class GainMapComposer {
 
     /// Reconstructs a single channel in extended linear light using the ISO 21496-1 log-domain formula.
     private static float applyGain(float baseLinear, float sample, float minBoost, double logBoostRange,
-                                   double invGamma, double offsetSdr, double offsetHdr, double weight) {
+                                   double invGamma, double offsetSDR, double offsetHDR, double weight) {
         double recovery = sample <= 0f ? 0.0 : (sample >= 1f ? 1.0 : Math.pow(sample, invGamma));
         double logBoost = minBoost + logBoostRange * recovery;
         double scale = Math.pow(2.0, logBoost * weight);
-        double value = (baseLinear + offsetSdr) * scale - offsetHdr;
+        double value = (baseLinear + offsetSDR) * scale - offsetHDR;
         return Float.isFinite((float) value) ? (float) value : 0f;
     }
 
@@ -186,7 +186,7 @@ public final class GainMapComposer {
             }
         }
         Color linear = Color.of(space, finiteOrZero(c0), finiteOrZero(c1), finiteOrZero(c2),
-                Math.clamp(finiteOrZero(a), 0f, 1f)).toExtendedLinearSrgb();
+                Math.clamp(finiteOrZero(a), 0f, 1f)).toExtendedLinearSRGB();
         out[0] = linear.c0();
         out[1] = linear.c1();
         out[2] = linear.c2();

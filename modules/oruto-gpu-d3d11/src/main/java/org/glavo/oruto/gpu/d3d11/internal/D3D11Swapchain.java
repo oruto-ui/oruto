@@ -14,7 +14,7 @@ import static java.lang.foreign.ValueLayout.*;
 
 /// Adaptive DXGI swapchain for a borrowed HWND with optional scRGB HDR promotion.
 @NotNullByDefault
-final class D3D11Swapchain implements GpuSwapchain, SwapchainColorCapability {
+final class D3D11Swapchain implements GPUSwapchain, SwapchainColorCapability {
     /// DXGI_FORMAT_B8G8R8A8_UNORM.
     private static final int DXGI_FORMAT_BGRA8_UNORM = 87;
     /// DXGI_FORMAT_R16G16B16A16_FLOAT.
@@ -47,7 +47,7 @@ final class D3D11Swapchain implements GpuSwapchain, SwapchainColorCapability {
     /// Active presentation color mode.
     private SwapchainColorMode colorMode = SwapchainColorMode.SDR_SRGB;
     /// Active backbuffer texture format.
-    private GpuTextureFormat activeFormat = GpuTextureFormat.BGRA8_UNORM;
+    private GPUTextureFormat activeFormat = GPUTextureFormat.BGRA8_UNORM;
     /// Controls the resize count and compatible presentation method.
     private final D3D11SwapchainDesc mode;
     /// VSync interval.
@@ -135,8 +135,8 @@ final class D3D11Swapchain implements GpuSwapchain, SwapchainColorCapability {
     private void buffer(int w, int h) {
         try (var arena = Arena.ofConfined()) {
             var iid = ints(arena, 0x6f15aaf2, 0x4e89d208, 0x9548b49a, 0x9c4fd335);
-            var desc = new GpuTextureDescriptor(w, h, format(), GpuTextureUsage.COPY_SRC.mask()
-                    | GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask(), "Backbuffer");
+            var desc = new GPUTextureDescriptor(w, h, format(), GPUTextureUsage.COPY_SRC.mask()
+                    | GPUTextureUsage.RENDER_TARGET.mask() | GPUTextureUsage.SAMPLED.mask(), "Backbuffer");
             var flip = create(GetBuffer, chain.ptr(), 0, iid);
             try {
                 back = new D3D11Texture(device, desc, null);
@@ -159,7 +159,7 @@ final class D3D11Swapchain implements GpuSwapchain, SwapchainColorCapability {
     /// Physical height.
     @Override public int height() { return Objects.requireNonNull(back).height(); }
     /// Active backbuffer format.
-    @Override public GpuTextureFormat format() { return activeFormat; }
+    @Override public GPUTextureFormat format() { return activeFormat; }
 
     /// Reports whether this swapchain supports {@code targetMode}.
     @Override public boolean supportsMode(SwapchainColorMode targetMode) {
@@ -180,15 +180,15 @@ final class D3D11Swapchain implements GpuSwapchain, SwapchainColorCapability {
         if (!supportsMode(targetMode) || chain3 == null) return false;
         int w = width(), h = height();
         SwapchainColorMode prevMode = colorMode;
-        GpuTextureFormat prevFormat = activeFormat;
-        int prevDxgiFormat = prevFormat == GpuTextureFormat.RGBA16_FLOAT
+        GPUTextureFormat prevFormat = activeFormat;
+        int prevDxgiFormat = prevFormat == GPUTextureFormat.RGBA16_FLOAT
                 ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_BGRA8_UNORM;
-        int prevColorSpace = prevFormat == GpuTextureFormat.RGBA16_FLOAT
+        int prevColorSpace = prevFormat == GPUTextureFormat.RGBA16_FLOAT
                 ? DXGI_COLOR_SPACE_SCRGB : DXGI_COLOR_SPACE_SRGB;
         boolean nextHdr = targetMode == SwapchainColorMode.HDR_SCRGB_LINEAR;
         int nextDxgiFormat = nextHdr ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_BGRA8_UNORM;
         int nextColorSpace = nextHdr ? DXGI_COLOR_SPACE_SCRGB : DXGI_COLOR_SPACE_SRGB;
-        GpuTextureFormat nextFormat = nextHdr ? GpuTextureFormat.RGBA16_FLOAT : GpuTextureFormat.BGRA8_UNORM;
+        GPUTextureFormat nextFormat = nextHdr ? GPUTextureFormat.RGBA16_FLOAT : GPUTextureFormat.BGRA8_UNORM;
         detach();
         try {
             int hr = ResizeBuffers.result(chain.ptr(), mode.bufferCount, w, h, nextDxgiFormat, 0);
@@ -208,7 +208,7 @@ final class D3D11Swapchain implements GpuSwapchain, SwapchainColorCapability {
             colorMode = prevMode;
             buffer(w, h);
             return false;
-        } catch (GpuDeviceLostException lost) {
+        } catch (GPUDeviceLostException lost) {
             device.removed();
             throw lost;
         }
@@ -220,22 +220,22 @@ final class D3D11Swapchain implements GpuSwapchain, SwapchainColorCapability {
         if (acquired) throw new IllegalStateException("Backbuffer in use");
         if (back != null && width == width() && height == height()) return;
         detach();
-        int dxgiFormat = activeFormat == GpuTextureFormat.RGBA16_FLOAT
+        int dxgiFormat = activeFormat == GPUTextureFormat.RGBA16_FLOAT
                 ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_BGRA8_UNORM;
         try {
             ResizeBuffers.check(chain.ptr(), mode.bufferCount, width, height, dxgiFormat, 0);
-            if (activeFormat == GpuTextureFormat.RGBA16_FLOAT && chain3 != null) {
+            if (activeFormat == GPUTextureFormat.RGBA16_FLOAT && chain3 != null) {
                 SetColorSpace1.result(chain3.ptr(), DXGI_COLOR_SPACE_SCRGB);
             }
             buffer(width, height);
-        } catch (GpuDeviceLostException lost) {
+        } catch (GPUDeviceLostException lost) {
             device.removed();
             throw lost;
         }
     }
 
     /// Borrows buffer zero until presentation.
-    @Override public @Nullable GpuTexture acquireNextBackbuffer() {
+    @Override public @Nullable GPUTexture acquireNextBackbuffer() {
         if (acquired) throw new IllegalStateException("Backbuffer already acquired");
         acquired = back != null;
         return back;
@@ -251,7 +251,7 @@ final class D3D11Swapchain implements GpuSwapchain, SwapchainColorCapability {
             else Present1.check(chain.ptr(), interval, 0, parameters);
             retained = true;
             return new PresentationFeedback(surface.surfaceGeneration(), commitVersion, System.nanoTime(), 0, 0);
-        } catch (GpuDeviceLostException lost) {
+        } catch (GPUDeviceLostException lost) {
             device.removed();
             throw lost;
         }

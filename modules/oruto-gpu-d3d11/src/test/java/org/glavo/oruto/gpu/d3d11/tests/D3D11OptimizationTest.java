@@ -33,19 +33,19 @@ class D3D11OptimizationTest {
              var window = host.createWindow(new WindowDescriptor("WARP", size, false, false));
              var device = (D3D11Device) D3D11GpuHal.createWarp();
              var chain = device.createSwapchain(window, 32, 32, FramePacingConfig.DEFAULT);
-             var renderer = new GpuRenderer(device)) {
+             var renderer = new GPURenderer(device)) {
             assertEquals(0, D3D11Device.runtimeCompilations());
-            renderer.renderToSwapchain(white, chain, GpuRenderResources.EMPTY, null);
+            renderer.renderToSwapchain(white, chain, GPURenderResources.EMPTY, null);
             assertTrue(chain.retainsPreviousFrame());
             var bean = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
-            for (int i = 0; i < 20; i++) renderer.renderToSwapchain(black, chain, GpuRenderResources.EMPTY, damage);
+            for (int i = 0; i < 20; i++) renderer.renderToSwapchain(black, chain, GPURenderResources.EMPTY, damage);
             long start = bean.getCurrentThreadAllocatedBytes();
-            for (int i = 0; i < 100; i++) renderer.renderToSwapchain(black, chain, GpuRenderResources.EMPTY, damage);
+            for (int i = 0; i < 100; i++) renderer.renderToSwapchain(black, chain, GPURenderResources.EMPTY, damage);
             long bytes = bean.getCurrentThreadAllocatedBytes() - start;
             assertTrue(bytes >= 0 && bytes < 819200, "Allocated " + bytes);
             var pixels = new byte[4096];
             var back = Objects.requireNonNull(chain.acquireNextBackbuffer());
-            Objects.requireNonNull(device.queryCapability(GpuReadbackCapability.class))
+            Objects.requireNonNull(device.queryCapability(GPUReadbackCapability.class))
                     .readback(back, MemorySegment.ofArray(pixels), 128);
             chain.present(3);
             for (int y = 0; y < 32; y++) {
@@ -57,11 +57,11 @@ class D3D11OptimizationTest {
     /// Moving mask creation past an interior draw must preserve the original backdrop.
     @Test void lateMaskMatchesImmediateIsolation() {
         Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));
-        int usage = GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.COPY_SRC.mask();
+        int usage = GPUTextureUsage.RENDER_TARGET.mask() | GPUTextureUsage.COPY_SRC.mask();
         try (var device = D3D11GpuHal.createWarp();
-             var target = device.createTexture(new GpuTextureDescriptor(64, 64, GpuTextureFormat.BGRA8_UNORM, usage, "Card"));
-             var renderer = new GpuRenderer(device)) {
-            var read = Objects.requireNonNull(device.queryCapability(GpuReadbackCapability.class));
+             var target = device.createTexture(new GPUTextureDescriptor(64, 64, GPUTextureFormat.BGRA8_UNORM, usage, "Card"));
+             var renderer = new GPURenderer(device)) {
+            var read = Objects.requireNonNull(device.queryCapability(GPUReadbackCapability.class));
             byte[] reference = new byte[64 * 64 * 4];
             byte[] actual = new byte[reference.length];
             for (boolean force : new boolean[]{true, false}) {
@@ -71,7 +71,7 @@ class D3D11OptimizationTest {
                     d.fillRect(new Rect(0, 0, 30, 30), Brush.solid(Color.argb8(0x80ff0000)));
                 }));
                 var scene = Scene.of(1, new Size(64, 64), 1, Color.BLACK, new DisplayListNode(1, Point.ZERO, tape));
-                renderer.renderToTexture(scene, target, GpuRenderResources.EMPTY, null);
+                renderer.renderToTexture(scene, target, GPURenderResources.EMPTY, null);
                 read.readback(target, MemorySegment.ofArray(force ? reference : actual), 256);
             }
             assertArrayEquals(reference, actual);

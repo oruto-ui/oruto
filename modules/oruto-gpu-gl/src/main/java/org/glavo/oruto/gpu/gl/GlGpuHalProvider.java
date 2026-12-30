@@ -1,15 +1,15 @@
 package org.glavo.oruto.gpu.gl;
 
 import org.glavo.oruto.spi.host.HostEnvironmentInfo;
-import org.glavo.oruto.spi.gpu.GpuBackendKind;
-import org.glavo.oruto.spi.gpu.GpuHal;
-import org.glavo.oruto.spi.gpu.GpuHalProvider;
+import org.glavo.oruto.spi.gpu.GPUBackendKind;
+import org.glavo.oruto.spi.gpu.GPUBackend;
+import org.glavo.oruto.spi.gpu.GPUBackendProvider;
 import java.util.Locale;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Discovers Desktop OpenGL 3.3 Core via WGL on Windows or EGL on Linux/BSD.
 @NotNullByDefault
-public final class GlGpuHalProvider implements GpuHalProvider {
+public final class GlGpuHalProvider implements GPUBackendProvider {
     /// Service loader entry point.
     public GlGpuHalProvider() {}
 
@@ -17,7 +17,7 @@ public final class GlGpuHalProvider implements GpuHalProvider {
     @Override public String id() { return "opengl"; }
 
     /// Reported backend family.
-    @Override public GpuBackendKind kind() { return GpuBackendKind.OPENGL; }
+    @Override public GPUBackendKind kind() { return GPUBackendKind.OPENGL; }
 
     /// Ranks below D3D11/Vulkan on Windows and below Vulkan/GLES 3.0 on Linux/BSD.
     @Override public int priority() {
@@ -30,7 +30,7 @@ public final class GlGpuHalProvider implements GpuHalProvider {
     @Override public boolean isAvailable() { return !HostEnvironmentInfo.isAndroidEnvironment() && Probe.AVAILABLE; }
 
     /// Creates a lazy OpenGL 3.3 Core factory.
-    @Override public GpuHal create() { return new GlGpuHal(GlApi.OPENGL_3_3); }
+    @Override public GPUBackend create() { return new GlGpuHal(GlApi.OPENGL_3_3); }
 
     /// Cached one-time availability probe.
     @NotNullByDefault

@@ -112,7 +112,7 @@ abstract class WaylandSurface extends XdgSurface {
 
     /// Only compositors advertising text-input-v3 provide native composition.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        if (type == org.glavo.oruto.spi.ime.ImeInputCapability.class) return type.cast(ime);
+        if (type == org.glavo.oruto.spi.ime.IMEInputCapability.class) return type.cast(ime);
         return super.queryCapability(type);
     }
 

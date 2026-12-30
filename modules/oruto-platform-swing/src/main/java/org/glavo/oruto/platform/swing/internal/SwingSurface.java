@@ -5,8 +5,8 @@ import org.glavo.oruto.base.geometry.IntSize;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.platform.swing.OrutoPanel;
-import org.glavo.oruto.spi.ime.ImeInputCapability;
-import org.glavo.oruto.spi.ime.ImeInputMode;
+import org.glavo.oruto.spi.ime.IMEInputCapability;
+import org.glavo.oruto.spi.ime.IMEInputMode;
 import org.glavo.oruto.spi.surface.*;
 import java.awt.*;
 import java.awt.event.*;
@@ -138,7 +138,7 @@ public abstract class SwingSurface implements Surface, CursorCapability, DropTar
     /// Exposes software rendering, text composition, cursor and drop services.
     @Override public final <C> @Nullable C queryCapability(Class<C> type) {
         if (type == SoftwarePresentCapability.class) return type.cast(pixels);
-        if (type == ImeInputCapability.class) return type.cast(ime);
+        if (type == IMEInputCapability.class) return type.cast(ime);
         if (type == CursorCapability.class || type == DropTargetCapability.class) return type.cast(this);
         return null;
     }
@@ -280,7 +280,7 @@ public abstract class SwingSurface implements Surface, CursorCapability, DropTar
         panel.removePropertyChangeListener("graphicsConfiguration", graphics);
         panel.setDropTarget(null);
         ime.setListener(null);
-        ime.setActive(false, ImeInputMode.TEXT);
+        ime.setActive(false, IMEInputMode.TEXT);
         pixels.close();
         @Nullable var sink = listener;
         listener = null;

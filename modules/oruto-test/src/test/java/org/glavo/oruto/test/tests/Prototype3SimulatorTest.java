@@ -80,9 +80,9 @@ final class Prototype3SimulatorTest {
     /// Renders reconstructed snapshots through the CPU backend using in-memory font data.
     private static PixelBuffer draw(Scene scene, SceneRenderResources resources) {
         var pixels = PixelBuffer.allocateHeap(160, 160, PixelFormat.RGBA8_UNORM, AlphaMode.STRAIGHT, ColorSpace.SRGB);
-        var target = CpuRenderTarget.of(pixels.segment(), 160, 160, pixels.strideBytes(),
+        var target = CPURenderTarget.of(pixels.segment(), 160, 160, pixels.strideBytes(),
                 ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
-        new CpuRenderer().render(scene, target, resources);
+        new CPURenderer().render(scene, target, resources);
         return pixels;
     }
 

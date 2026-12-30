@@ -182,7 +182,7 @@ final class ColorPickerTriggerAndSwatches {
             float sx = rtl ? box.maxX() - 8f - swatchEdge : box.x() + 8f;
             float sy = box.centerY() - swatchEdge * 0.5f;
             var swatchShape = RoundedRect.of(sx, sy, swatchEdge, swatchEdge, 4f);
-            Color current = c.owner.value().toSrgb();
+            Color current = c.owner.value().toSRGB();
             if (c.owner.showsAlpha() || current.alpha() < 0.999f) {
                 paintCheckerboard(canvas, swatchShape, 4f);
             }
@@ -261,7 +261,7 @@ final class ColorPickerTriggerAndSwatches {
         SwatchButton(ColorPicker owner, Color color) {
             super(new SwatchBehavior(), new SwatchSkin());
             this.owner = owner;
-            this.color = color.toSrgb();
+            this.color = color.toSRGB();
             semanticName(formatColor(this.color, ColorFormat.HEX, true));
             style(s -> s.cursor(CursorShape.POINTER));
         }

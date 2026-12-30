@@ -11,7 +11,7 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Mirrors input context and projects only the realized portion of an opted-in tree.
 @NotNullByDefault
-final class WebInput implements ImeInputCapability, AccessibilityCapability {
+final class WebInput implements IMEInputCapability, AccessibilityCapability {
     /// Surface whose input context is mirrored.
     private final WebSurface surface;
     /// Peers currently subscribed to accessibility updates.
@@ -19,13 +19,13 @@ final class WebInput implements ImeInputCapability, AccessibilityCapability {
     /// Application semantics bridge, if installed.
     private @Nullable AccessibilityBridgeHandler bridge;
     /// Destination for active composition events.
-    private @Nullable Consumer<ImeEvent> listener;
+    private @Nullable Consumer<IMEEvent> listener;
     /// Whether an editor currently accepts input.
     private boolean active;
     /// Requested browser input mode.
-    private ImeInputOptions options = ImeInputOptions.of(ImeInputMode.TEXT);
+    private IMEInputOptions options = IMEInputOptions.of(IMEInputMode.TEXT);
     /// Last known caret and target clause geometry.
-    private @Nullable ImeAnchor anchor;
+    private @Nullable IMEAnchor anchor;
     /// Latest reported semantic commit version.
     private long version;
 
@@ -33,22 +33,22 @@ final class WebInput implements ImeInputCapability, AccessibilityCapability {
     WebInput(WebSurface surface) { this.surface = surface; }
 
     /// Replaces or removes the composition listener.
-    @Override public void setListener(@Nullable Consumer<ImeEvent> listener) { this.listener = listener; }
+    @Override public void setListener(@Nullable Consumer<IMEEvent> listener) { this.listener = listener; }
 
     /// Announces the active editor and input mode to connected peers.
-    @Override public void setActive(boolean active, ImeInputMode mode) {
-        setActive(active, ImeInputOptions.of(mode));
+    @Override public void setActive(boolean active, IMEInputMode mode) {
+        setActive(active, IMEInputOptions.of(mode));
     }
 
     /// Keeps the full configuration for peer replay.
-    @Override public void setActive(boolean active, ImeInputOptions options) {
+    @Override public void setActive(boolean active, IMEInputOptions options) {
         this.active = active;
         this.options = options;
         broadcastEdit(state());
     }
 
     /// Publishes changed geometry while the editor is active.
-    @Override public void updateAnchor(ImeAnchor next) {
+    @Override public void updateAnchor(IMEAnchor next) {
         if (next.equals(anchor)) return;
         anchor = next;
         if (active) broadcastEdit(state());
@@ -79,20 +79,20 @@ final class WebInput implements ImeInputCapability, AccessibilityCapability {
     /// Delivers composition updates for active editors, allowing only plain commits in password mode.
     private void edit(Wire m) {
         if (!active || listener == null) return;
-        ImeEventKind kind = ImeEventKind.valueOf(m.text("kind", ""));
+        IMEEventKind kind = IMEEventKind.valueOf(m.text("kind", ""));
         String text = m.text("text", "");
-        var clauses = new ArrayList<ImeCompositionClause>();
+        var clauses = new ArrayList<IMECompositionClause>();
         if (m.fields().get("clauses") instanceof List<?> list) {
             for (@Nullable Object item : list) {
                 if (item instanceof Map<?, ?> fields) {
                     Wire clause = new Wire(fields);
-                    clauses.add(new ImeCompositionClause(clause.integer("startUtf16"), clause.integer("endUtf16"),
+                    clauses.add(new IMECompositionClause(clause.integer("startUtf16"), clause.integer("endUtf16"),
                             clause.flag("targetClause")));
                 }
             }
         }
-        if (options.mode() == ImeInputMode.PASSWORD && (kind != ImeEventKind.COMMIT || !clauses.isEmpty())) return;
-        listener.accept(new ImeEvent(kind, text,
+        if (options.mode() == IMEInputMode.PASSWORD && (kind != IMEEventKind.COMMIT || !clauses.isEmpty())) return;
+        listener.accept(new IMEEvent(kind, text,
                 m.number("replaceStartUtf16", -1).intValue(), m.number("replaceEndUtf16", -1).intValue(), clauses,
                 m.number("selectionStartUtf16", text.length()).intValue(),
                 m.number("selectionEndUtf16", text.length()).intValue()));

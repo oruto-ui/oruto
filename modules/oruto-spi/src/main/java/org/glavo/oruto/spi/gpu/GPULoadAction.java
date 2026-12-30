@@ -1,0 +1,14 @@
+package org.glavo.oruto.spi.gpu;
+
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// Initial attachment contents.
+@NotNullByDefault
+public enum GPULoadAction {
+    /// Clear.
+    CLEAR,
+    /// Load.
+    LOAD,
+    /// Dont care.
+    DONT_CARE
+}

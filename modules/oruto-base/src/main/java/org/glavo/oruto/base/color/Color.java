@@ -130,7 +130,7 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
     }
 
     /// Transforms linear Display P3 RGB into linear sRGB using the D65 CSS Color 4 matrix.
-    public static void displayP3ToLinearSrgb(float r, float g, float b, float[] out, int offset) {
+    public static void displayP3ToLinearSRGB(float r, float g, float b, float[] out, int offset) {
         Objects.checkFromIndexSize(offset, 3, out.length);
         out[offset] = (float) (1.224940176 * r - 0.224940176 * g);
         out[offset + 1] = (float) (-0.042056955 * r + 1.042056955 * g);
@@ -138,7 +138,7 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
     }
 
     /// Transforms linear sRGB into linear Display P3 RGB using the exact inverse D65 matrix.
-    public static void linearSrgbToDisplayP3(float r, float g, float b, float[] out, int offset) {
+    public static void linearSRGBToDisplayP3(float r, float g, float b, float[] out, int offset) {
         Objects.checkFromIndexSize(offset, 3, out.length);
         out[offset] = (float) (0.822461969 * r + 0.177538031 * g);
         out[offset + 1] = (float) (0.033194199 * r + 0.966805801 * g);
@@ -146,7 +146,7 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
     }
 
     /// Transforms linear Rec.2020 RGB into linear sRGB using the D65 CSS Color 4 matrix.
-    public static void rec2020ToLinearSrgb(float r, float g, float b, float[] out, int offset) {
+    public static void rec2020ToLinearSRGB(float r, float g, float b, float[] out, int offset) {
         Objects.checkFromIndexSize(offset, 3, out.length);
         out[offset] = (float) (1.660491002 * r - 0.587641139 * g - 0.072849863 * b);
         out[offset + 1] = (float) (-0.124550475 * r + 1.132899897 * g - 0.008349422 * b);
@@ -154,7 +154,7 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
     }
 
     /// Transforms linear sRGB into linear Rec.2020 RGB using the exact inverse D65 matrix.
-    public static void linearSrgbToRec2020(float r, float g, float b, float[] out, int offset) {
+    public static void linearSRGBToRec2020(float r, float g, float b, float[] out, int offset) {
         Objects.checkFromIndexSize(offset, 3, out.length);
         out[offset] = (float) (0.627403896 * r + 0.329283038 * g + 0.043313066 * b);
         out[offset + 1] = (float) (0.069097289 * r + 0.919540395 * g + 0.011362316 * b);
@@ -200,7 +200,7 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
     }
 
     /// Creates a linear-light sRGB color.
-    public static Color linearSrgb(float r, float g, float b, float a) {
+    public static Color linearSRGB(float r, float g, float b, float a) {
         return of(ColorSpace.LINEAR_SRGB, r, g, b, a);
     }
 
@@ -241,7 +241,7 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
     }
 
     /// Encodes a signed linear channel without clipping.
-    public static float linearToSrgb(float c) {
+    public static float linearToSRGB(float c) {
         double x = Math.abs(c);
         return (float) Math.copySign(x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055, c);
     }
@@ -271,7 +271,7 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
 
     /// Decodes a premultiplied sRGB byte to unassociated linear light. Zero alpha yields black.
     /// Channel codes exceeding alpha saturate at white.
-    public static float premultipliedSrgb8ToLinear(int channel8, int alpha8) {
+    public static float premultipliedSRGB8ToLinear(int channel8, int alpha8) {
         int alpha = channel(alpha8);
         int code = Math.min(channel(channel8), alpha);
         if (alpha == 255) return LINEAR[code];
@@ -281,7 +281,7 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
 
     /// Monotone byte transitions for the exact float transfer and rounding rules.
     @NotNullByDefault
-    private static final class SrgbBytes {
+    private static final class SRGBBytes {
         /// The maximum slope is 12.92 * 255, so a bin crosses at most one threshold.
         static final byte @Unmodifiable [] BASE = new byte[4096];
         /// Smallest input that advances past each output code.
@@ -292,7 +292,7 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
                 int low = 0, high = Float.floatToRawIntBits(1f);
                 while (low < high) {
                     int mid = (low + high) >>> 1;
-                    if (quantize(linearToSrgb(Float.intBitsToFloat(mid))) <= code) low = mid + 1;
+                    if (quantize(linearToSRGB(Float.intBitsToFloat(mid))) <= code) low = mid + 1;
                     else high = mid;
                 }
                 NEXT[code] = Float.intBitsToFloat(low);
@@ -306,15 +306,15 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
         }
 
         /// No instances.
-        private SrgbBytes() {}
+        private SRGBBytes() {}
     }
 
     /// Encodes and saturates to an unsigned byte.
-    public static int linearToSrgb8(float c) {
+    public static int linearToSRGB8(float c) {
         if (!(c > 0)) return 0;
         if (c >= 1) return 255;
-        int code = SrgbBytes.BASE[(int) (c * 4096)] & 255;
-        return c >= SrgbBytes.NEXT[code] ? code + 1 : code;
+        int code = SRGBBytes.BASE[(int) (c * 4096)] & 255;
+        return c >= SRGBBytes.NEXT[code] ? code + 1 : code;
     }
 
     /// Lookup for non-unit output opacity, where byte transitions depend on alpha.
@@ -326,7 +326,7 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
         static final float @Unmodifiable [] CURVE = new float[9 * 128 + 1];
 
         static {
-            for (int i = 0; i < CURVE.length; i++) CURVE[i] = linearToSrgb(Float.intBitsToFloat(FIRST + (i << 16)));
+            for (int i = 0; i < CURVE.length; i++) CURVE[i] = linearToSRGB(Float.intBitsToFloat(FIRST + (i << 16)));
         }
 
         /// No instances.
@@ -335,9 +335,9 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
 
     /// Encodes a straight linear channel and premultiplies in sRGB before rounding.
     /// Both arguments are saturated to the unit interval.
-    public static int linearToPremultipliedSrgb8(float c, float alpha) {
+    public static int linearToPremultipliedSRGB8(float c, float alpha) {
         if (!(c > 0) || !(alpha > 0)) return 0;
-        if (alpha >= 1) return linearToSrgb8(c);
+        if (alpha >= 1) return linearToSRGB8(c);
         if (c >= 1) return Math.round(alpha * 255);
         if (c <= 0.0031308) return Math.round((float) (c * 12.92) * alpha * 255);
         int bits = Float.floatToRawIntBits(c) - AssociatedBytes.FIRST;
@@ -347,24 +347,24 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
         int result = Math.round(scaled);
         // The power curve's linear interpolation error is below 0.001 code, including the toe.
         // Evaluate near half-integers directly to preserve float rounding.
-        return Math.abs(scaled - result) < 0.498f ? result : Math.round(linearToSrgb(c) * alpha * 255);
+        return Math.abs(scaled - result) < 0.498f ? result : Math.round(linearToSRGB(c) * alpha * 255);
     }
 
     /// Converts D65 RGB primaries without gamut clipping.
-    public Color toLinearSrgb() {
+    public Color toLinearSRGB() {
         return switch (space) {
             case LINEAR_SRGB -> this;
-            case EXTENDED_LINEAR_SRGB -> linearSrgb(c0, c1, c2, alpha);
-            case SRGB -> linearSrgb(srgbToLinear(c0), srgbToLinear(c1), srgbToLinear(c2), alpha);
+            case EXTENDED_LINEAR_SRGB -> linearSRGB(c0, c1, c2, alpha);
+            case SRGB -> linearSRGB(srgbToLinear(c0), srgbToLinear(c1), srgbToLinear(c2), alpha);
             case DISPLAY_P3 -> {
                 double r = srgbToLinear(c0), g = srgbToLinear(c1), b = srgbToLinear(c2);
-                yield linearSrgb((float) (1.224940176 * r - 0.224940176 * g),
+                yield linearSRGB((float) (1.224940176 * r - 0.224940176 * g),
                         (float) (-0.042056955 * r + 1.042056955 * g),
                         (float) (-0.019637555 * r - 0.078636046 * g + 1.098273601 * b), alpha);
             }
             case REC2020 -> {
                 double r = rec2020(c0), g = rec2020(c1), b = rec2020(c2);
-                yield linearSrgb((float) (1.660491002 * r - 0.587641139 * g - 0.072849863 * b),
+                yield linearSRGB((float) (1.660491002 * r - 0.587641139 * g - 0.072849863 * b),
                         (float) (-0.124550475 * r + 1.132899897 * g - 0.008349422 * b),
                         (float) (-0.018150763 * r - 0.100578898 * g + 1.118729661 * b), alpha);
             }
@@ -373,28 +373,28 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
     }
 
     /// Converts to signed sRGB without clipping.
-    public Color toSrgb() {
+    public Color toSRGB() {
         if (space == ColorSpace.SRGB) {
             return this;
         }
-        Color rgb = toLinearSrgb();
-        return srgb(linearToSrgb(rgb.c0), linearToSrgb(rgb.c1), linearToSrgb(rgb.c2), alpha);
+        Color rgb = toLinearSRGB();
+        return srgb(linearToSRGB(rgb.c0), linearToSRGB(rgb.c1), linearToSRGB(rgb.c2), alpha);
     }
 
     /// Converts any color space, including PQ and HLG, into extended linear sRGB where 1.0 equals 203 nits.
-    public Color toExtendedLinearSrgb() {
-        return toExtendedLinearSrgb(REFERENCE_SDR_WHITE_NITS);
+    public Color toExtendedLinearSRGB() {
+        return toExtendedLinearSRGB(REFERENCE_SDR_WHITE_NITS);
     }
 
     /// Converts any color space, including PQ and HLG, into extended linear sRGB where 1.0 equals {@code sdrWhiteNits}.
-    public Color toExtendedLinearSrgb(float sdrWhiteNits) {
+    public Color toExtendedLinearSRGB(float sdrWhiteNits) {
         if (!Float.isFinite(sdrWhiteNits) || !(sdrWhiteNits > 0f)) {
             throw new IllegalArgumentException("SDR white luminance must be finite and positive");
         }
         return switch (space) {
             case EXTENDED_LINEAR_SRGB -> this;
             case SRGB, LINEAR_SRGB, DISPLAY_P3, REC2020 -> {
-                Color rgb = toLinearSrgb();
+                Color rgb = toLinearSRGB();
                 yield of(ColorSpace.EXTENDED_LINEAR_SRGB, rgb.c0, rgb.c1, rgb.c2, alpha);
             }
             case REC2100_PQ -> {
@@ -429,12 +429,12 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
         if (space == ColorSpace.DISPLAY_P3) {
             return this;
         }
-        Color linear = toExtendedLinearSrgb();
+        Color linear = toExtendedLinearSRGB();
         double r = linear.c0, g = linear.c1, b = linear.c2;
         float pr = (float) (0.822461969 * r + 0.177538031 * g);
         float pg = (float) (0.033194199 * r + 0.966805801 * g);
         float pb = (float) (0.017082791 * r + 0.072397441 * g + 0.910519768 * b);
-        return of(ColorSpace.DISPLAY_P3, linearToSrgb(pr), linearToSrgb(pg), linearToSrgb(pb), alpha);
+        return of(ColorSpace.DISPLAY_P3, linearToSRGB(pr), linearToSRGB(pg), linearToSRGB(pb), alpha);
     }
 
     /// Returns OKLab coordinates independent of alpha.
@@ -459,7 +459,7 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
                 throw new IllegalArgumentException("Invalid color components");
             }
         } else {
-            Color rgb = toLinearSrgb();
+            Color rgb = toLinearSRGB();
             r = rgb.c0;
             g = rgb.c1;
             b = rgb.c2;
@@ -485,7 +485,7 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
         x *= x * x;
         y *= y * y;
         z *= z * z;
-        return linearSrgb((float) (4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z),
+        return linearSRGB((float) (4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z),
                 (float) (-1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z),
                 (float) (-0.0041960863 * x - 0.7034186147 * y + 1.7076147010 * z), alpha);
     }
@@ -517,19 +517,19 @@ public record Color(ColorSpace space, float c0, float c1, float c2, float alpha)
     }
 
     /// Packs saturated sRGB as RRGGBBAA.
-    public int toRgba8() {
-        Color rgb = toSrgb();
+    public int toRGBA8() {
+        Color rgb = toSRGB();
         return quantize(rgb.c0) << 24 | quantize(rgb.c1) << 16 | quantize(rgb.c2) << 8 | quantize(alpha);
     }
 
     /// Packs saturated sRGB as AARRGGBB.
-    public int toArgb8() {
-        return Integer.rotateRight(toRgba8(), 8);
+    public int toARGB8() {
+        return Integer.rotateRight(toRGBA8(), 8);
     }
 
     /// Premultiplies clipped sRGB by alpha before quantization.
-    public int toPremultipliedRgba8() {
-        Color rgb = toSrgb();
+    public int toPremultipliedRGBA8() {
+        Color rgb = toSRGB();
         return quantize(Math.clamp(rgb.c0, 0f, 1f) * alpha) << 24
                 | quantize(Math.clamp(rgb.c1, 0f, 1f) * alpha) << 16
                 | quantize(Math.clamp(rgb.c2, 0f, 1f) * alpha) << 8

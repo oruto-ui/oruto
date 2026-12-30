@@ -2,7 +2,7 @@ package org.glavo.oruto.scene3d.mesh;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.scene3d.math.Vec3;
-import org.glavo.oruto.spi.gpu.GpuTopology;
+import org.glavo.oruto.spi.gpu.GPUTopology;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.Reader;
@@ -33,7 +33,7 @@ public final class ObjLoader {
         var positions = new ArrayList<Vec3>();
         var uvs = new ArrayList<float[]>();
         var normals = new ArrayList<Vec3>();
-        var builder = Mesh3d.builder(GpuTopology.TRIANGLES);
+        var builder = Mesh3d.builder(GPUTopology.TRIANGLES);
         var dedup = new HashMap<FaceKey, Integer>();
         boolean hasAnyFace = false;
         boolean hasAllNormals = true;

@@ -2,7 +2,7 @@ package org.glavo.oruto.webview.system.internal;
 
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
-import org.glavo.oruto.spi.ime.ImeEvent;
+import org.glavo.oruto.spi.ime.IMEEvent;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.webview.WebViewConfig;
 import org.glavo.oruto.webview.spi.*;
@@ -170,11 +170,11 @@ public final class WebView2Offscreen extends WebView2Engine implements OsrWebVie
     }
 
     /// Sends composition text directly to the browser's active editor.
-    @Override public void sendImeEvent(ImeEvent event) {
+    @Override public void sendImeEvent(IMEEvent event) {
         switch (event.kind()) {
             case COMMIT -> insert(event.text());
             case CANCEL, UPDATE_PREEDIT -> input("Input.imeSetComposition", "{\"text\":" + escapeJsString(event.text())
-                    + ",\"selectionStart\":" + event.selectionStartUtf16() + ",\"selectionEnd\":" + event.selectionEndUtf16() + "}");
+                    + ",\"selectionStart\":" + event.selectionStartUTF16() + ",\"selectionEnd\":" + event.selectionEndUTF16() + "}");
             case START_COMPOSITION -> { }
         }
     }

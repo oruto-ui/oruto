@@ -55,9 +55,9 @@ public final class VirtualControllerCapability implements ControllerCapability {
         if (devices.containsKey(id) && listener != null) listener.onAxisChanged(id, axis, value, clock.getAsLong());
     }
     /// Injects a single semantic press.
-    public void emitNavigationAction(long id, UiNavigationAction action) { emitNavigationAction(id, action, false); }
+    public void emitNavigationAction(long id, UINavigationAction action) { emitNavigationAction(id, action, false); }
     /// Injects a semantic press or repeat.
-    public void emitNavigationAction(long id, UiNavigationAction action, boolean repeat) {
+    public void emitNavigationAction(long id, UINavigationAction action, boolean repeat) {
         if (devices.containsKey(id) && listener != null) listener.onNavigationAction(id, action, repeat, clock.getAsLong());
     }
     /// Last accepted motor command.

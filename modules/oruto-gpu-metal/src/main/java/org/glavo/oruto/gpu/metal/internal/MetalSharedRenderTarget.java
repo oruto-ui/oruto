@@ -29,7 +29,7 @@ final class MetalSharedRenderTarget implements SharedRenderTarget {
     }
 
     /// Allocates both images or releases every partially acquired reference.
-    MetalSharedRenderTarget(MetalDevice device, GpuTextureDescriptor desc) {
+    MetalSharedRenderTarget(MetalDevice device, GPUTextureDescriptor desc) {
         this.device = device;
         int w = desc.width(), h = desc.height();
         var layout = MetalIoSurfaceSpec.of(w, desc.format());
@@ -69,7 +69,7 @@ final class MetalSharedRenderTarget implements SharedRenderTarget {
         }
     }
     /// Renderable image.
-    @Override public GpuTexture texture() { return render; }
+    @Override public GPUTexture texture() { return render; }
     /// Borrowed surface ID.
     @Override public SharedTextureDescriptor descriptor() { return descriptor; }
     /// Complete the blit before notifying consumers.

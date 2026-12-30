@@ -16,15 +16,15 @@ class DesktopCapabilitiesContractTest {
     @Test void actions() {
         for (String value : List.of("http://example.org", "HTTPS://example.org/a%20b", "mailto:a@example.org")) {
             var uri = URI.create(value);
-            assertSame(uri, DesktopLaunchCapability.validateExternalUri(uri));
+            assertSame(uri, DesktopLaunchCapability.validateExternalURI(uri));
         }
         for (String value : List.of("file:///etc/passwd", "javascript:alert(1)", "cmd:/c", "ms-msdt:x", "relative",
                 "vbscript:a", "https:/missing", "https://example.org/%00", "mailto:a%0d%0Ato:b",
                 "https://example.org/%7f", "https://example.org/%0a", "mailto:a%00b")) {
             var uri = URI.create(value);
-            assertThrows(IllegalArgumentException.class, () -> DesktopLaunchCapability.validateExternalUri(uri));
+            assertThrows(IllegalArgumentException.class, () -> DesktopLaunchCapability.validateExternalURI(uri));
         }
-        assertThrows(IllegalArgumentException.class, () -> DesktopLaunchCapability.validateExternalUri(null));
+        assertThrows(IllegalArgumentException.class, () -> DesktopLaunchCapability.validateExternalURI(null));
         assertThrows(IllegalArgumentException.class, () -> DesktopLaunchCapability.validateLocalPath(null));
         assertEquals(Path.of("b").toAbsolutePath(), DesktopLaunchCapability.validateLocalPath(Path.of("a", "..", "b")));
     }
@@ -45,11 +45,11 @@ class DesktopCapabilitiesContractTest {
 
     /// Fluent copies preserve secure defaults.
     @Test void hints() {
-        for (var mode : ImeInputMode.values()) {
-            boolean prose = mode == ImeInputMode.TEXT || mode == ImeInputMode.SEARCH;
-            assertEquals(new ImeInputOptions(mode, false, prose, prose), ImeInputOptions.of(mode));
+        for (var mode : IMEInputMode.values()) {
+            boolean prose = mode == IMEInputMode.TEXT || mode == IMEInputMode.SEARCH;
+            assertEquals(new IMEInputOptions(mode, false, prose, prose), IMEInputOptions.of(mode));
         }
-        var password = ImeInputOptions.of(ImeInputMode.PASSWORD).withMultiline(true).withAutocorrect(true).withAutocapitalize(true);
+        var password = IMEInputOptions.of(IMEInputMode.PASSWORD).withMultiline(true).withAutocorrect(true).withAutocapitalize(true);
         assertTrue(password.multiline());
         assertFalse(password.autocorrect());
         assertFalse(password.autocapitalize());

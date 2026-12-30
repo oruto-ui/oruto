@@ -21,8 +21,8 @@ import org.glavo.oruto.platform.android.internal.NativeBridgeCallbacks;
 import org.glavo.oruto.spi.dialog.FileDialogRequest;
 import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.spi.host.WindowDescriptor;
-import org.glavo.oruto.spi.ime.ImeInputMode;
-import org.glavo.oruto.spi.ime.ImeInputOptions;
+import org.glavo.oruto.spi.ime.IMEInputMode;
+import org.glavo.oruto.spi.ime.IMEInputOptions;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -94,7 +94,7 @@ final class AndroidNativeBridgeTest {
             @Override public void writeClipboard(long fn, long userData, String utf8) {
                 calls.add("writeClip:" + utf8);
             }
-            @Override public void openUri(long fn, long userData, long reqId, String utf8) {
+            @Override public void openURI(long fn, long userData, long reqId, String utf8) {
                 calls.add("openUri:" + reqId + ":" + utf8);
             }
             @Override public void openFileDialog(long fn, long userData, long reqId, int mode, String title, @Nullable String name) {
@@ -134,7 +134,7 @@ final class AndroidNativeBridgeTest {
                 assertTrue(bridge.currentAppearance().highContrast());
                 assertTrue(bridge.currentAppearance().reducedMotion());
 
-                bridge.showSoftKeyboard(ImeInputOptions.of(ImeInputMode.EMAIL));
+                bridge.showSoftKeyboard(IMEInputOptions.of(IMEInputMode.EMAIL));
                 bridge.hideSoftKeyboard();
                 bridge.updateImeSelection(1, 3, -1, -1);
                 bridge.writeClipboardText("hello");
@@ -142,7 +142,7 @@ final class AndroidNativeBridgeTest {
                 bridge.requestFinish();
 
                 var clipFuture = bridge.readClipboardText();
-                var uriFuture = bridge.openUri(URI.create("https://example.com"));
+                var uriFuture = bridge.openURI(URI.create("https://example.com"));
                 var dlgFuture = bridge.openFileDialog(FileDialogRequest.save("Save", "doc.txt"));
                 pendingClip = bridge.readClipboardText();
 

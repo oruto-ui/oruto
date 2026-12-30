@@ -5,7 +5,7 @@ import org.glavo.oruto.media.*;
 import org.glavo.oruto.media.mpv.*;
 import org.glavo.oruto.media.mpv.internal.*;
 import org.glavo.oruto.media.spi.MediaBackendProvider;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
 import org.glavo.oruto.spi.host.*;
 import org.glavo.oruto.spi.surface.WindowSurface;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -250,7 +250,7 @@ final class MpvMediaBackendTest {
             var frame = Objects.requireNonNull(channel.pixelFrame());
             assertEquals(32, frame.width());
             assertEquals(24, frame.height());
-            assertEquals(GpuTextureFormat.RGBA8_UNORM, frame.format());
+            assertEquals(GPUTextureFormat.RGBA8_UNORM, frame.format());
             assertEquals(255, Byte.toUnsignedInt(frame.pixels().get(ValueLayout.JAVA_BYTE, 3)));
             int first = Byte.toUnsignedInt(frame.pixels().get(ValueLayout.JAVA_BYTE, 0));
             assertTrue(first > 0 && first < 128);

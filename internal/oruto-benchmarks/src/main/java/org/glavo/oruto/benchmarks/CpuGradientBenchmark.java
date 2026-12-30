@@ -35,9 +35,9 @@ public class CpuGradientBenchmark {
     /// Index of the next palette.
     private int cursor;
     /// One caller composites the small target.
-    private final CpuRenderer renderer = new CpuRenderer(1);
+    private final CPURenderer renderer = new CPURenderer(1);
     /// A 16 by 16 pixel swatch for each of 64 ramps.
-    private final CpuRenderTarget target = CpuRenderTarget.of(MemorySegment.ofArray(new byte[128 * 128 * 4]),
+    private final CPURenderTarget target = CPURenderTarget.of(MemorySegment.ofArray(new byte[128 * 128 * 4]),
             128, 128, 128 * 4, ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
 
     /// Records deterministic independently colored gradients before measurement.
@@ -65,7 +65,7 @@ public class CpuGradientBenchmark {
 
     /// Composites one frame of 64 new ramps over a solid background.
     @Benchmark
-    public CpuRenderTarget changingStops() {
+    public CPURenderTarget changingStops() {
         renderer.renderDisplayList(frames.get(cursor), Color.BLACK, 1, target, SceneRenderResources.EMPTY);
         if (++cursor == frames.size()) cursor = 0;
         return target;

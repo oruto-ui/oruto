@@ -11,11 +11,11 @@ import static java.lang.foreign.ValueLayout.*;
 
 /// Single-mip texture with explicit linear data or sRGB color attachment views.
 @NotNullByDefault
-final class D3D11Texture implements GpuTexture {
+final class D3D11Texture implements GPUTexture {
     /// Device owning this resource.
     final D3D11Device device;
     /// Allocation attributes.
-    final GpuTextureDescriptor desc;
+    final GPUTextureDescriptor desc;
     /// Native texture.
     final Com handle;
     /// Attachment, depth-stencil, and sampled views.
@@ -24,14 +24,14 @@ final class D3D11Texture implements GpuTexture {
     private final int storage;
 
     /// Takes ownership of an optional DXGI backbuffer.
-    D3D11Texture(D3D11Device device, GpuTextureDescriptor desc, @Nullable Com backbuffer) {
+    D3D11Texture(D3D11Device device, GPUTextureDescriptor desc, @Nullable Com backbuffer) {
         this.device = device;
         this.desc = desc;
         if (desc.width() > 16384 || desc.height() > 16384) throw new IllegalArgumentException("Texture too large");
-        boolean depth = desc.format() == GpuTextureFormat.DEPTH32_FLOAT;
-        boolean target = !depth && has(GpuTextureUsage.RENDER_TARGET);
-        boolean depthTarget = depth && has(GpuTextureUsage.DEPTH_ATTACHMENT);
-        boolean sampled = has(GpuTextureUsage.SAMPLED);
+        boolean depth = desc.format() == GPUTextureFormat.DEPTH32_FLOAT;
+        boolean target = !depth && has(GPUTextureUsage.RENDER_TARGET);
+        boolean depthTarget = depth && has(GPUTextureUsage.DEPTH_ATTACHMENT);
+        boolean sampled = has(GPUTextureUsage.SAMPLED);
         int view = switch (desc.format()) {
             case RGBA8_UNORM -> target ? 29 : 28;
             case BGRA8_UNORM -> target ? 91 : 87;
@@ -65,7 +65,7 @@ final class D3D11Texture implements GpuTexture {
     }
 
     /// Tests a declared usage bit.
-    private boolean has(GpuTextureUsage usage) {
+    private boolean has(GPUTextureUsage usage) {
         return (desc.usageMask() & usage.mask()) != 0;
     }
 
@@ -98,7 +98,7 @@ final class D3D11Texture implements GpuTexture {
     /// Physical height.
     @Override public int height() { return desc.height(); }
     /// Logical texel format.
-    @Override public GpuTextureFormat format() { return desc.format(); }
+    @Override public GPUTextureFormat format() { return desc.format(); }
     /// Permitted binding flags.
     @Override public int usageMask() { return desc.usageMask(); }
 
@@ -111,7 +111,7 @@ final class D3D11Texture implements GpuTexture {
 
     /// Updates a bounded subrectangle. Heap storage is staged for the system call.
     @Override public void uploadRegion(int x, int y, int w, int h, MemorySegment pixels, int stride) {
-        if (!has(GpuTextureUsage.COPY_DST) || x < 0 || y < 0 || w <= 0 || h <= 0
+        if (!has(GPUTextureUsage.COPY_DST) || x < 0 || y < 0 || w <= 0 || h <= 0
                 || x > width() - w || y > height() - h) throw new IllegalArgumentException("Invalid upload");
         long length = checkRows(pixels, stride, w * format().bytesPerPixel(), h);
         {

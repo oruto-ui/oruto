@@ -148,9 +148,9 @@ final class WebMultiSessionIsolationTest {
                     var beta = write(b, "beta");
                     assertEquals("alpha", alpha.get(4, TimeUnit.SECONDS).getText());
                     assertEquals("beta", beta.get(4, TimeUnit.SECONDS).getText());
-                    assertTrue(call(a, () -> ((DesktopLaunchCapability) a).openUri(URI.create("https://example.org/a")).join()));
+                    assertTrue(call(a, () -> ((DesktopLaunchCapability) a).openURI(URI.create("https://example.org/a")).join()));
                     assertTrue(first.await("open_uri").contains("example.org/a"));
-                    assertTrue(call(b, () -> ((DesktopLaunchCapability) b).openUri(URI.create("https://example.org/b")).join()));
+                    assertTrue(call(b, () -> ((DesktopLaunchCapability) b).openURI(URI.create("https://example.org/b")).join()));
                     assertTrue(second.await("open_uri").contains("example.org/b"));
                 }
             }

@@ -7,7 +7,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Opens single-encoder D3D11 devices on 64-bit Windows.
 @NotNullByDefault
-public final class D3D11GpuHal implements GpuHal {
+public final class D3D11GpuHal implements GPUBackend {
     /// Native enumeration index, or -1 for automatic selection.
     private final int adapterIndex;
 
@@ -21,25 +21,25 @@ public final class D3D11GpuHal implements GpuHal {
     }
 
     /// Opens the pinned adapter or applies the hardware-first default policy.
-    @Override public GpuDevice createDevice() {
+    @Override public GPUDevice createDevice() {
         return adapterIndex < 0 ? createDefault() : open(false, adapterIndex);
     }
 
     /// Requests the default physical adapter.
-    public static GpuDevice createHardware() {
+    public static GPUDevice createHardware() {
         return open(false, -1);
     }
 
     /// Requests the Windows software rasterizer.
-    public static GpuDevice createWarp() {
+    public static GPUDevice createWarp() {
         return open(true, -1);
     }
 
     /// Falls back to WARP if no compatible physical device is available.
-    public static GpuDevice createDefault() {
+    public static GPUDevice createDefault() {
         try {
             return createHardware();
-        } catch (IllegalStateException | GpuDeviceLostException hardware) {
+        } catch (IllegalStateException | GPUDeviceLostException hardware) {
             try {
                 return createWarp();
             } catch (RuntimeException failure) {
@@ -50,7 +50,7 @@ public final class D3D11GpuHal implements GpuHal {
     }
 
     /// Rejects unsupported ABIs before resolving any DLL.
-    private static GpuDevice open(boolean warp, int index) {
+    private static GPUDevice open(boolean warp, int index) {
         if (!System.getProperty("os.name").startsWith("Windows") || ValueLayout.ADDRESS.byteSize() != 8) {
             throw new UnsupportedOperationException("Direct3D 11 requires 64-bit Windows");
         }

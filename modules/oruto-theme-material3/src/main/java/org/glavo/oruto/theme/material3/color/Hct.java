@@ -37,7 +37,7 @@ public final class Hct {
 
     /// Converts an Oruto color value to HCT in sRGB.
     public static Hct fromColor(Color color) {
-        return new Hct(color.toArgb8());
+        return new Hct(color.toARGB8());
     }
 
     /// CAM16 hue angle in degrees `[0, 360)`.

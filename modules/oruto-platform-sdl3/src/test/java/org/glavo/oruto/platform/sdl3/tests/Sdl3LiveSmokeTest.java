@@ -68,22 +68,22 @@ class Sdl3LiveSmokeTest {
                 assertEquals(generation, window.surfaceGeneration());
                 try (var frame = output.acquireFrame(64, 48)) { frame.present(); }
                 window.setVisible(true);
-                var ime = window.queryCapability(ImeInputCapability.class);
-                ime.setActive(true, ImeInputMode.PASSWORD);
+                var ime = window.queryCapability(IMEInputCapability.class);
+                ime.setActive(true, IMEInputMode.PASSWORD);
                 ime.cancelComposition();
-                ime.setActive(false, ImeInputMode.TEXT);
+                ime.setActive(false, IMEInputMode.TEXT);
                 var anchor = new PopupAnchor(new Rect(1, 1, 2, 3), new Point(0, 0), PopupFlipRule.NONE);
                 try (var popup = window.createPopup(anchor, new Size(12, 12))) {
                     assertEquals(anchor, popup.anchor());
-                    assertNotNull(popup.queryCapability(ImeInputCapability.class));
+                    assertNotNull(popup.queryCapability(IMEInputCapability.class));
                     popup.reposition(anchor, new Size(14, 14));
                 }
                 assertEquals("dummy", ((Sdl3PlatformHost) host).videoDriver());
                 var clipboard = host.queryCapability(ClipboardCapability.class);
-                clipboard.write(DataTransfer.builder().putText("test").putHtml("<b>test</b>").build());
+                clipboard.write(DataTransfer.builder().putText("test").putHTML("<b>test</b>").build());
                 assertTrue(clipboard.hasFormat("text/plain;charset=utf-8"));
                 assertEquals("test", clipboard.readAsync().join().getText());
-                assertEquals("<b>test</b>", clipboard.readAsync().join().getHtml());
+                assertEquals("<b>test</b>", clipboard.readAsync().join().getHTML());
                 clipboard.write(DataTransfer.ofText("next"));
                 assertEquals("next", clipboard.readAsync().join().getText());
                 var loop = host.eventLoop();

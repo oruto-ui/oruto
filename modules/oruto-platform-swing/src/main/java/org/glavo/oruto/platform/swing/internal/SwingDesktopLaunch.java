@@ -38,8 +38,8 @@ public final class SwingDesktopLaunch implements DesktopLaunchCapability {
     }
 
     /// Opens a validated external address.
-    @Override public CompletableFuture<Boolean> openUri(URI uri) {
-        var target = DesktopLaunchCapability.validateExternalUri(uri);
+    @Override public CompletableFuture<Boolean> openURI(URI uri) {
+        var target = DesktopLaunchCapability.validateExternalURI(uri);
         return launch(Desktop.Action.BROWSE, desktop -> desktop.browse(target));
     }
 

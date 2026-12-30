@@ -16,17 +16,17 @@ import org.glavo.oruto.charts.scene3d.Scatter3dTrace;
 import org.glavo.oruto.charts.scene3d.Surface3dTrace;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.print.PageOptions;
-import org.glavo.oruto.print.PdfDocument;
-import org.glavo.oruto.print.PdfImageData;
-import org.glavo.oruto.print.PdfPixelFormat;
-import org.glavo.oruto.print.PdfResources;
+import org.glavo.oruto.print.PDFDocument;
+import org.glavo.oruto.print.PDFImageData;
+import org.glavo.oruto.print.PDFPixelFormat;
+import org.glavo.oruto.print.PDFResources;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.scene3d.Scene3d;
 import org.glavo.oruto.scene3d.Software3dRasterizer;
 import org.glavo.oruto.scene3d.math.Vec3;
 import org.glavo.oruto.scene3d.math.Vec4;
 import org.glavo.oruto.scene3d.mesh.Mesh3d;
-import org.glavo.oruto.spi.gpu.GpuTopology;
+import org.glavo.oruto.spi.gpu.GPUTopology;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.Themes;
 import java.nio.charset.StandardCharsets;
@@ -105,7 +105,7 @@ final class Charts37CTest {
             assertTrue(scene3d.nodes().stream().anyMatch(nd -> nd.id().equals("Ripple#floor")));
 
             for (var nd : scene3d.nodes()) {
-                if (nd.mesh().topology() == GpuTopology.TRIANGLES && nd.id().equals("Ripple")) {
+                if (nd.mesh().topology() == GPUTopology.TRIANGLES && nd.id().equals("Ripple")) {
                     Mesh3d m = nd.mesh();
                     assertTrue(m.vertexCount() > 0);
                     for (int i = 0; i < m.vertexCount(); i++) {
@@ -205,7 +205,7 @@ final class Charts37CTest {
             app.commit();
             var node = chart.viewport().currentScene().nodes().stream()
                     .filter(n -> n.id().equals("Helix")).findFirst().orElseThrow();
-            assertEquals(GpuTopology.LINES, node.mesh().topology());
+            assertEquals(GPUTopology.LINES, node.mesh().topology());
             // Segment (0,1) + Segment (3,4) = 2 segments = 4 indices.
             assertEquals(4, node.mesh().indexCount(), "NaN break must yield exactly 2 line segments");
             for (int i = 0; i < node.mesh().vertexCount() * Mesh3d.FLOATS_PER_VERTEX; i++) {
@@ -237,21 +237,21 @@ final class Charts37CTest {
         try (var app = ChartTestSupport.host(640, 480)) {
             app.mount(ChartTestSupport.withEnv(chart, Themes.light()));
             app.commit();
-            var liveFrame = requireNonNull(chart.viewport().surfaceChannel().frame3d());
+            var liveFrame = requireNonNull(chart.viewport().surfaceChannel().frame3D());
             var liveProducer = liveFrame.producer();
             Scene scene = chart.snapshotScene(new Size(640, 480));
-            var afterFrame = requireNonNull(chart.viewport().surfaceChannel().frame3d());
+            var afterFrame = requireNonNull(chart.viewport().surfaceChannel().frame3D());
             assertSame(liveProducer, afterFrame.producer(), "snapshotScene must preserve the live GPU producer");
-            var resources = new PdfResources(
+            var resources = new PDFResources(
                     id -> TestFonts.face(),
                     id -> null,
                     id -> {
                         var pf = chart.viewport().surfaceChannel().pixelFrame();
                         if (pf == null) return null;
-                        return new PdfImageData(pf.pixels(), pf.width(), pf.height(), pf.strideBytes(),
-                                PdfPixelFormat.RGBA8_UNORM, pf.premultipliedAlpha());
+                        return new PDFImageData(pf.pixels(), pf.width(), pf.height(), pf.strideBytes(),
+                                PDFPixelFormat.RGBA8_UNORM, pf.premultipliedAlpha());
                     });
-            byte[] pdf = PdfDocument.create().addPage(scene, PageOptions.exactViewport(new Size(640, 480)))
+            byte[] pdf = PDFDocument.create().addPage(scene, PageOptions.exactViewport(new Size(640, 480)))
                     .toByteArray(resources);
             String latin = new String(pdf, StandardCharsets.ISO_8859_1);
             assertTrue(latin.startsWith("%PDF-1.7\n"));

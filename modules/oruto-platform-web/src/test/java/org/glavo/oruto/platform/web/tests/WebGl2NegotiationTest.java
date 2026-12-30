@@ -11,15 +11,15 @@ import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.platform.web.WebPlatformHost;
 import org.glavo.oruto.platform.web.WebPlatformHostProvider;
 import org.glavo.oruto.platform.web.internal.protocol.JsonCodec;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
-import org.glavo.oruto.render.gpu.GpuRenderResources;
-import org.glavo.oruto.render.gpu.GpuRenderer;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
+import org.glavo.oruto.render.gpu.GPURenderResources;
+import org.glavo.oruto.render.gpu.GPURenderer;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.FramePacingConfig;
-import org.glavo.oruto.spi.surface.RemoteGpuCapability;
+import org.glavo.oruto.spi.surface.RemoteGPUCapability;
 import org.glavo.oruto.spi.surface.WindowSurface;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -39,9 +39,9 @@ import static org.junit.jupiter.api.Assertions.*;
 final class WebGl2NegotiationTest {
     /// Holds one active remote GPU generation until renegotiation.
     @NotNullByDefault
-    private record Stream(GpuDevice device, GpuRenderer renderer, GpuSwapchain chain) implements AutoCloseable {
+    private record Stream(GPUDevice device, GPURenderer renderer, GPUSwapchain chain) implements AutoCloseable {
         boolean present(Scene scene) {
-            return renderer.renderToSwapchain(scene, chain, GpuRenderResources.EMPTY, null) != null;
+            return renderer.renderToSwapchain(scene, chain, GPURenderResources.EMPTY, null) != null;
         }
 
         @Override public void close() {
@@ -55,16 +55,16 @@ final class WebGl2NegotiationTest {
     @NotNullByDefault
     private static final class ViewerState {
         private @Nullable Stream stream;
-        private final CpuSurfacePresenter cpu = new CpuSurfacePresenter();
+        private final CPUSurfacePresenter cpu = new CPUSurfacePresenter();
 
-        void refresh(WindowSurface window, RemoteGpuCapability capability) {
+        void refresh(WindowSurface window, RemoteGPUCapability capability) {
             if (stream != null && stream.device.isLost()) {
                 stream.close();
                 stream = null;
             }
-            if (stream == null && capability.isRemoteGpuReady()) {
-                var device = Objects.requireNonNull(capability.createRemoteGpuHal()).createDevice();
-                stream = new Stream(device, new GpuRenderer(device),
+            if (stream == null && capability.isRemoteGPUReady()) {
+                var device = Objects.requireNonNull(capability.createRemoteGPUBackend()).createDevice();
+                stream = new Stream(device, new GPURenderer(device),
                         device.createSwapchain(window, 320, 200, FramePacingConfig.DEFAULT));
             }
         }
@@ -93,13 +93,13 @@ final class WebGl2NegotiationTest {
             assertTrue(response.body().contains("fragColor = vec4(linearToSrgb(c.rgb), c.a);"));
             assertFalse(response.body().contains("blitFramebuffer("));
 
-            var cap = Objects.requireNonNull(window.queryCapability(RemoteGpuCapability.class));
+            var cap = Objects.requireNonNull(window.queryCapability(RemoteGPUCapability.class));
             var viewer = new ViewerState();
             var ui = new UiRuntime();
             try (var session = new WindowHostSession(host, window, ui, (surface, scene, damage) ->
                     viewer.stream == null ? viewer.cpu.present(surface, scene, (Rect) null) : viewer.stream.present(scene),
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-                cap.setRemoteGpuStateListener(() -> {
+                cap.setRemoteGPUStateListener(() -> {
                     viewer.refresh(window, cap);
                     ui.requestCommit(DirtyDomain.PAINT);
                     window.requestWakeup();
@@ -132,8 +132,8 @@ final class WebGl2NegotiationTest {
                         }
 
                         var device = call(host, () -> Objects.requireNonNull(viewer.stream).device);
-                        assertTrue(cap.isRemoteGpuReady());
-                        assertEquals(GpuBackendKind.GLES3, device.capabilities().backendKind());
+                        assertTrue(cap.isRemoteGPUReady());
+                        assertEquals(GPUBackendKind.GLES3, device.capabilities().backendKind());
                         assertEquals("Browser WebGL2", device.capabilities().adapterName());
 
                         byte[] packet = tab.tile();
@@ -147,7 +147,7 @@ final class WebGl2NegotiationTest {
                         tab.send("""
                                 {"type":"client_caps","webgpu":false,"webgl2":false,"gpuApi":"raster"}
                                 """);
-                        until(host, () -> !cap.isRemoteGpuReady() && device.isLost());
+                        until(host, () -> !cap.isRemoteGPUReady() && device.isLost());
                         byte[] next;
                         do {
                             next = tab.tile();
@@ -166,13 +166,13 @@ final class WebGl2NegotiationTest {
     @Test void mixedWebGpuAndWebGl2Broadcast() throws Exception {
         try (var host = new WebPlatformHost();
              var window = host.createWindow(new WindowDescriptor("Mixed", new Size(320, 200), true, true))) {
-            var cap = Objects.requireNonNull(window.queryCapability(RemoteGpuCapability.class));
+            var cap = Objects.requireNonNull(window.queryCapability(RemoteGPUCapability.class));
             var viewer = new ViewerState();
             var ui = new UiRuntime();
             try (var session = new WindowHostSession(host, window, ui, (surface, scene, damage) ->
                     viewer.stream == null ? viewer.cpu.present(surface, scene, (Rect) null) : viewer.stream.present(scene),
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-                cap.setRemoteGpuStateListener(() -> {
+                cap.setRemoteGPUStateListener(() -> {
                     viewer.refresh(window, cap);
                     ui.requestCommit(DirtyDomain.PAINT);
                     window.requestWakeup();
@@ -203,10 +203,10 @@ final class WebGl2NegotiationTest {
                         assertNull(gl2Init.get("wgsl"));
 
                         var device = call(host, () -> Objects.requireNonNull(viewer.stream).device);
-                        assertEquals(GpuBackendKind.WEBGPU, device.capabilities().backendKind());
+                        assertEquals(GPUBackendKind.WEBGPU, device.capabilities().backendKind());
                         assertEquals("Browser WebGPU+WebGL2", device.capabilities().adapterName());
                         assertEquals(4096, device.capabilities().maxTextureDimension());
-                        assertEquals(GpuTextureFormat.RGBA8_UNORM, viewer.stream.chain.format());
+                        assertEquals(GPUTextureFormat.RGBA8_UNORM, viewer.stream.chain.format());
 
                         byte[] gpuPacket = nextBatch(gpuTab);
                         byte[] gl2Packet = nextBatch(gl2Tab);

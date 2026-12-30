@@ -139,7 +139,7 @@ public final class WebVideoMediaBackendProvider implements MediaBackendProvider 
             if (slot == null || source == null || loaded || stopped) return;
             loaded = true;
             switch (source) {
-                case MediaSource.UriSource url -> slot.openUrl(generation, url.uri().toString());
+                case MediaSource.UriSource url -> slot.openURL(generation, url.uri().toString());
                 case MediaSource.BytesSource bytes -> slot.openBytes(generation, bytes.data(), bytes.mimeType());
                 case MediaSource.FileSource file -> slot.openFile(generation, file.path(), null);
             }

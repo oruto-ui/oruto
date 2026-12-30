@@ -78,7 +78,7 @@ import org.glavo.oruto.scene3d.math.Mat4;
 import org.glavo.oruto.scene3d.math.Vec3;
 import org.glavo.oruto.scene3d.mesh.Mesh3d;
 import org.glavo.oruto.scene3d.mesh.Primitives3d;
-import org.glavo.oruto.spi.gpu.GpuCullMode;
+import org.glavo.oruto.spi.gpu.GPUCullMode;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.text.WritingMode;
@@ -95,14 +95,14 @@ import org.glavo.oruto.widgets.editor.TextArea;
 import org.glavo.oruto.widgets.FormField;
 import org.glavo.oruto.widgets.ComboBox;
 import org.glavo.oruto.widgets.ToggleSwitch;
-import org.glavo.oruto.print.PdfDocument;
-import org.glavo.oruto.print.PdfExportOptions;
-import org.glavo.oruto.print.PdfMetadata;
-import org.glavo.oruto.print.PdfResources;
-import org.glavo.oruto.svg.SvgAspectFit;
-import org.glavo.oruto.svg.SvgDocument;
-import org.glavo.oruto.svg.SvgException;
-import org.glavo.oruto.svg.SvgRenderOptions;
+import org.glavo.oruto.print.PDFDocument;
+import org.glavo.oruto.print.PDFExportOptions;
+import org.glavo.oruto.print.PDFMetadata;
+import org.glavo.oruto.print.PDFResources;
+import org.glavo.oruto.svg.SVGAspectFit;
+import org.glavo.oruto.svg.SVGDocument;
+import org.glavo.oruto.svg.SVGException;
+import org.glavo.oruto.svg.SVGRenderOptions;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
@@ -132,7 +132,7 @@ final class GraphicsPage {
 
     /// Adds the desktop image codec demo.
     static Widget build(GalleryState state, WindowHostSession session, DemoImageStore imageStore) {
-        return build(state, session, imageStore, GraphicsPage::blockUiThread, PdfExportOptions.DEFAULT,
+        return build(state, session, imageStore, GraphicsPage::blockUiThread, PDFExportOptions.DEFAULT,
                 imageCodecCard(state, imageStore, Signal.of(imageStore.pngAsset()), null));
     }
 
@@ -161,13 +161,13 @@ final class GraphicsPage {
     /// Uses browser PNG decoding and exports without native zlib.
     static Widget browser(GalleryState state, WindowHostSession session, Runnable blockUiThread, DemoImageStore images,
                           ReadableSignal<DemoImageStore.@Nullable CodecAsset> png, @Nullable ImageActions actions) {
-        return build(state, session, images, blockUiThread, new PdfExportOptions(false, true, false),
+        return build(state, session, images, blockUiThread, new PDFExportOptions(false, true, false),
                 imageCodecCard(state, images, png, actions));
     }
 
     /// Shares the four-tab Graphics & 3D workspace across desktop and browser renderers.
     private static Widget build(GalleryState state, WindowHostSession session, DemoImageStore imageStore,
-                                Runnable blockUiThread, PdfExportOptions pdfOptions, Widget codecCard) {
+                                Runnable blockUiThread, PDFExportOptions pdfOptions, Widget codecCard) {
         var m = state.messages();
         var tabs = Tabs.controlled(List.of(
                 TabItem.of(GalleryState.GRAPHICS_TAB_MOTION, m.grTabMotion(), () -> wrapTab(state,

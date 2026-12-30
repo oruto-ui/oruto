@@ -3,7 +3,7 @@ package org.glavo.oruto.media.spi;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.media.*;
 import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -288,7 +288,7 @@ public final class SyntheticMediaBackend implements MediaBackendProvider {
                 pixels[4 * x + 3] = (byte) 255;
             }
             for (int y = 1; y < height; y++) System.arraycopy(pixels, 0, pixels, y * width * 4, width * 4);
-            channel.submitPixels(width, height, width * 4, GpuTextureFormat.RGBA8_UNORM, false,
+            channel.submitPixels(width, height, width * 4, GPUTextureFormat.RGBA8_UNORM, false,
                     MemorySegment.ofArray(pixels), List.of());
             callbacks.onPositionChanged(generation, Duration.ofNanos(nanos));
         }

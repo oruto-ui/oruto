@@ -1,15 +1,15 @@
 package org.glavo.oruto.gpu.metal.internal;
 
 import org.jetbrains.annotations.*;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
 
 /// Single-plane IOSurface pixel layout.
 @NotNullByDefault
 public record MetalIoSurfaceSpec(int pixelFormatFourCC, long metalExportPixelFormat, int bytesPerElement, int bytesPerRow) {
     /// Computes a checked, sixteen-byte-aligned stride.
-    public static MetalIoSurfaceSpec of(int width, GpuTextureFormat format) {
+    public static MetalIoSurfaceSpec of(int width, GPUTextureFormat format) {
         if (width <= 0) throw new IllegalArgumentException("Invalid width");
-        int bpp = format == GpuTextureFormat.RGBA16_FLOAT ? 8 : 4;
+        int bpp = format == GPUTextureFormat.RGBA16_FLOAT ? 8 : 4;
         int row = Math.toIntExact((width * (long) bpp + 15) & ~15L);
         return switch (format) {
             case BGRA8_UNORM -> new MetalIoSurfaceSpec(0x42475241, 80, bpp, row);

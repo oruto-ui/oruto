@@ -3,8 +3,8 @@ package org.glavo.oruto.scene3d.mesh;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.scene3d.math.Aabb;
 import org.glavo.oruto.scene3d.math.Vec3;
-import org.glavo.oruto.spi.gpu.Gpu3dPipelineKind;
-import org.glavo.oruto.spi.gpu.GpuTopology;
+import org.glavo.oruto.spi.gpu.GPU3DPipelineKind;
+import org.glavo.oruto.spi.gpu.GPUTopology;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.util.Arrays;
@@ -19,7 +19,7 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 public final class Mesh3d {
     /// Number of float components per canonical vertex ({@code 64 / 4}).
-    public static final int FLOATS_PER_VERTEX = Gpu3dPipelineKind.VERTEX_STRIDE_BYTES / Float.BYTES;
+    public static final int FLOATS_PER_VERTEX = GPU3DPipelineKind.VERTEX_STRIDE_BYTES / Float.BYTES;
     /// Process-wide revision counter for GPU buffer cache keying.
     private static final AtomicLong REVISIONS = new AtomicLong();
 
@@ -30,18 +30,18 @@ public final class Mesh3d {
     /// Unsigned 32-bit primitive indices.
     private final int @Unmodifiable [] indices;
     /// Primitive assembly topology.
-    private final GpuTopology topology;
+    private final GPUTopology topology;
     /// Precomputed local-space bounding box.
     private final Aabb bounds;
 
     /// Constructs a validated immutable mesh taking ownership of internal copies.
-    private Mesh3d(float[] vertices, int[] indices, GpuTopology topology) {
+    private Mesh3d(float[] vertices, int[] indices, GPUTopology topology) {
         Objects.requireNonNull(topology);
         if (vertices.length % FLOATS_PER_VERTEX != 0) {
             throw new IllegalArgumentException("Vertex float count must be a multiple of " + FLOATS_PER_VERTEX);
         }
         int vertexCount = vertices.length / FLOATS_PER_VERTEX;
-        int stride = topology == GpuTopology.TRIANGLES ? 3 : 2;
+        int stride = topology == GPUTopology.TRIANGLES ? 3 : 2;
         if (indices.length % stride != 0) {
             throw new IllegalArgumentException("Index count must be a multiple of " + stride + " for " + topology);
         }
@@ -62,12 +62,12 @@ public final class Mesh3d {
     }
 
     /// Creates a new fluent mesh builder for the given topology.
-    public static Builder builder(GpuTopology topology) {
+    public static Builder builder(GPUTopology topology) {
         return new Builder(Objects.requireNonNull(topology));
     }
 
     /// Creates a mesh from defensive copies of raw canonical vertex and index arrays.
-    public static Mesh3d ofRaw(float[] vertices, int[] indices, GpuTopology topology) {
+    public static Mesh3d ofRaw(float[] vertices, int[] indices, GPUTopology topology) {
         return new Mesh3d(vertices.clone(), indices.clone(), topology);
     }
 
@@ -75,7 +75,7 @@ public final class Mesh3d {
     public long revisionId() { return revisionId; }
 
     /// Primitive assembly topology.
-    public GpuTopology topology() { return topology; }
+    public GPUTopology topology() { return topology; }
 
     /// Local-space axis-aligned bounding box.
     public Aabb bounds() { return bounds; }
@@ -128,7 +128,7 @@ public final class Mesh3d {
     @NotNullByDefault
     public static final class Builder {
         /// Output primitive topology.
-        private final GpuTopology topology;
+        private final GPUTopology topology;
         /// Growing interleaved vertex array.
         private float[] vertices = new float[FLOATS_PER_VERTEX * 16];
         /// Number of written floats in {@link #vertices}.
@@ -139,7 +139,7 @@ public final class Mesh3d {
         private int indexCount;
 
         /// Starts a builder for {@code topology}.
-        private Builder(GpuTopology topology) {
+        private Builder(GPUTopology topology) {
             this.topology = topology;
         }
 
@@ -158,7 +158,7 @@ public final class Mesh3d {
         /// Appends a vertex, converting {@code color} to linear sRGB automatically. Returns its vertex index.
         public int vertex(Vec3 pos, Vec3 normal, float u, float v, Color color) {
             ensureVertexCapacity(FLOATS_PER_VERTEX);
-            Color lin = color.toLinearSrgb();
+            Color lin = color.toLinearSRGB();
             int base = floatCount;
             vertices[base] = pos.x();
             vertices[base + 1] = pos.y();
@@ -182,7 +182,7 @@ public final class Mesh3d {
 
         /// Appends a counter-clockwise triangle.
         public Builder triangle(int i0, int i1, int i2) {
-            if (topology != GpuTopology.TRIANGLES) {
+            if (topology != GPUTopology.TRIANGLES) {
                 throw new IllegalStateException("Cannot add triangle to " + topology);
             }
             ensureIndexCapacity(3);
@@ -199,7 +199,7 @@ public final class Mesh3d {
 
         /// Appends a line segment between two vertex indices.
         public Builder line(int i0, int i1) {
-            if (topology != GpuTopology.LINES) {
+            if (topology != GPUTopology.LINES) {
                 throw new IllegalStateException("Cannot add line to " + topology);
             }
             ensureIndexCapacity(2);
@@ -215,7 +215,7 @@ public final class Mesh3d {
 
         /// Replaces vertices with duplicated per-triangle vertices carrying exact flat face normals.
         public Builder recomputeFlatNormals() {
-            if (topology != GpuTopology.TRIANGLES) return this;
+            if (topology != GPUTopology.TRIANGLES) return this;
             float[] flatVerts = new float[indexCount * FLOATS_PER_VERTEX];
             int[] flatIdx = new int[indexCount];
             for (int t = 0; t < indexCount; t += 3) {
@@ -246,7 +246,7 @@ public final class Mesh3d {
 
         /// Computes area-weighted smooth vertex normals from indexed triangle faces.
         public Builder recomputeSmoothNormals() {
-            if (topology != GpuTopology.TRIANGLES) return this;
+            if (topology != GPUTopology.TRIANGLES) return this;
             int count = vertexCount();
             float[] accX = new float[count];
             float[] accY = new float[count];

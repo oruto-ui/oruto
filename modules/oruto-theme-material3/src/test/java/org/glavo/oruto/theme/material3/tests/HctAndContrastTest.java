@@ -173,7 +173,7 @@ final class HctAndContrastTest {
 
     /// Computes CIE Y (0..100) from an Oruto sRGB color.
     private static double relativeLuminance(Color c) {
-        var l = c.toLinearSrgb();
+        var l = c.toLinearSRGB();
         return (0.2126 * l.c0() + 0.7152 * l.c1() + 0.0722 * l.c2()) * 100.0;
     }
 }

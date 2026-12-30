@@ -51,8 +51,8 @@ abstract class WebSurfaceOwner implements PlatformHost, DesktopLaunchCapability,
     }
 
     /// Notifies the active interactive tab. Browser popup policy remains authoritative.
-    @Override public CompletableFuture<Boolean> openUri(URI uri) {
-        String value = DesktopLaunchCapability.validateExternalUri(uri).toASCIIString();
+    @Override public CompletableFuture<Boolean> openURI(URI uri) {
+        String value = DesktopLaunchCapability.validateExternalURI(uri).toASCIIString();
         @Nullable var tab = viewer(null);
         if (tab == null || tab.role() != WebMirrorRole.INTERACTIVE) return CompletableFuture.completedFuture(false);
         tab.text(Wire.message("open_uri", 0, "uri", value));

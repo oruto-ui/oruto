@@ -12,7 +12,7 @@ import org.glavo.oruto.spi.output.SharedTextureDescriptor;
 import org.glavo.oruto.spi.output.SharedTextureHandleKind;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
 import java.lang.foreign.MemorySegment;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -23,16 +23,16 @@ import static org.junit.jupiter.api.Assertions.*;
 class ExternalTextureTest {
     /// Devices without DXGI import upload the leased revision once and release every replay.
     @Test void sharedFallback() {
-        var device = new RecordingGpuDevice();
+        var device = new RecordingGPUDevice();
         var reads = new AtomicInteger();
         var released = new AtomicInteger();
-        try (var channel = new ExternalSurfaceChannel(); var renderer = new GpuRenderer(device);
+        try (var channel = new ExternalSurfaceChannel(); var renderer = new GPURenderer(device);
              var output = device.target(32, 32)) {
-            var empty = GpuRenderResources.EMPTY;
-            var resources = new GpuRenderResources(empty.images(), empty.glyphs(), empty.colors(),
-                    id -> new GpuExternalSurface.SharedSurface(Objects.requireNonNull(channel.sharedFrame())));
+            var empty = GPURenderResources.EMPTY;
+            var resources = new GPURenderResources(empty.images(), empty.glyphs(), empty.colors(),
+                    id -> new GPUExternalSurface.SharedSurface(Objects.requireNonNull(channel.sharedFrame())));
             var desc = new SharedTextureDescriptor(SharedTextureHandleKind.DXGI_SHARED_HANDLE, 1, 32, 32,
-                    GpuTextureFormat.BGRA8_UNORM, 87, 0);
+                    GPUTextureFormat.BGRA8_UNORM, 87, 0);
             long revision = channel.submitSharedTexture(() -> desc, true, released::incrementAndGet, v -> {
                 reads.incrementAndGet();
                 return new ExternalPixelFrame(v, 32, 32, 128, desc.format(), true,
@@ -52,14 +52,14 @@ class ExternalTextureTest {
 
     /// Unchanged frames are free and partial updates retain the original allocation.
     @Test void dirtyUploads() {
-        var device = new RecordingGpuDevice();
-        try (var channel = new ExternalSurfaceChannel(); var renderer = new GpuRenderer(device);
+        var device = new RecordingGPUDevice();
+        try (var channel = new ExternalSurfaceChannel(); var renderer = new GPURenderer(device);
              var output = device.target(32, 32)) {
-            var empty = GpuRenderResources.EMPTY;
-            var resources = new GpuRenderResources(empty.images(), empty.glyphs(), empty.colors(),
-                    id -> new GpuExternalSurface.PixelSurface(channel.pixelFrame()));
+            var empty = GPURenderResources.EMPTY;
+            var resources = new GPURenderResources(empty.images(), empty.glyphs(), empty.colors(),
+                    id -> new GPUExternalSurface.PixelSurface(channel.pixelFrame()));
             var data = MemorySegment.ofArray(new byte[4096]);
-            var format = GpuTextureFormat.RGBA8_UNORM;
+            var format = GPUTextureFormat.RGBA8_UNORM;
             var full = new Rect(0, 0, 32, 32);
             channel.submitPixels(32, 32, 128, format, true, data, List.of());
             Runnable render = () -> {

@@ -1,8 +1,8 @@
 package org.glavo.oruto.platform.web.internal.protocol;
 
-import org.glavo.oruto.shader.ui.Oruto3dShaders;
-import org.glavo.oruto.shader.ui.OrutoUiShaders;
-import org.glavo.oruto.spi.gpu.GpuPipelineKind;
+import org.glavo.oruto.shader.ui.Oruto3DShaders;
+import org.glavo.oruto.shader.ui.OrutoUIShaders;
+import org.glavo.oruto.spi.gpu.GPUPipelineKind;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
@@ -24,10 +24,10 @@ public final class WebGpuAssets {
 
     /// Shares the pipeline order across streamed and local clients.
     public static @Unmodifiable List<String> entryNames() {
-        var entries = OrutoUiShaders.compileBundle().entries();
+        var entries = OrutoUIShaders.compileBundle().entries();
         var names = new ArrayList<String>();
-        for (var kind : GpuPipelineKind.values()) {
-            if (kind == GpuPipelineKind.GLYPH_LCD) continue;
+        for (var kind : GPUPipelineKind.values()) {
+            if (kind == GPUPipelineKind.GLYPH_LCD) continue;
             // WebGpuRenderer indexes each vertex/fragment pair by the pipeline ordinal.
             if (names.size() != 2 * kind.ordinal()) {
                 throw new IllegalStateException("Non-contiguous WebGPU pipeline at " + kind);
@@ -45,16 +45,16 @@ public final class WebGpuAssets {
     /// ESSL 300 sources for the requested UI pipelines.
     public static @Unmodifiable Map<String, String> essl(List<String> names) {
         var sources = new LinkedHashMap<String, String>();
-        for (var name : names) sources.put(name, OrutoUiShaders.essl300Source(name));
+        for (var name : names) sources.put(name, OrutoUIShaders.essl300Source(name));
         return java.util.Collections.unmodifiableMap(sources);
     }
 
     /// ESSL 300 sources for depth-tested meshes.
     public static @Unmodifiable Map<String, String> essl3d() {
         var sources = new LinkedHashMap<String, String>();
-        for (var name : List.of(Oruto3dShaders.VS_LIT, Oruto3dShaders.FS_LIT,
-                Oruto3dShaders.VS_UNLIT, Oruto3dShaders.FS_UNLIT)) {
-            sources.put(name, Oruto3dShaders.essl300Source(name));
+        for (var name : List.of(Oruto3DShaders.VS_LIT, Oruto3DShaders.FS_LIT,
+                Oruto3DShaders.VS_UNLIT, Oruto3DShaders.FS_UNLIT)) {
+            sources.put(name, Oruto3DShaders.essl300Source(name));
         }
         return java.util.Collections.unmodifiableMap(sources);
     }
@@ -71,8 +71,8 @@ public final class WebGpuAssets {
         }
         var names = entryNames();
         var init = new LinkedHashMap<String, Object>();
-        init.put("wgsl", OrutoUiShaders.wgslSource());
-        init.put("wgsl3d", Oruto3dShaders.wgslSource());
+        init.put("wgsl", OrutoUIShaders.wgslSource());
+        init.put("wgsl3d", Oruto3DShaders.wgslSource());
         init.put("entryNames", names);
         Files.writeString(output.resolve("oruto-shaders.json"), JsonCodec.stringify(init));
         var gl = new LinkedHashMap<String, Object>();

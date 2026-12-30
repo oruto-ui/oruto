@@ -25,13 +25,13 @@ final class PaintAtlas {
     /// Upload view for FP16 ramps.
     private final MemorySegment hdrPixels = MemorySegment.ofArray(hdrRow);
     /// Each page stores up to 256 distinct immutable SDR gradients.
-    private final ArrayList<GpuTexture> pages = new ArrayList<>();
+    private final ArrayList<GPUTexture> pages = new ArrayList<>();
     /// Gradient identities at each SDR row.
     private @Nullable Brush[] ramps = new Brush[ROWS];
     /// Identity lookup avoiding linear scans across active SDR gradients.
     private final IdentityHashMap<Brush, Integer> rampIndex = new IdentityHashMap<>();
     /// Each page stores up to 256 distinct immutable wide-gamut or HDR gradients.
-    private final ArrayList<GpuTexture> hdrPages = new ArrayList<>();
+    private final ArrayList<GPUTexture> hdrPages = new ArrayList<>();
     /// Gradient identities at each FP16 row.
     private @Nullable Brush[] hdrRamps = new Brush[ROWS];
     /// Identity lookup avoiding linear scans across active FP16 gradients.
@@ -43,14 +43,14 @@ final class PaintAtlas {
     /// Next solid slot and previous frame's high-water mark.
     private int cursor, prevCursor;
     /// Device for lazy uploads.
-    private final GpuDevice device;
+    private final GPUDevice device;
     /// Gradient sampler for the current draw.
-    @Nullable GpuTexture texture;
+    @Nullable GPUTexture texture;
     /// Normalized row center.
     float v;
 
     /// Borrows the device.
-    PaintAtlas(GpuDevice device) {
+    PaintAtlas(GPUDevice device) {
         this.device = device;
     }
 
@@ -89,14 +89,14 @@ final class PaintAtlas {
             converted = Arrays.copyOf(converted, cursor * 2);
         }
         if (solids[cursor] != color) {
-            converted[cursor] = color.toExtendedLinearSrgb();
+            converted[cursor] = color.toExtendedLinearSRGB();
             solids[cursor] = color;
         }
         return Objects.requireNonNull(converted[cursor++]);
     }
 
     /// Returns true when any gradient stop needs floating-point storage to avoid gamut or highlight clipping.
-    private static boolean needsHdrRamp(@Unmodifiable List<ColorStop> stops) {
+    private static boolean needsHDRRamp(@Unmodifiable List<ColorStop> stops) {
         for (int i = 0; i < stops.size(); i++) {
             Color c = stops.get(i).color();
             ColorSpace s = c.space();
@@ -125,13 +125,13 @@ final class PaintAtlas {
         } else {
             return;
         }
-        boolean hdr = needsHdrRamp(stops);
-        if (hdr) prepareHdr(brush, stops, space);
-        else prepareSdr(brush, stops, space);
+        boolean hdr = needsHDRRamp(stops);
+        if (hdr) prepareHDR(brush, stops, space);
+        else prepareSDR(brush, stops, space);
     }
 
     /// Prepares a row in the 8-bit SDR LUT atlas.
-    private void prepareSdr(Brush brush, @Unmodifiable List<ColorStop> stops, GradientInterpolation space) {
+    private void prepareSDR(Brush brush, @Unmodifiable List<ColorStop> stops, GradientInterpolation space) {
         @Nullable Integer existing = rampIndex.get(brush);
         int i;
         if (existing != null) {
@@ -165,7 +165,7 @@ final class PaintAtlas {
     }
 
     /// Prepares a row in the lazy RGBA16_FLOAT LUT atlas.
-    private void prepareHdr(Brush brush, @Unmodifiable List<ColorStop> stops, GradientInterpolation space) {
+    private void prepareHDR(Brush brush, @Unmodifiable List<ColorStop> stops, GradientInterpolation space) {
         @Nullable Integer existing = hdrRampIndex.get(brush);
         int i;
         if (existing != null) {
@@ -201,11 +201,11 @@ final class PaintAtlas {
     /// Allocates gradient LUT pages on demand up to the page covering slot `index`.
     private void ensurePage(int index, boolean hdr) {
         var list = hdr ? hdrPages : pages;
-        var format = hdr ? GpuTextureFormat.RGBA16_FLOAT : GpuTextureFormat.RGBA8_UNORM;
+        var format = hdr ? GPUTextureFormat.RGBA16_FLOAT : GPUTextureFormat.RGBA8_UNORM;
         String label = hdr ? "Gradient LUT FP16" : "Gradient LUT";
         while (index / ROWS >= list.size()) {
-            var page = device.createTexture(new GpuTextureDescriptor(256, ROWS, format,
-                    GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_DST.mask(), label));
+            var page = device.createTexture(new GPUTextureDescriptor(256, ROWS, format,
+                    GPUTextureUsage.SAMPLED.mask() | GPUTextureUsage.COPY_DST.mask(), label));
             if (hdr) {
                 // Zero-initialize unused rows so linear filtering on row 0 cannot bleed FP16 NaN/Inf.
                 page.uploadRegion(0, 0, 256, ROWS, MemorySegment.ofArray(new byte[256 * ROWS * 8]), 256 * 8);
@@ -221,8 +221,8 @@ final class PaintAtlas {
             float t = i / 255f;
             while (next < stops.size() && stops.get(next).offset() <= t) next++;
             Color c;
-            if (next == 0) c = stops.getFirst().color().toExtendedLinearSrgb();
-            else if (next == stops.size()) c = stops.getLast().color().toExtendedLinearSrgb();
+            if (next == 0) c = stops.getFirst().color().toExtendedLinearSRGB();
+            else if (next == stops.size()) c = stops.getLast().color().toExtendedLinearSRGB();
             else {
                 ColorStop a = stops.get(next - 1), b = stops.get(next);
                 c = mix(a.color(), b.color(), (t - a.offset()) / (b.offset() - a.offset()), space);
@@ -253,29 +253,29 @@ final class PaintAtlas {
 
     /// Maps the selected interpolation space back to extended linear RGB using premultiplied alpha.
     private static Color mix(Color a, Color b, float t, GradientInterpolation space) {
-        if (a.space().isHdr()) a = a.toExtendedLinearSrgb();
-        if (b.space().isHdr()) b = b.toExtendedLinearSrgb();
+        if (a.space().isHDR()) a = a.toExtendedLinearSRGB();
+        if (b.space().isHDR()) b = b.toExtendedLinearSRGB();
         if (space == GradientInterpolation.OKLAB) {
             var l = a.toOklab();
             var r = b.toOklab();
             float la = a.alpha(), ra = b.alpha();
             float alpha = Math.clamp(la + t * (ra - la), 0f, 1f);
-            if (alpha <= 1e-8f) return Color.TRANSPARENT.toExtendedLinearSrgb();
+            if (alpha <= 1e-8f) return Color.TRANSPARENT.toExtendedLinearSRGB();
             float L = (l.l() * la + t * (r.l() * ra - l.l() * la)) / alpha;
             float A = (l.a() * la + t * (r.a() * ra - l.a() * la)) / alpha;
             float B = (l.b() * la + t * (r.b() * ra - l.b() * la)) / alpha;
-            return Color.oklab(L, A, B, alpha).toExtendedLinearSrgb();
+            return Color.oklab(L, A, B, alpha).toExtendedLinearSRGB();
         }
         boolean encoded = space == GradientInterpolation.SRGB;
-        a = encoded ? a.toSrgb() : a.toExtendedLinearSrgb();
-        b = encoded ? b.toSrgb() : b.toExtendedLinearSrgb();
+        a = encoded ? a.toSRGB() : a.toExtendedLinearSRGB();
+        b = encoded ? b.toSRGB() : b.toExtendedLinearSRGB();
         float la = a.alpha(), ra = b.alpha();
         float alpha = Math.clamp(la + t * (ra - la), 0f, 1f);
-        if (alpha <= 1e-8f) return Color.TRANSPARENT.toExtendedLinearSrgb();
+        if (alpha <= 1e-8f) return Color.TRANSPARENT.toExtendedLinearSRGB();
         float c0 = (a.c0() * la + t * (b.c0() * ra - a.c0() * la)) / alpha;
         float c1 = (a.c1() * la + t * (b.c1() * ra - a.c1() * la)) / alpha;
         float c2 = (a.c2() * la + t * (b.c2() * ra - a.c2() * la)) / alpha;
-        return Color.of(a.space(), c0, c1, c2, alpha).toExtendedLinearSrgb();
+        return Color.of(a.space(), c0, c1, c2, alpha).toExtendedLinearSRGB();
     }
 
     /// Quantizes one UNORM component.
@@ -285,8 +285,8 @@ final class PaintAtlas {
 
     /// Retires ramp pages and drops paint references.
     void purge(ResourceLifecycleTracker tracker, long fence) {
-        for (GpuTexture page : pages) tracker.retireOwned(device.primaryQueue(), fence, page::close);
-        for (GpuTexture page : hdrPages) tracker.retireOwned(device.primaryQueue(), fence, page::close);
+        for (GPUTexture page : pages) tracker.retireOwned(device.primaryQueue(), fence, page::close);
+        for (GPUTexture page : hdrPages) tracker.retireOwned(device.primaryQueue(), fence, page::close);
         pages.clear();
         hdrPages.clear();
         rampIndex.clear();

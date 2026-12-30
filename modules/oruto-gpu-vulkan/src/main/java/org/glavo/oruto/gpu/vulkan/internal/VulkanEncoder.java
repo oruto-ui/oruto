@@ -13,7 +13,7 @@ import static java.lang.foreign.ValueLayout.*;
 
 /// Records ordered UI and hardware Z-buffered 3D passes with frame-private input data and descriptors.
 @NotNullByDefault
-final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
+final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability {
     /// Device owning all bound objects.
     private final VulkanDevice d;
     /// Command storage and deferred lifetimes.
@@ -31,13 +31,13 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
     /// True while inside a 3D depth pass.
     private boolean in3dPass;
     /// Pixel viewport retained across suspensions.
-    private @Nullable GpuViewport viewport;
+    private @Nullable GPUViewport viewport;
     /// Clipped render bounds retained across suspensions.
     private int left, top, width, height;
 
     /// Exposes the hardware Z-buffer 3D command capability.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        return type == Gpu3dCapability.class ? type.cast(this) : null;
+        return type == GPU3DCapability.class ? type.cast(this) : null;
     }
 
     /// Borrows an already recording slot.
@@ -55,10 +55,10 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
     }
 
     /// Binds a color attachment and initializes dynamic raster state.
-    @Override public void beginRenderPass(GpuTexture destination, GpuLoadOp load, GpuViewport vp) {
+    @Override public void beginRenderPass(GPUTexture destination, GPULoadOp load, GPUViewport vp) {
         finish();
         var t = d.texture(destination);
-        if ((t.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) == 0
+        if ((t.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) == 0
                 || vp.x() + vp.width() > t.width() || vp.y() + vp.height() > t.height()) {
             throw new IllegalArgumentException("Invalid render attachment or viewport");
         }
@@ -72,7 +72,7 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
     }
 
     /// Begins or resumes rendering with a top-left, negative-height viewport.
-    private void start(GpuLoadOp load) {
+    private void start(GPULoadOp load) {
         original.putIfAbsent(target, target.layout);
         target.transition(slot.cmd, 2);
         long pass = d.pipelines.pass(target.format, load.action());
@@ -82,8 +82,8 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
             put(begin, 24, target.framebuffer(pass));
             i(begin, 40, target.width());
             i(begin, 44, target.height());
-            if (load.action() == GpuLoadAction.CLEAR) {
-                var c = load.clearColor().toLinearSrgb();
+            if (load.action() == GPULoadAction.CLEAR) {
+                var c = load.clearColor().toLinearSRGB();
                 float alpha = c.alpha();
                 i(begin, 48, 1);
                 ptr(begin, 56, a.allocateFrom(JAVA_FLOAT, c.c0() * alpha, c.c1() * alpha, c.c2() * alpha, alpha));
@@ -115,12 +115,12 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
 
     /// Detects feedback loops and images requiring a barrier or sampled copy.
     private boolean needsBarrier(VulkanTexture t) {
-        return t == target || t.layout != 5 || (t.usageMask() & GpuTextureUsage.SAMPLED.mask()) == 0;
+        return t == target || t.layout != 5 || (t.usageMask() & GPUTextureUsage.SAMPLED.mask()) == 0;
     }
 
     /// Resolves a safe sampled image outside the render pass.
     private VulkanTexture sampled(VulkanTexture t, @Nullable VulkanTexture avoid0, @Nullable VulkanTexture avoid1) {
-        if (t == target || (t.usageMask() & GpuTextureUsage.SAMPLED.mask()) == 0) {
+        if (t == target || (t.usageMask() & GPUTextureUsage.SAMPLED.mask()) == 0) {
             return t.snapshot(slot, t, avoid0, avoid1);
         }
         if (t.layout != 5) {
@@ -131,9 +131,9 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
     }
 
     /// Captures the instance span and issues one triangle strip per instance.
-    @Override public void drawInstanced(GpuPipelineKind pipeline, GpuBlendState blend, GpuBuffer instances,
-            int offset, int count, int stride, @Nullable GpuTexture texture0, GpuFilterMode filter0,
-            @Nullable GpuTexture texture1, GpuFilterMode filter1, float u0, float u1, float u2, float u3) {
+    @Override public void drawInstanced(GPUPipelineKind pipeline, GPUBlendState blend, GPUBuffer instances,
+            int offset, int count, int stride, @Nullable GPUTexture texture0, GPUFilterMode filter0,
+            @Nullable GPUTexture texture1, GPUFilterMode filter1, float u0, float u1, float u2, float u3) {
         if (closed || target == null) throw new IllegalStateException("No active pass");
         if (in3dPass) throw new IllegalStateException("Cannot draw 2D inside a 3D pass");
         long size = (long) count * stride;
@@ -149,34 +149,34 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
             case LIGHTEN -> 4;
             default -> 0;
         };
-        if (advanced != 0 && pipeline != GpuPipelineKind.LAYER_COMPOSITE && pipeline != GpuPipelineKind.TRIANGLE_MESH) {
+        if (advanced != 0 && pipeline != GPUPipelineKind.LAYER_COMPOSITE && pipeline != GPUPipelineKind.TRIANGLE_MESH) {
             throw new UnsupportedOperationException("Advanced blending requires an isolated layer");
         }
-        if ((pipeline == GpuPipelineKind.LAYER_COMPOSITE || pipeline == GpuPipelineKind.TRIANGLE_MESH)
-                && blend == GpuBlendState.CLEAR) {
+        if ((pipeline == GPUPipelineKind.LAYER_COMPOSITE || pipeline == GPUPipelineKind.TRIANGLE_MESH)
+                && blend == GPUBlendState.CLEAR) {
             advanced = -1;
-            blend = GpuBlendState.DST_OUT;
+            blend = GPUBlendState.DST_OUT;
         }
         // Fixed-function sRGB blending can quantize nearly opaque texels before composition.
-        if (pipeline == GpuPipelineKind.TRIANGLE_MESH && texture0 != null && blend == GpuBlendState.SRC_OVER_PREMULTIPLIED) {
+        if (pipeline == GPUPipelineKind.TRIANGLE_MESH && texture0 != null && blend == GPUBlendState.SRC_OVER_PREMULTIPLIED) {
             advanced = 5;
-            blend = GpuBlendState.SRC;
+            blend = GPUBlendState.SRC;
         }
-        int sampling = filter0 == GpuFilterMode.LINEAR ? 1 : 0;
-        if (pipeline == GpuPipelineKind.TRIANGLE_MESH && texture0 != null) sampling |= 4 | ((int)u3 & 8);
+        int sampling = filter0 == GPUFilterMode.LINEAR ? 1 : 0;
+        if (pipeline == GPUPipelineKind.TRIANGLE_MESH && texture0 != null) sampling |= 4 | ((int)u3 & 8);
         var source = texture0 == null ? d.dummy : d.texture(texture0);
         var aux = texture1 == null ? d.dummy : d.texture(texture1);
         var backdrop = d.dummy;
-        if (source.format() == GpuTextureFormat.RGBA16_FLOAT
-                || source.format() == GpuTextureFormat.RGB10A2_UNORM
-                || (source.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) != 0) sampling += 2;
-        if (pipeline == GpuPipelineKind.GLYPH_QUAD && source.format() == GpuTextureFormat.R8_UNORM) sampling += 4;
+        if (source.format() == GPUTextureFormat.RGBA16_FLOAT
+                || source.format() == GPUTextureFormat.RGB10A2_UNORM
+                || (source.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) != 0) sampling += 2;
+        if (pipeline == GPUPipelineKind.GLYPH_QUAD && source.format() == GPUTextureFormat.R8_UNORM) sampling += 4;
         if (advanced > 0 || needsBarrier(source) || needsBarrier(aux)) {
             d.vk.cmdEndRenderPass(slot.cmd);
             source = sampled(source, aux, null);
             aux = sampled(aux, source, null);
             if (advanced > 0) backdrop = target.snapshot(slot, source, aux, target);
-            start(GpuLoadOp.load());
+            start(GPULoadOp.load());
         }
         var uniforms = slot.uniforms.reserve(32);
         var bytes = uniforms.pixels.asSlice(slot.uniforms.offset, 32);
@@ -228,21 +228,21 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
         viewport = null;
     }
 
-    // --- Gpu3dCapability ---
+    // --- GPU3DCapability ---
 
-    @Override public void begin3dPass(GpuTexture colorTarget, GpuTexture depthTarget, GpuLoadOp colorLoadOp,
-                                      boolean clearDepth, float clearDepthValue, GpuViewport vp) {
+    @Override public void begin3DPass(GPUTexture colorTarget, GPUTexture depthTarget, GPULoadOp colorLoadOp,
+                                      boolean clearDepth, float clearDepthValue, GPUViewport vp) {
         finish();
         var color = d.texture(colorTarget);
         var depth = d.texture(depthTarget);
-        if (depth.format() != GpuTextureFormat.DEPTH32_FLOAT) {
+        if (depth.format() != GPUTextureFormat.DEPTH32_FLOAT) {
             throw new IllegalArgumentException("Depth attachment must be DEPTH32_FLOAT");
         }
         if (color.width() != depth.width() || color.height() != depth.height()) {
             throw new IllegalArgumentException("Color and depth attachment dimensions must match");
         }
-        if ((color.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) == 0
-                || (depth.usageMask() & GpuTextureUsage.DEPTH_ATTACHMENT.mask()) == 0) {
+        if ((color.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) == 0
+                || (depth.usageMask() & GPUTextureUsage.DEPTH_ATTACHMENT.mask()) == 0) {
             throw new IllegalArgumentException("Attachments missing RENDER_TARGET or DEPTH_ATTACHMENT usage");
         }
         if (vp.x() < 0 || vp.y() < 0 || vp.width() <= 0 || vp.height() <= 0
@@ -259,7 +259,7 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
     }
 
     /// Starts or resumes a 3D color+depth render pass using the active attachments and viewport.
-    private void start3d(GpuLoadOp colorLoadOp, boolean clearDepth, float clearDepthValue) {
+    private void start3d(GPULoadOp colorLoadOp, boolean clearDepth, float clearDepthValue) {
         var color = java.util.Objects.requireNonNull(target);
         var depth = java.util.Objects.requireNonNull(depthTarget);
         var vp = java.util.Objects.requireNonNull(viewport);
@@ -288,8 +288,8 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
             i(begin, 40, color.width());
             i(begin, 44, color.height());
             var clears = a.allocate(32, 4);
-            if (colorLoadOp.action() == GpuLoadAction.CLEAR) {
-                var c = colorLoadOp.clearColor().toLinearSrgb();
+            if (colorLoadOp.action() == GPULoadAction.CLEAR) {
+                var c = colorLoadOp.clearColor().toLinearSRGB();
                 float alpha = c.alpha();
                 f(clears, 0, c.c0() * alpha);
                 f(clears, 4, c.c1() * alpha);
@@ -307,17 +307,17 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
         }
     }
 
-    @Override public void set3dScissor(int x, int y, int w, int h) {
+    @Override public void set3DScissor(int x, int y, int w, int h) {
         if (closed || !in3dPass || target == null) throw new IllegalStateException("No active 3D pass");
         setScissor(x, y, w, h);
     }
 
-    @Override public void drawMesh3d(Gpu3dPipelineKind pipeline, GpuBlendState blendState, GpuDepthState depthState,
-                                     GpuCullMode cullMode, GpuTopology topology,
-                                     GpuBuffer vertexBuffer, int vertexOffsetBytes, int vertexCount,
-                                     @Nullable GpuBuffer indexBuffer, int indexOffsetBytes, int indexCount,
-                                     GpuBuffer uniformBuffer, int uniformOffsetBytes,
-                                     @Nullable GpuTexture albedoTexture, GpuFilterMode filter) {
+    @Override public void drawMesh3D(GPU3DPipelineKind pipeline, GPUBlendState blendState, GPUDepthState depthState,
+                                     GPUCullMode cullMode, GPUTopology topology,
+                                     GPUBuffer vertexBuffer, int vertexOffsetBytes, int vertexCount,
+                                     @Nullable GPUBuffer indexBuffer, int indexOffsetBytes, int indexCount,
+                                     GPUBuffer uniformBuffer, int uniformOffsetBytes,
+                                     @Nullable GPUTexture albedoTexture, GPUFilterMode filter) {
         if (closed || !in3dPass || target == null) throw new IllegalStateException("No active 3D pass");
         if (!(vertexBuffer instanceof VulkanBuffer vb) || vb.device != d || vb.closed) {
             throw new IllegalArgumentException("Invalid vertex buffer");
@@ -326,7 +326,7 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
             throw new IllegalArgumentException("Invalid uniform buffer");
         }
         if (vertexOffsetBytes < 0 || vertexCount < 0 || uniformOffsetBytes < 0
-                || uniformOffsetBytes + (long) Gpu3dPipelineKind.UNIFORM_SIZE_BYTES > ub.byteSize()) {
+                || uniformOffsetBytes + (long) GPU3DPipelineKind.UNIFORM_SIZE_BYTES > ub.byteSize()) {
             throw new IllegalArgumentException("Buffer offset out of bounds");
         }
         long vBytes;
@@ -336,7 +336,7 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
                 throw new IllegalArgumentException("Invalid index buffer");
             }
             if (indexCount < 0 || indexOffsetBytes < 0
-                    || indexOffsetBytes + (long) indexCount * Gpu3dPipelineKind.INDEX_STRIDE_BYTES > ibVal.byteSize()) {
+                    || indexOffsetBytes + (long) indexCount * GPU3DPipelineKind.INDEX_STRIDE_BYTES > ibVal.byteSize()) {
                 throw new IllegalArgumentException("Index span out of bounds");
             }
             if (indexCount == 0 || width == 0 || height == 0) return;
@@ -344,7 +344,7 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
             ib = ibVal;
             vBytes = vb.byteSize() - vertexOffsetBytes;
         } else {
-            vBytes = (long) vertexCount * Gpu3dPipelineKind.VERTEX_STRIDE_BYTES;
+            vBytes = (long) vertexCount * GPU3DPipelineKind.VERTEX_STRIDE_BYTES;
             if (vertexOffsetBytes + vBytes > vb.byteSize()) {
                 throw new IllegalArgumentException("Vertex span out of bounds");
             }
@@ -355,13 +355,13 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
         if (albedoTexture != null && needsBarrier(tex)) {
             d.vk.cmdEndRenderPass(slot.cmd);
             tex = sampled(tex, depthTarget, null);
-            start3d(GpuLoadOp.load(), false, 1f);
+            start3d(GPULoadOp.load(), false, 1f);
         }
 
-        var uniforms = slot.uniforms.reserve(Gpu3dPipelineKind.UNIFORM_SIZE_BYTES);
+        var uniforms = slot.uniforms.reserve(GPU3DPipelineKind.UNIFORM_SIZE_BYTES);
         long uOffset = slot.uniforms.offset;
         MemorySegment.copy(ub.shadow, uniformOffsetBytes, uniforms.pixels, uOffset,
-                Gpu3dPipelineKind.UNIFORM_SIZE_BYTES);
+                GPU3DPipelineKind.UNIFORM_SIZE_BYTES);
 
         var vertices = slot.instances.reserve(vBytes);
         long vOffset = slot.instances.offset;
@@ -371,7 +371,7 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
         try (var a = Arena.ofConfined()) {
             long set = slot.descriptorFor(a, p.meshDescriptorLayout);
             var writes = a.allocate(3 * 64, 8);
-            write(writes, set, 0, 8, a.allocateFrom(JAVA_LONG, uniforms.handle, 0, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES));
+            write(writes, set, 0, 8, a.allocateFrom(JAVA_LONG, uniforms.handle, 0, GPU3DPipelineKind.UNIFORM_SIZE_BYTES));
             write(writes, set, 1, 2, a.allocateFrom(JAVA_LONG, 0, tex.view, 5));
             write(writes, set, 2, 0, a.allocateFrom(JAVA_LONG, p.sampler(filter), 0, 0));
             d.vk.updateDescriptorSets(d.handle, 3, writes, 0, 0L);
@@ -383,7 +383,7 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
             d.vk.cmdBindVertexBuffers(slot.cmd, 0, 1, a.allocateFrom(JAVA_LONG, vertices.handle),
                     a.allocateFrom(JAVA_LONG, vOffset));
             if (ib != null) {
-                long iBytes = (long) indexCount * Gpu3dPipelineKind.INDEX_STRIDE_BYTES;
+                long iBytes = (long) indexCount * GPU3DPipelineKind.INDEX_STRIDE_BYTES;
                 var indices = slot.instances.reserve(iBytes);
                 long iOffset = slot.instances.offset;
                 MemorySegment.copy(ib.shadow, indexOffsetBytes, indices.pixels, iOffset, iBytes);
@@ -395,7 +395,7 @@ final class VulkanEncoder implements GpuCommandEncoder, Gpu3dCapability {
         }
     }
 
-    @Override public void end3dPass() {
+    @Override public void end3DPass() {
         if (closed || !in3dPass || target == null) throw new IllegalStateException("No active 3D pass");
         d.vk.cmdEndRenderPass(slot.cmd);
         target = null;

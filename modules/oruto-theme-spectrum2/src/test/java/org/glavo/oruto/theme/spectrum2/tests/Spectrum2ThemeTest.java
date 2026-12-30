@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class Spectrum2ThemeTest {
     /// Relative luminance for opaque palette colors.
     private static double luminance(Color color) {
-        var linear = color.toLinearSrgb();
+        var linear = color.toLinearSRGB();
         return .2126 * linear.c0() + .7152 * linear.c1() + .0722 * linear.c2();
     }
 
@@ -62,11 +62,11 @@ final class Spectrum2ThemeTest {
                         () -> appearance + " " + accent + " contrast " + contrast);
             }
         }
-        assertEquals(0xfff8f8f8, Spectrum2Theme.light().palette().canvas().toArgb8());
-        assertEquals(0xff3b63fb, Spectrum2Theme.light().palette().accent().toArgb8());
-        assertEquals(0xff4b75ff, Spectrum2Theme.dark().palette().accent().toArgb8());
-        assertEquals(0xff111111, Spectrum2Theme.darkest().palette().canvas().toArgb8());
-        assertEquals(0xffffd400, Spectrum2Theme.highContrast().palette().focusRing().toArgb8());
+        assertEquals(0xfff8f8f8, Spectrum2Theme.light().palette().canvas().toARGB8());
+        assertEquals(0xff3b63fb, Spectrum2Theme.light().palette().accent().toARGB8());
+        assertEquals(0xff4b75ff, Spectrum2Theme.dark().palette().accent().toARGB8());
+        assertEquals(0xff111111, Spectrum2Theme.darkest().palette().canvas().toARGB8());
+        assertEquals(0xffffd400, Spectrum2Theme.highContrast().palette().focusRing().toARGB8());
     }
 
     /// Explicit appearance changes and host overrides retain the pack, accent and dark surface choice.
@@ -203,8 +203,8 @@ final class Spectrum2ThemeTest {
                             assertEquals(0, rgba(pixels, 80, 0) & 255);
                             assertEquals(0, rgba(pixels, 80, 24) & 255);
                         } else {
-                            assertEquals(next.palette().border().toRgba8(), rgba(pixels, 80, 0));
-                            assertEquals(next.palette().surface().toRgba8(), rgba(pixels, 80, 24));
+                            assertEquals(next.palette().border().toRGBA8(), rgba(pixels, 80, 0));
+                            assertEquals(next.palette().surface().toRGBA8(), rgba(pixels, 80, 24));
                         }
                     }
                 }

@@ -23,10 +23,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class MetalMetadataAndMappingTest {
     /// Apple Silicon may expose unified memory without reporting low power.
     @Test void adapterClassification() {
-        assertEquals(GpuAdapterKind.INTEGRATED, MetalDevice.adapterKind(true, false, false));
-        assertEquals(GpuAdapterKind.INTEGRATED, MetalDevice.adapterKind(false, true, false));
-        assertEquals(GpuAdapterKind.DISCRETE, MetalDevice.adapterKind(false, true, true));
-        assertEquals(GpuAdapterKind.DISCRETE, MetalDevice.adapterKind(false, false, false));
+        assertEquals(GPUAdapterKind.INTEGRATED, MetalDevice.adapterKind(true, false, false));
+        assertEquals(GPUAdapterKind.INTEGRATED, MetalDevice.adapterKind(false, true, false));
+        assertEquals(GPUAdapterKind.DISCRETE, MetalDevice.adapterKind(false, true, true));
+        assertEquals(GPUAdapterKind.DISCRETE, MetalDevice.adapterKind(false, false, false));
     }
 
     /// A retained device survives release of the copied array and matches the system default marker.
@@ -34,7 +34,7 @@ class MetalMetadataAndMappingTest {
         var adapters = AdapterChecks.verify(new MetalGpuHalProvider(), NativeSurfaceKind.MACOS_METAL_LAYER);
         if (adapters.isEmpty()) return;
         try (var device = MetalGpuHal.createDefault()) {
-            var preferred = adapters.stream().filter(GpuAdapterInfo::defaultAdapter).findFirst().orElseThrow();
+            var preferred = adapters.stream().filter(GPUAdapterInfo::defaultAdapter).findFirst().orElseThrow();
             assertEquals(preferred.name(), device.capabilities().adapterName());
         }
     }
@@ -53,9 +53,9 @@ class MetalMetadataAndMappingTest {
 
     /// Discovery and HAL construction are safe even on hosts with no Metal framework.
     @Test void provider() {
-        var provider = ServiceLoader.load(GpuHalProvider.class).stream().map(ServiceLoader.Provider::get)
+        var provider = ServiceLoader.load(GPUBackendProvider.class).stream().map(ServiceLoader.Provider::get)
                 .filter(p -> p.id().equals("metal")).findFirst().orElseThrow();
-        assertEquals(GpuBackendKind.METAL, provider.kind());
+        assertEquals(GPUBackendKind.METAL, provider.kind());
         assertEquals(100, provider.priority());
         assertInstanceOf(MetalGpuHal.class, provider.create());
         assertTrue(MetalGpuHalProvider.isAvailable("Mac OS X", 8));
@@ -77,7 +77,7 @@ class MetalMetadataAndMappingTest {
             assertArrayEquals(new long[]{1, 2, 0, 3, 4, 1}, region(arena, 1, 2, 3, 4).toArray(JAVA_LONG));
             assertArrayEquals(new long[]{5, 6, 7, 8}, scissor(arena, 5, 6, 7, 8).toArray(JAVA_LONG));
             assertArrayEquals(new double[]{1, 2, 3, 4, 0, 1},
-                    viewport(arena, new GpuViewport(1, 2, 3, 4)).toArray(JAVA_DOUBLE));
+                    viewport(arena, new GPUViewport(1, 2, 3, 4)).toArray(JAVA_DOUBLE));
             assertArrayEquals(new double[]{.1, .2, .3, .4}, clearColor(arena, .1, .2, .3, .4).toArray(JAVA_DOUBLE));
             assertArrayEquals(new double[]{125, 240}, drawableSize(arena, 125, 240).toArray(JAVA_DOUBLE));
         }

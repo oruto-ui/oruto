@@ -8,9 +8,9 @@ import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.gpu.vulkan.VulkanGpuHal;
 import org.glavo.oruto.platform.xdg.*;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
-import org.glavo.oruto.render.gpu.GpuRenderResources;
-import org.glavo.oruto.render.gpu.GpuRenderer;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
+import org.glavo.oruto.render.gpu.GPURenderResources;
+import org.glavo.oruto.render.gpu.GPURenderer;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.tree.DisplayListNode;
@@ -157,7 +157,7 @@ final class XdgWaylandAndXcbSmokeTest {
             power.setListener(value -> assertNotNull(value));
             power.setListener(null);
             var shell = Objects.requireNonNull(host.queryCapability(org.glavo.oruto.spi.host.DesktopLaunchCapability.class));
-            assertThrows(IllegalArgumentException.class, () -> shell.openUri(java.net.URI.create("javascript:a")));
+            assertThrows(IllegalArgumentException.class, () -> shell.openURI(java.net.URI.create("javascript:a")));
             var missing = java.nio.file.Path.of("missing-" + System.nanoTime());
             assertFalse(shell.openPath(missing).join());
             assertFalse(shell.revealInFileManager(missing).join());
@@ -187,7 +187,7 @@ final class XdgWaylandAndXcbSmokeTest {
                 var cursor = Objects.requireNonNull(window.queryCapability(CursorCapability.class));
                 for (var shape : CursorShape.values()) cursor.setCursor(shape);
                 assertNotNull(window.queryCapability(DropTargetCapability.class));
-                try (var session = new WindowHostSession(host, window, new UiRuntime(), new CpuSurfacePresenter()::present,
+                try (var session = new WindowHostSession(host, window, new UiRuntime(), new CPUSurfacePresenter()::present,
                         new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                     session.mount(Box.create().width(60).height(32));
                     long initial = session.presentedCommitVersion();
@@ -228,7 +228,7 @@ final class XdgWaylandAndXcbSmokeTest {
             host.setUncaughtUpcallHandler(errors::add);
             try (var window = host.createWindow(WINDOW);
                  var device = VulkanGpuHal.createDefault();
-                 var renderer = new GpuRenderer(device)) {
+                 var renderer = new GPURenderer(device)) {
                 window.setVisible(true);
                 handles(window, backend);
                 var metrics = window.metrics();
@@ -238,7 +238,7 @@ final class XdgWaylandAndXcbSmokeTest {
                     for (int frame = 1; frame <= 2; frame++) {
                         var scene = Scene.of(frame, metrics.logicalSize(), metrics.scaleFactor(), Color.WHITE,
                                 new DisplayListNode(1, Point.ZERO, draw));
-                        @Nullable var feedback = renderer.renderToSwapchain(scene, chain, GpuRenderResources.EMPTY, null);
+                        @Nullable var feedback = renderer.renderToSwapchain(scene, chain, GPURenderResources.EMPTY, null);
                         assertNotNull(feedback);
                         assertEquals(frame, feedback.commitVersion());
                     }

@@ -23,9 +23,9 @@ class D3D11SharedExportTest {
             var cap = a.queryCapability(SharedTextureExportCapability.class);
             assertNotNull(cap);
             Assumptions.assumeTrue(cap.supportsSharedExport());
-            try (var renderer = new GpuRenderer(a);
-                 var target = cap.createSharedRenderTarget(256, 160, GpuTextureFormat.BGRA8_UNORM, "Test")) {
-                renderer.renderToSharedTarget(scene(256, 160, Color.WHITE), target, GpuRenderResources.EMPTY, null);
+            try (var renderer = new GPURenderer(a);
+                 var target = cap.createSharedRenderTarget(256, 160, GPUTextureFormat.BGRA8_UNORM, "Test")) {
+                renderer.renderToSharedTarget(scene(256, 160, Color.WHITE), target, GPURenderResources.EMPTY, null);
                 assertEquals(SharedTextureHandleKind.DXGI_SHARED_HANDLE, target.descriptor().kind());
                 assertEquals(87, target.descriptor().nativeFormatCode());
                 assertNotEquals(0, target.descriptor().handleValue());

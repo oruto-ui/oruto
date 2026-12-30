@@ -4,10 +4,10 @@ import org.glavo.oruto.gpu.web.WebGpuDevice;
 import org.glavo.oruto.gpu.web.WebGpuTransport;
 import org.glavo.oruto.platform.web.internal.net.Connection;
 import org.glavo.oruto.platform.web.internal.protocol.WebGpuAssets;
-import org.glavo.oruto.shader.ui.Oruto3dShaders;
-import org.glavo.oruto.shader.ui.OrutoUiShaders;
+import org.glavo.oruto.shader.ui.Oruto3DShaders;
+import org.glavo.oruto.shader.ui.OrutoUIShaders;
 import org.glavo.oruto.spi.gpu.*;
-import org.glavo.oruto.spi.surface.RemoteGpuCapability;
+import org.glavo.oruto.spi.surface.RemoteGPUCapability;
 import org.glavo.oruto.spi.surface.SurfaceLifecycleState;
 import java.nio.ByteBuffer;
 import java.util.*;
@@ -17,7 +17,7 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// One ordered GPU stream for a mirrored canvas. Membership changes rebuild the device.
 @NotNullByDefault
-final class WebGpuSession implements RemoteGpuCapability, WebGpuTransport {
+final class WebGpuSession implements RemoteGPUCapability, WebGpuTransport {
     /// A zero limit denotes raster or negotiation in progress.
     @NotNullByDefault
     private static final class Viewer {
@@ -26,7 +26,7 @@ final class WebGpuSession implements RemoteGpuCapability, WebGpuTransport {
         /// Device limit in physical pixels.
         int limit;
         /// Preferred presentation format.
-        GpuTextureFormat format = GpuTextureFormat.BGRA8_UNORM;
+        GPUTextureFormat format = GPUTextureFormat.BGRA8_UNORM;
         /// Highest completed submission for this connection.
         long completed;
     }
@@ -56,26 +56,26 @@ final class WebGpuSession implements RemoteGpuCapability, WebGpuTransport {
     boolean streaming() { return active != null; }
 
     /// All viewers must support the protocol before promoting the canvas.
-    @Override public boolean isRemoteGpuReady() {
+    @Override public boolean isRemoteGPUReady() {
         var size = surface.metrics().physicalSize();
         return limit > 0 && Math.max(size.width(), size.height()) <= limit
                 && surface.lifecycleState() == SurfaceLifecycleState.ACTIVE;
     }
 
     /// The returned factory may be used by a dedicated presentation thread.
-    @Override public @Nullable GpuHal createRemoteGpuHal() {
-        return isRemoteGpuReady() ? this::create : null;
+    @Override public @Nullable GPUBackend createRemoteGPUBackend() {
+        return isRemoteGPUReady() ? this::create : null;
     }
 
     /// Installs the platform-side invalidation hook.
-    @Override public void setRemoteGpuStateListener(@Nullable Runnable callback) {
+    @Override public void setRemoteGPUStateListener(@Nullable Runnable callback) {
         surface.host.check();
         listener = callback;
     }
 
     /// Compiles outside the monitor so the event loop can still remove clients.
     private WebGpuDevice create() {
-        var entries = OrutoUiShaders.compileBundle().entries();
+        var entries = OrutoUIShaders.compileBundle().entries();
         var names = WebGpuAssets.entryNames();
         var bindings = entries.get(names.getFirst()).bindings().stream()
                 .map(b -> Map.of("name", b.name(), "set", b.set(), "binding", b.binding(), "kind", b.kind().name()))
@@ -87,8 +87,8 @@ final class WebGpuSession implements RemoteGpuCapability, WebGpuTransport {
             needWebGl2 = peers.values().stream().anyMatch(v -> v.gpuApi.equals("webgl2"));
         }
         @Nullable String wgslInit = needWebGpu
-                ? Wire.message("gpu_init", surface.id, "api", "webgpu", "wgsl", OrutoUiShaders.wgslSource(),
-                        "wgsl3d", Oruto3dShaders.wgslSource(),
+                ? Wire.message("gpu_init", surface.id, "api", "webgpu", "wgsl", OrutoUIShaders.wgslSource(),
+                        "wgsl3d", Oruto3DShaders.wgslSource(),
                         "entryNames", names, "bindings", bindings)
                 : null;
         @Nullable String esslInit = null;
@@ -97,15 +97,15 @@ final class WebGpuSession implements RemoteGpuCapability, WebGpuTransport {
                     "essl3d", WebGpuAssets.essl3d(), "entryNames", names, "bindings", bindings);
         }
         synchronized (this) {
-            if (!isRemoteGpuReady() || peers.isEmpty()) throw new GpuDeviceLostException("Browser GPU disconnected");
+            if (!isRemoteGPUReady() || peers.isEmpty()) throw new GPUDeviceLostException("Browser GPU disconnected");
             if (active != null) throw new IllegalStateException("Canvas already has a GPU device");
             boolean hasWebGpu = peers.values().stream().anyMatch(v -> v.gpuApi.equals("webgpu"));
             boolean hasWebGl2 = peers.values().stream().anyMatch(v -> v.gpuApi.equals("webgl2"));
             if ((hasWebGpu && wgslInit == null) || (hasWebGl2 && esslInit == null)) {
-                throw new GpuDeviceLostException("Browser GPU capabilities changed during initialization");
+                throw new GPUDeviceLostException("Browser GPU capabilities changed during initialization");
             }
-            var format = hasWebGl2 ? GpuTextureFormat.RGBA8_UNORM : peers.values().iterator().next().format;
-            var backendKind = hasWebGl2 && !hasWebGpu ? GpuBackendKind.GLES3 : GpuBackendKind.WEBGPU;
+            var format = hasWebGl2 ? GPUTextureFormat.RGBA8_UNORM : peers.values().iterator().next().format;
+            var backendKind = hasWebGl2 && !hasWebGpu ? GPUBackendKind.GLES3 : GPUBackendKind.WEBGPU;
             var label = hasWebGpu && hasWebGl2 ? "Browser WebGPU+WebGL2"
                     : hasWebGl2 ? "Browser WebGL2" : "Browser WebGPU";
             var device = new WebGpuDevice(this, limit, format, sent, backendKind, label);
@@ -175,7 +175,7 @@ final class WebGpuSession implements RemoteGpuCapability, WebGpuTransport {
             int size = allowed && requested >= 2048 ? Math.min(requested, 16384) : 0;
             String normalizedApi = size > 0 ? api : "";
             var format = normalizedApi.equals("webgl2") || wire.text("preferredFormat", "").equals("rgba8unorm")
-                    ? GpuTextureFormat.RGBA8_UNORM : GpuTextureFormat.BGRA8_UNORM;
+                    ? GPUTextureFormat.RGBA8_UNORM : GPUTextureFormat.BGRA8_UNORM;
             synchronized (this) {
                 var viewer = peers.get(peer);
                 if (viewer == null || (viewer.limit == size && viewer.format == format
@@ -203,7 +203,7 @@ final class WebGpuSession implements RemoteGpuCapability, WebGpuTransport {
 
     /// Rejects a reset that raced with acquisition or submission.
     private void requireActive(WebGpuDevice device) {
-        if (active != device || device.isLost()) throw new GpuDeviceLostException("Browser GPU generation retired");
+        if (active != device || device.isLost()) throw new GPUDeviceLostException("Browser GPU generation retired");
     }
 
     /// Never waits for network completion on the producer thread.

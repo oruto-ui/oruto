@@ -78,12 +78,12 @@ final class WebGpuDeviceTest {
     /// The browser receives exactly one ordered batch, including the final presentation dimensions.
     @Test void presentsInstancedGlyphs() {
         var canvas = new Canvas();
-        try (var device = new WebGpuDevice(canvas, 4096, GpuTextureFormat.BGRA8_UNORM, 40);
+        try (var device = new WebGpuDevice(canvas, 4096, GPUTextureFormat.BGRA8_UNORM, 40);
              var chain = device.createSwapchain(canvas, 20, 10, FramePacingConfig.DEFAULT);
-             var instances = device.createBuffer(new GpuBufferDescriptor(64, GpuBufferUsage.INSTANCE.mask(), true, "UI"));
-             var glyphs = device.createTexture(new GpuTextureDescriptor(2, 2, GpuTextureFormat.R8_UNORM,
-                     GpuTextureUsage.SAMPLED.mask(), "Glyphs"))) {
-            assertEquals(GpuBackendKind.WEBGPU, device.capabilities().backendKind());
+             var instances = device.createBuffer(new GPUBufferDescriptor(64, GPUBufferUsage.INSTANCE.mask(), true, "UI"));
+             var glyphs = device.createTexture(new GPUTextureDescriptor(2, 2, GPUTextureFormat.R8_UNORM,
+                     GPUTextureUsage.SAMPLED.mask(), "Glyphs"))) {
+            assertEquals(GPUBackendKind.WEBGPU, device.capabilities().backendKind());
             assertFalse(device.capabilities().supportsDualSourceBlending());
             canvas.stalled = true;
             assertNull(chain.acquireNextBackbuffer());
@@ -92,9 +92,9 @@ final class WebGpuDeviceTest {
             instances.upload(MemorySegment.ofArray(new byte[]{9, 8, 7, 6}), 0, 0, 4);
             glyphs.uploadRegion(0, 0, 2, 2, MemorySegment.ofArray(new byte[]{1, 2, 0, 3, 4}), 3);
             try (var encoder = device.beginFrame()) {
-                encoder.beginRenderPass(target, GpuLoadOp.load(), new GpuViewport(0, 0, 20, 10));
-                encoder.drawInstanced(GpuPipelineKind.GLYPH_QUAD, GpuBlendState.SRC_OVER_PREMULTIPLIED,
-                        instances, 0, 1, 64, glyphs, GpuFilterMode.LINEAR, null, GpuFilterMode.NEAREST, 1, 2, 0, 0);
+                encoder.beginRenderPass(target, GPULoadOp.load(), new GPUViewport(0, 0, 20, 10));
+                encoder.drawInstanced(GPUPipelineKind.GLYPH_QUAD, GPUBlendState.SRC_OVER_PREMULTIPLIED,
+                        instances, 0, 1, 64, glyphs, GPUFilterMode.LINEAR, null, GPUFilterMode.NEAREST, 1, 2, 0, 0);
                 encoder.endRenderPass();
                 assertEquals(41, device.submit(encoder));
             }
@@ -126,10 +126,10 @@ final class WebGpuDeviceTest {
     @Test void sendsCompleteUploadsWhenIncrementalUploadsAreDisabled() {
         var canvas = new Canvas();
         canvas.incremental = false;
-        try (var device = new WebGpuDevice(canvas, 4096, GpuTextureFormat.BGRA8_UNORM, 0);
-             var instances = device.createBuffer(new GpuBufferDescriptor(256, GpuBufferUsage.INSTANCE.mask(), true, "UI"));
-             var coverage = device.createTexture(new GpuTextureDescriptor(2, 3, GpuTextureFormat.R8_UNORM,
-                     GpuTextureUsage.SAMPLED.mask(), "Coverage"))) {
+        try (var device = new WebGpuDevice(canvas, 4096, GPUTextureFormat.BGRA8_UNORM, 0);
+             var instances = device.createBuffer(new GPUBufferDescriptor(256, GPUBufferUsage.INSTANCE.mask(), true, "UI"));
+             var coverage = device.createTexture(new GPUTextureDescriptor(2, 3, GPUTextureFormat.R8_UNORM,
+                     GPUTextureUsage.SAMPLED.mask(), "Coverage"))) {
             var packed = new float[32];
             packed[0] = 1;
             var data = MemorySegment.ofArray(packed);
@@ -156,7 +156,7 @@ final class WebGpuDeviceTest {
     /// Offscreen work flushes at submit and only sent fences can advance the watermark.
     @Test void acknowledgesOnlyLiveSubmissions() {
         var canvas = new Canvas();
-        try (var device = new WebGpuDevice(canvas, 4096, GpuTextureFormat.RGBA8_UNORM, 8)) {
+        try (var device = new WebGpuDevice(canvas, 4096, GPUTextureFormat.RGBA8_UNORM, 8)) {
             for (long fence = 9; fence <= 11; fence++) {
                 try (var encoder = device.beginFrame()) {
                     assertEquals(fence, device.submit(encoder));
@@ -170,7 +170,7 @@ final class WebGpuDeviceTest {
             device.markLost();
             device.complete(11);
             assertEquals(10, device.completedFence());
-            assertThrows(GpuDeviceLostException.class, device::beginFrame);
+            assertThrows(GPUDeviceLostException.class, device::beginFrame);
         }
         assertEquals(1, canvas.releases);
     }
@@ -178,9 +178,9 @@ final class WebGpuDeviceTest {
     /// An unsupported texture invalidates the generation before it can send a partial stream.
     @Test void rejectsOversizedTexture() {
         var canvas = new Canvas();
-        try (var device = new WebGpuDevice(canvas, 2048, GpuTextureFormat.BGRA8_UNORM, 0)) {
-            assertThrows(GpuDeviceLostException.class, () -> device.createTexture(new GpuTextureDescriptor(
-                    2049, 1, GpuTextureFormat.RGBA8_UNORM, GpuTextureUsage.SAMPLED.mask(), "Oversized")));
+        try (var device = new WebGpuDevice(canvas, 2048, GPUTextureFormat.BGRA8_UNORM, 0)) {
+            assertThrows(GPUDeviceLostException.class, () -> device.createTexture(new GPUTextureDescriptor(
+                    2049, 1, GPUTextureFormat.RGBA8_UNORM, GPUTextureUsage.SAMPLED.mask(), "Oversized")));
             assertTrue(canvas.unsupported);
             assertTrue(device.isLost());
             assertTrue(canvas.packets.isEmpty());
@@ -191,14 +191,14 @@ final class WebGpuDeviceTest {
     /// Cancelling an unfinished encoder retires its handles exactly once.
     @Test void discardsAbandonedPass() {
         var canvas = new Canvas();
-        try (var device = new WebGpuDevice(canvas, 4096, GpuTextureFormat.BGRA8_UNORM, 0);
+        try (var device = new WebGpuDevice(canvas, 4096, GPUTextureFormat.BGRA8_UNORM, 0);
              var chain = device.createSwapchain(canvas, 20, 10, FramePacingConfig.DEFAULT)) {
             try (var encoder = device.beginFrame()) {
                 encoder.beginRenderPass(Objects.requireNonNull(chain.acquireNextBackbuffer()),
-                        GpuLoadOp.dontCare(), new GpuViewport(0, 0, 20, 10));
+                        GPULoadOp.dontCare(), new GPUViewport(0, 0, 20, 10));
             }
             assertTrue(device.isLost());
-            assertThrows(GpuDeviceLostException.class, chain::acquireNextBackbuffer);
+            assertThrows(GPUDeviceLostException.class, chain::acquireNextBackbuffer);
         }
         assertEquals(1, canvas.releases);
         assertTrue(canvas.packets.isEmpty());

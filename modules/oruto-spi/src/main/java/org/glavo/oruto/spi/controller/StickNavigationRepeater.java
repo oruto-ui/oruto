@@ -3,7 +3,7 @@ package org.glavo.oruto.spi.controller;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import java.util.function.BiConsumer;
-import static org.glavo.oruto.spi.controller.UiNavigationAction.*;
+import static org.glavo.oruto.spi.controller.UINavigationAction.*;
 
 /// Caller-clocked cardinal navigation with hysteresis.
 @NotNullByDefault
@@ -17,7 +17,7 @@ public final class StickNavigationRepeater {
     /// Subsequent repeat period.
     private final long interval;
     /// Held direction, if any.
-    private @Nullable UiNavigationAction held;
+    private @Nullable UINavigationAction held;
     /// Next repeat deadline.
     private long next;
 
@@ -35,7 +35,7 @@ public final class StickNavigationRepeater {
     }
 
     /// Emits immediately on a new press.
-    public void update(float x, float y, long now, BiConsumer<UiNavigationAction, Boolean> sink) {
+    public void update(float x, float y, long now, BiConsumer<UINavigationAction, Boolean> sink) {
         var direction = Math.abs(x) > Math.abs(y) ? (x < 0 ? LEFT : RIGHT) : (y < 0 ? UP : DOWN);
         if (held != null && !(switch (held) {
             case LEFT -> -x; case RIGHT -> x; case UP -> -y; default -> y;
@@ -48,7 +48,7 @@ public final class StickNavigationRepeater {
     }
 
     /// Skips missed periods without bursting after a long frame.
-    public void tick(long now, BiConsumer<UiNavigationAction, Boolean> sink) {
+    public void tick(long now, BiConsumer<UINavigationAction, Boolean> sink) {
         if (held != null && now - next >= 0) {
             next = now + interval - (now - next) % interval;
             sink.accept(held, true);

@@ -15,11 +15,11 @@ import org.jetbrains.annotations.Nullable;
 
 /// IMM32 composition bridge. A context is borrowed only while accessing the input method.
 @NotNullByDefault
-public final class Win32Ime implements ImeInputCapability {
+public final class Win32Ime implements IMEInputCapability {
     /// Client window receiving composition messages.
     private final Win32Surface window;
     /// UI-thread consumer.
-    private @Nullable Consumer<ImeEvent> listener;
+    private @Nullable Consumer<IMEEvent> listener;
     /// Whether the client currently accepts composition.
     private boolean enabled;
     /// Suppresses translated characters until WM_IME_ENDCOMPOSITION.
@@ -34,9 +34,9 @@ public final class Win32Ime implements ImeInputCapability {
 
     /// Password and inactive sessions have no associated input method.
     @Override
-    public void setActive(boolean active, ImeInputMode mode) {
+    public void setActive(boolean active, IMEInputMode mode) {
         window.requireLive();
-        boolean enable = active && mode != ImeInputMode.PASSWORD;
+        boolean enable = active && mode != IMEInputMode.PASSWORD;
         if (!enable) cancelComposition();
         enabled = enable;
         ImmAssociateContextEx.number(window.hwnd, NULL, enable ? 0x10 : 0);
@@ -44,7 +44,7 @@ public final class Win32Ime implements ImeInputCapability {
 
     /// Positions both native windows using physical client coordinates.
     @Override
-    public void updateAnchor(ImeAnchor anchor) {
+    public void updateAnchor(IMEAnchor anchor) {
         window.requireLive();
         if (!enabled) return;
         var context = ImmGetContext.pointer(window.hwnd);
@@ -60,7 +60,7 @@ public final class Win32Ime implements ImeInputCapability {
                 case VERTICAL_LR -> clause.maxX();
                 case VERTICAL_RL -> clause.x();
             }));
-            form.set(JAVA_INT, 12, Math.round(scale * (anchor.orientation() == ImeTextOrientation.HORIZONTAL
+            form.set(JAVA_INT, 12, Math.round(scale * (anchor.orientation() == IMETextOrientation.HORIZONTAL
                     ? clause.maxY() : caret.y())));
             form.set(JAVA_INT, 16, (int) Math.floor(scale * clause.x()));
             form.set(JAVA_INT, 20, (int) Math.floor(scale * clause.y()));
@@ -94,7 +94,7 @@ public final class Win32Ime implements ImeInputCapability {
 
     /// Changes the recipient of subsequent edits.
     @Override
-    public void setListener(@Nullable Consumer<ImeEvent> listener) {
+    public void setListener(@Nullable Consumer<IMEEvent> listener) {
         window.requireLive();
         this.listener = listener;
     }
@@ -107,7 +107,7 @@ public final class Win32Ime implements ImeInputCapability {
                 if (enabled) {
                     composing = true;
                     pending = true;
-                    send(ImeEventKind.START_COMPOSITION, "", List.of(), 0);
+                    send(IMEEventKind.START_COMPOSITION, "", List.of(), 0);
                 }
             }
             case 0x10F -> {
@@ -126,7 +126,7 @@ public final class Win32Ime implements ImeInputCapability {
         composing = false;
         if (pending) {
             pending = false;
-            send(ImeEventKind.CANCEL, "", List.of(), 0);
+            send(IMEEventKind.CANCEL, "", List.of(), 0);
         }
     }
 
@@ -153,7 +153,7 @@ public final class Win32Ime implements ImeInputCapability {
         }
         if (result != null) {
             pending = false;
-            send(ImeEventKind.COMMIT, result, List.of(), result.length());
+            send(IMEEventKind.COMMIT, result, List.of(), result.length());
         }
         if (text != null && enabled && composing) updatePreedit(text, attributes, cursor);
     }
@@ -171,29 +171,29 @@ public final class Win32Ime implements ImeInputCapability {
     public void updatePreedit(String text, byte[] attributes, int cursor) {
         window.requireLive();
         if (!enabled || !composing) return;
-        var clauses = new ArrayList<ImeCompositionClause>();
+        var clauses = new ArrayList<IMECompositionClause>();
         for (int start = 0; start < text.length();) {
             int attr = start < attributes.length ? attributes[start] : 0;
             int end = start + 1;
             while (end < text.length() && (end < attributes.length ? attributes[end] : 0) == attr) end++;
-            clauses.add(new ImeCompositionClause(start, end, attr == 1 || attr == 3));
+            clauses.add(new IMECompositionClause(start, end, attr == 1 || attr == 3));
             start = end;
         }
         pending = !text.isEmpty();
-        send(pending ? ImeEventKind.UPDATE_PREEDIT : ImeEventKind.CANCEL, text, clauses,
+        send(pending ? IMEEventKind.UPDATE_PREEDIT : IMEEventKind.CANCEL, text, clauses,
                 Math.clamp(cursor, 0, text.length()));
     }
 
     /// Targets the selection captured by the receiving text session.
-    private void send(ImeEventKind kind, String text, List<ImeCompositionClause> clauses, int cursor) {
-        if (listener != null) listener.accept(new ImeEvent(kind, text, -1, -1, clauses, cursor, cursor));
+    private void send(IMEEventKind kind, String text, List<IMECompositionClause> clauses, int cursor) {
+        if (listener != null) listener.accept(new IMEEvent(kind, text, -1, -1, clauses, cursor, cursor));
     }
 
     /// Preserve sentence flags while requesting alphanumeric entry.
-    @Override public void setActive(boolean active, ImeInputOptions options) {
+    @Override public void setActive(boolean active, IMEInputOptions options) {
         var mode = options.mode();
         setActive(active, mode);
-        if (!active || (mode != ImeInputMode.EMAIL && mode != ImeInputMode.URL && mode != ImeInputMode.NUMERIC)) return;
+        if (!active || (mode != IMEInputMode.EMAIL && mode != IMEInputMode.URL && mode != IMEInputMode.NUMERIC)) return;
         var context = ImmGetContext.pointer(window.hwnd);
         if (context.address() == 0) return;
         try (var arena = Arena.ofConfined()) {

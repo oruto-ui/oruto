@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class DisplayMediumThemeTest {
     /// Computes relative luminance in linear sRGB.
     private static double luminance(Color color) {
-        var c = color.toLinearSrgb();
+        var c = color.toLinearSRGB();
         return .2126 * c.c0() + .7152 * c.c1() + .0722 * c.c2();
     }
 

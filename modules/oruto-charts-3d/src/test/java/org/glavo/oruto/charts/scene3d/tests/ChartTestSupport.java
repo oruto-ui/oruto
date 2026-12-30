@@ -12,8 +12,8 @@ import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.input.StylusTool;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.print.PageOptions;
-import org.glavo.oruto.print.PdfDocument;
-import org.glavo.oruto.print.PdfResources;
+import org.glavo.oruto.print.PDFDocument;
+import org.glavo.oruto.print.PDFResources;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.text.TextDirection;
@@ -78,8 +78,8 @@ final class ChartTestSupport {
 
     /// Exports {@code scene} to PDF 1.7 bytes and validates header, page entry, EOF marker, and size.
     static void assertValidPdf(Scene scene, String label) {
-        var resources = new PdfResources(id -> TestFonts.face(), id -> null, id -> null);
-        byte[] pdf = PdfDocument.create()
+        var resources = new PDFResources(id -> TestFonts.face(), id -> null, id -> null);
+        byte[] pdf = PDFDocument.create()
                 .addPage(scene, PageOptions.exactViewport(scene.viewportSize()))
                 .toByteArray(resources);
         String text = new String(pdf, StandardCharsets.ISO_8859_1);

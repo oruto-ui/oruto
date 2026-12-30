@@ -11,8 +11,8 @@ import org.glavo.oruto.base.resource.GlyphRun;
 import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.scene.resource.SceneAlphaMode;
 import org.glavo.oruto.scene.resource.ScenePixelFormat;
-import org.glavo.oruto.render.cpu.CpuRenderTarget;
-import org.glavo.oruto.render.cpu.CpuRenderer;
+import org.glavo.oruto.render.cpu.CPURenderTarget;
+import org.glavo.oruto.render.cpu.CPURenderer;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.DisplayList;
@@ -42,14 +42,14 @@ final class RenderFixtures {
     }
 
     /// Creates a tightly packed, borrowed target.
-    static CpuRenderTarget target(MemorySegment data, int w, int h) {
-        return CpuRenderTarget.of(data, w, h, w*4, ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.LINEAR_SRGB);
+    static CPURenderTarget target(MemorySegment data, int w, int h) {
+        return CPURenderTarget.of(data, w, h, w*4, ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.LINEAR_SRGB);
     }
 
     /// Renders a 96-pixel square.
     static byte[] render(DisplayList list) {
         byte[] data = new byte[96*96*4];
-        new CpuRenderer().renderDisplayList(list, Color.TRANSPARENT, 1, target(MemorySegment.ofArray(data), 96, 96),
+        new CPURenderer().renderDisplayList(list, Color.TRANSPARENT, 1, target(MemorySegment.ofArray(data), 96, 96),
                 SceneRenderResources.EMPTY);
         return data;
     }

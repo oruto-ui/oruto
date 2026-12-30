@@ -448,7 +448,7 @@ public final class RangeSlider extends Control<RangeSlider, ControlBehavior<Rang
 
         /// Adjusts brightness while staying inside the source color space.
         private static Color shade(Color c, float factor) {
-            var s = c.toSrgb();
+            var s = c.toSRGB();
             return Color.srgb(Math.clamp(s.c0() * factor, 0f, 1f),
                     Math.clamp(s.c1() * factor, 0f, 1f),
                     Math.clamp(s.c2() * factor, 0f, 1f), s.alpha());

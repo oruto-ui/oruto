@@ -41,10 +41,10 @@ final class DualSourceLcdRenderTest {
 
     /// Returns premultiplied linear RGBA bytes with the selected text settings.
     private static byte[] render(SubpixelLayout order, GlyphHintingMode hint, float scale, Color clear, DisplayList tape) {
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         renderer.configureText(order, hint);
         byte[] bytes = new byte[32*32*4];
-        var target = CpuRenderTarget.of(MemorySegment.ofArray(bytes), 32, 32, 128,
+        var target = CPURenderTarget.of(MemorySegment.ofArray(bytes), 32, 32, 128,
                 ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.PREMULTIPLIED, ColorSpace.LINEAR_SRGB);
         renderer.renderDisplayList(tape, clear, scale, target, new SceneRenderResources(id -> null, DualSourceLcdRenderTest::stem));
         return bytes;
@@ -52,7 +52,7 @@ final class DualSourceLcdRenderTest {
 
     /// Subpixel filtering reaches the tile on either side of an added or removed glyph.
     @Test void partialDamageAcrossTiles() {
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         var resources = new SceneRenderResources(id -> null, RenderFixtures::glyph);
         var run = GlyphRun.of(RenderFixtures.FONT, 12, new int[]{1}, new float[]{0}, new float[]{0},
                 new Rect(0, 0, 3, 7));

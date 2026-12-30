@@ -17,8 +17,8 @@ import org.glavo.oruto.gpu.web.WebGpuDevice;
 import org.glavo.oruto.gpu.web.WebGpuTransport;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.GlyphHintingMode;
-import org.glavo.oruto.scene.GpuSceneRendererProvider;
-import org.glavo.oruto.scene.GpuSceneSession;
+import org.glavo.oruto.scene.GPUSceneRendererProvider;
+import org.glavo.oruto.scene.GPUSceneSession;
 import org.glavo.oruto.scene.SceneSurfacePresenter;
 import org.glavo.oruto.scene.SoftwareRendererProvider;
 import org.glavo.oruto.scene.SubpixelLayout;
@@ -28,12 +28,12 @@ import org.glavo.oruto.scene.resource.SceneExternalSurfaceResolver;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.tree.DisplayListNode;
 import org.glavo.oruto.scene.tree.Scene;
-import org.glavo.oruto.spi.gpu.GpuDevice;
-import org.glavo.oruto.spi.gpu.GpuDeviceLostException;
-import org.glavo.oruto.spi.gpu.GpuHal;
-import org.glavo.oruto.spi.gpu.GpuSwapchain;
-import org.glavo.oruto.spi.gpu.GpuTexture;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
+import org.glavo.oruto.spi.gpu.GPUDevice;
+import org.glavo.oruto.spi.gpu.GPUDeviceLostException;
+import org.glavo.oruto.spi.gpu.GPUBackend;
+import org.glavo.oruto.spi.gpu.GPUSwapchain;
+import org.glavo.oruto.spi.gpu.GPUTexture;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.surface.PresentationFeedback;
 import org.glavo.oruto.spi.surface.Surface;
@@ -72,7 +72,7 @@ public final class AppRendererDiscoveryTest {
     void cpuOnlyModeIgnoresGpuCandidates() {
         var cpuCalls = new AtomicInteger();
         SoftwareRendererProvider cpuProvider = stubCpu(cpuCalls);
-        GpuHal unusedGpu = new StubHal("unused");
+        GPUBackend unusedGpu = new StubHal("unused");
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("CpuOnly", SIZE, true, true));
              var presenter = new AppPresenter(window, SceneRenderResources.EMPTY, null, 0,
@@ -88,7 +88,7 @@ public final class AppRendererDiscoveryTest {
     @Test
     void gpuOnlyModePresentsWithoutCpuRenderer() {
         var gpuFrames = new AtomicInteger();
-        GpuSceneRendererProvider gpuProvider = stubGpu(gpuFrames, false);
+        GPUSceneRendererProvider gpuProvider = stubGpu(gpuFrames, false);
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("GpuOnly", SIZE, true, true));
              var presenter = new AppPresenter(window, SceneRenderResources.EMPTY, null, 0,
@@ -105,7 +105,7 @@ public final class AppRendererDiscoveryTest {
     void dualProviderFallsBackToCpuOnGpuFailure() {
         var gpuFrames = new AtomicInteger();
         var cpuFrames = new AtomicInteger();
-        GpuSceneRendererProvider failingGpu = stubGpu(gpuFrames, true);
+        GPUSceneRendererProvider failingGpu = stubGpu(gpuFrames, true);
         SoftwareRendererProvider cpuProvider = stubCpu(cpuFrames);
         try (var host = new VirtualOutputHost();
              var window = host.createWindow(new WindowDescriptor("Fallback", SIZE, true, true));
@@ -147,15 +147,15 @@ public final class AppRendererDiscoveryTest {
     }
 
     /// Builds a stub GPU scene renderer provider using an in-memory WebGPU device double.
-    private static GpuSceneRendererProvider stubGpu(AtomicInteger frames, boolean throwLost) {
+    private static GPUSceneRendererProvider stubGpu(AtomicInteger frames, boolean throwLost) {
         return (window, factory, atlasBudgetBytes, subpixel, hinting) -> {
             var transport = new StubTransport(window);
-            var device = new WebGpuDevice(transport, 1024, GpuTextureFormat.BGRA8_UNORM, 0);
+            var device = new WebGpuDevice(transport, 1024, GPUTextureFormat.BGRA8_UNORM, 0);
             var swapchain = new StubSwapchain();
             var closed = new AtomicBoolean();
-            return new GpuSceneSession() {
-                @Override public GpuDevice device() { return device; }
-                @Override public GpuSwapchain swapchain() { return swapchain; }
+            return new GPUSceneSession() {
+                @Override public GPUDevice device() { return device; }
+                @Override public GPUSwapchain swapchain() { return swapchain; }
                 @Override public void configureText(SubpixelLayout layout, GlyphHintingMode h) {}
                 @Override public void configureColor(SceneColorConfig config) {}
                 @Override
@@ -164,7 +164,7 @@ public final class AppRendererDiscoveryTest {
                                                  SceneRenderResources resources,
                                                  SceneExternalSurfaceResolver externals) {
                     frames.incrementAndGet();
-                    if (throwLost) throw new GpuDeviceLostException("Simulated GPU loss");
+                    if (throwLost) throw new GPUDeviceLostException("Simulated GPU loss");
                     return true;
                 }
                 @Override
@@ -177,8 +177,8 @@ public final class AppRendererDiscoveryTest {
 
     /// Minimal HAL double that never touches native APIs.
     @NotNullByDefault
-    private record StubHal(String backendId) implements GpuHal {
-        @Override public GpuDevice createDevice() { throw new UnsupportedOperationException(); }
+    private record StubHal(String backendId) implements GPUBackend {
+        @Override public GPUDevice createDevice() { throw new UnsupportedOperationException(); }
     }
 
     /// Minimal in-memory WebGPU transport satisfying {@link WebGpuDevice}.
@@ -193,12 +193,12 @@ public final class AppRendererDiscoveryTest {
 
     /// Minimal swapchain double sized to {@link #SIZE}.
     @NotNullByDefault
-    private static final class StubSwapchain implements GpuSwapchain {
+    private static final class StubSwapchain implements GPUSwapchain {
         @Override public int width() { return (int) SIZE.width(); }
         @Override public int height() { return (int) SIZE.height(); }
-        @Override public GpuTextureFormat format() { return GpuTextureFormat.BGRA8_UNORM; }
+        @Override public GPUTextureFormat format() { return GPUTextureFormat.BGRA8_UNORM; }
         @Override public void resize(int width, int height) {}
-        @Override public @Nullable GpuTexture acquireNextBackbuffer() { return null; }
+        @Override public @Nullable GPUTexture acquireNextBackbuffer() { return null; }
         @Override public PresentationFeedback present(long commitVersion) {
             throw new UnsupportedOperationException();
         }

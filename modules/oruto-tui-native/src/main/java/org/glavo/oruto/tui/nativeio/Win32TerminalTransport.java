@@ -1,6 +1,6 @@
 package org.glavo.oruto.tui.nativeio;
 
-import org.glavo.oruto.win32.abi.WindowsAbi;
+import org.glavo.oruto.win32.abi.WindowsABI;
 import org.glavo.oruto.tui.spi.TerminalColorProfile;
 import org.glavo.oruto.tui.spi.TerminalSize;
 import org.glavo.oruto.tui.spi.TerminalTransport;
@@ -364,6 +364,6 @@ final class Win32TerminalTransport implements TerminalTransport {
     private static MethodHandle bind(String name, FunctionDescriptor descriptor) {
         MemorySegment addr = KERNEL32.find(name)
                 .orElseThrow(() -> new UnsatisfiedLinkError("Missing kernel32 symbol: " + name));
-        return LINKER.downcallHandle(addr, descriptor, WindowsAbi.options());
+        return LINKER.downcallHandle(addr, descriptor, WindowsABI.options());
     }
 }

@@ -26,37 +26,37 @@ class D3D11SwapchainAndWin32Test {
     /// Many clip passes read the current flip buffer without allocating a texture per draw.
     @Test void repeatedBackdropReadsAndResize() {
         Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));
-        int usage = GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.COPY_SRC.mask();
-        var descriptor = new GpuTextureDescriptor(16, 16, GpuTextureFormat.BGRA8_UNORM, usage, "Clip");
+        int usage = GPUTextureUsage.RENDER_TARGET.mask() | GPUTextureUsage.COPY_SRC.mask();
+        var descriptor = new GPUTextureDescriptor(16, 16, GPUTextureFormat.BGRA8_UNORM, usage, "Clip");
         try (var host = new Win32PlatformHost();
              var window = host.createWindow(new WindowDescriptor("WARP", new Size(16, 16), false, false));
              var device = (D3D11Device) D3D11GpuHal.createWarp();
              var chain = device.createSwapchain(window, 16, 16, FramePacingConfig.DEFAULT);
              var target = device.createTexture(descriptor);
              var fallback = device.createTexture(descriptor);
-             var instances = device.createBuffer(new GpuBufferDescriptor(64, GpuBufferUsage.INSTANCE.mask(), true, "Clip"))) {
-            var viewport = new GpuViewport(0, 0, 16, 16);
+             var instances = device.createBuffer(new GPUBufferDescriptor(64, GPUBufferUsage.INSTANCE.mask(), true, "Clip"))) {
+            var viewport = new GPUViewport(0, 0, 16, 16);
             instances.upload(MemorySegment.ofArray(new float[] {
                     0, 0, 16, 16, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0}), 0, 0, 64);
             int baseline = device.liveHandleCount();
             for (int version = 1; version <= 12; version++) {
                 var back = Objects.requireNonNull(chain.acquireNextBackbuffer());
-                assertNotEquals(0, back.usageMask() & GpuTextureUsage.SAMPLED.mask());
+                assertNotEquals(0, back.usageMask() & GPUTextureUsage.SAMPLED.mask());
                 try (var frame = device.beginFrame()) {
-                    for (GpuTexture src : java.util.List.of(back, fallback)) {
+                    for (GPUTexture src : java.util.List.of(back, fallback)) {
                         // Encoder-owned scratch is excluded from caller-owned resources.
                         for (int x = 0; x < 16; x++) {
-                            frame.beginRenderPass(src, GpuLoadOp.clear(Color.srgb8(96 + x, 128, 192, 255)), viewport);
+                            frame.beginRenderPass(src, GPULoadOp.clear(Color.srgb8(96 + x, 128, 192, 255)), viewport);
                             frame.endRenderPass();
-                            frame.beginRenderPass(target, x == 0 ? GpuLoadOp.clear(Color.BLACK) : GpuLoadOp.load(), viewport);
+                            frame.beginRenderPass(target, x == 0 ? GPULoadOp.clear(Color.BLACK) : GPULoadOp.load(), viewport);
                             frame.setScissor(x, 0, 1, 16);
-                            frame.drawInstanced(GpuPipelineKind.LAYER_COMPOSITE, GpuBlendState.SRC, instances, 0, 1, 64,
-                                    src, GpuFilterMode.LINEAR, null, GpuFilterMode.LINEAR, 0, 0, 0, 0);
+                            frame.drawInstanced(GPUPipelineKind.LAYER_COMPOSITE, GPUBlendState.SRC, instances, 0, 1, 64,
+                                    src, GPUFilterMode.LINEAR, null, GPUFilterMode.LINEAR, 0, 0, 0, 0);
                             frame.endRenderPass();
                             assertEquals(baseline, device.liveHandleCount());
                         }
                         var output = new byte[16 * 16 * 4];
-                        Objects.requireNonNull(device.queryCapability(GpuReadbackCapability.class))
+                        Objects.requireNonNull(device.queryCapability(GPUReadbackCapability.class))
                                 .readback(target, MemorySegment.ofArray(output), 64);
                         for (int x = 0; x < 16; x++) assertEquals(96 + x, output[4 * x + 2] & 255, 1);
                     }
@@ -79,7 +79,7 @@ class D3D11SwapchainAndWin32Test {
         try (var host = new Win32PlatformHost();
              var window = host.createWindow(new WindowDescriptor("WARP", new Size(200, 100), false, false));
              var device = D3D11GpuHal.createWarp();
-             var renderer = new GpuRenderer(device, tracker);
+             var renderer = new GPURenderer(device, tracker);
              var chain = device.createSwapchain(window, 200, 100, FramePacingConfig.DEFAULT)) {
             for (int frame = 1; frame <= 4; frame++) {
                 if (frame == 2) chain.resize(256, 128);
@@ -87,7 +87,7 @@ class D3D11SwapchainAndWin32Test {
                 assertEquals(frame == 1 ? 100 : 128, chain.height());
                 var scene = Scene.of(frame, new Size(chain.width(), chain.height()), 1, Color.WHITE,
                         new DisplayListNode(1, Point.ZERO, cards));
-                @Nullable PresentationFeedback feedback = renderer.renderToSwapchain(scene, chain, GpuRenderResources.EMPTY, null);
+                @Nullable PresentationFeedback feedback = renderer.renderToSwapchain(scene, chain, GPURenderResources.EMPTY, null);
                 assertNotNull(feedback);
                 assertEquals(frame, feedback.commitVersion());
                 assertTrue(((D3D11Device) device).liveHandleCount() > 2);

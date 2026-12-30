@@ -32,8 +32,8 @@ import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
 import org.glavo.oruto.scene.resource.SceneAlphaMode;
 import org.glavo.oruto.scene.resource.ScenePixelFormat;
-import org.glavo.oruto.render.cpu.CpuRenderTarget;
-import org.glavo.oruto.render.cpu.CpuRenderer;
+import org.glavo.oruto.render.cpu.CPURenderTarget;
+import org.glavo.oruto.render.cpu.CPURenderer;
 import org.glavo.oruto.scene.resource.GlyphOutlineResolver;
 import org.glavo.oruto.scene.resource.ImageResourceResolver;
 import org.glavo.oruto.scene.resource.SceneImageView;
@@ -131,8 +131,8 @@ final class CoreEndToEndRenderTest {
     }
 
     /// Shares backing memory with the PNG encoder.
-    private static CpuRenderTarget target(PixelBuffer pixels) {
-        return CpuRenderTarget.of(pixels.segment(), pixels.width(), pixels.height(), pixels.strideBytes(),
+    private static CPURenderTarget target(PixelBuffer pixels) {
+        return CPURenderTarget.of(pixels.segment(), pixels.width(), pixels.height(), pixels.strideBytes(),
                 ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
     }
 
@@ -152,7 +152,7 @@ final class CoreEndToEndRenderTest {
     /// A growing label changes real glyph pixels without invalidating the other card.
     @Test
     void renderCardsAndRepaintOnlyDamage() {
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         var resources = new SceneRenderResources(ImageResourceResolver.EMPTY, OUTLINES);
         try (var ui = new UiRuntime(); var prior = surface(280, 100); var fresh = surface(280, 100)) {
             var cards = new Cards();
@@ -215,7 +215,7 @@ final class CoreEndToEndRenderTest {
             var view = new SceneImageView(source.segment(), 4, 2, source.strideBytes(),
                     ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
             var resources = new SceneRenderResources(key -> id.equals(key) ? view : null, GlyphOutlineResolver.EMPTY);
-            var renderer = new CpuRenderer();
+            var renderer = new CPURenderer();
             for (var fit : ImageFit.values()) {
                 image.fit(fit);
                 var scene = commit(ui, fit.ordinal() + 1L);
@@ -255,7 +255,7 @@ final class CoreEndToEndRenderTest {
             assertInstanceOf(LayerNode.class, ui.sceneProjector().lastNode(panel));
             var node = assertInstanceOf(ScrollNode.class, ui.sceneProjector().lastNode(scroller));
             assertEquals(new Rect(10, 6, 16, 16), node.viewport());
-            new CpuRenderer().render(scene, target(pixels));
+            new CPURenderer().render(scene, target(pixels));
             assertEquals(0, channel(pixels, 10, 6, 3));
             assertEquals(128, channel(pixels, 21, 14, 3), 1);
             assertEquals(0, channel(pixels, 22, 14, 3));
@@ -275,7 +275,7 @@ final class CoreEndToEndRenderTest {
             var scroll = ScrollView.of(Stack.create().children(Stack.offset(ink, 0, 20_000_000)));
             ui.configureViewport(new Size(8, 8), 1, Color.TRANSPARENT);
             ui.mount(scroll.scrollTo(0, 20_000_000));
-            var renderer = new CpuRenderer();
+            var renderer = new CPURenderer();
             renderer.render(commit(ui, 1), target(pixels));
             assertEquals(255, channel(pixels, 4, 7, 3));
             scroll.scrollBy(0, 0.5);
@@ -294,7 +294,7 @@ final class CoreEndToEndRenderTest {
             }
             ui.configureViewport(new Size(50, 8), 1.25f, Color.TRANSPARENT);
             ui.mount(Row.create().children(cells));
-            new CpuRenderer().render(commit(ui, 1), target(pixels));
+            new CPURenderer().render(commit(ui, 1), target(pixels));
             for (int x = 0; x < 63; x++) {
                 assertEquals(128, channel(pixels, x, 4, 3), 1);
             }
@@ -320,7 +320,7 @@ final class CoreEndToEndRenderTest {
             assertTrue(replacement.isMounted());
             assertSame(cached, ui.sceneProjector().lastNode(stable));
             assertEquals(new Rect(8, 0, 8, 8), SceneDamage.computeDamage(first, second));
-            new CpuRenderer().render(second, target(pixels));
+            new CPURenderer().render(second, target(pixels));
             assertEquals(0, channel(pixels, 4, 4, 0));
             assertEquals(255, channel(pixels, 12, 4, 0));
         }

@@ -66,8 +66,8 @@ public final class WebIframeWebViewEngineProvider implements WebViewEngineProvid
         /// Resolves inline document links against their explicit base.
         @Override protected void display(String url, @Nullable String html) {
             var frame = Objects.requireNonNull(slot);
-            if (html == null) frame.setUrl(url);
-            else frame.setHtml(url.equals("about:blank") ? html : insertBase(html, "<base href='" +
+            if (html == null) frame.setURL(url);
+            else frame.setHTML(url.equals("about:blank") ? html : insertBase(html, "<base href='" +
                     url.replace("&", "&amp;").replace("'", "&#39;").replace("<", "&lt;") + "'>"));
         }
         /// Browsers isolate scripts in foreign documents.

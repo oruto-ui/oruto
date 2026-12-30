@@ -45,7 +45,7 @@ class EarlyCullingTest {
             calls[1]++;
             return glyph(font, id, size, sink);
         });
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         byte[] data = new byte[96 * 96 * 4];
         renderer.render(scene, target(MemorySegment.ofArray(data), 96, 96), resources, new Rect(32, 0, 1, 1));
         assertArrayEquals(new int[]{0, 1}, calls);
@@ -72,7 +72,7 @@ class EarlyCullingTest {
             return glyph(font, id, size, sink);
         });
         byte[] data = new byte[96 * 96 * 4];
-        new CpuRenderer().renderDisplayList(list, Color.TRANSPARENT, 1, target(MemorySegment.ofArray(data), 96, 96),
+        new CPURenderer().renderDisplayList(list, Color.TRANSPARENT, 1, target(MemorySegment.ofArray(data), 96, 96),
                 resources);
         assertEquals(2, calls[0]);
         assertEquals(255, alpha(data, 15, 6));
@@ -105,7 +105,7 @@ class EarlyCullingTest {
                 calls[1]++;
                 return glyph(font, id, size, sink);
             });
-            var renderer = new CpuRenderer();
+            var renderer = new CPURenderer();
             byte[] expected = new byte[96 * 96 * 4], actual = new byte[expected.length];
             renderer.render(scene, target(MemorySegment.ofArray(expected), 96, 96), resources);
             calls[0] = calls[1] = 0;
@@ -128,7 +128,7 @@ class EarlyCullingTest {
                     v.withLayer(new LayerSpec(1, BlendMode.SRC_OVER, null, 9), b -> {}));
         });
         var scene = Scene.of(1, new Size(96, 96), 1, Color.TRANSPARENT, new DisplayListNode(1, Point.ZERO, list));
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         byte[] data = new byte[96 * 96 * 4];
         var output = target(MemorySegment.ofArray(data), 96, 96);
         renderer.render(scene, output, SceneRenderResources.EMPTY, new Rect(42, 31, 1, 1));
@@ -153,7 +153,7 @@ class EarlyCullingTest {
         var scene = Scene.of(1, new Size(96, 96), 1, Color.TRANSPARENT, new DisplayListNode(1, Point.ZERO, list));
         var resources = new SceneRenderResources(id -> fail("distant image resolved"), GlyphOutlineResolver.EMPTY);
         byte[] data = new byte[96 * 96 * 4];
-        new CpuRenderer().render(scene, target(MemorySegment.ofArray(data), 96, 96), resources,
+        new CPURenderer().render(scene, target(MemorySegment.ofArray(data), 96, 96), resources,
                 new Rect(42, 11, 1, 1));
         assertTrue(alpha(data, 32, 10) > 0);
         assertEquals(255, alpha(data, 51, 10));
@@ -173,7 +173,7 @@ class EarlyCullingTest {
         var scene = Scene.of(1, new Size(96, 96), 1, Color.TRANSPARENT, new DisplayListNode(1, Point.ZERO, list));
         var resources = new SceneRenderResources(id -> null, GlyphOutlineResolver.EMPTY,
                 (font, id, size, foreground) -> artwork);
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         byte[] expected = new byte[96 * 96 * 4], actual = new byte[expected.length];
         renderer.render(scene, target(MemorySegment.ofArray(expected), 96, 96), resources);
         renderer.render(scene, target(MemorySegment.ofArray(actual), 96, 96), resources, new Rect(32, 10, 1, 1));
@@ -185,9 +185,9 @@ class EarlyCullingTest {
     @Test
     void scaledDamage() {
         var scene = cards(2);
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         byte[] expected = new byte[192 * 96 * 4], actual = new byte[expected.length];
-        var resources = CpuRendererSceneTest.resources();
+        var resources = CPURendererSceneTest.resources();
         renderer.render(scene, target(MemorySegment.ofArray(expected), 192, 96), resources);
         for (int x = 0; x < 96; x += 16) {
             for (int y = 0; y < 48; y += 16) {

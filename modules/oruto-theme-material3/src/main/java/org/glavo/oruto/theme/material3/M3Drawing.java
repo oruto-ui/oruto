@@ -304,7 +304,7 @@ final class M3Drawing {
 
     /// Chooses readable foreground ink on top of an opaque solid badge fill.
     static Color onSolid(Color fill) {
-        var linear = fill.toLinearSrgb();
+        var linear = fill.toLinearSRGB();
         return 0.2126 * linear.c0() + 0.7152 * linear.c1() + 0.0722 * linear.c2() > 0.179
                 ? Color.BLACK : Color.WHITE;
     }

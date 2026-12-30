@@ -42,11 +42,11 @@ class VulkanMetadataAndProviderTest {
             memory.set(JAVA_INT, 288, 2);
             memory.set(JAVA_LONG, 296, 2L << 30);
             memory.set(JAVA_INT, 304, 3);
-            var kinds = java.util.List.of(GpuAdapterKind.UNKNOWN, GpuAdapterKind.INTEGRATED,
-                    GpuAdapterKind.DISCRETE, GpuAdapterKind.VIRTUAL, GpuAdapterKind.SOFTWARE);
+            var kinds = java.util.List.of(GPUAdapterKind.UNKNOWN, GPUAdapterKind.INTEGRATED,
+                    GPUAdapterKind.DISCRETE, GPUAdapterKind.VIRTUAL, GPUAdapterKind.SOFTWARE);
             for (int type = 0; type < kinds.size(); type++) {
                 properties.set(JAVA_INT, 16, type);
-                assertEquals(new GpuAdapterInfo("vulkan", GpuBackendKind.VULKAN, type, "GPU Ω", 0x1002, 0x73bf,
+                assertEquals(new GPUAdapterInfo("vulkan", GPUBackendKind.VULKAN, type, "GPU Ω", 0x1002, 0x73bf,
                         kinds.get(type), 6L << 30, "api 1.3.275 / driver 0xfbcdef12", type == 2),
                         VulkanDevice.describe(type, properties, memory, type == 2));
             }
@@ -61,7 +61,7 @@ class VulkanMetadataAndProviderTest {
         var adapters = AdapterChecks.verify(new VulkanGpuHalProvider(), surface);
         if (adapters.isEmpty()) return;
         try (var device = VulkanGpuHal.createDefault()) {
-            var preferred = adapters.stream().filter(GpuAdapterInfo::defaultAdapter).findFirst().orElseThrow();
+            var preferred = adapters.stream().filter(GPUAdapterInfo::defaultAdapter).findFirst().orElseThrow();
             assertEquals(preferred.name(), device.capabilities().adapterName());
         }
     }
@@ -83,9 +83,9 @@ class VulkanMetadataAndProviderTest {
 
     /// Tests direct enumeration independently from the provider's cached availability probe.
     @Test void provider() {
-        var provider = ServiceLoader.load(GpuHalProvider.class).stream().map(ServiceLoader.Provider::get)
+        var provider = ServiceLoader.load(GPUBackendProvider.class).stream().map(ServiceLoader.Provider::get)
                 .filter(p -> p.id().equals("vulkan")).findFirst().orElseThrow();
-        assertEquals(GpuBackendKind.VULKAN, provider.kind());
+        assertEquals(GPUBackendKind.VULKAN, provider.kind());
         assertEquals(System.getProperty("os.name").startsWith("Windows") ? 80 : 100, provider.priority());
         assertInstanceOf(VulkanGpuHal.class, provider.create());
         int count = VulkanGpuHal.availablePhysicalDeviceCount();

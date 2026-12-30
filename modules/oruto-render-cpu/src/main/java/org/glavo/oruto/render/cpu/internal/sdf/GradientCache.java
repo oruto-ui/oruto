@@ -109,14 +109,14 @@ public final class GradientCache {
         switch (mode) {
             case LINEAR_SRGB -> BrushEvaluator.storeLinear(endpoints, offset, color);
             case SRGB -> {
-                if (color.space().isHdr()) {
-                    Color lin = color.toExtendedLinearSrgb();
-                    endpoints[offset] = Color.linearToSrgb(lin.c0()) * color.alpha();
-                    endpoints[offset + 1] = Color.linearToSrgb(lin.c1()) * color.alpha();
-                    endpoints[offset + 2] = Color.linearToSrgb(lin.c2()) * color.alpha();
+                if (color.space().isHDR()) {
+                    Color lin = color.toExtendedLinearSRGB();
+                    endpoints[offset] = Color.linearToSRGB(lin.c0()) * color.alpha();
+                    endpoints[offset + 1] = Color.linearToSRGB(lin.c1()) * color.alpha();
+                    endpoints[offset + 2] = Color.linearToSRGB(lin.c2()) * color.alpha();
                     endpoints[offset + 3] = color.alpha();
                 } else {
-                    BrushEvaluator.store(endpoints, offset, color.toSrgb());
+                    BrushEvaluator.store(endpoints, offset, color.toSRGB());
                 }
             }
             case OKLAB -> {

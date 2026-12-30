@@ -99,11 +99,11 @@ public final class FreeTypeParityOracle implements AutoCloseable {
                     compareAdvances(face, font);
                     var coverage = new ArrayList<FontParityReport.Coverage>();
                     boolean scalable = FT_IS_SCALABLE(face);
-                    if (scalable && (font.hasTrueTypeOutlines() || font.hasCffOutlines())) {
+                    if (scalable && (font.hasTrueTypeOutlines() || font.hasCFFOutlines())) {
                         compareOutlines(face, font);
                         for (int size : new int[]{32, 12, 14, 16}) coverage.add(raster(face, font, size));
                     }
-                    reports.add(new FontParityReport(name + "#" + i, font.hasCffOutlines(), checks, failures,
+                    reports.add(new FontParityReport(name + "#" + i, font.hasCFFOutlines(), checks, failures,
                             List.copyOf(examples), List.copyOf(coverage),
                             scalable && font.hasNativeHints() ? compareNativeHinting(face, font) : List.of()));
                 } finally {
@@ -236,7 +236,7 @@ public final class FreeTypeParityOracle implements AutoCloseable {
     /// Uses a common pixel origin and one-pixel fringe around both ink boxes.
     private FontParityReport.Coverage raster(FT_Face face, FontFace font, int size) {
         boolean hinted = size != 32;
-        boolean compactLight = hinted && font.hasCffOutlines();
+        boolean compactLight = hinted && font.hasCFFOutlines();
         int compactDifferences = 0;
         int flags = FT_LOAD_NO_BITMAP | (hinted ? FT_LOAD_TARGET_LIGHT : FT_LOAD_NO_HINTING);
         require(FT_Set_Pixel_Sizes(face, 0, size));
@@ -367,9 +367,9 @@ public final class FreeTypeParityOracle implements AutoCloseable {
                 actual.measureHinted(font, id, size, OutlineHinting.SMOOTH);
                 if (actual.contours == 0 && reference.contours == 0) continue;
                 glyphs++;
-                boolean fitted = font.hasCffOutlines() || DecodedFont.fitted(actual.scratch);
+                boolean fitted = font.hasCFFOutlines() || DecodedFont.fitted(actual.scratch);
                 if (!fitted) fallbacks++;
-                float delta = font.hasCffOutlines() ? actual.compactDelta(slot.outline())
+                float delta = font.hasCFFOutlines() ? actual.compactDelta(slot.outline())
                         : fitted ? DecodedFont.pointDelta(actual.scratch, slot.outline()) : 0;
                 if (Float.isNaN(delta)) topology++;
                 else maxPoint = Math.max(maxPoint, delta);

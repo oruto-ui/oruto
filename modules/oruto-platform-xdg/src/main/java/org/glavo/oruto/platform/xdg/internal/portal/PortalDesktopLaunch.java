@@ -25,8 +25,8 @@ public final class PortalDesktopLaunch implements DesktopLaunchCapability {
     }
 
     /// Requests a safe external URI.
-    @Override public CompletableFuture<Boolean> openUri(URI uri) {
-        return open(DesktopLaunchCapability.validateExternalUri(uri).toASCIIString());
+    @Override public CompletableFuture<Boolean> openURI(URI uri) {
+        return open(DesktopLaunchCapability.validateExternalURI(uri).toASCIIString());
     }
 
     /// Converts a validated path to an escaped file URI and invokes xdg-open directly because OpenURI rejects file:.

@@ -5,7 +5,7 @@ import org.glavo.oruto.media.spi.MediaEngineCallbacks;
 import org.glavo.oruto.media.system.internal.SystemEngine;
 import org.glavo.oruto.media.system.internal.MediaAbi;
 import org.glavo.oruto.spi.external.*;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
 import org.glavo.oruto.spi.output.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -220,7 +220,7 @@ public final class AvfMediaEngine extends SystemEngine {
             if (id != 0) {
                 callPP(fn("CFRetain"), pb);
                 channel.submitSharedTexture(() -> new SharedTextureDescriptor(SharedTextureHandleKind.MACOS_IOSURFACE_ID,
-                                Integer.toUnsignedLong(id), w, h, GpuTextureFormat.BGRA8_UNORM, 0x42475241, pitch),
+                                Integer.toUnsignedLong(id), w, h, GPUTextureFormat.BGRA8_UNORM, 0x42475241, pitch),
                         false, () -> release(pb), rev -> readback(pb, rev, w, h, pitch));
             } else {
                 var copy = readback(pb, 0, w, h, pitch);
@@ -240,7 +240,7 @@ public final class AvfMediaEngine extends SystemEngine {
         try {
             var copy = MemorySegment.ofArray(new byte[Math.multiplyExact(pitch, h)]);
             copy.copyFrom(callPP(fn("CVPixelBufferGetBaseAddress"), pb).reinterpret(copy.byteSize()));
-            return new ExternalPixelFrame(revision, w, h, pitch, GpuTextureFormat.BGRA8_UNORM, false, copy, List.of());
+            return new ExternalPixelFrame(revision, w, h, pitch, GPUTextureFormat.BGRA8_UNORM, false, copy, List.of());
         } finally {
             callIPL(fn("CVPixelBufferUnlockBaseAddress"), pb, 1);
         }

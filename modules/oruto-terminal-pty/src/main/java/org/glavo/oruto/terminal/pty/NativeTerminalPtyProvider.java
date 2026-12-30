@@ -5,7 +5,7 @@ import org.glavo.oruto.terminal.pty.internal.win32.ConPtyTransport;
 import org.glavo.oruto.terminal.spi.TerminalPtyConfig;
 import org.glavo.oruto.terminal.spi.TerminalPtyProvider;
 import org.glavo.oruto.terminal.spi.TerminalTransport;
-import org.glavo.oruto.win32.abi.WindowsAbi;
+import org.glavo.oruto.win32.abi.WindowsABI;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -39,7 +39,7 @@ public final class NativeTerminalPtyProvider implements TerminalPtyProvider {
     /// Tests symbol availability without opening a terminal or starting a child.
     @Override public boolean isAvailable() {
         try {
-            if (WINDOWS) return WindowsAbi.isSupported() && ConPtyTransport.available();
+            if (WINDOWS) return WindowsABI.isSupported() && ConPtyTransport.available();
             return (OS.equals("Linux") || OS.equals("Mac OS X") || OS.equals("FreeBSD"))
                     && ValueLayout.ADDRESS.byteSize() == 8
                     && !System.getProperty("java.runtime.name", "").contains("Android")

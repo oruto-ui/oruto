@@ -10,7 +10,7 @@ import java.util.List;
 
 /// Read-only rows. An empty damage list denotes a full update.
 @NotNullByDefault
-public record ExternalPixelFrame(long revision, int width, int height, int strideBytes, GpuTextureFormat format,
+public record ExternalPixelFrame(long revision, int width, int height, int strideBytes, GPUTextureFormat format,
                                  boolean premultipliedAlpha, MemorySegment pixels, @Unmodifiable List<IntRect> dirtyRects) {
     /// Rejects truncated rows and damage outside the image.
     public ExternalPixelFrame {
@@ -20,7 +20,7 @@ public record ExternalPixelFrame(long revision, int width, int height, int strid
     }
 
     /// Allows trailing padding to be omitted from the last row.
-    static void validate(int w, int h, int stride, GpuTextureFormat format, MemorySegment pixels, List<IntRect> rects) {
+    static void validate(int w, int h, int stride, GPUTextureFormat format, MemorySegment pixels, List<IntRect> rects) {
         long row = (long) w * format.bytesPerPixel();
         if (w <= 0 || h <= 0 || stride < row || pixels.byteSize() < (h - 1L) * stride + row)
             throw new IllegalArgumentException("Invalid pixel span");

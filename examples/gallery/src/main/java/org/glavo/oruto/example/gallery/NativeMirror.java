@@ -92,7 +92,7 @@ final class NativeMirror implements SurfacePresenter, SurfaceEventListener, Wind
 
     /// Creates an independent stream for a native target.
     private void add(Surface nativeSurface, Surface browser) {
-        var remote = Objects.requireNonNull(browser.queryCapability(RemoteGpuCapability.class));
+        var remote = Objects.requireNonNull(browser.queryCapability(RemoteGPUCapability.class));
         var secondary = new DemoPresenter(browser, fonts.resources(images), null, remote);
         secondary.session = owner;
         secondary.configureText(textSubpixel, textHinting);
@@ -100,7 +100,7 @@ final class NativeMirror implements SurfacePresenter, SurfaceEventListener, Wind
         secondaryViews.put(nativeSurface, secondary);
         var stream = new MirroringSurfacePresenter(nativeSurface, primary, browser, secondary, tracker, endpoint::hasViewers);
         streams.put(nativeSurface, stream);
-        remote.setRemoteGpuStateListener(stream::requestMirrorRefresh);
+        remote.setRemoteGPUStateListener(stream::requestMirrorRefresh);
     }
 
     /// Forwards authorized pointer samples.

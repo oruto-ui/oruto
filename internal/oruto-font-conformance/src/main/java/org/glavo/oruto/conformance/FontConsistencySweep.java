@@ -64,13 +64,13 @@ public final class FontConsistencySweep {
                     a.measure(first, id);
                     b.measure(second, id);
                     if (!a.matches(b, 0)) throw new AssertionError("Outline differs at " + id);
-                    if (first.hasSvgGlyph(id) != second.hasSvgGlyph(id)
-                            || !Objects.equals(first.findSvgGlyph(id), second.findSvgGlyph(id))
+                    if (first.hasSVGGlyph(id) != second.hasSVGGlyph(id)
+                            || !Objects.equals(first.findSVGGlyph(id), second.findSVGGlyph(id))
                             || !first.baselineOffset(BaselineTag.ROMAN, "latn", false)
                             .equals(second.baselineOffset(BaselineTag.ROMAN, "latn", false))) {
                         throw new AssertionError("Artwork or baseline differs at " + id);
                     }
-                    if (first.hasTrueTypeOutlines() || first.hasCffOutlines()) {
+                    if (first.hasTrueTypeOutlines() || first.hasCFFOutlines()) {
                         float ppem = SIZES[(i + j) % SIZES.length];
                         var mode = switch ((i + j / SIZES.length) % 3) {
                             case 0 -> OutlineHinting.SMOOTH;

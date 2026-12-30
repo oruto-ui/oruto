@@ -2,8 +2,8 @@ package org.glavo.oruto.gpu.gl.internal;
 
 import org.glavo.oruto.spi.host.HostEnvironmentInfo;
 import org.glavo.oruto.gpu.gl.GlApi;
-import org.glavo.oruto.shader.ui.Oruto3dShaders;
-import org.glavo.oruto.shader.ui.OrutoUiShaders;
+import org.glavo.oruto.shader.ui.Oruto3DShaders;
+import org.glavo.oruto.shader.ui.OrutoUIShaders;
 import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.resource.QueueKey;
 import org.glavo.oruto.spi.surface.FramePacingConfig;
@@ -20,7 +20,7 @@ import static java.lang.foreign.ValueLayout.*;
 
 /// Single-owner OpenGL 3.3 Core / OpenGL ES 3.0 device sharing one renderer core across WGL and EGL.
 @NotNullByDefault
-public final class GlDevice implements GpuDevice, GpuReadbackCapability {
+public final class GlDevice implements GPUDevice, GPUReadbackCapability {
     /// Device generation range distinct from D3D11, Vulkan, and Metal.
     private static final AtomicLong GENERATION = new AtomicLong(3L << 48);
     /// Primary graphics queue identity.
@@ -42,7 +42,7 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
     /// Growable native staging buffer for heap-backed or strided texture/buffer transfers.
     private @Nullable MemorySegment stagingBuffer;
     /// Capabilities reported to the renderer.
-    private final GpuCapabilities capabilities;
+    private final GPUCapabilities capabilities;
     /// Optional driver program binary cache.
     private final ProgramBinaryCache binaryCache;
     /// Fullscreen triangle vertex shader flipping top-left FBO rows for GLES 3.0 present.
@@ -72,10 +72,10 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
                 fragColor = vec4(linearToSrgb(c.rgb), c.a);
             }
             """;
-    /// Compiled shader program handles indexed by `GpuPipelineKind.ordinal()`.
-    private final int[] programs = new int[GpuPipelineKind.values().length];
-    /// Lazily compiled 3D mesh shader program handles indexed by `Gpu3dPipelineKind.ordinal()`.
-    private final int[] meshPrograms = new int[Gpu3dPipelineKind.values().length];
+    /// Compiled shader program handles indexed by `GPUPipelineKind.ordinal()`.
+    private final int[] programs = new int[GPUPipelineKind.values().length];
+    /// Lazily compiled 3D mesh shader program handles indexed by `GPU3DPipelineKind.ordinal()`.
+    private final int[] meshPrograms = new int[GPU3DPipelineKind.values().length];
     /// Dedicated VAO for 64-byte per-vertex 3D draws.
     private int meshVao;
     /// Staging 256-byte UBO used when a 3D draw passes an unaligned uniform offset.
@@ -169,8 +169,8 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
 
     /// Checks the actual clear behavior once per GLES context, including Mesa GBM drivers.
     private boolean needsEncodedClear() {
-        try (var probe = new GlTexture(this, new GpuTextureDescriptor(1, 1, GpuTextureFormat.RGBA8_UNORM,
-                GpuTextureUsage.RENDER_TARGET.mask(), "sRGB clear probe"))) {
+        try (var probe = new GlTexture(this, new GPUTextureDescriptor(1, 1, GPUTextureFormat.RGBA8_UNORM,
+                GPUTextureUsage.RENDER_TARGET.mask(), "sRGB clear probe"))) {
             gl.bindFramebuffer(GL_FRAMEBUFFER, probe.framebuffer());
             gl.clearColor(0.5f, 0.5f, 0.5f, 1);
             gl.clear(GL_COLOR_BUFFER_BIT);
@@ -201,8 +201,8 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
         String renderer = cString(gl.getString(GL_RENDERER));
         String version = cString(gl.getString(GL_VERSION));
         boolean dualSource = !platform.isGles() || hasExtension("GL_EXT_blend_func_extended");
-        capabilities = new GpuCapabilities(
-                api == GlApi.OPENGL_3_3 ? GpuBackendKind.OPENGL : GpuBackendKind.GLES3,
+        capabilities = new GPUCapabilities(
+                api == GlApi.OPENGL_3_3 ? GPUBackendKind.OPENGL : GPUBackendKind.GLES3,
                 maxTex, dualSource, true, renderer, true);
         gl.getIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, intScratch);
         uboAlignment = Math.max(16, intScratch.get(JAVA_INT, 0));
@@ -230,8 +230,8 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
             createdNearestSampler = createSampler(GL_NEAREST);
             createdLinearSampler = createSampler(GL_LINEAR);
 
-            createdDummy = new GlTexture(this, new GpuTextureDescriptor(1, 1, GpuTextureFormat.RGBA8_UNORM,
-                    GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_DST.mask(), "Dummy"));
+            createdDummy = new GlTexture(this, new GPUTextureDescriptor(1, 1, GPUTextureFormat.RGBA8_UNORM,
+                    GPUTextureUsage.SAMPLED.mask() | GPUTextureUsage.COPY_DST.mask(), "Dummy"));
             live.remove(createdDummy);
             var zero = arena.allocate(4);
             createdDummy.uploadRegion(0, 0, 1, 1, zero, 4);
@@ -285,17 +285,17 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
 
     /// Compiles every supported built-in UI pipeline once using the unified GLSL emitter.
     private void compileAllPrograms(boolean dualSource) {
-        for (var kind : GpuPipelineKind.values()) {
-            if (kind == GpuPipelineKind.GLYPH_LCD && !dualSource) {
+        for (var kind : GPUPipelineKind.values()) {
+            if (kind == GPUPipelineKind.GLYPH_LCD && !dualSource) {
                 continue;
             }
             String suffix = kind.name().toLowerCase(Locale.ROOT);
             String vsSource = api == GlApi.OPENGL_3_3
-                    ? OrutoUiShaders.glsl330Source("vs_" + suffix)
-                    : OrutoUiShaders.essl300Source("vs_" + suffix);
+                    ? OrutoUIShaders.glsl330Source("vs_" + suffix)
+                    : OrutoUIShaders.essl300Source("vs_" + suffix);
             String fsSource = api == GlApi.OPENGL_3_3
-                    ? OrutoUiShaders.glsl330Source("ps_" + suffix)
-                    : OrutoUiShaders.essl300Source("ps_" + suffix);
+                    ? OrutoUIShaders.glsl330Source("ps_" + suffix)
+                    : OrutoUIShaders.essl300Source("ps_" + suffix);
             programs[kind.ordinal()] = linkProgram(suffix, vsSource, fsSource);
         }
     }
@@ -474,7 +474,7 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
     }
 
     /// Returns the compiled program handle for the specified pipeline kind.
-    int program(GpuPipelineKind kind) { return programs[kind.ordinal()]; }
+    int program(GPUPipelineKind kind) { return programs[kind.ordinal()]; }
 
     /// Lazily compiles the 3D mesh shaders, creates the 3D VAO, staging UBO, and shared depth FBO.
     void ensureMesh3d() {
@@ -482,19 +482,19 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
         int newVao = genVertexArray();
         int newFbo = 0;
         int newUbo = 0;
-        int[] newPrograms = new int[Gpu3dPipelineKind.values().length];
+        int[] newPrograms = new int[GPU3DPipelineKind.values().length];
         try {
             newFbo = genFramebuffer();
             newUbo = genBuffer();
             gl.bindBuffer(GL_UNIFORM_BUFFER, newUbo);
-            gl.bufferData(GL_UNIFORM_BUFFER, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES, MemorySegment.NULL, GL_DYNAMIC_DRAW);
-            for (var kind : Gpu3dPipelineKind.values()) {
-                String vsName = kind == Gpu3dPipelineKind.MESH_LIT ? Oruto3dShaders.VS_LIT : Oruto3dShaders.VS_UNLIT;
-                String fsName = kind == Gpu3dPipelineKind.MESH_LIT ? Oruto3dShaders.FS_LIT : Oruto3dShaders.FS_UNLIT;
+            gl.bufferData(GL_UNIFORM_BUFFER, GPU3DPipelineKind.UNIFORM_SIZE_BYTES, MemorySegment.NULL, GL_DYNAMIC_DRAW);
+            for (var kind : GPU3DPipelineKind.values()) {
+                String vsName = kind == GPU3DPipelineKind.MESH_LIT ? Oruto3DShaders.VS_LIT : Oruto3DShaders.VS_UNLIT;
+                String fsName = kind == GPU3DPipelineKind.MESH_LIT ? Oruto3DShaders.FS_LIT : Oruto3DShaders.FS_UNLIT;
                 String vsSrc = api == GlApi.OPENGL_3_3
-                        ? Oruto3dShaders.glsl330Source(vsName) : Oruto3dShaders.essl300Source(vsName);
+                        ? Oruto3DShaders.glsl330Source(vsName) : Oruto3DShaders.essl300Source(vsName);
                 String fsSrc = api == GlApi.OPENGL_3_3
-                        ? Oruto3dShaders.glsl330Source(fsName) : Oruto3dShaders.essl300Source(fsName);
+                        ? Oruto3DShaders.glsl330Source(fsName) : Oruto3DShaders.essl300Source(fsName);
                 newPrograms[kind.ordinal()] = link3dProgram(vsName, vsSrc, fsSrc);
             }
             System.arraycopy(newPrograms, 0, meshPrograms, 0, newPrograms.length);
@@ -542,7 +542,7 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
         }
     }
 
-    int meshProgram(Gpu3dPipelineKind kind) { return meshPrograms[kind.ordinal()]; }
+    int meshProgram(GPU3DPipelineKind kind) { return meshPrograms[kind.ordinal()]; }
     int meshVao() { return meshVao; }
     int meshUniformBuffer() { return meshUniformBuffer; }
     int depthFbo() { return depthFbo; }
@@ -588,7 +588,7 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
     }
 
     /// Validates texture ownership before native operations.
-    GlTexture texture(GpuTexture value) {
+    GlTexture texture(GPUTexture value) {
         ensureOpen();
         if (!(value instanceof GlTexture t) || t.device != this || t.closed) {
             throw new IllegalArgumentException("Foreign or closed texture");
@@ -658,34 +658,34 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
 
     @Override public QueueKey primaryQueue() { return queueKey; }
 
-    @Override public GpuCapabilities capabilities() { return capabilities; }
+    @Override public GPUCapabilities capabilities() { return capabilities; }
 
     @Override public boolean isLost() { return false; }
 
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        return type == GpuReadbackCapability.class ? type.cast(this) : null;
+        return type == GPUReadbackCapability.class ? type.cast(this) : null;
     }
 
-    @Override public GpuBuffer createBuffer(GpuBufferDescriptor descriptor) {
+    @Override public GPUBuffer createBuffer(GPUBufferDescriptor descriptor) {
         ensureOpen();
         return new GlBuffer(this, descriptor);
     }
 
-    @Override public GpuTexture createTexture(GpuTextureDescriptor descriptor) {
+    @Override public GPUTexture createTexture(GPUTextureDescriptor descriptor) {
         ensureOpen();
         return new GlTexture(this, descriptor);
     }
 
-    @Override public GpuSwapchain createSwapchain(Surface surface, int width, int height, FramePacingConfig pacing) {
+    @Override public GPUSwapchain createSwapchain(Surface surface, int width, int height, FramePacingConfig pacing) {
         ensureOpen();
         return new GlSwapchain(this, surface, width, height, pacing);
     }
 
-    @Override public void readback(GpuTexture source, MemorySegment dst, int stride) {
+    @Override public void readback(GPUTexture source, MemorySegment dst, int stride) {
         texture(source).readback(dst, stride);
     }
 
-    @Override public GpuCommandEncoder beginFrame() {
+    @Override public GPUCommandEncoder beginFrame() {
         ensureOpen();
         if (activeEncoder != null) throw new IllegalStateException("Frame already recording");
         encoder.reset();
@@ -693,7 +693,7 @@ public final class GlDevice implements GpuDevice, GpuReadbackCapability {
         return encoder;
     }
 
-    @Override public long submit(GpuCommandEncoder commandEncoder) {
+    @Override public long submit(GPUCommandEncoder commandEncoder) {
         ensureOpen();
         if (commandEncoder != activeEncoder) throw new IllegalArgumentException("Inactive encoder");
         encoder.seal();

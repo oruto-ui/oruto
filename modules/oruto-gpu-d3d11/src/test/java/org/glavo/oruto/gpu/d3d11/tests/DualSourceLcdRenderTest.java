@@ -36,10 +36,10 @@ final class DualSourceLcdRenderTest {
     }
 
     private static byte[] render(SubpixelLayout order, GlyphHintingMode hint, float scale, Color clear) {
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         renderer.configureText(order, hint);
         byte[] bytes = new byte[32*32*4];
-        var target = CpuRenderTarget.of(MemorySegment.ofArray(bytes), 32, 32, 128,
+        var target = CPURenderTarget.of(MemorySegment.ofArray(bytes), 32, 32, 128,
                 ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
         renderer.renderDisplayList(tape(), clear, scale, target, new SceneRenderResources(id -> null, DualSourceLcdRenderTest::stem));
         return bytes;
@@ -48,13 +48,13 @@ final class DualSourceLcdRenderTest {
     @Test void warpMatchesCpu() {
         org.junit.jupiter.api.Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));
         var scene = Scene.of(1, new Size(32, 32), 1, Color.BLACK, new DisplayListNode(1, Point.ZERO, tape()));
-        int usage = GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.COPY_SRC.mask();
+        int usage = GPUTextureUsage.RENDER_TARGET.mask() | GPUTextureUsage.COPY_SRC.mask();
         try (var device = D3D11GpuHal.createWarp();
-             var target = device.createTexture(new GpuTextureDescriptor(32, 32, GpuTextureFormat.RGBA8_UNORM, usage, "LCD"));
-             var renderer = new GpuRenderer(device)) {
+             var target = device.createTexture(new GPUTextureDescriptor(32, 32, GPUTextureFormat.RGBA8_UNORM, usage, "LCD"));
+             var renderer = new GPURenderer(device)) {
             renderer.configureText(SubpixelLayout.RGB_HORIZONTAL, GlyphHintingMode.NONE);
-            renderer.renderToTexture(scene, target, new GpuRenderResources(id -> null, DualSourceLcdRenderTest::stem), null);
-            var read = java.util.Objects.requireNonNull(device.queryCapability(GpuReadbackCapability.class));
+            renderer.renderToTexture(scene, target, new GPURenderResources(id -> null, DualSourceLcdRenderTest::stem), null);
+            var read = java.util.Objects.requireNonNull(device.queryCapability(GPUReadbackCapability.class));
             byte[] bytes = new byte[32*32*4];
             read.readback(target, MemorySegment.ofArray(bytes), 128);
             assertArrayEquals(render(SubpixelLayout.RGB_HORIZONTAL, GlyphHintingMode.NONE, 1, Color.BLACK), bytes);

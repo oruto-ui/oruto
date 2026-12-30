@@ -144,7 +144,7 @@ public final class SquarifiedTreemapLayout {
 
     /// Gently brightens a nested child tile relative to its parent branch hue.
     private static Color lighten(Color base, float amount) {
-        Color s = base.toSrgb();
+        Color s = base.toSRGB();
         float f = Math.clamp(amount, 0f, 0.45f);
         return Color.srgb(
                 s.c0() + (1f - s.c0()) * f,

@@ -6,7 +6,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Vulkan 1.1 factory. Construction does not access native code.
 @NotNullByDefault
-public final class VulkanGpuHal implements GpuHal {
+public final class VulkanGpuHal implements GPUBackend {
     /// Native enumeration index, or -1 for automatic selection.
     private final int adapterIndex;
 
@@ -20,24 +20,24 @@ public final class VulkanGpuHal implements GpuHal {
     }
 
     /// Opens the pinned physical adapter or the highest-ranked eligible device.
-    @Override public GpuDevice createDevice() {
+    @Override public GPUDevice createDevice() {
         return adapterIndex < 0 ? createDefault() : VulkanDevice.openPhysical(adapterIndex);
     }
 
     /// Prefers discrete, integrated, virtual, then software graphics.
-    public static GpuDevice createDefault() { return VulkanDevice.open(-1); }
+    public static GPUDevice createDefault() { return VulkanDevice.open(-1); }
 
     /// Excludes CPU adapters.
-    public static GpuDevice createHardware() { return VulkanDevice.open(-2); }
+    public static GPUDevice createHardware() { return VulkanDevice.open(-2); }
 
     /// Requires a CPU adapter.
-    public static GpuDevice createSoftware() { return VulkanDevice.open(-3); }
+    public static GPUDevice createSoftware() { return VulkanDevice.open(-3); }
 
     /// Counts adapters eligible for this backend, or zero when Vulkan is unavailable.
     public static int availablePhysicalDeviceCount() { return VulkanDevice.count(); }
 
     /// Selects a zero-based index in graphics-capable enumeration order.
-    public static GpuDevice createForPhysicalDevice(int deviceIndex) {
+    public static GPUDevice createForPhysicalDevice(int deviceIndex) {
         if (deviceIndex < 0) throw new IllegalArgumentException("Negative adapter index");
         return VulkanDevice.open(deviceIndex);
     }

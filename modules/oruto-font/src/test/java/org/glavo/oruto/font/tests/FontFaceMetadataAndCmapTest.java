@@ -46,7 +46,7 @@ class FontFaceMetadataAndCmapTest {
         cff.tables.remove("loca");
         var face = FontFace.parse(cff.put(CFF, bytes(1)).put(COLR, bytes(1)).put(CPAL, bytes(1))
                 .put(SBIX, bytes(1)).build());
-        assertTrue(face.hasCffOutlines() && face.hasColorOutlines() && face.hasBitmapStrikes());
+        assertTrue(face.hasCFFOutlines() && face.hasColorOutlines() && face.hasBitmapStrikes());
         assertFalse(face.hasTrueTypeOutlines());
         assertThrows(CorruptFontException.class, () -> face.emitOutline(1, 10, true, new OutlineProbe()));
     }

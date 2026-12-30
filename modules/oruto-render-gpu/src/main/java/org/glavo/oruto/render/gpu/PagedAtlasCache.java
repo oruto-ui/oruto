@@ -25,15 +25,15 @@ public final class PagedAtlasCache implements AutoCloseable {
     /// @param offsetY glyph baseline Y bearing offset
     /// @param colorSpace source color space for shader decoding
     @NotNullByDefault
-    public record Region(GpuTexture texture, int x, int y, int width, int height, boolean premultiplied,
+    public record Region(GPUTexture texture, int x, int y, int width, int height, boolean premultiplied,
                          int offsetX, int offsetY, ColorSpace colorSpace) {
         /// Images have no baseline offset and default to sRGB.
-        public Region(GpuTexture texture, int x, int y, int width, int height, boolean premultiplied) {
+        public Region(GPUTexture texture, int x, int y, int width, int height, boolean premultiplied) {
             this(texture, x, y, width, height, premultiplied, 0, 0, ColorSpace.SRGB);
         }
 
         /// Backward-compatible constructor defaulting color space to sRGB.
-        public Region(GpuTexture texture, int x, int y, int width, int height, boolean premultiplied,
+        public Region(GPUTexture texture, int x, int y, int width, int height, boolean premultiplied,
                       int offsetX, int offsetY) {
             this(texture, x, y, width, height, premultiplied, offsetX, offsetY, ColorSpace.SRGB);
         }
@@ -43,7 +43,7 @@ public final class PagedAtlasCache implements AutoCloseable {
     @NotNullByDefault
     private static final class Page {
         /// Shared storage.
-        final GpuTexture texture;
+        final GPUTexture texture;
         /// Completed shelves and current row.
         int x, y, row;
         /// Last CPU access.
@@ -52,13 +52,13 @@ public final class PagedAtlasCache implements AutoCloseable {
         final long bytes;
 
         /// Starts with the full page available.
-        Page(GpuTexture texture) {
+        Page(GPUTexture texture) {
             this.texture = texture;
             bytes = (long) texture.width() * texture.height() * texture.format().bytesPerPixel();
         }
 
         /// Checks the current and next shelves.
-        boolean fits(GpuImageData data) {
+        boolean fits(GPUImageData data) {
             return texture.format() == data.format() && data.width() <= texture.width()
                     && data.height() <= texture.height() - y - (data.width() > texture.width() - x ? row : 0);
         }
@@ -69,7 +69,7 @@ public final class PagedAtlasCache implements AutoCloseable {
     private record Entry(Page page, Region region) {}
 
     /// Device owning the pages.
-    final GpuDevice device;
+    final GPUDevice device;
     /// Fence collector shared with the renderer.
     final ResourceLifecycleTracker tracker;
     /// Preferred square page extent.
@@ -81,19 +81,19 @@ public final class PagedAtlasCache implements AutoCloseable {
     /// Resident pages.
     private final List<Page> pages = new ArrayList<>();
     /// Pages evicted while they may already be present in the current command stream.
-    private final List<GpuTexture> dropped = new ArrayList<>();
+    private final List<GPUTexture> dropped = new ArrayList<>();
     /// Access and submission high-water marks.
     private long stamp, fence, bytes;
     /// Whether eviction must wait for a submission.
     private boolean recording;
 
     /// Uses 1024-pixel shelves where the device and budget allow.
-    public PagedAtlasCache(GpuDevice device, ResourceLifecycleTracker tracker, long maxMemoryBytes) {
+    public PagedAtlasCache(GPUDevice device, ResourceLifecycleTracker tracker, long maxMemoryBytes) {
         this(device, tracker, Math.min(1024, device.capabilities().maxTextureDimension()), maxMemoryBytes);
     }
 
     /// Configures explicit square pages. Larger entries use dedicated pages.
-    public PagedAtlasCache(GpuDevice device, ResourceLifecycleTracker tracker, int pageSize, long maxMemoryBytes) {
+    public PagedAtlasCache(GPUDevice device, ResourceLifecycleTracker tracker, int pageSize, long maxMemoryBytes) {
         if (pageSize < 1 || pageSize > device.capabilities().maxTextureDimension() || maxMemoryBytes < 1) {
             throw new IllegalArgumentException("Invalid atlas size");
         }
@@ -132,18 +132,18 @@ public final class PagedAtlasCache implements AutoCloseable {
     }
 
     /// Uploads once per residency. Supports logical resources, glyphs and image IDs.
-    public synchronized Region put(Object key, GpuImageData data) {
+    public synchronized Region put(Object key, GPUImageData data) {
         return put(key, data, 0, 0);
     }
 
     /// Stores the baseline bearings for exactly the lifetime of the page.
-    synchronized Region put(Object key, GpuImageData data, int offsetX, int offsetY) {
+    synchronized Region put(Object key, GPUImageData data, int offsetX, int offsetY) {
         if (!(key instanceof ResourceKey || key instanceof GlyphCacheKey || key instanceof ImageResourceId)) {
             throw new IllegalArgumentException("Unknown atlas key");
         }
         @Nullable Region hit = lookup(key);
         if (hit != null) return hit;
-        Page page = allocate(data, data.format() == GpuTextureFormat.RGBA16_FLOAT);
+        Page page = allocate(data, data.format() == GPUTextureFormat.RGBA16_FLOAT);
         if (data.width() > page.texture.width() - page.x) {
             page.x = 0;
             page.y += page.row;
@@ -160,7 +160,7 @@ public final class PagedAtlasCache implements AutoCloseable {
     }
 
     /// Uses an exact texture for arbitrary normalized UVs and clamp-to-edge filtering.
-    synchronized Region mesh(ImageResourceId key, GpuImageData data) {
+    synchronized Region mesh(ImageResourceId key, GPUImageData data) {
         Page page = allocate(data, true);
         page.texture.uploadRegion(0, 0, data.width(), data.height(), data.pixels(), data.strideBytes());
         var region = new Region(page.texture, 0, 0, data.width(), data.height(), data.premultiplied(),
@@ -172,7 +172,7 @@ public final class PagedAtlasCache implements AutoCloseable {
     }
 
     /// Chooses a compatible shelf or evicts whole cold pages.
-    private Page allocate(GpuImageData data, boolean exact) {
+    private Page allocate(GPUImageData data, boolean exact) {
         if (!exact)
             for (Page page : pages) if (page.fits(data)) return page;
         int limit = device.capabilities().maxTextureDimension();
@@ -191,8 +191,8 @@ public final class PagedAtlasCache implements AutoCloseable {
             for (Page page : pages) if (page.stamp < cold.stamp) cold = page;
             drop(cold);
         }
-        var page = new Page(device.createTexture(new GpuTextureDescriptor(w, h, data.format(),
-                GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_DST.mask(), "Image atlas")));
+        var page = new Page(device.createTexture(new GPUTextureDescriptor(w, h, data.format(),
+                GPUTextureUsage.SAMPLED.mask() | GPUTextureUsage.COPY_DST.mask(), "Image atlas")));
         pages.add(page);
         bytes += page.bytes;
         return page;
@@ -208,7 +208,7 @@ public final class PagedAtlasCache implements AutoCloseable {
     }
 
     /// Defers destruction through the primary queue.
-    private void retire(GpuTexture texture) {
+    private void retire(GPUTexture texture) {
         tracker.retireOwned(device.primaryQueue(), fence, texture::close);
     }
 

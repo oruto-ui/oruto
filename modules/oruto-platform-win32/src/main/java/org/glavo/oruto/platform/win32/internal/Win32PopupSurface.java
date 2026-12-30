@@ -5,11 +5,11 @@ import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.platform.win32.PopupPositioner;
-import org.glavo.oruto.spi.ime.ImeAnchor;
-import org.glavo.oruto.spi.ime.ImeEvent;
-import org.glavo.oruto.spi.ime.ImeInputCapability;
-import org.glavo.oruto.spi.ime.ImeInputMode;
-import org.glavo.oruto.spi.ime.ImeInputOptions;
+import org.glavo.oruto.spi.ime.IMEAnchor;
+import org.glavo.oruto.spi.ime.IMEEvent;
+import org.glavo.oruto.spi.ime.IMEInputCapability;
+import org.glavo.oruto.spi.ime.IMEInputMode;
+import org.glavo.oruto.spi.ime.IMEInputOptions;
 import org.glavo.oruto.spi.surface.PopupAnchor;
 import org.glavo.oruto.spi.surface.PopupSurface;
 import java.lang.foreign.Arena;
@@ -86,7 +86,7 @@ final class Win32PopupSurface extends Win32Surface implements PopupSurface {
 
     /// Exposes a bridge targeting the owner HWND where OS IME messages arrive.
     @Override
-    ImeInputCapability imeCapability() {
+    IMEInputCapability imeCapability() {
         return popupIme;
     }
 
@@ -98,7 +98,7 @@ final class Win32PopupSurface extends Win32Surface implements PopupSurface {
 
     /// Routes popup IME state and candidate anchors onto the activated owner HWND.
     @NotNullByDefault
-    private static final class Win32PopupIme implements ImeInputCapability {
+    private static final class Win32PopupIme implements IMEInputCapability {
         /// Activated owner receiving OS `WM_IME_*` messages.
         private final Win32WindowSurface owner;
         /// Non-activating popup owning the focused text input.
@@ -112,21 +112,21 @@ final class Win32PopupSurface extends Win32Surface implements PopupSurface {
 
         /// Activates or deactivates the owner IMM32 context for the popup editor.
         @Override
-        public void setActive(boolean active, ImeInputMode mode) {
+        public void setActive(boolean active, IMEInputMode mode) {
             if (!owner.isLive()) return;
             owner.imeCapability().setActive(active, mode);
         }
 
         /// Activates or deactivates the owner IMM32 context with full input options.
         @Override
-        public void setActive(boolean active, ImeInputOptions options) {
+        public void setActive(boolean active, IMEInputOptions options) {
             if (!owner.isLive()) return;
             owner.imeCapability().setActive(active, options);
         }
 
         /// Translates popup-relative caret and clause bounds into owner logical coordinates.
         @Override
-        public void updateAnchor(ImeAnchor anchor) {
+        public void updateAnchor(IMEAnchor anchor) {
             if (!owner.isLive() || !popup.isLive()) return;
             try (var temp = Arena.ofConfined()) {
                 var popupOrigin = temp.allocate(8, 4);
@@ -137,7 +137,7 @@ final class Win32PopupSurface extends Win32Surface implements PopupSurface {
                 float ratio = popup.metrics().scaleFactor() / ownerScale;
                 float dx = (popupOrigin.get(JAVA_INT, 0) - ownerOrigin.get(JAVA_INT, 0)) / ownerScale;
                 float dy = (popupOrigin.get(JAVA_INT, 4) - ownerOrigin.get(JAVA_INT, 4)) / ownerScale;
-                var translated = new ImeAnchor(
+                var translated = new IMEAnchor(
                         translateRect(anchor.targetClauseLogical(), dx, dy, ratio),
                         translateRect(anchor.caretLogical(), dx, dy, ratio),
                         anchor.orientation());
@@ -154,7 +154,7 @@ final class Win32PopupSurface extends Win32Surface implements PopupSurface {
 
         /// Installs or clears the composition listener on the owner IMM32 context.
         @Override
-        public void setListener(@Nullable Consumer<ImeEvent> listener) {
+        public void setListener(@Nullable Consumer<IMEEvent> listener) {
             if (!owner.isLive()) return;
             owner.imeCapability().setListener(listener);
         }

@@ -19,16 +19,16 @@ public final class GlyphParity {
     private GlyphParity() {}
 
     /// Checks all channels after sRGB conversion.
-    public static void compare(GpuDevice device) {
+    public static void compare(GPUDevice device) {
         var fixture = new GlyphScene();
         byte[] cpu = fixture.cpu(), actual = new byte[cpu.length];
-        var resources = new GpuRenderResources(id -> new SceneImageView(fixture.pixels, 1, 1, 4,
+        var resources = new GPURenderResources(id -> new SceneImageView(fixture.pixels, 1, 1, 4,
                 ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB), fixture::outline, fixture::color);
-        int usage = GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.COPY_SRC.mask();
-        try (var target = device.createTexture(new GpuTextureDescriptor(W,H,GpuTextureFormat.RGBA8_UNORM,usage,"Fonts"));
-             var renderer = new GpuRenderer(device)) {
+        int usage = GPUTextureUsage.RENDER_TARGET.mask() | GPUTextureUsage.COPY_SRC.mask();
+        try (var target = device.createTexture(new GPUTextureDescriptor(W,H,GPUTextureFormat.RGBA8_UNORM,usage,"Fonts"));
+             var renderer = new GPURenderer(device)) {
             renderer.renderToTexture(fixture.scene,target,resources,null);
-            Objects.requireNonNull(device.queryCapability(GpuReadbackCapability.class))
+            Objects.requireNonNull(device.queryCapability(GPUReadbackCapability.class))
                     .readback(target,MemorySegment.ofArray(actual),W*4);
         }
         int max = 0;

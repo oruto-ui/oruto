@@ -27,7 +27,7 @@ final class ToneColors {
             case ACCENT -> p.onAccent();
             case NEGATIVE -> p.onNegative();
             default -> {
-                var c = accentColor(tone, p).toLinearSrgb();
+                var c = accentColor(tone, p).toLinearSRGB();
                 yield 0.2126 * c.c0() + 0.7152 * c.c1() + 0.0722 * c.c2() > 0.179 ? Color.BLACK : Color.WHITE;
             }
         };

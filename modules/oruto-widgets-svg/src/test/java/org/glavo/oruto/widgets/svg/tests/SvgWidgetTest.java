@@ -23,7 +23,7 @@ import org.glavo.oruto.scene.Shadow;
 import org.glavo.oruto.scene.SolidBrush;
 import org.glavo.oruto.scene.Stroke;
 import org.glavo.oruto.scene.TriangleMesh;
-import org.glavo.oruto.svg.SvgDocument;
+import org.glavo.oruto.svg.SVGDocument;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.IconButton;
 import org.glavo.oruto.widgets.svg.SvgIcons;
@@ -51,7 +51,7 @@ final class SvgWidgetTest {
     /// Verifies `SvgWidget` and `IconButton.custom(SvgIcons.painter(...))` mount cleanly with zero idle wakeups.
     @Test
     void tracksThemeChangesWithoutIdleWakeups() {
-        var doc = SvgDocument.parse(ICON_SVG);
+        var doc = SVGDocument.parse(ICON_SVG);
         for (Theme theme : new Theme[]{Themes.light(), Themes.dark(), Themes.highContrast()}) {
             var env = Environment.empty().with(Theme.KEY, theme);
             var widget = SvgWidget.of(doc).size(32);
@@ -70,7 +70,7 @@ final class SvgWidgetTest {
     /// Verifies `SvgWidget` resolves `currentColor` against the active theme palette.
     @Test
     void resolvesCurrentColorFromActiveTheme() {
-        var doc = SvgDocument.parse(ICON_SVG);
+        var doc = SVGDocument.parse(ICON_SVG);
         var light = Themes.light();
         var dark = Themes.dark();
 
@@ -96,7 +96,7 @@ final class SvgWidgetTest {
     /// Post-mount color supplier changes and dynamic Theme switches repaint currentColor without stale cache.
     @Test
     void dynamicThemeAndReactiveColorSupplier() {
-        var doc = SvgDocument.parse(ICON_SVG);
+        var doc = SVGDocument.parse(ICON_SVG);
         var theme = org.glavo.oruto.base.reactive.Signal.of(Themes.light());
         var tint = org.glavo.oruto.base.reactive.Signal.of(Color.argb8(0xff118833));
         var widget = SvgWidget.of(doc).size(24);

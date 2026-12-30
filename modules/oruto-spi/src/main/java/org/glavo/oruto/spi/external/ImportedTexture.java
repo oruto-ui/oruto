@@ -8,17 +8,17 @@ import org.glavo.oruto.spi.output.*;
 @NotNullByDefault
 public interface ImportedTexture extends AutoCloseable {
     /// Sampleable device texture.
-    GpuTexture texture();
+    GPUTexture texture();
     /// Borrowed source identity.
     SharedTextureDescriptor descriptor();
     /// Releases the imported view once.
     @Override void close();
 
     /// Adapts a texture whose close method owns all import references.
-    static ImportedTexture of(SharedTextureDescriptor source, GpuTexture view) {
+    static ImportedTexture of(SharedTextureDescriptor source, GPUTexture view) {
         return new ImportedTexture() {
             /// Imported device resource.
-            @Override public GpuTexture texture() { return view; }
+            @Override public GPUTexture texture() { return view; }
             /// Original descriptor.
             @Override public SharedTextureDescriptor descriptor() { return source; }
             /// Closes the device resource.

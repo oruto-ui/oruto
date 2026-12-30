@@ -14,7 +14,7 @@ public interface ControllerListener {
     /// A normalized axis changed value.
     default void onAxisChanged(long controllerId, GamepadAxis axis, float value, long timestampNanos) {}
     /// A provider supplied an intent directly.
-    default void onNavigationAction(long controllerId, UiNavigationAction action, boolean repeat, long timestampNanos) {}
+    default void onNavigationAction(long controllerId, UINavigationAction action, boolean repeat, long timestampNanos) {}
     /// Updated battery status, or -1 if unknown.
     default void onBatteryChanged(long controllerId, int batteryPercent, boolean charging) {}
 }

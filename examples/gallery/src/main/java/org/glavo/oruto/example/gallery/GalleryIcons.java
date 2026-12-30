@@ -15,8 +15,8 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.Path;
 import org.glavo.oruto.scene.Stroke;
 import org.glavo.oruto.spi.tray.TrayIconImage;
-import org.glavo.oruto.svg.SvgDocument;
-import org.glavo.oruto.svg.SvgRenderOptions;
+import org.glavo.oruto.svg.SVGDocument;
+import org.glavo.oruto.svg.SVGRenderOptions;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.ThemeAppearance;
 import java.io.IOException;
@@ -390,9 +390,9 @@ final class GalleryIcons {
     @NotNullByDefault
     private static final class BrandEmblem extends Widget implements OverlayPainter {
         /// Mark for light surfaces.
-        private static final SvgDocument LIGHT = load("oruto-logomark.svg");
+        private static final SVGDocument LIGHT = load("oruto-logomark.svg");
         /// Mark for dark and high-contrast surfaces.
-        private static final SvgDocument DARK = load("oruto-logomark-dark.svg");
+        private static final SVGDocument DARK = load("oruto-logomark-dark.svg");
         /// Square logical edge length.
         private final float edge;
 
@@ -403,9 +403,9 @@ final class GalleryIcons {
         }
 
         /// Parses each bundled mark once.
-        private static SvgDocument load(String name) {
+        private static SVGDocument load(String name) {
             try (var stream = Objects.requireNonNull(GalleryIcons.class.getResourceAsStream(name), name)) {
-                return SvgDocument.parse(stream);
+                return SVGDocument.parse(stream);
             } catch (IOException ex) {
                 throw new UncheckedIOException(ex);
             }
@@ -429,7 +429,7 @@ final class GalleryIcons {
         @Override
         public void paintOverlay(Canvas canvas, Rect area) {
             var mark = Theme.from(environment()).appearance() == ThemeAppearance.LIGHT ? LIGHT : DARK;
-            mark.paint(canvas, area, SvgRenderOptions.DEFAULT);
+            mark.paint(canvas, area, SVGRenderOptions.DEFAULT);
         }
     }
 }

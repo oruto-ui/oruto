@@ -6,8 +6,8 @@ import org.glavo.oruto.scene3d.math.Mat4;
 import org.glavo.oruto.scene3d.math.Vec3;
 import org.glavo.oruto.scene3d.mesh.Mesh3d;
 import org.glavo.oruto.scene3d.mesh.Primitives3d;
-import org.glavo.oruto.spi.gpu.GpuFilterMode;
-import org.glavo.oruto.spi.gpu.GpuTopology;
+import org.glavo.oruto.spi.gpu.GPUFilterMode;
+import org.glavo.oruto.spi.gpu.GPUTopology;
 import java.lang.foreign.MemorySegment;
 import java.util.ArrayList;
 import java.util.List;
@@ -95,7 +95,7 @@ public class Software3dBenchmark {
 
     /// Places diagonal strips across the view to measure empty tile rejection.
     private static Scene3d diagonals() {
-        var mesh = Mesh3d.builder(GpuTopology.TRIANGLES);
+        var mesh = Mesh3d.builder(GPUTopology.TRIANGLES);
         for (int i = 0; i < 16; i++) {
             float y = i * 0.06f - 0.45f;
             int j = i * 4;
@@ -114,7 +114,7 @@ public class Software3dBenchmark {
         var rgba = new byte[257 * 193 * 4];
         new java.util.Random(413).nextBytes(rgba);
         for (int i = 3; i < rgba.length; i += 4) rgba[i] = -1;
-        var texture = Texture3d.ofRgba8(257, 193, rgba, GpuFilterMode.LINEAR);
+        var texture = Texture3d.ofRgba8(257, 193, rgba, GPUFilterMode.LINEAR);
         var material = Material3d.builder().lit(false).albedoTexture(texture).build();
         var node = Node3d.of("texture", Primitives3d.uvSphere(1, 32, 32), material, Mat4.IDENTITY);
         return new Scene3d(CAMERA, LightRig3d.STUDIO_DEFAULT, Color.BLACK, List.of(node));

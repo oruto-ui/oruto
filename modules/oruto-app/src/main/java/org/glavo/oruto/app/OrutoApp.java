@@ -11,12 +11,12 @@ import org.glavo.oruto.image.EncodeOptions;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
-import org.glavo.oruto.scene.GpuSceneRendererProvider;
+import org.glavo.oruto.scene.GPUSceneRendererProvider;
 import org.glavo.oruto.scene.SoftwareRendererProvider;
 import org.glavo.oruto.spi.font.SystemFontProvider;
-import org.glavo.oruto.spi.gpu.GpuAdapterInfo;
-import org.glavo.oruto.spi.gpu.GpuHal;
-import org.glavo.oruto.spi.gpu.GpuHalProvider;
+import org.glavo.oruto.spi.gpu.GPUAdapterInfo;
+import org.glavo.oruto.spi.gpu.GPUBackend;
+import org.glavo.oruto.spi.gpu.GPUBackendProvider;
 import org.glavo.oruto.spi.host.HostEnvironmentInfo;
 import org.glavo.oruto.spi.host.MultiSessionHostCapability;
 import org.glavo.oruto.spi.host.PlatformHost;
@@ -140,7 +140,7 @@ public final class OrutoApp {
     }
 
     /// Discovers the preferred GPU HAL respecting explicit backend names and OS priority order.
-    public static @Nullable GpuHal selectGpu(String requestedBackend, boolean nativeSurface) {
+    public static @Nullable GPUBackend selectGpu(String requestedBackend, boolean nativeSurface) {
         String backend = Objects.requireNonNull(requestedBackend, "requestedBackend").toLowerCase(Locale.ROOT);
         var chain = selectGpuChain(backend, null, nativeSurface ? NativeSurfaceKind.UNKNOWN : null,
                 HostEnvironmentInfo.current(), true);
@@ -148,18 +148,18 @@ public final class OrutoApp {
     }
 
     /// Selects compatible factories in presentation order. An empty list requests software rendering.
-    public static @Unmodifiable List<GpuHal> selectGpuChain(AppLaunchConfig config, @Nullable NativeSurfaceKind kind,
+    public static @Unmodifiable List<GPUBackend> selectGpuChain(AppLaunchConfig config, @Nullable NativeSurfaceKind kind,
                                                            HostEnvironmentInfo env) {
         return selectGpuChain(config.backend(), config.gpuSelector(), kind, env, false);
     }
 
     /// Preserves single-backend selection without creating unused fallback factories.
-    private static @Unmodifiable List<GpuHal> selectGpuChain(String backend, @Nullable GpuSelector selector,
+    private static @Unmodifiable List<GPUBackend> selectGpuChain(String backend, @Nullable GpuSelector selector,
                                                             @Nullable NativeSurfaceKind kind, HostEnvironmentInfo env,
                                                             boolean firstOnly) {
         if (backend.equals("cpu")) return List.of();
         boolean auto = backend.equals("auto") || selector != null;
-        if (ServiceLoader.load(GpuSceneRendererProvider.class).findFirst().isEmpty()) {
+        if (ServiceLoader.load(GPUSceneRendererProvider.class).findFirst().isEmpty()) {
             if (!auto) {
                 throw new IllegalStateException(
                         "No GPU scene renderer module (oruto-render-gpu) on module path");
@@ -168,15 +168,15 @@ public final class OrutoApp {
         }
         if (kind != null) {
             String os = env.osName().toLowerCase(Locale.ROOT);
-            var providers = ServiceLoader.load(GpuHalProvider.class).stream()
+            var providers = ServiceLoader.load(GPUBackendProvider.class).stream()
                     .map(ServiceLoader.Provider::get)
                     .filter(p -> auto || matchesBackend(p.id(), backend))
                     .filter(p -> p.isAvailable(kind))
-                    .sorted(Comparator.comparingInt(GpuHalProvider::priority).reversed()
+                    .sorted(Comparator.comparingInt(GPUBackendProvider::priority).reversed()
                             .thenComparingInt(p -> osBackendRank(p.id(), os)))
                     .toList();
             if (selector != null) {
-                var owners = new LinkedHashMap<GpuAdapterInfo, GpuHalProvider>();
+                var owners = new LinkedHashMap<GPUAdapterInfo, GPUBackendProvider>();
                 for (var provider : providers) {
                     for (var adapter : provider.enumerateAdapters(kind)) owners.putIfAbsent(adapter, provider);
                 }
@@ -186,7 +186,7 @@ public final class OrutoApp {
                     return provider.create(adapter.adapterIndex());
                 }).toList();
             }
-            if (auto && !firstOnly) return providers.stream().map(GpuHalProvider::create).toList();
+            if (auto && !firstOnly) return providers.stream().map(GPUBackendProvider::create).toList();
             if (!providers.isEmpty()) return List.of(providers.getFirst().create());
         }
         if (!auto) throw new IllegalStateException("Unavailable renderer backend: " + backend);

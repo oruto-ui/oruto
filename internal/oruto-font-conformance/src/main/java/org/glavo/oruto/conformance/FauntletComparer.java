@@ -502,7 +502,7 @@ public final class FauntletComparer implements AutoCloseable {
                 if (mode.target() == FauntletHinting.Target.MONO && face.hasTrueTypeOutlines()) {
                     yield OutlineHinting.STRONG;
                 }
-                if (mode.target() == FauntletHinting.Target.LIGHT && face.hasCffOutlines()) {
+                if (mode.target() == FauntletHinting.Target.LIGHT && face.hasCFFOutlines()) {
                     yield OutlineHinting.AUTO_LIGHT;
                 }
                 yield OutlineHinting.SMOOTH;

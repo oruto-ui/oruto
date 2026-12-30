@@ -271,7 +271,7 @@ public final class CellBuffer {
 
     /// Converts an Oruto color to packed 24-bit sRGB `0x00RRGGBB`.
     public static int packRgb(Color color) {
-        Color srgb = color.space() == ColorSpace.SRGB ? color : color.toSrgb();
+        Color srgb = color.space() == ColorSpace.SRGB ? color : color.toSRGB();
         int r = Math.round(Math.clamp(srgb.c0(), 0f, 1f) * 255f);
         int g = Math.round(Math.clamp(srgb.c1(), 0f, 1f) * 255f);
         int b = Math.round(Math.clamp(srgb.c2(), 0f, 1f) * 255f);

@@ -50,7 +50,7 @@ final class HostCapabilitiesIntegrationTest {
     /// In-memory platform whose async completions are explicitly pumped.
     @NotNullByDefault
     private static final class Desktop extends WindowHostSessionTest.Host
-            implements AccessibilityCapability, ImeInputCapability, ClipboardCapability, CursorCapability {
+            implements AccessibilityCapability, IMEInputCapability, ClipboardCapability, CursorCapability {
         /// Deterministic presentation timestamp.
         long now;
         /// Last shape requested by the session.
@@ -67,11 +67,11 @@ final class HostCapabilitiesIntegrationTest {
         /// Semantic subscription endpoint.
         @Nullable AccessibilityBridgeHandler bridge;
         /// Active input sink.
-        @Nullable Consumer<ImeEvent> listener;
+        @Nullable Consumer<IMEEvent> listener;
         /// Last placement.
-        @Nullable ImeAnchor anchor;
+        @Nullable IMEAnchor anchor;
         /// Last active mode.
-        @Nullable ImeInputMode mode;
+        @Nullable IMEInputMode mode;
         /// Native cancellation count.
         int cancelled;
         /// Clipboard writes.
@@ -106,21 +106,21 @@ final class HostCapabilitiesIntegrationTest {
         }
 
         /// Binds the active editor.
-        @Override public void setActive(boolean active, ImeInputMode value) { mode = active ? value : null; }
+        @Override public void setActive(boolean active, IMEInputMode value) { mode = active ? value : null; }
 
         /// Records window coordinates.
-        @Override public void updateAnchor(ImeAnchor value) { anchor = value; }
+        @Override public void updateAnchor(IMEAnchor value) { anchor = value; }
 
         /// Records explicit disconnects.
         @Override public void cancelComposition() { cancelled++; }
 
         /// Replaces composition delivery.
-        @Override public void setListener(@Nullable Consumer<ImeEvent> value) { listener = value; }
+        @Override public void setListener(@Nullable Consumer<IMEEvent> value) { listener = value; }
 
         /// Publishes a candidate or result.
-        void compose(ImeEventKind kind, String text) {
-            Objects.requireNonNull(listener).accept(new ImeEvent(kind, text, -1, -1,
-                    List.of(new ImeCompositionClause(0, text.length(), true)), text.length(), text.length()));
+        void compose(IMEEventKind kind, String text) {
+            Objects.requireNonNull(listener).accept(new IMEEvent(kind, text, -1, -1,
+                    List.of(new IMECompositionClause(0, text.length(), true)), text.length(), text.length()));
         }
 
         /// Tracks attempted writes as well as content.
@@ -146,7 +146,7 @@ final class HostCapabilitiesIntegrationTest {
             var bridge = Objects.requireNonNull(host.bridge);
             bridge.onClientAttached();
             assertTrue(session.runtime().focusManager().requestFocus(new FocusTarget(field), true));
-            host.compose(ImeEventKind.UPDATE_PREEDIT, "xyz");
+            host.compose(IMEEventKind.UPDATE_PREEDIT, "xyz");
             host.listener().onPointerEvent(new HostPointerEvent(1, HostPointerKind.MOUSE, HostPointerAction.MOVE,
                     10, 15, 0, 0, 0, 0, 0, host.now));
             session.commit();
@@ -184,9 +184,9 @@ final class HostCapabilitiesIntegrationTest {
             session.mount(Column.create().children(field, secret));
             var focus = session.runtime().focusManager();
             assertTrue(focus.requestFocus(new FocusTarget(field), true));
-            assertEquals(ImeInputMode.TEXT, host.mode);
+            assertEquals(IMEInputMode.TEXT, host.mode);
             field.select(1, 2);
-            host.compose(ImeEventKind.UPDATE_PREEDIT, "A");
+            host.compose(IMEEventKind.UPDATE_PREEDIT, "A");
             session.commit();
             assertNotNull(host.anchor);
             assertEquals("aAc", field.displayText());
@@ -195,14 +195,14 @@ final class HostCapabilitiesIntegrationTest {
             session.onKeyEvent(enter);
             assertEquals(0, submitted.get());
             assertEquals("aAc", field.text());
-            host.compose(ImeEventKind.UPDATE_PREEDIT, "B");
-            host.compose(ImeEventKind.COMMIT, "C");
+            host.compose(IMEEventKind.UPDATE_PREEDIT, "B");
+            host.compose(IMEEventKind.COMMIT, "C");
             assertEquals("aACc", field.text());
             session.onKeyEvent(enter);
             assertEquals(1, submitted.get());
             assertTrue(focus.requestFocus(new FocusTarget(secret), true));
-            assertEquals(ImeInputMode.PASSWORD, host.mode);
-            host.compose(ImeEventKind.COMMIT, "leak");
+            assertEquals(IMEInputMode.PASSWORD, host.mode);
+            host.compose(IMEEventKind.COMMIT, "leak");
             assertEquals("secret", secret.text());
             focus.clearFocus();
             assertEquals(2, host.cancelled);
@@ -218,13 +218,13 @@ final class HostCapabilitiesIntegrationTest {
         try (var session = host.open()) {
             session.mount(field, Environment.empty().with(Environment.WRITING_MODE, WritingMode.VERTICAL_LR));
             assertTrue(session.runtime().focusManager().requestFocus(new FocusTarget(field), true));
-            host.compose(ImeEventKind.UPDATE_PREEDIT, "AB");
+            host.compose(IMEEventKind.UPDATE_PREEDIT, "AB");
             session.commit();
             var anchor = Objects.requireNonNull(host.anchor);
-            assertEquals(ImeTextOrientation.VERTICAL_LR, anchor.orientation());
+            assertEquals(IMETextOrientation.VERTICAL_LR, anchor.orientation());
             assertEquals(1, anchor.caretLogical().height());
             assertTrue(anchor.targetClauseLogical().height() > 1);
-            host.compose(ImeEventKind.CANCEL, "");
+            host.compose(IMEEventKind.CANCEL, "");
             assertEquals("A", field.displayText());
         }
     }

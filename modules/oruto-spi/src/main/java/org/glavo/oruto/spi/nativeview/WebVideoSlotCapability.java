@@ -8,7 +8,7 @@ import java.nio.file.Path;
 @NotNullByDefault
 public interface WebVideoSlotCapability {
     /// Opens a browser URL relative to the document.
-    void openUrl(long generation, String url);
+    void openURL(long generation, String url);
     /// Takes a snapshot of encoded bytes with an optional MIME type.
     void openBytes(long generation, byte[] data, @Nullable String mimeType);
     /// Streams a host file when supported.

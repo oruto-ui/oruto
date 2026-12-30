@@ -57,7 +57,7 @@ public final class SelectionRegion extends ContainerWidget implements OverlayPai
     private record Paragraph(TextBlock text, TextLayoutResult layout, Rect bounds, Rect clip) {
         /// Restricts selection to rendered text when a line limit is present.
         int length() {
-            return layout.lines().isEmpty() ? 0 : layout.lines().getLast().endUtf16();
+            return layout.lines().isEmpty() ? 0 : layout.lines().getLast().endUTF16();
         }
 
         /// Resolves an endpoint after the paragraph was edited or truncated.

@@ -14,20 +14,20 @@ import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.DisplayList;
-import org.glavo.oruto.svg.SvgAspectFit;
-import org.glavo.oruto.svg.SvgDocument;
-import org.glavo.oruto.svg.SvgRenderOptions;
+import org.glavo.oruto.svg.SVGAspectFit;
+import org.glavo.oruto.svg.SVGDocument;
+import org.glavo.oruto.svg.SVGRenderOptions;
 import org.glavo.oruto.theme.Theme;
 import java.util.Objects;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Reactive, DisplayList-cached vector widget backed by an immutable {@link SvgDocument}.
+/// Reactive, DisplayList-cached vector widget backed by an immutable {@link SVGDocument}.
 @NotNullByDefault
 public final class SvgWidget extends Widget implements OverlayPainter {
     /// Reactive document source.
-    private final ReadableSignal<@Nullable SvgDocument> documentSignal;
+    private final ReadableSignal<@Nullable SVGDocument> documentSignal;
     /// Invalidates paint tracking when the color source switches between static, reactive, and theme modes.
     private final IntSignal colorRevision = Signal.ofInt(0);
     /// Optional explicit preferred width (`<= 0` falls back to intrinsic width).
@@ -35,7 +35,7 @@ public final class SvgWidget extends Widget implements OverlayPainter {
     /// Optional explicit preferred height (`<= 0` falls back to intrinsic height).
     private float preferredHeight = -1f;
     /// Aspect-ratio fitting mode inside the allocated box.
-    private SvgAspectFit fit = SvgAspectFit.CONTAIN;
+    private SVGAspectFit fit = SVGAspectFit.CONTAIN;
     /// Optional static `currentColor` override.
     private @Nullable Color staticColor;
     /// Optional reactive `currentColor` supplier.
@@ -43,7 +43,7 @@ public final class SvgWidget extends Widget implements OverlayPainter {
     /// Optional solid tint override for monochrome recoloring.
     private @Nullable Color tintOverride;
     /// Cached DisplayList input fields (avoid per-paint key allocation).
-    private @Nullable SvgDocument cachedDoc;
+    private @Nullable SVGDocument cachedDoc;
     /// Cached DisplayList dimensions.
     private float cachedWidth, cachedHeight;
     /// Cached DisplayList `currentColor`.
@@ -51,22 +51,22 @@ public final class SvgWidget extends Widget implements OverlayPainter {
     /// Cached DisplayList tint override.
     private @Nullable Color cachedTint;
     /// Cached DisplayList aspect fit.
-    private @Nullable SvgAspectFit cachedFit;
+    private @Nullable SVGAspectFit cachedFit;
     /// Cached compiled DisplayList.
     private @Nullable DisplayList cachedList;
 
     /// Constructs a widget bound to a reactive document signal.
-    private SvgWidget(ReadableSignal<@Nullable SvgDocument> documentSignal) {
+    private SvgWidget(ReadableSignal<@Nullable SVGDocument> documentSignal) {
         this.documentSignal = Objects.requireNonNull(documentSignal, "documentSignal");
     }
 
-    /// Creates an {@link SvgWidget} displaying a fixed {@link SvgDocument}.
-    public static SvgWidget of(SvgDocument document) {
+    /// Creates an {@link SvgWidget} displaying a fixed {@link SVGDocument}.
+    public static SvgWidget of(SVGDocument document) {
         return new SvgWidget(Signal.of(Objects.requireNonNull(document, "document")));
     }
 
     /// Creates an {@link SvgWidget} bound to a reactive document signal (accepts `null` for empty state).
-    public static SvgWidget controlled(ReadableSignal<@Nullable SvgDocument> document) {
+    public static SvgWidget controlled(ReadableSignal<@Nullable SVGDocument> document) {
         return new SvgWidget(document);
     }
 
@@ -87,8 +87,8 @@ public final class SvgWidget extends Widget implements OverlayPainter {
         return size(square, square);
     }
 
-    /// Sets the viewport fitting policy (defaults to {@link SvgAspectFit#CONTAIN}).
-    public SvgWidget fit(SvgAspectFit value) {
+    /// Sets the viewport fitting policy (defaults to {@link SVGAspectFit#CONTAIN}).
+    public SvgWidget fit(SVGAspectFit value) {
         checkMutation();
         fit = Objects.requireNonNull(value, "value");
         markDirty(DirtyDomain.PAINT);
@@ -129,7 +129,7 @@ public final class SvgWidget extends Widget implements OverlayPainter {
         watchLayout(documentSignal::get);
         watchPaint(() -> {
             colorRevision.get();
-            SvgDocument doc = documentSignal.get();
+            SVGDocument doc = documentSignal.get();
             if (reactiveColor != null) {
                 reactiveColor.get();
             } else if (staticColor == null && (doc == null || doc.usesCurrentColor())) {
@@ -141,7 +141,7 @@ public final class SvgWidget extends Widget implements OverlayPainter {
     /// Resolves the preferred size from explicit dimensions or the document's intrinsic size.
     @Override
     public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
-        SvgDocument doc = documentSignal.peek();
+        SVGDocument doc = documentSignal.peek();
         Size intrinsic = doc != null ? doc.intrinsicSize() : Size.ZERO;
         float w = preferredWidth > 0f ? preferredWidth : intrinsic.width();
         float h = preferredHeight > 0f ? preferredHeight : intrinsic.height();
@@ -152,7 +152,7 @@ public final class SvgWidget extends Widget implements OverlayPainter {
     /// Paints the cached DisplayList snapshot, rebuilding only when inputs change.
     @Override
     public void paintOverlay(Canvas canvas, Rect localBounds) {
-        SvgDocument doc = documentSignal.peek();
+        SVGDocument doc = documentSignal.peek();
         if (doc == null || localBounds.isEmpty()) {
             return;
         }
@@ -163,7 +163,7 @@ public final class SvgWidget extends Widget implements OverlayPainter {
                 || !currentColor.equals(cachedColor)
                 || !Objects.equals(tintOverride, cachedTint)
                 || fit != cachedFit) {
-            SvgRenderOptions opts = new SvgRenderOptions(currentColor, tintOverride, fit);
+            SVGRenderOptions opts = new SVGRenderOptions(currentColor, tintOverride, fit);
             list = doc.toDisplayList(localBounds.size(), opts);
             cachedDoc = doc;
             cachedWidth = w;

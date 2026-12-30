@@ -12,7 +12,7 @@ public final class BrotliDecoder {
 
     /// Rejects both underflow and overflow of the declared table payload.
     public static byte[] decode(byte[] data, int size) {
-        if (size < 0 || size > Sfnt.LIMIT) throw new CorruptFontException("Invalid Brotli size");
+        if (size < 0 || size > SFNT.LIMIT) throw new CorruptFontException("Invalid Brotli size");
         try {
             return Decode.decompress(data, size);
         } catch (RuntimeException malformed) {

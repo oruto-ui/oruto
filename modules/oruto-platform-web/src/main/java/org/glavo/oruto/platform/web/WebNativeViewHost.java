@@ -101,7 +101,7 @@ final class WebNativeViewHost implements NativeViewHostCapability {
             if (first && video != null) video.replay.values().forEach(window::broadcast);
         }
         /// Navigates only to web URLs.
-        @Override public void setUrl(String url) {
+        @Override public void setURL(String url) {
             var uri = URI.create(url);
             if (!url.equals("about:blank") && (uri.getHost() == null ||
                     !("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))))
@@ -109,7 +109,7 @@ final class WebNativeViewHost implements NativeViewHostCapability {
             document(url, false);
         }
         /// Serves inline HTML under its own sandbox policy.
-        @Override public void setHtml(String html) { document(html, true); }
+        @Override public void setHTML(String html) { document(html, true); }
         /// Retains only the latest navigation for late subscribers.
         private void document(String value, boolean inline) {
             if (window.host.mirror() != null || !slots.containsKey(id)) return;
@@ -213,7 +213,7 @@ final class WebNativeViewHost implements NativeViewHostCapability {
         }
 
         /// Navigates directly to a browser URL.
-        @Override public void openUrl(long gen, String url) { open(gen, false, () -> url); }
+        @Override public void openURL(long gen, String url) { open(gen, false, () -> url); }
 
         /// Serves an immutable payload from this session.
         @Override public void openBytes(long gen, byte[] bytes, @Nullable String mimeType) {

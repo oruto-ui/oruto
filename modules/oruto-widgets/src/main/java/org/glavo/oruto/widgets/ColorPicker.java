@@ -88,7 +88,7 @@ public final class ColorPicker extends Component {
     private ColorPicker(boolean inlinePanel, Color initial, @Nullable ReadableSignal<Color> external,
                         Consumer<Color> listener) {
         this.inlinePanel = inlinePanel;
-        local = external == null ? Signal.of(initial.toSrgb()) : null;
+        local = external == null ? Signal.of(initial.toSRGB()) : null;
         source = external == null ? Objects.requireNonNull(local) : external;
         this.listener = Objects.requireNonNull(listener);
         float[] hsv = colorToHsv(source.peek());
@@ -238,7 +238,7 @@ public final class ColorPicker extends Component {
     /// Commits an explicit color (from preset swatch or parsed text), preserving hue when achromatic.
     void commitColor(Color next, boolean updateText) {
         if (isEffectivelyDisabled()) return;
-        Color srgb = next.toSrgb();
+        Color srgb = next.toSRGB();
         float a = showAlpha ? srgb.alpha() : 1f;
         Color normalized = Color.srgb(clamp01(srgb.c0()), clamp01(srgb.c1()), clamp01(srgb.c2()), a);
         float[] hsv = colorToHsv(normalized);

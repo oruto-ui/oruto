@@ -19,9 +19,9 @@ public final class GlyphOutlineScratch {
     /// Allocated on first use of TrueType device coordinates.
     @Nullable TrueTypeHintState hintState;
     /// Allocated on first use of compact outlines.
-    @Nullable Cff cff;
+    @Nullable CFF cff;
     /// Private dictionary and charstring hints for compact outlines.
-    @Nullable CffHintMap cffHints;
+    @Nullable CFFHintMap cffHints;
     /// Unscaled X coordinates in component order.
     float[] xs = new float[64];
     /// Unscaled Y coordinates in component order.

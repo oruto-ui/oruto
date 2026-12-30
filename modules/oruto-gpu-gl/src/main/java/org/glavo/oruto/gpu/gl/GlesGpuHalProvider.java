@@ -1,15 +1,15 @@
 package org.glavo.oruto.gpu.gl;
 
 import org.glavo.oruto.spi.host.HostEnvironmentInfo;
-import org.glavo.oruto.spi.gpu.GpuBackendKind;
-import org.glavo.oruto.spi.gpu.GpuHal;
-import org.glavo.oruto.spi.gpu.GpuHalProvider;
+import org.glavo.oruto.spi.gpu.GPUBackendKind;
+import org.glavo.oruto.spi.gpu.GPUBackend;
+import org.glavo.oruto.spi.gpu.GPUBackendProvider;
 import java.util.Locale;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Discovers OpenGL ES 3.0 via EGL on Android and Linux/BSD (and desktop hosts when explicitly enabled).
 @NotNullByDefault
-public final class GlesGpuHalProvider implements GpuHalProvider {
+public final class GlesGpuHalProvider implements GPUBackendProvider {
     /// Service loader entry point.
     public GlesGpuHalProvider() {}
 
@@ -17,7 +17,7 @@ public final class GlesGpuHalProvider implements GpuHalProvider {
     @Override public String id() { return "gles"; }
 
     /// Reported backend family.
-    @Override public GpuBackendKind kind() { return GpuBackendKind.GLES3; }
+    @Override public GPUBackendKind kind() { return GPUBackendKind.GLES3; }
 
     /// Ranks below Vulkan and ahead of desktop OpenGL 3.3 on Linux/BSD.
     @Override public int priority() { return HostEnvironmentInfo.isAndroidEnvironment() ? 80 : 60; }
@@ -26,7 +26,7 @@ public final class GlesGpuHalProvider implements GpuHalProvider {
     @Override public boolean isAvailable() { return Probe.AVAILABLE; }
 
     /// Creates a lazy OpenGL ES 3.0 factory.
-    @Override public GpuHal create() { return new GlGpuHal(GlApi.GLES_3_0); }
+    @Override public GPUBackend create() { return new GlGpuHal(GlApi.GLES_3_0); }
 
     /// Cached one-time availability probe.
     @NotNullByDefault

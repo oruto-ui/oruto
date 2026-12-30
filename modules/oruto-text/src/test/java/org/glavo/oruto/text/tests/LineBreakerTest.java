@@ -61,16 +61,16 @@ class LineBreakerTest {
         var manual = wrap(s, 36, Hyphens.MANUAL);
         assertEquals(36, manual.lines().getFirst().bounds().width());
         assertEquals('-', manual.glyphRuns().get(1).glyphId(0));
-        assertEquals(3, manual.lines().getFirst().endUtf16());
+        assertEquals(3, manual.lines().getFirst().endUTF16());
         assertArrayEquals(new int[]{2}, new LiangHyphenator(".ab1c").hyphenationPoints("abcdef", Locale.ENGLISH));
         // Duplicate patterns merge scores with max instead of overwriting a higher score.
         assertArrayEquals(new int[0], new LiangHyphenator(".ab2c .ab1c").hyphenationPoints("abcdef", Locale.ENGLISH));
-        assertEquals(2, wrap("hyphenation", 36, Hyphens.AUTO).lines().getFirst().endUtf16());
+        assertEquals(2, wrap("hyphenation", 36, Hyphens.AUTO).lines().getFirst().endUTF16());
         var thai = wrap("ภาษาไทย", 49, Hyphens.NONE);
-        assertEquals(4, thai.lines().getFirst().endUtf16());
+        assertEquals(4, thai.lines().getFirst().endUTF16());
         var khmer = wrap("ខ្មែរ", 1, Hyphens.NONE);
         for (var line : khmer.lines()) {
-            assertTrue(BuiltInComplexLineBreakProvider.syllableBoundary("ខ្មែរ", line.endUtf16()));
+            assertTrue(BuiltInComplexLineBreakProvider.syllableBoundary("ខ្មែរ", line.endUTF16()));
         }
     }
 }

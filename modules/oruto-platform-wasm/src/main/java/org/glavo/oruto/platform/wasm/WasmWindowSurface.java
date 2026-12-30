@@ -4,7 +4,7 @@ import org.glavo.oruto.base.geometry.IntSize;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.spi.a11y.AccessibilityCapability;
-import org.glavo.oruto.spi.ime.ImeInputCapability;
+import org.glavo.oruto.spi.ime.IMEInputCapability;
 import org.glavo.oruto.spi.nativeview.NativeViewHostCapability;
 import org.glavo.oruto.spi.output.RawFrameSink;
 import org.glavo.oruto.spi.surface.*;
@@ -100,7 +100,7 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
         if (type == PointerLockCapability.class) return type.cast(lock);
         if (type == WindowStateCapability.class) return type.cast(policy);
         if (type == AccessibilityCapability.class && accessibility != null) return type.cast(accessibility);
-        if (type == ImeInputCapability.class && ime != null) return type.cast(ime);
+        if (type == IMEInputCapability.class && ime != null) return type.cast(ime);
         if (type == NativeViewHostCapability.class && nativeViews != null) return type.cast(nativeViews);
         if (type == SoftwareRegionPresentCapability.class && regionFrames != null) return type.cast(this);
         return type == SoftwarePresentCapability.class ? type.cast(this) : null;

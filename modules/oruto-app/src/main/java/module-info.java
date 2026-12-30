@@ -11,10 +11,10 @@ module org.glavo.oruto.app {
     requires transitive org.glavo.oruto.theme;
 
     uses org.glavo.oruto.spi.host.PlatformHostProvider;
-    uses org.glavo.oruto.spi.gpu.GpuHalProvider;
+    uses org.glavo.oruto.spi.gpu.GPUBackendProvider;
     uses org.glavo.oruto.core.font.SvgGlyphRendererProvider;
     uses org.glavo.oruto.scene.SoftwareRendererProvider;
-    uses org.glavo.oruto.scene.GpuSceneRendererProvider;
+    uses org.glavo.oruto.scene.GPUSceneRendererProvider;
 
     exports org.glavo.oruto.app;
 }

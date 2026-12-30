@@ -40,7 +40,7 @@ final class VulkanSharedRenderTarget implements SharedRenderTarget {
     }
 
     /// Exports only layouts representable by the single-plane descriptor.
-    VulkanSharedRenderTarget(VulkanDevice device, GpuTextureDescriptor desc) {
+    VulkanSharedRenderTarget(VulkanDevice device, GPUTextureDescriptor desc) {
         d = device;
         int code = switch (desc.format()) {
             case BGRA8_UNORM -> 44;
@@ -79,7 +79,7 @@ final class VulkanSharedRenderTarget implements SharedRenderTarget {
         }
     }
     /// Renderable image.
-    @Override public GpuTexture texture() { return render; }
+    @Override public GPUTexture texture() { return render; }
     /// Borrowed DMA-BUF.
     @Override public SharedTextureDescriptor descriptor() { return descriptor; }
     /// Submit a synchronous copy with a release to external readers.

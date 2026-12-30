@@ -19,8 +19,8 @@ import org.glavo.oruto.core.host.SharedRenderPool;
 import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.scene.GlyphHintingMode;
-import org.glavo.oruto.scene.GpuSceneRendererProvider;
-import org.glavo.oruto.scene.GpuSceneSession;
+import org.glavo.oruto.scene.GPUSceneRendererProvider;
+import org.glavo.oruto.scene.GPUSceneSession;
 import org.glavo.oruto.scene.SceneSurfacePresenter;
 import org.glavo.oruto.scene.SoftwareRendererProvider;
 import org.glavo.oruto.scene.SubpixelLayout;
@@ -28,15 +28,15 @@ import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.scene.resource.SceneExternalSurface;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.tree.Scene;
-import org.glavo.oruto.spi.gpu.GpuBackendKind;
-import org.glavo.oruto.spi.gpu.GpuCapabilities;
-import org.glavo.oruto.spi.gpu.GpuDevice;
-import org.glavo.oruto.spi.gpu.GpuDeviceLostException;
-import org.glavo.oruto.spi.gpu.GpuHal;
+import org.glavo.oruto.spi.gpu.GPUBackendKind;
+import org.glavo.oruto.spi.gpu.GPUCapabilities;
+import org.glavo.oruto.spi.gpu.GPUDevice;
+import org.glavo.oruto.spi.gpu.GPUDeviceLostException;
+import org.glavo.oruto.spi.gpu.GPUBackend;
 import org.glavo.oruto.spi.gpu.SwapchainColorMode;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.surface.PresentationSurfaceResetCapability;
-import org.glavo.oruto.spi.surface.RemoteGpuCapability;
+import org.glavo.oruto.spi.surface.RemoteGPUCapability;
 import org.glavo.oruto.spi.surface.Surface;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -63,15 +63,15 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     /// Primary surface eligible for GPU swapchain presentation.
     private final Surface window;
     /// Native device factories in selection order.
-    private final @Unmodifiable List<GpuHal> candidates;
+    private final @Unmodifiable List<GPUBackend> candidates;
     /// Optional discovered GPU scene renderer provider.
-    private final @Nullable GpuSceneRendererProvider gpuProvider;
+    private final @Nullable GPUSceneRendererProvider gpuProvider;
     /// Optional discovered software scene renderer provider.
     private final @Nullable SoftwareRendererProvider cpuProvider;
     /// Current factory index, retained across hibernation.
     private int candidateIndex;
     /// Optional browser remote GPU capability for WebGPU/WebGL2 negotiation.
-    private final @Nullable RemoteGpuCapability remote;
+    private final @Nullable RemoteGPUCapability remote;
     /// GPU atlas cache budget in bytes (clamped to {@link AppLaunchConfig#MIN_ATLAS_BUDGET_BYTES}).
     private final long atlasBudgetBytes;
     /// Borrowed only for the duration of a software submission.
@@ -101,7 +101,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     /// Optional automatic CPU fallback handler for native GPU surfaces.
     private volatile @Nullable FallbackSurfacePresenter fallback;
     /// Active GPU session encapsulating device, paged atlas, renderer, and swapchain.
-    private @Nullable GpuSceneSession gpuSession;
+    private @Nullable GPUSceneSession gpuSession;
     /// Latest subpixel order applied to CPU and GPU text rasterizers.
     private volatile SubpixelLayout textSubpixel = SubpixelLayout.NONE;
     /// Latest hinting mode applied to CPU and GPU text rasterizers.
@@ -110,35 +110,35 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     private final ThreadLocal<@Nullable PresentationMetrics> metrics = new ThreadLocal<>();
 
     /// Creates a presenter over an {@link AppAssets} store.
-    public AppPresenter(Surface window, AppAssets assets, @Nullable GpuHal hal,
-                        @Nullable RemoteGpuCapability remote, long atlasBudgetBytes) {
+    public AppPresenter(Surface window, AppAssets assets, @Nullable GPUBackend hal,
+                        @Nullable RemoteGPUCapability remote, long atlasBudgetBytes) {
         this(window, Objects.requireNonNull(assets, "assets").renderResources(), hal, remote, atlasBudgetBytes);
     }
 
     /// Creates a presenter over explicit {@link SceneRenderResources}.
-    public AppPresenter(Surface window, SceneRenderResources resources, @Nullable GpuHal hal,
-                        @Nullable RemoteGpuCapability remote, long atlasBudgetBytes) {
+    public AppPresenter(Surface window, SceneRenderResources resources, @Nullable GPUBackend hal,
+                        @Nullable RemoteGPUCapability remote, long atlasBudgetBytes) {
         this(window, resources, remote, atlasBudgetBytes, hal == null ? List.of() : List.of(hal));
     }
 
     /// Tries the supplied device factories before software presentation.
-    public AppPresenter(Surface window, AppAssets assets, @Nullable RemoteGpuCapability remote,
-                        long atlasBudgetBytes, @Unmodifiable List<GpuHal> gpuCandidates) {
+    public AppPresenter(Surface window, AppAssets assets, @Nullable RemoteGPUCapability remote,
+                        long atlasBudgetBytes, @Unmodifiable List<GPUBackend> gpuCandidates) {
         this(window, assets.renderResources(), remote, atlasBudgetBytes, gpuCandidates);
     }
 
     /// Uses {@link ServiceLoader} to discover optional GPU and software scene renderer modules.
-    public AppPresenter(Surface window, SceneRenderResources resources, @Nullable RemoteGpuCapability remote,
-                        long atlasBudgetBytes, @Unmodifiable List<GpuHal> gpuCandidates) {
+    public AppPresenter(Surface window, SceneRenderResources resources, @Nullable RemoteGPUCapability remote,
+                        long atlasBudgetBytes, @Unmodifiable List<GPUBackend> gpuCandidates) {
         this(window, resources, remote, atlasBudgetBytes, gpuCandidates,
-                ServiceLoader.load(GpuSceneRendererProvider.class).findFirst().orElse(null),
+                ServiceLoader.load(GPUSceneRendererProvider.class).findFirst().orElse(null),
                 ServiceLoader.load(SoftwareRendererProvider.class).findFirst().orElse(null));
     }
 
     /// Creates a presenter with explicit GPU and software renderer providers (pass {@code null} to omit either).
-    public AppPresenter(Surface window, SceneRenderResources resources, @Nullable RemoteGpuCapability remote,
-                        long atlasBudgetBytes, @Unmodifiable List<GpuHal> gpuCandidates,
-                        @Nullable GpuSceneRendererProvider gpuProvider,
+    public AppPresenter(Surface window, SceneRenderResources resources, @Nullable RemoteGPUCapability remote,
+                        long atlasBudgetBytes, @Unmodifiable List<GPUBackend> gpuCandidates,
+                        @Nullable GPUSceneRendererProvider gpuProvider,
                         @Nullable SoftwareRendererProvider cpuProvider) {
         this.window = Objects.requireNonNull(window, "window");
         Objects.requireNonNull(resources, "resources");
@@ -234,8 +234,8 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     }
 
     /// Maps negotiated browser remote GPU capabilities to a stable backend identifier.
-    private static String remoteBackendId(GpuCapabilities caps) {
-        if (caps.backendKind() == GpuBackendKind.GLES3) return "webgl2";
+    private static String remoteBackendId(GPUCapabilities caps) {
+        if (caps.backendKind() == GPUBackendKind.GLES3) return "webgl2";
         if (caps.adapterName().contains("WebGL2") && caps.adapterName().contains("WebGPU")) return "webgpu+webgl2";
         return "webgpu";
     }
@@ -316,10 +316,10 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     private @Nullable SceneExternalSurface externalTexture(ExternalSurfaceId id) {
         @Nullable var attached = session;
         @Nullable var current = gpuSession;
-        @Nullable GpuDevice adapter = current == null ? null : current.device();
+        @Nullable GPUDevice adapter = current == null ? null : current.device();
         if (attached != null && adapter != null) attached.drainRetiredExternal3d(adapter.deviceGeneration());
         return AppRenderResources.externalSurface(attached, id,
-                adapter != null && adapter.capabilities().supports3dDepthPass());
+                adapter != null && adapter.capabilities().supports3DDepthPass());
     }
 
     /// Requests a fresh native presentation surface before switching into or out of flip-model ownership.
@@ -406,18 +406,18 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     }
 
     /// Presents through negotiated browser remote WebGPU/WebGL2, falling back to raster PNG on loss.
-    private boolean presentRemote(RemoteGpuCapability capability, Scene scene, @Nullable EvaluatedPose pose,
+    private boolean presentRemote(RemoteGPUCapability capability, Scene scene, @Nullable EvaluatedPose pose,
                                   @Nullable DamageRegion damage, long presentationId) {
-        if (gpuSession == null && !capability.isRemoteGpuReady()) publishBackend("raster");
-        if (gpuSession != null && (gpuSession.device().isLost() || !capability.isRemoteGpuReady())) {
+        if (gpuSession == null && !capability.isRemoteGPUReady()) publishBackend("raster");
+        if (gpuSession != null && (gpuSession.device().isLost() || !capability.isRemoteGPUReady())) {
             closeGpu();
             damage = null;
             publishBackend("raster");
         }
-        if (capability.isRemoteGpuReady()) {
+        if (capability.isRemoteGPUReady()) {
             try {
                 if (gpuSession == null) {
-                    @Nullable var factory = capability.createRemoteGpuHal();
+                    @Nullable var factory = capability.createRemoteGPUBackend();
                     if (factory == null) return presentCpu(window, scene, pose, null);
                     openGpu(factory);
                     var caps = Objects.requireNonNull(gpuSession).device().capabilities();
@@ -425,7 +425,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
                     damage = null;
                 }
                 return submitGpu(scene, pose, damage, presentationId);
-            } catch (GpuDeviceLostException lost) {
+            } catch (GPUDeviceLostException lost) {
                 return recover(window, scene, pose, null, presentationId);
             }
         }
@@ -440,7 +440,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
                 var next = candidates.get(candidateIndex);
                 try {
                     openGpu(next);
-                } catch (IllegalStateException | UnsupportedOperationException | GpuDeviceLostException unavailable) {
+                } catch (IllegalStateException | UnsupportedOperationException | GPUDeviceLostException unavailable) {
                     advanceCandidate();
                     continue;
                 }
@@ -449,7 +449,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
             }
             try {
                 if (submitGpu(scene, pose, damage, presentationId)) return true;
-            } catch (GpuDeviceLostException lost) {
+            } catch (GPUDeviceLostException lost) {
                 // Retry the same submission against a fresh surface.
             }
             closeGpu();
@@ -464,10 +464,10 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
     }
 
     /// Device factories shared with secondary windows, each with its own fallback cursor.
-    @Unmodifiable List<GpuHal> gpuCandidates() { return candidates; }
+    @Unmodifiable List<GPUBackend> gpuCandidates() { return candidates; }
 
-    /// Allocates a device generation via the discovered {@link GpuSceneRendererProvider}.
-    private void openGpu(GpuHal factory) {
+    /// Allocates a device generation via the discovered {@link GPUSceneRendererProvider}.
+    private void openGpu(GPUBackend factory) {
         var provider = Objects.requireNonNull(gpuProvider, "GPU scene renderer provider unavailable");
         gpuSession = provider.openSession(window, factory, atlasBudgetBytes, textSubpixel, textHinting);
     }
@@ -532,7 +532,7 @@ public final class AppPresenter implements SurfacePresenter, AutoCloseable {
 
     /// Safely releases the active GPU generation without disturbing thread-local software presenters.
     private void closeGpu() {
-        @Nullable GpuSceneSession current = gpuSession;
+        @Nullable GPUSceneSession current = gpuSession;
         if (current == null) return;
         gpuSession = null;
         @Nullable WindowHostSession attached = session;

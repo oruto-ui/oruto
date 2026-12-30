@@ -1,11 +1,11 @@
 package org.glavo.oruto.core.control;
 
-import org.glavo.oruto.spi.ime.ImeInputMode;
-import org.glavo.oruto.spi.ime.ImeInputOptions;
+import org.glavo.oruto.spi.ime.IMEInputMode;
+import org.glavo.oruto.spi.ime.IMEInputOptions;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
-import org.glavo.oruto.spi.ime.ImeAnchor;
-import org.glavo.oruto.spi.ime.ImeEvent;
+import org.glavo.oruto.spi.ime.IMEAnchor;
+import org.glavo.oruto.spi.ime.IMEEvent;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// A focusable editing control with a versioned native input connection.
@@ -36,19 +36,19 @@ public interface TextInputClient {
     long editRevision();
 
     /// Receives a host composition event.
-    void applyImeEvent(ImeEvent event);
+    void applyImeEvent(IMEEvent event);
 
     /// Applies an atomic replacement or rejects a stale operation.
     EditApplyResult applyTextEdit(TextEditTransaction transaction);
 
     /// Publishes optional context for platform-side replacement operations.
-    default void supplySurroundingText(org.glavo.oruto.spi.ime.ImeInputCapability ime) {}
+    default void supplySurroundingText(org.glavo.oruto.spi.ime.IMEInputCapability ime) {}
 
     /// Reports insertion and target clause bounds in window coordinates.
-    ImeAnchor imeAnchor();
+    IMEAnchor imeAnchor();
 
     /// Keyboard purpose and editing hints for the focused session.
-    default ImeInputOptions imeInputOptions() {
-        return ImeInputOptions.of(isPassword() ? ImeInputMode.PASSWORD : ImeInputMode.TEXT);
+    default IMEInputOptions imeInputOptions() {
+        return IMEInputOptions.of(isPassword() ? IMEInputMode.PASSWORD : IMEInputMode.TEXT);
     }
 }

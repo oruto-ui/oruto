@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.gpu.gl.GlApi;
 import org.glavo.oruto.gpu.gl.GlGpuHal;
 import org.glavo.oruto.gpu.gl.internal.ProgramBinaryCache;
-import org.glavo.oruto.parity.CpuParitySuite;
+import org.glavo.oruto.parity.CPUParitySuite;
 import org.glavo.oruto.parity.GlyphParity;
 import org.glavo.oruto.spi.gpu.*;
 import java.lang.foreign.MemorySegment;
@@ -22,12 +22,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class GlBackendTest {
     /// Checks provider metadata and platform priority ordering.
     @Test void providerMetadataAndPriority() {
-        var providers = ServiceLoader.load(GpuHalProvider.class).stream()
+        var providers = ServiceLoader.load(GPUBackendProvider.class).stream()
                 .map(ServiceLoader.Provider::get).toList();
         var opengl = providers.stream().filter(p -> p.id().equals("opengl")).findFirst().orElseThrow();
         var gles = providers.stream().filter(p -> p.id().equals("gles")).findFirst().orElseThrow();
-        assertEquals(GpuBackendKind.OPENGL, opengl.kind());
-        assertEquals(GpuBackendKind.GLES3, gles.kind());
+        assertEquals(GPUBackendKind.OPENGL, opengl.kind());
+        assertEquals(GPUBackendKind.GLES3, gles.kind());
         assertInstanceOf(GlGpuHal.class, opengl.create());
         assertInstanceOf(GlGpuHal.class, gles.create());
 
@@ -75,9 +75,9 @@ class GlBackendTest {
     @Test void openGlDeviceLifecycleAndGlyphs() {
         Assumptions.assumeTrue(GlGpuHal.isAvailable(GlApi.OPENGL_3_3), "OpenGL 3.3 Core unavailable");
         try (var device = new GlGpuHal(GlApi.OPENGL_3_3).createDevice()) {
-            assertEquals(GpuBackendKind.OPENGL, device.capabilities().backendKind());
+            assertEquals(GPUBackendKind.OPENGL, device.capabilities().backendKind());
             assertTrue(device.capabilities().supportsDualSourceBlending());
-            assertNotNull(device.queryCapability(GpuReadbackCapability.class));
+            assertNotNull(device.queryCapability(GPUReadbackCapability.class));
             verifyMidGrayClear(device);
             GlyphParity.compare(device);
         }
@@ -87,25 +87,25 @@ class GlBackendTest {
     @Test void glesDeviceLifecycleAndGlyphs() {
         Assumptions.assumeTrue(GlGpuHal.isAvailable(GlApi.GLES_3_0), "OpenGL ES 3.0 unavailable");
         try (var device = new GlGpuHal(GlApi.GLES_3_0).createDevice()) {
-            assertEquals(GpuBackendKind.GLES3, device.capabilities().backendKind());
-            assertNotNull(device.queryCapability(GpuReadbackCapability.class));
+            assertEquals(GPUBackendKind.GLES3, device.capabilities().backendKind());
+            assertNotNull(device.queryCapability(GPUReadbackCapability.class));
             verifyMidGrayClear(device);
             GlyphParity.compare(device);
         }
     }
 
     /// Verifies clearing an sRGB render target to mid-gray produces ~128 (not ~54 raw linear).
-    private static void verifyMidGrayClear(GpuDevice device) {
-        int usage = GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_SRC.mask();
-        try (var target = device.createTexture(new GpuTextureDescriptor(4, 4, GpuTextureFormat.RGBA8_UNORM, usage, "ClearGamma"))) {
+    private static void verifyMidGrayClear(GPUDevice device) {
+        int usage = GPUTextureUsage.RENDER_TARGET.mask() | GPUTextureUsage.SAMPLED.mask() | GPUTextureUsage.COPY_SRC.mask();
+        try (var target = device.createTexture(new GPUTextureDescriptor(4, 4, GPUTextureFormat.RGBA8_UNORM, usage, "ClearGamma"))) {
             try (var encoder = device.beginFrame()) {
-                encoder.beginRenderPass(target, GpuLoadOp.clear(Color.srgb(0.5f, 0.5f, 0.5f, 1f)),
-                        new GpuViewport(0, 0, 4, 4));
+                encoder.beginRenderPass(target, GPULoadOp.clear(Color.srgb(0.5f, 0.5f, 0.5f, 1f)),
+                        new GPUViewport(0, 0, 4, 4));
                 encoder.endRenderPass();
                 device.submit(encoder);
             }
             byte[] pixels = new byte[4 * 4 * 4];
-            device.queryCapability(GpuReadbackCapability.class).readback(target, MemorySegment.ofArray(pixels), 16);
+            device.queryCapability(GPUReadbackCapability.class).readback(target, MemorySegment.ofArray(pixels), 16);
             int r = pixels[0] & 255;
             int g = pixels[1] & 255;
             int b = pixels[2] & 255;
@@ -125,24 +125,24 @@ class GlBackendTest {
 
     /// Runs the full CPU parity suite against Desktop OpenGL 3.3 Core.
     @NotNullByDefault
-    static class OpenGlParityTest extends CpuParitySuite {
+    static class OpenGlParityTest extends CPUParitySuite {
         @Override protected int adapterCount() {
             return GlGpuHal.isAvailable(GlApi.OPENGL_3_3) ? 1 : 0;
         }
 
-        @Override protected GpuDevice open(int index) {
+        @Override protected GPUDevice open(int index) {
             return new GlGpuHal(GlApi.OPENGL_3_3).createDevice();
         }
     }
 
     /// Runs the full CPU parity suite against OpenGL ES 3.0 when available.
     @NotNullByDefault
-    static class GlesParityTest extends CpuParitySuite {
+    static class GlesParityTest extends CPUParitySuite {
         @Override protected int adapterCount() {
             return GlGpuHal.isAvailable(GlApi.GLES_3_0) ? 1 : 0;
         }
 
-        @Override protected GpuDevice open(int index) {
+        @Override protected GPUDevice open(int index) {
             return new GlGpuHal(GlApi.GLES_3_0).createDevice();
         }
     }

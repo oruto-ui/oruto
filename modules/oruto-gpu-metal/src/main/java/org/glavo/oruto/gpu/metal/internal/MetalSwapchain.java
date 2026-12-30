@@ -10,7 +10,7 @@ import static org.glavo.oruto.gpu.metal.internal.MetalObjc.*;
 /// Presentation queue borrowing its CAMetalLayer from the host with P3 and EDR HDR support.
 @NotNullByDefault
 @SuppressWarnings("try")
-final class MetalSwapchain implements GpuSwapchain, SwapchainColorCapability {
+final class MetalSwapchain implements GPUSwapchain, SwapchainColorCapability {
     /// Device and command queue.
     private final MetalDevice device;
     /// Layer owned by the window.
@@ -24,7 +24,7 @@ final class MetalSwapchain implements GpuSwapchain, SwapchainColorCapability {
     /// Active presentation color mode.
     private SwapchainColorMode colorMode = SwapchainColorMode.SDR_SRGB;
     /// Active drawable texture format.
-    private GpuTextureFormat activeFormat = GpuTextureFormat.BGRA8_UNORM;
+    private GPUTextureFormat activeFormat = GPUTextureFormat.BGRA8_UNORM;
     /// Configured physical extent.
     private int width, height;
     /// Retained only between acquire and present.
@@ -65,7 +65,7 @@ final class MetalSwapchain implements GpuSwapchain, SwapchainColorCapability {
     /// Physical drawable height.
     @Override public int height() { return height; }
     /// Active drawable format.
-    @Override public GpuTextureFormat format() { return activeFormat; }
+    @Override public GPUTextureFormat format() { return activeFormat; }
 
     /// Reports whether the Metal layer supports {@code mode}.
     @Override public boolean supportsMode(SwapchainColorMode mode) {
@@ -105,7 +105,7 @@ final class MetalSwapchain implements GpuSwapchain, SwapchainColorCapability {
             } finally {
                 releaseCgColorSpace(cs);
             }
-            activeFormat = hdr ? GpuTextureFormat.RGBA16_FLOAT : GpuTextureFormat.BGRA8_UNORM;
+            activeFormat = hdr ? GPUTextureFormat.RGBA16_FLOAT : GPUTextureFormat.BGRA8_UNORM;
             colorMode = mode;
             return true;
         }
@@ -124,7 +124,7 @@ final class MetalSwapchain implements GpuSwapchain, SwapchainColorCapability {
     }
 
     /// A temporarily unavailable layer does not imply device loss.
-    @Override public @Nullable GpuTexture acquireNextBackbuffer() {
+    @Override public @Nullable GPUTexture acquireNextBackbuffer() {
         device.checkLive();
         if (closed || image != null) throw new IllegalStateException("Cannot acquire drawable");
         try (var pool = pool()) {
@@ -137,9 +137,9 @@ final class MetalSwapchain implements GpuSwapchain, SwapchainColorCapability {
             if (w <= 0 || h <= 0) return null;
             width = w;
             height = h;
-            int usage = GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.COPY_SRC.mask()
-                    | GpuTextureUsage.SAMPLED.mask();
-            image = new MetalTexture(device, new GpuTextureDescriptor(w, h, format(), usage, "Drawable"), texture, true);
+            int usage = GPUTextureUsage.RENDER_TARGET.mask() | GPUTextureUsage.COPY_SRC.mask()
+                    | GPUTextureUsage.SAMPLED.mask();
+            image = new MetalTexture(device, new GPUTextureDescriptor(w, h, format(), usage, "Drawable"), texture, true);
             drawable = retain(next);
             return image;
         }

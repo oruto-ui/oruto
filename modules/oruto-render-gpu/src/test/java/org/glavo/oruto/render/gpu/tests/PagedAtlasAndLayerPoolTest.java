@@ -24,9 +24,9 @@ class PagedAtlasAndLayerPoolTest {
         var id = new FontResourceId(1);
         var light = new GlyphCacheKey(id, 3, 12, 0, VariationCoordinates.ofF2Dot14((short)-4096));
         var bold = new GlyphCacheKey(id, 3, 12, 0, VariationCoordinates.ofF2Dot14((short)8192));
-        var data = new GpuImageData(MemorySegment.ofArray(new byte[64]), 4, 4, 16, GpuTextureFormat.RGBA8_UNORM, true);
+        var data = new GPUImageData(MemorySegment.ofArray(new byte[64]), 4, 4, 16, GPUTextureFormat.RGBA8_UNORM, true);
         var tracker = new ResourceLifecycleTracker();
-        try (var d = new RecordingGpuDevice(); var atlas = new PagedAtlasCache(d, tracker, 4, 128)) {
+        try (var d = new RecordingGPUDevice(); var atlas = new PagedAtlasCache(d, tracker, 4, 128)) {
             atlas.beginFrame();
             var a = atlas.put(light, data);
             var b = atlas.put(bold, data);
@@ -46,14 +46,14 @@ class PagedAtlasAndLayerPoolTest {
     @Test
     void coldPageRetiresAfterFence() {
         var tracker = new ResourceLifecycleTracker();
-        var data = new GpuImageData(MemorySegment.ofArray(new byte[64]), 4, 4, 16, GpuTextureFormat.RGBA8_UNORM, true);
+        var data = new GPUImageData(MemorySegment.ofArray(new byte[64]), 4, 4, 16, GPUTextureFormat.RGBA8_UNORM, true);
         var a = new ResourceKey(ResourceKind.IMAGE, 1);
         var b = new ResourceKey(ResourceKind.IMAGE, 2);
         var c = new GlyphCacheKey(new FontResourceId(1), 3, 12, 0);
-        try (var d = new RecordingGpuDevice(); var cache = new PagedAtlasCache(d, tracker, 4, 128)) {
+        try (var d = new RecordingGPUDevice(); var cache = new PagedAtlasCache(d, tracker, 4, 128)) {
             cache.beginFrame();
             var hot = cache.put(a, data);
-            var cold = (RecordingGpuDevice.Texture) cache.put(b, data).texture();
+            var cold = (RecordingGPUDevice.Texture) cache.put(b, data).texture();
             cache.endFrame(9);
             cache.beginFrame();
             assertSame(hot, cache.lookup(a));
@@ -80,13 +80,13 @@ class PagedAtlasAndLayerPoolTest {
     @Test
     void sharedPages() {
         var tracker = new ResourceLifecycleTracker();
-        var scene = GpuBatchingTest.scene(DisplayList.record(c -> {
+        var scene = GPUBatchingTest.scene(DisplayList.record(c -> {
             c.drawImage(new ImageResourceId(1), new Rect(0, 0, 20, 20));
             c.drawImage(new ImageResourceId(2), new Rect(20, 0, 20, 20));
         }));
-        try (var d = new RecordingGpuDevice(); var cache = new PagedAtlasCache(d, tracker, 8, 256)) {
-            try (var a = new GpuRenderer(cache); var b = new GpuRenderer(cache)) {
-                var resources = GpuBatchingTest.resources();
+        try (var d = new RecordingGPUDevice(); var cache = new PagedAtlasCache(d, tracker, 8, 256)) {
+            try (var a = new GPURenderer(cache); var b = new GPURenderer(cache)) {
+                var resources = GPUBatchingTest.resources();
                 a.renderToTexture(scene, d.target(512, 512), resources, null);
                 b.renderToTexture(scene, d.target(512, 512), resources, null);
                 assertEquals(1, d.encoder.count);
@@ -108,15 +108,15 @@ class PagedAtlasAndLayerPoolTest {
                 .add(new TranslationTrack(1, 0, 0, 200, 0, 0, 10, linear, CompositionRepeat.ONCE))
                 .add(new OpacityTrack(2, 0, 1, 0, 10, linear, CompositionRepeat.ONCE)).build();
         var scene = Scene.of(1, new Size(256, 128), 1, Color.BLACK, layer, tracks);
-        try (var device = new RecordingGpuDevice(); var renderer = new GpuRenderer(device)) {
+        try (var device = new RecordingGPUDevice(); var renderer = new GPURenderer(device)) {
             var target = device.target(256, 128);
-            renderer.renderToTexture(scene, target, GpuRenderResources.EMPTY, null);
+            renderer.renderToTexture(scene, target, GPURenderResources.EMPTY, null);
             float origin = device.lane(1, 0);
-            renderer.renderToTexture(scene, EvaluatedPose.sample(tracks, 5), target, GpuRenderResources.EMPTY, null);
-            assertEquals(GpuPipelineKind.LAYER_COMPOSITE, device.encoder.kinds[1]);
+            renderer.renderToTexture(scene, EvaluatedPose.sample(tracks, 5), target, GPURenderResources.EMPTY, null);
+            assertEquals(GPUPipelineKind.LAYER_COMPOSITE, device.encoder.kinds[1]);
             assertEquals(origin + 100, device.lane(1, 0));
             assertEquals(.5f, device.lane(1, 8));
-            renderer.renderToTexture(scene, target, GpuRenderResources.EMPTY, null);
+            renderer.renderToTexture(scene, target, GPURenderResources.EMPTY, null);
             assertEquals(origin, device.lane(1, 0));
             assertEquals(.8f, device.lane(1, 8));
         }
@@ -128,22 +128,22 @@ class PagedAtlasAndLayerPoolTest {
         Rect bounds = new Rect(800, 400, 100, 60);
         var list = DisplayList.record(c -> c.fillRect(bounds, Brush.solid(Color.WHITE)));
         var leaf = new DisplayListNode(1, Point.ZERO, list);
-        try (var d = new RecordingGpuDevice(); var renderer = new GpuRenderer(d)) {
+        try (var d = new RecordingGPUDevice(); var renderer = new GPURenderer(d)) {
             var target = d.target(3840, 2160);
             var scene = Scene.of(1, new Size(3840, 2160), 1, Color.BLACK, new LayerNode(2, LayerSpec.opacity(0.5f), leaf));
-            renderer.renderToTexture(scene, target, GpuRenderResources.EMPTY, null);
+            renderer.renderToTexture(scene, target, GPURenderResources.EMPTY, null);
             assertEquals(128, d.maxWidth);
             assertEquals(64, d.maxHeight);
             assertEquals(3, d.encoder.passes);
-            assertEquals(GpuPipelineKind.LAYER_COMPOSITE, d.encoder.kinds[1]);
+            assertEquals(GPUPipelineKind.LAYER_COMPOSITE, d.encoder.kinds[1]);
             assertEquals(0.5f, d.lane(1, 8));
             var spec = new LayerSpec(0.7f, BlendMode.MULTIPLY, bounds, 6);
             var blurred = Scene.of(2, scene.viewportSize(), 1, Color.BLACK, new LayerNode(2, spec, leaf));
-            renderer.renderToTexture(blurred, target, GpuRenderResources.EMPTY, new Rect(810, 410, 20, 30));
-            assertEquals(GpuPipelineKind.KAWASE_BLUR, d.encoder.kinds[1]);
+            renderer.renderToTexture(blurred, target, GPURenderResources.EMPTY, new Rect(810, 410, 20, 30));
+            assertEquals(GPUPipelineKind.KAWASE_BLUR, d.encoder.kinds[1]);
             assertSame(target, d.encoder.images[1]);
-            assertEquals(GpuPipelineKind.LAYER_COMPOSITE, d.encoder.kinds[3]);
-            assertEquals(GpuBlendState.MULTIPLY, d.encoder.blends[3]);
+            assertEquals(GPUPipelineKind.LAYER_COMPOSITE, d.encoder.kinds[3]);
+            assertEquals(GPUBlendState.MULTIPLY, d.encoder.blends[3]);
             assertEquals(64, d.encoder.images[3].width());
             assertEquals(20, d.encoder.w);
             assertEquals(30, d.encoder.h);

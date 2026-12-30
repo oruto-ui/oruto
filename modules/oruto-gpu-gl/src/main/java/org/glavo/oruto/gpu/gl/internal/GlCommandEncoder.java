@@ -10,7 +10,7 @@ import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
 
 /// Zero-allocation OpenGL 3.3 Core / OpenGL ES 3.0 command encoder reusing device-owned scratch state.
 @NotNullByDefault
-final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
+final class GlCommandEncoder implements GPUCommandEncoder, GPU3DCapability {
     /// Owning logical device.
     private final GlDevice device;
     /// Active render target for the open pass.
@@ -20,7 +20,7 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
 
     /// Exposes the hardware Z-buffer 3D command capability.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        return type == Gpu3dCapability.class ? type.cast(this) : null;
+        return type == GPU3DCapability.class ? type.cast(this) : null;
     }
     /// Active viewport for the open pass.
     private int vpX, vpY, vpW, vpH;
@@ -28,7 +28,7 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
     private @Nullable GlTexture sourceCopy, auxCopy, backdropCopy;
     /// Cached pass state to minimize redundant GL calls.
     private int boundProgram = -1;
-    private @Nullable GpuBlendState boundBlend;
+    private @Nullable GPUBlendState boundBlend;
     private int boundSampler0 = -1, boundSampler1 = -1;
     private int boundTex0 = -1, boundTex1 = -1, boundTex2 = -1;
     private int scissorX, scissorY, scissorW = -1, scissorH;
@@ -55,10 +55,10 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
     }
 
     /// Binds a top-left FBO color attachment and initializes viewport/scissor state.
-    @Override public void beginRenderPass(GpuTexture destination, GpuLoadOp load, GpuViewport vp) {
+    @Override public void beginRenderPass(GPUTexture destination, GPULoadOp load, GPUViewport vp) {
         if (closed || sealed || target != null) throw new IllegalStateException("Invalid render pass start");
         var tex = device.texture(destination);
-        if ((tex.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) == 0
+        if ((tex.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) == 0
                 || vp.x() < 0 || vp.y() < 0 || vp.width() <= 0 || vp.height() <= 0
                 || (long) vp.x() + vp.width() > tex.width() || (long) vp.y() + vp.height() > tex.height()) {
             throw new IllegalArgumentException("Invalid render attachment or viewport");
@@ -83,16 +83,16 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
         gl.colorMask(true, true, true, true);
         gl.blendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
 
-        if (load.action() == GpuLoadAction.CLEAR) {
-            var c = load.clearColor().toLinearSrgb();
+        if (load.action() == GPULoadAction.CLEAR) {
+            var c = load.clearColor().toLinearSRGB();
             float a = c.alpha();
             float r = c.c0() * a;
             float g = c.c1() * a;
             float b = c.c2() * a;
             if (device.encodeSrgbClear && tex.internalFormat == GL_SRGB8_ALPHA8) {
-                r = Color.linearToSrgb(r);
-                g = Color.linearToSrgb(g);
-                b = Color.linearToSrgb(b);
+                r = Color.linearToSRGB(r);
+                g = Color.linearToSRGB(g);
+                b = Color.linearToSRGB(b);
             }
             gl.disable(GL_SCISSOR_TEST);
             gl.clearColor(r, g, b, a);
@@ -134,8 +134,8 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
         if (copy == null || copy.width() != source.width() || copy.height() != source.height()
                 || copy.internalFormat != source.internalFormat) {
             if (copy != null) copy.close();
-            int usage = GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.RENDER_TARGET.mask();
-            copy = new GlTexture(device, new GpuTextureDescriptor(source.width(), source.height(),
+            int usage = GPUTextureUsage.SAMPLED.mask() | GPUTextureUsage.RENDER_TARGET.mask();
+            copy = new GlTexture(device, new GPUTextureDescriptor(source.width(), source.height(),
                     source.format(), usage, "GL Snapshot"), source.internalFormat);
             device.live.remove(copy);
             if (slot == 0) sourceCopy = copy;
@@ -164,9 +164,9 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
     }
 
     /// Binds textures, samplers, blend mode, UBO, VAO instance stream, and executes an instanced triangle strip draw.
-    @Override public void drawInstanced(GpuPipelineKind pipeline, GpuBlendState blend, GpuBuffer instances,
-            int offset, int count, int stride, @Nullable GpuTexture texture0, GpuFilterMode filter0,
-            @Nullable GpuTexture texture1, GpuFilterMode filter1, float u0, float u1, float u2, float u3) {
+    @Override public void drawInstanced(GPUPipelineKind pipeline, GPUBlendState blend, GPUBuffer instances,
+            int offset, int count, int stride, @Nullable GPUTexture texture0, GPUFilterMode filter0,
+            @Nullable GPUTexture texture1, GPUFilterMode filter1, float u0, float u1, float u2, float u3) {
         if (closed || target == null) throw new IllegalStateException("No active pass");
         if (in3dPass) throw new IllegalStateException("Cannot draw 2D inside a 3D pass");
         if (!(instances instanceof GlBuffer data) || data.device != device || data.closed
@@ -186,30 +186,30 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
             case LIGHTEN -> 4;
             default -> 0;
         };
-        if (advanced != 0 && pipeline != GpuPipelineKind.LAYER_COMPOSITE && pipeline != GpuPipelineKind.TRIANGLE_MESH) {
+        if (advanced != 0 && pipeline != GPUPipelineKind.LAYER_COMPOSITE && pipeline != GPUPipelineKind.TRIANGLE_MESH) {
             throw new UnsupportedOperationException("Advanced blending requires an isolated layer");
         }
-        if ((pipeline == GpuPipelineKind.LAYER_COMPOSITE || pipeline == GpuPipelineKind.TRIANGLE_MESH)
-                && blend == GpuBlendState.CLEAR) {
+        if ((pipeline == GPUPipelineKind.LAYER_COMPOSITE || pipeline == GPUPipelineKind.TRIANGLE_MESH)
+                && blend == GPUBlendState.CLEAR) {
             advanced = -1;
-            blend = GpuBlendState.DST_OUT;
+            blend = GPUBlendState.DST_OUT;
         }
         // Match Vulkan parity handling for sRGB blending precision on textured triangle meshes.
-        if (pipeline == GpuPipelineKind.TRIANGLE_MESH && texture0 != null && blend == GpuBlendState.SRC_OVER_PREMULTIPLIED) {
+        if (pipeline == GPUPipelineKind.TRIANGLE_MESH && texture0 != null && blend == GPUBlendState.SRC_OVER_PREMULTIPLIED) {
             advanced = 5;
-            blend = GpuBlendState.SRC;
+            blend = GPUBlendState.SRC;
         }
 
-        int sampling = filter0 == GpuFilterMode.LINEAR ? 1 : 0;
-        if (pipeline == GpuPipelineKind.TRIANGLE_MESH && texture0 != null) sampling |= 4 | ((int) u3 & 8);
+        int sampling = filter0 == GPUFilterMode.LINEAR ? 1 : 0;
+        if (pipeline == GPUPipelineKind.TRIANGLE_MESH && texture0 != null) sampling |= 4 | ((int) u3 & 8);
         @Nullable GlTexture source = texture0 == null ? null : device.texture(texture0);
         @Nullable GlTexture aux = texture1 == null ? null : device.texture(texture1);
-        if (source != null && (source.format() == GpuTextureFormat.RGBA16_FLOAT
-                || source.format() == GpuTextureFormat.RGB10A2_UNORM
-                || (source.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) != 0)) {
+        if (source != null && (source.format() == GPUTextureFormat.RGBA16_FLOAT
+                || source.format() == GPUTextureFormat.RGB10A2_UNORM
+                || (source.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) != 0)) {
             sampling += 2;
         }
-        if (pipeline == GpuPipelineKind.GLYPH_QUAD && source != null && source.format() == GpuTextureFormat.R8_UNORM) {
+        if (pipeline == GPUPipelineKind.GLYPH_QUAD && source != null && source.format() == GPUTextureFormat.R8_UNORM) {
             sampling += 4;
         }
 
@@ -254,8 +254,8 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
             applyBlend(gl, blend);
         }
 
-        int s0 = filter0 == GpuFilterMode.LINEAR ? device.linearSampler : device.nearestSampler;
-        int s1 = filter1 == GpuFilterMode.LINEAR ? device.linearSampler : device.nearestSampler;
+        int s0 = filter0 == GPUFilterMode.LINEAR ? device.linearSampler : device.nearestSampler;
+        int s1 = filter1 == GPUFilterMode.LINEAR ? device.linearSampler : device.nearestSampler;
         if (boundSampler0 != s0) {
             boundSampler0 = s0;
             gl.bindSampler(0, s0);
@@ -302,7 +302,7 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
     }
 
     /// Maps portable premultiplied Porter-Duff operators to `glBlendFuncSeparate`.
-    private static void applyBlend(GlBindings gl, GpuBlendState mode) {
+    private static void applyBlend(GlBindings gl, GPUBlendState mode) {
         int src = GL_ONE;
         int dst = GL_ONE_MINUS_SRC_ALPHA;
         int srcA = GL_ONE;
@@ -377,21 +377,21 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
         target = null;
     }
 
-    // --- Gpu3dCapability ---
+    // --- GPU3DCapability ---
 
-    @Override public void begin3dPass(GpuTexture colorTarget, GpuTexture depthTarget, GpuLoadOp colorLoadOp,
-                                      boolean clearDepth, float clearDepthValue, GpuViewport vp) {
+    @Override public void begin3DPass(GPUTexture colorTarget, GPUTexture depthTarget, GPULoadOp colorLoadOp,
+                                      boolean clearDepth, float clearDepthValue, GPUViewport vp) {
         if (closed || sealed || target != null) throw new IllegalStateException("Invalid 3D pass start");
         var color = device.texture(colorTarget);
         var depth = device.texture(depthTarget);
-        if (depth.format() != GpuTextureFormat.DEPTH32_FLOAT) {
+        if (depth.format() != GPUTextureFormat.DEPTH32_FLOAT) {
             throw new IllegalArgumentException("Depth attachment must be DEPTH32_FLOAT");
         }
         if (color.width() != depth.width() || color.height() != depth.height()) {
             throw new IllegalArgumentException("Color and depth attachment dimensions must match");
         }
-        if ((color.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) == 0
-                || (depth.usageMask() & GpuTextureUsage.DEPTH_ATTACHMENT.mask()) == 0) {
+        if ((color.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) == 0
+                || (depth.usageMask() & GPUTextureUsage.DEPTH_ATTACHMENT.mask()) == 0) {
             throw new IllegalArgumentException("Attachments missing RENDER_TARGET or DEPTH_ATTACHMENT usage");
         }
         if (vp.x() < 0 || vp.y() < 0 || vp.width() <= 0 || vp.height() <= 0
@@ -424,18 +424,18 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
         gl.enable(GL_SCISSOR_TEST);
         gl.colorMask(true, true, true, true);
         gl.blendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
-        // GlslEmitter flips clip-space Y into top-left FBO row 0, inverting triangle winding inside the FBO.
+        // GLSLEmitter flips clip-space Y into top-left FBO row 0, inverting triangle winding inside the FBO.
         gl.frontFace(GL_CW);
 
         int clearMask = 0;
-        if (colorLoadOp.action() == GpuLoadAction.CLEAR) {
-            var c = colorLoadOp.clearColor().toLinearSrgb();
+        if (colorLoadOp.action() == GPULoadAction.CLEAR) {
+            var c = colorLoadOp.clearColor().toLinearSRGB();
             float a = c.alpha();
             float r = c.c0() * a, g = c.c1() * a, b = c.c2() * a;
             if (device.encodeSrgbClear && color.internalFormat == GL_SRGB8_ALPHA8) {
-                r = Color.linearToSrgb(r);
-                g = Color.linearToSrgb(g);
-                b = Color.linearToSrgb(b);
+                r = Color.linearToSRGB(r);
+                g = Color.linearToSRGB(g);
+                b = Color.linearToSRGB(b);
             }
             gl.clearColor(r, g, b, a);
             clearMask |= GL_COLOR_BUFFER_BIT;
@@ -459,17 +459,17 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
         uniformValid = false;
     }
 
-    @Override public void set3dScissor(int x, int y, int width, int height) {
+    @Override public void set3DScissor(int x, int y, int width, int height) {
         if (closed || !in3dPass || target == null) throw new IllegalStateException("No active 3D pass");
         setScissor(x, y, width, height);
     }
 
-    @Override public void drawMesh3d(Gpu3dPipelineKind pipeline, GpuBlendState blendState, GpuDepthState depthState,
-                                     GpuCullMode cullMode, GpuTopology topology,
-                                     GpuBuffer vertexBuffer, int vertexOffsetBytes, int vertexCount,
-                                     @Nullable GpuBuffer indexBuffer, int indexOffsetBytes, int indexCount,
-                                     GpuBuffer uniformBuffer, int uniformOffsetBytes,
-                                     @Nullable GpuTexture albedoTexture, GpuFilterMode filter) {
+    @Override public void drawMesh3D(GPU3DPipelineKind pipeline, GPUBlendState blendState, GPUDepthState depthState,
+                                     GPUCullMode cullMode, GPUTopology topology,
+                                     GPUBuffer vertexBuffer, int vertexOffsetBytes, int vertexCount,
+                                     @Nullable GPUBuffer indexBuffer, int indexOffsetBytes, int indexCount,
+                                     GPUBuffer uniformBuffer, int uniformOffsetBytes,
+                                     @Nullable GPUTexture albedoTexture, GPUFilterMode filter) {
         if (closed || !in3dPass || target == null) throw new IllegalStateException("No active 3D pass");
         if (!(vertexBuffer instanceof GlBuffer vb) || vb.device != device || vb.closed) {
             throw new IllegalArgumentException("Invalid vertex buffer");
@@ -478,7 +478,7 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
             throw new IllegalArgumentException("Invalid uniform buffer");
         }
         if (vertexOffsetBytes < 0 || vertexCount < 0 || uniformOffsetBytes < 0
-                || uniformOffsetBytes + (long) Gpu3dPipelineKind.UNIFORM_SIZE_BYTES > ub.byteSize()) {
+                || uniformOffsetBytes + (long) GPU3DPipelineKind.UNIFORM_SIZE_BYTES > ub.byteSize()) {
             throw new IllegalArgumentException("Buffer offset out of bounds");
         }
         if (indexBuffer != null) {
@@ -486,12 +486,12 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
                 throw new IllegalArgumentException("Invalid index buffer");
             }
             if (indexCount < 0 || indexOffsetBytes < 0
-                    || indexOffsetBytes + (long) indexCount * Gpu3dPipelineKind.INDEX_STRIDE_BYTES > ibCheck.byteSize()) {
+                    || indexOffsetBytes + (long) indexCount * GPU3DPipelineKind.INDEX_STRIDE_BYTES > ibCheck.byteSize()) {
                 throw new IllegalArgumentException("Index span out of bounds");
             }
             if (indexCount == 0) return;
         } else {
-            if (vertexOffsetBytes + (long) vertexCount * Gpu3dPipelineKind.VERTEX_STRIDE_BYTES > vb.byteSize()) {
+            if (vertexOffsetBytes + (long) vertexCount * GPU3DPipelineKind.VERTEX_STRIDE_BYTES > vb.byteSize()) {
                 throw new IllegalArgumentException("Vertex span out of bounds");
             }
             if (vertexCount == 0) return;
@@ -515,44 +515,44 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
         }
         gl.depthMask(depthState.writeEnabled());
 
-        if (cullMode == GpuCullMode.NONE) {
+        if (cullMode == GPUCullMode.NONE) {
             gl.disable(GL_CULL_FACE);
         } else {
             gl.enable(GL_CULL_FACE);
-            gl.cullFace(cullMode == GpuCullMode.BACK ? GL_BACK : GL_FRONT);
+            gl.cullFace(cullMode == GPUCullMode.BACK ? GL_BACK : GL_FRONT);
         }
 
         if (uniformOffsetBytes % device.uboAlignment == 0) {
             gl.bindBufferRange(GL_UNIFORM_BUFFER, 0, ub.handle,
-                    uniformOffsetBytes, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES);
+                    uniformOffsetBytes, GPU3DPipelineKind.UNIFORM_SIZE_BYTES);
         } else {
             int stagingUbo = device.meshUniformBuffer();
             gl.bindBuffer(GL_COPY_READ_BUFFER, ub.handle);
             gl.bindBuffer(GL_COPY_WRITE_BUFFER, stagingUbo);
             gl.copyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER,
-                    uniformOffsetBytes, 0L, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES);
+                    uniformOffsetBytes, 0L, GPU3DPipelineKind.UNIFORM_SIZE_BYTES);
             gl.bindBuffer(GL_COPY_READ_BUFFER, 0);
             gl.bindBuffer(GL_COPY_WRITE_BUFFER, 0);
             gl.bindBufferRange(GL_UNIFORM_BUFFER, 0, stagingUbo,
-                    0, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES);
+                    0, GPU3DPipelineKind.UNIFORM_SIZE_BYTES);
         }
 
         gl.bindBuffer(GL_ARRAY_BUFFER, vb.handle);
         for (int i = 0; i < 4; i++) {
             gl.enableVertexAttribArray(i);
             gl.vertexAttribPointer(i, 4, GL_FLOAT, false,
-                    Gpu3dPipelineKind.VERTEX_STRIDE_BYTES, vertexOffsetBytes + i * 16L);
+                    GPU3DPipelineKind.VERTEX_STRIDE_BYTES, vertexOffsetBytes + i * 16L);
             gl.vertexAttribDivisor(i, 0);
         }
 
         int texHandle = albedoTexture == null ? device.dummyTexture.handle : device.texture(albedoTexture).handle;
-        int smp = filter == GpuFilterMode.LINEAR ? device.linearSampler : device.nearestSampler;
+        int smp = filter == GPUFilterMode.LINEAR ? device.linearSampler : device.nearestSampler;
         gl.activeTexture(GL_TEXTURE0);
         gl.bindTexture(GL_TEXTURE_2D, texHandle);
         gl.bindSampler(0, smp);
         device.textureUnitDirty[0] = true;
 
-        int glMode = topology == GpuTopology.LINES ? GL_LINES : GL_TRIANGLES;
+        int glMode = topology == GPUTopology.LINES ? GL_LINES : GL_TRIANGLES;
         if (indexBuffer != null) {
             GlBuffer ib = (GlBuffer) indexBuffer;
             gl.bindBuffer(GL_ELEMENT_ARRAY_BUFFER, ib.handle);
@@ -562,7 +562,7 @@ final class GlCommandEncoder implements GpuCommandEncoder, Gpu3dCapability {
         }
     }
 
-    @Override public void end3dPass() {
+    @Override public void end3DPass() {
         if (closed || !in3dPass || target == null) throw new IllegalStateException("No active 3D pass");
         var gl = device.gl;
         gl.framebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);

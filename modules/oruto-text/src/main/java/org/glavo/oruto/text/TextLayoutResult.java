@@ -140,10 +140,10 @@ public final class TextLayoutResult {
         int lo = 0, hi = lines.size();
         while (lo + 1 < hi) {
             int mid = (lo + hi) >>> 1;
-            if (lines.get(mid).startUtf16() <= p) lo = mid;
+            if (lines.get(mid).startUTF16() <= p) lo = mid;
             else hi = mid;
         }
-        return upstream && lo > 0 && lines.get(lo - 1).endUtf16() == p ? lo - 1 : lo;
+        return upstream && lo > 0 && lines.get(lo - 1).endUTF16() == p ? lo - 1 : lo;
     }
 
     /// Transposes an inline coordinate and a block coordinate.
@@ -158,20 +158,20 @@ public final class TextLayoutResult {
 
     /// Tests both affinities without counting a regular insertion point twice.
     private boolean touches(TextLine line, int p, float edge) {
-        return p < line.endUtf16() && leading[p] == edge
-                || p > line.startUtf16() && trailing[previousGraphemeOffset(p)] == edge;
+        return p < line.endUTF16() && leading[p] == edge
+                || p > line.startUTF16() && trailing[previousGraphemeOffset(p)] == edge;
     }
 
     /// Divides only coincident edges. Ordinary caret queries require no scan.
     private Band band(TextLine line, int offset, float edge, float start, float end) {
-        if ((flags[line.startUtf16()] & AMBIGUOUS) == 0) return new Band(start, end);
+        if ((flags[line.startUTF16()] & AMBIGUOUS) == 0) return new Band(start, end);
         int count = 0, rank = 0;
-        for (int p = line.startUtf16();; p = nextGraphemeOffset(p)) {
+        for (int p = line.startUTF16();; p = nextGraphemeOffset(p)) {
             if (touches(line, p, edge)) {
                 if (p < offset) rank++;
                 count++;
             }
-            if (p == line.endUtf16()) break;
+            if (p == line.endUTF16()) break;
         }
         float step = (end - start) / count;
         return new Band(start + rank * step, start + (rank + 1) * step);
@@ -180,7 +180,7 @@ public final class TextLayoutResult {
     /// Exposes both visual locations at a bidi transition, with affinity choosing the primary.
     public CaretMetrics caretFor(TextPosition position) {
         int p = Objects.checkIndex(position.utf16Offset(), flags.length);
-        if (truncated) p = Math.min(p, lines.getLast().endUtf16());
+        if (truncated) p = Math.min(p, lines.getLast().endUTF16());
         boolean up = position.affinity() == CaretAffinity.UPSTREAM;
         if ((flags[p] & STOP) == 0) p = up ? previousGraphemeOffset(p) : nextGraphemeOffset(p);
         int index = lineAt(p, up);
@@ -189,11 +189,11 @@ public final class TextLayoutResult {
         boolean vertical = writingMode.isVertical();
         float start = vertical ? box.x() : box.y();
         float end = vertical ? box.maxX() : box.maxY();
-        if (line.startUtf16() == line.endUtf16()) {
+        if (line.startUTF16() == line.endUTF16()) {
             float pen = vertical ? box.y() : box.x();
             return new CaretMetrics(point(pen, start), point(pen, end), index, resolvedBaseDirection, null, null);
         }
-        boolean before = p > line.startUtf16(), after = p < line.endUtf16();
+        boolean before = p > line.startUTF16(), after = p < line.endUTF16();
         int previous = previousGraphemeOffset(p);
         boolean useBefore = !after || up && before;
         int anchor = useBefore ? previous : p;
@@ -223,7 +223,7 @@ public final class TextLayoutResult {
             else hi = mid;
         }
         TextLine line = lines.get(lo);
-        int first = line.startUtf16(), limit = line.endUtf16();
+        int first = line.startUTF16(), limit = line.endUTF16();
         if (first == limit) return new TextPosition(first, CaretAffinity.DOWNSTREAM);
         int best = first, ties = 0;
         float nearest = leading[first], distance = Float.POSITIVE_INFINITY;
@@ -260,20 +260,20 @@ public final class TextLayoutResult {
     }
 
     /// Returns disjoint visual rectangles. Partial graphemes are selected as whole clusters.
-    public @Unmodifiable List<Rect> selectionRects(int startUtf16, int endUtf16) {
-        Objects.checkFromToIndex(startUtf16, endUtf16, flags.length - 1);
-        if (startUtf16 == endUtf16) return List.of();
-        if ((flags[startUtf16] & STOP) == 0) startUtf16 = previousGraphemeOffset(startUtf16);
+    public @Unmodifiable List<Rect> selectionRects(int startUTF16, int endUTF16) {
+        Objects.checkFromToIndex(startUTF16, endUTF16, flags.length - 1);
+        if (startUTF16 == endUTF16) return List.of();
+        if ((flags[startUTF16] & STOP) == 0) startUTF16 = previousGraphemeOffset(startUTF16);
         boolean vertical = writingMode.isVertical();
         var result = new ArrayList<Rect>();
         var spans = new ArrayList<Rect>();
-        for (int i = lineAt(startUtf16, false); i < lines.size(); i++) {
+        for (int i = lineAt(startUTF16, false); i < lines.size(); i++) {
             var line = lines.get(i);
-            if (line.startUtf16() >= endUtf16) break;
+            if (line.startUTF16() >= endUTF16) break;
             var box = line.bounds();
             spans.clear();
-            int p = Math.max(startUtf16, line.startUtf16());
-            int limit = Math.min(endUtf16, line.endUtf16());
+            int p = Math.max(startUTF16, line.startUTF16());
+            int limit = Math.min(endUTF16, line.endUTF16());
             while (p < limit) {
                 float first = leading[p], last = trailing[p];
                 p = nextGraphemeOffset(p);

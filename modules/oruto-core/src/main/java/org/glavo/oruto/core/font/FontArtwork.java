@@ -134,7 +134,7 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
     /// Reports support for pre-flattening light hinting.
     @Override public boolean supportsAutoLightHinting(FontResourceId id) {
         @Nullable var face = faces.get(id);
-        return !closed && face != null && (face.hasTrueTypeOutlines() || face.hasCffOutlines());
+        return !closed && face != null && (face.hasTrueTypeOutlines() || face.hasCFFOutlines());
     }
 
     /// Emits a fitted outline at the requested physical size.
@@ -160,7 +160,7 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
                          PathSink sink, OutlineHinting hinting, boolean raster) {
         if (closed) return false;
         @Nullable var base = faces.get(id);
-        if (base == null || !base.hasTrueTypeOutlines() && !base.hasCffOutlines()) return false;
+        if (base == null || !base.hasTrueTypeOutlines() && !base.hasCFFOutlines()) return false;
         FontFace instance;
         if (coords.equals(base.variations())) {
             instance = base;
@@ -217,7 +217,7 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
             if (vector != null) return vector;
         }
         @Nullable var renderer = svgRenderer;
-        if (renderer != null && face.hasSvgGlyph(gid)) {
+        if (renderer != null && face.hasSVGGlyph(gid)) {
             var key = new Vector(id, gid, size, foreground, VariationCoordinates.DEFAULT);
             @Nullable var vector = vectors.computeIfAbsent(key, ignored -> {
                 @Nullable var palette = face.colorPalette();
@@ -227,7 +227,7 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
                             .2126f * foreground.c0() + .7152f * foreground.c1() + .0722f * foreground.c2() > .5f);
                     for (int i = 0; i < palette.colorCount(); i++) colors.add(palette.color(index, i));
                 }
-                return renderer.render(id, Objects.requireNonNull(face.findSvgGlyph(gid)), gid,
+                return renderer.render(id, Objects.requireNonNull(face.findSVGGlyph(gid)), gid,
                         face.unitsPerEm(), size, foreground, List.copyOf(colors));
             });
             if (vectors.size() > 256) vectors.pollFirstEntry();

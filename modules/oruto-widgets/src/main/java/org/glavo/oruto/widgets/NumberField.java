@@ -7,7 +7,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.style.*;
 import org.glavo.oruto.core.widgets.*;
-import org.glavo.oruto.spi.ime.ImeInputMode;
+import org.glavo.oruto.spi.ime.IMEInputMode;
 import org.glavo.oruto.widgets.icon.*;
 import org.glavo.oruto.theme.*;
 import org.jetbrains.annotations.*;
@@ -164,7 +164,7 @@ public final class NumberField extends Component {
 
     @Override protected Widget build(BuildContext cx) {
         var editor = TextField.controlled(Signal.computed(this::display), draft::set)
-                .inputMode(ImeInputMode.NUMERIC).size(size).invalid(invalid).readOnly(locked.peek())
+                .inputMode(IMEInputMode.NUMERIC).size(size).invalid(invalid).readOnly(locked.peek())
                 .onSubmit(() -> commit(0));
         field = editor;
         if (semanticName() != null) editor.input().semanticName(semanticName());

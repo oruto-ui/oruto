@@ -1,6 +1,6 @@
 package org.glavo.oruto.gpu.metal.internal;
 
-import org.glavo.oruto.spi.gpu.GpuViewport;
+import org.glavo.oruto.spi.gpu.GPUViewport;
 import java.lang.foreign.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import static java.lang.foreign.MemoryLayout.structLayout;
@@ -38,7 +38,7 @@ public final class MetalStructs {
     }
 
     /// Preserves the top-left origin and unit depth range.
-    public static MemorySegment viewport(Arena arena, GpuViewport vp) {
+    public static MemorySegment viewport(Arena arena, GPUViewport vp) {
         return arena.allocateFrom(JAVA_DOUBLE, vp.x(), vp.y(), vp.width(), vp.height(), 0, 1);
     }
 

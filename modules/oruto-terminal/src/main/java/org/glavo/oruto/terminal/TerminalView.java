@@ -14,10 +14,10 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.scene.composition.CompositionSlot;
 import org.glavo.oruto.spi.clipboard.DataTransfer;
 import org.glavo.oruto.spi.host.ColorScheme;
-import org.glavo.oruto.spi.ime.ImeAnchor;
-import org.glavo.oruto.spi.ime.ImeEvent;
-import org.glavo.oruto.spi.ime.ImeEventKind;
-import org.glavo.oruto.spi.ime.ImeTextOrientation;
+import org.glavo.oruto.spi.ime.IMEAnchor;
+import org.glavo.oruto.spi.ime.IMEEvent;
+import org.glavo.oruto.spi.ime.IMEEventKind;
+import org.glavo.oruto.spi.ime.IMETextOrientation;
 import org.glavo.oruto.text.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -405,11 +405,11 @@ public final class TerminalView extends Control<TerminalView, TerminalViewBehavi
     @Override public long editRevision() { return revision; }
 
     /// Keeps unconfirmed text out of the guest stream.
-    @Override public void applyImeEvent(ImeEvent event) {
-        if (event.kind() == ImeEventKind.START_COMPOSITION) return;
-        boolean commit = event.kind() == ImeEventKind.COMMIT;
+    @Override public void applyImeEvent(IMEEvent event) {
+        if (event.kind() == IMEEventKind.START_COMPOSITION) return;
+        boolean commit = event.kind() == IMEEventKind.COMMIT;
         applyTextEdit(new TextEditTransaction(sessionId(), revision, input.nextSequence(), 0, 0,
-                commit ? event.text() : "", commit || event.kind() == ImeEventKind.CANCEL ? "" : event.text(), 0, 0));
+                commit ? event.text() : "", commit || event.kind() == IMEEventKind.CANCEL ? "" : event.text(), 0, 0));
     }
 
     /// Rejects duplicate, stale or retired host edits.
@@ -430,11 +430,11 @@ public final class TerminalView extends Control<TerminalView, TerminalViewBehavi
     }
 
     /// Positions the candidate window at the terminal cursor in window coordinates.
-    @Override public ImeAnchor imeAnchor() {
+    @Override public IMEAnchor imeAnchor() {
         var box = hitEntry().worldBounds();
         var local = caret();
         var cell = new Rect(box.x() + local.x(), box.y() + local.y(), cellWidth, cellHeight);
-        return new ImeAnchor(cell, cell, ImeTextOrientation.HORIZONTAL);
+        return new IMEAnchor(cell, cell, IMETextOrientation.HORIZONTAL);
     }
 
     /// Local scrollbar extent supplied by the most recent measurement.

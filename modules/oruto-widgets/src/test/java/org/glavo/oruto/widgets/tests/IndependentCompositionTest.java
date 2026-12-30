@@ -36,7 +36,7 @@ final class IndependentCompositionTest {
 
     /// A single raster worker makes thread ownership observable.
     private static SurfacePresenter cpu() {
-        return SurfacePresenter.of(new CpuSurfacePresenter(SceneRenderResources.EMPTY, 1));
+        return SurfacePresenter.of(new CPUSurfacePresenter(SceneRenderResources.EMPTY, 1));
     }
 
     /// Checks a retained software snapshot.

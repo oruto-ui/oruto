@@ -108,24 +108,24 @@ class SwingKeyAndCursorMapperTest {
                 assertEquals(HostKeyAction.REPEAT, keys.get(1).action());
                 assertEquals(HostKeyAction.UP, keys.get(2).action());
                 assertEquals("\ud83d\ude00", keys.getLast().text());
-                var edits = new ArrayList<ImeEvent>();
-                var ime = Objects.requireNonNull(window.queryCapability(ImeInputCapability.class));
+                var edits = new ArrayList<IMEEvent>();
+                var ime = Objects.requireNonNull(window.queryCapability(IMEInputCapability.class));
                 ime.setListener(edits::add);
-                ime.setActive(true, ImeInputMode.TEXT);
-                ime.updateAnchor(new ImeAnchor(Rect.EMPTY, new Rect(5, 7, 1, 12), ImeTextOrientation.HORIZONTAL));
+                ime.setActive(true, IMEInputMode.TEXT);
+                ime.updateAnchor(new IMEAnchor(Rect.EMPTY, new Rect(5, 7, 1, 12), IMETextOrientation.HORIZONTAL));
                 assertEquals(new Rectangle(5, 7, 1, 12), panel.getInputMethodRequests().getTextLocation(null));
                 panel.dispatchEvent(new InputMethodEvent(panel, InputMethodEvent.INPUT_METHOD_TEXT_CHANGED,
                         new AttributedString("abc").getIterator(), 1, TextHitInfo.leading(1), null));
-                assertEquals(ImeEventKind.COMMIT, edits.getFirst().kind());
+                assertEquals(IMEEventKind.COMMIT, edits.getFirst().kind());
                 assertEquals("a", edits.getFirst().text());
-                assertEquals(ImeEventKind.UPDATE_PREEDIT, edits.getLast().kind());
+                assertEquals(IMEEventKind.UPDATE_PREEDIT, edits.getLast().kind());
                 assertEquals("bc", edits.getLast().text());
                 for (var listener : panel.getFocusListeners()) {
                     listener.focusLost(new FocusEvent(panel, FocusEvent.FOCUS_LOST));
                 }
                 assertEquals(HostPointerAction.CANCEL, pointers.getLast().action());
-                assertEquals(ImeEventKind.CANCEL, edits.getLast().kind());
-                ime.setActive(true, ImeInputMode.PASSWORD);
+                assertEquals(IMEEventKind.CANCEL, edits.getLast().kind());
+                ime.setActive(true, IMEInputMode.PASSWORD);
                 assertFalse(ime.needsSurroundingText());
             }
         });

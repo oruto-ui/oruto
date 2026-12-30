@@ -1,6 +1,6 @@
 package org.glavo.oruto.platform.win32;
 
-import org.glavo.oruto.win32.abi.WindowsAbi;
+import org.glavo.oruto.win32.abi.WindowsABI;
 import org.glavo.oruto.spi.host.*;
 import java.util.Map;
 import org.jetbrains.annotations.Unmodifiable;
@@ -24,7 +24,7 @@ public final class Win32PlatformHostProvider implements PlatformHostProvider {
     /// Checks compatibility before opening any device or window.
     @Override public boolean isAvailable() {
         return System.getProperty("os.name", "").startsWith("Windows")
-                && WindowsAbi.isSupported()
+                && WindowsABI.isSupported()
                 && !Thread.currentThread().isVirtual()
                 && !"Services".equalsIgnoreCase(System.getenv("SESSIONNAME"))
                 && System.getenv("SSH_CONNECTION") == null

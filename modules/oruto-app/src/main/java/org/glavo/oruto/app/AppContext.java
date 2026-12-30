@@ -14,7 +14,7 @@ import org.glavo.oruto.core.host.WindowManager;
 import org.glavo.oruto.core.host.WindowSpec;
 import org.glavo.oruto.core.style.TransitionSpec;
 import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.spi.gpu.GpuHal;
+import org.glavo.oruto.spi.gpu.GPUBackend;
 import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.spi.host.DisplayMedium;
 import org.glavo.oruto.spi.host.PlatformHost;
@@ -22,7 +22,7 @@ import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.NativeHandleCapability;
-import org.glavo.oruto.spi.surface.RemoteGpuCapability;
+import org.glavo.oruto.spi.surface.RemoteGPUCapability;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.core.toast.ToastController;
@@ -74,7 +74,7 @@ public final class AppContext {
     /// Last reported primary display medium.
     private DisplayMedium displayMedium = DisplayMedium.STANDARD;
     /// Ordered GPU candidates selected for new native windows.
-    private @Unmodifiable List<GpuHal> gpuCandidates = List.of();
+    private @Unmodifiable List<GPUBackend> gpuCandidates = List.of();
     /// Presenter selected when a windowless session acquires a primary surface.
     private final Signal<@Nullable AppPresenter> primaryPresenter = Signal.of(null);
     /// GPU atlas budget applied to presenters opened for secondary windows.
@@ -430,8 +430,8 @@ public final class AppContext {
                 .background(theme.peek().palette().canvas())
                 .presenterFactory(surface -> {
                     var selected = surface.queryCapability(NativeHandleCapability.class) != null
-                            ? gpuCandidates : List.<GpuHal>of();
-                    @Nullable RemoteGpuCapability remote = surface.queryCapability(RemoteGpuCapability.class);
+                            ? gpuCandidates : List.<GPUBackend>of();
+                    @Nullable RemoteGPUCapability remote = surface.queryCapability(RemoteGPUCapability.class);
                     var presenter = new AppPresenter(surface, assets, remote, atlasBudgetBytes, selected);
                     holder[0] = presenter;
                     return presenter;

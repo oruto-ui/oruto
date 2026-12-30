@@ -214,7 +214,7 @@ abstract class MacosSurface implements Surface, CursorCapability, OverlayCapabil
     }
     /// Surface-local capabilities.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        if (type == ImeInputCapability.class) return type.cast(input.ime);
+        if (type == IMEInputCapability.class) return type.cast(input.ime);
         if (type == AccessibilityCapability.class) return accessibility == null ? null : type.cast(accessibility.bridge);
         if (type == NativeHandleCapability.class && !metalBacked) return null;
         if (type == SoftwarePresentCapability.class) return type.cast(pixels);

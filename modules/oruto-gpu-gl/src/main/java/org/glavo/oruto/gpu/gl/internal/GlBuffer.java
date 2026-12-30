@@ -1,25 +1,25 @@
 package org.glavo.oruto.gpu.gl.internal;
 
-import org.glavo.oruto.spi.gpu.GpuBuffer;
-import org.glavo.oruto.spi.gpu.GpuBufferDescriptor;
+import org.glavo.oruto.spi.gpu.GPUBuffer;
+import org.glavo.oruto.spi.gpu.GPUBufferDescriptor;
 import java.lang.foreign.MemorySegment;
 import org.jetbrains.annotations.NotNullByDefault;
 import static org.glavo.oruto.gpu.gl.internal.GlBindings.*;
 
 /// OpenGL vertex/instance buffer backed by `GL_ARRAY_BUFFER`.
 @NotNullByDefault
-final class GlBuffer implements GpuBuffer {
+final class GlBuffer implements GPUBuffer {
     /// Owning logical device.
     final GlDevice device;
     /// Allocation descriptor.
-    private final GpuBufferDescriptor descriptor;
+    private final GPUBufferDescriptor descriptor;
     /// OpenGL buffer object name.
     final int handle;
     /// Prevents further uploads and draws after disposal.
     boolean closed;
 
     /// Allocates an uninitialized GPU buffer object of the requested byte size.
-    GlBuffer(GlDevice device, GpuBufferDescriptor descriptor) {
+    GlBuffer(GlDevice device, GPUBufferDescriptor descriptor) {
         this.device = device;
         this.descriptor = descriptor;
         int id = device.genBuffer();

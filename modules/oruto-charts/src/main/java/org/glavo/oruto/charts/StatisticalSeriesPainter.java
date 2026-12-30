@@ -657,7 +657,7 @@ public final class StatisticalSeriesPainter {
 
     /// Picks white or near-black ink for maximum luminance contrast over {@code background}.
     static Color contrastInk(Color background) {
-        Color lin = background.toLinearSrgb();
+        Color lin = background.toLinearSRGB();
         double luminance = 0.2126 * lin.c0() + 0.7152 * lin.c1() + 0.0722 * lin.c2();
         return luminance > 0.36 ? Color.argb8(0xff0f172a) : Color.WHITE;
     }

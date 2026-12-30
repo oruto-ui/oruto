@@ -52,7 +52,7 @@ public final class Themes {
 
     /// A cool near-neutral with a fixed hue across the lightness scale.
     private static Color gray(float lightness) {
-        return Color.oklch(lightness, .009f, 264, 1).toSrgb();
+        return Color.oklch(lightness, .009f, 264, 1).toSRGB();
     }
 
     /// Decodes an opaque design swatch.

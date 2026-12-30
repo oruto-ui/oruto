@@ -8,7 +8,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
 import java.util.function.Consumer;
-import static org.glavo.oruto.spi.controller.UiNavigationAction.*;
+import static org.glavo.oruto.spi.controller.UINavigationAction.*;
 
 /// Translates device-local samples into window-scoped navigation.
 @NotNullByDefault
@@ -141,7 +141,7 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
     }
 
     /// Handles semantic-only remotes.
-    @Override public void onNavigationAction(long id, UiNavigationAction action, boolean repeat, long time) {
+    @Override public void onNavigationAction(long id, UINavigationAction action, boolean repeat, long time) {
         if (!focused || !session.acceptsNavigation()) return;
         activate(id);
         if (observer != null) observer.onNavigationAction(id, action, repeat, time);
@@ -149,7 +149,7 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
     }
 
     /// Applies feedback only to the originating device.
-    private void navigate(long id, UiNavigationAction action, boolean repeat, long time) {
+    private void navigate(long id, UINavigationAction action, boolean repeat, long time) {
         boolean handled = session.runtime().inputDispatcher().dispatch(new UiNavigationEvent(action, repeat, id, time));
         if (!handled && action == CANCEL) session.cancelPopup();
         if (haptics && (action == CONFIRM || !handled && (action == LEFT || action == RIGHT || action == UP || action == DOWN))) {

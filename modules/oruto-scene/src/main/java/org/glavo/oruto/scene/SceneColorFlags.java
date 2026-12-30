@@ -22,7 +22,7 @@ public final class SceneColorFlags {
     public static int flagsOf(ColorSpace space) {
         int flags = NONE;
         if (space.isWideGamut()) flags |= WIDE_GAMUT;
-        if (space.isHdr()) flags |= HDR;
+        if (space.isHDR()) flags |= HDR;
         return flags;
     }
 

@@ -17,7 +17,7 @@ import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.controller.*;
 import org.glavo.oruto.spi.external.*;
 import org.glavo.oruto.spi.host.*;
-import org.glavo.oruto.spi.ime.ImeInputCapability;
+import org.glavo.oruto.spi.ime.IMEInputCapability;
 import org.glavo.oruto.spi.nativeview.NativeViewHostCapability;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.*;
@@ -162,7 +162,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         active = surface.lifecycleState() == SurfaceLifecycleState.ACTIVE;
         ui.bindSurfaceGeneration(surface.surfaceGeneration());
         @Nullable var clipboard = host.queryCapability(ClipboardCapability.class);
-        @Nullable var ime = surface.queryCapability(ImeInputCapability.class);
+        @Nullable var ime = surface.queryCapability(IMEInputCapability.class);
         @Nullable var bridge = surface.queryCapability(AccessibilityCapability.class);
         pump = new FramePump(surface, presenter, tracker, executor, false, host::nanoTime,
                 surface::compositionIntervalNanos, () -> true);
@@ -722,7 +722,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     /// Transfers the GPU lease for an accelerated main view.
     public @Nullable ExternalSharedFrame resolveExternalSharedFrame(ExternalSurfaceId id) { return mirrorCoordinator.resolveExternalSharedFrame(id); }
     /// Resolves an offscreen hardware Z-buffered 3D frame descriptor for an accelerated main view.
-    public @Nullable External3dFrame resolveExternal3dFrame(ExternalSurfaceId id) { return mirrorCoordinator.resolveExternal3dFrame(id); }
+    public @Nullable External3DFrame resolveExternal3dFrame(ExternalSurfaceId id) { return mirrorCoordinator.resolveExternal3dFrame(id); }
     /// Releases cached GPU 3D resources for all retired and currently mounted channels on {@code deviceGeneration}.
     public void releaseExternal3dResources(long deviceGeneration) { mirrorCoordinator.releaseExternal3dResources(deviceGeneration); }
     /// Drains any unmounted 3D producers and releases their resources for {@code deviceGeneration}.

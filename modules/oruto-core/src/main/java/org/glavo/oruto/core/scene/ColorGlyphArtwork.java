@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
 
 /// Records baseline-relative glyph fragments for either renderer.
 @NotNullByDefault
-public final class ColorGlyphArtwork implements ColrPainter {
+public final class ColorGlyphArtwork implements COLRPainter {
     /// Design-space face.
     private final FontFace face;
     /// Nested drawing scopes.
@@ -98,7 +98,7 @@ public final class ColorGlyphArtwork implements ColrPainter {
     public void popClip() { pop(); }
 
     /// Uses the corresponding scene compositing operator when available.
-    public void pushLayer(ColrCompositeMode mode) {
+    public void pushLayer(COLRCompositeMode mode) {
         BlendMode blend = switch (mode) {
             case DEST_IN -> BlendMode.DST_IN;
             case DEST_OUT -> BlendMode.DST_OUT;
@@ -130,7 +130,7 @@ public final class ColorGlyphArtwork implements ColrPainter {
     public void fillSolid(Color color) { fill(Brush.solid(color)); }
 
     /// Normalizes stop offsets into `[0, 1]` and returns the original `[min, max]` interval.
-    private static List<ColorStop> stops(ColrColorLine line, float[] range) {
+    private static List<ColorStop> stops(COLRColorLine line, float[] range) {
         var list = new ArrayList<ColorStop>();
         int count = line.stopCount();
         if (count == 0) {
@@ -173,7 +173,7 @@ public final class ColorGlyphArtwork implements ColrPainter {
     }
 
     /// Converts extend modes.
-    private static GradientSpread spread(ColrExtend mode) {
+    private static GradientSpread spread(COLRExtend mode) {
         return switch (mode) {
             case PAD -> GradientSpread.CLAMP;
             case REFLECT -> GradientSpread.REFLECT;
@@ -182,7 +182,7 @@ public final class ColorGlyphArtwork implements ColrPainter {
     }
 
     /// Projects the end point perpendicular to the rotation axis.
-    public void fillLinearGradient(Point a, Point b, Point axis, ColrExtend mode, ColrColorLine line) {
+    public void fillLinearGradient(Point a, Point b, Point axis, COLRExtend mode, COLRColorLine line) {
         float x = axis.x()-a.x(), y = axis.y()-a.y();
         float norm = x*x + y*y;
         if (norm > 0) {
@@ -197,7 +197,7 @@ public final class ColorGlyphArtwork implements ColrPainter {
     }
 
     /// Paints a radial ramp, remapping `[lo, hi]` before reversing when `r0 > r1`.
-    public void fillRadialGradient(Point a, float r0, Point b, float r1, ColrExtend mode, ColrColorLine line) {
+    public void fillRadialGradient(Point a, float r0, Point b, float r1, COLRExtend mode, COLRColorLine line) {
         float[] range = new float[2];
         var stops = stops(line, range);
         if (range[0] != 0f || range[1] != 1f) {
@@ -230,7 +230,7 @@ public final class ColorGlyphArtwork implements ColrPainter {
     }
 
     /// Interpolates adjacent sweep color stops in sRGB space across the inverse-transformed bounds.
-    public void fillSweepGradient(Point center, float start, float end, ColrExtend mode, ColrColorLine line) {
+    public void fillSweepGradient(Point center, float start, float end, COLRExtend mode, COLRColorLine line) {
         if (line.stopCount() == 0 || start == end) return;
         float[] range = new float[2];
         var stops = stops(line, range);
@@ -265,10 +265,10 @@ public final class ColorGlyphArtwork implements ColrPainter {
         for (int i = 0; i < 360; i += 2) {
             float rel = ((i + 1f - s0) % 360f + 360f) % 360f;
             float t;
-            if (mode == ColrExtend.REPEAT) {
+            if (mode == COLRExtend.REPEAT) {
                 t = rel / span;
                 t -= (float) Math.floor(t);
-            } else if (mode == ColrExtend.REFLECT) {
+            } else if (mode == COLRExtend.REFLECT) {
                 t = rel / span;
                 t = Math.abs((float) Math.IEEEremainder(t, 2f));
             } else if (rel <= span) {
@@ -301,8 +301,8 @@ public final class ColorGlyphArtwork implements ColrPainter {
             if (t <= o1) {
                 if (o1 <= o0) return stops.get(j + 1).color();
                 float u = (t - o0) / (o1 - o0);
-                var c0 = stops.get(j).color().toSrgb();
-                var c1 = stops.get(j + 1).color().toSrgb();
+                var c0 = stops.get(j).color().toSRGB();
+                var c1 = stops.get(j + 1).color().toSRGB();
                 return Color.srgb(c0.c0() + (c1.c0() - c0.c0()) * u,
                         c0.c1() + (c1.c1() - c0.c1()) * u,
                         c0.c2() + (c1.c2() - c0.c2()) * u,

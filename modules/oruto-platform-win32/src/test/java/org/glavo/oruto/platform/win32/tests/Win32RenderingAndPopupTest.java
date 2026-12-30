@@ -29,9 +29,9 @@ import org.glavo.oruto.image.PixelFormat;
 import org.glavo.oruto.platform.win32.PopupPositioner;
 import org.glavo.oruto.platform.win32.Win32PlatformHost;
 import org.glavo.oruto.platform.win32.internal.Win32Ime;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.spi.host.WindowDescriptor;
-import org.glavo.oruto.spi.ime.ImeInputCapability;
+import org.glavo.oruto.spi.ime.IMEInputCapability;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.NativeHandleCapability;
 import org.glavo.oruto.spi.surface.PopupAnchor;
@@ -69,7 +69,7 @@ class Win32RenderingAndPopupTest {
             ui.commitFrame(host.nanoTime());
             var capability = Objects.requireNonNull(window.queryCapability(SoftwarePresentCapability.class));
             assertNull(capability.acquireFrame(0, 10));
-            assertTrue(new CpuSurfacePresenter().present(window, Objects.requireNonNull(ui.lastScene()), (Rect) null));
+            assertTrue(new CPUSurfacePresenter().present(window, Objects.requireNonNull(ui.lastScene()), (Rect) null));
             MemorySegment dib;
             try (var frame = Objects.requireNonNull(capability.acquireFrame(25, 10))) {
                 dib = frame.pixels();
@@ -117,7 +117,7 @@ class Win32RenderingAndPopupTest {
             host.setUncaughtUpcallHandler(errors::add);
             var window = host.createWindow(WINDOW);
             var ui = new UiRuntime();
-            try (var session = new WindowHostSession(host, window, ui, new CpuSurfacePresenter()::present,
+            try (var session = new WindowHostSession(host, window, ui, new CPUSurfacePresenter()::present,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var clicks = new AtomicInteger();
                 var button = Button.of("Test", clicks::incrementAndGet);
@@ -169,9 +169,9 @@ class Win32RenderingAndPopupTest {
             host.setUncaughtUpcallHandler(errors::add);
             var window = host.createWindow(WINDOW);
             long ownerHwnd = Objects.requireNonNull(window.queryCapability(NativeHandleCapability.class)).nativeHandle();
-            var ownerIme = (Win32Ime) Objects.requireNonNull(window.queryCapability(ImeInputCapability.class));
+            var ownerIme = (Win32Ime) Objects.requireNonNull(window.queryCapability(IMEInputCapability.class));
             var ui = new UiRuntime();
-            try (var session = new WindowHostSession(host, window, ui, new CpuSurfacePresenter()::present,
+            try (var session = new WindowHostSession(host, window, ui, new CPUSurfacePresenter()::present,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var ownerButton = Button.of("Open");
                 session.mount(ownerButton);

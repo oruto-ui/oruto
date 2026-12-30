@@ -25,15 +25,15 @@ class WebPlatformUtilitiesTest {
              var window = host.createWindow(new WindowDescriptor("Test", new Size(240, 160), false, true))) {
             var desktop = Objects.requireNonNull(host.queryCapability(DesktopLaunchCapability.class));
             var clipboard = Objects.requireNonNull(host.queryCapability(ClipboardCapability.class));
-            var ime = Objects.requireNonNull(window.queryCapability(ImeInputCapability.class));
+            var ime = Objects.requireNonNull(window.queryCapability(IMEInputCapability.class));
             var uri = URI.create("https://example.org/docs");
-            assertFalse(desktop.openUri(uri).join());
+            assertFalse(desktop.openURI(uri).join());
             assertFalse(desktop.openPath(Path.of(".")).join());
-            assertThrows(IllegalArgumentException.class, () -> desktop.openUri(URI.create("javascript:a")));
+            assertThrows(IllegalArgumentException.class, () -> desktop.openURI(URI.create("javascript:a")));
             run(host, () -> {
                 try (var tab = new WebProbe(host)) {
                     tab.await("hello");
-                    assertTrue(call(host, () -> desktop.openUri(uri)).join());
+                    assertTrue(call(host, () -> desktop.openURI(uri)).join());
                     assertEquals(uri.toString(), ((Map<?, ?>) JsonCodec.parse(tab.await("open_uri"))).get("uri"));
                     var changes = new CountDownLatch(2);
                     host.eventLoop().post(() -> {
@@ -46,7 +46,7 @@ class WebPlatformUtilitiesTest {
                     assertTrue(changes.await(5, TimeUnit.SECONDS));
                     host.eventLoop().post(() -> {
                         clipboard.setChangeListener(null);
-                        ime.setActive(true, ImeInputOptions.of(ImeInputMode.SEARCH).withMultiline(true).withAutocorrect(false));
+                        ime.setActive(true, IMEInputOptions.of(IMEInputMode.SEARCH).withMultiline(true).withAutocorrect(false));
                     });
                     assertEquals(false, ((Map<?, ?>) JsonCodec.parse(tab.await("clipboard_watch"))).get("enabled"));
                     var state = (Map<?, ?>) JsonCodec.parse(tab.await("ime_state"));

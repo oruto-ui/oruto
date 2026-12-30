@@ -196,9 +196,9 @@ final class PartStyleTest {
     /// Captures the committed range slider in straight RGBA.
     private static byte[] render(UiRuntime ui) {
         var bytes = new byte[180 * 32 * 4];
-        var target = CpuRenderTarget.of(MemorySegment.ofArray(bytes), 180, 32, 720,
+        var target = CPURenderTarget.of(MemorySegment.ofArray(bytes), 180, 32, 720,
                 ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
-        new CpuRenderer().render(Objects.requireNonNull(ui.lastScene()), target);
+        new CPURenderer().render(Objects.requireNonNull(ui.lastScene()), target);
         return bytes;
     }
 

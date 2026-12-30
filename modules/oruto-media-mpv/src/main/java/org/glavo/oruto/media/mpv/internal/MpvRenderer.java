@@ -2,7 +2,7 @@ package org.glavo.oruto.media.mpv.internal;
 
 import org.glavo.oruto.media.mpv.MpvBackendOptions;
 import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
 import org.jetbrains.annotations.NotNullByDefault;
 
 import java.lang.foreign.*;
@@ -72,7 +72,7 @@ final class MpvRenderer implements AutoCloseable {
 
     /// The channel takes a copy before the next render.
     void publish(ExternalSurfaceChannel channel) {
-        channel.submitPixels(width, height, width * 4, GpuTextureFormat.RGBA8_UNORM, false, pixels, List.of());
+        channel.submitPixels(width, height, width * 4, GPUTextureFormat.RGBA8_UNORM, false, pixels, List.of());
         client.api.swap(context);
     }
 

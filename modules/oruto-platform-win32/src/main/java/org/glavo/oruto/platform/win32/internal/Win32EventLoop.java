@@ -1,7 +1,7 @@
 package org.glavo.oruto.platform.win32.internal;
 
 import org.glavo.oruto.spi.internal.PlatformAlarms;
-import org.glavo.oruto.win32.abi.WindowsAbi;
+import org.glavo.oruto.win32.abi.WindowsABI;
 import org.glavo.oruto.spi.dialog.FileDialogCapability;
 import org.glavo.oruto.spi.host.HostEventLoop;
 import org.glavo.oruto.spi.host.SystemAppearanceCapability;
@@ -165,7 +165,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
 
     /// Registers the callback before constructing the private HWND_MESSAGE window.
     public Win32EventLoop() {
-        WindowsAbi.requireSupported();
+        WindowsABI.requireSupported();
         try {
             // A process that already selected its DPI context can refuse this request.
             Win32Dpi.initialize();
@@ -191,7 +191,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
             var method = MethodHandles.lookup().findVirtual(Win32EventLoop.class, "procedure",
                     MethodType.methodType(long.class, MemorySegment.class, int.class, long.class, long.class));
             var stub = Linker.nativeLinker().upcallStub(MethodHandles.explicitCastArguments(
-                    method.bindTo(this), PROCEDURE.toMethodType()), PROCEDURE, arena, WindowsAbi.options());
+                    method.bindTo(this), PROCEDURE.toMethodType()), PROCEDURE, arena, WindowsABI.options());
             var layout = CURRENT.wndClass;
             var wc = arena.allocate(layout);
             wc.set(JAVA_INT, 0, (int) layout.byteSize());

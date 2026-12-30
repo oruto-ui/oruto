@@ -4,7 +4,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.scene3d.math.Aabb;
 import org.glavo.oruto.scene3d.math.Mat4;
 import org.glavo.oruto.scene3d.math.Vec3;
-import org.glavo.oruto.spi.gpu.GpuDepthState;
+import org.glavo.oruto.spi.gpu.GPUDepthState;
 import java.lang.ref.WeakReference;
 import java.util.Arrays;
 import java.util.List;
@@ -53,7 +53,7 @@ final class SoftwareDrawList {
         if (prepared != null && prepared.refersTo(scene) && preparedAspect == aspect) return;
         prepared = null;
         revision++;
-        clear = scene.backgroundColor().toPremultipliedRgba8();
+        clear = scene.backgroundColor().toPremultipliedRGBA8();
         Camera3d camera = scene.camera();
         boolean sameCamera = camera == preparedCamera;
         Mat4 vp = sameCamera && preparedAspect == aspect ? viewProjection : camera.viewProjectionMatrix(aspect);
@@ -76,7 +76,7 @@ final class SoftwareDrawList {
             if (outside(node.mesh().bounds(), i)) continue;
             Color base = node.material().baseColor();
             if (baseColors[i] != base) {
-                tints[i] = base.toLinearSrgb();
+                tints[i] = base.toLinearSRGB();
                 baseColors[i] = base;
             }
             if (node.material().transparent()) {
@@ -85,7 +85,7 @@ final class SoftwareDrawList {
                 order[--translucent] = ((long) ~Float.floatToIntBits(distance) << 32) | i;
             } else {
                 int at = opaque;
-                if (GpuDepthState.READ_WRITE_LESS.equals(node.material().depthState())) {
+                if (GPUDepthState.READ_WRITE_LESS.equals(node.material().depthState())) {
                     // A bounded insertion window avoids quadratic sorting on large node lists.
                     int start = Math.max(0, opaque - 64);
                     while (at > start && far[i] + 1e-5f < near[(int) order[at - 1]]) {
@@ -113,13 +113,13 @@ final class SoftwareDrawList {
 
     /// The lighting half vector depends on the view direction, independently of viewport aspect.
     private void prepareLighting(Camera3d camera, LightRig3d lights) {
-        Color key = lights.keyColor().toLinearSrgb();
+        Color key = lights.keyColor().toLinearSRGB();
         keyR = key.c0() * lights.keyIntensity();
         keyG = key.c1() * lights.keyIntensity();
         keyB = key.c2() * lights.keyIntensity();
         ambient = lights.ambientIntensity();
-        sky = lights.ambientSky().toLinearSrgb();
-        ground = lights.ambientGround().toLinearSrgb();
+        sky = lights.ambientSky().toLinearSRGB();
+        ground = lights.ambientGround().toLinearSRGB();
         light = lights.keyDirection();
         Vec3 vdRaw = camera.position().sub(camera.target()).normalized();
         view = vdRaw.lengthSquared() < 0.5f ? Vec3.UNIT_Z : vdRaw;

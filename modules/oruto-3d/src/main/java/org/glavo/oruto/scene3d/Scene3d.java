@@ -6,8 +6,8 @@ import org.glavo.oruto.scene3d.math.Mat4;
 import org.glavo.oruto.scene3d.math.Ray;
 import org.glavo.oruto.scene3d.math.Vec3;
 import org.glavo.oruto.scene3d.mesh.Mesh3d;
-import org.glavo.oruto.spi.gpu.GpuCullMode;
-import org.glavo.oruto.spi.gpu.GpuTopology;
+import org.glavo.oruto.spi.gpu.GPUCullMode;
+import org.glavo.oruto.spi.gpu.GPUTopology;
 import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -48,18 +48,18 @@ public record Scene3d(Camera3d camera, LightRig3d lights, Color backgroundColor,
             Node3d node = nodes.get(n);
             if (!node.visible() || !node.pickable()) continue;
             Mesh3d mesh = node.mesh();
-            if (mesh.topology() != GpuTopology.TRIANGLES) continue;
+            if (mesh.topology() != GPUTopology.TRIANGLES) continue;
             float boxT = ray.intersectAabb(node.worldBounds());
             if (!Float.isFinite(boxT) || boxT > bestDist) continue;
 
             Mat4 model = node.transform();
-            GpuCullMode cull = node.material().cullMode();
+            GPUCullMode cull = node.material().cullMode();
             double det3 = model.m00 * ((double) model.m11 * model.m22 - (double) model.m12 * model.m21)
                     - model.m01 * ((double) model.m10 * model.m22 - (double) model.m12 * model.m20)
                     + model.m02 * ((double) model.m10 * model.m21 - (double) model.m11 * model.m20);
             boolean flipWinding = det3 < 0.0;
-            boolean cullFace = cull != GpuCullMode.NONE;
-            boolean swapForTest = (cull == GpuCullMode.FRONT) ^ flipWinding;
+            boolean cullFace = cull != GPUCullMode.NONE;
+            boolean swapForTest = (cull == GPUCullMode.FRONT) ^ flipWinding;
             int idxCount = mesh.indexCount();
             for (int t = 0; t < idxCount; t += 3) {
                 int o0 = mesh.indexAt(t) * Mesh3d.FLOATS_PER_VERTEX;

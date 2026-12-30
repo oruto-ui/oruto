@@ -17,7 +17,7 @@ import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.TweenTransition;
 import org.glavo.oruto.core.widgets.*;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -59,7 +59,7 @@ final class AnimationTransactionAndFlipTest {
         final UiRuntime ui = new UiRuntime();
         /// Allows deterministic sampling through the normal frame pump.
         final WindowHostSession session = new WindowHostSession(host, surface, ui,
-                SurfacePresenter.of(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
+                SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
 
         /// The descriptors attached to the last accepted scene.
         CompositionTrackTable tracks() {

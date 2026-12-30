@@ -105,7 +105,7 @@ final class LinePlacer {
     private void placeMarker(ParagraphLayout.Marker marker, boolean rtl) {
         var buffer = layout.shapeMarker(marker, rtl);
         for (int i = 0; i < buffer.size; i++) {
-            buffer.clusters[i] = buffer.clusterEnds[i] = lines.getLast().endUtf16();
+            buffer.clusters[i] = buffer.clusterEnds[i] = lines.getLast().endUTF16();
         }
         if (buffer.size > 0) glyphs(marker.item(), buffer, 0, buffer.size, rtl);
     }
@@ -172,7 +172,7 @@ final class LinePlacer {
             float pos = rtl ? pen : origin;
             for (int p = a; p < b; p = layout.next(p)) {
                 if (rtl) layout.flags[p] |= ParagraphLayout.RTL;
-                if (layout.widths[p] == 0) layout.flags[lines.getLast().startUtf16()] |= ParagraphLayout.AMBIGUOUS;
+                if (layout.widths[p] == 0) layout.flags[lines.getLast().startUTF16()] |= ParagraphLayout.AMBIGUOUS;
                 leading[p] = pos;
                 pos += rtl ? -layout.widths[p] : layout.widths[p];
                 trailing[p] = layout.next(p) == b ? (rtl ? origin : pen) : pos;

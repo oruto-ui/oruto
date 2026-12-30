@@ -33,7 +33,7 @@ final class DirtyTileBitmapRenderTest {
 
     /// Corner updates and propagated samples match a full rendering.
     @Test void corners() {
-        var renderer = new CpuRenderer(4);
+        var renderer = new CPURenderer(4);
         var damage = DamageRegion.of(List.of(new Rect(25, 25, 6, 6), new Rect(640, 480, 4, 4)));
         for (boolean blur : new boolean[]{false, true}) {
             var pixels = MemorySegment.ofArray(new byte[W * H * 4]);
@@ -63,13 +63,13 @@ final class DirtyTileBitmapRenderTest {
     /// More than 64 dirty tiles force parallel staging, with a large untouched hole and row padding.
     @Test void holes() {
         var damage = DamageRegion.of(List.of(new Rect(35, 37, 125, 410), new Rect(505, 40, 137, 410)));
-        var renderer = new CpuRenderer(4);
+        var renderer = new CPURenderer(4);
         try (var shared = Arena.ofShared(); var confined = Arena.ofConfined()) {
             for (var arena : new Arena[]{shared, confined}) for (var format : ScenePixelFormat.values()) {
                 int stride = W * format.bytesPerPixel() + 11;
                 var pixels = arena.allocate(stride * H);
                 var space = format == ScenePixelFormat.RGBA16_FLOAT ? ColorSpace.EXTENDED_LINEAR_SRGB : ColorSpace.SRGB;
-                var dst = CpuRenderTarget.of(pixels, W, H, stride, format, SceneAlphaMode.OPAQUE, space);
+                var dst = CPURenderTarget.of(pixels, W, H, stride, format, SceneAlphaMode.OPAQUE, space);
                 renderer.render(scene(Color.WHITE, false), dst);
                 pixels.fill((byte) 77);
                 renderer.render(scene(Color.BLACK, false), dst, SceneRenderResources.EMPTY, damage);

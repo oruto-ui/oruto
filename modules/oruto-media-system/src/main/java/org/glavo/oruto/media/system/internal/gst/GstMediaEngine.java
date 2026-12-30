@@ -5,7 +5,7 @@ import org.glavo.oruto.media.spi.MediaEngineCallbacks;
 import org.glavo.oruto.media.system.internal.SystemEngine;
 import org.glavo.oruto.media.system.internal.MediaAbi;
 import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -285,7 +285,7 @@ public final class GstMediaEngine extends SystemEngine {
             try {
                 long bytes = map.get(JAVA_LONG, 24);
                 int pitch = MediaAbi.pitch(w, h, bytes);
-                if (current()) channel.submitPixels(w, h, pitch, GpuTextureFormat.RGBA8_UNORM,
+                if (current()) channel.submitPixels(w, h, pitch, GPUTextureFormat.RGBA8_UNORM,
                         false, map.get(ADDRESS, 16).reinterpret(bytes), List.of());
             } finally {
                 callVPP(fn("gst_buffer_unmap"), buffer, map);

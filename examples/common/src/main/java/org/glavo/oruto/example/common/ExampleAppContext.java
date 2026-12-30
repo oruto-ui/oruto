@@ -3,7 +3,7 @@ package org.glavo.oruto.example.common;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
-import org.glavo.oruto.spi.gpu.GpuHal;
+import org.glavo.oruto.spi.gpu.GPUBackend;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.NativeHandleCapability;
@@ -49,14 +49,14 @@ public final class ExampleAppContext {
     /// Active presenter exposing backend label diagnostics.
     private final ExamplePresenter presenter;
     /// Optional GPU HAL selected for this session when running interactively on native surfaces.
-    private final @Nullable GpuHal gpuHal;
+    private final @Nullable GPUBackend gpuHal;
 
     /// Bundles initialized host resources for one example session.
     ExampleAppContext(PlatformHost host, WindowSurface window, WindowHostSession session,
                       ExampleFonts fonts, ExampleImageRegistry images, ResourceLifecycleTracker tracker,
                       ExecutorService jobs, Signal<Theme> theme, Signal<Boolean> followSystem,
                       Signal<Locale> locale, Signal<Boolean> followSystemLocale,
-                      boolean interactive, ExamplePresenter presenter, @Nullable GpuHal gpuHal) {
+                      boolean interactive, ExamplePresenter presenter, @Nullable GPUBackend gpuHal) {
         this.host = host;
         this.window = window;
         this.session = session;
@@ -138,7 +138,7 @@ public final class ExampleAppContext {
 
     /// Creates an isolated window presenter sharing the session's selected GPU backend when supported.
     public ExamplePresenter createWindowPresenter(WindowSurface target, SceneRenderResources resources, long atlasBudgetBytes) {
-        @Nullable GpuHal selected = gpuHal != null && target.queryCapability(NativeHandleCapability.class) != null
+        @Nullable GPUBackend selected = gpuHal != null && target.queryCapability(NativeHandleCapability.class) != null
                 ? gpuHal : null;
         return new ExamplePresenter(target, resources, selected, atlasBudgetBytes);
     }

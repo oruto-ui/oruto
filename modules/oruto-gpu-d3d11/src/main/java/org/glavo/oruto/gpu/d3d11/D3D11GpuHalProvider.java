@@ -11,7 +11,7 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Discovers a complete 64-bit Windows Direct3D runtime.
 @NotNullByDefault
-public final class D3D11GpuHalProvider implements GpuHalProvider {
+public final class D3D11GpuHalProvider implements GPUBackendProvider {
     /// Service loader entry point.
     public D3D11GpuHalProvider() {}
 
@@ -19,7 +19,7 @@ public final class D3D11GpuHalProvider implements GpuHalProvider {
     @Override public String id() { return "d3d11"; }
 
     /// Advertised backend family.
-    @Override public GpuBackendKind kind() { return GpuBackendKind.D3D11; }
+    @Override public GPUBackendKind kind() { return GPUBackendKind.D3D11; }
 
     /// Standard native priority.
     @Override public int priority() { return 100; }
@@ -31,13 +31,13 @@ public final class D3D11GpuHalProvider implements GpuHalProvider {
     }
 
     /// Creates a hardware-first Direct3D factory.
-    @Override public GpuHal create() { return new D3D11GpuHal(); }
+    @Override public GPUBackend create() { return new D3D11GpuHal(); }
 
     /// Returns an immutable snapshot in native enumeration order without opening a swapchain.
-    @Override public @Unmodifiable List<GpuAdapterInfo> enumerateAdapters(NativeSurfaceKind surface) {
+    @Override public @Unmodifiable List<GPUAdapterInfo> enumerateAdapters(NativeSurfaceKind surface) {
         return isAvailable(surface) ? DxgiAdapters.enumerateAdapters() : List.of();
     }
 
     /// Binds a physical index from the current enumeration without automatic substitution.
-    @Override public GpuHal create(int adapterIndex) { return new D3D11GpuHal(adapterIndex); }
+    @Override public GPUBackend create(int adapterIndex) { return new D3D11GpuHal(adapterIndex); }
 }

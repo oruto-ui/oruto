@@ -16,5 +16,5 @@ open module org.glavo.oruto.example.gallery.tests {
     requires org.glavo.oruto.example.gallery;
 
     uses org.glavo.oruto.spi.host.PlatformHostProvider;
-    uses org.glavo.oruto.spi.gpu.GpuHalProvider;
+    uses org.glavo.oruto.spi.gpu.GPUBackendProvider;
 }

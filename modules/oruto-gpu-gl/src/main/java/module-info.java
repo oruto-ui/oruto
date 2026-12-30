@@ -7,6 +7,6 @@ module org.glavo.oruto.gpu.gl {
     requires transitive org.glavo.oruto.spi;
 
     exports org.glavo.oruto.gpu.gl;
-    provides org.glavo.oruto.spi.gpu.GpuHalProvider
+    provides org.glavo.oruto.spi.gpu.GPUBackendProvider
             with org.glavo.oruto.gpu.gl.GlGpuHalProvider, org.glavo.oruto.gpu.gl.GlesGpuHalProvider;
 }

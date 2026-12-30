@@ -10,11 +10,11 @@ import static org.glavo.oruto.gpu.vulkan.internal.VkUtil.*;
 
 /// Optimal color image or borrowed swapchain image with a single subresource.
 @NotNullByDefault
-final class VulkanTexture implements GpuTexture {
+final class VulkanTexture implements GPUTexture {
     /// Dispatch owner.
     final VulkanDevice d;
     /// Physical size and permitted operations.
-    private final GpuTextureDescriptor desc;
+    private final GPUTextureDescriptor desc;
     /// Native pixel encoding.
     final int format;
     /// Image object.
@@ -33,8 +33,8 @@ final class VulkanTexture implements GpuTexture {
     boolean closed;
 
     /// Maps color targets to hardware-encoded sRGB, retaining linear atlas data.
-    private static int encoding(GpuTextureDescriptor desc) {
-        boolean target = (desc.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) != 0;
+    private static int encoding(GPUTextureDescriptor desc) {
+        boolean target = (desc.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) != 0;
         return switch (desc.format()) {
             case RGBA8_UNORM -> target ? 43 : 37;
             case BGRA8_UNORM -> target ? 50 : 44;
@@ -46,15 +46,15 @@ final class VulkanTexture implements GpuTexture {
     }
 
     /// Allocates an owned texture.
-    VulkanTexture(VulkanDevice d, GpuTextureDescriptor desc) {
+    VulkanTexture(VulkanDevice d, GPUTextureDescriptor desc) {
         this(d, desc, 0, encoding(desc));
     }
 
     /// Wraps a presentation image with a borrowed allocation.
-    VulkanTexture(VulkanDevice d, long image, int width, int height, GpuTextureFormat format, boolean sampled) {
-        this(d, new GpuTextureDescriptor(width, height, format,
-                GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.COPY_SRC.mask()
-                        | (sampled ? GpuTextureUsage.SAMPLED.mask() : 0), "Backbuffer"),
+    VulkanTexture(VulkanDevice d, long image, int width, int height, GPUTextureFormat format, boolean sampled) {
+        this(d, new GPUTextureDescriptor(width, height, format,
+                GPUTextureUsage.RENDER_TARGET.mask() | GPUTextureUsage.COPY_SRC.mask()
+                        | (sampled ? GPUTextureUsage.SAMPLED.mask() : 0), "Backbuffer"),
                 image, switch (format) {
                     case BGRA8_UNORM -> 50;
                     case RGBA16_FLOAT -> 97;
@@ -64,17 +64,17 @@ final class VulkanTexture implements GpuTexture {
     }
 
     /// Creates views only for sampleable or renderable images.
-    VulkanTexture(VulkanDevice d, GpuTextureDescriptor desc, long borrowed, int format) {
+    VulkanTexture(VulkanDevice d, GPUTextureDescriptor desc, long borrowed, int format) {
         this(d, desc, borrowed, format, false);
     }
 
     /// Export images use linear tiling and dedicated external memory.
-    VulkanTexture(VulkanDevice d, GpuTextureDescriptor desc, long borrowed, int format, boolean export) {
+    VulkanTexture(VulkanDevice d, GPUTextureDescriptor desc, long borrowed, int format, boolean export) {
         this(d, desc, borrowed, format, export, -1, 0);
     }
 
     /// Imports a single-plane DMA-BUF, transferring only a duplicated fd to the driver.
-    VulkanTexture(VulkanDevice d, GpuTextureDescriptor desc, long borrowed, int format, boolean export,
+    VulkanTexture(VulkanDevice d, GPUTextureDescriptor desc, long borrowed, int format, boolean export,
                   int sourceFd, int pitch) {
         this.d = d;
         this.desc = desc;
@@ -82,8 +82,8 @@ final class VulkanTexture implements GpuTexture {
         this.transferSrc = !export && format != 126;
         image = borrowed;
         int usage = format == 126 ? 32 : 3;
-        if (format != 126 && (usageMask() & GpuTextureUsage.SAMPLED.mask()) != 0) usage |= 4;
-        if (format != 126 && (usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) != 0) usage |= 16;
+        if (format != 126 && (usageMask() & GPUTextureUsage.SAMPLED.mask()) != 0) usage |= 4;
+        if (format != 126 && (usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) != 0) usage |= 16;
         try (var a = Arena.ofConfined()) {
             var out = a.allocate(JAVA_LONG);
             if (borrowed == 0) {
@@ -167,7 +167,7 @@ final class VulkanTexture implements GpuTexture {
     @Override public int height() { return desc.height(); }
 
     /// Logical format before attachment encoding.
-    @Override public GpuTextureFormat format() { return desc.format(); }
+    @Override public GPUTextureFormat format() { return desc.format(); }
 
     /// Requested usage flags.
     @Override public int usageMask() { return desc.usageMask(); }
@@ -275,7 +275,7 @@ final class VulkanTexture implements GpuTexture {
     @Override public void uploadRegion(int x, int y, int w, int h, MemorySegment bytes, int stride) {
         int row = validate(x, y, w, h, bytes, stride);
         if (memory == 0) throw new IllegalArgumentException("Borrowed image");
-        if ((usageMask() & GpuTextureUsage.COPY_DST.mask()) == 0) {
+        if ((usageMask() & GPUTextureUsage.COPY_DST.mask()) == 0) {
             throw new IllegalArgumentException("Texture lacks COPY_DST usage");
         }
         d.requireTransferable(this);
@@ -284,7 +284,7 @@ final class VulkanTexture implements GpuTexture {
             d.transfer(cmd -> {
                 transition(cmd, 7);
                 d.vk.cmdCopyBufferToImage(cmd, staging.handle, image, 7, 1, region(a, x, y, w, h));
-                if ((usageMask() & GpuTextureUsage.SAMPLED.mask()) != 0) transition(cmd, 5);
+                if ((usageMask() & GPUTextureUsage.SAMPLED.mask()) != 0) transition(cmd, 5);
             });
         }
     }

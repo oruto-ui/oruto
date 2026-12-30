@@ -3,7 +3,7 @@ package org.glavo.oruto.shader.tests;
 import org.glavo.oruto.shader.bundle.*;
 import org.glavo.oruto.shader.ir.ShaderStage;
 import org.glavo.oruto.shader.ir.ShaderType;
-import org.glavo.oruto.shader.ui.OrutoUiShaders;
+import org.glavo.oruto.shader.ui.OrutoUIShaders;
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
@@ -17,19 +17,19 @@ import static org.junit.jupiter.api.Assertions.*;
 final class ShaderBundleCodecTest {
     /// Both decoder overloads preserve canonical order and isolate all mutable storage.
     @Test void roundTrip() {
-        var bundle = OrutoUiShaders.compileBundle();
+        var bundle = OrutoUIShaders.compileBundle();
         var data = ShaderBundleCodec.encode(bundle);
         var header = ByteBuffer.wrap(data);
         assertEquals(0x4f534844, header.getInt());
         assertEquals(1, header.getShort());
-        assertArrayEquals(ShaderBundle.sourceDigest(OrutoUiShaders.module()), Arrays.copyOfRange(data, 6, 38));
+        assertArrayEquals(ShaderBundle.sourceDigest(OrutoUIShaders.module()), Arrays.copyOfRange(data, 6, 38));
         var copy = ShaderBundleCodec.decode(MemorySegment.ofArray(data));
         assertEquals(bundle.bundleName(), copy.bundleName());
         assertEquals(bundle.entries(), copy.entries());
         assertEquals(22, copy.entries().size());
         assertArrayEquals(bundle.sourceDigestSha256(), copy.sourceDigestSha256());
         assertArrayEquals(data, ShaderBundleCodec.encode(copy));
-        assertArrayEquals(data, ShaderBundleCodec.encode(ShaderBundle.compile(bundle.bundleName(), OrutoUiShaders.module())));
+        assertArrayEquals(data, ShaderBundleCodec.encode(ShaderBundle.compile(bundle.bundleName(), OrutoUIShaders.module())));
         Arrays.fill(data, (byte) 0);
         for (var e : copy.entries().values()) {
             assertEquals(32, e.uniformSizeBytes());
@@ -58,7 +58,7 @@ final class ShaderBundleCodecTest {
 
     /// Framing errors are rejected before untrusted lengths can drive allocations.
     @Test void corruptData() {
-        var bytes = ShaderBundleCodec.encode(OrutoUiShaders.compileBundle());
+        var bytes = ShaderBundleCodec.encode(OrutoUIShaders.compileBundle());
         for (int n : new int[]{0, 3, 5, 38, 50, bytes.length - 1, bytes.length + 1}) {
             assertThrows(IllegalArgumentException.class, () -> ShaderBundleCodec.decode(Arrays.copyOf(bytes, n)));
         }

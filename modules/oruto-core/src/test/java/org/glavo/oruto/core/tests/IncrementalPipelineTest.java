@@ -53,9 +53,9 @@ final class IncrementalPipelineTest {
     /// Renders the accepted scene into a fresh RGBA surface.
     private static byte[] pixels(UiRuntime ui) {
         var bytes = new byte[256 * 64 * 4];
-        var target = CpuRenderTarget.of(MemorySegment.ofArray(bytes), 256, 64, 1024,
+        var target = CPURenderTarget.of(MemorySegment.ofArray(bytes), 256, 64, 1024,
                 ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
-        new CpuRenderer().render(Objects.requireNonNull(ui.lastScene()), target);
+        new CPURenderer().render(Objects.requireNonNull(ui.lastScene()), target);
         return bytes;
     }
 

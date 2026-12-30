@@ -4,7 +4,7 @@ import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.reactive.*;
 import org.glavo.oruto.spi.host.HostEnvironmentInfo;
 import org.glavo.oruto.spi.host.PlatformHost;
-import org.glavo.oruto.spi.ime.ImeAnchor;
+import org.glavo.oruto.spi.ime.IMEAnchor;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.webview.spi.*;
 import java.net.URI;
@@ -166,7 +166,7 @@ public final class WebViewController implements AutoCloseable, WebViewHostCallba
     /// Routes pointer feedback.
     @Override public void onCursorChanged(CursorShape shape) { if (osr != null) osr.cursorShape(shape); }
     /// Routes IME placement.
-    @Override public void onImeAnchorChanged(ImeAnchor value) { if (osr != null) osr.anchor = value; }
+    @Override public void onImeAnchorChanged(IMEAnchor value) { if (osr != null) osr.anchor = value; }
     /// Disposes the engine and application callbacks.
     @Override public void close() {
         closed = true;

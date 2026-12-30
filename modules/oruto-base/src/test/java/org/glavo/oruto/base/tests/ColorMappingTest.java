@@ -46,7 +46,7 @@ class ColorMappingTest {
         assertEquals(1f, Color.linearToHlg(2f));
         assertEquals(1.2f, Color.hlgSystemGamma(1000f), 1e-5f);
         // BT.2408 HLG diffuse white (0.75) maps to ~203 nits (1.0 in extended linear sRGB).
-        Color hlgWhite = Color.of(ColorSpace.REC2100_HLG, 0.75f, 0.75f, 0.75f, 1f).toExtendedLinearSrgb();
+        Color hlgWhite = Color.of(ColorSpace.REC2100_HLG, 0.75f, 0.75f, 0.75f, 1f).toExtendedLinearSRGB();
         assertEquals(1.0f, hlgWhite.c0(), 5e-3f);
         assertEquals(1.0f, hlgWhite.c1(), 5e-3f);
         assertEquals(1.0f, hlgWhite.c2(), 5e-3f);
@@ -62,14 +62,14 @@ class ColorMappingTest {
                 {1f, 1f, 1f}, {0.2f, 0.7f, 0.4f}, {2.5f, 0.3f, 1.2f}, {-0.1f, 0.8f, 1.1f}
         };
         for (float[] s : samples) {
-            Color.linearSrgbToDisplayP3(s[0], s[1], s[2], tmp, 1);
-            Color.displayP3ToLinearSrgb(tmp[1], tmp[2], tmp[3], out, 1);
+            Color.linearSRGBToDisplayP3(s[0], s[1], s[2], tmp, 1);
+            Color.displayP3ToLinearSRGB(tmp[1], tmp[2], tmp[3], out, 1);
             assertEquals(s[0], out[1], 1e-5f);
             assertEquals(s[1], out[2], 1e-5f);
             assertEquals(s[2], out[3], 1e-5f);
 
-            Color.linearSrgbToRec2020(s[0], s[1], s[2], tmp, 1);
-            Color.rec2020ToLinearSrgb(tmp[1], tmp[2], tmp[3], out, 1);
+            Color.linearSRGBToRec2020(s[0], s[1], s[2], tmp, 1);
+            Color.rec2020ToLinearSRGB(tmp[1], tmp[2], tmp[3], out, 1);
             assertEquals(s[0], out[1], 1e-5f);
             assertEquals(s[1], out[2], 1e-5f);
             assertEquals(s[2], out[3], 1e-5f);
@@ -77,22 +77,22 @@ class ColorMappingTest {
 
         Color p3Red = Color.of(ColorSpace.DISPLAY_P3, 1f, 0f, 0f, 1f);
         assertEquals(p3Red, p3Red.toDisplayP3());
-        Color roundTrip = p3Red.toExtendedLinearSrgb().toDisplayP3();
+        Color roundTrip = p3Red.toExtendedLinearSRGB().toDisplayP3();
         assertEquals(1f, roundTrip.c0(), 1e-5f);
         assertEquals(0f, roundTrip.c1(), 1e-5f);
         assertEquals(0f, roundTrip.c2(), 1e-5f);
 
         Color pqWhite = Color.of(ColorSpace.REC2100_PQ, Color.nitsToPq(203f), Color.nitsToPq(203f), Color.nitsToPq(203f), 1f);
-        Color pqLinear = pqWhite.toExtendedLinearSrgb();
+        Color pqLinear = pqWhite.toExtendedLinearSRGB();
         assertEquals(1f, pqLinear.c0(), 1e-4f);
         assertEquals(1f, pqLinear.c1(), 1e-4f);
         assertEquals(1f, pqLinear.c2(), 1e-4f);
-        assertThrows(IllegalArgumentException.class, () -> pqWhite.toExtendedLinearSrgb(0f));
+        assertThrows(IllegalArgumentException.class, () -> pqWhite.toExtendedLinearSRGB(0f));
     }
 
     /// BT.2408 must preserve every SDR value in [0, 1] bit-for-bit across all target headrooms >= 1.0.
     @Test
-    void bt2408IsBitExactIdentityOnSdr() {
+    void bt2408IsBitExactIdentityOnSDR() {
         float[] px = new float[4];
         for (float headroom : new float[]{1.0f, 2.0f, 4.0f}) {
             for (int i = 0; i <= 255; i++) {
@@ -143,7 +143,7 @@ class ColorMappingTest {
                 Color.of(ColorSpace.REC2020, 0f, 1f, 0f, 1f),
                 Color.of(ColorSpace.REC2020, 0f, 0f, 1f, 1f)
         }) {
-            Color lin = primary.toExtendedLinearSrgb();
+            Color lin = primary.toExtendedLinearSRGB();
             float srcLuma = 0.2126f * lin.c0() + 0.7152f * lin.c1() + 0.0722f * lin.c2();
             out[0] = lin.c0();
             out[1] = lin.c1();

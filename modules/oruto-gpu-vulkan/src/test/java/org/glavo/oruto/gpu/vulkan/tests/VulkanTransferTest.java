@@ -18,8 +18,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 class VulkanTransferTest {
     /// Enables lossless uploads and readbacks without sRGB conversion.
-    private static final int USAGE = GpuTextureUsage.COPY_DST.mask()
-            | GpuTextureUsage.COPY_SRC.mask() | GpuTextureUsage.SAMPLED.mask();
+    private static final int USAGE = GPUTextureUsage.COPY_DST.mask()
+            | GPUTextureUsage.COPY_SRC.mask() | GPUTextureUsage.SAMPLED.mask();
 
     /// Requires a graphics queue but no window system.
     @BeforeEach void available() {
@@ -31,7 +31,7 @@ class VulkanTransferTest {
         try (var device = (VulkanDevice) VulkanGpuHal.createDefault()) {
             int initial = device.liveHandleCount();
             try (var buffer = (VulkanBuffer) device.createBuffer(
-                    new GpuBufferDescriptor(8, GpuBufferUsage.INSTANCE.mask(), true, "Shadow"))) {
+                    new GPUBufferDescriptor(8, GPUBufferUsage.INSTANCE.mask(), true, "Shadow"))) {
                 var src = MemorySegment.ofArray(new byte[] {1, 2, 3, 4, 5, 6, 7, 8});
                 buffer.upload(src, 0, 0, 8);
                 buffer.upload(src, 4, 1, 3);
@@ -45,12 +45,12 @@ class VulkanTransferTest {
     /// Compares exact texel bytes and verifies untouched row padding and adjacent texels.
     @Test void formats() {
         try (var device = (VulkanDevice) VulkanGpuHal.createDefault(); var arena = Arena.ofConfined()) {
-            var read = Objects.requireNonNull(device.queryCapability(GpuReadbackCapability.class));
+            var read = Objects.requireNonNull(device.queryCapability(GPUReadbackCapability.class));
             int initial = device.liveHandleCount();
-            for (var format : GpuTextureFormat.values()) {
-                if (format == GpuTextureFormat.DEPTH32_FLOAT) continue;
+            for (var format : GPUTextureFormat.values()) {
+                if (format == GPUTextureFormat.DEPTH32_FLOAT) continue;
                 int bpp = format.bytesPerPixel(), stride = 5 * bpp + 8;
-                var desc = new GpuTextureDescriptor(5, 4, format, USAGE, "Padded rows");
+                var desc = new GPUTextureDescriptor(5, 4, format, USAGE, "Padded rows");
                 try (var texture = device.createTexture(desc)) {
                     var heap = MemorySegment.ofArray(new byte[stride * 4]);
                     var nativeBytes = arena.allocate(stride * 4L);
@@ -82,22 +82,22 @@ class VulkanTransferTest {
     @Test void independentDrawSlices() {
         int width = 1030;
         try (var device = VulkanGpuHal.createDefault();
-             var buffer = device.createBuffer(new GpuBufferDescriptor(64, GpuBufferUsage.INSTANCE.mask(), true, "Box"));
-             var target = device.createTexture(new GpuTextureDescriptor(width, 1, GpuTextureFormat.RGBA8_UNORM,
-                     GpuTextureUsage.RENDER_TARGET.mask(), "Stripes"))) {
-            var viewport = new GpuViewport(0, 0, width, 1);
+             var buffer = device.createBuffer(new GPUBufferDescriptor(64, GPUBufferUsage.INSTANCE.mask(), true, "Box"));
+             var target = device.createTexture(new GPUTextureDescriptor(width, 1, GPUTextureFormat.RGBA8_UNORM,
+                     GPUTextureUsage.RENDER_TARGET.mask(), "Stripes"))) {
+            var viewport = new GPUViewport(0, 0, width, 1);
             var fields = new float[]{0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0};
             var input = MemorySegment.ofArray(fields);
             for (int frame = 0; frame < 2; frame++) {
                 try (var commands = device.beginFrame()) {
-                    commands.beginRenderPass(target, GpuLoadOp.clear(Color.BLACK), viewport);
+                    commands.beginRenderPass(target, GPULoadOp.clear(Color.BLACK), viewport);
                     commands.setScissor(-1, -1, width + 1, 2);
                     for (int x = 0; x < width; x++) {
                         fields[0] = x;
                         fields[8] = (frame + x) & 1;
                         buffer.upload(input, 0, 0, 64);
-                        commands.drawInstanced(GpuPipelineKind.SDF_BOX, GpuBlendState.SRC_OVER_PREMULTIPLIED,
-                                buffer, 0, 1, 64, null, GpuFilterMode.NEAREST, null, GpuFilterMode.NEAREST,
+                        commands.drawInstanced(GPUPipelineKind.SDF_BOX, GPUBlendState.SRC_OVER_PREMULTIPLIED,
+                                buffer, 0, 1, 64, null, GPUFilterMode.NEAREST, null, GPUFilterMode.NEAREST,
                                 0, 0, 0, 0);
                     }
                     commands.endRenderPass();
@@ -105,10 +105,10 @@ class VulkanTransferTest {
                 }
             }
             try (var canceled = device.beginFrame()) {
-                canceled.beginRenderPass(target, GpuLoadOp.clear(Color.WHITE), viewport);
+                canceled.beginRenderPass(target, GPULoadOp.clear(Color.WHITE), viewport);
             }
             var result = MemorySegment.ofArray(new byte[width * 4]);
-            Objects.requireNonNull(device.queryCapability(GpuReadbackCapability.class)).readback(target, result, width * 4);
+            Objects.requireNonNull(device.queryCapability(GPUReadbackCapability.class)).readback(target, result, width * 4);
             for (int x = 0; x < width; x++) {
                 assertEquals((1 - x % 2) * 255, result.get(JAVA_BYTE, 4L * x) & 255, "Pixel " + x);
             }
@@ -119,8 +119,8 @@ class VulkanTransferTest {
     /// Even two logical devices on the same adapter use disjoint object namespaces.
     @Test void foreignTexture() {
         try (var device = VulkanGpuHal.createDefault(); var other = VulkanGpuHal.createDefault();
-             var texture = other.createTexture(new GpuTextureDescriptor(1, 1, GpuTextureFormat.R8_UNORM, USAGE, "Foreign"))) {
-            var read = Objects.requireNonNull(device.queryCapability(GpuReadbackCapability.class));
+             var texture = other.createTexture(new GPUTextureDescriptor(1, 1, GPUTextureFormat.R8_UNORM, USAGE, "Foreign"))) {
+            var read = Objects.requireNonNull(device.queryCapability(GPUReadbackCapability.class));
             var dst = MemorySegment.ofArray(new byte[1]);
             assertThrows(IllegalArgumentException.class, () -> read.readback(texture, dst, 1));
         }

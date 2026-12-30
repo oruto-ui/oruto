@@ -120,8 +120,8 @@ public final class GlyphScene {
     public byte[] cpu() {
         var bytes = new byte[W*H*4];
         var data = MemorySegment.ofArray(bytes);
-        var target = CpuRenderTarget.of(data,W,H,W*4,ScenePixelFormat.RGBA8_UNORM,SceneAlphaMode.OPAQUE,ColorSpace.SRGB);
-        new CpuRenderer().render(scene,target,new SceneRenderResources(id -> new SceneImageView(pixels,1,1,4,
+        var target = CPURenderTarget.of(data,W,H,W*4,ScenePixelFormat.RGBA8_UNORM,SceneAlphaMode.OPAQUE,ColorSpace.SRGB);
+        new CPURenderer().render(scene,target,new SceneRenderResources(id -> new SceneImageView(pixels,1,1,4,
                 ScenePixelFormat.RGBA8_UNORM,SceneAlphaMode.STRAIGHT,ColorSpace.SRGB),this::outline,this::color));
         for (int i = 0; i < 6; i++) {
             int[] sum = new int[3];

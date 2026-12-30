@@ -24,7 +24,7 @@ final class D3D11SharedRenderTarget implements SharedRenderTarget {
     private boolean closed;
 
     /// Typed export format.
-    static int format(GpuTextureFormat format) {
+    static int format(GPUTextureFormat format) {
         return switch (format) {
             case BGRA8_UNORM -> 87;
             case RGBA8_UNORM -> 28;
@@ -35,7 +35,7 @@ final class D3D11SharedRenderTarget implements SharedRenderTarget {
     }
 
     /// Queries IDXGIResource while retaining the texture for the entire sharing lifetime.
-    D3D11SharedRenderTarget(D3D11Device device, GpuTextureDescriptor desc) {
+    D3D11SharedRenderTarget(D3D11Device device, GPUTextureDescriptor desc) {
         this.device = device;
         int w = desc.width(), h = desc.height(), code = format(desc.format());
         render = (D3D11Texture) device.createTexture(desc);
@@ -59,7 +59,7 @@ final class D3D11SharedRenderTarget implements SharedRenderTarget {
     }
 
     /// Private image.
-    @Override public GpuTexture texture() { return render; }
+    @Override public GPUTexture texture() { return render; }
     /// Borrowed legacy handle.
     @Override public SharedTextureDescriptor descriptor() { return descriptor; }
     /// Submit the bit-exact copy to the immediate context.

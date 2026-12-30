@@ -2,8 +2,8 @@ package org.glavo.oruto.widgets.editor;
 import org.glavo.oruto.core.animation.TransactionPolicy;
 import org.glavo.oruto.text.WritingMode;
 
-import org.glavo.oruto.spi.ime.ImeInputMode;
-import org.glavo.oruto.spi.ime.ImeInputOptions;
+import org.glavo.oruto.spi.ime.IMEInputMode;
+import org.glavo.oruto.spi.ime.IMEInputOptions;
 import org.glavo.oruto.core.style.StyleSheet;
 import org.glavo.oruto.core.style.StyleBuilder;
 import org.glavo.oruto.spi.surface.CursorShape;
@@ -41,10 +41,10 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.spi.clipboard.DataTransfer;
-import org.glavo.oruto.spi.ime.ImeAnchor;
-import org.glavo.oruto.spi.ime.ImeEvent;
-import org.glavo.oruto.spi.ime.ImeEventKind;
-import org.glavo.oruto.spi.ime.ImeTextOrientation;
+import org.glavo.oruto.spi.ime.IMEAnchor;
+import org.glavo.oruto.spi.ime.IMEEvent;
+import org.glavo.oruto.spi.ime.IMEEventKind;
+import org.glavo.oruto.spi.ime.IMETextOrientation;
 import org.glavo.oruto.text.CaretAffinity;
 import org.glavo.oruto.text.FontFallbackChain;
 import org.glavo.oruto.text.TextLayoutResult;
@@ -70,10 +70,10 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     /// Shares design-system skins registered against {@link MultilineEditorControl}.
     @Override public Class<?> skinRegistrationType() { return MultilineEditorControl.class; }
     /// Multiline keyboard configuration.
-    private static final ImeInputOptions OPTIONS = ImeInputOptions.of(ImeInputMode.TEXT).withMultiline(true);
+    private static final IMEInputOptions OPTIONS = IMEInputOptions.of(IMEInputMode.TEXT).withMultiline(true);
 
     /// Requests composition across lines.
-    @Override public ImeInputOptions imeInputOptions() { return OPTIONS; }
+    @Override public IMEInputOptions imeInputOptions() { return OPTIONS; }
 
     /// Default pointer feedback for this control.
     private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.TEXT).build();
@@ -407,10 +407,10 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     public boolean hasPreedit() { return document.hasPreedit(); }
 
     /// First selected UTF-16 offset.
-    public int selectionStartUtf16() { return Math.min(anchor, caret); }
+    public int selectionStartUTF16() { return Math.min(anchor, caret); }
 
     /// Exclusive selected UTF-16 offset.
-    public int selectionEndUtf16() { return Math.max(anchor, caret); }
+    public int selectionEndUTF16() { return Math.max(anchor, caret); }
 
     /// Snaps an offset forward to the nearest complete grapheme.
     private int boundary(int offset) {
@@ -461,8 +461,8 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     public EditApplyResult applyTextEdit(TextEditTransaction tx) { return session.apply(tx); }
 
     /// Limits IME context extraction independently of document length.
-    @Override public void supplySurroundingText(org.glavo.oruto.spi.ime.ImeInputCapability ime) {
-        int first = selectionStartUtf16(), last = selectionEndUtf16();
+    @Override public void supplySurroundingText(org.glavo.oruto.spi.ime.IMEInputCapability ime) {
+        int first = selectionStartUTF16(), last = selectionEndUTF16();
         if (last - first > 4000) {
             ime.updateSurroundingText("", first, 0, 0);
             return;
@@ -475,14 +475,14 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
 
     /// Routes native composition without adding provisional text to the history.
     @Override
-    public void applyImeEvent(ImeEvent event) {
-        if (!acceptsEdits() || event.kind() == ImeEventKind.START_COMPOSITION) return;
-        boolean commit = event.kind() == ImeEventKind.COMMIT;
-        boolean cancel = event.kind() == ImeEventKind.CANCEL;
-        int first = event.replaceStartUtf16() < 0
-                ? (hasPreedit() ? document.preeditStart() : selectionStartUtf16()) : event.replaceStartUtf16();
-        int last = event.replaceEndUtf16() < 0
-                ? (hasPreedit() ? document.preeditEnd() : selectionEndUtf16()) : event.replaceEndUtf16();
+    public void applyImeEvent(IMEEvent event) {
+        if (!acceptsEdits() || event.kind() == IMEEventKind.START_COMPOSITION) return;
+        boolean commit = event.kind() == IMEEventKind.COMMIT;
+        boolean cancel = event.kind() == IMEEventKind.CANCEL;
+        int first = event.replaceStartUTF16() < 0
+                ? (hasPreedit() ? document.preeditStart() : selectionStartUTF16()) : event.replaceStartUTF16();
+        int last = event.replaceEndUTF16() < 0
+                ? (hasPreedit() ? document.preeditEnd() : selectionEndUTF16()) : event.replaceEndUTF16();
         if (first != boundary(first) || last != boundary(last)) return;
         if (cancel || (!commit && event.text().isEmpty())) {
             document.clearPreedit();
@@ -490,14 +490,14 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         }
         if (applyTextEdit(new TextEditTransaction(sessionId(), editRevision(), session.nextSequence(), first,
                 last, commit ? event.text() : "", commit ? "" : event.text(),
-                first + event.selectionStartUtf16(), first + event.selectionEndUtf16())) == EditApplyResult.APPLIED
+                first + event.selectionStartUTF16(), first + event.selectionEndUTF16())) == EditApplyResult.APPLIED
                 && hasPreedit()) {
             int preeditLen = document.preeditText().length();
-            cursor = Math.clamp(event.selectionEndUtf16(), 0, preeditLen);
+            cursor = Math.clamp(event.selectionEndUTF16(), 0, preeditLen);
             for (var clause : event.clauses()) {
                 if (clause.targetClause()) {
-                    clauseStart = Math.clamp(clause.startUtf16(), 0, preeditLen);
-                    clauseEnd = Math.clamp(clause.endUtf16(), clauseStart, preeditLen);
+                    clauseStart = Math.clamp(clause.startUTF16(), 0, preeditLen);
+                    clauseEnd = Math.clamp(clause.endUTF16(), clauseStart, preeditLen);
                     break;
                 }
             }
@@ -507,7 +507,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     /// Publishes one committed change, optionally followed by a new preedit.
     private void apply(TextEditTransaction tx) {
         checkMutation();
-        int first = tx.replaceStartUtf16(), last = tx.replaceEndUtf16();
+        int first = tx.replaceStartUTF16(), last = tx.replaceEndUTF16();
         boolean overlay = !tx.preeditText().isEmpty();
         int docLen = document.snapshot().length();
         long maxLen = (long) docLen - (last - first) + tx.commitText().length() + tx.preeditText().length();
@@ -559,7 +559,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
     private void history(boolean redo) {
         if (readOnly || effectivelyDisabled()) return;
         @Nullable EditResult result = redo ? document.redo() : document.undo();
-        if (result != null) select(boundary(result.selectionStartUtf16()), boundary(result.selectionEndUtf16()));
+        if (result != null) select(boundary(result.selectionStartUTF16()), boundary(result.selectionEndUTF16()));
     }
 
     /// Undoes the most recent committed edit if history is available and editable.
@@ -576,7 +576,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
 
     /// Handles platform editing shortcuts. Delayed paste cannot cross a changed selection or session.
     private boolean shortcut(PhysicalKey key, boolean shift) {
-        int a = selectionStartUtf16(), b = selectionEndUtf16();
+        int a = selectionStartUTF16(), b = selectionEndUTF16();
         switch (key) {
             case A -> select(0, document.snapshot().length());
             case Z -> history(shift);
@@ -590,7 +590,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
                     clipboard.readAsync().thenAcceptAsync(data -> {
                         @Nullable String text = data.getText();
                         if (text != null && acceptsEdits() && !hasPreedit() && sessionId() == connection
-                                && editRevision() == revision && a == selectionStartUtf16() && b == selectionEndUtf16()) {
+                                && editRevision() == revision && a == selectionStartUTF16() && b == selectionEndUTF16()) {
                             replace(a, b, text.replace("\r\n", "\n").replace('\r', '\n'));
                         }
                     }, ui);
@@ -656,7 +656,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
 
     /// Window-relative geometry of the active candidate and caret.
     @Override
-    public ImeAnchor imeAnchor() {
+    public IMEAnchor imeAnchor() {
         var bounds = hitEntry().worldBounds();
         if (columns != null) {
             var insertion = insertion(columns, bounds.x(), bounds.y());
@@ -668,8 +668,8 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
                             bounds.y() + TEXT_INSET + r.y(), r.width(), r.height()));
                 }
             }
-            return new ImeAnchor(target.isEmpty() ? insertion : target, insertion,
-                    ImeTextOrientation.valueOf(columns.writingMode().name()));
+            return new IMEAnchor(target.isEmpty() ? insertion : target, insertion,
+                    IMETextOrientation.valueOf(columns.writingMode().name()));
         }
         var pos = position();
         float x = bounds.x() + gutter + TEXT_INSET - scrollX, y = bounds.y() + yAt(pos.line());
@@ -680,7 +680,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
             float b = xAt(pos.line(), pos.columnUtf16() + clauseEnd);
             target = new Rect(x + Math.min(a, b), y, Math.abs(b - a), lineHeight);
         }
-        return new ImeAnchor(target, insertion, ImeTextOrientation.HORIZONTAL);
+        return new IMEAnchor(target, insertion, IMETextOrientation.HORIZONTAL);
     }
 
     /// Preserves the desired advance across short rows.
@@ -756,7 +756,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
                 || mac && (mods & KeyEvent.ALT) != 0 && (mods & primary) == 0);
         boolean lineMod = mac && !altGr && (mods & primary) != 0;
         var s = document.snapshot();
-        int a = selectionStartUtf16(), b = selectionEndUtf16();
+        int a = selectionStartUTF16(), b = selectionEndUTF16();
         if ((mods & primary) != 0 && !altGr) {
             if (shortcut(key, shift)) return true;
             if (lineMod) {
@@ -1143,7 +1143,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         float textY = layout == null ? y : y + (lineHeight - layout.extent().height()) / 2;
         var pos = position();
         if (!hasPreedit()) {
-            int selA = selectionStartUtf16(), selB = selectionEndUtf16();
+            int selA = selectionStartUTF16(), selB = selectionEndUTF16();
             if (len == 0 && selA <= start && selB > start) {
                 canvas.fillRect(new Rect(x, y, 6, lineHeight), Brush.solid(palette.selectionFill()));
             } else if (layout != null) {
@@ -1241,8 +1241,8 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         int target;
         float goal = Float.NaN;
         switch (key) {
-            case HOME -> target = primary ? 0 : line.startUtf16();
-            case END -> target = primary ? document.snapshot().length() : line.endUtf16();
+            case HOME -> target = primary ? 0 : line.startUTF16();
+            case END -> target = primary ? document.snapshot().length() : line.endUTF16();
             case UP, DOWN -> {
                 if (!primary) return false;
                 target = key == PhysicalKey.UP ? wordLeft(document.snapshot(), caret) : wordRight(document.snapshot(), caret);
@@ -1258,7 +1258,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
             default -> { return false; }
         }
         select(shift ? anchor : target, target);
-        if (target == line.endUtf16() && target > line.startUtf16()) {
+        if (target == line.endUTF16() && target > line.startUTF16()) {
             affinity = CaretAffinity.UPSTREAM;
             revealColumn(layout);
         }
@@ -1272,7 +1272,7 @@ public final class TextEditor extends Control<TextEditor, ControlBehavior<TextEd
         var palette = Theme.from(environment()).palette();
         float x = columnOrigin();
         if (!hasPreedit() && anchor != caret) {
-            for (var r : layout.selectionRects(selectionStartUtf16(), selectionEndUtf16())) {
+            for (var r : layout.selectionRects(selectionStartUTF16(), selectionEndUTF16())) {
                 canvas.fillRect(new Rect(x + r.x(), TEXT_INSET + r.y(), r.width(), r.height()),
                         Brush.solid(palette.selectionFill()));
             }

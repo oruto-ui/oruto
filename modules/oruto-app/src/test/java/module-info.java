@@ -16,7 +16,7 @@ module org.glavo.oruto.app.tests {
 
     uses org.glavo.oruto.core.font.SvgGlyphRendererProvider;
 
-    provides org.glavo.oruto.spi.gpu.GpuHalProvider with
+    provides org.glavo.oruto.spi.gpu.GPUBackendProvider with
             org.glavo.oruto.app.tests.BackendSelectionTest.Adapters;
 
     opens org.glavo.oruto.app.tests to org.junit.platform.commons;

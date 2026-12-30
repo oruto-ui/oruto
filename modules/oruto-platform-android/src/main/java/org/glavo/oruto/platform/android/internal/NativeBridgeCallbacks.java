@@ -18,7 +18,7 @@ import org.glavo.oruto.platform.android.AndroidHostBridge;
 import org.glavo.oruto.spi.dialog.FileDialogRequest;
 import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.spi.host.SystemAppearance;
-import org.glavo.oruto.spi.ime.ImeInputOptions;
+import org.glavo.oruto.spi.ime.IMEInputOptions;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -148,7 +148,7 @@ public final class NativeBridgeCallbacks implements AndroidHostBridge, AutoClose
         /// Calls `write_clipboard`.
         void writeClipboard(long fn, long userData, String utf8);
         /// Calls `open_uri`.
-        void openUri(long fn, long userData, long requestId, String utf8);
+        void openURI(long fn, long userData, long requestId, String utf8);
         /// Calls `open_file_dialog`.
         void openFileDialog(long fn, long userData, long requestId, int mode, String titleUtf8, @Nullable String defaultNameUtf8);
         /// Calls `request_finish`.
@@ -250,7 +250,7 @@ public final class NativeBridgeCallbacks implements AndroidHostBridge, AutoClose
 
     /// Forwards soft keyboard display options to JNI.
     @Override
-    public void showSoftKeyboard(ImeInputOptions options) {
+    public void showSoftKeyboard(IMEInputOptions options) {
         if (closed || fnShowIme == 0L) return;
         invoker.showIme(fnShowIme, userData, options.mode().ordinal(),
                 options.multiline() ? 1 : 0, options.autocorrect() ? 1 : 0, options.autocapitalize() ? 1 : 0);
@@ -290,12 +290,12 @@ public final class NativeBridgeCallbacks implements AndroidHostBridge, AutoClose
 
     /// Initiates an external URI intent completed by [completeOpenUri].
     @Override
-    public CompletableFuture<Boolean> openUri(URI uri) {
+    public CompletableFuture<Boolean> openURI(URI uri) {
         if (closed || fnOpenUri == 0L) return CompletableFuture.completedFuture(false);
         long reqId = nextRequestId.getAndIncrement();
         var future = new CompletableFuture<Boolean>();
         openUriRequests.put(reqId, future);
-        invoker.openUri(fnOpenUri, userData, reqId, uri.toString());
+        invoker.openURI(fnOpenUri, userData, reqId, uri.toString());
         return future;
     }
 
@@ -476,7 +476,7 @@ public final class NativeBridgeCallbacks implements AndroidHostBridge, AutoClose
 
         /// Calls `open_uri`.
         @Override
-        public void openUri(long fn, long userData, long requestId, String utf8) {
+        public void openURI(long fn, long userData, long requestId, String utf8) {
             try (var arena = Arena.ofConfined()) {
                 var cUri = arena.allocateFrom(utf8);
                 CALL_LONG_PTR.invokeExact(MemorySegment.ofAddress(fn), MemorySegment.ofAddress(userData),

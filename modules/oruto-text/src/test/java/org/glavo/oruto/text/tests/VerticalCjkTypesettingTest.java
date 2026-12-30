@@ -87,7 +87,7 @@ final class VerticalCjkTypesettingTest {
         var wrapped = new TextLayoutEngine().layout(TextParagraph.of("中" + phrase, style),
                 new TextLayoutConstraints(advance + 1, WritingMode.VERTICAL_RL, TextDirection.LTR, TextAlign.START, 0, 64));
         assertEquals(2, wrapped.lines().size());
-        assertEquals(1, wrapped.lines().getFirst().endUtf16());
+        assertEquals(1, wrapped.lines().getFirst().endUTF16());
     }
 
     @Test void regionalLanguages() {
@@ -125,7 +125,7 @@ final class VerticalCjkTypesettingTest {
                 .appendRuby("ab", style(), new RubyAnnotation("reading", .5f, RubyPosition.UNDER)).build();
         var wrapped = new TextLayoutEngine().layout(under, new TextLayoutConstraints(45,
                 WritingMode.HORIZONTAL_TB, TextDirection.LTR, TextAlign.START, 0, 64));
-        assertEquals(2, wrapped.lines().getFirst().endUtf16());
+        assertEquals(2, wrapped.lines().getFirst().endUTF16());
         assertEquals(42, wrapped.lines().getLast().bounds().width());
         assertTrue(wrapped.positionedGlyphRuns().getLast().y() > wrapped.lastBaseline());
 

@@ -11,7 +11,7 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Lazy discovery without loading frameworks during service enumeration.
 @NotNullByDefault
-public final class MetalGpuHalProvider implements GpuHalProvider {
+public final class MetalGpuHalProvider implements GPUBackendProvider {
     /// ServiceLoader entry point.
     public MetalGpuHalProvider() {}
 
@@ -23,19 +23,19 @@ public final class MetalGpuHalProvider implements GpuHalProvider {
     /// Stable backend identifier.
     @Override public String id() { return "metal"; }
     /// Native rendering API.
-    @Override public GpuBackendKind kind() { return GpuBackendKind.METAL; }
+    @Override public GPUBackendKind kind() { return GPUBackendKind.METAL; }
     /// Preferred on macOS.
     @Override public int priority() { return 100; }
     /// Requires both the framework and a default adapter.
     @Override public boolean isAvailable() { return MetalObjc.isAvailable(); }
     /// Creates a factory without retaining a device.
-    @Override public GpuHal create() { return new MetalGpuHal(); }
+    @Override public GPUBackend create() { return new MetalGpuHal(); }
 
     /// Returns an immutable snapshot in native enumeration order without opening a swapchain.
-    @Override public @Unmodifiable List<GpuAdapterInfo> enumerateAdapters(NativeSurfaceKind surface) {
+    @Override public @Unmodifiable List<GPUAdapterInfo> enumerateAdapters(NativeSurfaceKind surface) {
         return isAvailable(surface) ? MetalDevice.enumerateAdapters() : List.of();
     }
 
     /// Binds a physical index from the current enumeration without automatic substitution.
-    @Override public GpuHal create(int adapterIndex) { return new MetalGpuHal(adapterIndex); }
+    @Override public GPUBackend create(int adapterIndex) { return new MetalGpuHal(adapterIndex); }
 }

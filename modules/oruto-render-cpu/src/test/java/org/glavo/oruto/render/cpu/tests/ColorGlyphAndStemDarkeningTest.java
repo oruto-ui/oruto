@@ -37,9 +37,9 @@ class ColorGlyphAndStemDarkeningTest {
             var brush = Brush.solid(i == 1 ? Color.BLACK : Color.WHITE);
             var list = DisplayList.record(c -> c.drawGlyphRun(run,0,0,brush));
             var bytes = new byte[64];
-            var target = CpuRenderTarget.of(MemorySegment.ofArray(bytes),4,4,16,ScenePixelFormat.RGBA8_UNORM,
+            var target = CPURenderTarget.of(MemorySegment.ofArray(bytes),4,4,16,ScenePixelFormat.RGBA8_UNORM,
                     SceneAlphaMode.STRAIGHT,ColorSpace.LINEAR_SRGB);
-            new CpuRenderer().renderDisplayList(list,Color.TRANSPARENT,1,target,resources);
+            new CPURenderer().renderDisplayList(list,Color.TRANSPARENT,1,target,resources);
             assertEquals(i == 0 ? 148 : 128,bytes[3]&255,1);
             assertEquals(255,bytes[7]&255);
         }

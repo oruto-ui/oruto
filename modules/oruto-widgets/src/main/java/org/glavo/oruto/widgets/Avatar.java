@@ -292,8 +292,8 @@ public final class Avatar extends ThemedControl<Avatar> {
             hash *= 0x01000193;
         }
         float hue = Math.floorMod(hash, 360);
-        Color start = Color.oklch(0.62f, 0.16f, hue, 1f).toSrgb();
-        Color end = Color.oklch(0.52f, 0.18f, (hue + 32f) % 360f, 1f).toSrgb();
+        Color start = Color.oklch(0.62f, 0.16f, hue, 1f).toSRGB();
+        Color end = Color.oklch(0.52f, 0.18f, (hue + 32f) % 360f, 1f).toSRGB();
         return new Color[]{
                 Color.srgb(Math.clamp(start.c0(), 0f, 1f), Math.clamp(start.c1(), 0f, 1f), Math.clamp(start.c2(), 0f, 1f)),
                 Color.srgb(Math.clamp(end.c0(), 0f, 1f), Math.clamp(end.c1(), 0f, 1f), Math.clamp(end.c2(), 0f, 1f))

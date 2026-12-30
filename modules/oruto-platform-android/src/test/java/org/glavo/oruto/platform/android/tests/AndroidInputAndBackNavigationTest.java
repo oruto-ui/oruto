@@ -271,7 +271,7 @@ final class AndroidInputAndBackNavigationTest {
             assertEquals(List.of(Path.of("/tmp/picked.txt")), picked);
 
             var launch = Objects.requireNonNull(host.queryCapability(DesktopLaunchCapability.class));
-            assertTrue(launch.openUri(URI.create("https://example.com")).get(1, TimeUnit.SECONDS));
+            assertTrue(launch.openURI(URI.create("https://example.com")).get(1, TimeUnit.SECONDS));
             assertEquals(List.of(URI.create("https://example.com")), bridge.openedUris);
 
             var appearance = Objects.requireNonNull(host.queryCapability(SystemAppearanceCapability.class));

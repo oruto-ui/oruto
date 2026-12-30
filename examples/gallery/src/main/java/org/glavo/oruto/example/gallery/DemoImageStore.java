@@ -6,7 +6,7 @@ import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.image.AlphaMode;
 import org.glavo.oruto.image.EncodeOptions;
 import org.glavo.oruto.image.GainMapComposer;
-import org.glavo.oruto.image.HdrGainMapMetadata;
+import org.glavo.oruto.image.HDRGainMapMetadata;
 import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.image.PixelBuffer;
@@ -105,7 +105,7 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
                     gainPixels[y * gmW + x] = (byte) Math.clamp(Math.round(boost * 255f), 0, 255);
                 }
             }
-            var metadata = HdrGainMapMetadata.sdrBase(2.0f, 2.0f);
+            var metadata = HDRGainMapMetadata.sdrBase(2.0f, 2.0f);
             var allocator = PixelBufferAllocator.heap();
             try (var base = PixelBuffer.wrapBorrowed(
                     MemorySegment.ofArray(generateArtworkPixels()), w, h, w * 4,

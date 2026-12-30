@@ -32,15 +32,15 @@ public class CpuRendererBenchmark {
     @Param({"0"})
     public int parallelism;
     /// One renderer per JMH worker.
-    private CpuRenderer renderer = new CpuRenderer();
+    private CPURenderer renderer = new CPURenderer();
     /// Lifetime of the native target.
     private final Arena arena = Arena.ofConfined();
     /// Shared dimensions and color encoding for the heap trials.
-    private final CpuRenderTarget heap = target(MemorySegment.ofArray(new byte[1920 * 1080 * 4]), 1920, 1080);
+    private final CPURenderTarget heap = target(MemorySegment.ofArray(new byte[1920 * 1080 * 4]), 1920, 1080);
     /// Equivalent native storage.
-    private final CpuRenderTarget nativeTarget = target(arena.allocate(1920 * 1080 * 4), 1920, 1080);
+    private final CPURenderTarget nativeTarget = target(arena.allocate(1920 * 1080 * 4), 1920, 1080);
     /// Persistent frame for incremental repaint.
-    private final CpuRenderTarget large = target(MemorySegment.ofArray(new byte[3840 * 2160 * 4]), 3840, 2160);
+    private final CPURenderTarget large = target(MemorySegment.ofArray(new byte[3840 * 2160 * 4]), 3840, 2160);
     /// Repeated rounded panels.
     private final Scene cards = wall(false);
     /// Repeated vector illustrations.
@@ -55,8 +55,8 @@ public class CpuRendererBenchmark {
     private boolean alternate;
 
     /// Uses the same opaque sRGB layout for all trials.
-    private static CpuRenderTarget target(MemorySegment data, int width, int height) {
-        return CpuRenderTarget.of(data, width, height, width * 4, ScenePixelFormat.RGBA8_UNORM,
+    private static CPURenderTarget target(MemorySegment data, int width, int height) {
+        return CPURenderTarget.of(data, width, height, width * 4, ScenePixelFormat.RGBA8_UNORM,
                 SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
     }
 
@@ -110,7 +110,7 @@ public class CpuRendererBenchmark {
     /// Initializes the retained destination outside the measured interval.
     @Setup
     public void setup() {
-        if (parallelism != 0) renderer = new CpuRenderer(parallelism);
+        if (parallelism != 0) renderer = new CPURenderer(parallelism);
         renderer.render(first, large);
     }
 
@@ -122,21 +122,21 @@ public class CpuRendererBenchmark {
 
     /// Full heap-backed UI wall.
     @Benchmark
-    public CpuRenderTarget renderUiCards1080p() {
+    public CPURenderTarget renderUiCards1080p() {
         renderer.render(cards, heap);
         return heap;
     }
 
     /// Full heap-backed vector wall.
     @Benchmark
-    public CpuRenderTarget renderVectorPaths1080p() {
+    public CPURenderTarget renderVectorPaths1080p() {
         renderer.render(paths, heap);
         return heap;
     }
 
     /// Alternates positions and repaints only the damage tiles.
     @Benchmark
-    public CpuRenderTarget renderPartialDamage4k() {
+    public CPURenderTarget renderPartialDamage4k() {
         alternate = !alternate;
         renderer.render(alternate ? second : first, large, SceneRenderResources.EMPTY, damage);
         return large;
@@ -144,7 +144,7 @@ public class CpuRendererBenchmark {
 
     /// Identical UI wall with a caller-confined native arena.
     @Benchmark
-    public CpuRenderTarget renderUiCards1080pOffHeap() {
+    public CPURenderTarget renderUiCards1080pOffHeap() {
         renderer.render(cards, nativeTarget);
         return nativeTarget;
     }

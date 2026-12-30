@@ -36,7 +36,7 @@ class Win32PowerParserTest {
             power.setListener(null);
             var desktop = Objects.requireNonNull(host.queryCapability(DesktopLaunchCapability.class));
             for (String value : java.util.List.of("javascript:alert(1)", "file:///foo"))
-                assertThrows(IllegalArgumentException.class, () -> desktop.openUri(URI.create(value)));
+                assertThrows(IllegalArgumentException.class, () -> desktop.openURI(URI.create(value)));
             var absent = Path.of("missing-" + System.nanoTime());
             assertFalse(desktop.openPath(absent).join());
             assertFalse(desktop.revealInFileManager(absent).join());

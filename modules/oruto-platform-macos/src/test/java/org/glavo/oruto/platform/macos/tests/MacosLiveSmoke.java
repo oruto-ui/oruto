@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.gpu.metal.MetalGpuHal;
 import org.glavo.oruto.gpu.metal.MetalGpuHalProvider;
 import org.glavo.oruto.spi.gpu.*;
@@ -104,7 +104,7 @@ public final class MacosLiveSmoke {
             power.setListener(value -> assertNotNull(value));
             power.setListener(null);
             var shell = Objects.requireNonNull(host.queryCapability(org.glavo.oruto.spi.host.DesktopLaunchCapability.class));
-            assertThrows(IllegalArgumentException.class, () -> shell.openUri(java.net.URI.create("javascript:a")));
+            assertThrows(IllegalArgumentException.class, () -> shell.openURI(java.net.URI.create("javascript:a")));
             var missing = java.nio.file.Path.of("missing-" + System.nanoTime());
             assertFalse(shell.openPath(missing).join());
             assertFalse(shell.revealInFileManager(missing).join());
@@ -123,7 +123,7 @@ public final class MacosLiveSmoke {
                 assertEquals(1, changes.get());
             }
             try (var w=host.createWindow(descriptor);
-                 var session=new WindowHostSession(host,w,new UiRuntime(),new CpuSurfacePresenter()::present,
+                 var session=new WindowHostSession(host,w,new UiRuntime(),new CPUSurfacePresenter()::present,
                          new ResourceLifecycleTracker(),RenderThreadingMode.INLINE)) {
                 session.mount(Box.create().width(60).height(32));
                 assertTrue(session.presentedCommitVersion()>0);
@@ -157,8 +157,8 @@ public final class MacosLiveSmoke {
                 try (var chain=gpu.createSwapchain(window,size.width(),size.height(),FramePacingConfig.DEFAULT);
                      var encoder=gpu.beginFrame()) {
                     var image=Objects.requireNonNull(chain.acquireNextBackbuffer());
-                    encoder.beginRenderPass(image,GpuLoadOp.clear(org.glavo.oruto.base.color.Color.TRANSPARENT),
-                            new GpuViewport(0,0,size.width(),size.height()));
+                    encoder.beginRenderPass(image,GPULoadOp.clear(org.glavo.oruto.base.color.Color.TRANSPARENT),
+                            new GPUViewport(0,0,size.width(),size.height()));
                     encoder.endRenderPass();
                     gpu.submit(encoder);
                     chain.present(1);

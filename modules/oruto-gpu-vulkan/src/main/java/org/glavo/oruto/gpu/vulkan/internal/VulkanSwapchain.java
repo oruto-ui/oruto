@@ -14,7 +14,7 @@ import static java.lang.foreign.ValueLayout.*;
 
 /// Single-queue presentation with separate acquisition, presentation semaphore lifetimes, and color-space negotiation.
 @NotNullByDefault
-final class VulkanSwapchain implements GpuSwapchain, SwapchainColorCapability {
+final class VulkanSwapchain implements GPUSwapchain, SwapchainColorCapability {
     /// A surface change requires new images.
     private static final int OUT_OF_DATE = -1000001004;
     /// The image remains usable through presentation.
@@ -92,7 +92,7 @@ final class VulkanSwapchain implements GpuSwapchain, SwapchainColorCapability {
     @Override public int height() { return images.getFirst().height(); }
 
     /// Byte order or HDR storage format of the active swapchain mode.
-    @Override public GpuTextureFormat format() { return images.getFirst().format(); }
+    @Override public GPUTextureFormat format() { return images.getFirst().format(); }
 
     /// Reports whether the surface advertises a matching format and color space for {@code mode}.
     @Override public boolean supportsMode(SwapchainColorMode mode) {
@@ -116,7 +116,7 @@ final class VulkanSwapchain implements GpuSwapchain, SwapchainColorCapability {
                 return true;
             }
             return false;
-        } catch (GpuDeviceLostException lost) {
+        } catch (GPUDeviceLostException lost) {
             throw lost;
         } catch (RuntimeException failure) {
             recreate(w, h, previous);
@@ -242,10 +242,10 @@ final class VulkanSwapchain implements GpuSwapchain, SwapchainColorCapability {
             d.check(d.vk.call(GET_SWAPCHAIN_IMAGES, d.handle, chain, count, handles));
             ready = new long[count.get(JAVA_INT, 0)];
             var gpuFormat = switch (format) {
-                case 50 -> GpuTextureFormat.BGRA8_UNORM;
-                case 97 -> GpuTextureFormat.RGBA16_FLOAT;
-                case 64 -> GpuTextureFormat.RGB10A2_UNORM;
-                default -> GpuTextureFormat.RGBA8_UNORM;
+                case 50 -> GPUTextureFormat.BGRA8_UNORM;
+                case 97 -> GPUTextureFormat.RGBA16_FLOAT;
+                case 64 -> GPUTextureFormat.RGB10A2_UNORM;
+                default -> GPUTextureFormat.RGBA8_UNORM;
             };
             for (int n = 0; n < ready.length; n++) {
                 images.add(new VulkanTexture(d, handles.getAtIndex(JAVA_LONG, n), width, height, gpuFormat, sampled));
@@ -267,7 +267,7 @@ final class VulkanSwapchain implements GpuSwapchain, SwapchainColorCapability {
     }
 
     /// Acquires one image and retries once after an out-of-date surface.
-    @Override public @Nullable GpuTexture acquireNextBackbuffer() {
+    @Override public @Nullable GPUTexture acquireNextBackbuffer() {
         d.ensureOpen();
         if (chain == 0 || d.acquired != null || index >= 0) throw new IllegalStateException("Invalid acquisition");
         d.awaitSerial(retire[slot]);
@@ -312,7 +312,7 @@ final class VulkanSwapchain implements GpuSwapchain, SwapchainColorCapability {
         if (!queued) {
             if (index < 0) throw new IllegalStateException("No submission to present");
             try (var encoder = d.beginFrame()) {
-                encoder.beginRenderPass(current(), GpuLoadOp.load(), new GpuViewport(0, 0, width(), height()));
+                encoder.beginRenderPass(current(), GPULoadOp.load(), new GPUViewport(0, 0, width(), height()));
                 encoder.endRenderPass();
                 d.submit(encoder);
             }

@@ -37,8 +37,8 @@ import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.print.PageOptions;
-import org.glavo.oruto.print.PdfDocument;
-import org.glavo.oruto.print.PdfResources;
+import org.glavo.oruto.print.PDFDocument;
+import org.glavo.oruto.print.PDFResources;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.text.TextDirection;
@@ -401,8 +401,8 @@ final class Charts36ATest {
 
         var scene = ChartRenderer.renderScene(model, new Size(640, 360),
                 Themes.light(), TestFonts.chain(), Locale.ENGLISH, ChartViewState.DEFAULT);
-        var resources = new PdfResources(id -> TestFonts.face(), id -> null, id -> null);
-        byte[] pdf = PdfDocument.create()
+        var resources = new PDFResources(id -> TestFonts.face(), id -> null, id -> null);
+        byte[] pdf = PDFDocument.create()
                 .addPage(scene, PageOptions.exactViewport(scene.viewportSize()))
                 .toByteArray(resources);
         String header = new String(pdf, 0, Math.min(pdf.length, 64), StandardCharsets.ISO_8859_1);

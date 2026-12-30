@@ -75,7 +75,7 @@ final class PresenceAndSharedElementTest {
             var data = MemorySegment.ofArray(new byte[]{0, 0, 0, -1});
             var texel = new SceneImageView(data, 1, 1, 4, ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
             var lookup = new SceneRenderResources(key -> IMAGE.equals(key) ? texel : null, GlyphOutlineResolver.EMPTY);
-            session = new WindowHostSession(host, surface, ui, SurfacePresenter.of(new CpuSurfacePresenter(lookup)),
+            session = new WindowHostSession(host, surface, ui, SurfacePresenter.of(new CPUSurfacePresenter(lookup)),
                     resources, RenderThreadingMode.INLINE);
         }
 

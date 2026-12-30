@@ -41,10 +41,10 @@ final class ConformanceDiagnostics {
     static String outline(FontFace face, int id, int ppem, OutlineProbe actual, OutlineProbe reference,
                           FT_Outline points) {
         int unit = ppem == 0 ? 1 : 64;
-        return "gid=" + id + " ppem=" + ppem + (face.hasCffOutlines() ? " CFF" : " TT")
+        return "gid=" + id + " ppem=" + ppem + (face.hasCFFOutlines() ? " CFF" : " TT")
                 + (composite(face, id) ? " composite" : "") + (face.isVariable() ? " variable" : "")
                 + " Oruto=" + box(actual, 1) + " FreeType=" + box(reference, unit)
-                + (ppem == 0 || face.hasCffOutlines() ? "" : DecodedFont.firstDifference(actual.scratch, points));
+                + (ppem == 0 || face.hasCFFOutlines() ? "" : DecodedFont.firstDifference(actual.scratch, points));
     }
 
     /// Reports the contour count and all four bounds.

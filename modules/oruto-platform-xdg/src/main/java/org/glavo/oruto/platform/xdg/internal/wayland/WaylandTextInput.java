@@ -10,25 +10,25 @@ import static org.glavo.oruto.platform.xdg.internal.wayland.WaylandHost.*;
 
 /// Seat composition enabled only when both compositor and widget focus agree.
 @NotNullByDefault
-final class WaylandTextInput implements ImeInputCapability, AutoCloseable {
+final class WaylandTextInput implements IMEInputCapability, AutoCloseable {
     /// Protocol transport.
     private final WaylandHost host;
     /// Owning surface and text input proxy.
     private final MemorySegment surface, proxy;
     /// Editor endpoint.
-    private @Nullable Consumer<ImeEvent> listener;
+    private @Nullable Consumer<IMEEvent> listener;
     /// Pending inbound transaction.
     private final WaylandTextInputState state;
     /// Widget, compositor and protocol focus respectively.
     private boolean active, entered, enabled;
     /// Current input purpose.
-    private ImeInputMode mode = ImeInputMode.TEXT;
+    private IMEInputMode mode = IMEInputMode.TEXT;
     /// Editing hints committed when the seat enters the surface.
-    private ImeInputOptions options = ImeInputOptions.of(mode);
+    private IMEInputOptions options = IMEInputOptions.of(mode);
     /// Last transmitted document state.
     private @Nullable WaylandTextInputState.Context context;
     /// Last known caret geometry.
-    private @Nullable ImeAnchor anchor;
+    private @Nullable IMEAnchor anchor;
     /// Number of commit requests on this proxy.
     private int serial;
 
@@ -46,7 +46,7 @@ final class WaylandTextInput implements ImeInputCapability, AutoCloseable {
         this.surface = surface;
         this.proxy = proxy;
         state = new WaylandTextInputState(event -> {
-            if (listener != null && mode != ImeInputMode.PASSWORD) listener.accept(event);
+            if (listener != null && mode != IMEInputMode.PASSWORD) listener.accept(event);
         });
         host.listen(proxy, this::event);
     }
@@ -63,7 +63,7 @@ final class WaylandTextInput implements ImeInputCapability, AutoCloseable {
             }
             return;
         }
-        if (!enabled || mode == ImeInputMode.PASSWORD) return;
+        if (!enabled || mode == IMEInputMode.PASSWORD) return;
         switch (op) {
             case 2 -> state.preeditString(object(args, 0).address() == 0 ? null : string(args, 0),
                     number(args, 1), number(args, 2));
@@ -109,12 +109,12 @@ final class WaylandTextInput implements ImeInputCapability, AutoCloseable {
     }
 
     /// Clears previous editor context before negotiating a new purpose.
-    @Override public void setActive(boolean value, ImeInputMode next) {
-        setActive(value, ImeInputOptions.of(next));
+    @Override public void setActive(boolean value, IMEInputMode next) {
+        setActive(value, IMEInputOptions.of(next));
     }
 
     /// Reconfigure the seat when hints change without a focus change.
-    @Override public void setActive(boolean value, ImeInputOptions next) {
+    @Override public void setActive(boolean value, IMEInputOptions next) {
         if (active == value && next.equals(options)) return;
         disable();
         context = null;
@@ -126,7 +126,7 @@ final class WaylandTextInput implements ImeInputCapability, AutoCloseable {
     }
 
     /// Password fields never supply text.
-    @Override public boolean needsSurroundingText() { return active && mode != ImeInputMode.PASSWORD; }
+    @Override public boolean needsSurroundingText() { return active && mode != IMEInputMode.PASSWORD; }
 
     /// Sends changed document slices only.
     @Override public void updateSurroundingText(String text, int base, int start, int end) {
@@ -156,7 +156,7 @@ final class WaylandTextInput implements ImeInputCapability, AutoCloseable {
     }
 
     /// Updates candidate geometry after layout.
-    @Override public void updateAnchor(ImeAnchor next) {
+    @Override public void updateAnchor(IMEAnchor next) {
         if (next.equals(anchor)) return;
         anchor = next;
         if (enabled) {
@@ -168,7 +168,7 @@ final class WaylandTextInput implements ImeInputCapability, AutoCloseable {
     /// Resets native composition while retaining the current editor.
     @Override public void cancelComposition() { disable(); enable(); }
     /// Replaces the current editor callback.
-    @Override public void setListener(@Nullable Consumer<ImeEvent> next) { listener = next; }
+    @Override public void setListener(@Nullable Consumer<IMEEvent> next) { listener = next; }
     /// Destroys the proxy before the corresponding wl_surface.
     @Override public void close() { disable(); host.destroy(proxy, 0); }
 }

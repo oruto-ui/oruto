@@ -76,7 +76,7 @@ import org.glavo.oruto.scene3d.math.Mat4;
 import org.glavo.oruto.scene3d.math.Vec3;
 import org.glavo.oruto.scene3d.mesh.Mesh3d;
 import org.glavo.oruto.scene3d.mesh.Primitives3d;
-import org.glavo.oruto.spi.gpu.GpuCullMode;
+import org.glavo.oruto.spi.gpu.GPUCullMode;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.text.WritingMode;
@@ -91,14 +91,14 @@ import org.glavo.oruto.widgets.editor.TextArea;
 import org.glavo.oruto.widgets.FormField;
 import org.glavo.oruto.widgets.ComboBox;
 import org.glavo.oruto.widgets.ToggleSwitch;
-import org.glavo.oruto.print.PdfDocument;
-import org.glavo.oruto.print.PdfExportOptions;
-import org.glavo.oruto.print.PdfMetadata;
-import org.glavo.oruto.print.PdfResources;
-import org.glavo.oruto.svg.SvgAspectFit;
-import org.glavo.oruto.svg.SvgDocument;
-import org.glavo.oruto.svg.SvgException;
-import org.glavo.oruto.svg.SvgRenderOptions;
+import org.glavo.oruto.print.PDFDocument;
+import org.glavo.oruto.print.PDFExportOptions;
+import org.glavo.oruto.print.PDFMetadata;
+import org.glavo.oruto.print.PDFResources;
+import org.glavo.oruto.svg.SVGAspectFit;
+import org.glavo.oruto.svg.SVGDocument;
+import org.glavo.oruto.svg.SVGException;
+import org.glavo.oruto.svg.SVGRenderOptions;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
@@ -119,7 +119,7 @@ final class GraphicsStudioTabs {
     private GraphicsStudioTabs() {}
 
     /// Builds the 3D & Vector studio tab containing Viewport3D, SVG Studio, and Bezier lab.
-    static Widget studioTab(GalleryState state, PdfExportOptions pdfOptions) {
+    static Widget studioTab(GalleryState state, PDFExportOptions pdfOptions) {
         return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(viewport3dCard(state), svgStudioCard(state, pdfOptions), vectorLabCard(state));
     }
@@ -170,7 +170,7 @@ final class GraphicsStudioTabs {
                     .specularStrength(0.55f).shininess(48f).build();
             var sphereMat = Material3d.builder().lit(isLit).baseColor(sphereColor)
                     .specularStrength(0.65f).shininess(64f).transparent(true).build();
-            var lineMat = Material3d.builder().lit(false).cullMode(GpuCullMode.NONE).build();
+            var lineMat = Material3d.builder().lit(false).cullMode(GPUCullMode.NONE).build();
 
             return new Scene3d(
                     cam,
@@ -754,27 +754,27 @@ final class GraphicsStudioTabs {
             """;
 
     /// Builds the interactive Pure-Java SVG Vector Studio card.
-    private static Widget svgStudioCard(GalleryState state, PdfExportOptions pdfOptions) {
+    private static Widget svgStudioCard(GalleryState state, PDFExportOptions pdfOptions) {
         var m = state.messages();
         var preset = Signal.of("emblem");
         var zoom = Signal.of(1.0f);
         var tint = Signal.of(Color.argb8(0xff38bdf8));
         var source = Signal.of(SVG_PRESET_EMBLEM);
-        var docSignal = Signal.of(SvgDocument.parse(SVG_PRESET_EMBLEM));
+        var docSignal = Signal.of(SVGDocument.parse(SVG_PRESET_EMBLEM));
         var statusText = Signal.of(m.grSvgParseOk(Integer.toString(docSignal.peek().nodeCount())));
 
-        var sparkDoc = SvgDocument.parse(SVG_ICON_SPARK);
-        var layersDoc = SvgDocument.parse(SVG_ICON_LAYERS);
-        var compassDoc = SvgDocument.parse(SVG_ICON_COMPASS);
-        var penDoc = SvgDocument.parse(SVG_ICON_PEN);
+        var sparkDoc = SVGDocument.parse(SVG_ICON_SPARK);
+        var layersDoc = SVGDocument.parse(SVG_ICON_LAYERS);
+        var compassDoc = SVGDocument.parse(SVG_ICON_COMPASS);
+        var penDoc = SVGDocument.parse(SVG_ICON_PEN);
 
         java.util.function.Consumer<String> applySource = xml -> {
             source.set(xml);
             try {
-                var parsed = SvgDocument.parse(xml);
+                var parsed = SVGDocument.parse(xml);
                 docSignal.set(parsed);
                 statusText.set(m.grSvgParseOk(Integer.toString(parsed.nodeCount())));
-            } catch (SvgException ex) {
+            } catch (SVGException ex) {
                 statusText.set(m.grSvgParseError(ex.getMessage() == null ? "error" : ex.getMessage()));
             }
         };
@@ -810,9 +810,9 @@ final class GraphicsStudioTabs {
         var exportButton = ActionButton.of(m.grSvgExportPdf(), () -> {
             var doc = docSignal.peek();
             var scene = doc.toScene(doc.intrinsicSize(), Color.WHITE,
-                    SvgRenderOptions.DEFAULT.withCurrentColor(tint.peek()).withFit(SvgAspectFit.CONTAIN));
-            byte[] pdfBytes = PdfDocument.create(PdfMetadata.EMPTY, pdfOptions).addPage(scene)
-                    .toByteArray(PdfResources.EMPTY);
+                    SVGRenderOptions.DEFAULT.withCurrentColor(tint.peek()).withFit(SVGAspectFit.CONTAIN));
+            byte[] pdfBytes = PDFDocument.create(PDFMetadata.EMPTY, pdfOptions).addPage(scene)
+                    .toByteArray(PDFResources.EMPTY);
             statusText.set(m.grSvgExportDone(Integer.toString(pdfBytes.length)));
         }).variant(ControlVariant.ACCENT).size(ControlSize.S);
 
@@ -838,14 +838,14 @@ final class GraphicsStudioTabs {
     @NotNullByDefault
     private static final class SvgStudioPreview extends Widget implements OverlayPainter {
         /// Active parsed SVG document.
-        private final Signal<SvgDocument> docSignal;
+        private final Signal<SVGDocument> docSignal;
         /// Live zoom factor (`0.5` .. `8.0`).
         private final Signal<Float> zoom;
         /// Live `currentColor` tint swatch.
         private final Signal<Color> tint;
 
         /// Creates a preview bound to reactive SVG document, zoom, and tint signals.
-        SvgStudioPreview(Signal<SvgDocument> docSignal, Signal<Float> zoom, Signal<Color> tint) {
+        SvgStudioPreview(Signal<SVGDocument> docSignal, Signal<Float> zoom, Signal<Color> tint) {
             this.docSignal = docSignal;
             this.zoom = zoom;
             this.tint = tint;
@@ -880,9 +880,9 @@ final class GraphicsStudioTabs {
             float drawW = 160f * z;
             float drawH = 160f * z;
             var dest = new Rect(area.centerX() - drawW * 0.5f, area.centerY() - drawH * 0.5f, drawW, drawH);
-            var opts = SvgRenderOptions.DEFAULT
+            var opts = SVGRenderOptions.DEFAULT
                     .withCurrentColor(doc.usesCurrentColor() ? tint.peek() : palette.textPrimary())
-                    .withFit(SvgAspectFit.CONTAIN);
+                    .withFit(SVGAspectFit.CONTAIN);
             canvas.withClip(area, clipped -> doc.paint(clipped, dest, opts));
         }
     }

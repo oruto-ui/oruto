@@ -4,7 +4,7 @@ import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.ime.*;
 import org.glavo.oruto.spi.surface.CursorShape;
@@ -50,7 +50,7 @@ public final class MockOsrWebViewEngine extends DocumentEngine implements OsrWeb
     /// Last key for deterministic assertions.
     private @Nullable KeyEvent key;
     /// Last composition event.
-    private @Nullable ImeEvent ime;
+    private @Nullable IMEEvent ime;
     /// Keyboard focus state.
     private boolean focused;
     /// Last pointer position.
@@ -65,7 +65,7 @@ public final class MockOsrWebViewEngine extends DocumentEngine implements OsrWeb
     /// Most recent pointer event.
     public @Nullable PointerEvent lastPointer() { return pointer; }
     /// Most recent composition.
-    public @Nullable ImeEvent lastIme() { return ime; }
+    public @Nullable IMEEvent lastIme() { return ime; }
     /// Input focus flag.
     public boolean focused() { return focused; }
     /// Binds the producer endpoint.
@@ -92,13 +92,13 @@ public final class MockOsrWebViewEngine extends DocumentEngine implements OsrWeb
             int color = 0xff000000 | (60 + 130 * y / height) << 16 | (50 + stripe / 2) << 8 | (225 - stripe / 3);
             pixels.setAtIndex(ValueLayout.JAVA_INT, y * width + x, color);
         }
-        channel.submitPixels(width, height, width * 4, GpuTextureFormat.RGBA8_UNORM, true, pixels,
+        channel.submitPixels(width, height, width * 4, GPUTextureFormat.RGBA8_UNORM, true, pixels,
                 phase == 0 ? List.of() : List.of(new IntRect(0, start, width, end - start)));
     }
     /// Shows or hides a simulated selection menu.
     public void popup(boolean visible) {
         if (!visible) channel().clearPopup();
-        else channel().submitPopupPixels(new Rect(8, 32, 120, 48), 1, 1, 4, GpuTextureFormat.RGBA8_UNORM,
+        else channel().submitPopupPixels(new Rect(8, 32, 120, 48), 1, 1, 4, GPUTextureFormat.RGBA8_UNORM,
                 true, MemorySegment.ofArray(new int[]{0xffebe5ff}));
     }
     /// Deterministic document expressions.
@@ -123,10 +123,10 @@ public final class MockOsrWebViewEngine extends DocumentEngine implements OsrWeb
     /// Stores key transitions.
     @Override public void sendKeyEvent(KeyEvent event) { key = event; }
     /// Publishes a deterministic insertion point.
-    @Override public void sendImeEvent(ImeEvent event) {
+    @Override public void sendImeEvent(IMEEvent event) {
         ime = event;
         var rect = new Rect(12 + event.text().length() * 8, 10, 1, 18);
-        host.onImeAnchorChanged(new ImeAnchor(rect, rect, ImeTextOrientation.HORIZONTAL));
+        host.onImeAnchorChanged(new IMEAnchor(rect, rect, IMETextOrientation.HORIZONTAL));
     }
     /// Forgets borrowed endpoints.
     @Override public void close() { channel = null; pixels = MemorySegment.NULL; super.close(); }

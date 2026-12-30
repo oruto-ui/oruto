@@ -117,14 +117,14 @@ final class VulkanFrameSlot implements AutoCloseable {
                 return candidate;
             }
         }
-        var copy = new VulkanTexture(d, new GpuTextureDescriptor(width, height,
+        var copy = new VulkanTexture(d, new GPUTextureDescriptor(width, height,
                 switch (format) {
-                    case 50, 44 -> GpuTextureFormat.BGRA8_UNORM;
-                    case 9 -> GpuTextureFormat.R8_UNORM;
-                    case 97 -> GpuTextureFormat.RGBA16_FLOAT;
-                    default -> GpuTextureFormat.RGBA8_UNORM;
+                    case 50, 44 -> GPUTextureFormat.BGRA8_UNORM;
+                    case 9 -> GPUTextureFormat.R8_UNORM;
+                    case 97 -> GPUTextureFormat.RGBA16_FLOAT;
+                    default -> GPUTextureFormat.RGBA8_UNORM;
                 },
-                GpuTextureUsage.SAMPLED.mask(), "Pass snapshot"), 0L, format);
+                GPUTextureUsage.SAMPLED.mask(), "Pass snapshot"), 0L, format);
         snapshots.add(copy);
         return copy;
     }

@@ -133,7 +133,7 @@ class GlyphMaskTest {
     }
 
     /// Renders into an opaque surface to enable per-channel coverage.
-    private static byte[] draw(CpuRenderer renderer, DisplayList list, GlyphOutlineResolver resolver) {
+    private static byte[] draw(CPURenderer renderer, DisplayList list, GlyphOutlineResolver resolver) {
         byte[] data = new byte[96 * 96 * 4];
         renderer.renderDisplayList(list, Color.BLACK, 1, target(MemorySegment.ofArray(data), 96, 96),
                 new SceneRenderResources(id -> null, resolver));
@@ -143,7 +143,7 @@ class GlyphMaskTest {
     /// No font callbacks are needed on text-free frames, even between uses of a cached font.
     @Test
     void fontQueries() {
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         var provider = new Outlines();
         var resources = new SceneRenderResources(id -> null, provider, provider);
         var output = target(MemorySegment.ofArray(new byte[96 * 96 * 4]), 96, 96);
@@ -160,7 +160,7 @@ class GlyphMaskTest {
 
     /// Unhinted coverage preserves the fractional baseline in the cache and on a direct draw.
     @Test void unhintedMasks() {
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         renderer.configureText(SubpixelLayout.NONE, GlyphHintingMode.NONE);
         var provider = new Outlines();
         provider.rasterAvailable = true;
@@ -180,7 +180,7 @@ class GlyphMaskTest {
 
     /// Native light fitting shares the same cache and direct mask as smooth fitting.
     @Test void nativeLightMasks() {
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         var list = DisplayList.record(c -> c.drawGlyphRun(run(VariationCoordinates.DEFAULT), 13.25f, 21, WHITE));
         var provider = new Outlines();
         provider.nativeLight = provider.lightAvailable = true;
@@ -195,7 +195,7 @@ class GlyphMaskTest {
 
     /// Native LCD coverage is resolved once for both cached and directly emitted glyphs.
     @Test void nativeSubpixels() {
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         var list = DisplayList.record(c -> c.drawGlyphRun(run(VariationCoordinates.DEFAULT), 13.25f, 21, WHITE));
         var provider = new Outlines();
         provider.nativeAvailable = true;
@@ -210,7 +210,7 @@ class GlyphMaskTest {
 
     /// Switching policies never reuses the wrong mask and uncached baselines agree.
     @Test void nativeMasks() {
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         var provider = new Outlines();
         var run = run(VariationCoordinates.DEFAULT);
         var list = DisplayList.record(c -> c.drawGlyphRun(run, 13.25f, 20.625f, WHITE));
@@ -242,7 +242,7 @@ class GlyphMaskTest {
 
     /// Native fallback and explicit light fitting share device-space coverage.
     @Test void lightMasks() {
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         var provider = new Outlines();
         provider.lightAvailable = true;
         var run = run(VariationCoordinates.DEFAULT);
@@ -269,7 +269,7 @@ class GlyphMaskTest {
             c.drawGlyphRun(glyphs, 13.25f, 68.5f, WHITE);
             c.drawGlyphRun(glyphs, 13.25f, 88.5f, WHITE);
         });
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         var provider = new Outlines();
         for (var layout : SubpixelLayout.values()) {
             for (var hinting : GlyphHintingMode.values()) {
@@ -300,7 +300,7 @@ class GlyphMaskTest {
             c.withClip(RoundedRect.of(6, 6, 71, 73, 11), v ->
                     v.drawGlyphRun(run, 2, 26, Gradient.linear(5, 7, 76, 91, Color.WHITE, Color.BLACK)));
         });
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         var provider = new Outlines();
         for (var layout : SubpixelLayout.values()) {
             renderer.configureText(layout, GlyphHintingMode.NONE);
@@ -312,7 +312,7 @@ class GlyphMaskTest {
     @Test
     void fractionalCoverageRounding() {
         var text = GlyphRun.of(FONT, 12, new int[]{1}, new float[]{0}, new float[]{0}, new Rect(0, -12, 5, 13));
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         var provider = new Outlines();
         var cached = new SceneRenderResources(id -> null, provider);
         var direct = new SceneRenderResources(id -> null, new Outlines()::emitOutline);
@@ -340,7 +340,7 @@ class GlyphMaskTest {
     void negativeBearings() {
         var text = GlyphRun.of(FONT, 12, new int[]{1}, new float[1], new float[1], new Rect(-114, -108, 8, 9));
         var list = DisplayList.record(c -> c.drawGlyphRun(text, 147.25f, 138.75f, WHITE));
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         renderer.configureText(SubpixelLayout.NONE, GlyphHintingMode.AUTO_VERTICAL);
         int[] calls = new int[2];
         /// The supplied outline exceeds the canonical glyph grid.
@@ -390,7 +390,7 @@ class GlyphMaskTest {
         var reference = DisplayList.record(c -> c.drawGlyphRun(single, px, py, WHITE));
         var full = DisplayList.record(c -> c.drawGlyphRun(crowded, px, py, WHITE));
         for (var layout : SubpixelLayout.values()) {
-            var renderer = new CpuRenderer();
+            var renderer = new CPURenderer();
             renderer.configureText(layout, GlyphHintingMode.NONE);
             var provider = new Outlines();
             assertArrayEquals(draw(renderer, reference, provider), draw(renderer, full, provider));
@@ -404,7 +404,7 @@ class GlyphMaskTest {
         var list = DisplayList.record(c -> c.drawGlyphRun(run, 8, 64, WHITE));
         var provider = new Outlines();
         provider.extra = 72;
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         byte[] expected = draw(renderer, list, provider::emitOutline);
         provider.calls = 0;
         for (int i = 1; i <= 2; i++) {
@@ -416,7 +416,7 @@ class GlyphMaskTest {
     /// Missing outlines are retried and live fonts can invalidate cached results.
     @Test
     void lifetimeAndVariations() {
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         var provider = new Outlines();
         var list = DisplayList.record(c -> c.drawGlyphRun(run(VariationCoordinates.DEFAULT), 14, 20, WHITE));
         provider.missing = true;
@@ -453,7 +453,7 @@ class GlyphMaskTest {
         var resources = new SceneRenderResources(id -> null, provider,
                 (font, id, size, foreground) -> id == 2 ? artwork : null);
         byte[] data = new byte[96 * 96 * 4];
-        new CpuRenderer().renderDisplayList(list, Color.BLACK, 1, target(MemorySegment.ofArray(data), 96, 96), resources);
+        new CPURenderer().renderDisplayList(list, Color.BLACK, 1, target(MemorySegment.ofArray(data), 96, 96), resources);
         assertEquals(1, provider.calls);
         assertEquals(255, data[(16 * 96 + 11) * 4 + 1] & 255);
         assertEquals(0, data[(16 * 96 + 15) * 4 + 1] & 255);
@@ -470,7 +470,7 @@ class GlyphMaskTest {
         if (!bean.isThreadAllocatedMemoryEnabled()) bean.setThreadAllocatedMemoryEnabled(true);
         var provider = new Outlines();
         var resources = new SceneRenderResources(id -> null, provider);
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         var output = target(MemorySegment.ofArray(new byte[96 * 96 * 4]), 96, 96);
         for (int i = 0; i < 1200; i++) renderer.renderDisplayList(page, Color.BLACK, 1, output, resources);
         long before = bean.getCurrentThreadAllocatedBytes();
@@ -495,7 +495,7 @@ class GlyphMaskTest {
             c.drawGlyphRun(run(VariationCoordinates.DEFAULT), -1, 34, WHITE);
             c.withTransform(Affine.skew(0.1f, 0), v -> v.drawGlyphRun(run(VariationCoordinates.DEFAULT), 10, 60, WHITE));
         });
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         assertArrayEquals(draw(renderer, list, new Outlines()::emitOutline), draw(renderer, list, new Outlines()));
     }
 }

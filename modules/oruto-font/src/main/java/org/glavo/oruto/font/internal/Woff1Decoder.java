@@ -20,7 +20,7 @@ public final class Woff1Decoder {
         require(word(data, 0) == 0x774f4646);
         int count = u16(data, 12), directory = 44 + 20 * count;
         long length = u32(data, 8), size = u32(data, 16);
-        require(count > 0 && count <= 4096 && u16(data, 14) == 0 && size <= Sfnt.LIMIT);
+        require(count > 0 && count <= 4096 && u16(data, 14) == 0 && size <= SFNT.LIMIT);
         require(length >= directory && length <= data.byteSize());
         long total = 12L + 16 * count;
         var spans = new TreeMap<Long, Long>();
@@ -29,7 +29,7 @@ public final class Woff1Decoder {
             int original = word(data, p + 12);
             require(start >= directory && start % 4 == 0 && compressed <= original && start + compressed <= length);
             if (compressed != 0) require(spans.put(start, start + compressed) == null);
-            total += Sfnt.padded(original);
+            total += SFNT.padded(original);
         }
         require(total == size);
         long previous = directory;
@@ -37,7 +37,7 @@ public final class Woff1Decoder {
             require(previous <= span.getKey());
             previous = span.getValue();
         }
-        Sfnt.validateTrailer(data, 24, previous, length);
+        SFNT.validateTrailer(data, 24, previous, length);
         var tables = new LinkedHashMap<Integer, byte[]>();
         try (var inflater = new Inflater()) {
             for (int p = 44; p < directory; p += 20) {
@@ -73,6 +73,6 @@ public final class Woff1Decoder {
             GlyphData.validate(ByteBuffer.wrap(tables.get(GLYF.value())), ByteBuffer.wrap(tables.get(LOCA.value())),
                     format, glyphs);
         }
-        return MemorySegment.ofArray(Sfnt.write(0, List.of(new Sfnt.Face(word(data, 4), tables))));
+        return MemorySegment.ofArray(SFNT.write(0, List.of(new SFNT.Face(word(data, 4), tables))));
     }
 }

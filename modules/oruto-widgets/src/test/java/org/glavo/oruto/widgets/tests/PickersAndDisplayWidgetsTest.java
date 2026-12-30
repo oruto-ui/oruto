@@ -82,7 +82,7 @@ final class PickersAndDisplayWidgetsTest {
             // Click preset swatch (#EF4444).
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "#EF4444")));
             app.commit();
-            assertEquals(0xffef4444, color.peek().toArgb8());
+            assertEquals(0xffef4444, color.peek().toARGB8());
 
             // Escape closes popover.
             app.pressKey(ESCAPE, 0, null);
@@ -104,7 +104,7 @@ final class PickersAndDisplayWidgetsTest {
 
             // Drag hue to ~240° (blue, ~2/3 of track).
             app.drag(hue.x() + 10f, hue.centerY(), hue.x() + hue.width() * (2f / 3f), hue.centerY(), 4, PointerKind.MOUSE);
-            assertTrue(color.peek().toSrgb().c2() > color.peek().toSrgb().c0(), "Expected blue hue");
+            assertTrue(color.peek().toSRGB().c2() > color.peek().toSRGB().c0(), "Expected blue hue");
 
             // Drag alpha to ~50%.
             app.drag(alpha.maxX() - 2f, alpha.centerY(), alpha.centerX(), alpha.centerY(), 4, PointerKind.MOUSE);
@@ -113,22 +113,22 @@ final class PickersAndDisplayWidgetsTest {
             // Drag SV down into pure black (V=0), then back to top-right (S=1, V=1): blue hue MUST be retained!
             app.click(sv.centerX(), sv.maxY() - 1f);
             app.commit();
-            assertTrue(color.peek().toSrgb().c0() < 0.05f && color.peek().toSrgb().c2() < 0.05f);
+            assertTrue(color.peek().toSRGB().c0() < 0.05f && color.peek().toSRGB().c2() < 0.05f);
 
             app.click(sv.maxX() - 1f, sv.y() + 1f);
             app.commit();
-            Color restoredAfterBlack = color.peek().toSrgb();
+            Color restoredAfterBlack = color.peek().toSRGB();
             assertTrue(restoredAfterBlack.c2() > 0.9f && restoredAfterBlack.c0() < 0.15f,
                     () -> "Hue snapped away from blue: " + restoredAfterBlack);
 
             // Drag SV into pure white (S=0, V=1), then back to top-right (S=1, V=1): hue still blue!
             app.click(sv.x() + 1f, sv.y() + 1f);
             app.commit();
-            assertTrue(color.peek().toSrgb().c0() > 0.95f && color.peek().toSrgb().c2() > 0.95f);
+            assertTrue(color.peek().toSRGB().c0() > 0.95f && color.peek().toSRGB().c2() > 0.95f);
 
             app.click(sv.maxX() - 1f, sv.y() + 1f);
             app.commit();
-            Color restoredAfterWhite = color.peek().toSrgb();
+            Color restoredAfterWhite = color.peek().toSRGB();
             assertTrue(restoredAfterWhite.c2() > 0.9f && restoredAfterWhite.c0() < 0.15f,
                     () -> "Hue snapped after white: " + restoredAfterWhite);
         }
@@ -144,7 +144,7 @@ final class PickersAndDisplayWidgetsTest {
             // Switch to OKLCH and verify round-trip stability.
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.RADIO, "OKLCH")));
             app.commit();
-            assertEquals(0xff336699, color.peek().toArgb8());
+            assertEquals(0xff336699, color.peek().toARGB8());
 
             // Switch to RGB and type translucent rgba.
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.RADIO, "RGB")));
@@ -153,19 +153,19 @@ final class PickersAndDisplayWidgetsTest {
             app.runtime().focusManager().requestFocus(new FocusTarget(editor), true);
             editor.requestText("rgba(255, 128, 0, 0.5)");
             app.commit();
-            assertEquals(255, Math.round(color.peek().toSrgb().c0() * 255));
-            assertEquals(128, Math.round(color.peek().toSrgb().c1() * 255));
-            assertEquals(0, Math.round(color.peek().toSrgb().c2() * 255));
+            assertEquals(255, Math.round(color.peek().toSRGB().c0() * 255));
+            assertEquals(128, Math.round(color.peek().toSRGB().c1() * 255));
+            assertEquals(0, Math.round(color.peek().toSRGB().c2() * 255));
             assertEquals(0.5f, color.peek().alpha(), 0.02f);
 
             // Switch back to HEX, refocus editor, enter invalid text -> color unchanged, Escape reverts text.
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.RADIO, "HEX")));
             app.commit();
-            int before = color.peek().toArgb8();
+            int before = color.peek().toARGB8();
             app.runtime().focusManager().requestFocus(new FocusTarget(editor), true);
             editor.requestText("#nothex");
             app.commit();
-            assertEquals(before, color.peek().toArgb8());
+            assertEquals(before, color.peek().toARGB8());
             app.pressKey(ESCAPE, 0, null);
             app.commit();
             assertEquals("#FF800080", editor.text());

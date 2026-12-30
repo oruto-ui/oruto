@@ -181,7 +181,7 @@ public final class Scene {
     }
 
     /// Whether the scene contains HDR colors or luminance exceeding diffuse white (`1.0`).
-    public boolean hasHdrContent() {
+    public boolean hasHDRContent() {
         return (colorFlags & SceneColorFlags.HDR) != 0;
     }
 

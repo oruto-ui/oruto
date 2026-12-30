@@ -6,7 +6,7 @@ import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.*;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.spi.controller.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -25,7 +25,7 @@ class ControllerNavigationTest {
             var pad = Objects.requireNonNull(host.queryCapability(VirtualControllerCapability.class));
             var window = host.createWindow(new WindowDescriptor("Test", new Size(640, 400), true, true));
             var ui = new UiRuntime();
-            try (var session = new WindowHostSession(host, window, ui, new CpuSurfacePresenter()::present,
+            try (var session = new WindowHostSession(host, window, ui, new CPUSurfacePresenter()::present,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var button = ActionButton.of("Open", () -> {});
                 var panel = Box.create().child(button);

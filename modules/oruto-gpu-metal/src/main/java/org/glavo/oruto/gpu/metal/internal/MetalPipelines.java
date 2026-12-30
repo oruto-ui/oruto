@@ -1,6 +1,6 @@
 package org.glavo.oruto.gpu.metal.internal;
 
-import org.glavo.oruto.shader.ui.Oruto3dShaders;
+import org.glavo.oruto.shader.ui.Oruto3DShaders;
 import org.glavo.oruto.spi.gpu.*;
 import java.io.IOException;
 import java.lang.foreign.*;
@@ -18,11 +18,11 @@ import static org.glavo.oruto.gpu.metal.internal.MetalObjc.*;
 final class MetalPipelines implements AutoCloseable {
     /// Every field participates in pipeline compatibility.
     @NotNullByDefault
-    private record Key(GpuPipelineKind kind, GpuBlendState blend, long pixelFormat) {}
+    private record Key(GPUPipelineKind kind, GPUBlendState blend, long pixelFormat) {}
 
     /// 3D render pipeline cache key.
     @NotNullByDefault
-    private record Key3d(Gpu3dPipelineKind kind, GpuBlendState blend, long colorFormat) {}
+    private record Key3d(GPU3DPipelineKind kind, GPUBlendState blend, long colorFormat) {}
 
     /// Borrowed device, released by the owner after this cache.
     private final MemorySegment device;
@@ -37,7 +37,7 @@ final class MetalPipelines implements AutoCloseable {
     /// Lazily initialized 3D MSL library, pipelines, and depth-stencil states.
     private MemorySegment library3d = NULL;
     private final Map<Key3d, MemorySegment> states3d = new HashMap<>();
-    private final Map<GpuDepthState, MemorySegment> depthStates = new HashMap<>();
+    private final Map<GPUDepthState, MemorySegment> depthStates = new HashMap<>();
     /// Owned Objective-C references.
     private MemorySegment library = NULL, nearest = NULL, linear = NULL, archive = NULL;
     /// Avoid persisting an empty archive.
@@ -66,7 +66,7 @@ final class MetalPipelines implements AutoCloseable {
         library = compileLibrary(source, "Metal shader compilation");
         if (lcd && language.languageVersion() < 0x20001L) {
             try {
-                pipeline(GpuPipelineKind.GLYPH_LCD, GpuBlendState.DUAL_SOURCE_LCD, 81L);
+                pipeline(GPUPipelineKind.GLYPH_LCD, GPUBlendState.DUAL_SOURCE_LCD, 81L);
             } catch (IllegalStateException rejected) {
                 release(library);
                 library = NULL;
@@ -126,10 +126,10 @@ final class MetalPipelines implements AutoCloseable {
     }
 
     /// Borrowed sampler.
-    MemorySegment sampler(GpuFilterMode filter) { return filter == GpuFilterMode.LINEAR ? linear : nearest; }
+    MemorySegment sampler(GPUFilterMode filter) { return filter == GPUFilterMode.LINEAR ? linear : nearest; }
 
     /// Returns the cached state for an already lowered blend operator.
-    MemorySegment pipeline(GpuPipelineKind kind, GpuBlendState blend, long pixelFormat) {
+    MemorySegment pipeline(GPUPipelineKind kind, GPUBlendState blend, long pixelFormat) {
         return states.computeIfAbsent(new Key(kind, blend, pixelFormat), this::compile);
     }
 
@@ -227,22 +227,22 @@ final class MetalPipelines implements AutoCloseable {
     void ensureMesh3d() {
         if (library3d.address() != 0) return;
         try (var ignored = pool()) {
-            library3d = compileLibrary(Oruto3dShaders.mslSource(), "Metal 3D shader compilation");
+            library3d = compileLibrary(Oruto3DShaders.mslSource(), "Metal 3D shader compilation");
         }
     }
 
     /// Returns a cached 3D render pipeline configured for DEPTH32_FLOAT attachment and 64-byte vertex layout.
-    MemorySegment pipeline3d(Gpu3dPipelineKind kind, GpuBlendState blend, long colorFormat) {
+    MemorySegment pipeline3d(GPU3DPipelineKind kind, GPUBlendState blend, long colorFormat) {
         ensureMesh3d();
         return states3d.computeIfAbsent(new Key3d(kind, blend, colorFormat), this::compile3d);
     }
 
     /// Returns a cached MTLDepthStencilState for {@code state}.
-    MemorySegment depthState(GpuDepthState state) {
+    MemorySegment depthState(GPUDepthState state) {
         return depthStates.computeIfAbsent(state, this::createDepthState);
     }
 
-    private MemorySegment createDepthState(GpuDepthState state) {
+    private MemorySegment createDepthState(GPUDepthState state) {
         try (var ignored = pool()) {
             var desc = descriptor("MTLDepthStencilDescriptor");
             try {
@@ -269,8 +269,8 @@ final class MetalPipelines implements AutoCloseable {
             var desc = descriptor("MTLRenderPipelineDescriptor");
             var vDesc = descriptor("MTLVertexDescriptor");
             try {
-                String vsName = key.kind() == Gpu3dPipelineKind.MESH_LIT ? Oruto3dShaders.VS_LIT : Oruto3dShaders.VS_UNLIT;
-                String fsName = key.kind() == Gpu3dPipelineKind.MESH_LIT ? Oruto3dShaders.FS_LIT : Oruto3dShaders.FS_UNLIT;
+                String vsName = key.kind() == GPU3DPipelineKind.MESH_LIT ? Oruto3DShaders.VS_LIT : Oruto3DShaders.VS_UNLIT;
+                String fsName = key.kind() == GPU3DPipelineKind.MESH_LIT ? Oruto3DShaders.FS_LIT : Oruto3DShaders.FS_UNLIT;
                 var vs = ptr(library3d, "newFunctionWithName:", string(vsName));
                 var fs = MemorySegment.NULL;
                 try {
@@ -290,7 +290,7 @@ final class MetalPipelines implements AutoCloseable {
                     send(attr, "setBufferIndex:", 1L);
                 }
                 var layout = ptr(ptr(vDesc, "layouts"), "objectAtIndexedSubscript:", 1L);
-                send(layout, "setStride:", (long) Gpu3dPipelineKind.VERTEX_STRIDE_BYTES);
+                send(layout, "setStride:", (long) GPU3DPipelineKind.VERTEX_STRIDE_BYTES);
                 send(layout, "setStepFunction:", 1L); // MTLVertexStepFunctionPerVertex
                 send(layout, "setStepRate:", 1L);
                 send(desc, "setVertexDescriptor:", vDesc);

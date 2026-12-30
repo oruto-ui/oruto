@@ -16,13 +16,13 @@ import static org.glavo.oruto.platform.sdl3.internal.Sdl3Constants.*;
 
 /// Per-window composition and UTF-16 selection conversion.
 @NotNullByDefault
-public final class Sdl3Ime implements ImeInputCapability {
+public final class Sdl3Ime implements IMEInputCapability {
     /// Native text input target.
     private final Sdl3Surface surface;
     /// Active text options.
-    private @Nullable ImeInputOptions options;
+    private @Nullable IMEInputOptions options;
     /// Composition receiver.
-    private @Nullable Consumer<ImeEvent> listener;
+    private @Nullable Consumer<IMEEvent> listener;
     /// Explicit client activation supersedes the standalone text fallback.
     private boolean managed;
     /// Whether preedit has begun.
@@ -32,7 +32,7 @@ public final class Sdl3Ime implements ImeInputCapability {
     Sdl3Ime(Sdl3Surface surface) { this.surface = surface; }
 
     /// Maps SPI modes to SDL_TextInputType.
-    public static int inputType(ImeInputMode mode) {
+    public static int inputType(IMEInputMode mode) {
         return switch (mode) {
             case PASSWORD -> 4;
             case NUMERIC -> 6;
@@ -42,36 +42,36 @@ public final class Sdl3Ime implements ImeInputCapability {
     }
 
     /// Converts clamped character offsets without splitting a surrogate pair.
-    public static ImeEvent preedit(String text, int start, int length) {
+    public static IMEEvent preedit(String text, int start, int length) {
         int count = text.codePointCount(0, text.length());
         int from = start < 0 ? count : Math.min(start, count);
         int to = from + Math.clamp(length, 0, count - from);
-        return new ImeEvent(ImeEventKind.UPDATE_PREEDIT, text, -1, -1, List.of(),
+        return new IMEEvent(IMEEventKind.UPDATE_PREEDIT, text, -1, -1, List.of(),
                 text.offsetByCodePoints(0, from), text.offsetByCodePoints(0, to));
     }
 
     /// Creates a non-preedit event at the current document selection.
-    private static ImeEvent event(ImeEventKind kind, String text) {
-        return new ImeEvent(kind, text, -1, -1, List.of(), text.length(), text.length());
+    private static IMEEvent event(IMEEventKind kind, String text) {
+        return new IMEEvent(kind, text, -1, -1, List.of(), text.length(), text.length());
     }
 
     /// Consumes text only while an IME client is active.
     boolean dispatch(int type, MemorySegment nativeEvent) {
-        @Nullable Consumer<ImeEvent> target = listener;
+        @Nullable Consumer<IMEEvent> target = listener;
         if (target == null || options == null) return false;
         String text = Sdl3Layouts.text(nativeEvent);
         if (type == EVENT_TEXT_INPUT) {
             composing = false;
-            target.accept(event(ImeEventKind.COMMIT, text));
+            target.accept(event(IMEEventKind.COMMIT, text));
         } else if (text.isEmpty()) {
             if (composing) {
                 composing = false;
-                target.accept(event(ImeEventKind.CANCEL, ""));
+                target.accept(event(IMEEventKind.CANCEL, ""));
             }
         } else {
             if (!composing) {
                 composing = true;
-                target.accept(event(ImeEventKind.START_COMPOSITION, ""));
+                target.accept(event(IMEEventKind.START_COMPOSITION, ""));
             }
             long start = Sdl3Layouts.offset(Sdl3Layouts.NATIVE.editing, "start");
             target.accept(preedit(text, nativeEvent.get(JAVA_INT, start), nativeEvent.get(JAVA_INT, start + 4)));
@@ -86,10 +86,10 @@ public final class Sdl3Ime implements ImeInputCapability {
     }
 
     /// Uses default options for a mode.
-    @Override public void setActive(boolean active, ImeInputMode mode) { setActive(active, ImeInputOptions.of(mode)); }
+    @Override public void setActive(boolean active, IMEInputMode mode) { setActive(active, IMEInputOptions.of(mode)); }
 
     /// Applies keyboard and correction hints before starting text input.
-    @Override public void setActive(boolean active, ImeInputOptions next) {
+    @Override public void setActive(boolean active, IMEInputOptions next) {
         surface.checkOpen();
         managed = true;
         var sdl = surface.sdl;
@@ -114,7 +114,7 @@ public final class Sdl3Ime implements ImeInputCapability {
     }
 
     /// Positions candidate UI relative to the target clause.
-    @Override public void updateAnchor(ImeAnchor anchor) {
+    @Override public void updateAnchor(IMEAnchor anchor) {
         surface.checkOpen();
         var caret = anchor.caretLogical();
         var r = anchor.targetClauseLogical().isEmpty() ? caret : anchor.targetClauseLogical();
@@ -133,9 +133,9 @@ public final class Sdl3Ime implements ImeInputCapability {
             surface.sdl.stopTextInput(surface.window);
             setActive(true, options);
         }
-        if (listener != null) listener.accept(event(ImeEventKind.CANCEL, ""));
+        if (listener != null) listener.accept(event(IMEEventKind.CANCEL, ""));
     }
 
     /// Changes the active client.
-    @Override public void setListener(@Nullable Consumer<ImeEvent> listener) { this.listener = listener; }
+    @Override public void setListener(@Nullable Consumer<IMEEvent> listener) { this.listener = listener; }
 }

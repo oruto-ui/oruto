@@ -10,28 +10,28 @@ import static java.lang.foreign.ValueLayout.*;
 
 /// Dynamic vertex or index storage with discard uploads and preserved partial writes.
 @NotNullByDefault
-final class D3D11Buffer implements GpuBuffer {
+final class D3D11Buffer implements GPUBuffer {
     /// Owning immediate context.
     final D3D11Device device;
     /// Buffer lifetime.
     final Com buffer;
     /// Allocation parameters.
-    private final GpuBufferDescriptor desc;
+    private final GPUBufferDescriptor desc;
     /// Final D3D11 bind flags passed to CreateBuffer.
     final int bindFlags;
     /// Shadow storage for callers replacing subranges or reading non-zero uniform slices.
     private @org.jetbrains.annotations.Nullable MemorySegment shadow;
 
     /// Chooses bind flags for dynamic inputs.
-    D3D11Buffer(D3D11Device device, GpuBufferDescriptor desc) {
+    D3D11Buffer(D3D11Device device, GPUBufferDescriptor desc) {
         this.device = device;
         this.desc = desc;
         int size = Math.toIntExact(desc.byteSize());
         int usage = desc.usageMask(), bind = 0;
-        if ((usage & (GpuBufferUsage.INSTANCE.mask() | GpuBufferUsage.VERTEX.mask())) != 0) bind |= 1;
-        if ((usage & GpuBufferUsage.INDEX.mask()) != 0) bind |= 2;
-        if ((usage & GpuBufferUsage.UNIFORM.mask()) != 0) bind |= 4;
-        if ((usage & GpuBufferUsage.STORAGE_READ.mask()) != 0) bind |= 8;
+        if ((usage & (GPUBufferUsage.INSTANCE.mask() | GPUBufferUsage.VERTEX.mask())) != 0) bind |= 1;
+        if ((usage & GPUBufferUsage.INDEX.mask()) != 0) bind |= 2;
+        if ((usage & GPUBufferUsage.UNIFORM.mask()) != 0) bind |= 4;
+        if ((usage & GPUBufferUsage.STORAGE_READ.mask()) != 0) bind |= 8;
         int width = size;
         if ((bind & 4) != 0) {
             if (bind == 4) width = Math.toIntExact((desc.byteSize() + 15L) & ~15L);
@@ -57,8 +57,8 @@ final class D3D11Buffer implements GpuBuffer {
         java.util.Objects.checkFromIndexSize(to, length, byteSize());
         java.util.Objects.checkFromIndexSize(from, length, source.byteSize());
         if (length == 0) return;
-        boolean needsUniformShadow = (desc.usageMask() & GpuBufferUsage.UNIFORM.mask()) != 0
-                && (desc.byteSize() > Gpu3dPipelineKind.UNIFORM_SIZE_BYTES || (bindFlags & 4) == 0);
+        boolean needsUniformShadow = (desc.usageMask() & GPUBufferUsage.UNIFORM.mask()) != 0
+                && (desc.byteSize() > GPU3DPipelineKind.UNIFORM_SIZE_BYTES || (bindFlags & 4) == 0);
         if (shadow == null && (length != byteSize() || needsUniformShadow)) {
             shadow = preserve();
         }

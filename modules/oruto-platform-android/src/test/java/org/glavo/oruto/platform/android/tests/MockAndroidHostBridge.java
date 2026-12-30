@@ -10,7 +10,7 @@ import org.glavo.oruto.platform.android.AccessibilityUpdate;
 import org.glavo.oruto.platform.android.AndroidHostBridge;
 import org.glavo.oruto.spi.dialog.FileDialogRequest;
 import org.glavo.oruto.spi.host.SystemAppearance;
-import org.glavo.oruto.spi.ime.ImeInputOptions;
+import org.glavo.oruto.spi.ime.IMEInputOptions;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -19,7 +19,7 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 final class MockAndroidHostBridge implements AndroidHostBridge {
     /// Recorded `showSoftKeyboard` requests.
-    final CopyOnWriteArrayList<ImeInputOptions> shownKeyboards = new CopyOnWriteArrayList<>();
+    final CopyOnWriteArrayList<IMEInputOptions> shownKeyboards = new CopyOnWriteArrayList<>();
     /// Count of `hideSoftKeyboard` requests.
     final AtomicInteger hideKeyboardCount = new AtomicInteger();
     /// Recorded `updateImeSelection` tuples.
@@ -39,7 +39,7 @@ final class MockAndroidHostBridge implements AndroidHostBridge {
 
     /// Return value for [readClipboardText()].
     volatile @Nullable String clipboardToRead;
-    /// Return value for [openUri(URI)].
+    /// Return value for [openURI(URI)].
     volatile boolean openUriResult = true;
     /// Return value for [openFileDialog(FileDialogRequest)].
     volatile @Unmodifiable List<Path> dialogResult = List.of();
@@ -54,7 +54,7 @@ final class MockAndroidHostBridge implements AndroidHostBridge {
 
     /// Records a soft keyboard display request.
     @Override
-    public void showSoftKeyboard(ImeInputOptions options) {
+    public void showSoftKeyboard(IMEInputOptions options) {
         shownKeyboards.add(options);
     }
 
@@ -85,7 +85,7 @@ final class MockAndroidHostBridge implements AndroidHostBridge {
 
     /// Records an external URI launch request.
     @Override
-    public CompletableFuture<Boolean> openUri(URI uri) {
+    public CompletableFuture<Boolean> openURI(URI uri) {
         openedUris.add(uri);
         return CompletableFuture.completedFuture(openUriResult);
     }

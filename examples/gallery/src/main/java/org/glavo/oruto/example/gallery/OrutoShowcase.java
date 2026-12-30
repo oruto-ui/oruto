@@ -19,7 +19,7 @@ import org.glavo.oruto.core.host.WindowClosePolicy;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.host.WindowManager;
 import org.glavo.oruto.core.host.WindowSpec;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.widgets.Box;
@@ -38,7 +38,7 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.spi.dialog.FileDialogRequest;
 import org.glavo.oruto.spi.dialog.FileFilter;
 import org.glavo.oruto.spi.font.SystemFontProvider;
-import org.glavo.oruto.spi.gpu.GpuHal;
+import org.glavo.oruto.spi.gpu.GPUBackend;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.RemoteEndpointCapability;
 import org.glavo.oruto.spi.host.WindowDescriptor;
@@ -50,7 +50,7 @@ import org.glavo.oruto.spi.surface.HibernationCapability;
 import org.glavo.oruto.spi.surface.NativeHandleCapability;
 import org.glavo.oruto.spi.surface.PopupAnchor;
 import org.glavo.oruto.spi.surface.PopupFlipRule;
-import org.glavo.oruto.spi.surface.RemoteGpuCapability;
+import org.glavo.oruto.spi.surface.RemoteGPUCapability;
 import org.glavo.oruto.spi.surface.SoftwarePresentCapability;
 import org.glavo.oruto.spi.surface.SurfaceLifecycleState;
 import org.glavo.oruto.spi.surface.TitlebarCapability;
@@ -186,12 +186,12 @@ public final class OrutoShowcase {
         @Nullable var frame = window.queryCapability(TitlebarCapability.class);
         if (frame != null) frame.setTitlebarMode(TitlebarMode.MERGED);
         boolean headlessExport = preview != null || exportPdf != null;
-        @Nullable GpuHal hal = OrutoGalleryMain.gpu(headlessExport ? "cpu" : backend,
+        @Nullable GPUBackend hal = OrutoGalleryMain.gpu(headlessExport ? "cpu" : backend,
                 window.queryCapability(NativeHandleCapability.class));
         @Nullable var endpoint = host.queryCapability(RemoteEndpointCapability.class);
         boolean browser = endpoint != null && !headlessExport;
         boolean accelerate = browser && !webMode.equals("raster") && !backend.equals("cpu");
-        @Nullable var remote = accelerate ? window.queryCapability(RemoteGpuCapability.class) : null;
+        @Nullable var remote = accelerate ? window.queryCapability(RemoteGPUCapability.class) : null;
         var state = new GalleryState();
         state.interactive = !smoke && !headlessExport;
         if (headlessExport || driver != null) {
@@ -231,7 +231,7 @@ public final class OrutoShowcase {
         app.state.mirroring = mirrorConfig != null;
         app.reflectBackend(browser ? BackendOption.of("raster") : presenter.activeBackendOption());
         var windowManager = new WindowManager(host, tracker,
-                surface -> SurfacePresenter.of(new CpuSurfacePresenter(fonts.resources(imageStore))),
+                surface -> SurfacePresenter.of(new CPUSurfacePresenter(fonts.resources(imageStore))),
                 RenderThreadingMode.INLINE);
         windowManager.closePolicy(WindowClosePolicy.EXIT_WHEN_PRIMARY_CLOSED);
         var baseEnv = GalleryShell.environment(state, fonts);
@@ -259,7 +259,7 @@ public final class OrutoShowcase {
                         + (remote == null ? "" : " (awaiting browser GPU negotiation)"));
             }
             if (remote != null) {
-                remote.setRemoteGpuStateListener(() -> {
+                remote.setRemoteGPUStateListener(() -> {
                     session.runtime().requestCommit(DirtyDomain.PAINT);
                     window.requestWakeup();
                 });
@@ -328,7 +328,7 @@ public final class OrutoShowcase {
                         browser, accelerate, remote, hal, backend, mirror, mirrorConfig, endpoint,
                         id -> app.switchTo(session, id),
                         () -> runBrowser(session, remote, () ->
-                                WebDemoProbe.run(host, Objects.requireNonNull(Objects.requireNonNull(endpoint).endpointUri()),
+                                WebDemoProbe.run(host, Objects.requireNonNull(Objects.requireNonNull(endpoint).endpointURI()),
                                         accelerate, id -> host.eventLoop().post(() -> {
                                             var result = app.switchTo(session, id);
                                             if (!result.switched()) throw new AssertionError(result);
@@ -604,7 +604,7 @@ public final class OrutoShowcase {
                             WindowInitialPlacement.CENTER_CURSOR_DISPLAY),
                     self -> SyncedInspectorWindow.build(state, manager, self))
                     .background(state.theme.peek().palette().canvas())
-                    .presenterFactory(surface -> SurfacePresenter.of(new CpuSurfacePresenter(fonts.resources(imageStore)))));
+                    .presenterFactory(surface -> SurfacePresenter.of(new CPUSurfacePresenter(fonts.resources(imageStore)))));
             inspector.surface().setWindowIcon(GalleryIcons.windowIcon());
             inspector.surface().setVisible(true);
             inspector.surface().requestWakeup();
@@ -613,11 +613,11 @@ public final class OrutoShowcase {
 
     /// Runs the browser event loop and hibernates cleanly before teardown.
     private static void runBrowser(WindowHostSession session,
-                                   @Nullable RemoteGpuCapability remote, Runnable loop) {
+                                   @Nullable RemoteGPUCapability remote, Runnable loop) {
         try {
             loop.run();
         } finally {
-            if (remote != null) remote.setRemoteGpuStateListener(null);
+            if (remote != null) remote.setRemoteGPUStateListener(null);
             session.onLifecycleChanged(SurfaceLifecycleState.HIBERNATED);
         }
     }

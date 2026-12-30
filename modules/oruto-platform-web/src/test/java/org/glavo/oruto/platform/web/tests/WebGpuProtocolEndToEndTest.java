@@ -9,7 +9,7 @@ import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.platform.web.WebPlatformHost;
 import org.glavo.oruto.platform.web.internal.protocol.JsonCodec;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.render.gpu.*;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.core.widgets.MeshWidget;
@@ -73,10 +73,10 @@ final class WebGpuProtocolEndToEndTest {
 
     /// Session-scoped rendering path for the loopback browser.
     @NotNullByDefault
-    private record Stream(GpuDevice device, GpuRenderer renderer, GpuSwapchain chain) implements AutoCloseable {
+    private record Stream(GPUDevice device, GPURenderer renderer, GPUSwapchain chain) implements AutoCloseable {
         /// Submits a full frame.
         boolean present(Scene scene) {
-            return renderer.renderToSwapchain(scene, chain, GpuRenderResources.EMPTY, null) != null;
+            return renderer.renderToSwapchain(scene, chain, GPURenderResources.EMPTY, null) != null;
         }
 
         /// Tears down in reverse dependency order.
@@ -93,17 +93,17 @@ final class WebGpuProtocolEndToEndTest {
         /// Currently selected rendering path.
         private @Nullable Stream stream;
         /// Software recovery.
-        private final CpuSurfacePresenter cpu = new CpuSurfacePresenter();
+        private final CPUSurfacePresenter cpu = new CPUSurfacePresenter();
 
         /// Installs the selected backend before the next frame.
-        void refresh(WindowSurface window, RemoteGpuCapability capability) {
+        void refresh(WindowSurface window, RemoteGPUCapability capability) {
             if (stream != null && stream.device.isLost()) {
                 stream.close();
                 stream = null;
             }
-            if (stream == null && capability.isRemoteGpuReady()) {
-                var device = Objects.requireNonNull(capability.createRemoteGpuHal()).createDevice();
-                stream = new Stream(device, new GpuRenderer(device),
+            if (stream == null && capability.isRemoteGPUReady()) {
+                var device = Objects.requireNonNull(capability.createRemoteGPUBackend()).createDevice();
+                stream = new Stream(device, new GPURenderer(device),
                         device.createSwapchain(window, 640, 360, FramePacingConfig.DEFAULT));
             }
         }
@@ -118,14 +118,14 @@ final class WebGpuProtocolEndToEndTest {
             var response = http.send(HttpRequest.newBuilder(url).build(), HttpResponse.BodyHandlers.ofString());
             assertEquals(200, response.statusCode());
             assertTrue(response.headers().firstValue("Content-Type").orElseThrow().startsWith("text/javascript"));
-            var cap = Objects.requireNonNull(window.queryCapability(RemoteGpuCapability.class));
-            assertNull(cap.createRemoteGpuHal());
+            var cap = Objects.requireNonNull(window.queryCapability(RemoteGPUCapability.class));
+            assertNull(cap.createRemoteGPUBackend());
             var viewer = new Viewer();
             var ui = new UiRuntime();
             try (var session = new WindowHostSession(host, window, ui, (surface, scene, damage) ->
                     viewer.stream == null ? viewer.cpu.present(surface, scene, (Rect) null) : viewer.stream.present(scene),
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-                cap.setRemoteGpuStateListener(() -> {
+                cap.setRemoteGPUStateListener(() -> {
                     viewer.refresh(window, cap);
                     ui.requestCommit(org.glavo.oruto.core.DirtyDomain.PAINT);
                     window.requestWakeup();
@@ -156,10 +156,10 @@ final class WebGpuProtocolEndToEndTest {
                             assertTrue(init.get("wgsl").toString().contains("fn " + name + "("));
                         }
                         var device = call(host, () -> Objects.requireNonNull(viewer.stream).device);
-                        assertTrue(cap.isRemoteGpuReady());
+                        assertTrue(cap.isRemoteGPUReady());
                         var first = batch(tab, id);
-                        assertTrue(first.pipelines.contains(GpuPipelineKind.TRIANGLE_MESH.ordinal()));
-                        assertTrue(first.pipelines.contains(GpuPipelineKind.OPTICAL_GLASS.ordinal()));
+                        assertTrue(first.pipelines.contains(GPUPipelineKind.TRIANGLE_MESH.ordinal()));
+                        assertTrue(first.pipelines.contains(GPUPipelineKind.OPTICAL_GLASS.ordinal()));
                         assertTrue(first.commands.containsAll(Set.of(1, 2, 4, 5, 7, 8, 9, 10, 11)), first.commands.toString());
                         tab.send("""
                                 {"type":"gpu_ack","surfaceId":%d,"fenceId":%d}
@@ -180,7 +180,7 @@ final class WebGpuProtocolEndToEndTest {
                                     {"type":"client_caps","webgpu":false}
                                     """);
                             assertEquals(1, other.tile()[0]);
-                            assertFalse(cap.isRemoteGpuReady());
+                            assertFalse(cap.isRemoteGPUReady());
                             assertTrue(device.isLost());
                             while (true) {
                                 var reset = batch(tab, id);

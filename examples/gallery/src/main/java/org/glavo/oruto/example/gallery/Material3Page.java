@@ -249,8 +249,8 @@ final class Material3Page {
     private static PixelBuffer syntheticArtwork(Color start, Color end) {
         var img = PixelBuffer.allocateHeap(48, 48, PixelFormat.RGBA8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB);
         MemorySegment seg = img.segment();
-        var s = start.toSrgb();
-        var e = end.toSrgb();
+        var s = start.toSRGB();
+        var e = end.toSRGB();
         for (int y = 0; y < 48; y++) {
             long row = img.rowOffset(y);
             for (int x = 0; x < 48; x++) {
@@ -451,10 +451,10 @@ final class Material3Page {
             var tile = Box.create().height(52f);
             var label = TextWidget.bind(() -> {
                 var color = role.extractor().apply(Material3Tokens.from(tile.environment()).colors());
-                return role.label() + "\n#" + String.format(Locale.ROOT, "%06X", color.toArgb8() & 0xFFFFFF);
+                return role.label() + "\n#" + String.format(Locale.ROOT, "%06X", color.toARGB8() & 0xFFFFFF);
             });
             label.style(s -> s.fontSize(12f).fontWeight(500).bind(StyleKey.FOREGROUND, () -> {
-                var color = role.extractor().apply(Material3Tokens.from(tile.environment()).colors()).toLinearSrgb();
+                var color = role.extractor().apply(Material3Tokens.from(tile.environment()).colors()).toLinearSRGB();
                 return .2126 * color.c0() + .7152 * color.c1() + .0722 * color.c2() > .179 ? Color.BLACK : Color.WHITE;
             }));
             tile.style(s -> s.rounded(12f).paddingInline(10f).paddingBlock(8f).bind(StyleKey.BACKGROUND,

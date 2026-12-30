@@ -1,9 +1,9 @@
 package org.glavo.oruto.scene3d;
 
 import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.spi.gpu.Gpu3dPipelineKind;
-import org.glavo.oruto.spi.gpu.GpuCullMode;
-import org.glavo.oruto.spi.gpu.GpuDepthState;
+import org.glavo.oruto.spi.gpu.GPU3DPipelineKind;
+import org.glavo.oruto.spi.gpu.GPUCullMode;
+import org.glavo.oruto.spi.gpu.GPUDepthState;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -14,7 +14,7 @@ public final class Material3d {
     /// Default lit opaque white matte-gloss material.
     public static final Material3d DEFAULT_LIT = builder().build();
     /// Default unlit opaque material for wireframe lines and flat indicators.
-    public static final Material3d DEFAULT_UNLIT = builder().lit(false).cullMode(GpuCullMode.NONE).build();
+    public static final Material3d DEFAULT_UNLIT = builder().lit(false).cullMode(GPUCullMode.NONE).build();
 
     /// Whether hemisphere/Lambert/Blinn-Phong lighting is applied.
     private final boolean lit;
@@ -27,13 +27,13 @@ public final class Material3d {
     /// Optional RGBA8 albedo texture.
     private final @Nullable Texture3d albedoTexture;
     /// Face culling mode (counter-clockwise front face).
-    private final GpuCullMode cullMode;
+    private final GPUCullMode cullMode;
     /// Whether this material renders in the back-to-front translucent pass.
     private final boolean transparent;
     /// Alpha discard threshold in {@code [0, 1]} ({@code 0} disables discard).
     private final float alphaCutoff;
     /// Hardware/software depth testing and write state.
-    private final GpuDepthState depthState;
+    private final GPUDepthState depthState;
 
     /// Constructs an immutable material from builder fields.
     private Material3d(Builder b) {
@@ -47,7 +47,7 @@ public final class Material3d {
         this.alphaCutoff = b.alphaCutoff;
         this.depthState = b.depthState != null
                 ? b.depthState
-                : (b.transparent ? GpuDepthState.READ_ONLY_LESS_EQUAL : GpuDepthState.READ_WRITE_LESS);
+                : (b.transparent ? GPUDepthState.READ_ONLY_LESS_EQUAL : GPUDepthState.READ_WRITE_LESS);
     }
 
     /// Creates a new material builder initialized to lit opaque white defaults.
@@ -70,8 +70,8 @@ public final class Material3d {
     }
 
     /// Pipeline kind mapped from {@link #lit()}.
-    public Gpu3dPipelineKind pipelineKind() {
-        return lit ? Gpu3dPipelineKind.MESH_LIT : Gpu3dPipelineKind.MESH_UNLIT;
+    public GPU3DPipelineKind pipelineKind() {
+        return lit ? GPU3DPipelineKind.MESH_LIT : GPU3DPipelineKind.MESH_UNLIT;
     }
 
     /// Whether lighting is enabled.
@@ -90,7 +90,7 @@ public final class Material3d {
     public @Nullable Texture3d albedoTexture() { return albedoTexture; }
 
     /// Triangle culling mode.
-    public GpuCullMode cullMode() { return cullMode; }
+    public GPUCullMode cullMode() { return cullMode; }
 
     /// Whether rendered with premultiplied alpha blending back-to-front.
     public boolean transparent() { return transparent; }
@@ -99,7 +99,7 @@ public final class Material3d {
     public float alphaCutoff() { return alphaCutoff; }
 
     /// Depth test and write configuration.
-    public GpuDepthState depthState() { return depthState; }
+    public GPUDepthState depthState() { return depthState; }
 
     /// Fluent builder for {@link Material3d}.
     @NotNullByDefault
@@ -115,13 +115,13 @@ public final class Material3d {
         /// Optional albedo texture.
         private @Nullable Texture3d albedoTexture;
         /// Face culling mode.
-        private GpuCullMode cullMode = GpuCullMode.BACK;
+        private GPUCullMode cullMode = GPUCullMode.BACK;
         /// Translucent pass toggle.
         private boolean transparent;
         /// Alpha discard cutoff.
         private float alphaCutoff;
         /// Explicit depth state override, or {@code null} for default based on {@link #transparent}.
-        private @Nullable GpuDepthState depthState;
+        private @Nullable GPUDepthState depthState;
 
         /// Default constructor.
         private Builder() {}
@@ -142,7 +142,7 @@ public final class Material3d {
         public Builder albedoTexture(@Nullable Texture3d texture) { this.albedoTexture = texture; return this; }
 
         /// Sets face culling mode.
-        public Builder cullMode(GpuCullMode mode) { this.cullMode = Objects.requireNonNull(mode); return this; }
+        public Builder cullMode(GPUCullMode mode) { this.cullMode = Objects.requireNonNull(mode); return this; }
 
         /// Enables or disables translucent back-to-front rendering.
         public Builder transparent(boolean value) { this.transparent = value; return this; }
@@ -151,7 +151,7 @@ public final class Material3d {
         public Builder alphaCutoff(float value) { this.alphaCutoff = Math.clamp(value, 0f, 1f); return this; }
 
         /// Overrides the default depth state.
-        public Builder depthState(@Nullable GpuDepthState state) { this.depthState = state; return this; }
+        public Builder depthState(@Nullable GPUDepthState state) { this.depthState = state; return this; }
 
         /// Builds the immutable {@link Material3d}.
         public Material3d build() { return new Material3d(this); }

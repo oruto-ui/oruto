@@ -5,12 +5,12 @@ import java.util.List;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.resource.FontResourceId;
 import org.glavo.oruto.core.font.SvgGlyphRenderer;
-import org.glavo.oruto.font.color.SvgGlyphDocument;
+import org.glavo.oruto.font.color.SVGGlyphDocument;
 import org.glavo.oruto.scene.DisplayList;
-import org.glavo.oruto.svg.SvgDocument;
-import org.glavo.oruto.svg.SvgException;
-import org.glavo.oruto.svg.SvgParseOptions;
-import org.glavo.oruto.svg.SvgRenderOptions;
+import org.glavo.oruto.svg.SVGDocument;
+import org.glavo.oruto.svg.SVGException;
+import org.glavo.oruto.svg.SVGParseOptions;
+import org.glavo.oruto.svg.SVGRenderOptions;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -23,23 +23,23 @@ public final class OpenTypeSvgGlyphRenderer implements SvgGlyphRenderer {
     private record Range(FontResourceId font, int first) {}
 
     /// Bounded access-order index of parsed XML trees.
-    private final LinkedHashMap<Range, SvgDocument.OpenTypeGlyphs> documents = new LinkedHashMap<>(16, .75f, true);
+    private final LinkedHashMap<Range, SVGDocument.OpenTypeGlyphs> documents = new LinkedHashMap<>(16, .75f, true);
 
     /// Creates an empty document cache.
     public OpenTypeSvgGlyphRenderer() {}
 
     /// Records only the selected glyph, leaving unsupported artwork to the catalog fallback.
     @Override
-    public synchronized @Nullable DisplayList render(FontResourceId fontId, SvgGlyphDocument document,
+    public synchronized @Nullable DisplayList render(FontResourceId fontId, SVGGlyphDocument document,
             int glyphId, int unitsPerEm, float fontSize, Color foreground, @Unmodifiable List<Color> paletteColors) {
         try {
             var index = documents.computeIfAbsent(new Range(fontId, document.startGlyphId()),
-                    ignored -> new SvgDocument.OpenTypeGlyphs(document.xmlUtf8(), SvgParseOptions.DEFAULT));
+                    ignored -> new SVGDocument.OpenTypeGlyphs(document.xmlUTF8(), SVGParseOptions.DEFAULT));
             if (documents.size() > 16) documents.pollFirstEntry();
             @Nullable var glyph = index.glyph(glyphId);
             return glyph == null ? null : glyph.toGlyphDisplayList(fontSize / unitsPerEm,
-                    SvgRenderOptions.DEFAULT.withCurrentColor(foreground).withPaletteColors(paletteColors));
-        } catch (SvgException unsupported) {
+                    SVGRenderOptions.DEFAULT.withCurrentColor(foreground).withPaletteColors(paletteColors));
+        } catch (SVGException unsupported) {
             return null;
         }
     }

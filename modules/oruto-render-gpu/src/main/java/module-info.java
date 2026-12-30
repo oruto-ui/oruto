@@ -3,8 +3,8 @@ module org.glavo.oruto.render.gpu {
     requires transitive org.glavo.oruto.scene;
     requires transitive org.glavo.oruto.spi;
 
-    provides org.glavo.oruto.scene.GpuSceneRendererProvider
-            with org.glavo.oruto.render.gpu.DefaultGpuSceneRendererProvider;
+    provides org.glavo.oruto.scene.GPUSceneRendererProvider
+            with org.glavo.oruto.render.gpu.DefaultGPUSceneRendererProvider;
 
     exports org.glavo.oruto.render.gpu;
 }

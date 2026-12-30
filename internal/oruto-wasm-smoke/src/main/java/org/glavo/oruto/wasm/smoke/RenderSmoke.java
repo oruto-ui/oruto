@@ -8,8 +8,8 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.scene.resource.SceneAlphaMode;
 import org.glavo.oruto.scene.resource.ScenePixelFormat;
-import org.glavo.oruto.render.cpu.CpuRenderTarget;
-import org.glavo.oruto.render.cpu.CpuRenderer;
+import org.glavo.oruto.render.cpu.CPURenderTarget;
+import org.glavo.oruto.render.cpu.CPURenderer;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.tree.DisplayListNode;
@@ -28,9 +28,9 @@ public final class RenderSmoke {
     public static void main(String[] args) {
         var state = Signal.of(false);
         var pixels = new byte[64 * 64 * 4];
-        var target = CpuRenderTarget.of(MemorySegment.ofArray(pixels), 64, 64, 64 * 4,
+        var target = CPURenderTarget.of(MemorySegment.ofArray(pixels), 64, 64, 64 * 4,
                 ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
-        var renderer = new CpuRenderer(1);
+        var renderer = new CPURenderer(1);
         for (int frame = 0; frame < 2; frame++) {
             var color = state.get() ? Color.srgb(1, 0, 0) : Color.srgb(0, 0, 1);
             var list = DisplayList.record(c -> c.fillRect(new Rect(0, 0, 64, 64), Brush.solid(color)));

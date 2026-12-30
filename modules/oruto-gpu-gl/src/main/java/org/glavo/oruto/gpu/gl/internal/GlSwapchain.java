@@ -1,10 +1,10 @@
 package org.glavo.oruto.gpu.gl.internal;
 
-import org.glavo.oruto.spi.gpu.GpuSwapchain;
-import org.glavo.oruto.spi.gpu.GpuTexture;
-import org.glavo.oruto.spi.gpu.GpuTextureDescriptor;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
-import org.glavo.oruto.spi.gpu.GpuTextureUsage;
+import org.glavo.oruto.spi.gpu.GPUSwapchain;
+import org.glavo.oruto.spi.gpu.GPUTexture;
+import org.glavo.oruto.spi.gpu.GPUTextureDescriptor;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
+import org.glavo.oruto.spi.gpu.GPUTextureUsage;
 import org.glavo.oruto.spi.surface.FramePacingConfig;
 import org.glavo.oruto.spi.surface.FramePacingMode;
 import org.glavo.oruto.spi.surface.PresentationFeedback;
@@ -15,7 +15,7 @@ import static org.glavo.oruto.gpu.gl.internal.GlBindings.*;
 
 /// Window swapchain backed by a retained top-left sRGB FBO and a single Y-flip blit on present.
 @NotNullByDefault
-final class GlSwapchain implements GpuSwapchain {
+final class GlSwapchain implements GPUSwapchain {
     /// Owning logical device.
     private final GlDevice device;
     /// Borrowed platform window surface.
@@ -54,11 +54,11 @@ final class GlSwapchain implements GpuSwapchain {
 
     /// Allocates the retained top-left sRGB FBO matching the physical window extent.
     private GlTexture createBackbuffer(int width, int height) {
-        int usage = GpuTextureUsage.RENDER_TARGET.mask()
-                | GpuTextureUsage.SAMPLED.mask()
-                | GpuTextureUsage.COPY_SRC.mask();
-        var tex = new GlTexture(device, new GpuTextureDescriptor(width, height,
-                GpuTextureFormat.RGBA8_UNORM, usage, "GL Swapchain Backbuffer"));
+        int usage = GPUTextureUsage.RENDER_TARGET.mask()
+                | GPUTextureUsage.SAMPLED.mask()
+                | GPUTextureUsage.COPY_SRC.mask();
+        var tex = new GlTexture(device, new GPUTextureDescriptor(width, height,
+                GPUTextureFormat.RGBA8_UNORM, usage, "GL Swapchain Backbuffer"));
         device.live.remove(tex);
         return tex;
     }
@@ -70,7 +70,7 @@ final class GlSwapchain implements GpuSwapchain {
     @Override public int height() { return backbuffer.height(); }
 
     /// Backbuffer format.
-    @Override public GpuTextureFormat format() { return backbuffer.format(); }
+    @Override public GPUTextureFormat format() { return backbuffer.format(); }
 
     /// The retained top-left FBO preserves the previous frame across partial repaints after its first present.
     @Override public boolean retainsPreviousFrame() { return retained; }
@@ -89,7 +89,7 @@ final class GlSwapchain implements GpuSwapchain {
     }
 
     /// Borrows the retained top-left backbuffer for rendering.
-    @Override public @Nullable GpuTexture acquireNextBackbuffer() {
+    @Override public @Nullable GPUTexture acquireNextBackbuffer() {
         device.ensureOpen();
         if (closed || acquired) throw new IllegalStateException("Invalid swapchain acquisition");
         acquired = true;

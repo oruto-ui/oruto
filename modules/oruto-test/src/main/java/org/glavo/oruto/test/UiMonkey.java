@@ -5,7 +5,7 @@ import org.glavo.oruto.core.control.TextInputClient;
 import org.glavo.oruto.core.focus.FocusEditable;
 import org.glavo.oruto.core.focus.FocusManager;
 import org.glavo.oruto.core.input.*;
-import org.glavo.oruto.spi.controller.UiNavigationAction;
+import org.glavo.oruto.spi.controller.UINavigationAction;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -25,10 +25,10 @@ public final class UiMonkey {
     private static final @Unmodifiable List<PhysicalKey> KEYS = List.of(
             TAB, TAB, UP, DOWN, LEFT, RIGHT, ENTER, SPACE, ESCAPE, BACKSPACE, HOME, END);
     /// Intents include both focus traversal and value adjustment.
-    private static final @Unmodifiable List<UiNavigationAction> ACTIONS = List.of(
-            UiNavigationAction.UP, UiNavigationAction.DOWN, UiNavigationAction.LEFT, UiNavigationAction.RIGHT,
-            UiNavigationAction.CONFIRM, UiNavigationAction.CANCEL, UiNavigationAction.STEP_PREV,
-            UiNavigationAction.STEP_NEXT, UiNavigationAction.PAGE_PREV, UiNavigationAction.PAGE_NEXT);
+    private static final @Unmodifiable List<UINavigationAction> ACTIONS = List.of(
+            UINavigationAction.UP, UINavigationAction.DOWN, UINavigationAction.LEFT, UINavigationAction.RIGHT,
+            UINavigationAction.CONFIRM, UINavigationAction.CANCEL, UINavigationAction.STEP_PREV,
+            UINavigationAction.STEP_NEXT, UINavigationAction.PAGE_PREV, UINavigationAction.PAGE_NEXT);
     /// Driver for this run.
     private final HeadlessTestPlatform platform;
     /// Fixed run parameters.

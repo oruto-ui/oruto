@@ -19,7 +19,7 @@ import static java.lang.foreign.ValueLayout.*;
 
 /// Single-owner logical device with ordered graphics and transfer submissions.
 @NotNullByDefault
-public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, SharedTextureExportCapability, SharedTextureImportCapability {
+public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, SharedTextureExportCapability, SharedTextureImportCapability {
     /// Reports support for the current adapter.
     @Override public boolean supportsSharedExport() { return !isLost() && dmaBufExport && !closed; }
 
@@ -27,7 +27,7 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
     @Override public SharedTextureHandleKind handleKind() { return SharedTextureHandleKind.LINUX_DMA_BUF_FD; }
 
     /// Allocates the render and export images together.
-    @Override public SharedRenderTarget createSharedRenderTarget(int width, int height, GpuTextureFormat format, String label) {
+    @Override public SharedRenderTarget createSharedRenderTarget(int width, int height, GPUTextureFormat format, String label) {
         var desc = SharedTextureExportCapability.renderDescriptor(width, height, format, label);
         if (!supportsSharedExport()) throw new UnsupportedOperationException("Shared texture export unavailable");
         return new VulkanSharedRenderTarget(this, desc);
@@ -54,7 +54,7 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
     /// Memory type flags.
     private final MemorySegment memory;
     /// Enabled device limits.
-    private final GpuCapabilities caps;
+    private final GPUCapabilities caps;
     /// Whether window presentation was enabled.
     private final boolean presentation;
     /// Single-plane linear DMA-BUF export support.
@@ -94,12 +94,12 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
     }
 
     /// Describes physical devices without creating a logical device, queue or surface.
-    public static @Unmodifiable List<GpuAdapterInfo> enumerateAdapters() {
+    public static @Unmodifiable List<GPUAdapterInfo> enumerateAdapters() {
         try (var loader = new VkLoader()) {
             var adapters = loader.physicalAdapters();
             @Nullable var preferred = adapters.stream().filter(VkLoader.Adapter::eligible)
                     .max(Comparator.comparingInt(VkLoader.Adapter::rank)).orElse(null);
-            var result = new ArrayList<GpuAdapterInfo>(adapters.size());
+            var result = new ArrayList<GPUAdapterInfo>(adapters.size());
             var memory = loader.arena.allocate(1024, 8);
             for (var adapter : adapters) {
                 loader.call(MEMORY_PROPERTIES, adapter.physical(), memory);
@@ -110,16 +110,16 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
     }
 
     /// Decodes Vulkan properties and counts each device-local heap once, regardless of memory type aliases.
-    public static GpuAdapterInfo describe(int index, MemorySegment properties, MemorySegment memory, boolean preferred) {
+    public static GPUAdapterInfo describe(int index, MemorySegment properties, MemorySegment memory, boolean preferred) {
         int api = properties.get(JAVA_INT, 0);
         String driver = "api " + ((api >>> 22) & 127) + "." + ((api >>> 12) & 1023) + "." + (api & 4095)
                 + " / driver 0x" + Integer.toHexString(properties.get(JAVA_INT, 4));
         var kind = switch (properties.get(JAVA_INT, 16)) {
-            case 1 -> GpuAdapterKind.INTEGRATED;
-            case 2 -> GpuAdapterKind.DISCRETE;
-            case 3 -> GpuAdapterKind.VIRTUAL;
-            case 4 -> GpuAdapterKind.SOFTWARE;
-            default -> GpuAdapterKind.UNKNOWN;
+            case 1 -> GPUAdapterKind.INTEGRATED;
+            case 2 -> GPUAdapterKind.DISCRETE;
+            case 3 -> GPUAdapterKind.VIRTUAL;
+            case 4 -> GPUAdapterKind.SOFTWARE;
+            default -> GPUAdapterKind.UNKNOWN;
         };
         // VkPhysicalDeviceMemoryProperties contains 32 memory types before the heap count.
         int count = memory.get(JAVA_INT, 260);
@@ -131,7 +131,7 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
                 bytes = Math.addExact(bytes, memory.get(JAVA_LONG, offset));
             }
         }
-        return new GpuAdapterInfo("vulkan", GpuBackendKind.VULKAN, index, properties.asSlice(20, 256).getString(0),
+        return new GPUAdapterInfo("vulkan", GPUBackendKind.VULKAN, index, properties.asSlice(20, 256).getString(0),
                 properties.get(JAVA_INT, 8), properties.get(JAVA_INT, 12), kind, bytes, driver, preferred);
     }
 
@@ -184,7 +184,7 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
         features.fill((byte) 0);
         features.set(JAVA_INT, 28, dualSource);
         // Enable dual-source blending whenever the physical device supports it.
-        caps = new GpuCapabilities(GpuBackendKind.VULKAN, properties.get(JAVA_INT, 300),
+        caps = new GPUCapabilities(GPUBackendKind.VULKAN, properties.get(JAVA_INT, 300),
                 dualSource != 0, true, properties.getString(20), true);
         uniformAlignment = Math.toIntExact(properties.get(JAVA_LONG, 616));
         var familyInfo = struct(a, 40, 2);
@@ -220,8 +220,8 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
         queue = out.get(JAVA_LONG, 0);
         pipelines = new VulkanPipelines(this);
         try {
-            dummy = new VulkanTexture(this, new GpuTextureDescriptor(1, 1, GpuTextureFormat.RGBA8_UNORM,
-                    GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_DST.mask(), "Transparent"));
+            dummy = new VulkanTexture(this, new GPUTextureDescriptor(1, 1, GPUTextureFormat.RGBA8_UNORM,
+                    GPUTextureUsage.SAMPLED.mask() | GPUTextureUsage.COPY_DST.mask(), "Transparent"));
             try {
                 dummy.uploadRegion(0, 0, 1, 1, a.allocate(4), 4);
             } catch (RuntimeException | Error failure) {
@@ -247,14 +247,14 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
     /// Rejects use after shutdown or loss.
     void ensureOpen() {
         if (closed) throw new IllegalStateException("Closed Vulkan device");
-        if (lost) throw new GpuDeviceLostException("Vulkan device lost");
+        if (lost) throw new GPUDeviceLostException("Vulkan device lost");
     }
 
     /// Turns device loss into a permanent generation failure.
     void check(long result) {
         if (result == -4) {
             lost = true;
-            throw new GpuDeviceLostException("VK_ERROR_DEVICE_LOST");
+            throw new GPUDeviceLostException("VK_ERROR_DEVICE_LOST");
         }
         VkLoader.success(result);
     }
@@ -272,25 +272,25 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
     @Override public QueueKey primaryQueue() { return key; }
 
     /// Physical adapter capabilities.
-    @Override public GpuCapabilities capabilities() { return caps; }
+    @Override public GPUCapabilities capabilities() { return caps; }
 
     /// Permanent generation failure.
     @Override public boolean isLost() { return lost; }
 
     /// Exposes synchronous staging readback.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        return type == GpuReadbackCapability.class || type == SharedTextureExportCapability.class
+        return type == GPUReadbackCapability.class || type == SharedTextureExportCapability.class
                 || type == SharedTextureImportCapability.class ? type.cast(this) : null;
     }
 
     /// Allocates caller-owned shadow storage.
-    @Override public GpuBuffer createBuffer(GpuBufferDescriptor descriptor) {
+    @Override public GPUBuffer createBuffer(GPUBufferDescriptor descriptor) {
         ensureOpen();
         return new VulkanBuffer(this, descriptor);
     }
 
     /// Allocates an independent optimal image.
-    @Override public GpuTexture createTexture(GpuTextureDescriptor descriptor) {
+    @Override public GPUTexture createTexture(GPUTextureDescriptor descriptor) {
         ensureOpen();
         var texture = new VulkanTexture(this, descriptor);
         live.add(texture);
@@ -298,14 +298,14 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
     }
 
     /// Wraps a borrowed native window.
-    @Override public GpuSwapchain createSwapchain(Surface surface, int width, int height, FramePacingConfig pacing) {
+    @Override public GPUSwapchain createSwapchain(Surface surface, int width, int height, FramePacingConfig pacing) {
         ensureOpen();
         if (!presentation) throw new UnsupportedOperationException("VK_KHR_swapchain unavailable");
         return new VulkanSwapchain(this, surface, width, height, pacing);
     }
 
     /// Verifies resource ownership before crossing the native boundary.
-    VulkanTexture texture(GpuTexture value) {
+    VulkanTexture texture(GPUTexture value) {
         ensureOpen();
         if (!(value instanceof VulkanTexture t) || t.d != this || t.closed)
             throw new IllegalArgumentException("Foreign or closed texture");
@@ -313,7 +313,7 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
     }
 
     /// Reads the latest submitted pixels, preserving caller padding.
-    @Override public void readback(GpuTexture source, MemorySegment dst, int stride) {
+    @Override public void readback(GPUTexture source, MemorySegment dst, int stride) {
         texture(source).read(dst, stride);
     }
 
@@ -340,7 +340,7 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
     }
 
     /// Acquires the exclusive graphics encoder.
-    @Override public GpuCommandEncoder beginFrame() {
+    @Override public GPUCommandEncoder beginFrame() {
         ensureOpen();
         if (active != null) throw new IllegalStateException("Already recording");
         return active = new VulkanEncoder(this, start());
@@ -393,7 +393,7 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
     }
 
     /// Orders one graphics submission after acquisition and before presentation.
-    @Override public long submit(GpuCommandEncoder encoder) {
+    @Override public long submit(GPUCommandEncoder encoder) {
         ensureOpen();
         if (!(encoder instanceof VulkanEncoder e) || e != active) throw new IllegalArgumentException("Inactive encoder");
         e.finish();
@@ -482,7 +482,7 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
             if (active != null) active.close();
             try {
                 idle();
-            } catch (GpuDeviceLostException ignored) {
+            } catch (GPUDeviceLostException ignored) {
                 // Lost submissions cannot progress further.
             }
             while (!pending.isEmpty()) pending.removeFirst().close();
@@ -518,8 +518,8 @@ public final class VulkanDevice implements GpuDevice, GpuReadbackCapability, Sha
         int drm = code == 44 ? 0x34325241 : code == 37 ? 0x34324241 : 0x48344241;
         if (source.handleValue() < 0 || source.handleValue() > Integer.MAX_VALUE || drm != source.nativeFormatCode())
             throw new IllegalArgumentException("Invalid DMA-BUF descriptor");
-        var desc = new GpuTextureDescriptor(source.width(), source.height(), source.format(),
-                GpuTextureUsage.SAMPLED.mask(), "DMA-BUF import");
+        var desc = new GPUTextureDescriptor(source.width(), source.height(), source.format(),
+                GPUTextureUsage.SAMPLED.mask(), "DMA-BUF import");
         var texture = new VulkanTexture(this, desc, 0, code, true, (int) source.handleValue(), source.rowStrideBytes());
         live.add(texture);
         try {

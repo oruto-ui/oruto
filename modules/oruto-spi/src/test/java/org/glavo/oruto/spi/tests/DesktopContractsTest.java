@@ -33,14 +33,14 @@ final class DesktopContractsTest {
     @Test
     void composition() {
         var caret = new Rect(2, 3, 1, 14);
-        var clauses = new ArrayList<ImeCompositionClause>();
-        clauses.add(new ImeCompositionClause(0, 2, true));
-        var event = new ImeEvent(ImeEventKind.UPDATE_PREEDIT, "\uD83D\uDE00", -1, -1, clauses, 2, 2);
+        var clauses = new ArrayList<IMECompositionClause>();
+        clauses.add(new IMECompositionClause(0, 2, true));
+        var event = new IMEEvent(IMEEventKind.UPDATE_PREEDIT, "\uD83D\uDE00", -1, -1, clauses, 2, 2);
         clauses.clear();
         assertTrue(event.clauses().getFirst().targetClause());
-        assertThrows(IllegalArgumentException.class, () -> new ImeCompositionClause(2, 1, true));
+        assertThrows(IllegalArgumentException.class, () -> new IMECompositionClause(2, 1, true));
         assertThrows(IllegalArgumentException.class, () ->
-                new ImeEvent(ImeEventKind.UPDATE_PREEDIT, "a", -1, -1, event.clauses(), 0, 0));
+                new IMEEvent(IMEEventKind.UPDATE_PREEDIT, "a", -1, -1, event.clauses(), 0, 0));
     }
 
     /// Native adapters cannot see a protected text value.

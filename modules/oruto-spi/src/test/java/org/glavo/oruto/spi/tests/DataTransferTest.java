@@ -15,7 +15,7 @@ final class DataTransferTest {
     void ownershipAndLaziness() {
         var calls = new AtomicInteger();
         var bytes = new byte[]{1, 2};
-        var builder = DataTransfer.builder().putText("greeting").putHtml("<i>hi</i>")
+        var builder = DataTransfer.builder().putText("greeting").putHTML("<i>hi</i>")
                 .putBytes("image/png", bytes)
                 .putLazy("application/oruto", () -> {
                     calls.incrementAndGet();
@@ -25,7 +25,7 @@ final class DataTransferTest {
         bytes[0] = 7;
         builder.putText("new");
         assertEquals("greeting", data.getText());
-        assertEquals("<i>hi</i>", data.getHtml());
+        assertEquals("<i>hi</i>", data.getHTML());
         assertEquals(1, data.getBytes("image/png")[0]);
         assertTrue(data.hasMime("application/oruto"));
         assertThrows(UnsupportedOperationException.class, () -> data.mimeTypes().clear());

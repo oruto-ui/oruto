@@ -136,8 +136,8 @@ final class SystemAppearanceAndHibernateTest {
                 session.commit();
                 assertEquals(id, field.mountId());
                 assertEquals("notes", field.text());
-                assertEquals(1, field.selectionStartUtf16());
-                assertEquals(3, field.selectionEndUtf16());
+                assertEquals(1, field.selectionStartUTF16());
+                assertEquals(3, field.selectionEndUTF16());
             }
             assertEquals(2, recorder.count);
         }

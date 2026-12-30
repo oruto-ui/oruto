@@ -73,7 +73,7 @@ final class WasmRegionPresentTest implements WasmPlatformHost.RegionSink {
     private void verify(Scene scene) {
         int w = (int) scene.viewportSize().width(), h = (int) scene.viewportSize().height();
         var expected = new byte[w * h * 4];
-        new CpuRenderer(1).render(scene, CpuRenderTarget.of(MemorySegment.ofArray(expected), w, h, w * 4,
+        new CPURenderer(1).render(scene, CPURenderTarget.of(MemorySegment.ofArray(expected), w, h, w * 4,
                 ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, ColorSpace.SRGB));
         assertEquals(-1L, MemorySegment.ofArray(expected).mismatch(MemorySegment.ofArray(canvas).asSlice(0, expected.length)));
     }
@@ -85,7 +85,7 @@ final class WasmRegionPresentTest implements WasmPlatformHost.RegionSink {
             var cap = Objects.requireNonNull(window.queryCapability(SoftwareRegionPresentCapability.class));
             assertTrue(cap.prefersRegionPresentation());
             assertNotNull(window.queryCapability(SoftwarePresentCapability.class));
-            var presenter = new CpuSurfacePresenter(SceneRenderResources.EMPTY, 1);
+            var presenter = new CPUSurfacePresenter(SceneRenderResources.EMPTY, 1);
             var first = scene(1920, 1080, Color.BLACK);
             var damage = DamageRegion.of(new Rect(0, 0, 8, 8)).union(new Rect(1912, 1072, 8, 8));
             assertTrue(presenter.present(window, first, damage));
@@ -117,7 +117,7 @@ final class WasmRegionPresentTest implements WasmPlatformHost.RegionSink {
         try (var host = host()) {
             var window = host.createWindow(new WindowDescriptor("", new Size(320, 240), true, false));
             var tile = new IntRect(0, 0, 32, 32);
-            var presenter = new CpuSurfacePresenter(SceneRenderResources.EMPTY, 1);
+            var presenter = new CPUSurfacePresenter(SceneRenderResources.EMPTY, 1);
             assertTrue(presenter.present(window, scene(320, 240, Color.WHITE), (DamageRegion) null));
             try (var frame = Objects.requireNonNull(window.beginFrame(320, 240))) {
                 assertTrue(frame.constraints().retainsPixels());
@@ -159,7 +159,7 @@ final class WasmRegionPresentTest implements WasmPlatformHost.RegionSink {
     @Test void coalescesNearbyTiles() {
         try (var host = host()) {
             var window = host.createWindow(new WindowDescriptor("", new Size(320, 128), true, false));
-            var presenter = new CpuSurfacePresenter(SceneRenderResources.EMPTY, 1);
+            var presenter = new CPUSurfacePresenter(SceneRenderResources.EMPTY, 1);
             var first = nearbyScene(320, 128, Color.BLACK);
             assertTrue(presenter.present(window, first, (DamageRegion) null));
             verify(first);

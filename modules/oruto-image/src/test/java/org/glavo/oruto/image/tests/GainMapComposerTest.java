@@ -6,7 +6,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.image.AlphaMode;
 import org.glavo.oruto.image.GainMapComposer;
-import org.glavo.oruto.image.HdrGainMapMetadata;
+import org.glavo.oruto.image.HDRGainMapMetadata;
 import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelBufferAllocator;
 import org.glavo.oruto.image.PixelFormat;
@@ -30,7 +30,7 @@ class GainMapComposerTest {
     /// Target headroom 1.0 reproduces the decoded SDR base exactly, while headroom 4.0 boosts highlights.
     @Test
     void composesFullResolutionAndBoostsHighlights() {
-        var meta = HdrGainMapMetadata.sdrBase(2.0f, 2.0f); // max boost = 2^2 = 4x at headroom 4.0.
+        var meta = HDRGainMapMetadata.sdrBase(2.0f, 2.0f); // max boost = 2^2 = 4x at headroom 4.0.
         try (var base = PixelBuffer.allocateHeap(2, 1, PixelFormat.RGBA8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB);
              var gain = PixelBuffer.allocateHeap(2, 1, PixelFormat.R8_UNORM, AlphaMode.OPAQUE, ColorSpace.LINEAR_SRGB)) {
             // Pixel 0: mid gray (188 -> ~0.5 linear); Pixel 1: white (255 -> 1.0 linear).
@@ -62,7 +62,7 @@ class GainMapComposerTest {
     /// Half-resolution RGB gain maps interpolate smoothly across the base image dimensions.
     @Test
     void bilinearlySamplesLowerResolutionGainMap() {
-        var meta = HdrGainMapMetadata.sdrBase(2.0f, 2.0f);
+        var meta = HDRGainMapMetadata.sdrBase(2.0f, 2.0f);
         try (var base = PixelBuffer.allocateHeap(4, 1, PixelFormat.RGBA8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB);
              var gain = PixelBuffer.allocateHeap(2, 1, PixelFormat.RGBA8_UNORM, AlphaMode.OPAQUE, ColorSpace.LINEAR_SRGB)) {
             for (int x = 0; x < 4; x++) {
@@ -91,10 +91,10 @@ class GainMapComposerTest {
     @Test
     void validatesInputs() {
         assertThrows(IllegalArgumentException.class,
-                () -> new HdrGainMapMetadata(2f, 1f, 1f, 0f, 0f, 0f, 1f, false));
+                () -> new HDRGainMapMetadata(2f, 1f, 1f, 0f, 0f, 0f, 1f, false));
         assertThrows(IllegalArgumentException.class,
-                () -> new HdrGainMapMetadata(0f, 1f, 0f, 0f, 0f, 0f, 1f, false));
-        var meta = HdrGainMapMetadata.sdrBase(1f, 1f);
+                () -> new HDRGainMapMetadata(0f, 1f, 0f, 0f, 0f, 0f, 1f, false));
+        var meta = HDRGainMapMetadata.sdrBase(1f, 1f);
         try (var base = PixelBuffer.allocateHeap(1, 1, PixelFormat.RGBA8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB);
              var gain = PixelBuffer.allocateHeap(1, 1, PixelFormat.R8_UNORM, AlphaMode.OPAQUE, ColorSpace.LINEAR_SRGB)) {
             assertThrows(IllegalArgumentException.class,

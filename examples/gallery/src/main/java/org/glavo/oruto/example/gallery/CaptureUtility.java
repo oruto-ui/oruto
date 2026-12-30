@@ -33,7 +33,7 @@ import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
 import org.glavo.oruto.scene.resource.SceneAlphaMode;
 import org.glavo.oruto.scene.resource.ScenePixelFormat;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.scene.resource.ImageResourceResolver;
 import org.glavo.oruto.scene.resource.SceneImageView;
 import org.glavo.oruto.scene.Brush;
@@ -473,7 +473,7 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         var chain = fonts.chain(m.locale());
         for (var font : chain.entries()) ledger.registerBorrowed(ResourceKey.of(font.id()), () -> {});
         ledger.registerBorrowed(ResourceKey.of(shot.id()), () -> {});
-        var cpu = new CpuSurfacePresenter(fonts.resources(id -> id.equals(shot.id()) ? shot.view() : null));
+        var cpu = new CPUSurfacePresenter(fonts.resources(id -> id.equals(shot.id()) ? shot.view() : null));
         var session = new WindowHostSession(host, target, new UiRuntime(), SurfacePresenter.of(cpu), ledger,
                 RenderThreadingMode.INLINE);
         pin = session;
@@ -587,7 +587,7 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
     /// Opens the Oruto architecture documentation directory in the system browser.
     void openDocs() {
         @Nullable var service = host.queryCapability(DesktopLaunchCapability.class);
-        if (service != null) launched(service.openUri(URI.create("https://github.com/oruto-ui/oruto/tree/main/docs")));
+        if (service != null) launched(service.openURI(URI.create("https://github.com/oruto-ui/oruto/tree/main/docs")));
     }
 
     /// Reveals the working directory in the system file manager.

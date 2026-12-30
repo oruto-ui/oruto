@@ -43,8 +43,8 @@ public final class M3StateLayer {
     public static Color composite(Color container, Color contentColor, float alpha) {
         float srcA = Math.clamp(alpha, 0f, 1f);
         if (srcA <= 0f) return container;
-        var bg = container.toSrgb();
-        var fg = contentColor.toSrgb();
+        var bg = container.toSRGB();
+        var fg = contentColor.toSRGB();
         float dstA = bg.alpha();
         float outA = srcA + dstA * (1f - srcA);
         if (outA <= 0f) return Color.TRANSPARENT;

@@ -18,5 +18,5 @@ public interface OsrWebViewEngine extends WebViewEngine {
     /// Receives key transitions.
     void sendKeyEvent(org.glavo.oruto.core.input.KeyEvent event);
     /// Receives IME composition updates.
-    void sendImeEvent(org.glavo.oruto.spi.ime.ImeEvent event);
+    void sendImeEvent(org.glavo.oruto.spi.ime.IMEEvent event);
 }

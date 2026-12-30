@@ -6,11 +6,11 @@ import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.input.KeyEvent;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.scene.composition.MotionOpacityTrack;
 import org.glavo.oruto.spi.host.WindowDescriptor;
-import org.glavo.oruto.spi.ime.ImeEvent;
-import org.glavo.oruto.spi.ime.ImeEventKind;
+import org.glavo.oruto.spi.ime.IMEEvent;
+import org.glavo.oruto.spi.ime.IMEEventKind;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.HostPointerAction;
 import org.glavo.oruto.spi.surface.HostPointerEvent;
@@ -84,7 +84,7 @@ final class TerminalViewInteractionTest {
         final UiRuntime ui = new UiRuntime();
         /// CPU frame pump.
         final WindowHostSession window = new WindowHostSession(host, surface, ui,
-                SurfacePresenter.of(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
+                SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
         /// In-process guest.
         final Guest guest = new Guest();
         /// Fallback metrics keep geometry deterministic without a font provider.
@@ -221,11 +221,11 @@ final class TerminalViewInteractionTest {
                     view.imeAnchor().caretLogical());
             assertEquals("\033[I\033[<0;4;2M\033[<0;4;2m", rig.guest.input.toString(UTF_8));
             rig.guest.input.reset();
-            view.applyImeEvent(new ImeEvent(ImeEventKind.UPDATE_PREEDIT, "ni", -1, -1, List.of(), 2, 2));
+            view.applyImeEvent(new IMEEvent(IMEEventKind.UPDATE_PREEDIT, "ni", -1, -1, List.of(), 2, 2));
             rig.window.commit();
             assertTrue(view.hasPreedit());
             assertEquals(0, rig.guest.input.size());
-            view.applyImeEvent(new ImeEvent(ImeEventKind.COMMIT, "\u4F60", -1, -1, List.of(), 1, 1));
+            view.applyImeEvent(new IMEEvent(IMEEventKind.COMMIT, "\u4F60", -1, -1, List.of(), 1, 1));
             assertFalse(view.hasPreedit());
             view.pasteText("abc");
             assertEquals("\u4F60\033[200~abc\033[201~", rig.guest.input.toString(UTF_8));

@@ -209,7 +209,7 @@ final class AppearanceStudio {
                 && !state.m3UseSystemAccent.get() && state.m3Seed.get().equals(color));
         var dot = Box.create().size(22f, 22f);
         dot.focusable(true);
-        dot.semanticName(String.format(Locale.ROOT, "#%06X", color.toArgb8() & 0xFFFFFF));
+        dot.semanticName(String.format(Locale.ROOT, "#%06X", color.toARGB8() & 0xFFFFFF));
         dot.style(s -> s.rounded(999f).bg(color)
                 .bind(StyleKey.BORDER_WIDTH, () -> active.get() ? 2.5f : 1f)
                 .bind(StyleKey.BORDER_COLOR, () -> active.get()

@@ -115,7 +115,7 @@ public final class AndroidDemoApp {
 
     /// Formats a color as `#RRGGBB` hex string for diagnostics.
     private static String formatHex(Color color) {
-        return String.format(Locale.ROOT, "#%06X", color.toArgb8() & 0x00FFFFFF);
+        return String.format(Locale.ROOT, "#%06X", color.toARGB8() & 0x00FFFFFF);
     }
 
     /// Full-bleed container layering the adaptive navigation scaffold beneath the modal quick-actions sheet.
@@ -196,7 +196,7 @@ public final class AndroidDemoApp {
                 var desiredSeed = accent != null ? accent : Material3Theme.DEFAULT_SEED;
                 var current = app.theme().peek();
                 var tokens = current.extension(Material3Tokens.class);
-                if (tokens != null && tokens.seedColor().toArgb8() == desiredSeed.toArgb8()) {
+                if (tokens != null && tokens.seedColor().toARGB8() == desiredSeed.toARGB8()) {
                     return;
                 }
                 var appearance = current.appearance();

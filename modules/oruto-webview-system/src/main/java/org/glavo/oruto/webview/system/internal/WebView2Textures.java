@@ -2,7 +2,7 @@ package org.glavo.oruto.webview.system.internal;
 
 import org.glavo.oruto.spi.external.ExternalPixelFrame;
 import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
 import org.glavo.oruto.spi.output.SharedTextureDescriptor;
 import org.glavo.oruto.spi.output.SharedTextureHandleKind;
 import org.jetbrains.annotations.*;
@@ -87,7 +87,7 @@ final class WebView2Textures implements AutoCloseable {
                     long handle = out.get(ADDRESS, 0).address();
                     if (handle == 0) throw new IllegalStateException("Missing WebView2 shared handle");
                     descriptor = new SharedTextureDescriptor(SharedTextureHandleKind.DXGI_SHARED_HANDLE,
-                            handle, width, height, GpuTextureFormat.BGRA8_UNORM, BGRA, 0);
+                            handle, width, height, GPUTextureFormat.BGRA8_UNORM, BGRA, 0);
                     check(com("ippp", device, 24, arena.allocateFrom(JAVA_INT, 0, 0), out));
                     completion = out.get(ADDRESS, 0);
                 } catch (RuntimeException | Error failure) {
@@ -186,7 +186,7 @@ final class WebView2Textures implements AutoCloseable {
                 else for (long row = 0; row < height; row++)
                     MemorySegment.copy(rows, row * pitch, pixels, row * stride, stride);
                 return new ExternalPixelFrame(revision, width, height, stride,
-                        GpuTextureFormat.BGRA8_UNORM, true, pixels, List.of());
+                        GPUTextureFormat.BGRA8_UNORM, true, pixels, List.of());
             } finally { com("vppi", context, 15, staging, 0); }
         }
     }

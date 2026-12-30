@@ -6,7 +6,7 @@ import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.platform.web.*;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.render.gpu.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -105,8 +105,8 @@ final class WebMirrorEndpointTest {
              var window = host.createWindow(new WindowDescriptor("Owner", SIZE, true, true));
              var ui = HeadlessTestPlatform.create(SIZE, 1, Color.WHITE);
              var endpoint = new WebMirrorEndpoint(config, host.eventLoop(), window.metrics(), "Mirror", target);
-             var presenter = new MirroringSurfacePresenter(window, new CpuSurfacePresenter()::present, endpoint.mirrorSurface(),
-                     new CpuSurfacePresenter()::present, tracker, endpoint::hasViewers);
+             var presenter = new MirroringSurfacePresenter(window, new CPUSurfacePresenter()::present, endpoint.mirrorSurface(),
+                     new CPUSurfacePresenter()::present, tracker, endpoint::hasViewers);
              var session = new WindowHostSession(host, window, ui.runtime(), presenter, tracker, RenderThreadingMode.INLINE)) {
             owner.set(session);
             endpoint.setViewerListener(presenter::requestMirrorRefresh);
@@ -194,14 +194,14 @@ final class WebMirrorEndpointTest {
              var window = host.createWindow(new WindowDescriptor("Owner", SIZE, true, true));
              var endpoint = new WebMirrorEndpoint(WebMirrorConfig.defaults(), host.eventLoop(), window.metrics(),
                      "GPU", new SurfaceEventListener() {})) {
-            var cap = Objects.requireNonNull(endpoint.mirrorSurface().queryCapability(RemoteGpuCapability.class));
+            var cap = Objects.requireNonNull(endpoint.mirrorSurface().queryCapability(RemoteGPUCapability.class));
             var primary = new AtomicInteger();
             SurfacePresenter gpu = (surface, scene, damage) -> {
-                if (!cap.isRemoteGpuReady()) return false;
-                try (var device = Objects.requireNonNull(cap.createRemoteGpuHal()).createDevice();
-                     var renderer = new GpuRenderer(device);
+                if (!cap.isRemoteGPUReady()) return false;
+                try (var device = Objects.requireNonNull(cap.createRemoteGPUBackend()).createDevice();
+                     var renderer = new GPURenderer(device);
                      var chain = device.createSwapchain(surface, 320, 200, FramePacingConfig.DEFAULT)) {
-                    return renderer.renderToSwapchain(scene, chain, GpuRenderResources.EMPTY, null) != null;
+                    return renderer.renderToSwapchain(scene, chain, GPURenderResources.EMPTY, null) != null;
                 }
             };
             try (var presenter = new MirroringSurfacePresenter(window, (s, frame, d) -> primary.incrementAndGet() > 0,
@@ -209,7 +209,7 @@ final class WebMirrorEndpointTest {
                  var session = new WindowHostSession(host, window, new org.glavo.oruto.core.UiRuntime(),
                          presenter, tracker, RenderThreadingMode.INLINE)) {
                 endpoint.setViewerListener(presenter::requestMirrorRefresh);
-                cap.setRemoteGpuStateListener(presenter::requestMirrorRefresh);
+                cap.setRemoteGPUStateListener(presenter::requestMirrorRefresh);
                 session.mount(ActionButton.of("Test", () -> {}));
                 run(host, () -> {
                     try (var tab = new WebProbe(endpoint.observeUri(), null)) {

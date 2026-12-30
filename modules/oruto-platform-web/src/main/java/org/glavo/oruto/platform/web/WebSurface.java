@@ -3,7 +3,7 @@ package org.glavo.oruto.platform.web;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.platform.web.internal.net.Connection;
 import org.glavo.oruto.spi.a11y.AccessibilityCapability;
-import org.glavo.oruto.spi.ime.ImeInputCapability;
+import org.glavo.oruto.spi.ime.IMEInputCapability;
 import org.glavo.oruto.spi.surface.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -106,9 +106,9 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == org.glavo.oruto.spi.controller.ControllerCapability.class) return host.queryCapability(type);
         if (type == HibernationCapability.class || type == CursorCapability.class || type == DropTargetCapability.class) return type.cast(this);
-        if (type == RemoteGpuCapability.class) return type.cast(gpu);
+        if (type == RemoteGPUCapability.class) return type.cast(gpu);
         if (type == SoftwarePresentCapability.class) return type.cast(frames);
-        if (type == ImeInputCapability.class || type == AccessibilityCapability.class) return type.cast(input);
+        if (type == IMEInputCapability.class || type == AccessibilityCapability.class) return type.cast(input);
         return null;
     }
 

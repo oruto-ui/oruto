@@ -18,20 +18,20 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 import org.glavo.oruto.gpu.d3d11.D3D11GpuHal;
-import org.glavo.oruto.parity.CpuParitySuite;
-import org.glavo.oruto.spi.gpu.GpuDevice;
+import org.glavo.oruto.parity.CPUParitySuite;
+import org.glavo.oruto.spi.gpu.GPUDevice;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Checks all seven scenes against the Windows software adapter.
 @NotNullByDefault
-class D3D11CpuParityTest extends CpuParitySuite {
+class D3D11CpuParityTest extends CPUParitySuite {
     /// WARP is only available on Windows.
     @Override protected int adapterCount() {
         return System.getProperty("os.name").startsWith("Windows") ? 1 : 0;
     }
 
     /// Returns a new WARP device.
-    @Override protected GpuDevice open(int index) {
+    @Override protected GPUDevice open(int index) {
         return D3D11GpuHal.createWarp();
     }
 
@@ -60,14 +60,14 @@ class D3D11CpuParityTest extends CpuParitySuite {
             });
             var scene = Scene.of(1, new Size(128, 256), 1, Color.WHITE, new DisplayListNode(1, Point.ZERO, list));
             byte[] cpu = new byte[128 * 256 * 4], gpu = new byte[cpu.length];
-            var target = CpuRenderTarget.of(MemorySegment.ofArray(cpu), 128, 256, 512,
+            var target = CPURenderTarget.of(MemorySegment.ofArray(cpu), 128, 256, 512,
                     ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
-            new CpuRenderer().render(scene, target, new SceneRenderResources(key -> null, manager.outlineResolver()));
-            int usage = GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_SRC.mask();
-            try (var tex = device.createTexture(new GpuTextureDescriptor(128, 256, GpuTextureFormat.RGBA8_UNORM, usage, "Vertical"));
-                 var renderer = new GpuRenderer(device)) {
-                renderer.renderToTexture(scene, tex, new GpuRenderResources(key -> null, manager.outlineResolver()::emitOutline), null);
-                Objects.requireNonNull(device.queryCapability(GpuReadbackCapability.class))
+            new CPURenderer().render(scene, target, new SceneRenderResources(key -> null, manager.outlineResolver()));
+            int usage = GPUTextureUsage.RENDER_TARGET.mask() | GPUTextureUsage.SAMPLED.mask() | GPUTextureUsage.COPY_SRC.mask();
+            try (var tex = device.createTexture(new GPUTextureDescriptor(128, 256, GPUTextureFormat.RGBA8_UNORM, usage, "Vertical"));
+                 var renderer = new GPURenderer(device)) {
+                renderer.renderToTexture(scene, tex, new GPURenderResources(key -> null, manager.outlineResolver()::emitOutline), null);
+                Objects.requireNonNull(device.queryCapability(GPUReadbackCapability.class))
                         .readback(tex, MemorySegment.ofArray(gpu), 512);
             }
             int ink = 0, difference = 0;

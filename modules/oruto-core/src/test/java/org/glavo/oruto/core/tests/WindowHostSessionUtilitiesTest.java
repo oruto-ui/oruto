@@ -61,7 +61,7 @@ class WindowHostSessionUtilitiesTest {
         /// No formats.
         @Override public boolean hasFormat(String mime) { return false; }
         /// No external launch during tests.
-        @Override public CompletableFuture<Boolean> openUri(URI uri) { throw new AssertionError(); }
+        @Override public CompletableFuture<Boolean> openURI(URI uri) { throw new AssertionError(); }
         /// No external launch during tests.
         @Override public CompletableFuture<Boolean> openPath(Path path) { throw new AssertionError(); }
         /// No external launch during tests.
@@ -70,21 +70,21 @@ class WindowHostSessionUtilitiesTest {
 
     /// Captures editor activation independently of the host callbacks.
     @NotNullByDefault
-    private static final class Window extends WindowHostSessionTest.Host implements ImeInputCapability {
+    private static final class Window extends WindowHostSessionTest.Host implements IMEInputCapability {
         /// Most recent editor defaults.
-        private @Nullable ImeInputOptions options;
+        private @Nullable IMEInputOptions options;
         /// Exposes the window IME.
         @Override public <C> @Nullable C queryCapability(Class<C> type) {
-            return type == ImeInputCapability.class ? type.cast(this) : null;
+            return type == IMEInputCapability.class ? type.cast(this) : null;
         }
         /// Legacy activation.
-        @Override public void setActive(boolean active, ImeInputMode mode) { setActive(active, ImeInputOptions.of(mode)); }
+        @Override public void setActive(boolean active, IMEInputMode mode) { setActive(active, IMEInputOptions.of(mode)); }
         /// Records hints.
-        @Override public void setActive(boolean active, ImeInputOptions value) { options = active ? value : null; }
+        @Override public void setActive(boolean active, IMEInputOptions value) { options = active ? value : null; }
         /// No composition in this mock.
-        @Override public void setListener(@Nullable Consumer<ImeEvent> listener) {}
+        @Override public void setListener(@Nullable Consumer<IMEEvent> listener) {}
         /// Ignores positioning.
-        @Override public void updateAnchor(ImeAnchor anchor) {}
+        @Override public void updateAnchor(IMEAnchor anchor) {}
         /// No pending preedit.
         @Override public void cancelComposition() {}
         /// Inline presentation.
@@ -98,7 +98,7 @@ class WindowHostSessionUtilitiesTest {
     @Test void sessions() {
         var host = new Host();
         var window = new Window();
-        var field = TextInput.of("a").inputMode(ImeInputMode.EMAIL).autocorrect(false);
+        var field = TextInput.of("a").inputMode(IMEInputMode.EMAIL).autocorrect(false);
         var changes = new AtomicInteger();
         var updates = new AtomicInteger();
         try (var session = window.open(host)) {
@@ -106,13 +106,13 @@ class WindowHostSessionUtilitiesTest {
             assertSame(host, field.environment().get(Environment.DESKTOP_LAUNCH));
             assertEquals(SystemPowerState.UNKNOWN, field.environment().get(Environment.SYSTEM_POWER));
             assertTrue(session.runtime().focusManager().requestFocus(new FocusTarget(field), true));
-            assertEquals(ImeInputOptions.of(ImeInputMode.EMAIL), window.options);
-            session.runtime().runEventBatch(() -> field.inputMode(ImeInputMode.SEARCH).autocorrect(false));
+            assertEquals(IMEInputOptions.of(IMEInputMode.EMAIL), window.options);
+            session.runtime().runEventBatch(() -> field.inputMode(IMEInputMode.SEARCH).autocorrect(false));
             session.commit();
-            assertEquals(ImeInputOptions.of(ImeInputMode.SEARCH).withAutocorrect(false), window.options);
+            assertEquals(IMEInputOptions.of(IMEInputMode.SEARCH).withAutocorrect(false), window.options);
             session.runtime().runEventBatch(() -> field.passwordMode(true).autocorrect(true));
             session.commit();
-            assertEquals(ImeInputOptions.of(ImeInputMode.PASSWORD), window.options);
+            assertEquals(IMEInputOptions.of(IMEInputMode.PASSWORD), window.options);
             session.setPowerStateListener(_ -> updates.incrementAndGet());
             assertNull(host.changes);
             var remove = session.observeClipboardChanges(changes::incrementAndGet);
@@ -193,8 +193,8 @@ class WindowHostSessionUtilitiesTest {
             assertTrue(session.runtime().focusManager().requestFocus(new FocusTarget(field), true));
             field.select(0, 0);
             session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 'A', 0, null, primary, 1));
-            assertEquals(0, field.selectionStartUtf16());
-            assertEquals(8, field.selectionEndUtf16());
+            assertEquals(0, field.selectionStartUTF16());
+            assertEquals(8, field.selectionEndUTF16());
             session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 'C', 0, null, primary, 2));
             assertEquals("readonly", host.written.get());
             session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 'X', 0, null, primary, 3));

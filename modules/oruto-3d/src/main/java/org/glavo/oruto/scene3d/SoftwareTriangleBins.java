@@ -1,7 +1,7 @@
 package org.glavo.oruto.scene3d;
 
 import org.glavo.oruto.scene3d.mesh.Mesh3d;
-import org.glavo.oruto.spi.gpu.GpuCullMode;
+import org.glavo.oruto.spi.gpu.GPUCullMode;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -27,11 +27,11 @@ final class SoftwareTriangleBins {
     final AtomicInteger cursor = new AtomicInteger();
 
     /// Returns the signed screen area, or zero for a culled or degenerate face.
-    static double visibleArea(float x0, float y0, float x1, float y1, float x2, float y2, GpuCullMode cull) {
+    static double visibleArea(float x0, float y0, float x1, float y1, float x2, float y2, GPUCullMode cull) {
         // A positive result is front facing in the Y-down viewport.
         double area = ((double) y1 - y0) * ((double) x2 - x0) - ((double) x1 - x0) * ((double) y2 - y0);
-        if (Math.abs(area) < 1e-6f || (cull == GpuCullMode.BACK && area < 0)
-                || (cull == GpuCullMode.FRONT && area > 0)) return 0;
+        if (Math.abs(area) < 1e-6f || (cull == GPUCullMode.BACK && area < 0)
+                || (cull == GPUCullMode.FRONT && area > 0)) return 0;
         return area;
     }
 
@@ -56,7 +56,7 @@ final class SoftwareTriangleBins {
     }
 
     /// Bins projected faces in reverse order. False requests the streaming fallback.
-    boolean build(Mesh3d mesh, float[] vertices, int stride, int instances, GpuCullMode cull, int w, int h) {
+    boolean build(Mesh3d mesh, float[] vertices, int stride, int instances, GPUCullMode cull, int w, int h) {
         width = w;
         height = h;
         pitch = Math.ceilDiv(w, SIZE);
@@ -75,7 +75,7 @@ final class SoftwareTriangleBins {
     }
 
     /// Prepends one projected instance in reverse triangle order.
-    private boolean prepend(Mesh3d mesh, float[] vertices, int stride, int instance, GpuCullMode cull) {
+    private boolean prepend(Mesh3d mesh, float[] vertices, int stride, int instance, GPUCullMode cull) {
         int base = instance * mesh.vertexCount();
         int offset = instance * mesh.indexCount();
         for (int i = mesh.indexCount() - 3; i >= 0; i -= 3) {

@@ -17,8 +17,8 @@ public final class Win32DesktopLaunch implements DesktopLaunchCapability {
     public Win32DesktopLaunch() {}
 
     /// Validates before dispatching.
-    @Override public CompletableFuture<Boolean> openUri(URI uri) {
-        return launch(DesktopLaunchCapability.validateExternalUri(uri).toASCIIString(), false);
+    @Override public CompletableFuture<Boolean> openURI(URI uri) {
+        return launch(DesktopLaunchCapability.validateExternalURI(uri).toASCIIString(), false);
     }
     /// Opens an existing filesystem item.
     @Override public CompletableFuture<Boolean> openPath(Path path) { return local(path, false); }

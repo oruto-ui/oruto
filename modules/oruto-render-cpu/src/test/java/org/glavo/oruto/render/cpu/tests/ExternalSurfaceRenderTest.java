@@ -37,7 +37,7 @@ class ExternalSurfaceRenderTest {
                 GlyphColorResolver.EMPTY, id -> new SceneImageView(rows,1,1,4,ScenePixelFormat.BGRA8_UNORM,
                 SceneAlphaMode.PREMULTIPLIED, ColorSpace.SRGB));
         var data = MemorySegment.ofArray(new byte[96*96*4]);
-        new CpuRenderer().renderDisplayList(((DisplayListNode) first.root()).displayList(), Color.BLACK, 1,
+        new CPURenderer().renderDisplayList(((DisplayListNode) first.root()).displayList(), Color.BLACK, 1,
                 RenderFixtures.target(data,96,96), resources);
         assertEquals(0, data.get(ValueLayout.JAVA_BYTE, 8*97*4));
         assertEquals(-1, data.get(ValueLayout.JAVA_BYTE, 20*97*4));

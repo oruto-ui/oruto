@@ -1,7 +1,7 @@
 package org.glavo.oruto.platform.win32.internal;
 
 import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.win32.abi.WindowsAbi;
+import org.glavo.oruto.win32.abi.WindowsABI;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.spi.host.*;
@@ -59,7 +59,7 @@ public final class Win32Displays implements DisplayTopologyCapability {
             var callback = MethodHandles.lookup().findVirtual(Win32Displays.class, "monitor",
                     MethodType.methodType(int.class, MemorySegment.class, MemorySegment.class, MemorySegment.class, long.class));
             var stub = Linker.nativeLinker().upcallStub(MethodHandles.explicitCastArguments(
-                    callback.bindTo(this), MONITOR.toMethodType()), MONITOR, arena, WindowsAbi.options());
+                    callback.bindTo(this), MONITOR.toMethodType()), MONITOR, arena, WindowsABI.options());
             if (EnumDisplayMonitors.number(NULL, NULL, stub, 0L) == 0)
                 throw new IllegalStateException("Monitor enumeration failed", failure);
         } catch (NoSuchMethodException | IllegalAccessException error) {

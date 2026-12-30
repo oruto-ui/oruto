@@ -12,13 +12,13 @@ import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
 import org.glavo.oruto.scene.resource.SceneAlphaMode;
 import org.glavo.oruto.scene.resource.ScenePixelFormat;
-import org.glavo.oruto.render.cpu.CpuRenderTarget;
-import org.glavo.oruto.render.cpu.CpuRenderer;
+import org.glavo.oruto.render.cpu.CPURenderTarget;
+import org.glavo.oruto.render.cpu.CPURenderer;
 import org.glavo.oruto.scene.tree.GroupNode;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.scene.tree.TransformNode;
-import org.glavo.oruto.svg.SvgDocument;
-import org.glavo.oruto.svg.SvgRenderOptions;
+import org.glavo.oruto.svg.SVGDocument;
+import org.glavo.oruto.svg.SVGRenderOptions;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
@@ -53,17 +53,17 @@ public final class GenerateGalleryIcons {
     /// Writes a straight RGBA desktop icon, a multi-resolution PNG-backed ICO, and PWA PNG icons.
     public static void main(String[] args) throws IOException {
         var lightPath = Path.of(args[0]);
-        var mark = SvgDocument.parse(Files.readAllBytes(lightPath));
+        var mark = SVGDocument.parse(Files.readAllBytes(lightPath));
         var output = Files.createDirectories(Path.of(args[1]));
-        var renderer = new CpuRenderer(1);
+        var renderer = new CPURenderer(1);
         var codecs = ImageCodecRegistry.withBuiltins();
         var images = new ArrayList<byte[]>();
         for (int edge : SIZES) {
             var rgba = new byte[edge * edge * 4];
             var storage = MemorySegment.ofArray(rgba);
-            var target = CpuRenderTarget.of(storage, edge, edge, edge * 4, ScenePixelFormat.RGBA8_UNORM,
+            var target = CPURenderTarget.of(storage, edge, edge, edge * 4, ScenePixelFormat.RGBA8_UNORM,
                     SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
-            renderer.render(mark.toScene(new Size(edge, edge), Color.TRANSPARENT, SvgRenderOptions.DEFAULT), target);
+            renderer.render(mark.toScene(new Size(edge, edge), Color.TRANSPARENT, SVGRenderOptions.DEFAULT), target);
             if (edge == 64) Files.write(output.resolve("oruto-icon.rgba"), rgba);
             try (var pixels = PixelBuffer.wrapBorrowed(storage, edge, edge, edge * 4,
                     PixelFormat.RGBA8_UNORM, AlphaMode.STRAIGHT, ColorSpace.SRGB)) {
@@ -86,17 +86,17 @@ public final class GenerateGalleryIcons {
         Files.write(output.resolve("favicon.ico"), ico.array());
 
         for (int edge : PWA_SIZES) {
-            var scene = mark.toScene(new Size(edge, edge), Color.TRANSPARENT, SvgRenderOptions.DEFAULT);
+            var scene = mark.toScene(new Size(edge, edge), Color.TRANSPARENT, SVGRenderOptions.DEFAULT);
             Files.write(output.resolve("icon-" + edge + ".png"), renderPng(renderer, codecs, scene, edge));
         }
 
         // Prefer the white-ring dark logomark over #142045 for crisp contrast inside launchers.
         var darkPath = args.length >= 3 ? Path.of(args[2]) : lightPath.resolveSibling("oruto-logomark-dark.svg");
         var maskableMark = Files.isRegularFile(darkPath)
-                ? SvgDocument.parse(Files.readAllBytes(darkPath))
+                ? SVGDocument.parse(Files.readAllBytes(darkPath))
                 : mark;
         var safeScene = maskableMark.toScene(new Size(MASKABLE_SAFE_SIZE, MASKABLE_SAFE_SIZE),
-                Color.TRANSPARENT, SvgRenderOptions.DEFAULT);
+                Color.TRANSPARENT, SVGRenderOptions.DEFAULT);
         var centered = new TransformNode(2, Affine.translate(MASKABLE_OFFSET, MASKABLE_OFFSET), safeScene.root());
         var maskableScene = Scene.of(0, new Size(MASKABLE_SIZE, MASKABLE_SIZE), 1f, MASKABLE_BACKGROUND,
                 new GroupNode(3, List.of(centered)));
@@ -105,10 +105,10 @@ public final class GenerateGalleryIcons {
     }
 
     /// Renders a square scene into straight RGBA8 storage and encodes it as a PNG byte array.
-    private static byte[] renderPng(CpuRenderer renderer, ImageCodecRegistry codecs, Scene scene, int edge) {
+    private static byte[] renderPng(CPURenderer renderer, ImageCodecRegistry codecs, Scene scene, int edge) {
         var rgba = new byte[edge * edge * 4];
         var storage = MemorySegment.ofArray(rgba);
-        var target = CpuRenderTarget.of(storage, edge, edge, edge * 4, ScenePixelFormat.RGBA8_UNORM,
+        var target = CPURenderTarget.of(storage, edge, edge, edge * 4, ScenePixelFormat.RGBA8_UNORM,
                 SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
         renderer.render(scene, target);
         try (var pixels = PixelBuffer.wrapBorrowed(storage, edge, edge, edge * 4,

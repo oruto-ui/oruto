@@ -20,7 +20,7 @@ final class D3D11Depth3dTest {
                                   float x, float y, float z,
                                   float nx, float ny, float nz,
                                   float r, float g, float b, float a) {
-        long base = (long) idx * Gpu3dPipelineKind.VERTEX_STRIDE_BYTES;
+        long base = (long) idx * GPU3DPipelineKind.VERTEX_STRIDE_BYTES;
         seg.set(ValueLayout.JAVA_FLOAT, base, x);
         seg.set(ValueLayout.JAVA_FLOAT, base + 4, y);
         seg.set(ValueLayout.JAVA_FLOAT, base + 8, z);
@@ -73,24 +73,24 @@ final class D3D11Depth3dTest {
         final int size = 64;
         try (var device = D3D11GpuHal.createWarp();
              var arena = Arena.ofConfined()) {
-            assertTrue(device.capabilities().supports3dDepthPass());
-            var readback = device.queryCapability(GpuReadbackCapability.class);
+            assertTrue(device.capabilities().supports3DDepthPass());
+            var readback = device.queryCapability(GPUReadbackCapability.class);
             assertNotNull(readback);
 
-            var colorTex = device.createTexture(new GpuTextureDescriptor(size, size,
-                    GpuTextureFormat.RGBA8_UNORM,
-                    GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_SRC.mask(),
+            var colorTex = device.createTexture(new GPUTextureDescriptor(size, size,
+                    GPUTextureFormat.RGBA8_UNORM,
+                    GPUTextureUsage.RENDER_TARGET.mask() | GPUTextureUsage.SAMPLED.mask() | GPUTextureUsage.COPY_SRC.mask(),
                     "3D color"));
-            var depthTex = device.createTexture(new GpuTextureDescriptor(size, size,
-                    GpuTextureFormat.DEPTH32_FLOAT, GpuTextureUsage.DEPTH_ATTACHMENT.mask(), "3D depth"));
-            var vbuf = device.createBuffer(new GpuBufferDescriptor(
-                    9L * Gpu3dPipelineKind.VERTEX_STRIDE_BYTES, GpuBufferUsage.VERTEX.mask(), true, "3D vertices"));
-            var ibuf = device.createBuffer(new GpuBufferDescriptor(
-                    6L * Gpu3dPipelineKind.INDEX_STRIDE_BYTES, GpuBufferUsage.INDEX.mask(), true, "3D indices"));
-            var ubuf = device.createBuffer(new GpuBufferDescriptor(
-                    Gpu3dPipelineKind.UNIFORM_SIZE_BYTES, GpuBufferUsage.UNIFORM.mask(), true, "3D uniforms"));
+            var depthTex = device.createTexture(new GPUTextureDescriptor(size, size,
+                    GPUTextureFormat.DEPTH32_FLOAT, GPUTextureUsage.DEPTH_ATTACHMENT.mask(), "3D depth"));
+            var vbuf = device.createBuffer(new GPUBufferDescriptor(
+                    9L * GPU3DPipelineKind.VERTEX_STRIDE_BYTES, GPUBufferUsage.VERTEX.mask(), true, "3D vertices"));
+            var ibuf = device.createBuffer(new GPUBufferDescriptor(
+                    6L * GPU3DPipelineKind.INDEX_STRIDE_BYTES, GPUBufferUsage.INDEX.mask(), true, "3D indices"));
+            var ubuf = device.createBuffer(new GPUBufferDescriptor(
+                    GPU3DPipelineKind.UNIFORM_SIZE_BYTES, GPUBufferUsage.UNIFORM.mask(), true, "3D uniforms"));
 
-            var vdata = arena.allocate(9L * Gpu3dPipelineKind.VERTEX_STRIDE_BYTES, 16);
+            var vdata = arena.allocate(9L * GPU3DPipelineKind.VERTEX_STRIDE_BYTES, 16);
             // Red triangle (CCW): closer on LEFT (z=0.2), farther on RIGHT (z=0.8).
             putVertex(vdata, 0, -0.9f, -0.8f, 0.2f, 0, 0, 1, 1f, 0f, 0f, 1f);
             putVertex(vdata, 1,  0.9f, -0.8f, 0.8f, 0, 0, 1, 1f, 0f, 0f, 1f);
@@ -99,7 +99,7 @@ final class D3D11Depth3dTest {
             putVertex(vdata, 3, -0.9f, -0.8f, 0.8f, 0, 0, 1, 0f, 0f, 1f, 1f);
             putVertex(vdata, 4,  0.9f, -0.8f, 0.2f, 0, 0, 1, 0f, 0f, 1f, 1f);
             putVertex(vdata, 5,  0.0f,  0.8f, 0.5f, 0, 0, 1, 0f, 0f, 1f, 1f);
-            // Green triangle (CW back-facing): should be culled with GpuCullMode.BACK.
+            // Green triangle (CW back-facing): should be culled with GPUCullMode.BACK.
             putVertex(vdata, 6, -0.9f, -0.8f, 0.1f, 0, 0, 1, 0f, 1f, 0f, 1f);
             putVertex(vdata, 7,  0.0f,  0.8f, 0.1f, 0, 0, 1, 0f, 1f, 0f, 1f);
             putVertex(vdata, 8,  0.9f, -0.8f, 0.1f, 0, 0, 1, 0f, 1f, 0f, 1f);
@@ -109,25 +109,25 @@ final class D3D11Depth3dTest {
             for (int i = 0; i < 6; i++) idata.setAtIndex(ValueLayout.JAVA_INT, i, i);
             ibuf.upload(idata, 0, 0, idata.byteSize());
 
-            var udata = arena.allocate(Gpu3dPipelineKind.UNIFORM_SIZE_BYTES, 16);
+            var udata = arena.allocate(GPU3DPipelineKind.UNIFORM_SIZE_BYTES, 16);
             putIdentityUniforms(udata);
             ubuf.upload(udata, 0, 0, udata.byteSize());
 
             var pixels = arena.allocate((long) size * size * 4, 4);
             try (var enc = device.beginFrame()) {
-                var gpu3d = enc.queryCapability(Gpu3dCapability.class);
+                var gpu3d = enc.queryCapability(GPU3DCapability.class);
                 assertNotNull(gpu3d);
-                gpu3d.begin3dPass(colorTex, depthTex, GpuLoadOp.clear(Color.BLACK), true, 1f,
-                        new GpuViewport(0, 0, size, size));
+                gpu3d.begin3DPass(colorTex, depthTex, GPULoadOp.clear(Color.BLACK), true, 1f,
+                        new GPUViewport(0, 0, size, size));
                 // Draw red + blue indexed (red first, blue second) + CW green (must be culled).
-                gpu3d.drawMesh3d(Gpu3dPipelineKind.MESH_UNLIT, GpuBlendState.SRC,
-                        GpuDepthState.READ_WRITE_LESS, GpuCullMode.BACK, GpuTopology.TRIANGLES,
-                        vbuf, 0, 6, ibuf, 0, 6, ubuf, 0, null, GpuFilterMode.LINEAR);
-                gpu3d.drawMesh3d(Gpu3dPipelineKind.MESH_UNLIT, GpuBlendState.SRC,
-                        GpuDepthState.READ_WRITE_LESS, GpuCullMode.BACK, GpuTopology.TRIANGLES,
-                        vbuf, 6 * Gpu3dPipelineKind.VERTEX_STRIDE_BYTES, 3, null, 0, 0,
-                        ubuf, 0, null, GpuFilterMode.LINEAR);
-                gpu3d.end3dPass();
+                gpu3d.drawMesh3D(GPU3DPipelineKind.MESH_UNLIT, GPUBlendState.SRC,
+                        GPUDepthState.READ_WRITE_LESS, GPUCullMode.BACK, GPUTopology.TRIANGLES,
+                        vbuf, 0, 6, ibuf, 0, 6, ubuf, 0, null, GPUFilterMode.LINEAR);
+                gpu3d.drawMesh3D(GPU3DPipelineKind.MESH_UNLIT, GPUBlendState.SRC,
+                        GPUDepthState.READ_WRITE_LESS, GPUCullMode.BACK, GPUTopology.TRIANGLES,
+                        vbuf, 6 * GPU3DPipelineKind.VERTEX_STRIDE_BYTES, 3, null, 0, 0,
+                        ubuf, 0, null, GPUFilterMode.LINEAR);
+                gpu3d.end3DPass();
                 device.submit(enc);
             }
             readback.readback(colorTex, pixels, size * 4);
@@ -159,20 +159,20 @@ final class D3D11Depth3dTest {
         final int size = 32;
         try (var device = D3D11GpuHal.createWarp();
              var arena = Arena.ofConfined()) {
-            var readback = device.queryCapability(GpuReadbackCapability.class);
+            var readback = device.queryCapability(GPUReadbackCapability.class);
             assertNotNull(readback);
-            var colorTex = device.createTexture(new GpuTextureDescriptor(size, size,
-                    GpuTextureFormat.RGBA8_UNORM,
-                    GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask() | GpuTextureUsage.COPY_SRC.mask(),
+            var colorTex = device.createTexture(new GPUTextureDescriptor(size, size,
+                    GPUTextureFormat.RGBA8_UNORM,
+                    GPUTextureUsage.RENDER_TARGET.mask() | GPUTextureUsage.SAMPLED.mask() | GPUTextureUsage.COPY_SRC.mask(),
                     "3D ubo color"));
-            var depthTex = device.createTexture(new GpuTextureDescriptor(size, size,
-                    GpuTextureFormat.DEPTH32_FLOAT, GpuTextureUsage.DEPTH_ATTACHMENT.mask(), "3D ubo depth"));
-            var combined = device.createBuffer(new GpuBufferDescriptor(
-                    512L, GpuBufferUsage.VERTEX.mask() | GpuBufferUsage.UNIFORM.mask(), true, "3D combined"));
-            var vbuf = device.createBuffer(new GpuBufferDescriptor(
-                    3L * Gpu3dPipelineKind.VERTEX_STRIDE_BYTES, GpuBufferUsage.VERTEX.mask(), true, "3D verts"));
+            var depthTex = device.createTexture(new GPUTextureDescriptor(size, size,
+                    GPUTextureFormat.DEPTH32_FLOAT, GPUTextureUsage.DEPTH_ATTACHMENT.mask(), "3D ubo depth"));
+            var combined = device.createBuffer(new GPUBufferDescriptor(
+                    512L, GPUBufferUsage.VERTEX.mask() | GPUBufferUsage.UNIFORM.mask(), true, "3D combined"));
+            var vbuf = device.createBuffer(new GPUBufferDescriptor(
+                    3L * GPU3DPipelineKind.VERTEX_STRIDE_BYTES, GPUBufferUsage.VERTEX.mask(), true, "3D verts"));
 
-            var vdata = arena.allocate(3L * Gpu3dPipelineKind.VERTEX_STRIDE_BYTES, 16);
+            var vdata = arena.allocate(3L * GPU3DPipelineKind.VERTEX_STRIDE_BYTES, 16);
             putVertex(vdata, 0, -1f, -1f, 0.5f, 0, 0, 1, 0f, 1f, 0f, 1f);
             putVertex(vdata, 1,  3f, -1f, 0.5f, 0, 0, 1, 0f, 1f, 0f, 1f);
             putVertex(vdata, 2, -1f,  3f, 0.5f, 0, 0, 1, 0f, 1f, 0f, 1f);
@@ -181,19 +181,19 @@ final class D3D11Depth3dTest {
             // Offset 0 holds zeros; valid identity sits at offset 16 (non-zero, unaligned).
             var udata = arena.allocate(512L, 16);
             udata.fill((byte) 0);
-            putIdentityUniforms(udata.asSlice(16, Gpu3dPipelineKind.UNIFORM_SIZE_BYTES));
+            putIdentityUniforms(udata.asSlice(16, GPU3DPipelineKind.UNIFORM_SIZE_BYTES));
             combined.upload(udata, 0, 0, udata.byteSize());
 
             var pixels = arena.allocate((long) size * size * 4, 4);
             try (var enc = device.beginFrame()) {
-                var gpu3d = enc.queryCapability(Gpu3dCapability.class);
+                var gpu3d = enc.queryCapability(GPU3DCapability.class);
                 assertNotNull(gpu3d);
-                gpu3d.begin3dPass(colorTex, depthTex, GpuLoadOp.clear(Color.BLACK), true, 1f,
-                        new GpuViewport(0, 0, size, size));
-                gpu3d.drawMesh3d(Gpu3dPipelineKind.MESH_UNLIT, GpuBlendState.SRC,
-                        GpuDepthState.READ_WRITE_LESS, GpuCullMode.NONE, GpuTopology.TRIANGLES,
-                        vbuf, 0, 3, null, 0, 0, combined, 16, null, GpuFilterMode.LINEAR);
-                gpu3d.end3dPass();
+                gpu3d.begin3DPass(colorTex, depthTex, GPULoadOp.clear(Color.BLACK), true, 1f,
+                        new GPUViewport(0, 0, size, size));
+                gpu3d.drawMesh3D(GPU3DPipelineKind.MESH_UNLIT, GPUBlendState.SRC,
+                        GPUDepthState.READ_WRITE_LESS, GPUCullMode.NONE, GPUTopology.TRIANGLES,
+                        vbuf, 0, 3, null, 0, 0, combined, 16, null, GPUFilterMode.LINEAR);
+                gpu3d.end3DPass();
                 device.submit(enc);
             }
             readback.readback(colorTex, pixels, size * 4);

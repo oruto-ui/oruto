@@ -1,7 +1,7 @@
 package org.glavo.oruto.render.cpu.tests;
 
-import org.glavo.oruto.render.cpu.CpuRenderTarget;
-import org.glavo.oruto.render.cpu.CpuRenderer;
+import org.glavo.oruto.render.cpu.CPURenderTarget;
+import org.glavo.oruto.render.cpu.CPURenderer;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.tree.*;
@@ -28,9 +28,9 @@ class ZeroAllocationRenderTest {
         assertTrue(bean.isThreadAllocatedMemorySupported());
         if (!bean.isThreadAllocatedMemoryEnabled()) bean.setThreadAllocatedMemoryEnabled(true);
         assertTrue(bean.getCurrentThreadAllocatedBytes() >= 0);
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         var scene = cards(2);
-        var resources = CpuRendererSceneTest.resources();
+        var resources = CPURendererSceneTest.resources();
         int size = 192*96*4;
         measure(bean, renderer, scene, resources, target(MemorySegment.ofArray(new byte[size]), 192, 96));
         var effects = DisplayList.record(c -> {
@@ -96,7 +96,7 @@ class ZeroAllocationRenderTest {
     void alternatingGradients() {
         var bean = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
         if (!bean.isThreadAllocatedMemoryEnabled()) bean.setThreadAllocatedMemoryEnabled(true);
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         var target = target(MemorySegment.ofArray(new byte[48 * 4]), 48, 1);
         var a = palette(Color.WHITE);
         var b = palette(Color.BLACK);
@@ -113,8 +113,8 @@ class ZeroAllocationRenderTest {
     }
 
     /// Excludes all fixture construction, counter initialization and assertions.
-    private static void measure(ThreadMXBean bean, CpuRenderer renderer, Scene scene,
-                                SceneRenderResources resources, CpuRenderTarget target) {
+    private static void measure(ThreadMXBean bean, CPURenderer renderer, Scene scene,
+                                SceneRenderResources resources, CPURenderTarget target) {
         // Allow late compilation of the traversal and transform stacks before sampling the render thread.
         for (int i = 0; i < 1200; i++) renderer.render(scene, target, resources);
         long before = bean.getCurrentThreadAllocatedBytes();

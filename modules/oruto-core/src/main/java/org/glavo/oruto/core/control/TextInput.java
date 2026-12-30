@@ -2,8 +2,8 @@ package org.glavo.oruto.core.control;
 
 import org.glavo.oruto.core.animation.TransactionPolicy;
 import org.glavo.oruto.core.focus.FocusOrigin;
-import org.glavo.oruto.spi.ime.ImeInputMode;
-import org.glavo.oruto.spi.ime.ImeInputOptions;
+import org.glavo.oruto.spi.ime.IMEInputMode;
+import org.glavo.oruto.spi.ime.IMEInputOptions;
 import org.glavo.oruto.core.style.StyleSheet;
 import org.glavo.oruto.core.style.StyleBuilder;
 import org.glavo.oruto.spi.surface.CursorShape;
@@ -36,10 +36,10 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.spi.host.ColorScheme;
-import org.glavo.oruto.spi.ime.ImeAnchor;
-import org.glavo.oruto.spi.ime.ImeEvent;
-import org.glavo.oruto.spi.ime.ImeEventKind;
-import org.glavo.oruto.spi.ime.ImeTextOrientation;
+import org.glavo.oruto.spi.ime.IMEAnchor;
+import org.glavo.oruto.spi.ime.IMEEvent;
+import org.glavo.oruto.spi.ime.IMEEventKind;
+import org.glavo.oruto.spi.ime.IMETextOrientation;
 import org.glavo.oruto.text.CaretAffinity;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.TextPosition;
@@ -219,16 +219,16 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
 
     /// Suppresses disclosure through glyphs and accessible values.
     public TextInput passwordMode(boolean enabled) {
-        return inputMode(enabled ? ImeInputMode.PASSWORD : ImeInputMode.TEXT);
+        return inputMode(enabled ? IMEInputMode.PASSWORD : IMEInputMode.TEXT);
     }
 
     /// Current keyboard configuration.
-    private ImeInputOptions options = ImeInputOptions.of(ImeInputMode.TEXT);
+    private IMEInputOptions options = IMEInputOptions.of(IMEInputMode.TEXT);
 
     /// Changes input purpose and resets editing hints to that purpose's defaults.
-    public TextInput inputMode(ImeInputMode mode) {
-        setOptions(ImeInputOptions.of(mode));
-        boolean enabled = mode == ImeInputMode.PASSWORD;
+    public TextInput inputMode(IMEInputMode mode) {
+        setOptions(IMEInputOptions.of(mode));
+        boolean enabled = mode == IMEInputMode.PASSWORD;
         if (password != enabled) {
             password = enabled;
             if (enabled && hasPreedit()) {
@@ -253,13 +253,13 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     }
 
     /// Applies a platform event without committing a provisional selection replacement.
-    public void applyImeEvent(ImeEvent event) {
-        if (!editable() || password || event.kind() == ImeEventKind.START_COMPOSITION) return;
-        boolean cancel = event.kind() == ImeEventKind.CANCEL;
+    public void applyImeEvent(IMEEvent event) {
+        if (!editable() || password || event.kind() == IMEEventKind.START_COMPOSITION) return;
+        boolean cancel = event.kind() == IMEEventKind.CANCEL;
         if (cancel && !hasPreedit()) return;
-        boolean commit = event.kind() == ImeEventKind.COMMIT;
-        int first = event.replaceStartUtf16() < 0 ? start : event.replaceStartUtf16();
-        int last = event.replaceEndUtf16() < 0 ? end : event.replaceEndUtf16();
+        boolean commit = event.kind() == IMEEventKind.COMMIT;
+        int first = event.replaceStartUTF16() < 0 ? start : event.replaceStartUTF16();
+        int last = event.replaceEndUTF16() < 0 ? end : event.replaceEndUTF16();
         if (cancel) {
             first = start;
             last = end;
@@ -268,8 +268,8 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                 || !GraphemeBreaker.isBoundary(document, last)) return;
         String rawText = event.text();
         String cleanText = singleLine(rawText);
-        int selStart = commit ? mapCollapsedOffset(rawText, event.selectionStartUtf16(), cleanText.length()) : 0;
-        int selEnd = commit ? mapCollapsedOffset(rawText, event.selectionEndUtf16(), cleanText.length()) : 0;
+        int selStart = commit ? mapCollapsedOffset(rawText, event.selectionStartUTF16(), cleanText.length()) : 0;
+        int selEnd = commit ? mapCollapsedOffset(rawText, event.selectionEndUTF16(), cleanText.length()) : 0;
         var tx = new TextEditTransaction(sessionId(), revision, session.nextSequence(), first,
                 commit ? last : first, commit ? cleanText : "", commit || cancel ? "" : cleanText,
                 commit ? first + selStart : first,
@@ -277,12 +277,12 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         if (applyTextEdit(tx) == EditApplyResult.APPLIED && hasPreedit()) {
             overlayEnd = last;
             int maxPre = preedit.length();
-            cursor = Math.clamp(mapCollapsedOffset(rawText, event.selectionEndUtf16(), maxPre), 0, maxPre);
+            cursor = Math.clamp(mapCollapsedOffset(rawText, event.selectionEndUTF16(), maxPre), 0, maxPre);
             clauseStart = clauseEnd = cursor;
             for (var clause : event.clauses()) {
                 if (clause.targetClause()) {
-                    int cs = Math.clamp(mapCollapsedOffset(rawText, clause.startUtf16(), maxPre), 0, maxPre);
-                    int ce = Math.clamp(mapCollapsedOffset(rawText, clause.endUtf16(), maxPre), cs, maxPre);
+                    int cs = Math.clamp(mapCollapsedOffset(rawText, clause.startUTF16(), maxPre), 0, maxPre);
+                    int ce = Math.clamp(mapCollapsedOffset(rawText, clause.endUTF16(), maxPre), cs, maxPre);
                     clauseStart = cs;
                     clauseEnd = ce;
                     break;
@@ -292,14 +292,14 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     }
 
     /// Window coordinates of the visible insertion point and active conversion clause.
-    public ImeAnchor imeAnchor() {
+    public IMEAnchor imeAnchor() {
         var box = hitEntry().worldBounds();
         var mode = environment().get(Environment.WRITING_MODE);
-        var orientation = mode.isVertical() ? ImeTextOrientation.valueOf(mode.name()) : ImeTextOrientation.HORIZONTAL;
+        var orientation = mode.isVertical() ? IMETextOrientation.valueOf(mode.name()) : IMETextOrientation.HORIZONTAL;
         if (layout == null) {
             var caret = mode.isVertical() ? new Rect(box.x(), box.y(), box.width(), 1)
                     : new Rect(box.x() + Skin.INSET, box.y(), 1, box.height());
-            return new ImeAnchor(caret, caret, orientation);
+            return new IMEAnchor(caret, caret, orientation);
         }
         float x = mode.isVertical() ? box.centerX() - layout.extent().width() / 2 : box.x() + Skin.INSET - inlineScroll;
         float y = mode.isVertical() ? box.y() + Skin.INSET - inlineScroll : box.centerY() - layout.extent().height() / 2;
@@ -310,7 +310,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
                 target = target.union(new Rect(x + rect.x(), y + rect.y(), rect.width(), rect.height()));
             }
         }
-        return new ImeAnchor(target.isEmpty() ? caret : target, caret, orientation);
+        return new IMEAnchor(target.isEmpty() ? caret : target, caret, orientation);
     }
 
     /// Active caret endpoint in committed text (follows the moving edge during reversed selections).
@@ -322,7 +322,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     private Rect caretRect(TextLayoutResult result, float x, float y, float thickness) {
         int caret = hasPreedit() ? anchor + cursor : activeCaret();
         if (password) caret = clusters(composedText(), caret);
-        int maxOffset = result.lines().isEmpty() ? 0 : result.lines().getLast().endUtf16();
+        int maxOffset = result.lines().isEmpty() ? 0 : result.lines().getLast().endUTF16();
         var metrics = result.caretFor(new TextPosition(Math.clamp(caret, 0, maxOffset), CaretAffinity.DOWNSTREAM));
         return new Rect(x + metrics.start().x(), y + metrics.start().y(),
                 Math.max(thickness, metrics.end().x() - metrics.start().x()),
@@ -330,7 +330,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     }
 
     /// Supplies the committed selection only for ordinary text.
-    @Override public void supplySurroundingText(org.glavo.oruto.spi.ime.ImeInputCapability ime) {
+    @Override public void supplySurroundingText(org.glavo.oruto.spi.ime.IMEInputCapability ime) {
         if (!password) ime.updateSurroundingText(document, 0, start, end);
     }
 
@@ -360,12 +360,12 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     }
 
     /// Inclusive selection start.
-    public int selectionStartUtf16() {
+    public int selectionStartUTF16() {
         return start;
     }
 
     /// Exclusive selection end.
-    public int selectionEndUtf16() {
+    public int selectionEndUTF16() {
         return end;
     }
 
@@ -423,7 +423,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
 
     /// Returns selection rectangles safely clamped to the active layout's UTF-16 span.
     private static List<Rect> clampedSelectionRects(TextLayoutResult layout, int lo, int hi) {
-        int maxOffset = layout.lines().isEmpty() ? 0 : layout.lines().getLast().endUtf16();
+        int maxOffset = layout.lines().isEmpty() ? 0 : layout.lines().getLast().endUTF16();
         int a = Math.clamp(lo, 0, maxOffset);
         int b = Math.clamp(hi, 0, maxOffset);
         return a < b ? layout.selectionRects(a, b) : List.of();
@@ -531,7 +531,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         float textExtent = vertical ? current.extent().height() : current.extent().width();
         int caret = hasPreedit() ? anchor + cursor : activeCaret();
         if (password) caret = clusters(composedText(), caret);
-        int maxOffset = current.lines().isEmpty() ? 0 : current.lines().getLast().endUtf16();
+        int maxOffset = current.lines().isEmpty() ? 0 : current.lines().getLast().endUTF16();
         var point = current.caretFor(new TextPosition(Math.clamp(caret, 0, maxOffset),
                 CaretAffinity.DOWNSTREAM)).start();
         float caretInline = vertical ? point.y() : point.x();
@@ -609,7 +609,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     /// Applies offsets in the committed document. An IME caret inside preedit maps to its anchor.
     void apply(TextEditTransaction tx) {
         checkMutation();
-        int first = tx.replaceStartUtf16(), last = tx.replaceEndUtf16();
+        int first = tx.replaceStartUTF16(), last = tx.replaceEndUTF16();
         if (last > document.length() || !GraphemeBreaker.isBoundary(document, first)
                 || !GraphemeBreaker.isBoundary(document, last)) {
             throw new IllegalArgumentException("Invalid grapheme replacement");
@@ -1010,7 +1010,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     }
 
     /// Updates the active platform connection on the next commit.
-    private TextInput setOptions(ImeInputOptions next) {
+    private TextInput setOptions(IMEInputOptions next) {
         checkMutation();
         if (!options.equals(next)) {
             options = next;
@@ -1026,7 +1026,7 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
     public TextInput autocapitalize(boolean enabled) { return setOptions(options.withAutocapitalize(enabled)); }
 
     /// Current editing hints.
-    @Override public ImeInputOptions imeInputOptions() { return options; }
+    @Override public IMEInputOptions imeInputOptions() { return options; }
 
     /// Returns the visible length along the caret's movement axis.
     private float inlineExtent(Rect box) {

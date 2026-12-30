@@ -61,7 +61,7 @@ final class WebFontUnicodeRangeLazyLoadTest {
             ui.configureViewport(size, 1, Color.TRANSPARENT);
             ui.mount(text, Environment.empty().with(Environment.FONT_MANAGER, manager));
             ui.commitFrame(1);
-            var presenter = new CpuSurfacePresenter(new SceneRenderResources(manager.imageResolver(),
+            var presenter = new CPUSurfacePresenter(new SceneRenderResources(manager.imageResolver(),
                     manager.outlineResolver(), manager.colorResolver()));
             assertTrue(presenter.present(window, Objects.requireNonNull(ui.lastScene()), (Rect) null));
             var pixels = window.lastPresentedPixels();

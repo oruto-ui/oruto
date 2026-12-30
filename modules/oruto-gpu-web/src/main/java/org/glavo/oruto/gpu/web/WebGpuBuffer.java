@@ -8,20 +8,20 @@ import org.jetbrains.annotations.Nullable;
 
 /// Remote allocation with byte-range updates.
 @NotNullByDefault
-final class WebGpuBuffer implements GpuBuffer {
+final class WebGpuBuffer implements GPUBuffer {
     /// Owner generation.
     final WebGpuDevice device;
     /// Browser handle.
     final int id;
     /// Immutable capacity and usage.
-    private final GpuBufferDescriptor descriptor;
+    private final GPUBufferDescriptor descriptor;
     /// Last submitted bytes for common dynamic UI buffers. Larger uploads bypass the mirror.
     private @Nullable MemorySegment shadow;
     /// Rejects use after destruction.
     boolean closed;
 
     /// Emits creation ahead of the first update.
-    WebGpuBuffer(WebGpuDevice device, int id, GpuBufferDescriptor descriptor) {
+    WebGpuBuffer(WebGpuDevice device, int id, GPUBufferDescriptor descriptor) {
         this.device = device;
         this.id = id;
         this.descriptor = descriptor;

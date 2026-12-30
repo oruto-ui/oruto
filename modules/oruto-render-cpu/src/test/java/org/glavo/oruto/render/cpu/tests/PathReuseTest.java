@@ -22,7 +22,7 @@ class PathReuseTest {
     /// Draws the same geometry with different paints and stroke parameters.
     @Test
     void geometryKeys() {
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         var data = new byte[96 * 96 * 4];
         var dst = target(MemorySegment.ofArray(data), 96, 96);
         var thin = Stroke.width(1);
@@ -54,7 +54,7 @@ class PathReuseTest {
             builder.lineTo(i / 12f, 42 + (i % 2 == 0 ? 1 : -1) * (1 + i % 7));
         }
         var path = builder.build();
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         var data = new byte[96 * 96 * 4];
         var dst = target(MemorySegment.ofArray(data), 96, 96);
         for (float dy : new float[]{0, 5, 5.25f, -4.75f, 35, 0}) {
@@ -70,7 +70,7 @@ class PathReuseTest {
     /// A cached partial mask cannot stand in for a subsequent full repaint.
     @Test
     void workWindow() {
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         var data = new byte[96 * 96 * 4];
         var dst = target(MemorySegment.ofArray(data), 96, 96);
         var list = DisplayList.record(c -> c.fillPath(SHAPE, FillRule.EVEN_ODD, WHITE));
@@ -89,7 +89,7 @@ class PathReuseTest {
         var second = positions(icon, 1);
         var a = render(first);
         var b = render(second);
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         var pixels = new byte[a.length];
         var dst = target(MemorySegment.ofArray(pixels), 96, 96);
         for (int i = 0; i < 8; i++) {

@@ -54,8 +54,8 @@ final class PieceTableDocumentTest {
         assertFalse(doc.hasPreedit());
         var undo = doc.undo();
         assertNotNull(undo);
-        assertEquals(5, undo.selectionStartUtf16());
-        assertEquals(2, undo.selectionEndUtf16());
+        assertEquals(5, undo.selectionStartUTF16());
+        assertEquals(2, undo.selectionEndUTF16());
         assertEquals("hello", undo.snapshot().fullText());
         doc.updatePreedit(2, 5, "x");
         doc.clearPreedit();

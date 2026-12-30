@@ -34,7 +34,7 @@ final class ColorPickerFormatCodec {
 
     /// Converts a color to HSV `{hueDegrees, saturation, value}`.
     static float[] colorToHsv(Color color) {
-        Color rgb = color.toSrgb();
+        Color rgb = color.toSRGB();
         float r = clamp01(rgb.c0());
         float g = clamp01(rgb.c1());
         float b = clamp01(rgb.c2());
@@ -54,7 +54,7 @@ final class ColorPickerFormatCodec {
 
     /// Formats a color canonically according to the selected format and alpha toggle.
     static String formatColor(Color color, ColorFormat fmt, boolean showAlpha) {
-        Color srgb = color.toSrgb();
+        Color srgb = color.toSRGB();
         float a = showAlpha ? clamp01(srgb.alpha()) : 1f;
         int r8 = Math.round(clamp01(srgb.c0()) * 255f);
         int g8 = Math.round(clamp01(srgb.c1()) * 255f);
@@ -82,7 +82,7 @@ final class ColorPickerFormatCodec {
         if (text.isEmpty()) return null;
         return switch (fmt) {
             case HEX -> parseHex(text, showAlpha);
-            case RGB -> parseRgb(text, showAlpha, fallbackAlpha);
+            case RGB -> parseRGB(text, showAlpha, fallbackAlpha);
             case OKLCH -> parseOklch(text, showAlpha, fallbackAlpha);
         };
     }
@@ -111,7 +111,7 @@ final class ColorPickerFormatCodec {
     }
 
     /// Parses `r, g, b`, `rgb(...)`, or `rgba(...)`.
-    private static @Nullable Color parseRgb(String text, boolean showAlpha, float fallbackAlpha) {
+    private static @Nullable Color parseRGB(String text, boolean showAlpha, float fallbackAlpha) {
         String lower = text.toLowerCase(Locale.ROOT);
         String body = text;
         if (lower.startsWith("rgba(") && text.endsWith(")")) body = text.substring(5, text.length() - 1);
@@ -165,7 +165,7 @@ final class ColorPickerFormatCodec {
                 if (!Float.isFinite(parsedAlpha) || parsedAlpha < 0f || parsedAlpha > 1f) return null;
                 a = showAlpha ? parsedAlpha : 1f;
             }
-            Color srgb = Color.oklch(l, c, wrapHue(h), a).toSrgb();
+            Color srgb = Color.oklch(l, c, wrapHue(h), a).toSRGB();
             return Color.srgb(clamp01(srgb.c0()), clamp01(srgb.c1()), clamp01(srgb.c2()), a);
         } catch (NumberFormatException ignored) {
             return null;
@@ -174,7 +174,7 @@ final class ColorPickerFormatCodec {
 
     /// Tests whether two colors match at 8-bit sRGB precision.
     static boolean sameQuantized(Color a, @Nullable Color b) {
-        return b != null && a.toRgba8() == b.toRgba8();
+        return b != null && a.toRGBA8() == b.toRGBA8();
     }
 
     /// Normalizes hue into `[0, 360)`.

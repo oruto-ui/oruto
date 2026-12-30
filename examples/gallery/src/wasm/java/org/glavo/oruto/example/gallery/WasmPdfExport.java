@@ -5,10 +5,10 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.print.PageSize;
-import org.glavo.oruto.print.PdfDocument;
-import org.glavo.oruto.print.PdfExportOptions;
-import org.glavo.oruto.print.PdfMetadata;
-import org.glavo.oruto.print.PdfResources;
+import org.glavo.oruto.print.PDFDocument;
+import org.glavo.oruto.print.PDFExportOptions;
+import org.glavo.oruto.print.PDFMetadata;
+import org.glavo.oruto.print.PDFResources;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.dialog.FileFilter;
 import org.glavo.oruto.spi.dialog.FileSaveRequest;
@@ -28,7 +28,7 @@ final class WasmPdfExport {
     /// Window owning the file transfer capability.
     private final WindowHostSession session;
     /// Shared font and image lookup.
-    private final PdfResources resources;
+    private final PDFResources resources;
 
     /// Resolves resources from the current gallery window.
     WasmPdfExport(GalleryState state, WindowHostSession session, DemoFonts fonts, DemoImageStore images) {
@@ -61,15 +61,15 @@ final class WasmPdfExport {
     }
 
     /// Reports failures without discarding the current scene or image.
-    private void download(String filename, Consumer<PdfDocument> addPage) {
+    private void download(String filename, Consumer<PDFDocument> addPage) {
         var messages = state.messages();
         try {
             @Nullable var files = transfer();
             if (files == null) throw new IllegalStateException("File transfer capability unavailable");
-            var metadata = PdfMetadata.EMPTY.withTitle(messages.appTitle()).withCreator("Oruto Gallery");
+            var metadata = PDFMetadata.EMPTY.withTitle(messages.appTitle()).withCreator("Oruto Gallery");
             // Web Image lacks native zlib. Keep font subsetting enabled for selectable text.
-            var options = new PdfExportOptions(false, true, false);
-            var document = PdfDocument.create(metadata, options);
+            var options = new PDFExportOptions(false, true, false);
+            var document = PDFDocument.create(metadata, options);
             addPage.accept(document);
             byte[] pdf = document.toByteArray(resources);
             var request = FileSaveRequest.of(messages.appTitle(), filename, "application/pdf",

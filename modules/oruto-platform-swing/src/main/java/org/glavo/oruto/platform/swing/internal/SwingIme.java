@@ -18,13 +18,13 @@ import org.jetbrains.annotations.Nullable;
 
 /// Translates Swing composition events and exposes a bounded, non-password editor snapshot.
 @NotNullByDefault
-public final class SwingIme implements ImeInputCapability, InputMethodRequests, InputMethodListener {
+public final class SwingIme implements IMEInputCapability, InputMethodRequests, InputMethodListener {
     /// Component supplying the logical screen origin.
     private final JComponent panel;
     /// Current insertion bounds in panel coordinates.
     private Rect caret = Rect.EMPTY;
     /// Active editor's notification sink.
-    private @Nullable Consumer<ImeEvent> listener;
+    private @Nullable Consumer<IMEEvent> listener;
     /// Whether provisional edits are enabled.
     private boolean active;
     /// Current provisional text.
@@ -42,9 +42,9 @@ public final class SwingIme implements ImeInputCapability, InputMethodRequests, 
     SwingIme(JComponent panel) { this.panel = panel; }
 
     /// Excludes passwords from OS composition and context requests.
-    @Override public void setActive(boolean enabled, ImeInputMode mode) {
-        active = enabled && mode != ImeInputMode.PASSWORD;
-        panel.enableInputMethods(!enabled || mode != ImeInputMode.PASSWORD);
+    @Override public void setActive(boolean enabled, IMEInputMode mode) {
+        active = enabled && mode != IMEInputMode.PASSWORD;
+        panel.enableInputMethods(!enabled || mode != IMEInputMode.PASSWORD);
         if (!active) {
             cancelComposition();
             surrounding = "";
@@ -65,21 +65,21 @@ public final class SwingIme implements ImeInputCapability, InputMethodRequests, 
     }
 
     /// Updates the OS insertion location.
-    @Override public void updateAnchor(ImeAnchor anchor) { caret = anchor.caretLogical(); }
+    @Override public void updateAnchor(IMEAnchor anchor) { caret = anchor.caretLogical(); }
 
     /// Replaces the editor session.
-    @Override public void setListener(@Nullable Consumer<ImeEvent> sink) { listener = sink; }
+    @Override public void setListener(@Nullable Consumer<IMEEvent> sink) { listener = sink; }
 
     /// Dispatches an edit targeting the current selection.
-    private void emit(ImeEventKind kind, String text, int cursor) {
-        if (listener != null) listener.accept(new ImeEvent(kind, text, -1, -1, List.of(), cursor, cursor));
+    private void emit(IMEEventKind kind, String text, int cursor) {
+        if (listener != null) listener.accept(new IMEEvent(kind, text, -1, -1, List.of(), cursor, cursor));
     }
 
     /// Abandons the provisional text exactly once.
     @Override public void cancelComposition() {
         if (!preedit.isEmpty()) {
             preedit = "";
-            emit(ImeEventKind.CANCEL, "", 0);
+            emit(IMEEventKind.CANCEL, "", 0);
         }
     }
 
@@ -95,12 +95,12 @@ public final class SwingIme implements ImeInputCapability, InputMethodRequests, 
         int committed = event.getCommittedCharacterCount();
         if (committed > 0) {
             preedit = "";
-            emit(ImeEventKind.COMMIT, text.substring(0, committed), committed);
+            emit(IMEEventKind.COMMIT, text.substring(0, committed), committed);
         }
         if (committed == text.length()) {
             cancelComposition();
         } else {
-            if (preedit.isEmpty()) emit(ImeEventKind.START_COMPOSITION, "", 0);
+            if (preedit.isEmpty()) emit(IMEEventKind.START_COMPOSITION, "", 0);
             preedit = text.substring(committed);
             caretPositionChanged(event);
         }
@@ -112,7 +112,7 @@ public final class SwingIme implements ImeInputCapability, InputMethodRequests, 
         event.consume();
         @Nullable var hit = event.getCaret();
         int cursor = hit == null ? preedit.length() : Math.clamp(hit.getInsertionIndex(), 0, preedit.length());
-        emit(ImeEventKind.UPDATE_PREEDIT, preedit, cursor);
+        emit(IMEEventKind.UPDATE_PREEDIT, preedit, cursor);
     }
 
     /// Returns logical screen coordinates even on a scaled monitor.

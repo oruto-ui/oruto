@@ -75,14 +75,14 @@ final class WasmCapabilitiesParityTest {
             return true;
         });
 
-        assertTrue(launch.openUri(URI.create("https://example.org/docs")).join());
-        assertTrue(launch.openUri(URI.create("mailto:team@example.org")).join());
+        assertTrue(launch.openURI(URI.create("https://example.org/docs")).join());
+        assertTrue(launch.openURI(URI.create("mailto:team@example.org")).join());
         assertEquals(List.of("https://example.org/docs", "mailto:team@example.org"), opened);
 
-        assertThrows(IllegalArgumentException.class, () -> launch.openUri(URI.create("javascript:alert(1)")));
-        assertThrows(IllegalArgumentException.class, () -> launch.openUri(URI.create("file:///etc/passwd")));
-        assertThrows(IllegalArgumentException.class, () -> launch.openUri(URI.create("/relative")));
-        assertThrows(IllegalArgumentException.class, () -> launch.openUri(URI.create("https:///no-host")));
+        assertThrows(IllegalArgumentException.class, () -> launch.openURI(URI.create("javascript:alert(1)")));
+        assertThrows(IllegalArgumentException.class, () -> launch.openURI(URI.create("file:///etc/passwd")));
+        assertThrows(IllegalArgumentException.class, () -> launch.openURI(URI.create("/relative")));
+        assertThrows(IllegalArgumentException.class, () -> launch.openURI(URI.create("https:///no-host")));
         assertEquals(2, opened.size());
 
         assertFalse(launch.openPath(Path.of("README.md")).join());

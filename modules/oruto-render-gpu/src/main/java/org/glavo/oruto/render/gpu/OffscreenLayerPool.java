@@ -12,14 +12,14 @@ public final class OffscreenLayerPool implements AutoCloseable {
     @NotNullByDefault
     private static final class Entry {
         /// Pooled GPU texture.
-        final GpuTexture texture;
+        final GPUTexture texture;
         /// True while leased to an active pass in the current frame.
         boolean busy;
         /// Frame index in which this attachment was most recently acquired.
         long lastFrame;
 
         /// Wraps a newly allocated attachment as busy in the specified frame.
-        Entry(GpuTexture texture, boolean busy, long lastFrame) {
+        Entry(GPUTexture texture, boolean busy, long lastFrame) {
             this.texture = texture;
             this.busy = busy;
             this.lastFrame = lastFrame;
@@ -27,7 +27,7 @@ public final class OffscreenLayerPool implements AutoCloseable {
     }
 
     /// Device owning the attachments.
-    private final GpuDevice device;
+    private final GPUDevice device;
     /// Deferred cleanup.
     private final ResourceLifecycleTracker tracker;
     /// All live pooled attachments across every size bucket used recently.
@@ -38,7 +38,7 @@ public final class OffscreenLayerPool implements AutoCloseable {
     private long fence;
 
     /// Borrows the device and its collector.
-    public OffscreenLayerPool(GpuDevice device, ResourceLifecycleTracker tracker) {
+    public OffscreenLayerPool(GPUDevice device, ResourceLifecycleTracker tracker) {
         this.device = device;
         this.tracker = tracker;
     }
@@ -51,12 +51,12 @@ public final class OffscreenLayerPool implements AutoCloseable {
     }
 
     /// Borrows an RGBA8 attachment through release or the end of this frame.
-    public GpuTexture acquire(int width, int height) {
-        return acquire(width, height, GpuTextureFormat.RGBA8_UNORM);
+    public GPUTexture acquire(int width, int height) {
+        return acquire(width, height, GPUTextureFormat.RGBA8_UNORM);
     }
 
     /// Borrows an attachment of the requested format through release or the end of this frame.
-    public GpuTexture acquire(int width, int height, GpuTextureFormat format) {
+    public GPUTexture acquire(int width, int height, GPUTextureFormat format) {
         int w = bucket(width), h = bucket(height);
         for (int i = 0; i < entries.size(); i++) {
             Entry entry = entries.get(i);
@@ -67,15 +67,15 @@ public final class OffscreenLayerPool implements AutoCloseable {
                 return entry.texture;
             }
         }
-        var target = device.createTexture(new GpuTextureDescriptor(w, h, format,
-                GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask(),
-                format == GpuTextureFormat.RGBA16_FLOAT ? "Layer FP16" : "Layer"));
+        var target = device.createTexture(new GPUTextureDescriptor(w, h, format,
+                GPUTextureUsage.RENDER_TARGET.mask() | GPUTextureUsage.SAMPLED.mask(),
+                format == GPUTextureFormat.RGBA16_FLOAT ? "Layer FP16" : "Layer"));
         entries.add(new Entry(target, true, frame));
         return target;
     }
 
     /// Returns a completed intermediate attachment for immediate reuse later in the same frame.
-    public void release(GpuTexture texture) {
+    public void release(GPUTexture texture) {
         for (int i = 0; i < entries.size(); i++) {
             Entry entry = entries.get(i);
             if (entry.texture == texture) {

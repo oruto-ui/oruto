@@ -57,22 +57,22 @@ final class Material3ThemeTest {
         var hcEnv = env.with(Environment.HIGH_CONTRAST, true);
         assertEquals(1.0, Material3Tokens.from(hcEnv).contrastLevel(), 1e-6);
         assertEquals(ThemeAppearance.HIGH_CONTRAST, Theme.from(hcEnv).appearance());
-        assertTrue(Material3Tokens.from(hcEnv).colors().surface().toLinearSrgb().c0() < 0.05,
+        assertTrue(Material3Tokens.from(hcEnv).colors().surface().toLinearSRGB().c0() < 0.05,
                 "Switching from dark to high contrast must preserve dark surface polarity");
 
         var hcDark = Material3Theme.highContrastDark();
         assertEquals(ThemeAppearance.HIGH_CONTRAST, hcDark.appearance());
-        assertTrue(Material3Tokens.from(hcDark.environment()).colors().surface().toLinearSrgb().c0() < 0.05);
+        assertTrue(Material3Tokens.from(hcDark.environment()).colors().surface().toLinearSRGB().c0() < 0.05);
 
         var hcBuilderDark = Material3Theme.builder()
                 .appearance(ThemeAppearance.HIGH_CONTRAST)
                 .dark(true)
                 .build();
-        assertTrue(Material3Tokens.from(hcBuilderDark.environment()).colors().surface().toLinearSrgb().c0() < 0.05);
+        assertTrue(Material3Tokens.from(hcBuilderDark.environment()).colors().surface().toLinearSRGB().c0() < 0.05);
 
         var fallbackDarkHcEnv = Themes.highContrast().environment()
                 .with(Environment.SYSTEM_APPEARANCE, new SystemAppearance(ColorScheme.DARK, true, false));
-        assertTrue(Material3Tokens.from(fallbackDarkHcEnv).colors().surface().toLinearSrgb().c0() < 0.05);
+        assertTrue(Material3Tokens.from(fallbackDarkHcEnv).colors().surface().toLinearSRGB().c0() < 0.05);
 
         var reducedEnv = env.with(Environment.REDUCED_MOTION, true);
         assertSame(Material3MotionScheme.REDUCED, Material3Tokens.from(reducedEnv).motion());
@@ -150,8 +150,8 @@ final class Material3ThemeTest {
         Color translucentBg = Color.srgb(0f, 0f, 1f, 0.5f);
         Color mixed = M3StateLayer.composite(translucentBg, Color.srgb(1f, 0f, 0f, 1f), 0.5f);
         assertEquals(0.75f, mixed.alpha(), 0.001f);
-        assertEquals(0.5f / 0.75f, mixed.toSrgb().c0(), 0.001f);
-        assertEquals(0.25f / 0.75f, mixed.toSrgb().c2(), 0.001f);
+        assertEquals(0.5f / 0.75f, mixed.toSRGB().c0(), 0.001f);
+        assertEquals(0.25f / 0.75f, mixed.toSRGB().c2(), 0.001f);
 
         var colors = Material3Tokens.from(Material3Theme.light().environment()).colors();
         assertEquals(0f, Material3Elevation.shadow(colors, 0).color().alpha(), 0.001f);

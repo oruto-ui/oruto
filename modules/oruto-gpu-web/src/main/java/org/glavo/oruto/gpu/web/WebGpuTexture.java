@@ -8,27 +8,27 @@ import org.jetbrains.annotations.Nullable;
 
 /// Persistent atlas, offscreen attachment or borrowed canvas.
 @NotNullByDefault
-final class WebGpuTexture implements GpuTexture {
+final class WebGpuTexture implements GPUTexture {
     /// Owner generation.
     final WebGpuDevice device;
     /// Zero denotes the borrowed canvas.
     final int id;
     /// Immutable extent and format.
-    private final GpuTextureDescriptor descriptor;
+    private final GPUTextureDescriptor descriptor;
     /// Previous tightly packed strip rows for exact incremental coverage uploads.
     private @Nullable MemorySegment coverage;
     /// Rejects use after destruction.
     private boolean closed;
 
     /// Browser canvas dimensions are carried in the presentation command.
-    WebGpuTexture(WebGpuDevice device, int id, GpuTextureDescriptor descriptor) {
+    WebGpuTexture(WebGpuDevice device, int id, GPUTextureDescriptor descriptor) {
         this.device = device;
         this.id = id;
         this.descriptor = descriptor;
         if (Math.max(width(), height()) > device.capabilities().maxTextureDimension()) {
             device.markLost();
             device.transport.unsupported(device);
-            throw new GpuDeviceLostException("Browser texture limit exceeded");
+            throw new GPUDeviceLostException("Browser texture limit exceeded");
         }
         if (id != 0) device.commands.op(4).word(id).word(width()).word(height()).octet(format().ordinal()).word(usageMask());
     }
@@ -38,7 +38,7 @@ final class WebGpuTexture implements GpuTexture {
     /// Physical height.
     @Override public int height() { return descriptor.height(); }
     /// Storage format.
-    @Override public GpuTextureFormat format() { return descriptor.format(); }
+    @Override public GPUTextureFormat format() { return descriptor.format(); }
     /// Allowed GPU operations.
     @Override public int usageMask() { return descriptor.usageMask(); }
 
@@ -59,9 +59,9 @@ final class WebGpuTexture implements GpuTexture {
         if (stride < row || pixels.byteSize() < (long) (h - 1) * stride + row) {
             throw new IllegalArgumentException("Invalid source rows");
         }
-        if (device.transport.incrementalUploads() && format() == GpuTextureFormat.R8_UNORM
+        if (device.transport.incrementalUploads() && format() == GPUTextureFormat.R8_UNORM
                 && w == width() && y == 0 && stride == row
-                && (usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) == 0) {
+                && (usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) == 0) {
             int size = row * h;
             int first = 0;
             if (coverage != null && coverage.byteSize() == size) {

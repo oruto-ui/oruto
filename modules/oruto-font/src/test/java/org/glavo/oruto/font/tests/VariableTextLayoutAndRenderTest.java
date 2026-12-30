@@ -35,7 +35,7 @@ class VariableTextLayoutAndRenderTest {
     static int ink(FontFace face, GlyphRun run) {
         var list=DisplayList.record(c -> c.drawGlyphRun(run,4,80,Brush.solid(Color.WHITE)));
         var bytes=new byte[192*112*4];
-        var target=CpuRenderTarget.of(MemorySegment.ofArray(bytes),192,112,192*4,
+        var target=CPURenderTarget.of(MemorySegment.ofArray(bytes),192,112,192*4,
                 ScenePixelFormat.RGBA8_UNORM,SceneAlphaMode.STRAIGHT,ColorSpace.SRGB);
         var resources=new SceneRenderResources(ImageResourceResolver.EMPTY,new GlyphOutlineResolver() {
             /// A legacy dispatch would lose the normalized coordinates.
@@ -49,7 +49,7 @@ class VariableTextLayoutAndRenderTest {
                 return face.withVariations(coords).emitOutline(glyph,size,true,new OutlineAdapter(sink));
             }
         });
-        new CpuRenderer().renderDisplayList(list,Color.TRANSPARENT,1,target,resources);
+        new CPURenderer().renderDisplayList(list,Color.TRANSPARENT,1,target,resources);
         int total=0;
         for (int i=3;i<bytes.length;i+=4) total+=bytes[i]&255;
         return total;

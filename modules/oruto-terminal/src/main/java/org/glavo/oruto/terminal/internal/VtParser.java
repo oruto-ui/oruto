@@ -273,7 +273,7 @@ public final class VtParser {
             }
             case 10, 11, 12 -> {
                 if (!value.equals("?")) return;
-                Color c = (code == 10 ? scheme.foreground() : code == 11 ? scheme.background() : scheme.cursor()).toSrgb();
+                Color c = (code == 10 ? scheme.foreground() : code == 11 ? scheme.background() : scheme.cursor()).toSRGB();
                 reply.accept("\033]" + code + ";rgb:" + hex(c.c0()) + "/" + hex(c.c1()) + "/" + hex(c.c2()) + "\033\\");
             }
             case 52 -> {
@@ -305,7 +305,7 @@ public final class VtParser {
 
     /// Reports the active scheme using the terminal's background luminance.
     public void reportScheme() {
-        var c = scheme.background().toSrgb();
+        var c = scheme.background().toSRGB();
         reply.accept(c.c0() * .2126 + c.c1() * .7152 + c.c2() * .0722 < .5 ? "\033[?997;1n" : "\033[?997;2n");
     }
 

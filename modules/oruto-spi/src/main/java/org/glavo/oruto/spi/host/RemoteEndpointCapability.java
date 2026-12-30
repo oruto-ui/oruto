@@ -9,7 +9,7 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 public interface RemoteEndpointCapability {
     /// Authenticated HTTP endpoint for TCP. Treat this URI as sensitive.
-    @Nullable URI endpointUri();
+    @Nullable URI endpointURI();
 
     /// Bound socket file for a Unix domain listener.
     @Nullable Path unixSocketPath();

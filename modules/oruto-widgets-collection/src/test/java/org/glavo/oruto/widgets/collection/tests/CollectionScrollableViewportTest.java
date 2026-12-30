@@ -20,7 +20,7 @@ import org.glavo.oruto.core.semantics.ActionDispatchStatus;
 import org.glavo.oruto.core.semantics.SemanticAction;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.Column;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.spi.controller.ControllerGlyphStyle;
 import org.glavo.oruto.spi.controller.ControllerInfo;
 import org.glavo.oruto.spi.controller.GamepadAxis;
@@ -104,7 +104,7 @@ final class CollectionScrollableViewportTest {
         try (var host = new VirtualOutputHost(() -> time[0], 1)) {
             var pad = requireNonNull(host.queryCapability(VirtualControllerCapability.class));
             var surface = host.createWindow(new WindowDescriptor("Test", new Size(300, 150), false, false));
-            try (var session = new WindowHostSession(host, surface, new UiRuntime(), new CpuSurfacePresenter()::present,
+            try (var session = new WindowHostSession(host, surface, new UiRuntime(), new CPUSurfacePresenter()::present,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var grid = grid(new SelectionModel<>(SelectionMode.SINGLE));
                 session.mount(grid);

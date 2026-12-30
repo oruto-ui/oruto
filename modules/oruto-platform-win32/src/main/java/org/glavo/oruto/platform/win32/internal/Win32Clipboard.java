@@ -146,7 +146,7 @@ public final class Win32Clipboard implements ClipboardCapability {
     private void publish(int id, String mime) {
         byte[] bytes = switch (mime) {
             case TEXT_PLAIN -> (requireNonNull(snapshot.getText()) + '\0').getBytes(UTF_16LE);
-            case TEXT_HTML -> CfHtmlCodec.encode(requireNonNull(snapshot.getHtml()));
+            case TEXT_HTML -> CfHtmlCodec.encode(requireNonNull(snapshot.getHTML()));
             default -> requireNonNull(snapshot.getBytes(mime));
         };
         if (id == 17) bytes = CfDibCodec.encodeDibV5FromPng(bytes);
@@ -214,7 +214,7 @@ public final class Win32Clipboard implements ClipboardCapability {
                     }
                     case TEXT_HTML -> {
                         try {
-                            builder.putHtml(CfHtmlCodec.decode(bytes));
+                            builder.putHTML(CfHtmlCodec.decode(bytes));
                         } catch (IllegalArgumentException | IndexOutOfBoundsException ignored) {
                             // Ignore malformed HTML Format headers from external clipboard owners.
                         }

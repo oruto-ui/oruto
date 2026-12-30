@@ -1,7 +1,7 @@
 package org.glavo.oruto.gpu.metal.internal;
 
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
-import org.glavo.oruto.spi.gpu.GpuTextureUsage;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
+import org.glavo.oruto.spi.gpu.GPUTextureUsage;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Maps attachment colors to sRGB while leaving atlas samples linear.
@@ -11,8 +11,8 @@ public final class MetalFormats {
     private MetalFormats() {}
 
     /// Returns the MTLPixelFormat for a texture or pipeline attachment.
-    public static int pixelFormat(GpuTextureFormat format, int usageMask) {
-        boolean target = (usageMask & GpuTextureUsage.RENDER_TARGET.mask()) != 0;
+    public static int pixelFormat(GPUTextureFormat format, int usageMask) {
+        boolean target = (usageMask & GPUTextureUsage.RENDER_TARGET.mask()) != 0;
         return switch (format) {
             case RGBA8_UNORM -> target ? 71 : 70;
             case BGRA8_UNORM -> target ? 81 : 80;

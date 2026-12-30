@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 
 /// Paint graph order, palette decoding and zero-copy PNG payloads.
 @NotNullByDefault
-class ColorFontTest implements ColrPainter {
+class ColorFontTest implements COLRPainter {
     /// Nested callback trace.
     private final StringBuilder trace = new StringBuilder();
     /// Palette with an orange entry.
@@ -248,26 +248,26 @@ class ColorFontTest implements ColrPainter {
     /// Restores clip.
     public void popClip() { trace.append(']'); }
     /// Begins a composite.
-    public void pushLayer(ColrCompositeMode mode) { trace.append(mode == ColrCompositeMode.MULTIPLY ? 'M' : '('); }
+    public void pushLayer(COLRCompositeMode mode) { trace.append(mode == COLRCompositeMode.MULTIPLY ? 'M' : '('); }
     /// Ends a composite.
     public void popLayer() { trace.append(')'); }
     /// Identifies foreground and palette fills.
     public void fillSolid(Color color) { trace.append(color.equals(Color.WHITE) ? 'W' : 'O'); }
     /// Checks linear color stops.
-    public void fillLinearGradient(Point a, Point b, Point c, ColrExtend e, ColrColorLine l) {
-        assertEquals(ColrExtend.REPEAT,e);
+    public void fillLinearGradient(Point a, Point b, Point c, COLRExtend e, COLRColorLine l) {
+        assertEquals(COLRExtend.REPEAT,e);
         assertEquals(2,l.stopCount());
         assertEquals(1,l.stopOffset(1));
         assertEquals(0.5f,l.stopColor(1).alpha());
         trace.append('L');
     }
     /// Checks radial geometry.
-    public void fillRadialGradient(Point a, float r, Point b, float s, ColrExtend e, ColrColorLine l) {
+    public void fillRadialGradient(Point a, float r, Point b, float s, COLRExtend e, COLRColorLine l) {
         assertEquals(90,s);
         trace.append('R');
     }
     /// Checks angular units.
-    public void fillSweepGradient(Point a, float start, float end, ColrExtend e, ColrColorLine l) {
+    public void fillSweepGradient(Point a, float start, float end, COLRExtend e, COLRColorLine l) {
         assertEquals(360,end);
         trace.append('S');
     }

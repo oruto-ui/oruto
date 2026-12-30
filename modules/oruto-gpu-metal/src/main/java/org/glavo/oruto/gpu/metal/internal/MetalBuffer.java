@@ -7,18 +7,18 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// CPU shadow with immutable submission slices copied at draw time.
 @NotNullByDefault
-public final class MetalBuffer implements GpuBuffer {
+public final class MetalBuffer implements GPUBuffer {
     /// Owning device.
     final MetalDevice device;
     /// Buffer policy.
-    private final GpuBufferDescriptor descriptor;
+    private final GPUBufferDescriptor descriptor;
     /// Mutable bytes for future draws.
     MemorySegment shadow;
     /// Rejects stale uploads and draws.
     boolean closed;
 
     /// Reserves zero-initialized storage.
-    MetalBuffer(MetalDevice device, GpuBufferDescriptor descriptor) {
+    MetalBuffer(MetalDevice device, GPUBufferDescriptor descriptor) {
         this.device = device;
         this.descriptor = descriptor;
         shadow = MemorySegment.ofArray(new byte[Math.toIntExact(descriptor.byteSize())]);

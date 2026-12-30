@@ -15,17 +15,17 @@ final class BatchStream {
     @NotNullByDefault
     private static final class Pass {
         /// Borrowed attachment.
-        @Nullable GpuTexture target;
+        @Nullable GPUTexture target;
         /// Initial contents.
-        GpuLoadOp load = GpuLoadOp.load();
+        GPULoadOp load = GPULoadOp.load();
         /// Cached viewport.
-        GpuViewport viewport = new GpuViewport(0, 0, 1, 1);
+        GPUViewport viewport = new GPUViewport(0, 0, 1, 1);
         /// Coordinate origin and first instance.
         int x, y, first;
     }
 
     /// Device and retirement queue.
-    private final GpuDevice device;
+    private final GPUDevice device;
     /// Shared lifetime tracker.
     final ResourceLifecycleTracker tracker;
     /// Most recent successful submission.
@@ -33,9 +33,9 @@ final class BatchStream {
     /// Coverage atlas row width.
     final int pitch;
     /// Lazy GPU storage.
-    private @Nullable GpuBuffer buffer;
+    private @Nullable GPUBuffer buffer;
     /// Packed strip samples.
-    private @Nullable GpuTexture coverage;
+    private @Nullable GPUTexture coverage;
     /// Upload scratch retained across frames.
     private MemorySegment alpha = MemorySegment.ofArray(new byte[0]);
     /// Ordered pass boundaries.
@@ -47,15 +47,15 @@ final class BatchStream {
     /// Instance bounds for scissoring.
     private int[] l = new int[256], t = new int[256], r = new int[256], b = new int[256];
     /// Pipeline column.
-    private @Nullable GpuPipelineKind[] kind = new GpuPipelineKind[256];
+    private @Nullable GPUPipelineKind[] kind = new GPUPipelineKind[256];
     /// Blend column.
-    private @Nullable GpuBlendState[] blend = new GpuBlendState[256];
+    private @Nullable GPUBlendState[] blend = new GPUBlendState[256];
     /// Ordered sampled resources.
-    private @Nullable GpuTexture[] tex = new GpuTexture[256], ramp = new GpuTexture[256];
+    private @Nullable GPUTexture[] tex = new GPUTexture[256], ramp = new GPUTexture[256];
     /// Mesh texture alpha convention.
     boolean[] straight = new boolean[256];
     /// First sampler.
-    private @Nullable GpuFilterMode[] filter = new GpuFilterMode[256];
+    private @Nullable GPUFilterMode[] filter = new GPUFilterMode[256];
     /// ABI lanes before optional independent shadow grouping.
     float[] data = new float[256 * 16];
     /// Ordered indices for submission.
@@ -66,7 +66,7 @@ final class BatchStream {
     private MemorySegment upload = MemorySegment.ofArray(packed);
 
     /// Configures a fixed sample row pitch for all frame sizes.
-    BatchStream(GpuDevice device, ResourceLifecycleTracker tracker) {
+    BatchStream(GPUDevice device, ResourceLifecycleTracker tracker) {
         this.device = device;
         this.tracker = tracker;
         pitch = Math.min(4096, device.capabilities().maxTextureDimension());
@@ -81,7 +81,7 @@ final class BatchStream {
     }
 
     /// Reserves one pass using explicit valid viewport dimensions rather than bucket padding size.
-    void begin(GpuTexture target, GpuLoadOp load, int x, int y, int vw, int vh) {
+    void begin(GPUTexture target, GPULoadOp load, int x, int y, int vw, int vh) {
         if (passCount == passes.length) passes = Arrays.copyOf(passes, passCount * 2);
         if (passes[passCount] == null) passes[passCount] = new Pass();
         Pass p = passes[passCount++];
@@ -91,13 +91,13 @@ final class BatchStream {
         p.x = x;
         p.y = y;
         if (p.viewport.width() != vw || p.viewport.height() != vh) {
-            p.viewport = new GpuViewport(0, 0, vw, vh);
+            p.viewport = new GPUViewport(0, 0, vw, vh);
         }
     }
 
     /// Reserves a complete instance with zeroed spare lanes.
-    int add(GpuPipelineKind pipeline, GpuBlendState mode, @Nullable GpuTexture image,
-            GpuFilterMode sampling, @Nullable GpuTexture gradient) {
+    int add(GPUPipelineKind pipeline, GPUBlendState mode, @Nullable GPUTexture image,
+            GPUFilterMode sampling, @Nullable GPUTexture gradient) {
         if (count == kind.length) {
             int n = count * 2;
             kind = Arrays.copyOf(kind, n);
@@ -141,11 +141,11 @@ final class BatchStream {
 
     /// Compares every state that must be constant across an instanced draw.
     private boolean compatible(int i, int j) {
-        if (kind[i] == GpuPipelineKind.TRIANGLE_MESH && (straight[i] != straight[j]
-                || tex[i] != null && blend[i] == GpuBlendState.SRC_OVER_PREMULTIPLIED
-                && device.capabilities().backendKind() == GpuBackendKind.VULKAN
-                || blend[i] == GpuBlendState.MULTIPLY || blend[i] == GpuBlendState.OVERLAY
-                || blend[i] == GpuBlendState.DARKEN || blend[i] == GpuBlendState.LIGHTEN)) return false;
+        if (kind[i] == GPUPipelineKind.TRIANGLE_MESH && (straight[i] != straight[j]
+                || tex[i] != null && blend[i] == GPUBlendState.SRC_OVER_PREMULTIPLIED
+                && device.capabilities().backendKind() == GPUBackendKind.VULKAN
+                || blend[i] == GPUBlendState.MULTIPLY || blend[i] == GPUBlendState.OVERLAY
+                || blend[i] == GPUBlendState.DARKEN || blend[i] == GPUBlendState.LIGHTEN)) return false;
         return kind[i] == kind[j] && blend[i] == blend[j] && tex[i] == tex[j] && ramp[i] == ramp[j]
                 && filter[i] == filter[j] && l[i] == l[j] && t[i] == t[j] && r[i] == r[j] && b[i] == b[j];
     }
@@ -168,7 +168,7 @@ final class BatchStream {
     /// Stable grouping with bounded lookahead. Overlapping primitives retain painter order.
     private void pack(int first, int end) {
         for (int i = first; i + 3 < end; i++) {
-            if (kind[i] != GpuPipelineKind.SDF_SHADOW || kind[i + 1] != GpuPipelineKind.SDF_BOX) continue;
+            if (kind[i] != GPUPipelineKind.SDF_SHADOW || kind[i + 1] != GPUPipelineKind.SDF_BOX) continue;
             int j = i + 2;
             while (j + 1 < end && j - i < 512 && compatible(i, j) && compatible(i + 1, j + 1)
                     && independent(i, j)) j += 2;
@@ -195,8 +195,8 @@ final class BatchStream {
             if (coverage != null) tracker.retireOwned(device.primaryQueue(), fence, coverage::close);
             coverage = null;
             alpha = MemorySegment.ofArray(new byte[rows * pitch]);
-            coverage = device.createTexture(new GpuTextureDescriptor(pitch, rows, GpuTextureFormat.R8_UNORM,
-                    GpuTextureUsage.COPY_DST.mask() | GpuTextureUsage.SAMPLED.mask(), "Strip coverage"));
+            coverage = device.createTexture(new GPUTextureDescriptor(pitch, rows, GPUTextureFormat.R8_UNORM,
+                    GPUTextureUsage.COPY_DST.mask() | GPUTextureUsage.SAMPLED.mask(), "Strip coverage"));
         }
         strips.copyAlphasTo(alpha, 0);
         coverage.uploadRegion(0, 0, pitch, rows, alpha, pitch);
@@ -208,16 +208,16 @@ final class BatchStream {
     }
 
     /// Executes any dirty offscreen 3D passes before submitting the 2D UI passes inside one command encoder.
-    long submit(StripRasterizer strips, java.util.List<ExternalTextureCache.Pending3d> passes3d) {
+    long submit(StripRasterizer strips, java.util.List<ExternalTextureCache.Pending3D> passes3d) {
         samples(strips);
         for (int p = 0; p < passCount; p++) pack(passes[p].first, end(p));
-        long bytes = (long) count * GpuInstanceLayout.STRIDE_BYTES;
+        long bytes = (long) count * GPUInstanceLayout.STRIDE_BYTES;
         if (bytes > 0) {
             if (buffer == null || buffer.byteSize() < bytes) {
                 if (buffer != null) tracker.retireOwned(device.primaryQueue(), fence, buffer::close);
                 buffer = null;
-                buffer = device.createBuffer(new GpuBufferDescriptor(upload.byteSize(),
-                        GpuBufferUsage.INSTANCE.mask(), true, "Instances"));
+                buffer = device.createBuffer(new GPUBufferDescriptor(upload.byteSize(),
+                        GPUBufferUsage.INSTANCE.mask(), true, "Instances"));
             }
             buffer.upload(upload, 0, 0, bytes);
         }
@@ -238,7 +238,7 @@ final class BatchStream {
     }
 
     /// Coalesces adjacent compatible states without allocating batch objects.
-    private void encode(GpuCommandEncoder encoder, Pass pass, int end) {
+    private void encode(GPUCommandEncoder encoder, Pass pass, int end) {
         encoder.beginRenderPass(pass.target, pass.load, pass.viewport);
         int first = pass.first;
         while (first < end) {
@@ -246,10 +246,10 @@ final class BatchStream {
             while (next < end && compatible(i, order[next])) next++;
             if (l[i] < r[i] && t[i] < b[i]) {
                 encoder.setScissor(l[i] - pass.x, t[i] - pass.y, r[i] - l[i], b[i] - t[i]);
-                encoder.drawInstanced(kind[i], blend[i], buffer, first * GpuInstanceLayout.STRIDE_BYTES,
-                        next - first, GpuInstanceLayout.STRIDE_BYTES,
-                        kind[i] == GpuPipelineKind.SPARSE_STRIP ? coverage : tex[i], filter[i],
-                        ramp[i], GpuFilterMode.LINEAR, pass.x, pass.y, 0, straight[i] ? 8 : 0);
+                encoder.drawInstanced(kind[i], blend[i], buffer, first * GPUInstanceLayout.STRIDE_BYTES,
+                        next - first, GPUInstanceLayout.STRIDE_BYTES,
+                        kind[i] == GPUPipelineKind.SPARSE_STRIP ? coverage : tex[i], filter[i],
+                        ramp[i], GPUFilterMode.LINEAR, pass.x, pass.y, 0, straight[i] ? 8 : 0);
             }
             first = next;
         }

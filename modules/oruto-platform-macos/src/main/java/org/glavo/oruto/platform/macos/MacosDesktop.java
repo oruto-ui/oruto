@@ -115,7 +115,7 @@ final class MacosDesktop implements DesktopLaunchCapability, ClipboardCapability
                 msg("bpp",pb,"setData:forType:",png,str("public.png"));
             }
             if (data.getText()!=null) msg("bpp",pb,"setString:forType:",str(data.getText()),str("public.utf8-plain-text"));
-            if (data.getHtml()!=null) msg("bpp",pb,"setString:forType:",str(data.getHtml()),str("public.html"));
+            if (data.getHTML()!=null) msg("bpp",pb,"setString:forType:",str(data.getHTML()),str("public.html"));
             checkClipboard();
         }
     }
@@ -131,7 +131,7 @@ final class MacosDesktop implements DesktopLaunchCapability, ClipboardCapability
         var plain = ptr(pb,"stringForType:",str("public.utf8-plain-text"));
         var html = ptr(pb,"stringForType:",str("public.html"));
         if (plain.address()!=0) builder.putText(text(plain));
-        if (html.address()!=0) builder.putHtml(text(html));
+        if (html.address()!=0) builder.putHTML(text(html));
         if (files) {
             var items = ptr(pb,"pasteboardItems");
             var urls = new StringBuilder();
@@ -283,8 +283,8 @@ final class MacosDesktop implements DesktopLaunchCapability, ClipboardCapability
     }
 
     /// Handles safe external URIs.
-    @Override public CompletableFuture<Boolean> openUri(java.net.URI uri) {
-        return launch(DesktopLaunchCapability.validateExternalUri(uri).toASCIIString(), false, false);
+    @Override public CompletableFuture<Boolean> openURI(java.net.URI uri) {
+        return launch(DesktopLaunchCapability.validateExternalURI(uri).toASCIIString(), false, false);
     }
     /// Opens local files.
     @Override public CompletableFuture<Boolean> openPath(Path path) { return local(path, false); }

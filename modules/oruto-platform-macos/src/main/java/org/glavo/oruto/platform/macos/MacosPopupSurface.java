@@ -58,7 +58,7 @@ final class MacosPopupSurface extends MacosSurface implements PopupSurface {
     }
     /// Routes IME capability lookups to the key owner window bridge.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        if (type == ImeInputCapability.class) return type.cast(popupIme);
+        if (type == IMEInputCapability.class) return type.cast(popupIme);
         return super.queryCapability(type);
     }
     /// Removes the panel relationship before either window is destroyed.
@@ -69,7 +69,7 @@ final class MacosPopupSurface extends MacosSurface implements PopupSurface {
 
     /// Forwards popup IME calls to the key owner window's `NSTextInputClient` state.
     @NotNullByDefault
-    private static final class MacosPopupIme implements ImeInputCapability {
+    private static final class MacosPopupIme implements IMEInputCapability {
         /// Key owner window receiving AppKit text input callbacks.
         private final MacosWindowSurface owner;
         /// Nonactivating panel hosting the focused editor.
@@ -82,13 +82,13 @@ final class MacosPopupSurface extends MacosSurface implements PopupSurface {
         }
 
         /// Activates or deactivates the owner's IME state.
-        @Override public void setActive(boolean active, ImeInputMode mode) {
+        @Override public void setActive(boolean active, IMEInputMode mode) {
             if (owner.lifecycleState() == SurfaceLifecycleState.CLOSED) return;
             owner.input.ime.setActive(active, mode);
         }
 
         /// Activates or deactivates the owner's IME state with platform options.
-        @Override public void setActive(boolean active, ImeInputOptions options) {
+        @Override public void setActive(boolean active, IMEInputOptions options) {
             if (owner.lifecycleState() == SurfaceLifecycleState.CLOSED) return;
             owner.input.ime.setActive(active, options);
         }
@@ -105,9 +105,9 @@ final class MacosPopupSurface extends MacosSurface implements PopupSurface {
         }
 
         /// Translates popup-relative caret and clause bounds into the owner's flipped view coordinates.
-        @Override public void updateAnchor(ImeAnchor anchor) {
+        @Override public void updateAnchor(IMEAnchor anchor) {
             if (owner.lifecycleState() == SurfaceLifecycleState.CLOSED) return;
-            var translated = new ImeAnchor(
+            var translated = new IMEAnchor(
                     translateRect(anchor.targetClauseLogical(), popup.ownerOffsetX, popup.ownerOffsetY),
                     translateRect(anchor.caretLogical(), popup.ownerOffsetX, popup.ownerOffsetY),
                     anchor.orientation());
@@ -121,7 +121,7 @@ final class MacosPopupSurface extends MacosSurface implements PopupSurface {
         }
 
         /// Installs or clears the composition listener on the owner's IME state.
-        @Override public void setListener(@Nullable Consumer<ImeEvent> listener) {
+        @Override public void setListener(@Nullable Consumer<IMEEvent> listener) {
             if (owner.lifecycleState() == SurfaceLifecycleState.CLOSED) return;
             owner.input.ime.setListener(listener);
         }

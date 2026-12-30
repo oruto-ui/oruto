@@ -2,7 +2,7 @@ package org.glavo.oruto.spi.gpu;
 
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Color-space and dynamic-range presentation mode negotiated for a {@link GpuSwapchain}.
+/// Color-space and dynamic-range presentation mode negotiated for a {@link GPUSwapchain}.
 @NotNullByDefault
 public enum SwapchainColorMode {
     /// Standard 8-bit SDR sRGB presentation.

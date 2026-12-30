@@ -7,7 +7,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Opens a macOS GPU without an external shader toolchain.
 @NotNullByDefault
-public final class MetalGpuHal implements GpuHal {
+public final class MetalGpuHal implements GPUBackend {
     /// Native enumeration index, or -1 for automatic selection.
     private final int adapterIndex;
 
@@ -21,15 +21,15 @@ public final class MetalGpuHal implements GpuHal {
     }
 
     /// Opens an independent device and command queue.
-    @Override public GpuDevice createDevice() { return new MetalDevice(null, adapterIndex); }
+    @Override public GPUDevice createDevice() { return new MetalDevice(null, adapterIndex); }
 
     /// Set oruto.metal.binaryArchive=true to persist pipelines under Library/Caches.
-    public static GpuDevice createDefault() {
+    public static GPUDevice createDefault() {
         return new MetalDevice(null);
     }
 
     /// Uses a caller-selected file for the optional pipeline archive.
-    public static GpuDevice createDefault(Path archiveFile) {
+    public static GPUDevice createDefault(Path archiveFile) {
         return new MetalDevice(archiveFile.toAbsolutePath());
     }
 

@@ -113,9 +113,9 @@ final class TextEndToEndRenderTest {
         var resolver = new Resolver(style.fonts().entries().getFirst().face());
         try (var pixels = PixelBuffer.allocateHeap(96, 64, PixelFormat.RGBA8_UNORM,
                 AlphaMode.STRAIGHT, ColorSpace.SRGB)) {
-            var target = CpuRenderTarget.of(pixels.segment(), 96, 64, pixels.strideBytes(),
+            var target = CPURenderTarget.of(pixels.segment(), 96, 64, pixels.strideBytes(),
                     ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
-            new CpuRenderer().renderDisplayList(display, Color.TRANSPARENT, 1, target,
+            new CPURenderer().renderDisplayList(display, Color.TRANSPARENT, 1, target,
                     new SceneRenderResources(ImageResourceResolver.EMPTY, resolver));
             var codecs = ImageCodecRegistry.withBuiltins();
             var png = codecs.encodeToBytes(ImageFormat.PNG, pixels, EncodeOptions.defaults());

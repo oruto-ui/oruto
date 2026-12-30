@@ -20,7 +20,7 @@ import org.jetbrains.annotations.Unmodifiable;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.Row;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -56,7 +56,7 @@ final class CompositionAnimatorTest {
         final UiRuntime ui = new UiRuntime();
         /// Inline frame pump driven only by queued wakeups.
         final WindowHostSession session = new WindowHostSession(host, surface, ui,
-                SurfacePresenter.of(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
+                SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
         /// Target whose mount can be recycled.
         final Box box = Box.create().size(20, 20).style(s -> s.bg(Color.BLACK));
         /// Parent keeps the target at its preferred size.

@@ -441,11 +441,11 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
     private static Color blendOpaque(Color base, Color overlay) {
         if (overlay.alpha() <= 0f) return base;
         if (overlay.alpha() >= 1f) return overlay;
-        var b = base.toLinearSrgb();
-        var o = overlay.toLinearSrgb();
+        var b = base.toLinearSRGB();
+        var o = overlay.toLinearSRGB();
         float a = o.alpha(), inv = 1f - a;
-        return Color.linearSrgb(o.c0() * a + b.c0() * inv, o.c1() * a + b.c1() * inv,
-                o.c2() * a + b.c2() * inv, 1f).toSrgb();
+        return Color.linearSRGB(o.c0() * a + b.c0() * inv, o.c1() * a + b.c1() * inv,
+                o.c2() * a + b.c2() * inv, 1f).toSRGB();
     }
 
     /// A visible business row owns signals shared by its currently visible cells.

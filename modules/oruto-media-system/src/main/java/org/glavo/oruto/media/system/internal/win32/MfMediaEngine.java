@@ -4,7 +4,7 @@ import org.glavo.oruto.media.*;
 import org.glavo.oruto.media.spi.MediaEngineCallbacks;
 import org.glavo.oruto.media.system.internal.SystemEngine;
 import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
 import org.jetbrains.annotations.NotNullByDefault;
 
 import java.lang.foreign.*;
@@ -219,7 +219,7 @@ public final class MfMediaEngine extends SystemEngine {
         check(callIPPIIIP(slot(context, 14), context, staging, 0, 1, 0, mapped));
         try {
             int pitch = mapped.get(JAVA_INT, 8);
-            if (current()) channel.submitPixels(width, height, pitch, GpuTextureFormat.BGRA8_UNORM, false,
+            if (current()) channel.submitPixels(width, height, pitch, GPUTextureFormat.BGRA8_UNORM, false,
                     mapped.get(ADDRESS, 0).reinterpret((long) pitch * height), List.of());
         } finally {
             callVPPI(slot(context, 15), context, staging, 0);

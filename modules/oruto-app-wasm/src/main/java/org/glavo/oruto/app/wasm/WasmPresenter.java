@@ -14,19 +14,19 @@ import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.platform.wasm.WasmCanvas;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
-import org.glavo.oruto.render.gpu.GpuColorConfig;
-import org.glavo.oruto.render.gpu.GpuExternalSurface;
-import org.glavo.oruto.render.gpu.GpuRenderer;
-import org.glavo.oruto.render.gpu.GpuRenderResources;
+import org.glavo.oruto.render.gpu.GPUColorConfig;
+import org.glavo.oruto.render.gpu.GPUExternalSurface;
+import org.glavo.oruto.render.gpu.GPURenderer;
+import org.glavo.oruto.render.gpu.GPURenderResources;
 import org.glavo.oruto.scene.resource.SceneExternalSurface;
 import org.glavo.oruto.scene.GlyphHintingMode;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.tree.Scene;
-import org.glavo.oruto.spi.gpu.GpuDevice;
-import org.glavo.oruto.spi.gpu.GpuDeviceLostException;
-import org.glavo.oruto.spi.gpu.GpuSwapchain;
+import org.glavo.oruto.spi.gpu.GPUDevice;
+import org.glavo.oruto.spi.gpu.GPUDeviceLostException;
+import org.glavo.oruto.spi.gpu.GPUSwapchain;
 import org.glavo.oruto.spi.gpu.SwapchainColorMode;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -82,17 +82,17 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     /// Software path also used when the browser declines the adapter request.
     private final SceneRenderResources software;
     /// Created only when a frame needs software rasterization.
-    private @Nullable CpuSurfacePresenter cpu;
+    private @Nullable CPUSurfacePresenter cpu;
     /// Same glyph outlines as software presentation.
-    private final GpuRenderResources resources;
+    private final GPURenderResources resources;
     /// Owns the external surfaces mounted by this window.
     private @Nullable WindowHostSession session;
     /// Browser device, if negotiated.
-    private @Nullable GpuDevice device;
+    private @Nullable GPUDevice device;
     /// Scene encoder for this device generation.
-    private @Nullable GpuRenderer renderer;
+    private @Nullable GPURenderer renderer;
     /// Allocated lazily when the canvas is visible and has a nonzero size.
-    private @Nullable GpuSwapchain chain;
+    private @Nullable GPUSwapchain chain;
 
     /// Shares the application's retirement tracker with the GPU atlas.
     WasmPresenter(WasmCanvas canvas, String assetBase, SceneRenderResources fonts, ResourceLifecycleTracker tracker) {
@@ -102,12 +102,12 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         this.colorController = new SwapchainColorController(this::scheduleDemotion, swapchainColorMode::set);
         software = new SceneRenderResources(fonts.images(), fonts.glyphs(), fonts.colors(),
                 id -> AppRenderResources.image(session, id));
-        resources = new GpuRenderResources(fonts.images(), fonts.glyphs(), fonts.colors(), id ->
+        resources = new GPURenderResources(fonts.images(), fonts.glyphs(), fonts.colors(), id ->
                 switch (AppRenderResources.externalSurface(session, id, true)) {
                     case null -> null;
-                    case SceneExternalSurface.PixelSurface px -> new GpuExternalSurface.PixelSurface(px.frame());
-                    case SceneExternalSurface.SharedSurface sh -> new GpuExternalSurface.SharedSurface(sh.frame());
-                    case SceneExternalSurface.Rendered3d r3d -> new GpuExternalSurface.Rendered3d(
+                    case SceneExternalSurface.PixelSurface px -> new GPUExternalSurface.PixelSurface(px.frame());
+                    case SceneExternalSurface.SharedSurface sh -> new GPUExternalSurface.SharedSurface(sh.frame());
+                    case SceneExternalSurface.Rendered3D r3d -> new GPUExternalSurface.Rendered3D(
                             r3d.width(), r3d.height(), r3d.revision(), r3d.producer()::render);
                 });
     }
@@ -206,7 +206,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     private void request(Backend target, Runnable ready) {
         restoreGl = target == Backend.WEBGL2;
         backend.set(Backend.REQUESTING);
-        Consumer<@Nullable GpuDevice> connected = adapter -> {
+        Consumer<@Nullable GPUDevice> connected = adapter -> {
             if (adapter == null) {
                 if (automatic && target == Backend.WEBGPU) {
                     request(Backend.WEBGL2, ready);
@@ -216,7 +216,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
             } else {
                 releaseSoftware();
                 device = adapter;
-                renderer = new GpuRenderer(adapter, tracker);
+                renderer = new GPURenderer(adapter, tracker);
                 renderer.configureText(order, hinting);
                 backend.set(target);
             }
@@ -278,7 +278,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
         if (!readyToPresent) return true;
         if (device == null || renderer == null) return presentCpu(surface, scene, pose, damage);
         try {
-            if (device.isLost()) throw new GpuDeviceLostException("Canvas device lost");
+            if (device.isLost()) throw new GPUDeviceLostException("Canvas device lost");
             if (session != null) session.drainRetiredExternal3d(device.deviceGeneration());
             var size = surface.metrics().physicalSize();
             if (chain == null) {
@@ -287,13 +287,13 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
                 chain.resize(size.width(), size.height());
             }
             boolean modeSwitched = colorController.prepareFrame(device, chain, cfg -> renderer.configureColor(
-                    new GpuColorConfig(cfg.targetColorSpace(), cfg.targetHeadroom(), cfg.sdrWhiteScale(),
+                    new GPUColorConfig(cfg.targetColorSpace(), cfg.targetHeadroom(), cfg.sdrWhiteScale(),
                             cfg.toneMapping(), cfg.policy(), cfg.sdrWhiteNits(), cfg.pqOutput())), scene);
             if (!modeSwitched && damage != null && damage.isEmpty()) {
                 return true;
             }
             return renderer.renderToSwapchain(scene, pose, chain, resources, null, presentationId) != null;
-        } catch (GpuDeviceLostException lost) {
+        } catch (GPUDeviceLostException lost) {
             boolean tryGl = automatic && backend.peek() == Backend.WEBGPU;
             useCpu();
             if (tryGl) request(Backend.WEBGL2, () -> {});
@@ -305,7 +305,7 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
     private boolean presentCpu(Surface surface, Scene scene, @Nullable EvaluatedPose pose,
                                @Nullable DamageRegion damage) {
         if (cpu == null) {
-            cpu = new CpuSurfacePresenter(software, 1);
+            cpu = new CPUSurfacePresenter(software, 1);
             cpu.configureText(order, hinting);
         }
         cpu.configureColor(colorController.displayHeadroom(), colorController.sdrWhiteNits(),

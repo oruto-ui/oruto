@@ -1,6 +1,6 @@
 package org.glavo.oruto.gpu.metal.internal;
 
-import org.glavo.oruto.shader.ui.OrutoUiShaders;
+import org.glavo.oruto.shader.ui.OrutoUIShaders;
 import java.util.function.BiConsumer;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -20,11 +20,11 @@ public record MetalLanguageSupport(long languageVersion, boolean supportsDualSou
     public boolean compileUi(BiConsumer<String, Boolean> compiler) {
         if (supportsDualSourceBlending) {
             try {
-                compiler.accept(OrutoUiShaders.mslSource(), true);
+                compiler.accept(OrutoUIShaders.mslSource(), true);
                 return true;
             } catch (IllegalStateException rejected) {
                 try {
-                    compiler.accept(OrutoUiShaders.mslSourceWithoutLcd(), false);
+                    compiler.accept(OrutoUIShaders.mslSourceWithoutLcd(), false);
                 } catch (IllegalStateException failure) {
                     if (failure != rejected) failure.addSuppressed(rejected);
                     throw failure;
@@ -32,7 +32,7 @@ public record MetalLanguageSupport(long languageVersion, boolean supportsDualSou
                 return false;
             }
         }
-        compiler.accept(OrutoUiShaders.mslSourceWithoutLcd(), false);
+        compiler.accept(OrutoUIShaders.mslSourceWithoutLcd(), false);
         return false;
     }
 }

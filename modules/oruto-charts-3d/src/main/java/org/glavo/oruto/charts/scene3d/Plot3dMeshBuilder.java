@@ -14,9 +14,9 @@ import org.glavo.oruto.scene3d.math.Mat4;
 import org.glavo.oruto.scene3d.math.Vec3;
 import org.glavo.oruto.scene3d.mesh.Mesh3d;
 import org.glavo.oruto.scene3d.mesh.Primitives3d;
-import org.glavo.oruto.spi.gpu.GpuCullMode;
-import org.glavo.oruto.spi.gpu.GpuDepthState;
-import org.glavo.oruto.spi.gpu.GpuTopology;
+import org.glavo.oruto.spi.gpu.GPUCullMode;
+import org.glavo.oruto.spi.gpu.GPUDepthState;
+import org.glavo.oruto.spi.gpu.GPUTopology;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -62,7 +62,7 @@ final class Plot3dMeshBuilder {
             int octant = (camPos.x() >= 0f ? 1 : 0)
                     | (camPos.y() >= 0f ? 2 : 0)
                     | (camPos.z() >= 0f ? 4 : 0);
-            var key = new WallKey(octant, wallFill.toRgba8(), gridColor.toRgba8(), spineColor.toRgba8(), locale);
+            var key = new WallKey(octant, wallFill.toRGBA8(), gridColor.toRGBA8(), spineColor.toRGBA8(), locale);
             List<Node3d> existing = wallCache.get(key);
             if (existing != null) return existing;
             if (wallCache.size() >= 16) {
@@ -196,7 +196,7 @@ final class Plot3dMeshBuilder {
         @Nullable Color solid = s.solidColor();
         ColorScale scale = s.colorScale();
 
-        var mb = Mesh3d.builder(GpuTopology.TRIANGLES);
+        var mb = Mesh3d.builder(GPUTopology.TRIANGLES);
         int[] vMap = new int[rows * cols];
         Vec3[] posGrid = new Vec3[rows * cols];
 
@@ -213,7 +213,7 @@ final class Plot3dMeshBuilder {
                 Vec3 p = space.dataToWorld(dx, dy, dz);
                 posGrid[idx] = p;
                 Color base = solid != null ? solid : scale.sample((dz - cLo) / cSpan);
-                Color vertColor = opacity < 1f ? Color.srgb(base.toSrgb().c0(), base.toSrgb().c1(), base.toSrgb().c2(), base.alpha() * opacity) : base;
+                Color vertColor = opacity < 1f ? Color.srgb(base.toSRGB().c0(), base.toSRGB().c1(), base.toSRGB().c2(), base.alpha() * opacity) : base;
                 vMap[idx] = mb.vertex(p, Vec3.UNIT_Y,
                         (float) c / Math.max(1, cols - 1),
                         (float) r / Math.max(1, rows - 1),
@@ -235,18 +235,18 @@ final class Plot3dMeshBuilder {
 
         var matBuilder = Material3d.builder()
                 .lit(true)
-                .cullMode(GpuCullMode.NONE)
+                .cullMode(GPUCullMode.NONE)
                 .specularStrength(s.specularStrength())
                 .shininess(s.shininess())
                 .transparent(opacity < 0.999f);
         if (opacity < 0.999f) {
-            matBuilder.depthState(GpuDepthState.READ_ONLY_LESS_EQUAL);
+            matBuilder.depthState(GPUDepthState.READ_ONLY_LESS_EQUAL);
         }
         var out = new ArrayList<Node3d>(3);
         out.add(Node3d.of(s.id(), surfaceMesh, matBuilder.build(), Mat4.IDENTITY));
 
         if (s.showWireframe()) {
-            var wb = Mesh3d.builder(GpuTopology.LINES);
+            var wb = Mesh3d.builder(GPUTopology.LINES);
             int stride = s.wireframeStride();
             Color wireColor = Color.argb8(0x660f172a);
             float lift = 0.006f;
@@ -281,7 +281,7 @@ final class Plot3dMeshBuilder {
         }
 
         if (s.projectContourFloor()) {
-            var fb = Mesh3d.builder(GpuTopology.TRIANGLES);
+            var fb = Mesh3d.builder(GPUTopology.TRIANGLES);
             float floorY = -space.halfZ() + 0.004f;
             int[] fMap = new int[rows * cols];
             for (int r = 0; r < rows; r++) {
@@ -312,7 +312,7 @@ final class Plot3dMeshBuilder {
             Mesh3d floorMesh = fb.build();
             if (floorMesh.indexCount() > 0) {
                 out.add(Node3d.helper(s.id() + "#floor", floorMesh,
-                        Material3d.builder().lit(false).cullMode(GpuCullMode.NONE).build(), Mat4.IDENTITY));
+                        Material3d.builder().lit(false).cullMode(GPUCullMode.NONE).build(), Mat4.IDENTITY));
             }
         }
         return out;
@@ -365,7 +365,7 @@ final class Plot3dMeshBuilder {
             Color ptColor = (hasValidColors && colors.isFinite(i))
                     ? sc.colorScale().sample((colors.get(i) - cLo) / cSpan)
                     : baseUniform;
-            Color lin = ptColor.toLinearSrgb();
+            Color lin = ptColor.toLinearSRGB();
             float lr = lin.c0(), lg = lin.c1(), lb = lin.c2(), la = lin.alpha() * opacity;
 
             int vBase = m * tVerts;
@@ -397,7 +397,7 @@ final class Plot3dMeshBuilder {
             m++;
         }
 
-        Mesh3d mesh = Mesh3d.ofRaw(verts, indices, GpuTopology.TRIANGLES);
+        Mesh3d mesh = Mesh3d.ofRaw(verts, indices, GPUTopology.TRIANGLES);
         var mat = Material3d.builder()
                 .lit(true)
                 .specularStrength(0.45f)
@@ -418,7 +418,7 @@ final class Plot3dMeshBuilder {
         Color uniform = l.color() != null ? l.color() : fallback;
         float opacity = l.opacity();
 
-        var b = Mesh3d.builder(GpuTopology.LINES);
+        var b = Mesh3d.builder(GPUTopology.LINES);
         int prevVert = -1;
         for (int i = 0; i < n; i++) {
             if (!l.x().isFinite(i) || !l.y().isFinite(i) || !l.z().isFinite(i)) {
@@ -429,14 +429,14 @@ final class Plot3dMeshBuilder {
             Color raw = (colors != null && colors.isFinite(i))
                     ? l.colorScale().sample((colors.get(i) - cLo) / cSpan)
                     : uniform;
-            Color c = opacity < 1f ? Color.srgb(raw.toSrgb().c0(), raw.toSrgb().c1(), raw.toSrgb().c2(), raw.alpha() * opacity) : raw;
+            Color c = opacity < 1f ? Color.srgb(raw.toSRGB().c0(), raw.toSRGB().c1(), raw.toSRGB().c2(), raw.alpha() * opacity) : raw;
             int idx = b.vertex(p, Vec3.UNIT_Y, 0f, 0f, c);
             if (prevVert >= 0) b.line(prevVert, idx);
             prevVert = idx;
         }
         Mesh3d mesh = b.build();
         if (mesh.indexCount() == 0) return null;
-        var mat = Material3d.builder().lit(false).cullMode(GpuCullMode.NONE).transparent(opacity < 0.999f).build();
+        var mat = Material3d.builder().lit(false).cullMode(GPUCullMode.NONE).transparent(opacity < 0.999f).build();
         return Node3d.helper(l.id(), mesh, mat, Mat4.IDENTITY);
     }
 
@@ -449,7 +449,7 @@ final class Plot3dMeshBuilder {
         float bx = bw[0], by = bw[1], bz = bw[2];
 
         // Translucent backing quads on the 3 farthest walls.
-        var qb = Mesh3d.builder(GpuTopology.TRIANGLES);
+        var qb = Mesh3d.builder(GPUTopology.TRIANGLES);
         // Bottom/Top XZ wall at y = by
         addQuad(qb, new Vec3(-hx, by, -hy), new Vec3(hx, by, -hy), new Vec3(hx, by, hy), new Vec3(-hx, by, hy), wallFill);
         // Side YZ wall at x = bx
@@ -458,13 +458,13 @@ final class Plot3dMeshBuilder {
         addQuad(qb, new Vec3(-hx, -hz, bz), new Vec3(hx, -hz, bz), new Vec3(hx, hz, bz), new Vec3(-hx, hz, bz), wallFill);
         var wallMat = Material3d.builder()
                 .lit(false)
-                .cullMode(GpuCullMode.NONE)
+                .cullMode(GPUCullMode.NONE)
                 .transparent(true)
-                .depthState(GpuDepthState.READ_ONLY_LESS_EQUAL)
+                .depthState(GPUDepthState.READ_ONLY_LESS_EQUAL)
                 .build();
 
         // Tick-aligned grid lines lifted slightly inward to avoid Z-fighting with wall quads.
-        var gb = Mesh3d.builder(GpuTopology.LINES);
+        var gb = Mesh3d.builder(GPUTopology.LINES);
         float ex = bx < 0f ? 0.002f : -0.002f;
         float ey = by < 0f ? 0.002f : -0.002f;
         float ez = bz < 0f ? 0.002f : -0.002f;
@@ -490,7 +490,7 @@ final class Plot3dMeshBuilder {
         }
 
         // Bold outer border spines framing the 3 visible back walls.
-        var sb = Mesh3d.builder(GpuTopology.LINES);
+        var sb = Mesh3d.builder(GPUTopology.LINES);
         float fx = -bx, fy = -by, fz = -bz;
         // Floor/ceiling rectangle
         addLine(sb, new Vec3(-hx, by, -hy), new Vec3(hx, by, -hy), spineColor);

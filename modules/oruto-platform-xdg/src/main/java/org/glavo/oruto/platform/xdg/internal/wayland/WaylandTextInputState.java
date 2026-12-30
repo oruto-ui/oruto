@@ -37,10 +37,10 @@ public final class WaylandTextInputState {
     /// Pending wire offsets in bytes.
     private int begin, end, before, after;
     /// Receiver of complete operations.
-    private final Consumer<ImeEvent> sink;
+    private final Consumer<IMEEvent> sink;
 
     /// Starts with no pending composition.
-    public WaylandTextInputState(Consumer<ImeEvent> sink) { this.sink = sink; }
+    public WaylandTextInputState(Consumer<IMEEvent> sink) { this.sink = sink; }
 
     /// Sets the committed document window.
     public void context(Context value) { context = value; }
@@ -111,27 +111,27 @@ public final class WaylandTextInputState {
         clear();
         if (value != null) {
             composing = false;
-            sink.accept(new ImeEvent(ImeEventKind.COMMIT, value, first, last, List.of(), value.length(), value.length()));
+            sink.accept(new IMEEvent(IMEEventKind.COMMIT, value, first, last, List.of(), value.length(), value.length()));
         }
         if (next != null && !next.isEmpty()) {
-            if (!composing) signal(ImeEventKind.START_COMPOSITION);
+            if (!composing) signal(IMEEventKind.START_COMPOSITION);
             composing = true;
-            sink.accept(new ImeEvent(ImeEventKind.UPDATE_PREEDIT, next, -1, -1,
-                    a == b ? List.of() : List.of(new ImeCompositionClause(a, b, true)), a, b));
+            sink.accept(new IMEEvent(IMEEventKind.UPDATE_PREEDIT, next, -1, -1,
+                    a == b ? List.of() : List.of(new IMECompositionClause(a, b, true)), a, b));
         } else if (composing) {
             cancelComposition();
         }
     }
 
     /// Sends a textless lifecycle event.
-    private void signal(ImeEventKind kind) { sink.accept(new ImeEvent(kind, "", -1, -1, List.of(), 0, 0)); }
+    private void signal(IMEEventKind kind) { sink.accept(new IMEEvent(kind, "", -1, -1, List.of(), 0, 0)); }
 
     /// Discards buffered edits and retires a visible composition once.
     public void cancelComposition() {
         clear();
         boolean active = composing;
         composing = false;
-        if (active) signal(ImeEventKind.CANCEL);
+        if (active) signal(IMEEventKind.CANCEL);
     }
 
     /// Forgets all editor data on focus loss.
@@ -141,9 +141,9 @@ public final class WaylandTextInputState {
     }
 
     /// HIDDEN_TEXT and SENSITIVE_DATA forbid displaying or learning secret text.
-    public static int hints(ImeInputMode mode) { return mode == ImeInputMode.PASSWORD ? 0xc0 : 0; }
+    public static int hints(IMEInputMode mode) { return mode == IMEInputMode.PASSWORD ? 0xc0 : 0; }
     /// Wayland content purpose.
-    public static int purpose(ImeInputMode mode) {
+    public static int purpose(IMEInputMode mode) {
         return switch (mode) {
             case NUMERIC -> 3;
             case URL -> 5;
@@ -154,10 +154,10 @@ public final class WaylandTextInputState {
     }
 
     /// Wire content hints. Secure input suppresses all learning and layout hints.
-    public static int hints(ImeInputOptions options) {
-        if (options.mode() == ImeInputMode.PASSWORD) return 0xc0;
+    public static int hints(IMEInputOptions options) {
+        if (options.mode() == IMEInputMode.PASSWORD) return 0xc0;
         return (options.autocorrect() ? 2 : 0) | (options.autocapitalize() ? 4 : 0)
                 | (options.multiline() ? 0x200 : 0)
-                | (options.mode() == ImeInputMode.URL || options.mode() == ImeInputMode.EMAIL ? 0x100 : 0);
+                | (options.mode() == IMEInputMode.URL || options.mode() == IMEInputMode.EMAIL ? 0x100 : 0);
     }
 }

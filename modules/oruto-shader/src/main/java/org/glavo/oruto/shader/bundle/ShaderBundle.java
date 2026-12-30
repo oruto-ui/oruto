@@ -40,20 +40,20 @@ public final class ShaderBundle {
         ShaderValidator.validate(module);
         var entries = new LinkedHashMap<String, ShaderEntryReflection>();
         var data = new LinkedHashMap<Key, byte @Unmodifiable []>();
-        data.put(new Key("", ShaderTarget.HLSL_SM_5_0), HlslEmitter.emit(module).getBytes(UTF_8));
-        data.put(new Key("", ShaderTarget.WGSL), WgslEmitter.emit(module).getBytes(UTF_8));
-        data.put(new Key("", ShaderTarget.MSL_2_1), MslEmitter.emit(module).getBytes(UTF_8));
+        data.put(new Key("", ShaderTarget.HLSL_SM_5_0), HLSLEmitter.emit(module).getBytes(UTF_8));
+        data.put(new Key("", ShaderTarget.WGSL), WGSLEmitter.emit(module).getBytes(UTF_8));
+        data.put(new Key("", ShaderTarget.MSL_2_1), MSLEmitter.emit(module).getBytes(UTF_8));
         for (var function : module.functions()) {
             if (function.stage() == null) continue;
             var entry = ShaderEntryReflection.of(module, function);
             entries.put(entry.name(), entry);
-            byte[] code = SpirvEmitter.emit(module, entry.name());
-            SpirvVerifier.verifyEntry(code, entry.name(), entry.stage());
+            byte[] code = SPIRVEmitter.emit(module, entry.name());
+            SPIRVVerifier.verifyEntry(code, entry.name(), entry.stage());
             data.put(new Key(entry.name(), ShaderTarget.SPIRV_1_3), code);
             data.put(new Key(entry.name(), ShaderTarget.GLSL_330),
-                    GlslEmitter.emit(module, entry.name(), GlslProfile.GLSL_330).getBytes(UTF_8));
+                    GLSLEmitter.emit(module, entry.name(), GLSLProfile.GLSL_330).getBytes(UTF_8));
             data.put(new Key(entry.name(), ShaderTarget.ESSL_3_0),
-                    GlslEmitter.emit(module, entry.name(), GlslProfile.ESSL_300).getBytes(UTF_8));
+                    GLSLEmitter.emit(module, entry.name(), GLSLProfile.ESSL_300).getBytes(UTF_8));
         }
         if (name.isBlank() || entries.isEmpty()) throw new IllegalArgumentException("Expected named bundle with entries");
         return new ShaderBundle(name, sourceDigest(module), entries, data);

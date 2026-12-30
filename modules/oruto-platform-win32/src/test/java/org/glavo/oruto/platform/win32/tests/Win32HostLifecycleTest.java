@@ -8,7 +8,7 @@ import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.widgets.ImageWidget;
 import org.glavo.oruto.platform.win32.Win32PlatformHost;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceKey;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -209,7 +209,7 @@ class Win32HostLifecycleTest {
         var id = new ImageResourceId(12);
         var frames = new LinkedBlockingQueue<Long>();
         var states = new ArrayList<SurfaceLifecycleState>();
-        var cpu = new CpuSurfacePresenter();
+        var cpu = new CPUSurfacePresenter();
         try (var host = new Win32PlatformHost()) {
             var window = host.createWindow(new WindowDescriptor("Fence", new Size(96, 64), false, true));
             tracker.registerOwned(ResourceKey.of(id), () -> states.add(window.lifecycleState()));

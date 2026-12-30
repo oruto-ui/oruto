@@ -31,7 +31,7 @@ import org.glavo.oruto.example.common.ExampleImageRegistry;
 import org.glavo.oruto.example.common.ExamplePresenter;
 import org.glavo.oruto.scene.resource.SceneAlphaMode;
 import org.glavo.oruto.scene.resource.ScenePixelFormat;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.scene.resource.SceneImageView;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
@@ -299,7 +299,7 @@ final class ScreenshotOverlay implements AutoCloseable {
         var fontChain = ctx.fonts().chain(activeLocale);
         for (var entry : fontChain.entries()) ledger.registerBorrowed(ResourceKey.of(entry.id()), () -> {});
         ledger.registerBorrowed(ResourceKey.of(imageId), () -> {});
-        var presenter = new CpuSurfacePresenter(ctx.fonts().resources(ctx.images()));
+        var presenter = new CPUSurfacePresenter(ctx.fonts().resources(ctx.images()));
         var session = new WindowHostSession(ctx.host(), target, new UiRuntime(), SurfacePresenter.of(presenter),
                 ledger, RenderThreadingMode.INLINE);
         pins.add(session);

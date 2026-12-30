@@ -8,10 +8,10 @@ import org.glavo.oruto.base.resource.ExternalSurfaceId;
 import org.glavo.oruto.base.resource.GlyphOrientation;
 import org.glavo.oruto.base.resource.GlyphRun;
 import org.glavo.oruto.base.resource.ImageResourceId;
-import org.glavo.oruto.render.cpu.CpuRenderTarget;
+import org.glavo.oruto.render.cpu.CPURenderTarget;
 import org.glavo.oruto.scene.resource.SceneImageView;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
-import org.glavo.oruto.render.cpu.internal.sdf.Sdf;
+import org.glavo.oruto.render.cpu.internal.sdf.SDF;
 import org.glavo.oruto.scene.BlendMode;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.DisplayList;
@@ -192,7 +192,7 @@ final class Commands extends CommandTable {
     }
 
     /// Starts a frame and returns whether all glyph artwork is bounded by its recorded runs.
-    boolean begin(CpuRenderTarget target, float factor, SceneRenderResources resources, boolean hasText) {
+    boolean begin(CPURenderTarget target, float factor, SceneRenderResources resources, boolean hasText) {
         return begin(target.width(), target.height(), target.colorSpace(), factor, resources, hasText);
     }
 
@@ -409,7 +409,7 @@ final class Commands extends CommandTable {
 
     /// Tests the interior excluding any stroked boundary.
     private boolean inside(int i, double u, double v, double pad) {
-        return Sdf.distance(u, v, w[i], h[i], tl[i], tr[i], br[i], bl[i]) <= -pad;
+        return SDF.distance(u, v, w[i], h[i], tl[i], tr[i], br[i], bl[i]) <= -pad;
     }
 
     /// Appends one edge of a rounded shape.

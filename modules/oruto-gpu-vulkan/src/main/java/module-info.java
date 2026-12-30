@@ -6,5 +6,5 @@ module org.glavo.oruto.gpu.vulkan {
     requires transitive org.glavo.oruto.spi;
 
     exports org.glavo.oruto.gpu.vulkan;
-    provides org.glavo.oruto.spi.gpu.GpuHalProvider with org.glavo.oruto.gpu.vulkan.VulkanGpuHalProvider;
+    provides org.glavo.oruto.spi.gpu.GPUBackendProvider with org.glavo.oruto.gpu.vulkan.VulkanGpuHalProvider;
 }

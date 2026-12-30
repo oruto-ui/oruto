@@ -63,7 +63,7 @@ class BackdropDependencyTest {
     /// A fractional filter offset can round to an adjacent byte when the scratch origin changes.
     @Test
     void matchesFullBackdrop() {
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         byte[] expected = new byte[WIDTH * HEIGHT * 4], actual = new byte[expected.length];
         renderer.render(scene(true, true), target(MemorySegment.ofArray(expected), WIDTH, HEIGHT));
         renderer.render(scene(true, false), target(MemorySegment.ofArray(actual), WIDTH, HEIGHT));
@@ -76,7 +76,7 @@ class BackdropDependencyTest {
     /// Updating the background repaints later dependent tiles, including when removing the mark.
     @Test
     void propagatesPartialUpdates() {
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         byte[] clean = new byte[WIDTH * HEIGHT * 4], marked = new byte[clean.length];
         renderer.render(scene(false, false), target(MemorySegment.ofArray(clean), WIDTH, HEIGHT));
         renderer.render(scene(true, false), target(MemorySegment.ofArray(marked), WIDTH, HEIGHT));
@@ -105,7 +105,7 @@ class BackdropDependencyTest {
                     OpticalGlassSpec.liquid(5, 12, 3, 0.3f, Color.TRANSPARENT));
         });
         var scene = Scene.of(1, new Size(w, h), 1, Color.BLACK, new DisplayListNode(1, Point.ZERO, list));
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         byte[] full = new byte[w * h * 4], partial = new byte[full.length];
         renderer.render(scene, target(MemorySegment.ofArray(full), w, h));
         var output = target(MemorySegment.ofArray(partial), w, h);
@@ -133,7 +133,7 @@ class BackdropDependencyTest {
             }
         });
         var scene = Scene.of(1, new Size(w, h), 1, Color.BLACK, new DisplayListNode(1, Point.ZERO, list));
-        var renderer = new CpuRenderer(4);
+        var renderer = new CPURenderer(4);
         byte[] full = new byte[w * h * 4], rows = new byte[full.length];
         var output = target(MemorySegment.ofArray(rows), w, h);
         renderer.render(scene, target(MemorySegment.ofArray(full), w, h));
@@ -152,7 +152,7 @@ class BackdropDependencyTest {
     @Test
     void stackedFiltersPreserveSamplingMargins() {
         int w = 253, h = 155;
-        var renderer = new CpuRenderer(4);
+        var renderer = new CPURenderer(4);
         for (int variant = 0; variant < 2; variant++) {
             boolean lens = variant == 0;
             var list = DisplayList.record(c -> {
@@ -190,7 +190,7 @@ class BackdropDependencyTest {
                     c.withLayer(new LayerSpec(1, BlendMode.SRC_OVER, null, 24), v -> {});
                 });
                 var data = new byte[width * height * 4];
-                new CpuRenderer().renderDisplayList(list, Color.BLACK, 1, target(MemorySegment.ofArray(data), width, height),
+                new CPURenderer().renderDisplayList(list, Color.BLACK, 1, target(MemorySegment.ofArray(data), width, height),
                         SceneRenderResources.EMPTY);
                 int radius = Math.max(width, height);
                 double[] x = impulse(width, radius), y = impulse(height, radius);
@@ -221,7 +221,7 @@ class BackdropDependencyTest {
     /// Distant filters must not enlarge an unrelated tile or leak margins into the next frame.
     @Test
     void leavesUnrelatedTilesUntouched() {
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         var list = DisplayList.record(c -> {
             c.drawOpticalGlass(RoundedRect.of(92, 5, 40, 30, 8),
                     OpticalGlassSpec.liquid(6, 14, 6, 0.4f, Color.TRANSPARENT));

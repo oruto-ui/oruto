@@ -1,6 +1,6 @@
 package org.glavo.oruto.gpu.gl.internal;
 
-import org.glavo.oruto.win32.abi.WindowsAbi;
+import org.glavo.oruto.win32.abi.WindowsABI;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
 import java.lang.foreign.MemorySegment;
@@ -352,7 +352,7 @@ public final class GlBindings {
 
     /// WGL commands use APIENTRY, including pointers obtained directly from the driver.
     private static MethodHandle bind(GlPlatform platform, MemorySegment address, FunctionDescriptor descriptor) {
-        return platform instanceof WglPlatform ? LINKER.downcallHandle(address, descriptor, WindowsAbi.options())
+        return platform instanceof WglPlatform ? LINKER.downcallHandle(address, descriptor, WindowsABI.options())
                 : LINKER.downcallHandle(address, descriptor);
     }
 

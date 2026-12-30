@@ -32,13 +32,13 @@ import org.glavo.oruto.core.style.StyleSheet;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.ImageSampling;
 import org.glavo.oruto.scene3d.math.Ray;
-import org.glavo.oruto.spi.external.External3dProducer;
+import org.glavo.oruto.spi.external.External3DProducer;
 import org.glavo.oruto.spi.external.ExternalPixelFrame;
 import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
-import org.glavo.oruto.spi.gpu.GpuCommandEncoder;
-import org.glavo.oruto.spi.gpu.GpuDevice;
-import org.glavo.oruto.spi.gpu.GpuTexture;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
+import org.glavo.oruto.spi.gpu.GPUCommandEncoder;
+import org.glavo.oruto.spi.gpu.GPUDevice;
+import org.glavo.oruto.spi.gpu.GPUTexture;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
 import org.glavo.oruto.spi.surface.CursorShape;
 import java.time.Duration;
 import java.lang.foreign.MemorySegment;
@@ -353,7 +353,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
     }
 
     /// Ensures the external surface holds a frame for the active scene at {@code (width, height)} without replacing
-    /// the real hardware {@link External3dProducer}. Returns the published revision.
+    /// the real hardware {@link External3DProducer}. Returns the published revision.
     public long ensureSurfaceReady(int width, int height) {
         int physW = Math.max(1, width);
         int physH = Math.max(1, height);
@@ -372,9 +372,9 @@ public final class Viewport3D extends Widget implements OverlayPainter {
             lastCameraVersion = cameraVersion;
             producer.scene = scene;
             if (preferHardwareGpu) {
-                channel.submit3d(physW, physH, producer, () -> rasterizeFallback(scene, physW, physH));
+                channel.submit3D(physW, physH, producer, () -> rasterizeFallback(scene, physW, physH));
             } else {
-                channel.submitPixels(physW, physH, physW * 4, GpuTextureFormat.RGBA8_UNORM, true,
+                channel.submitPixels(physW, physH, physW * 4, GPUTextureFormat.RGBA8_UNORM, true,
                         rasterizePixels(scene, physW, physH), List.of());
             }
         }
@@ -401,7 +401,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
     private ExternalPixelFrame rasterizeFallback(Scene3d scene, int width, int height) {
         var pixels = rasterizePixels(scene, width, height);
         return new ExternalPixelFrame(channel.viewRevision(), width, height, width * 4,
-                GpuTextureFormat.RGBA8_UNORM, true, pixels, List.of());
+                GPUTextureFormat.RGBA8_UNORM, true, pixels, List.of());
     }
 
     /// Supplies RGBA bytes for both forced software rendering and lazy fallback.
@@ -605,7 +605,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
 
     /// Render-thread hardware 3D producer caching a {@link Gpu3dSceneRenderer} per device generation.
     @NotNullByDefault
-    private static final class Producer3d implements External3dProducer {
+    private static final class Producer3d implements External3DProducer {
         /// Latest scene snapshot written on the UI thread and read on the render thread.
         volatile @Nullable Scene3d scene;
         /// Render-thread cached GPU 3D scene renderer.
@@ -613,7 +613,7 @@ public final class Viewport3D extends Widget implements OverlayPainter {
 
         /// Executes the 3D scene pass into {@code colorTarget} and {@code depthTarget}.
         @Override
-        public void render(GpuDevice device, GpuCommandEncoder encoder, GpuTexture colorTarget, GpuTexture depthTarget) {
+        public void render(GPUDevice device, GPUCommandEncoder encoder, GPUTexture colorTarget, GPUTexture depthTarget) {
             @Nullable Scene3d snapshot = scene;
             if (snapshot == null) return;
             if (gpuRenderer == null || gpuRenderer.deviceGeneration() != device.deviceGeneration()) {

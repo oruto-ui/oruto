@@ -115,7 +115,7 @@ final class ControllerSubscriptions implements ControllerListener {
     }
 
     /// Forwards the device event.
-    @Override public void onNavigationAction(long id, UiNavigationAction action, boolean repeat, long time) {
+    @Override public void onNavigationAction(long id, UINavigationAction action, boolean repeat, long time) {
         send(listener -> listener.onNavigationAction(id, action, repeat, time));
     }
 

@@ -29,27 +29,27 @@ import org.glavo.oruto.scene3d.math.Vec4;
 import org.glavo.oruto.scene3d.mesh.Mesh3d;
 import org.glavo.oruto.scene3d.mesh.ObjLoader;
 import org.glavo.oruto.scene3d.mesh.Primitives3d;
-import org.glavo.oruto.spi.gpu.Gpu3dCapability;
-import org.glavo.oruto.spi.gpu.Gpu3dPipelineKind;
-import org.glavo.oruto.spi.gpu.GpuBackendKind;
-import org.glavo.oruto.spi.gpu.GpuBlendState;
-import org.glavo.oruto.spi.gpu.GpuBuffer;
-import org.glavo.oruto.spi.gpu.GpuBufferDescriptor;
-import org.glavo.oruto.spi.gpu.GpuBufferUsage;
-import org.glavo.oruto.spi.gpu.GpuCapabilities;
-import org.glavo.oruto.spi.gpu.GpuCommandEncoder;
-import org.glavo.oruto.spi.gpu.GpuCullMode;
-import org.glavo.oruto.spi.gpu.GpuDepthState;
-import org.glavo.oruto.spi.gpu.GpuDevice;
-import org.glavo.oruto.spi.gpu.GpuFilterMode;
-import org.glavo.oruto.spi.gpu.GpuLoadOp;
-import org.glavo.oruto.spi.gpu.GpuSwapchain;
-import org.glavo.oruto.spi.gpu.GpuTexture;
-import org.glavo.oruto.spi.gpu.GpuTextureDescriptor;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
-import org.glavo.oruto.spi.gpu.GpuTextureUsage;
-import org.glavo.oruto.spi.gpu.GpuTopology;
-import org.glavo.oruto.spi.gpu.GpuViewport;
+import org.glavo.oruto.spi.gpu.GPU3DCapability;
+import org.glavo.oruto.spi.gpu.GPU3DPipelineKind;
+import org.glavo.oruto.spi.gpu.GPUBackendKind;
+import org.glavo.oruto.spi.gpu.GPUBlendState;
+import org.glavo.oruto.spi.gpu.GPUBuffer;
+import org.glavo.oruto.spi.gpu.GPUBufferDescriptor;
+import org.glavo.oruto.spi.gpu.GPUBufferUsage;
+import org.glavo.oruto.spi.gpu.GPUCapabilities;
+import org.glavo.oruto.spi.gpu.GPUCommandEncoder;
+import org.glavo.oruto.spi.gpu.GPUCullMode;
+import org.glavo.oruto.spi.gpu.GPUDepthState;
+import org.glavo.oruto.spi.gpu.GPUDevice;
+import org.glavo.oruto.spi.gpu.GPUFilterMode;
+import org.glavo.oruto.spi.gpu.GPULoadOp;
+import org.glavo.oruto.spi.gpu.GPUSwapchain;
+import org.glavo.oruto.spi.gpu.GPUTexture;
+import org.glavo.oruto.spi.gpu.GPUTextureDescriptor;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
+import org.glavo.oruto.spi.gpu.GPUTextureUsage;
+import org.glavo.oruto.spi.gpu.GPUTopology;
+import org.glavo.oruto.spi.gpu.GPUViewport;
 import org.glavo.oruto.spi.resource.QueueKey;
 import org.glavo.oruto.spi.surface.FramePacingConfig;
 import org.glavo.oruto.spi.surface.Surface;
@@ -128,7 +128,7 @@ class Scene3d37BTest {
                 for (int k = 0; k < 16; k++) {
                     assertTrue(Float.isFinite(mesh.vertexFloat(o + k)), "Non-finite vertex float");
                 }
-                if (mesh.topology() == GpuTopology.TRIANGLES) {
+                if (mesh.topology() == GPUTopology.TRIANGLES) {
                     Vec3 n = new Vec3(mesh.vertexFloat(o + 4), mesh.vertexFloat(o + 5), mesh.vertexFloat(o + 6));
                     assertEquals(1f, n.length(), 1e-3f, "Expected unit normal on triangle mesh");
                 }
@@ -149,7 +149,7 @@ class Scene3d37BTest {
                 f -4 -3 -2
                 """;
         Mesh3d parsed = ObjLoader.parse(obj);
-        assertEquals(GpuTopology.TRIANGLES, parsed.topology());
+        assertEquals(GPUTopology.TRIANGLES, parsed.topology());
         assertEquals(9, parsed.indexCount(), "Quad (2 tris) + negative-index tri (1 tri) = 9 indices");
         for (int i = 0; i < parsed.vertexCount(); i++) {
             int o = i * Mesh3d.FLOATS_PER_VERTEX;
@@ -193,7 +193,7 @@ class Scene3d37BTest {
                 (float) Math.toRadians(60.0), 0.1f, 50f);
 
         // Red tilted triangle: closer on left (z = +0.6), farther on right (z = -0.6).
-        var rb = Mesh3d.builder(GpuTopology.TRIANGLES);
+        var rb = Mesh3d.builder(GPUTopology.TRIANGLES);
         rb.vertex(new Vec3(-1.2f, -1.0f, 0.6f), Vec3.UNIT_Z, 0f, 0f, Color.srgb(1f, 0f, 0f));
         rb.vertex(new Vec3(1.2f, -1.0f, -0.6f), Vec3.UNIT_Z, 1f, 0f, Color.srgb(1f, 0f, 0f));
         rb.vertex(new Vec3(0.0f, 1.2f, 0.0f), Vec3.UNIT_Z, 0.5f, 1f, Color.srgb(1f, 0f, 0f));
@@ -201,14 +201,14 @@ class Scene3d37BTest {
         Mesh3d redMesh = rb.build();
 
         // Blue tilted triangle: farther on left (z = -0.6), closer on right (z = +0.6).
-        var bb = Mesh3d.builder(GpuTopology.TRIANGLES);
+        var bb = Mesh3d.builder(GPUTopology.TRIANGLES);
         bb.vertex(new Vec3(-1.2f, -1.0f, -0.6f), Vec3.UNIT_Z, 0f, 0f, Color.srgb(0f, 0f, 1f));
         bb.vertex(new Vec3(1.2f, -1.0f, 0.6f), Vec3.UNIT_Z, 1f, 0f, Color.srgb(0f, 0f, 1f));
         bb.vertex(new Vec3(0.0f, 1.2f, 0.0f), Vec3.UNIT_Z, 0.5f, 1f, Color.srgb(0f, 0f, 1f));
         bb.triangle(0, 1, 2);
         Mesh3d blueMesh = bb.build();
 
-        Material3d unlit = Material3d.builder().lit(false).cullMode(GpuCullMode.NONE).build();
+        Material3d unlit = Material3d.builder().lit(false).cullMode(GPUCullMode.NONE).build();
         Node3d redNode = Node3d.of("red", redMesh, unlit, Mat4.IDENTITY);
         Node3d blueNode = Node3d.of("blue", blueMesh, unlit, Mat4.IDENTITY);
 
@@ -226,7 +226,7 @@ class Scene3d37BTest {
         assertTrue(((orderA[rightIdx] >>> 24) & 0xff) < 30, "Right pixel must not be red");
 
         // Near-plane clipping: triangle spanning from z = +4.0 (behind camera at +3) to z = -2.0 (in front).
-        var clipB = Mesh3d.builder(GpuTopology.TRIANGLES);
+        var clipB = Mesh3d.builder(GPUTopology.TRIANGLES);
         clipB.vertex(new Vec3(-1.5f, -1.0f, 4.0f), Vec3.UNIT_Z, 0f, 0f, Color.srgb(0f, 1f, 0f));
         clipB.vertex(new Vec3(1.5f, -1.0f, 4.0f), Vec3.UNIT_Z, 1f, 0f, Color.srgb(0f, 1f, 0f));
         clipB.vertex(new Vec3(0.0f, 1.5f, -2.0f), Vec3.UNIT_Z, 0.5f, 1f, Color.srgb(0f, 1f, 0f));
@@ -239,14 +239,14 @@ class Scene3d37BTest {
         }
         assertTrue(sawGreen, "Near-clipped triangle should still draw visible front portion");
 
-        // Back-face culling: clockwise triangle must be completely culled under GpuCullMode.BACK.
-        var cwB = Mesh3d.builder(GpuTopology.TRIANGLES);
+        // Back-face culling: clockwise triangle must be completely culled under GPUCullMode.BACK.
+        var cwB = Mesh3d.builder(GPUTopology.TRIANGLES);
         cwB.vertex(new Vec3(-1f, -1f, 0f), Vec3.UNIT_Z, 0f, 0f, Color.WHITE);
         cwB.vertex(new Vec3(0f, 1f, 0f), Vec3.UNIT_Z, 0.5f, 1f, Color.WHITE);
         cwB.vertex(new Vec3(1f, -1f, 0f), Vec3.UNIT_Z, 1f, 0f, Color.WHITE);
         cwB.triangle(0, 1, 2);
         int[] culled = rast.render(new Scene3d(cam, LightRig3d.STUDIO_DEFAULT, Color.BLACK,
-                List.of(Node3d.of("cw", cwB.build(), Material3d.builder().lit(false).cullMode(GpuCullMode.BACK).build(), Mat4.IDENTITY))),
+                List.of(Node3d.of("cw", cwB.build(), Material3d.builder().lit(false).cullMode(GPUCullMode.BACK).build(), Mat4.IDENTITY))),
                 w, h);
         for (int px : culled) {
             assertEquals(0x0000_00ff, px, "Clockwise triangle should be culled under BACK mode");
@@ -263,17 +263,17 @@ class Scene3d37BTest {
             runtime.mount(viewport, Environment.empty());
             runtime.commitFrame(1_000_000L);
             var channel = viewport.surfaceChannel();
-            assertNotNull(channel.frame3d());
+            assertNotNull(channel.frame3D());
             var fallback = Objects.requireNonNull(channel.pixelFrame());
             viewport.preferHardwareGpu(false);
             runtime.commitFrame(2_000_000L);
-            assertNull(channel.frame3d());
+            assertNull(channel.frame3D());
             var pixels = Objects.requireNonNull(channel.pixelFrame());
             assertFalse(pixels.pixels().isNative());
             assertEquals(-1L, fallback.pixels().mismatch(pixels.pixels()));
             viewport.preferHardwareGpu(true);
             runtime.commitFrame(3_000_000L);
-            assertNotNull(channel.frame3d());
+            assertNotNull(channel.frame3D());
         }
     }
 
@@ -334,17 +334,17 @@ class Scene3d37BTest {
         }
     }
 
-    /// Verifies Gpu3dSceneRenderer records begin3dPass -> opaque -> sorted transparent -> end3dPass
+    /// Verifies Gpu3dSceneRenderer records begin3DPass -> opaque -> sorted transparent -> end3DPass
     /// and closes all created buffers on close().
     @Test
     void gpu3dSceneRendererOrderingAndCleanup() {
         var events = new ArrayList<String>();
         var liveBuffers = new AtomicInteger();
         var device = new MockGpuDevice(events, liveBuffers);
-        var color = new MockGpuTexture(128, 128, GpuTextureFormat.RGBA8_UNORM,
-                GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.SAMPLED.mask());
-        var depth = new MockGpuTexture(128, 128, GpuTextureFormat.DEPTH32_FLOAT,
-                GpuTextureUsage.DEPTH_ATTACHMENT.mask());
+        var color = new MockGpuTexture(128, 128, GPUTextureFormat.RGBA8_UNORM,
+                GPUTextureUsage.RENDER_TARGET.mask() | GPUTextureUsage.SAMPLED.mask());
+        var depth = new MockGpuTexture(128, 128, GPUTextureFormat.DEPTH32_FLOAT,
+                GPUTextureUsage.DEPTH_ATTACHMENT.mask());
 
         Mesh3d box = Primitives3d.cube(1f);
         PerspectiveCamera cam = new PerspectiveCamera(
@@ -355,7 +355,7 @@ class Scene3d37BTest {
         Node3d opaque = Node3d.of("opaque", box, Material3d.DEFAULT_LIT, Mat4.IDENTITY);
 
         try (var renderer = new Gpu3dSceneRenderer(device)) {
-            GpuCommandEncoder encoder = device.beginFrame();
+            GPUCommandEncoder encoder = device.beginFrame();
             renderer.render(new Scene3d(cam, LightRig3d.STUDIO_DEFAULT, Color.BLACK,
                     List.of(nearGlass, opaque, farGlass)), encoder, color, depth);
             device.submit(encoder);
@@ -370,10 +370,10 @@ class Scene3d37BTest {
     @Test
     void gpuMeshUploadsUseHeapStorage() {
         var device = new MockGpuDevice(new ArrayList<>(), new AtomicInteger());
-        var color = new MockGpuTexture(32, 32, GpuTextureFormat.RGBA8_UNORM, GpuTextureUsage.RENDER_TARGET.mask());
-        var depth = new MockGpuTexture(32, 32, GpuTextureFormat.DEPTH32_FLOAT, GpuTextureUsage.DEPTH_ATTACHMENT.mask());
+        var color = new MockGpuTexture(32, 32, GPUTextureFormat.RGBA8_UNORM, GPUTextureUsage.RENDER_TARGET.mask());
+        var depth = new MockGpuTexture(32, 32, GPUTextureFormat.DEPTH32_FLOAT, GPUTextureUsage.DEPTH_ATTACHMENT.mask());
         var camera = new PerspectiveCamera(new Vec3(0, 0, 3), Vec3.ZERO, Vec3.UNIT_Y, 1, 0.1f, 10);
-        var mesh = Primitives3d.box(1, 1, 1, Color.linearSrgb(0.5f, 0.25f, 1, 0.75f));
+        var mesh = Primitives3d.box(1, 1, 1, Color.linearSRGB(0.5f, 0.25f, 1, 0.75f));
         var original = mesh.vertexData();
         var tint = Color.srgb(0.25f, 0.5f, 0.75f, 0.8f);
         var material = Material3d.builder().baseColor(tint).build();
@@ -384,11 +384,11 @@ class Scene3d37BTest {
             device.submit(encoder);
         }
         assertArrayEquals(original, mesh.vertexData());
-        var linear = tint.toLinearSrgb();
-        var tinted = Color.linearSrgb(0.5f * linear.c0(), 0.25f * linear.c1(), linear.c2(), 0.75f * linear.alpha());
+        var linear = tint.toLinearSRGB();
+        var tinted = Color.linearSRGB(0.5f * linear.c0(), 0.25f * linear.c1(), linear.c2(), 0.75f * linear.alpha());
         var expected = Primitives3d.box(1, 1, 1, tinted);
-        var vertices = device.buffers.get(GpuBufferUsage.VERTEX.mask());
-        var indices = device.buffers.get(GpuBufferUsage.INDEX.mask());
+        var vertices = device.buffers.get(GPUBufferUsage.VERTEX.mask());
+        var indices = device.buffers.get(GPUBufferUsage.INDEX.mask());
         assertArrayEquals(expected.vertexData(), vertices.toArray(ValueLayout.JAVA_FLOAT_UNALIGNED));
         assertArrayEquals(expected.indices(), indices.toArray(ValueLayout.JAVA_INT_UNALIGNED));
     }
@@ -414,7 +414,7 @@ class Scene3d37BTest {
         assertTrue(rightRay.direction().z() > 0.2f, "Top-down right ray must tilt toward +Z matching lookAt");
 
         // 3. OrthographicCamera viewDir lighting (quad facing +X viewed from +X vs -X produces non-degenerate shading).
-        var quadB = Mesh3d.builder(GpuTopology.TRIANGLES);
+        var quadB = Mesh3d.builder(GPUTopology.TRIANGLES);
         quadB.vertex(new Vec3(0f, -1f, -1f), Vec3.UNIT_X, 0f, 0f, Color.WHITE);
         quadB.vertex(new Vec3(0f, -1f, 1f), Vec3.UNIT_X, 1f, 0f, Color.WHITE);
         quadB.vertex(new Vec3(0f, 1f, 1f), Vec3.UNIT_X, 1f, 1f, Color.WHITE);
@@ -425,13 +425,13 @@ class Scene3d37BTest {
         var light = new LightRig3d(new Vec3(1f, 0f, 0f), Color.WHITE, 1.0f, Color.BLACK, Color.BLACK, 0f);
         var rast = new Software3dRasterizer();
         int[] orthoPx = rast.render(new Scene3d(ortho, light, Color.BLACK,
-                List.of(Node3d.of("q", quad, Material3d.builder().cullMode(GpuCullMode.NONE).specularStrength(1f).shininess(16f).build(), Mat4.IDENTITY))), 32, 32);
+                List.of(Node3d.of("q", quad, Material3d.builder().cullMode(GPUCullMode.NONE).specularStrength(1f).shininess(16f).build(), Mat4.IDENTITY))), 32, 32);
         int centerPx = orthoPx[16 * 32 + 16];
         assertTrue(((centerPx >>> 24) & 0xff) > 180, "Orthographic camera facing lit quad must be brightly lit: " + Integer.toHexString(centerPx));
 
         // 4. FRONT cull & negative-determinant reflection picking.
-        var frontOnly = Node3d.of("front", Primitives3d.cube(2f), Material3d.builder().cullMode(GpuCullMode.FRONT).build(), Mat4.IDENTITY);
-        var reflected = Node3d.of("reflected", Primitives3d.cube(2f), Material3d.builder().cullMode(GpuCullMode.FRONT).build(), Mat4.scale(-1f, 1f, 1f));
+        var frontOnly = Node3d.of("front", Primitives3d.cube(2f), Material3d.builder().cullMode(GPUCullMode.FRONT).build(), Mat4.IDENTITY);
+        var reflected = Node3d.of("reflected", Primitives3d.cube(2f), Material3d.builder().cullMode(GPUCullMode.FRONT).build(), Mat4.scale(-1f, 1f, 1f));
         var centerRay = new Ray(new Vec3(0f, 0f, 5f), new Vec3(0f, 0f, -1f));
         PickHit3d frontHit = Objects.requireNonNull(new Scene3d(ortho, light, Color.BLACK, List.of(frontOnly)).pick(centerRay));
         assertEquals(6.0f, frontHit.distance(), 1e-3f, "FRONT cull must hit the far inner face at z = -1");
@@ -439,7 +439,7 @@ class Scene3d37BTest {
         assertEquals(6.0f, reflectedHit.distance(), 1e-3f, "Reflected FRONT cull must un-swap winding and hit the far inner face");
 
         // 5. Liang-Barsky line clipping renders long line extending well past screen bounds without dropping it.
-        var lineB = Mesh3d.builder(GpuTopology.LINES);
+        var lineB = Mesh3d.builder(GPUTopology.LINES);
         lineB.vertex(new Vec3(-500f, 0f, 0f), Vec3.UNIT_Y, 0f, 0f, Color.srgb(1f, 0f, 0f));
         lineB.vertex(new Vec3(500f, 0f, 0f), Vec3.UNIT_Y, 1f, 0f, Color.srgb(1f, 0f, 0f));
         lineB.line(0, 1);
@@ -473,8 +473,8 @@ class Scene3d37BTest {
         var liveBuffers = new AtomicInteger();
         var events = new ArrayList<String>();
         var device = new MockGpuDevice(events, liveBuffers);
-        var color = new MockGpuTexture(32, 32, GpuTextureFormat.RGBA8_UNORM, GpuTextureUsage.RENDER_TARGET.mask());
-        var depth = new MockGpuTexture(32, 32, GpuTextureFormat.DEPTH32_FLOAT, GpuTextureUsage.DEPTH_ATTACHMENT.mask());
+        var color = new MockGpuTexture(32, 32, GPUTextureFormat.RGBA8_UNORM, GPUTextureUsage.RENDER_TARGET.mask());
+        var depth = new MockGpuTexture(32, 32, GPUTextureFormat.DEPTH32_FLOAT, GPUTextureUsage.DEPTH_ATTACHMENT.mask());
         try (var renderer = new Gpu3dSceneRenderer(device)) {
             renderer.render(new Scene3d(ortho, light, Color.BLACK, List.of(Node3d.of("a", Primitives3d.cube(1f), Material3d.DEFAULT_LIT, Mat4.IDENTITY))),
                     device.beginFrame(), color, depth);
@@ -497,7 +497,7 @@ class Scene3d37BTest {
 
     /// Minimal mock GPU device tracking buffer lifetime and 3D pass command order.
     @NotNullByDefault
-    private static final class MockGpuDevice implements GpuDevice, GpuCommandEncoder, Gpu3dCapability {
+    private static final class MockGpuDevice implements GPUDevice, GPUCommandEncoder, GPU3DCapability {
         /// Recorded pass and draw call sequence.
         private final List<String> events;
         /// Live buffer counter verifying leak-free cleanup.
@@ -507,7 +507,7 @@ class Scene3d37BTest {
         /// Submission queue key.
         private final QueueKey queue = new QueueKey(1L, 0);
         /// Advertised 3D-capable GPU flags.
-        private final GpuCapabilities caps = new GpuCapabilities(GpuBackendKind.VULKAN, 8192,
+        private final GPUCapabilities caps = new GPUCapabilities(GPUBackendKind.VULKAN, 8192,
                 false, true, "MockGPU", true);
 
         /// Creates a mock device bound to {@code events} and {@code liveBuffers}.
@@ -518,51 +518,51 @@ class Scene3d37BTest {
 
         @Override public long deviceGeneration() { return 1L; }
         @Override public QueueKey primaryQueue() { return queue; }
-        @Override public GpuCapabilities capabilities() { return caps; }
-        @Override public GpuCommandEncoder beginFrame() { return this; }
-        @Override public long submit(GpuCommandEncoder encoder) { return 1L; }
+        @Override public GPUCapabilities capabilities() { return caps; }
+        @Override public GPUCommandEncoder beginFrame() { return this; }
+        @Override public long submit(GPUCommandEncoder encoder) { return 1L; }
         @Override public long completedFence() { return 1L; }
         @Override public boolean isLost() { return false; }
         @Override public void close() {}
-        @Override public GpuTexture createTexture(GpuTextureDescriptor d) {
+        @Override public GPUTexture createTexture(GPUTextureDescriptor d) {
             return new MockGpuTexture(d.width(), d.height(), d.format(), d.usageMask());
         }
-        @Override public GpuBuffer createBuffer(GpuBufferDescriptor d) {
+        @Override public GPUBuffer createBuffer(GPUBufferDescriptor d) {
             liveBuffers.incrementAndGet();
             var data = MemorySegment.ofArray(new byte[Math.toIntExact(d.byteSize())]);
             buffers.put(d.usageMask(), data);
             return new MockGpuBuffer(data, d.usageMask(), liveBuffers);
         }
-        @Override public GpuSwapchain createSwapchain(Surface s, int w, int h, FramePacingConfig p) {
+        @Override public GPUSwapchain createSwapchain(Surface s, int w, int h, FramePacingConfig p) {
             throw new UnsupportedOperationException();
         }
         @Override public <T> @Nullable T queryCapability(Class<T> type) {
-            return type == Gpu3dCapability.class ? type.cast(this) : null;
+            return type == GPU3DCapability.class ? type.cast(this) : null;
         }
-        @Override public void beginRenderPass(GpuTexture t, GpuLoadOp l, GpuViewport v) {}
+        @Override public void beginRenderPass(GPUTexture t, GPULoadOp l, GPUViewport v) {}
         @Override public void setScissor(int x, int y, int w, int h) {}
-        @Override public void drawInstanced(org.glavo.oruto.spi.gpu.GpuPipelineKind p, GpuBlendState b,
-                                            GpuBuffer i, int o, int c, int stride, @Nullable GpuTexture t0,
-                                            GpuFilterMode f0, @Nullable GpuTexture t1, GpuFilterMode f1,
+        @Override public void drawInstanced(org.glavo.oruto.spi.gpu.GPUPipelineKind p, GPUBlendState b,
+                                            GPUBuffer i, int o, int c, int stride, @Nullable GPUTexture t0,
+                                            GPUFilterMode f0, @Nullable GPUTexture t1, GPUFilterMode f1,
                                             float u0, float u1, float u2, float u3) {}
         @Override public void endRenderPass() {}
-        @Override public void begin3dPass(GpuTexture c, GpuTexture d, GpuLoadOp l, boolean cd, float cdv, GpuViewport v) {
+        @Override public void begin3DPass(GPUTexture c, GPUTexture d, GPULoadOp l, boolean cd, float cdv, GPUViewport v) {
             events.add("begin3d");
         }
-        @Override public void set3dScissor(int x, int y, int w, int h) {}
-        @Override public void drawMesh3d(Gpu3dPipelineKind p, GpuBlendState b, GpuDepthState ds, GpuCullMode cm,
-                                         GpuTopology t, GpuBuffer vb, int vo, int vc, @Nullable GpuBuffer ib,
-                                         int io, int ic, GpuBuffer ub, int uo, @Nullable GpuTexture tex, GpuFilterMode f) {
+        @Override public void set3DScissor(int x, int y, int w, int h) {}
+        @Override public void drawMesh3D(GPU3DPipelineKind p, GPUBlendState b, GPUDepthState ds, GPUCullMode cm,
+                                         GPUTopology t, GPUBuffer vb, int vo, int vc, @Nullable GPUBuffer ib,
+                                         int io, int ic, GPUBuffer ub, int uo, @Nullable GPUTexture tex, GPUFilterMode f) {
             events.add("draw:" + b.name());
         }
-        @Override public void end3dPass() {
+        @Override public void end3DPass() {
             events.add("end3d");
         }
     }
 
     /// Minimal mock GPU buffer counting close calls.
     @NotNullByDefault
-    private static final class MockGpuBuffer implements GpuBuffer {
+    private static final class MockGpuBuffer implements GPUBuffer {
         /// Contents after the latest upload.
         private final MemorySegment data;
         /// Usage mask.
@@ -597,7 +597,7 @@ class Scene3d37BTest {
 
     /// Minimal mock GPU texture.
     @NotNullByDefault
-    private record MockGpuTexture(int width, int height, GpuTextureFormat format, int usageMask) implements GpuTexture {
+    private record MockGpuTexture(int width, int height, GPUTextureFormat format, int usageMask) implements GPUTexture {
         @Override public void uploadRegion(int x, int y, int w, int h, MemorySegment p, int stride) {}
         @Override public <T> @Nullable T queryCapability(Class<T> type) { return null; }
         @Override public void close() {}

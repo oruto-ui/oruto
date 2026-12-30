@@ -57,7 +57,7 @@ public final class FontCollection {
     public static FontCollection parse(MemorySegment data) {
         return new FontCollection(switch (word(data, 0)) {
             case 0x774f4646 -> org.glavo.oruto.font.internal.Woff1Decoder.decode(data);
-            case 0x774f4632 -> org.glavo.oruto.font.internal.Woff2Decoder.decode(data);
+            case 0x774f4632 -> org.glavo.oruto.font.internal.WOFF2Decoder.decode(data);
             default -> data;
         });
     }

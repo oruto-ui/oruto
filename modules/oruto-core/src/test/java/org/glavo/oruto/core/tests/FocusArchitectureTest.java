@@ -176,14 +176,14 @@ final class FocusArchitectureTest {
             var manager = ui.focusManager();
             var target = new FocusTarget(field);
             assertTrue(manager.requestFocus(target, FocusOrigin.POINTER));
-            assertEquals(6, field.selectionStartUtf16());
+            assertEquals(6, field.selectionStartUTF16());
             manager.suspendWindowFocus();
             assertTrue(manager.restoreWindowFocus());
             assertFalse(manager.isFocusVisible());
             manager.clearFocus();
             assertTrue(manager.requestFocus(target, FocusOrigin.KEYBOARD));
-            assertEquals(0, field.selectionStartUtf16());
-            assertEquals(6, field.selectionEndUtf16());
+            assertEquals(0, field.selectionStartUTF16());
+            assertEquals(6, field.selectionEndUTF16());
             manager.suspendWindowFocus();
             assertTrue(manager.requestFocus(new FocusTarget(other), FocusOrigin.POINTER));
             assertFalse(manager.restoreWindowFocus());

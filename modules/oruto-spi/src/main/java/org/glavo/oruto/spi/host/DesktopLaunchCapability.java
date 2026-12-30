@@ -9,7 +9,7 @@ import java.util.concurrent.CompletableFuture;
 @NotNullByDefault
 public interface DesktopLaunchCapability {
     /// Requests the default handler for HTTP, HTTPS or mail.
-    CompletableFuture<Boolean> openUri(URI uri);
+    CompletableFuture<Boolean> openURI(URI uri);
 
     /// Opens an existing local file or directory.
     CompletableFuture<Boolean> openPath(Path path);
@@ -18,7 +18,7 @@ public interface DesktopLaunchCapability {
     CompletableFuture<Boolean> revealInFileManager(Path path);
 
     /// Rejects unsafe schemes, missing hosts and literal or percent-encoded controls.
-    static URI validateExternalUri(URI uri) {
+    static URI validateExternalURI(URI uri) {
         if (uri == null || !uri.isAbsolute()) throw new IllegalArgumentException("Absolute URI required");
         String scheme = uri.getScheme();
         if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {

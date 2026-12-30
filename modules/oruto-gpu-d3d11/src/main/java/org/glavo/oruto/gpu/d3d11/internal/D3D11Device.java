@@ -22,7 +22,7 @@ import static java.lang.foreign.ValueLayout.*;
 
 /// One immediate context. Serialize all calls, including destruction, on the rendering thread.
 @NotNullByDefault
-public final class D3D11Device implements GpuDevice, GpuReadbackCapability, SharedTextureExportCapability, SharedTextureImportCapability {
+public final class D3D11Device implements GPUDevice, GPUReadbackCapability, SharedTextureExportCapability, SharedTextureImportCapability {
     /// One immediate encoder for the lifetime of the device.
     private @Nullable Encoder reusable;
     /// Short native call arguments, never retained by D3D.
@@ -49,7 +49,7 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability, Shar
     /// Probe the full sharing path once, including IDXGIResource.
     private boolean probeExport() {
         if (exportable == null) {
-            var desc = SharedTextureExportCapability.renderDescriptor(1, 1, GpuTextureFormat.BGRA8_UNORM, "Share probe");
+            var desc = SharedTextureExportCapability.renderDescriptor(1, 1, GPUTextureFormat.BGRA8_UNORM, "Share probe");
             try (var probe = new D3D11SharedRenderTarget(this, desc)) {
                 exportable = probe.descriptor().handleValue() != 0;
             } catch (IllegalStateException unavailable) {
@@ -60,14 +60,14 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability, Shar
     }
 
     /// Imports a legacy shared handle on a second device for interoperability tests.
-    public GpuTexture openSharedTextureForTest(long sharedHandle, int width, int height, GpuTextureFormat format) {
+    public GPUTexture openSharedTextureForTest(long sharedHandle, int width, int height, GPUTextureFormat format) {
         return openShared(sharedHandle, width, height, format);
     }
 
     /// Opens a typed DXGI resource with a sampled view.
-    private GpuTexture openShared(long sharedHandle, int width, int height, GpuTextureFormat format) {
-        var desc = new GpuTextureDescriptor(width, height, format,
-                GpuTextureUsage.COPY_SRC.mask() | GpuTextureUsage.SAMPLED.mask(), "Receiver");
+    private GPUTexture openShared(long sharedHandle, int width, int height, GPUTextureFormat format) {
+        var desc = new GPUTextureDescriptor(width, height, format,
+                GPUTextureUsage.COPY_SRC.mask() | GPUTextureUsage.SAMPLED.mask(), "Receiver");
         D3D11SharedRenderTarget.format(format);
         if (width > 16384 || height > 16384) throw new IllegalArgumentException("Texture too large");
         try (var arena = Arena.ofConfined()) {
@@ -83,7 +83,7 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability, Shar
     @Override public SharedTextureHandleKind handleKind() { return SharedTextureHandleKind.DXGI_SHARED_HANDLE; }
 
     /// Allocates the render and export images together.
-    @Override public SharedRenderTarget createSharedRenderTarget(int width, int height, GpuTextureFormat format, String label) {
+    @Override public SharedRenderTarget createSharedRenderTarget(int width, int height, GPUTextureFormat format, String label) {
         var desc = SharedTextureExportCapability.renderDescriptor(width, height, format, label);
         if (!supportsSharedExport()) throw new UnsupportedOperationException("Shared texture export unavailable");
         return new D3D11SharedRenderTarget(this, desc);
@@ -102,7 +102,7 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability, Shar
     /// One ordered graphics queue.
     private final QueueKey queue = new QueueKey(GENERATIONS.incrementAndGet(), 0);
     /// Adapter properties.
-    private final GpuCapabilities caps;
+    private final GPUCapabilities caps;
     /// Cached state.
     final Pipelines pipelines;
     /// Completed queries available for reuse.
@@ -134,7 +134,7 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability, Shar
             immediate = new Com(context.get(ADDRESS, 0));
         }
         try {
-            caps = new GpuCapabilities(GpuBackendKind.D3D11, 16384, true, true, name, true);
+            caps = new GPUCapabilities(GPUBackendKind.D3D11, 16384, true, true, name, true);
             pipelines = new Pipelines(ptr());
         } catch (RuntimeException | Error failure) {
             immediate.close();
@@ -149,19 +149,19 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability, Shar
     MemorySegment context() { return immediate.ptr(); }
 
     /// Rejects cross-device texture bindings before passing pointers to D3D.
-    D3D11Texture texture(GpuTexture source) {
+    D3D11Texture texture(GPUTexture source) {
         if (!(source instanceof D3D11Texture t) || t.device != this) throw new IllegalArgumentException("Foreign texture");
         return t;
     }
 
     /// Exposes synchronous staging readback.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        return type == GpuReadbackCapability.class || type == SharedTextureExportCapability.class
+        return type == GPUReadbackCapability.class || type == SharedTextureExportCapability.class
                 || type == SharedTextureImportCapability.class ? type.cast(this) : null;
     }
 
     /// Copies encoded texture bytes in top-down order.
-    @Override public void readback(GpuTexture source, MemorySegment destination, int rowStrideBytes) {
+    @Override public void readback(GPUTexture source, MemorySegment destination, int rowStrideBytes) {
         texture(source).read(destination, rowStrideBytes);
     }
 
@@ -173,24 +173,24 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability, Shar
     /// Stable primary queue.
     @Override public QueueKey primaryQueue() { return queue; }
     /// Device limits.
-    @Override public GpuCapabilities capabilities() { return caps; }
+    @Override public GPUCapabilities capabilities() { return caps; }
     /// Allocates upload storage.
-    @Override public GpuBuffer createBuffer(GpuBufferDescriptor descriptor) {
+    @Override public GPUBuffer createBuffer(GPUBufferDescriptor descriptor) {
         return new D3D11Buffer(this, descriptor);
     }
     /// Allocates a single-sample texture.
-    @Override public GpuTexture createTexture(GpuTextureDescriptor descriptor) {
+    @Override public GPUTexture createTexture(GPUTextureDescriptor descriptor) {
         return new D3D11Texture(this, descriptor, null);
     }
     /// Creates a flip-model presentation queue.
-    @Override public GpuSwapchain createSwapchain(Surface surface, int width, int height, FramePacingConfig pacing) {
+    @Override public GPUSwapchain createSwapchain(Surface surface, int width, int height, FramePacingConfig pacing) {
         return new D3D11Swapchain(this, surface, width, height, pacing);
     }
 
     /// Reserves the immediate context until the encoder closes.
-    @Override public GpuCommandEncoder beginFrame() {
+    @Override public GPUCommandEncoder beginFrame() {
         if (active != null) throw new IllegalStateException("Frame already open");
-        if (isLost()) throw new GpuDeviceLostException("D3D11 device unavailable");
+        if (isLost()) throw new GPUDeviceLostException("D3D11 device unavailable");
         if (reusable == null) reusable = new Encoder(this);
         active = reusable;
         active.reset();
@@ -203,7 +203,7 @@ public final class D3D11Device implements GpuDevice, GpuReadbackCapability, Shar
     }
 
     /// Inserts an event after all draws. Flush makes progress possible without presentation.
-    @Override public long submit(GpuCommandEncoder encoder) {
+    @Override public long submit(GPUCommandEncoder encoder) {
         if (active == null || active != encoder) throw new IllegalArgumentException("Invalid encoder");
         active.seal();
         // Reclaim already completed event queries even if callers never poll completedFence().

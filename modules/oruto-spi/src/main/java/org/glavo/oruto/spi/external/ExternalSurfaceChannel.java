@@ -31,7 +31,7 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
     /// Staging geometry.
     private int width, height, stride;
     /// Current storage format.
-    private GpuTextureFormat format = GpuTextureFormat.RGBA8_UNORM;
+    private GPUTextureFormat format = GPUTextureFormat.RGBA8_UNORM;
     /// Current alpha encoding.
     private boolean premultiplied;
     /// Full update pending, lifecycle and transfer state.
@@ -47,7 +47,7 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
     /// Retains a multi-reader texture until the mailbox and all rendering leases let go.
     private @Nullable SharedSnapshot retained;
     /// Latest offscreen hardware 3D descriptor.
-    private @Nullable External3dFrame frame3d;
+    private @Nullable External3DFrame frame3d;
     /// Lazy software pixel fallback supplier for the active 3D revision.
     private @Nullable Supplier<@Nullable ExternalPixelFrame> fallback3d;
     /// Visible popup.
@@ -75,7 +75,7 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
     }
 
     /// Copies borrowed rows before returning. A resize or encoding switch forces a full upload.
-    public long submitPixels(int w, int h, int pitch, GpuTextureFormat type, boolean alpha,
+    public long submitPixels(int w, int h, int pitch, GPUTextureFormat type, boolean alpha,
                              MemorySegment source, @Unmodifiable List<IntRect> dirty) {
         ExternalPixelFrame.validate(w, h, pitch, type, source, dirty);
         long result;
@@ -197,7 +197,7 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
 
     /// Drops unpublished GPU frames. The importing renderer owns claimed callbacks.
     private @Nullable Runnable discard() {
-        @Nullable var callback = shared == null || claimed ? null : shared.onGpuRelease();
+        @Nullable var callback = shared == null || claimed ? null : shared.onGPURelease();
         if (retained != null) {
             callback = retained::release;
             retained = null;
@@ -319,7 +319,7 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
     }
 
     /// Publishes an offscreen hardware Z-buffered 3D frame with an optional lazy software pixel fallback.
-    public long submit3d(int w, int h, External3dProducer producer,
+    public long submit3D(int w, int h, External3DProducer producer,
                          @Nullable Supplier<@Nullable ExternalPixelFrame> pixelFallback) {
         if (w <= 0 || h <= 0) throw new IllegalArgumentException("Invalid 3D frame dimensions");
         Objects.requireNonNull(producer);
@@ -329,7 +329,7 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
             check();
             release = discard();
             result = ++revision;
-            frame3d = new External3dFrame(result, w, h, producer);
+            frame3d = new External3DFrame(result, w, h, producer);
             fallback3d = pixelFallback;
             pixels = null;
             pending.clear();
@@ -340,7 +340,7 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
     }
 
     /// Latest offscreen hardware 3D frame descriptor, or null when inactive or closed.
-    public synchronized @Nullable External3dFrame frame3d() {
+    public synchronized @Nullable External3DFrame frame3D() {
         return closed ? null : frame3d;
     }
 
@@ -360,7 +360,7 @@ public final class ExternalSurfaceChannel implements AutoCloseable {
     }
 
     /// Copies a borrowed popup independently of the main view.
-    public long submitPopupPixels(Rect bounds, int w, int h, int pitch, GpuTextureFormat type,
+    public long submitPopupPixels(Rect bounds, int w, int h, int pitch, GPUTextureFormat type,
                                   boolean alpha, MemorySegment source) {
         ExternalPixelFrame.validate(w, h, pitch, type, source, List.of());
         long result;

@@ -248,7 +248,7 @@ public final class WebPlatformHost extends WebSurfaceOwner implements RemoteEndp
         return base == null || authToken() == null ? base : base.resolve("/?token=" + authToken());
     }
     /// Authenticated TCP address, absent for Unix sockets.
-    @Override public @Nullable URI endpointUri() { return authenticatedUri(); }
+    @Override public @Nullable URI endpointURI() { return authenticatedUri(); }
     /// Bound Unix socket name, absent for TCP.
     @Override public @Nullable Path unixSocketPath() { return server.unixSocketPath(); }
     /// Bearer credential for the initial navigation.

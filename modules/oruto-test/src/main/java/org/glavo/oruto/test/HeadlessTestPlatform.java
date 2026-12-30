@@ -12,7 +12,7 @@ import org.glavo.oruto.core.control.TextEditTransaction;
 import org.glavo.oruto.core.control.TextInputClient;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.UiNavigationEvent;
-import org.glavo.oruto.spi.controller.UiNavigationAction;
+import org.glavo.oruto.spi.controller.UINavigationAction;
 import org.glavo.oruto.core.input.HitTestEntry;
 import org.glavo.oruto.core.input.KeyAction;
 import org.glavo.oruto.core.input.KeyEvent;
@@ -35,8 +35,8 @@ import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
 import org.glavo.oruto.scene.resource.SceneAlphaMode;
 import org.glavo.oruto.scene.resource.ScenePixelFormat;
-import org.glavo.oruto.render.cpu.CpuRenderTarget;
-import org.glavo.oruto.render.cpu.CpuRenderer;
+import org.glavo.oruto.render.cpu.CPURenderTarget;
+import org.glavo.oruto.render.cpu.CPURenderer;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import java.time.Duration;
 import java.util.function.LongSupplier;
@@ -62,7 +62,7 @@ public final class HeadlessTestPlatform implements AutoCloseable {
     /// Kept active for the lifetime of the host.
     private final SemanticsBus.Subscription subscription;
     /// Reuses scratch memory across golden captures.
-    private final CpuRenderer renderer = new CpuRenderer();
+    private final CPURenderer renderer = new CPURenderer();
     /// Worker results returned to the writer at the next virtual frame.
     private final ConcurrentLinkedQueue<Runnable> completions = new ConcurrentLinkedQueue<>();
     /// Clock to restore when releasing a borrowed runtime.
@@ -273,7 +273,7 @@ public final class HeadlessTestPlatform implements AutoCloseable {
     }
 
     /// Routes a single controller or rotary intent at the current virtual time.
-    public void sendNavigation(UiNavigationAction action) {
+    public void sendNavigation(UINavigationAction action) {
         runtime.inputDispatcher().dispatch(new UiNavigationEvent(action, false, 1, now));
         commit();
     }
@@ -303,7 +303,7 @@ public final class HeadlessTestPlatform implements AutoCloseable {
         int h = Math.round(scene.viewportSize().height() * scene.scaleFactor());
         var pixels = PixelBuffer.allocateHeap(w, h, PixelFormat.RGBA8_UNORM, AlphaMode.STRAIGHT, ColorSpace.SRGB);
         try {
-            var target = CpuRenderTarget.of(pixels.segment(), w, h, pixels.strideBytes(), ScenePixelFormat.RGBA8_UNORM,
+            var target = CPURenderTarget.of(pixels.segment(), w, h, pixels.strideBytes(), ScenePixelFormat.RGBA8_UNORM,
                     SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
             renderer.render(scene, target, resources);
             return pixels;

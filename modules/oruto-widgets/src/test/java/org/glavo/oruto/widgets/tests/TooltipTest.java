@@ -95,7 +95,7 @@ final class TooltipTest {
             assertTrue(tip.isOpen());
             assertTrue(requireNonNull(app.runtime().lastHitTestSnapshot()).overlays().contains(tip));
 
-            var expected = Theme.from(tip.environment()).palette().textPrimary().toSrgb();
+            var expected = Theme.from(tip.environment()).palette().textPrimary().toSRGB();
             int expectedRgb = (Math.round(expected.c0() * 255f) << 16)
                     | (Math.round(expected.c1() * 255f) << 8)
                     | Math.round(expected.c2() * 255f);

@@ -10,7 +10,7 @@ import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.*;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.*;
@@ -50,7 +50,7 @@ final class IndependentCompositionTest {
     private static byte[] reference(VirtualOutputHost host) {
         var surface = host.createWindow(WINDOW);
         try (var session = new WindowHostSession(host, surface, new UiRuntime(),
-                SurfacePresenter.of(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+                SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             session.mount(Row.create().children(box()));
             return surface.lastPresentedPixels().toArray(ValueLayout.JAVA_BYTE);
         }
@@ -66,7 +66,7 @@ final class IndependentCompositionTest {
                 var surface = host.createWindow(WINDOW);
                 var ui = new UiRuntime();
                 try (var session = new WindowHostSession(host, surface, ui,
-                        SurfacePresenter.of(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+                        SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                     session.mount(Row.create().children(animated()), Environment.empty().with(Environment.REDUCED_MOTION, reduced));
                     assertEquals(PresentationCapabilities.INLINE_ONLY, session.presentationCapabilities());
                     long version = ui.commitVersion();
@@ -97,7 +97,7 @@ final class IndependentCompositionTest {
             var surface = host.createWindow(WINDOW);
             var ui = new UiRuntime();
             try (var session = new WindowHostSession(host, surface, ui,
-                    SurfacePresenter.of(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+                    SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var box = box();
                 box.animateOpacity(new OpacityTrack(1, 0, 1, 0, 200_000_000, new CompositionCurve.Step(2, false),
                         CompositionRepeat.ONCE));
@@ -135,7 +135,7 @@ final class IndependentCompositionTest {
                 if (id == 2) last.countDown();
             });
             try (var session = new WindowHostSession(host, surface, new UiRuntime(),
-                    SurfacePresenter.of(new CpuSurfacePresenter()), new ResourceLifecycleTracker(),
+                    SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(),
                     RenderThreadingMode.DEDICATED_RENDER_THREAD)) {
                 session.mount(Row.create().children(animated()));
                 assertTrue(first.await(5, TimeUnit.SECONDS));
@@ -176,7 +176,7 @@ final class IndependentCompositionTest {
                 if (id == 2) replaced.countDown();
             });
             try (var session = new WindowHostSession(host, surface, new UiRuntime(),
-                    SurfacePresenter.of(new CpuSurfacePresenter()), tracker, RenderThreadingMode.DEDICATED_RENDER_THREAD)) {
+                    SurfacePresenter.of(new CPUSurfacePresenter()), tracker, RenderThreadingMode.DEDICATED_RENDER_THREAD)) {
                 var root = Row.create().children(animated(), ImageWidget.of(image, new Size(10, 10)));
                 session.mount(root);
                 try {
@@ -205,7 +205,7 @@ final class IndependentCompositionTest {
             var expected = reference(host);
             var surface = host.createWindow(WINDOW);
             var ui = new UiRuntime();
-            var cpu = new CpuSurfacePresenter();
+            var cpu = new CPUSurfacePresenter();
             SurfacePresenter.Sampled flaky = (target, scene, pose, damage, id) -> {
                 if (id == 2) {
                     assertNotNull(damage);

@@ -91,7 +91,7 @@ public final class Win32ClipboardTest {
             String mime = "application/x-oruto-test-lazy";
             String text = "Plain \u4E2D\u6587";
             String html = "<b>" + text + "</b>";
-            clipboard.write(DataTransfer.builder().putText(text).putHtml(html)
+            clipboard.write(DataTransfer.builder().putText(text).putHTML(html)
                     .putBytes("application/x-oruto-test", new byte[]{3, 2, 1})
                     .putLazy(DataTransfer.IMAGE_PNG, () -> {
                         images.incrementAndGet();
@@ -117,7 +117,7 @@ public final class Win32ClipboardTest {
             assertArrayEquals(CfDibCodecTest.png(), data.getBytes(DataTransfer.IMAGE_PNG));
             assertEquals(1, images.get());
             assertEquals(text, data.getText());
-            assertEquals(html, data.getHtml());
+            assertEquals(html, data.getHTML());
             assertArrayEquals(new byte[]{3, 2, 1}, data.getBytes("application/x-oruto-test"));
             assertArrayEquals(new byte[]{1, 2, 3, 0}, data.getBytes(mime));
             assertEquals(1, calls.get());

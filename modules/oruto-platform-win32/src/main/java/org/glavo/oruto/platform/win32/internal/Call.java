@@ -1,6 +1,6 @@
 package org.glavo.oruto.platform.win32.internal;
 
-import org.glavo.oruto.win32.abi.WindowsAbi;
+import org.glavo.oruto.win32.abi.WindowsABI;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
@@ -411,7 +411,7 @@ enum Call {
             for (var call : calls) {
                 var address = symbols.find(call.name());
                 if (address.isEmpty() && call.optional()) continue;
-                var nativeCall = linker.downcallHandle(address.orElseThrow(), call.descriptor, WindowsAbi.options());
+                var nativeCall = linker.downcallHandle(address.orElseThrow(), call.descriptor, WindowsABI.options());
                 handles[call.ordinal()] = ADDRESS.byteSize() == 8 ? nativeCall
                         : MethodHandles.explicitCastArguments(nativeCall, signature(call.descriptor, JAVA_LONG).toMethodType());
             }

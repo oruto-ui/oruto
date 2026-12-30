@@ -8,18 +8,18 @@ import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.focus.*;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.spi.controller.UiNavigationAction;
+import org.glavo.oruto.spi.controller.UINavigationAction;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
-import static org.glavo.oruto.spi.controller.UiNavigationAction.*;
+import static org.glavo.oruto.spi.controller.UINavigationAction.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /// Navigation and editing share one focus stop per thumb.
 @NotNullByDefault
 final class DualModeFocusEditTest {
     /// Routes a controller action through the current hit snapshot.
-    private static void send(UiRuntime ui, UiNavigationAction action) {
+    private static void send(UiRuntime ui, UINavigationAction action) {
         assertTrue(ui.inputDispatcher().dispatch(new UiNavigationEvent(action, false, 1, 1)));
     }
 
@@ -39,7 +39,7 @@ final class DualModeFocusEditTest {
             assertEquals(lower, manager.currentFocus());
             assertEquals(FocusOrigin.ENCODER, manager.currentFocusOrigin());
             assertTrue(manager.isFocusVisible());
-            for (var exit : new UiNavigationAction[]{CANCEL, CONFIRM}) {
+            for (var exit : new UINavigationAction[]{CANCEL, CONFIRM}) {
                 send(ui, CONFIRM);
                 assertTrue(manager.isEditing());
                 assertTrue(manager.enterEditMode());

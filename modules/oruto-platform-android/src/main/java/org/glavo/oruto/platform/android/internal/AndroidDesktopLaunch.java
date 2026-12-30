@@ -20,8 +20,8 @@ public final class AndroidDesktopLaunch implements DesktopLaunchCapability {
 
     /// Validates scheme, host, and control characters before opening the URI.
     @Override
-    public CompletableFuture<Boolean> openUri(URI uri) {
-        return bridge.openUri(DesktopLaunchCapability.validateExternalUri(uri));
+    public CompletableFuture<Boolean> openURI(URI uri) {
+        return bridge.openURI(DesktopLaunchCapability.validateExternalURI(uri));
     }
 
     /// Local filesystem paths cannot be launched directly on Android without a ContentProvider.

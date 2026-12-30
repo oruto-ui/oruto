@@ -74,7 +74,7 @@ final class ImageSampler {
             };
             linear = space == ColorSpace.LINEAR_SRGB || space == ColorSpace.EXTENDED_LINEAR_SRGB;
             fp16 = source.pixelFormat() == ScenePixelFormat.RGBA16_FLOAT;
-            extendedRange = fp16 || space.isWideGamut() || space.isHdr();
+            extendedRange = fp16 || space.isWideGamut() || space.isHDR();
             opaque = source.alphaMode() == SceneAlphaMode.OPAQUE;
             premultiplied = source.alphaMode() == SceneAlphaMode.PREMULTIPLIED;
             redShift = source.pixelFormat() == ScenePixelFormat.RGBA8_UNORM ? 0 : 16;
@@ -114,7 +114,7 @@ final class ImageSampler {
     /// Converts an encoded channel to unassociated linear light.
     private float channel(int value, int alpha) {
         if (!premultiplied || alpha == 255) return linear ? value / 255f : Color.srgb8ToLinear(value);
-        return linear ? (float) Math.min(value, alpha) / alpha : Color.premultipliedSrgb8ToLinear(value, alpha);
+        return linear ? (float) Math.min(value, alpha) / alpha : Color.premultipliedSRGB8ToLinear(value, alpha);
     }
 
     /// Reuses horizontal footprints across fully covered rows of an axis-aligned image.
@@ -164,20 +164,20 @@ final class ImageSampler {
                 rgbScratch[1] = g;
                 rgbScratch[2] = b;
             }
-            case MODE_P3 -> Color.displayP3ToLinearSrgb(Color.srgbToLinear(r), Color.srgbToLinear(g),
+            case MODE_P3 -> Color.displayP3ToLinearSRGB(Color.srgbToLinear(r), Color.srgbToLinear(g),
                     Color.srgbToLinear(b), rgbScratch, 0);
-            case MODE_REC2020 -> Color.rec2020ToLinearSrgb(Color.rec2020ToLinear(r), Color.rec2020ToLinear(g),
+            case MODE_REC2020 -> Color.rec2020ToLinearSRGB(Color.rec2020ToLinear(r), Color.rec2020ToLinear(g),
                     Color.rec2020ToLinear(b), rgbScratch, 0);
             case MODE_PQ -> {
                 float inv = 1.0f / Color.REFERENCE_SDR_WHITE_NITS;
-                Color.rec2020ToLinearSrgb(Color.pqToNits(r) * inv, Color.pqToNits(g) * inv,
+                Color.rec2020ToLinearSRGB(Color.pqToNits(r) * inv, Color.pqToNits(g) * inv,
                         Color.pqToNits(b) * inv, rgbScratch, 0);
             }
             case MODE_HLG -> {
                 double sr = Color.hlgToLinear(r), sg = Color.hlgToLinear(g), sb = Color.hlgToLinear(b);
                 double ys = 0.2627 * sr + 0.6780 * sg + 0.0593 * sb;
                 double scale = ys > 0.0 ? (1000.0 / Color.REFERENCE_SDR_WHITE_NITS) * Math.pow(ys, 0.2) : 0.0;
-                Color.rec2020ToLinearSrgb((float) (sr * scale), (float) (sg * scale), (float) (sb * scale),
+                Color.rec2020ToLinearSRGB((float) (sr * scale), (float) (sg * scale), (float) (sb * scale),
                         rgbScratch, 0);
             }
         }

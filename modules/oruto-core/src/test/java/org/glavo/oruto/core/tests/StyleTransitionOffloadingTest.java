@@ -21,7 +21,7 @@ import org.glavo.oruto.core.style.StyleResolver;
 import org.glavo.oruto.core.style.TweenTransition;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.Row;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.scene.composition.CompositionCurve;
 import org.glavo.oruto.scene.composition.CompositionTrackTable;
 import org.glavo.oruto.scene.composition.MotionOpacityTrack;
@@ -57,7 +57,7 @@ final class StyleTransitionOffloadingTest {
         final UiRuntime ui = new UiRuntime();
         /// Renders into the retained CPU surface.
         final WindowHostSession session = new WindowHostSession(host, surface, ui,
-                SurfacePresenter.of(new CpuSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
+                SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
         /// The styled box occupies the upper left corner.
         final Box box = Box.create().size(24, 24);
 
@@ -172,7 +172,7 @@ final class StyleTransitionOffloadingTest {
             assertEquals(.25f, rig.box.presented(StyleKey.OPACITY));
             assertEquals(.8f, rig.box.presented(StyleKey.SCALE_X));
             assertEquals(6f, rig.box.presented(StyleKey.TRANSLATE_Y));
-            assertEquals(Color.linearToSrgb8(.75f), rig.pixel(), 1);
+            assertEquals(Color.linearToSRGB8(.75f), rig.pixel(), 1);
         }
     }
 

@@ -57,29 +57,29 @@ final class TextLayoutFeaturesTest {
         assertFalse(ellipsis("ABC", 36, 1, TextOverflow.ELLIPSIS).truncated());
         var clip = ellipsis("ABCDEF", 36, 1, TextOverflow.CLIP);
         assertTrue(clip.truncated());
-        assertEquals(3, clip.lines().getFirst().endUtf16());
+        assertEquals(3, clip.lines().getFirst().endUTF16());
         assertEquals(1, clip.glyphRuns().size());
         var result = ellipsis("ABCDEF", 36, 1, TextOverflow.ELLIPSIS);
         assertTrue(result.truncated());
-        assertEquals(2, result.lines().getFirst().endUtf16());
+        assertEquals(2, result.lines().getFirst().endUTF16());
         assertEquals(36, result.lines().getFirst().bounds().width());
         assertEquals(171, result.glyphRuns().getLast().glyphId(0));
         assertEquals(24, result.glyphRuns().getLast().xOffset(0));
-        assertEquals(5, ellipsis("A longword", 72, 1, TextOverflow.ELLIPSIS).lines().getFirst().endUtf16());
+        assertEquals(5, ellipsis("A longword", 72, 1, TextOverflow.ELLIPSIS).lines().getFirst().endUTF16());
         var multi = ellipsis("AB\nCD   \nEF", 60, 2, TextOverflow.ELLIPSIS);
         assertTrue(multi.truncated());
         assertEquals(2, multi.lines().size());
-        assertEquals(5, multi.lines().getLast().endUtf16());
+        assertEquals(5, multi.lines().getLast().endUTF16());
         assertEquals(36, multi.lines().getLast().bounds().width());
         assertEquals(171, multi.glyphRuns().getLast().glyphId(0));
 
-        assertEquals(1, ellipsis("\u4e2d\u6587\u65e5\u672c", 24, 1, TextOverflow.ELLIPSIS).lines().getFirst().endUtf16());
+        assertEquals(1, ellipsis("\u4e2d\u6587\u65e5\u672c", 24, 1, TextOverflow.ELLIPSIS).lines().getFirst().endUTF16());
         var rtl = ellipsis("\u05d0\u05d1\u05d2\u05d3", 36, 1, TextOverflow.ELLIPSIS);
         assertEquals(171, rtl.glyphRuns().getFirst().glyphId(0));
         assertEquals(0, rtl.glyphRuns().getFirst().xOffset(0));
         assertEquals(12, rtl.glyphRuns().getLast().xOffset(0));
         var family = ellipsis("\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc66ABC", 10, 1, TextOverflow.ELLIPSIS);
-        assertEquals(0, family.lines().getFirst().endUtf16());
+        assertEquals(0, family.lines().getFirst().endUTF16());
         assertEquals(1, family.glyphRuns().size());
         assertEquals(171, family.glyphRuns().getFirst().glyphId(0));
 
@@ -93,11 +93,11 @@ final class TextLayoutFeaturesTest {
         var mixed = ellipsis("\u05d0ABCDEF", 48, 1, TextOverflow.ELLIPSIS);
         assertEquals(171, mixed.glyphRuns().getFirst().glyphId(0));
         assertEquals(0, mixed.glyphRuns().getFirst().xOffset(0));
-        assertEquals(3, mixed.lines().getFirst().endUtf16());
+        assertEquals(3, mixed.lines().getFirst().endUTF16());
         var narrow = ellipsis("A\nBCD", 12, 2, TextOverflow.ELLIPSIS);
         assertTrue(narrow.truncated());
         assertEquals(2, narrow.lines().size());
-        assertEquals(2, narrow.lines().getLast().endUtf16());
+        assertEquals(2, narrow.lines().getLast().endUTF16());
         assertEquals(171, narrow.glyphRuns().getLast().glyphId(0));
         assertTrue(ellipsis("A\n", 48, 1, TextOverflow.ELLIPSIS).truncated());
     }

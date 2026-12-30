@@ -43,7 +43,7 @@ public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextI
     /// UI executor captured during mount for safe off-thread cursor updates.
     private volatile @Nullable java.util.concurrent.Executor uiExecutor;
     /// Candidate placement.
-    ImeAnchor anchor = new ImeAnchor(Rect.EMPTY, Rect.EMPTY, ImeTextOrientation.HORIZONTAL);
+    IMEAnchor anchor = new IMEAnchor(Rect.EMPTY, Rect.EMPTY, IMETextOrientation.HORIZONTAL);
 
     /// Connects input to a private mailbox.
     OsrWebViewHost(WebViewController controller, OsrWebViewEngine engine) {
@@ -171,9 +171,9 @@ public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextI
     /// Committed edit revision.
     @Override public long editRevision() { return revision; }
     /// Forwards preedit and commit events.
-    @Override public void applyImeEvent(ImeEvent event) {
-        composing = event.kind() == ImeEventKind.START_COMPOSITION || event.kind() == ImeEventKind.UPDATE_PREEDIT;
-        if (event.kind() == ImeEventKind.COMMIT) revision++;
+    @Override public void applyImeEvent(IMEEvent event) {
+        composing = event.kind() == IMEEventKind.START_COMPOSITION || event.kind() == IMEEventKind.UPDATE_PREEDIT;
+        if (event.kind() == IMEEventKind.COMMIT) revision++;
         engine.sendImeEvent(event);
     }
     /// Rejects stale transactions before touching the engine.
@@ -182,17 +182,17 @@ public final class OsrWebViewHost extends ExternalSurfaceWidget implements TextI
         if (tx.opSequence() <= sequence) return EditApplyResult.DUPLICATE_IGNORED;
         if (tx.baseEditRevision() != revision) return EditApplyResult.REJECTED_STALE;
         sequence = tx.opSequence();
-        applyImeEvent(new ImeEvent(ImeEventKind.COMMIT, tx.commitText(), tx.replaceStartUtf16(),
-                tx.replaceEndUtf16(), List.of(), tx.newSelectionStart(), tx.newSelectionEnd()));
-        if (!tx.preeditText().isEmpty()) applyImeEvent(new ImeEvent(ImeEventKind.UPDATE_PREEDIT,
+        applyImeEvent(new IMEEvent(IMEEventKind.COMMIT, tx.commitText(), tx.replaceStartUTF16(),
+                tx.replaceEndUTF16(), List.of(), tx.newSelectionStart(), tx.newSelectionEnd()));
+        if (!tx.preeditText().isEmpty()) applyImeEvent(new IMEEvent(IMEEventKind.UPDATE_PREEDIT,
                 tx.preeditText(), -1, -1, List.of(), 0, 0));
         return EditApplyResult.APPLIED;
     }
     /// Last engine-provided caret translated into window coordinates.
-    @Override public ImeAnchor imeAnchor() {
+    @Override public IMEAnchor imeAnchor() {
         var caret = anchor.caretLogical();
         var clause = anchor.targetClauseLogical();
-        return new ImeAnchor(
+        return new IMEAnchor(
                 clause.isEmpty() ? Rect.EMPTY : new Rect(bounds.x() + clause.x(), bounds.y() + clause.y(), clause.width(), clause.height()),
                 caret.isEmpty() ? Rect.EMPTY : new Rect(bounds.x() + caret.x(), bounds.y() + caret.y(), caret.width(), caret.height()),
                 anchor.orientation());

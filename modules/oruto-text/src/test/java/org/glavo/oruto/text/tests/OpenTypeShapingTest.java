@@ -213,7 +213,7 @@ final class OpenTypeShapingTest {
 
     /// Fallback returns to the primary monospace grid after a supplementary scalar.
     @Test
-    void fallbackRetainsUtf16Clusters() {
+    void fallbackRetainsUTF16Clusters() {
         var primary = new FontEntry(new FontResourceId(1), new TestFontBuilder().asciiOnly().build());
         var secondary = new FontEntry(new FontResourceId(2), face);
         var style = TextStyle.builder(FontFallbackChain.of(primary, secondary), 20f).build();
@@ -270,7 +270,7 @@ final class OpenTypeShapingTest {
                     new TextLayoutConstraints(12, mode, TextDirection.AUTO, TextAlign.START, 0, 64));
         assertEquals(2, wrapped.lines().size());
         for (var line : wrapped.lines()) assertFalse(org.glavo.oruto.text.unicode.LineBreaker.protectedBoundary(
-                "ᠠᠵᠢᠯ ᠤᠨ᠂ᠨᠡᠷ᠎ᠡ᠃", line.startUtf16()));
+                "ᠠᠵᠢᠯ ᠤᠨ᠂ᠨᠡᠷ᠎ᠡ᠃", line.startUTF16()));
         }
     }
 

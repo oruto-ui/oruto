@@ -8,7 +8,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.widgets.*;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.spi.controller.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -28,7 +28,7 @@ class ControllerNavigationTest {
             var pad = Objects.requireNonNull(host.queryCapability(VirtualControllerCapability.class));
             var surface = host.createWindow(new WindowDescriptor("Test", new Size(200, 70), false, false));
             var ui = new UiRuntime();
-            try (var session = new WindowHostSession(host, surface, ui, new CpuSurfacePresenter()::present,
+            try (var session = new WindowHostSession(host, surface, ui, new CPUSurfacePresenter()::present,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var clicks = new AtomicInteger();
                 var first = Button.of("First");
@@ -71,7 +71,7 @@ class ControllerNavigationTest {
                 pad.setAxis(1, GamepadAxis.RIGHT_Y, 0);
                 session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 65, 0, null, 0, time[0]));
                 assertEquals(InputModality.MOUSE_KEYBOARD, session.inputModality());
-                pad.emitNavigationAction(1, UiNavigationAction.MENU);
+                pad.emitNavigationAction(1, UINavigationAction.MENU);
                 assertEquals(InputModality.GAMEPAD, session.inputModality());
                 session.onPointerEvent(new HostPointerEvent(0, HostPointerKind.MOUSE, HostPointerAction.MOVE,
                         12, 8, 0, 0, 0, 0, 0, time[0]));
@@ -92,11 +92,11 @@ class ControllerNavigationTest {
             var pads = Objects.requireNonNull(host.queryCapability(VirtualControllerCapability.class));
             var spec = new WindowDescriptor("Test", new Size(180, 120), true, true);
             try (var a = new WindowHostSession(host, host.createWindow(spec), new UiRuntime(),
-                    new CpuSurfacePresenter()::present, new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+                    new CPUSurfacePresenter()::present, new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 a.mount(Button.of("A"));
                 a.onFocusChanged(false);
                 try (var b = new WindowHostSession(host, host.createWindow(spec), new UiRuntime(),
-                        new CpuSurfacePresenter()::present, new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
+                        new CPUSurfacePresenter()::present, new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                     var button = Button.of("B");
                     var route = new java.util.ArrayList<EventPhase>();
                     var root = Column.create().children(button);
@@ -107,7 +107,7 @@ class ControllerNavigationTest {
                     assertTrue(b.runtime().focusManager().moveFocusNext());
                     pads.connect(new ControllerInfo(2, "Pad", 0, 0, "", ControllerGlyphStyle.XBOX,
                             true, false, false, -1, false, "virtual"));
-                    pads.emitNavigationAction(2, UiNavigationAction.CONFIRM);
+                    pads.emitNavigationAction(2, UINavigationAction.CONFIRM);
                     assertEquals(java.util.List.of(EventPhase.CAPTURING, EventPhase.AT_TARGET, EventPhase.BUBBLING), route);
                     assertEquals(InputModality.MOUSE_KEYBOARD, a.inputModality());
                     assertEquals(InputModality.GAMEPAD, b.inputModality());

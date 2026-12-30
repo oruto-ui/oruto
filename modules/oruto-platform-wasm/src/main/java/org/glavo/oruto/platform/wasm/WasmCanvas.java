@@ -9,9 +9,9 @@ import org.glavo.oruto.platform.wasm.internal.WasmDisplayBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmFileTransferBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmFileTransferBrowserDriver;
 import org.glavo.oruto.platform.wasm.internal.WasmPwaBinding;
-import org.glavo.oruto.spi.gpu.GpuDevice;
+import org.glavo.oruto.spi.gpu.GPUDevice;
 import org.glavo.oruto.spi.host.WindowDescriptor;
-import org.glavo.oruto.spi.ime.ImeEventKind;
+import org.glavo.oruto.spi.ime.IMEEventKind;
 import org.glavo.oruto.spi.surface.HostKeyAction;
 import org.glavo.oruto.spi.surface.HostKeyEvent;
 import org.glavo.oruto.spi.surface.HostPointerAction;
@@ -170,24 +170,24 @@ public final class WasmCanvas implements AutoCloseable {
     ///
     /// Software presentation remains available while retrying. Changing context types replaces the
     /// DOM canvas, preserving its attributes and Oruto input. Failed retries leave the canvas intact.
-    public void requestWebGpu(String baseUrl, Consumer<@Nullable GpuDevice> ready, Runnable redraw) {
+    public void requestWebGpu(String baseUrl, Consumer<@Nullable GPUDevice> ready, Runnable redraw) {
         requestGpu("webgpu", baseUrl, ready, redraw, () -> {});
     }
 
     /// Requests WebGL2 with the same lifetime and callbacks as [#requestWebGpu].
     /// The asset directory must contain webgl2.js and oruto-webgl2-shaders.json.
-    public void requestWebGl2(String baseUrl, Consumer<@Nullable GpuDevice> ready, Runnable redraw) {
+    public void requestWebGl2(String baseUrl, Consumer<@Nullable GPUDevice> ready, Runnable redraw) {
         requestWebGl2(baseUrl, ready, redraw, () -> {});
     }
 
     /// Also signals when a lost WebGL2 context becomes available for a new device request.
     /// Another request or closing the window suppresses this notification.
-    public void requestWebGl2(String baseUrl, Consumer<@Nullable GpuDevice> ready, Runnable redraw, Runnable restored) {
+    public void requestWebGl2(String baseUrl, Consumer<@Nullable GPUDevice> ready, Runnable redraw, Runnable restored) {
         requestGpu("webgl2", baseUrl, ready, redraw, Objects.requireNonNull(restored));
     }
 
     /// Negotiates one device generation without disturbing a live software frame.
-    private void requestGpu(String api, String baseUrl, Consumer<@Nullable GpuDevice> ready, Runnable redraw,
+    private void requestGpu(String api, String baseUrl, Consumer<@Nullable GPUDevice> ready, Runnable redraw,
                             Runnable restored) {
         host.checkThread();
         if (closed || window.lifecycleState() == SurfaceLifecycleState.CLOSED
@@ -238,7 +238,7 @@ public final class WasmCanvas implements AutoCloseable {
             case "focus" -> window.setFocused(event.get("focused", Boolean.class));
             case "close" -> close();
             case "clipboard" -> clipboard.copied(event.get("text", String.class));
-            case "ime" -> ime.accept(ImeEventKind.valueOf(event.get("kind", String.class)),
+            case "ime" -> ime.accept(IMEEventKind.valueOf(event.get("kind", String.class)),
                     event.get("text", String.class));
             case "pointer" -> {
                 var action = HostPointerAction.valueOf(event.get("action", String.class));

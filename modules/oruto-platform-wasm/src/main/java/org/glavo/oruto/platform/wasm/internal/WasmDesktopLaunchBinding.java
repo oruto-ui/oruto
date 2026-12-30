@@ -39,9 +39,9 @@ public final class WasmDesktopLaunchBinding implements DesktopLaunchCapability {
     }
 
     /// Validates `uri` before delegating to the browser driver.
-    @Override public CompletableFuture<Boolean> openUri(URI uri) {
+    @Override public CompletableFuture<Boolean> openURI(URI uri) {
         checkThread.run();
-        var validated = DesktopLaunchCapability.validateExternalUri(uri);
+        var validated = DesktopLaunchCapability.validateExternalURI(uri);
         return CompletableFuture.completedFuture(driver.openExternalUri(validated.toASCIIString()));
     }
 

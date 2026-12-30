@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 final class ThemeTokensTest {
     /// Relative luminance in linear sRGB.
     private static double luminance(Color color) {
-        var c = color.toLinearSrgb();
+        var c = color.toLinearSRGB();
         return .2126 * c.c0() + .7152 * c.c1() + .0722 * c.c2();
     }
 

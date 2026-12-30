@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.glavo.oruto.font.*;
 import org.glavo.oruto.font.internal.BrotliDecoder;
 import org.glavo.oruto.font.internal.Woff1Decoder;
-import org.glavo.oruto.font.internal.Woff2Decoder;
+import org.glavo.oruto.font.internal.WOFF2Decoder;
 import java.io.IOException;
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
@@ -166,7 +166,7 @@ final class WebFontDecoderTest {
         var reference = FontFace.parse(MemorySegment.ofArray(fixture("slice.ttf")));
         for (String name : List.of("slice.woff2", "stored.woff2")) {
             var encoded = MemorySegment.ofArray(fixture(name));
-            verifyChecksums(Woff2Decoder.decode(encoded));
+            verifyChecksums(WOFF2Decoder.decode(encoded));
             compare(reference, FontFace.parse(encoded));
         }
         var fonts = FontCollection.parse(MemorySegment.ofArray(fixture("collection.woff2")));
@@ -199,7 +199,7 @@ final class WebFontDecoderTest {
         var decoded = FontFace.parse(input);
         assertEquals(129, decoded.glyphCount());
         for (int id = 1; id <= 128; id++) compareGlyph(reference, id, decoded, id);
-        verifyChecksums(Woff2Decoder.decode(input));
+        verifyChecksums(WOFF2Decoder.decode(input));
     }
 
     @Test
@@ -249,7 +249,7 @@ final class WebFontDecoderTest {
                 .putShort((short) 1).putShort((short) 0)
                 .putInt(0).putInt(0).putInt(0).putInt(0).putInt(0)
                 .put(dirBytes).put(brotli).array();
-        assertThrows(CorruptFontException.class, () -> Woff2Decoder.decode(MemorySegment.ofArray(woff2)));
+        assertThrows(CorruptFontException.class, () -> WOFF2Decoder.decode(MemorySegment.ofArray(woff2)));
     }
 
     private static int SfntPad(int n) {

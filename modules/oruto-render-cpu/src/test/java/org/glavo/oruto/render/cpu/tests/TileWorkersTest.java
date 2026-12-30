@@ -28,12 +28,12 @@ class TileWorkersTest {
     /// Exercises independent layer stacks, vector paths, shadows, text and image sampling.
     @Test
     void sharedAndConfinedTargets() {
-        assertThrows(IllegalArgumentException.class, () -> new CpuRenderer(0));
+        assertThrows(IllegalArgumentException.class, () -> new CPURenderer(0));
         var scene = cards(5);
-        var resources = CpuRendererSceneTest.resources();
+        var resources = CPURendererSceneTest.resources();
         var reference = MemorySegment.ofArray(new byte[480 * 240 * 4]);
-        new CpuRenderer(1).render(scene, target(reference, 480, 240), resources);
-        var renderer = new CpuRenderer(4);
+        new CPURenderer(1).render(scene, target(reference, 480, 240), resources);
+        var renderer = new CPURenderer(4);
         try (var shared = Arena.ofShared(); var confined = Arena.ofConfined()) {
             for (var data : new MemorySegment[]{shared.allocate(reference.byteSize()),
                     confined.allocate(reference.byteSize()), MemorySegment.ofArray(new byte[480 * 240 * 4])}) {
@@ -59,13 +59,13 @@ class TileWorkersTest {
                     OpticalGlassSpec.liquid(3, 12, 2, 0.2f, Color.TRANSPARENT));
         });
         var scene = Scene.of(1, new Size(W, H), 1, Color.WHITE, new DisplayListNode(1, Point.ZERO, list));
-        var serial = new CpuRenderer(1);
-        var parallel = new CpuRenderer(4);
+        var serial = new CPURenderer(1);
+        var parallel = new CPURenderer(4);
         int stride = W * 4 + 7;
         byte[] expected = new byte[stride * H], actual = new byte[stride * H];
-        var a = CpuRenderTarget.of(MemorySegment.ofArray(expected), W, H, stride, ScenePixelFormat.BGRA8_UNORM,
+        var a = CPURenderTarget.of(MemorySegment.ofArray(expected), W, H, stride, ScenePixelFormat.BGRA8_UNORM,
                 SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
-        var b = CpuRenderTarget.of(MemorySegment.ofArray(actual), W, H, stride, ScenePixelFormat.BGRA8_UNORM,
+        var b = CPURenderTarget.of(MemorySegment.ofArray(actual), W, H, stride, ScenePixelFormat.BGRA8_UNORM,
                 SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
         for (var damage : new Rect[]{new Rect(0, 0, W, H), new Rect(66, 3, 290, 202), new Rect(32, 20, 1, 1)}) {
             a.segment().fill((byte) 123);
@@ -87,14 +87,14 @@ class TileWorkersTest {
                     OpticalGlassSpec.liquid(2, 6, 1, 0.3f, Color.TRANSPARENT));
         });
         var scene = Scene.of(1, new Size(W, H), 1, Color.TRANSPARENT, new DisplayListNode(1, Point.ZERO, list));
-        var serial = new CpuRenderer(1);
-        var parallel = new CpuRenderer(4);
+        var serial = new CPURenderer(1);
+        var parallel = new CPURenderer(4);
         var expected = MemorySegment.ofArray(new byte[stride * H]);
         try (var arena = Arena.ofConfined()) {
             var actual = arena.allocate(expected.byteSize());
             for (var mode : SceneAlphaMode.values()) {
-                var a = CpuRenderTarget.of(expected, W, H, stride, ScenePixelFormat.BGRA8_UNORM, mode, ColorSpace.SRGB);
-                var b = CpuRenderTarget.of(actual, W, H, stride, ScenePixelFormat.BGRA8_UNORM, mode, ColorSpace.SRGB);
+                var a = CPURenderTarget.of(expected, W, H, stride, ScenePixelFormat.BGRA8_UNORM, mode, ColorSpace.SRGB);
+                var b = CPURenderTarget.of(actual, W, H, stride, ScenePixelFormat.BGRA8_UNORM, mode, ColorSpace.SRGB);
                 for (var rect : new Rect[]{new Rect(0, 0, W, H), new Rect(65, 33, 310, 230),
                         new Rect(1, 37, 310, 213), new Rect(160, 160, 5, 5)}) {
                     expected.fill((byte) 42);
@@ -115,8 +115,8 @@ class TileWorkersTest {
         var bytes = new byte[sw * sh * 4];
         new java.util.Random(473).nextBytes(bytes);
         var shared = MemorySegment.ofArray(bytes);
-        var serial = new CpuRenderer(1);
-        var parallel = new CpuRenderer(4);
+        var serial = new CPURenderer(1);
+        var parallel = new CPURenderer(4);
         var expected = MemorySegment.ofArray(new byte[w * h * 4]);
         try (var arena = Arena.ofConfined()) {
             var actual = arena.allocate(expected.byteSize());
@@ -145,7 +145,7 @@ class TileWorkersTest {
                 return source;
             }, GlyphOutlineResolver.EMPTY);
             var data = new byte[W * H * 4];
-            new CpuRenderer(4).renderDisplayList(list, Color.BLACK, 1,
+            new CPURenderer(4).renderDisplayList(list, Color.BLACK, 1,
                     target(MemorySegment.ofArray(data), W, H), resources);
             for (byte b : data) assertEquals(255, b & 255);
         }
@@ -165,7 +165,7 @@ class TileWorkersTest {
     private static byte[] alias(byte[] bytes, DisplayList list, int lanes) {
         var data = MemorySegment.ofArray(bytes);
         var view = new SceneImageView(data, W, H, W * 4, ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, ColorSpace.LINEAR_SRGB);
-        new CpuRenderer(lanes).renderDisplayList(list, Color.BLACK, 1, target(data, W, H),
+        new CPURenderer(lanes).renderDisplayList(list, Color.BLACK, 1, target(data, W, H),
                 new SceneRenderResources(id -> view, GlyphOutlineResolver.EMPTY));
         return bytes;
     }

@@ -1,6 +1,6 @@
 package org.glavo.oruto.platform.win32.internal;
 
-import org.glavo.oruto.win32.abi.WindowsAbi;
+import org.glavo.oruto.win32.abi.WindowsABI;
 import org.jetbrains.annotations.*;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
@@ -25,9 +25,9 @@ final class Win32XInput {
     /// Resolves mandatory entry points as a pair.
     private Win32XInput(SymbolLookup library) {
         var linker = Linker.nativeLinker();
-        get = linker.downcallHandle(library.find("XInputGetState").orElseThrow(), STATE, WindowsAbi.options());
-        set = linker.downcallHandle(library.find("XInputSetState").orElseThrow(), STATE, WindowsAbi.options());
-        battery = library.find("XInputGetBatteryInformation").map(fn -> linker.downcallHandle(fn, BATTERY, WindowsAbi.options())).orElse(null);
+        get = linker.downcallHandle(library.find("XInputGetState").orElseThrow(), STATE, WindowsABI.options());
+        set = linker.downcallHandle(library.find("XInputSetState").orElseThrow(), STATE, WindowsABI.options());
+        battery = library.find("XInputGetBatteryInformation").map(fn -> linker.downcallHandle(fn, BATTERY, WindowsABI.options())).orElse(null);
     }
 
     /// Avoids loading from the process working directory.

@@ -13,15 +13,15 @@ import org.jetbrains.annotations.Nullable;
 
 /// Single-writer command stream. Only loss and completion cross the presentation boundary.
 @NotNullByDefault
-public final class WebGpuDevice implements GpuDevice {
+public final class WebGpuDevice implements GPUDevice {
     /// Independent queue namespace.
     private static final AtomicLong NEXT = new AtomicLong(1L << 50);
     /// Ordered transport shared with the platform thread.
     final WebGpuTransport transport;
     /// Canvas format negotiated for this generation.
-    final GpuTextureFormat format;
+    final GPUTextureFormat format;
     /// Device limits.
-    private final GpuCapabilities caps;
+    private final GPUCapabilities caps;
     /// Retirement key.
     private final QueueKey queue = new QueueKey(NEXT.incrementAndGet(), 0);
     /// Reusable packet builder.
@@ -46,16 +46,16 @@ public final class WebGpuDevice implements GpuDevice {
     private boolean submitted;
 
     /// Starts a clean generation at the surface's fence watermark.
-    public WebGpuDevice(WebGpuTransport transport, int limit, GpuTextureFormat format, long initial) {
-        this(transport, limit, format, initial, GpuBackendKind.WEBGPU, "Browser WebGPU");
+    public WebGpuDevice(WebGpuTransport transport, int limit, GPUTextureFormat format, long initial) {
+        this(transport, limit, format, initial, GPUBackendKind.WEBGPU, "Browser WebGPU");
     }
 
     /// Starts a clean generation reporting the negotiated remote API backend kind and label.
-    public WebGpuDevice(WebGpuTransport transport, int limit, GpuTextureFormat format, long initial,
-                        GpuBackendKind backendKind, String adapterName) {
+    public WebGpuDevice(WebGpuTransport transport, int limit, GPUTextureFormat format, long initial,
+                        GPUBackendKind backendKind, String adapterName) {
         this.transport = Objects.requireNonNull(transport);
         this.format = Objects.requireNonNull(format);
-        caps = new GpuCapabilities(backendKind, limit, false, true, adapterName, true);
+        caps = new GPUCapabilities(backendKind, limit, false, true, adapterName, true);
         fence = sent = completed = initial;
     }
 
@@ -69,7 +69,7 @@ public final class WebGpuDevice implements GpuDevice {
 
     /// Detects disconnects before mutating the command stream.
     void check() {
-        if (lost) throw new GpuDeviceLostException("Browser GPU generation retired");
+        if (lost) throw new GPUDeviceLostException("Browser GPU generation retired");
     }
 
     /// Stable queue identity.
@@ -77,26 +77,26 @@ public final class WebGpuDevice implements GpuDevice {
     /// One ordered remote queue.
     @Override public QueueKey primaryQueue() { return queue; }
     /// Negotiated limits.
-    @Override public GpuCapabilities capabilities() { return caps; }
+    @Override public GPUCapabilities capabilities() { return caps; }
     /// Non-blocking client completion.
     @Override public long completedFence() { return completed; }
     /// Permanent generation status.
     @Override public boolean isLost() { return lost; }
 
     /// Allocates a remote buffer without initial data.
-    @Override public GpuBuffer createBuffer(GpuBufferDescriptor descriptor) {
+    @Override public GPUBuffer createBuffer(GPUBufferDescriptor descriptor) {
         check();
         return new WebGpuBuffer(this, ++serial, descriptor);
     }
 
     /// Allocates a persistent browser texture.
-    @Override public GpuTexture createTexture(GpuTextureDescriptor descriptor) {
+    @Override public GPUTexture createTexture(GPUTextureDescriptor descriptor) {
         check();
         return new WebGpuTexture(this, ++serial, descriptor);
     }
 
     /// Restricts the canvas to this device's negotiated surface.
-    @Override public GpuSwapchain createSwapchain(Surface surface, int width, int height, FramePacingConfig pacing) {
+    @Override public GPUSwapchain createSwapchain(Surface surface, int width, int height, FramePacingConfig pacing) {
         check();
         if (surface != transport.surface()) throw new IllegalArgumentException("Foreign surface");
         return new WebGpuSwapchain(this, width, height);
@@ -112,7 +112,7 @@ public final class WebGpuDevice implements GpuDevice {
     }
 
     /// Starts an ordered sequence of passes after any resource updates.
-    @Override public GpuCommandEncoder beginFrame() {
+    @Override public GPUCommandEncoder beginFrame() {
         check();
         if (recording != null || submitted) throw new IllegalStateException("Unfinished frame");
         recording = new WebGpuCommandEncoder(this);
@@ -120,7 +120,7 @@ public final class WebGpuDevice implements GpuDevice {
     }
 
     /// Offscreen batches flush immediately. Canvas batches include their final presentation command.
-    @Override public long submit(GpuCommandEncoder encoder) {
+    @Override public long submit(GPUCommandEncoder encoder) {
         check();
         if (recording == null || recording != encoder || recording.inPass) {
             throw new IllegalStateException("Invalid encoder submission");

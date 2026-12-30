@@ -32,7 +32,7 @@ class VulkanSwapchainAndWin32Test {
              var device = (VulkanDevice) VulkanGpuHal.createDefault()) {
             float scale = owner.metrics().scaleFactor();
             var size = window.metrics().physicalSize();
-            try (var renderer = new GpuRenderer(device, tracker);
+            try (var renderer = new GPURenderer(device, tracker);
                  var chain = device.createSwapchain(window, size.width(), size.height(), FramePacingConfig.DEFAULT)) {
                 int baseline = device.liveHandleCount();
                 for (int frame = 1; frame <= 4; frame++) {
@@ -44,7 +44,7 @@ class VulkanSwapchainAndWin32Test {
                     }
                     var scene = Scene.of(frame, new Size(chain.width(), chain.height()), 1, Color.WHITE,
                             new DisplayListNode(1, Point.ZERO, cards));
-                    @Nullable var feedback = renderer.renderToSwapchain(scene, chain, GpuRenderResources.EMPTY, null);
+                    @Nullable var feedback = renderer.renderToSwapchain(scene, chain, GPURenderResources.EMPTY, null);
                     assertNotNull(feedback);
                     assertEquals(frame, feedback.commitVersion());
                     assertEquals(0, feedback.droppedFrameCount());

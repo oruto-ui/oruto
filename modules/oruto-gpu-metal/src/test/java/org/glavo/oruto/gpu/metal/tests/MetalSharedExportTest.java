@@ -31,35 +31,35 @@ class MetalSharedExportTest {
             assertEquals(SharedTextureHandleKind.MACOS_IOSURFACE_ID, cap.handleKind());
             if (!cap.supportsSharedExport()) {
                 assertThrows(UnsupportedOperationException.class, () -> imports.importSharedTexture(
-                        new SharedTextureDescriptor(cap.handleKind(), 1, 64, 64, GpuTextureFormat.BGRA8_UNORM, 0, 256)));
+                        new SharedTextureDescriptor(cap.handleKind(), 1, 64, 64, GPUTextureFormat.BGRA8_UNORM, 0, 256)));
                 assertThrows(UnsupportedOperationException.class, () ->
-                        cap.createSharedRenderTarget(64, 64, GpuTextureFormat.BGRA8_UNORM, "Disabled"));
+                        cap.createSharedRenderTarget(64, 64, GPUTextureFormat.BGRA8_UNORM, "Disabled"));
                 return;
             }
-            try (var renderer = new GpuRenderer(device);
-                 var target = cap.createSharedRenderTarget(256, 160, GpuTextureFormat.BGRA8_UNORM, "Export")) {
-                renderer.renderToSharedTarget(scene(256, 160, Color.WHITE), target, GpuRenderResources.EMPTY, null);
+            try (var renderer = new GPURenderer(device);
+                 var target = cap.createSharedRenderTarget(256, 160, GPUTextureFormat.BGRA8_UNORM, "Export")) {
+                renderer.renderToSharedTarget(scene(256, 160, Color.WHITE), target, GPURenderResources.EMPTY, null);
                 var desc = target.descriptor();
                 try (var imported = imports.importSharedTexture(desc)) {
                     assertEquals(desc, imported.descriptor());
                     assertEquals(256, imported.texture().width());
-                    assertTrue((imported.texture().usageMask() & GpuTextureUsage.SAMPLED.mask()) != 0);
+                    assertTrue((imported.texture().usageMask() & GPUTextureUsage.SAMPLED.mask()) != 0);
                 }
                 assertEquals(cap.handleKind(), desc.kind());
                 assertTrue(desc.handleValue() >= 1);
                 assertEquals(0x42475241, desc.nativeFormatCode());
                 assertTrue(desc.rowStrideBytes() >= 1024);
                 var pixels = MemorySegment.ofArray(new byte[160 * 1024]);
-                var source = new GpuExternalSurface.SharedSurface(new ExternalSharedFrame(1, desc, true, null));
-                var empty = GpuRenderResources.EMPTY;
-                var resources = new GpuRenderResources(empty.images(), empty.glyphs(), empty.colors(), id -> source);
+                var source = new GPUExternalSurface.SharedSurface(new ExternalSharedFrame(1, desc, true, null));
+                var empty = GPURenderResources.EMPTY;
+                var resources = new GPURenderResources(empty.images(), empty.glyphs(), empty.colors(), id -> source);
                 var display = DisplayList.record(c -> c.drawExternalSurface(new ExternalSurfaceId(1), 1,
                         new Rect(0, 0, 256, 160)));
                 var composite = Scene.of(2, new Size(256, 160), 1, Color.TRANSPARENT,
                         new DisplayListNode(1, Point.ZERO, display));
                 try (var output = device.createTexture(SharedTextureExportCapability.renderDescriptor(
-                        256, 160, GpuTextureFormat.BGRA8_UNORM, "Imported pixels"));
-                     var receiver = new GpuRenderer(device)) {
+                        256, 160, GPUTextureFormat.BGRA8_UNORM, "Imported pixels"));
+                     var receiver = new GPURenderer(device)) {
                     receiver.renderToTexture(composite, output, resources, null);
                     device.readback(output, pixels, 1024);
                 }
@@ -73,10 +73,10 @@ class MetalSharedExportTest {
 
     /// Pins FourCC order, Metal format and row alignment.
     @Test void layout() {
-        assertEquals(new MetalIoSurfaceSpec(0x42475241, 80, 4, 32), MetalIoSurfaceSpec.of(5, GpuTextureFormat.BGRA8_UNORM));
-        assertEquals(new MetalIoSurfaceSpec(0x52474241, 70, 4, 16), MetalIoSurfaceSpec.of(4, GpuTextureFormat.RGBA8_UNORM));
-        assertEquals(new MetalIoSurfaceSpec(0x52476841, 115, 8, 48), MetalIoSurfaceSpec.of(5, GpuTextureFormat.RGBA16_FLOAT));
-        assertThrows(UnsupportedOperationException.class, () -> MetalIoSurfaceSpec.of(1, GpuTextureFormat.R8_UNORM));
+        assertEquals(new MetalIoSurfaceSpec(0x42475241, 80, 4, 32), MetalIoSurfaceSpec.of(5, GPUTextureFormat.BGRA8_UNORM));
+        assertEquals(new MetalIoSurfaceSpec(0x52474241, 70, 4, 16), MetalIoSurfaceSpec.of(4, GPUTextureFormat.RGBA8_UNORM));
+        assertEquals(new MetalIoSurfaceSpec(0x52476841, 115, 8, 48), MetalIoSurfaceSpec.of(5, GPUTextureFormat.RGBA16_FLOAT));
+        assertThrows(UnsupportedOperationException.class, () -> MetalIoSurfaceSpec.of(1, GPUTextureFormat.R8_UNORM));
     }
 
     /// Transparent corners and overlapping translucent geometry.

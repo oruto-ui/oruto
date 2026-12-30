@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import org.glavo.oruto.spi.dialog.FileDialogRequest;
 import org.glavo.oruto.spi.host.SystemAppearance;
-import org.glavo.oruto.spi.ime.ImeInputOptions;
+import org.glavo.oruto.spi.ime.IMEInputOptions;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Unmodifiable;
 @NotNullByDefault
 public interface AndroidHostBridge {
     /// Requests display of the soft keyboard configured for the supplied editor options.
-    void showSoftKeyboard(ImeInputOptions options);
+    void showSoftKeyboard(IMEInputOptions options);
 
     /// Requests dismissal of the soft keyboard.
     void hideSoftKeyboard();
@@ -31,7 +31,7 @@ public interface AndroidHostBridge {
     void writeClipboardText(String text);
 
     /// Requests opening an external URI via the system handler.
-    CompletableFuture<Boolean> openUri(URI uri);
+    CompletableFuture<Boolean> openURI(URI uri);
 
     /// Requests opening a Storage Access Framework picker or save dialog.
     CompletableFuture<@Unmodifiable List<Path>> openFileDialog(FileDialogRequest request);

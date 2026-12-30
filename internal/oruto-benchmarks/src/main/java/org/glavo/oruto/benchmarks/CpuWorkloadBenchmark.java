@@ -38,15 +38,15 @@ public class CpuWorkloadBenchmark {
     @Param({"0"})
     public int parallelism;
     /// One renderer per JMH worker.
-    private CpuRenderer renderer = new CpuRenderer();
+    private CPURenderer renderer = new CPURenderer();
     /// Full-page destination.
-    private final CpuRenderTarget page = target(1280, 720, SceneAlphaMode.OPAQUE);
+    private final CPURenderTarget page = target(1280, 720, SceneAlphaMode.OPAQUE);
     /// Persistent 4K destination for the caret.
-    private final CpuRenderTarget retained = target(3840, 2160, SceneAlphaMode.OPAQUE);
+    private final CPURenderTarget retained = target(3840, 2160, SceneAlphaMode.OPAQUE);
     /// Window with a translucent background.
-    private final CpuRenderTarget translucent = target(1280, 720, SceneAlphaMode.PREMULTIPLIED);
+    private final CPURenderTarget translucent = target(1280, 720, SceneAlphaMode.PREMULTIPLIED);
     /// Square rotation destination.
-    private final CpuRenderTarget square = target(512, 512, SceneAlphaMode.OPAQUE);
+    private final CPURenderTarget square = target(512, 512, SceneAlphaMode.OPAQUE);
     /// Image handles map to stable views throughout the trial.
     private final SceneImageView picture = image(1920, 1080), icon = image(512, 512);
     /// Synthetic letterforms isolate outline rendering from platform font discovery.
@@ -101,7 +101,7 @@ public class CpuWorkloadBenchmark {
     private final DisplayList thumbnail = DisplayList.record(c ->
             c.drawImage(new ImageResourceId(1), new Rect(0, 0, 128, 72), null, ImageSampling.BICUBIC, 1));
     /// Thumbnail-sized destination.
-    private final CpuRenderTarget small = target(128, 72, SceneAlphaMode.PREMULTIPLIED);
+    private final CPURenderTarget small = target(128, 72, SceneAlphaMode.PREMULTIPLIED);
     /// Bilinear rotation across source rows.
     private final DisplayList rotated = DisplayList.record(c ->
             c.withTransform(new Affine(0, -1, 512, 1, 0, 0), v ->
@@ -139,8 +139,8 @@ public class CpuWorkloadBenchmark {
     private boolean alternate;
 
     /// Allocates a heap-backed sRGB surface.
-    private static CpuRenderTarget target(int width, int height, SceneAlphaMode alpha) {
-        return CpuRenderTarget.of(MemorySegment.ofArray(new byte[width * height * 4]), width, height, width * 4,
+    private static CPURenderTarget target(int width, int height, SceneAlphaMode alpha) {
+        return CPURenderTarget.of(MemorySegment.ofArray(new byte[width * height * 4]), width, height, width * 4,
                 ScenePixelFormat.RGBA8_UNORM, alpha, ColorSpace.SRGB);
     }
 
@@ -267,69 +267,69 @@ public class CpuWorkloadBenchmark {
     /// Initializes the retained frame outside measurement.
     @Setup
     public void setup() {
-        if (parallelism != 0) renderer = new CpuRenderer(parallelism);
+        if (parallelism != 0) renderer = new CPURenderer(parallelism);
         renderer.render(before, retained, resources);
     }
 
     /// Composites a stack whose output is constant across each tile.
     @Benchmark
-    public CpuRenderTarget uniformOverlays() {
+    public CPURenderTarget uniformOverlays() {
         renderer.renderDisplayList(solidStack, Color.WHITE, 1, page, resources);
         return page;
     }
 
     /// Composites the same stack over a nonuniform destination.
     @Benchmark
-    public CpuRenderTarget gradientOverlays() {
+    public CPURenderTarget gradientOverlays() {
         renderer.renderDisplayList(tinted, Color.WHITE, 1, page, resources);
         return page;
     }
 
     /// Paints a mostly occluded stack.
     @Benchmark
-    public CpuRenderTarget coveredPage() {
+    public CPURenderTarget coveredPage() {
         renderer.renderDisplayList(covered, Color.WHITE, 1, page, resources);
         return page;
     }
 
     /// Repaints 1590 translated vector paths.
     @Benchmark
-    public CpuRenderTarget translatedIcons() {
+    public CPURenderTarget translatedIcons() {
         renderer.renderDisplayList(icons, Color.WHITE, 1, page, resources);
         return page;
     }
 
     /// Repaints 3600 paths while exercising the cache limit.
     @Benchmark
-    public CpuRenderTarget crowdedIcons() {
+    public CPURenderTarget crowdedIcons() {
         renderer.renderDisplayList(crowded, Color.WHITE, 1, page, resources);
         return page;
     }
 
     /// Interpolates the grid's vertex colors over shared boundaries.
     @Benchmark
-    public CpuRenderTarget triangleGrid() {
+    public CPURenderTarget triangleGrid() {
         renderer.renderDisplayList(mesh, Color.WHITE, 1, page, resources);
         return page;
     }
 
     /// Repaints repeated outlines on an opaque page.
     @Benchmark
-    public CpuRenderTarget textPage() {
+    public CPURenderTarget textPage() {
         renderer.renderDisplayList(text, Color.WHITE, 1, page, resources);
         return page;
     }
 
     /// Control for frame-local outline providers.
     @Benchmark
-    public CpuRenderTarget textPageUncached() {
+    public CPURenderTarget textPageUncached() {
         renderer.renderDisplayList(text, Color.WHITE, 1, page, uncached);
         return page;
     }
 
     /// Repaints only the damaged tiles over the text document.
     @Benchmark
-    public CpuRenderTarget caretDamage4k() {
+    public CPURenderTarget caretDamage4k() {
         alternate = !alternate;
         renderer.render(alternate ? after : before, retained, resources, damage);
         return retained;
@@ -368,7 +368,7 @@ public class CpuWorkloadBenchmark {
 
     /// Repaints damaged document tiles with a foreground backdrop filter.
     @Benchmark
-    public CpuRenderTarget filteredCaretDamage4k(FilteredCaret state) {
+    public CPURenderTarget filteredCaretDamage4k(FilteredCaret state) {
         alternate = !alternate;
         renderer.render(alternate ? state.second : state.first, retained, resources, state.dirty);
         return retained;
@@ -376,56 +376,56 @@ public class CpuWorkloadBenchmark {
 
     /// Repaints localized optical glass.
     @Benchmark
-    public CpuRenderTarget localGlass() {
+    public CPURenderTarget localGlass() {
         renderer.renderDisplayList(glass, Color.WHITE, 1, page, resources);
         return page;
     }
 
     /// Repaints localized background blur.
     @Benchmark
-    public CpuRenderTarget localBlur() {
+    public CPURenderTarget localBlur() {
         renderer.renderDisplayList(blur, Color.WHITE, 1, page, resources);
         return page;
     }
 
     /// Paints a one-to-one opaque source region.
     @Benchmark
-    public CpuRenderTarget alignedImage() {
+    public CPURenderTarget alignedImage() {
         renderer.renderDisplayList(aligned, Color.WHITE, 1, page, photo);
         return page;
     }
 
     /// Magnifies a fractional-phase source with cubic filtering.
     @Benchmark
-    public CpuRenderTarget cubicImage() {
+    public CPURenderTarget cubicImage() {
         renderer.renderDisplayList(cubic, Color.WHITE, 1, page, resources);
         return page;
     }
 
     /// Minifies by a factor of fifteen on each axis.
     @Benchmark
-    public CpuRenderTarget thumbnailImage() {
+    public CPURenderTarget thumbnailImage() {
         renderer.renderDisplayList(thumbnail, Color.TRANSPARENT, 1, small, resources);
         return small;
     }
 
     /// Samples a rotated image.
     @Benchmark
-    public CpuRenderTarget rotatedImage() {
+    public CPURenderTarget rotatedImage() {
         renderer.renderDisplayList(rotated, Color.WHITE, 1, square, resources);
         return square;
     }
 
     /// Resamples a translucent image and writes premultiplied sRGB.
     @Benchmark
-    public CpuRenderTarget scaledImage() {
+    public CPURenderTarget scaledImage() {
         renderer.renderDisplayList(scaled, Color.TRANSPARENT, 1, translucent, resources);
         return translucent;
     }
 
     /// Alternates immutable gradients without allocating new scenes.
     @Benchmark
-    public CpuRenderTarget animatedGradients() {
+    public CPURenderTarget animatedGradients() {
         alternate = !alternate;
         renderer.renderDisplayList(alternate ? light : dark, Color.WHITE, 1, page, resources);
         return page;

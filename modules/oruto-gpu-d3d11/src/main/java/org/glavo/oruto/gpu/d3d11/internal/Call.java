@@ -1,6 +1,6 @@
 package org.glavo.oruto.gpu.d3d11.internal;
 
-import org.glavo.oruto.spi.gpu.GpuDeviceLostException;
+import org.glavo.oruto.spi.gpu.GPUDeviceLostException;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
 import java.nio.file.Path;
@@ -604,7 +604,7 @@ public enum Call {
     /// Allows unsupported swap effects to be retried while propagating device loss.
     boolean accepted(int hr) {
         if (hr == 0x887a0005 || hr == 0x887a0006 || hr == 0x887a0007 || hr == 0x887a0020) {
-            throw new GpuDeviceLostException(name() + " failed: 0x" + Integer.toHexString(hr));
+            throw new GPUDeviceLostException(name() + " failed: 0x" + Integer.toHexString(hr));
         }
         return hr >= 0;
     }

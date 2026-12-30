@@ -3,7 +3,7 @@ module org.glavo.oruto.render.cpu {
     requires transitive org.glavo.oruto.scene;
 
     provides org.glavo.oruto.scene.SoftwareRendererProvider
-            with org.glavo.oruto.render.cpu.CpuSoftwareRendererProvider;
+            with org.glavo.oruto.render.cpu.CPUSoftwareRendererProvider;
 
     exports org.glavo.oruto.render.cpu;
 }

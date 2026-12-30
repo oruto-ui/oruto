@@ -172,7 +172,7 @@ public final class DynamicSchemeResolver {
         }
         Color primaryContainer = ensureContainerContrast(primary, primaryContainerTone,
                 containerBgContrast, isDark, highestSurface);
-        boolean primaryContainerIsDark = ColorMath.lstarFromArgb(primaryContainer.toArgb8()) < 50.0;
+        boolean primaryContainerIsDark = ColorMath.lstarFromArgb(primaryContainer.toARGB8()) < 50.0;
         int onPrimaryContainerPreferred = mono
                 ? (primaryContainerIsDark ? 100 : 0)
                 : (primaryContainerIsDark ? 90 : (contrast >= 0.99 ? 10 : 30));
@@ -200,7 +200,7 @@ public final class DynamicSchemeResolver {
             secondaryContainer = ensureContainerContrast(secondary, secondaryContainerTone,
                     containerBgContrast, isDark, highestSurface);
         }
-        boolean secondaryContainerIsDark = ColorMath.lstarFromArgb(secondaryContainer.toArgb8()) < 50.0;
+        boolean secondaryContainerIsDark = ColorMath.lstarFromArgb(secondaryContainer.toARGB8()) < 50.0;
         int onSecondaryContainerPreferred = mono
                 ? (secondaryContainerIsDark ? 90 : 10)
                 : (secondaryContainerIsDark ? 90 : (contrast >= 0.99 ? 10 : 30));
@@ -224,7 +224,7 @@ public final class DynamicSchemeResolver {
         }
         Color tertiaryContainer = ensureContainerContrast(tertiary, tertiaryContainerTone,
                 containerBgContrast, isDark, highestSurface);
-        boolean tertiaryContainerIsDark = ColorMath.lstarFromArgb(tertiaryContainer.toArgb8()) < 50.0;
+        boolean tertiaryContainerIsDark = ColorMath.lstarFromArgb(tertiaryContainer.toARGB8()) < 50.0;
         int onTertiaryContainerPreferred = mono
                 ? (tertiaryContainerIsDark ? 100 : 0)
                 : (tertiaryContainerIsDark ? 90 : (contrast >= 0.99 ? 10 : 30));
@@ -238,7 +238,7 @@ public final class DynamicSchemeResolver {
         int errorContainerTone = isDark ? curve(contrast, 25, 30, 35, 78) : curve(contrast, 94, 90, 84, 32);
         Color errorContainer = ensureContainerContrast(error, errorContainerTone,
                 containerBgContrast, isDark, highestSurface);
-        boolean errorContainerIsDark = ColorMath.lstarFromArgb(errorContainer.toArgb8()) < 50.0;
+        boolean errorContainerIsDark = ColorMath.lstarFromArgb(errorContainer.toARGB8()) < 50.0;
         int onErrorContainerPreferred = errorContainerIsDark ? 90 : (contrast >= 0.99 ? 10 : 30);
         Color onErrorContainer = ensureContrast(error, onErrorContainerPreferred,
                 errorContainer, bodyMinContrast, errorContainerIsDark);
@@ -372,7 +372,7 @@ public final class DynamicSchemeResolver {
     /// Adjusts foreground tone along `preferLighter` (or opposite if unattainable) until actual sRGB WCAG contrast meets `minRatio`.
     private static Color ensureContrast(TonalPalette palette, int preferredTone, Color background,
                                         double minRatio, boolean preferLighter) {
-        double bgY = ColorMath.xyzFromArgb(background.toArgb8())[1];
+        double bgY = ColorMath.xyzFromArgb(background.toARGB8())[1];
         int tone = Math.clamp(preferredTone, 0, 100);
         int candidate = palette.tone(tone);
         if (ratioWithBgY(candidate, bgY) >= minRatio) {
@@ -425,7 +425,7 @@ public final class DynamicSchemeResolver {
     private static boolean meetsAll(int fgArgb, double minRatio, Color... backgrounds) {
         double fgY = ColorMath.xyzFromArgb(fgArgb)[1];
         for (var bg : backgrounds) {
-            double bgY = ColorMath.xyzFromArgb(bg.toArgb8())[1];
+            double bgY = ColorMath.xyzFromArgb(bg.toARGB8())[1];
             if (Contrast.ratioOfYs(fgY, bgY) < minRatio) {
                 return false;
             }

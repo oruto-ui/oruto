@@ -92,19 +92,19 @@ final class Win32ImeAndTitlebarTest {
         try (var host = new Win32PlatformHost(); var window = host.createWindow(WINDOW)) {
             host.setUncaughtUpcallHandler(failures::add);
             long hwnd = requireNonNull(window.queryCapability(NativeHandleCapability.class)).nativeHandle();
-            var ime = (Win32Ime) requireNonNull(window.queryCapability(ImeInputCapability.class));
+            var ime = (Win32Ime) requireNonNull(window.queryCapability(IMEInputCapability.class));
             var caret = new Rect(30, 20, 1, 14);
-            ime.setActive(true, ImeInputMode.TEXT);
-            ime.updateAnchor(new ImeAnchor(caret, caret, ImeTextOrientation.HORIZONTAL));
-            var events = new ArrayList<ImeEvent>();
+            ime.setActive(true, IMEInputMode.TEXT);
+            ime.updateAnchor(new IMEAnchor(caret, caret, IMETextOrientation.HORIZONTAL));
+            var events = new ArrayList<IMEEvent>();
             ime.setListener(events::add);
             host.sendMessage(hwnd, 0x10D, 0, 0);
             ime.updatePreedit("abc", new byte[]{0, 3, 1}, 1);
             assertTrue(events.getLast().clauses().get(1).targetClause());
-            assertEquals(1, events.getLast().selectionStartUtf16());
+            assertEquals(1, events.getLast().selectionStartUTF16());
             ime.cancelComposition();
-            assertEquals(ImeEventKind.CANCEL, events.getLast().kind());
-            ime.setActive(true, ImeInputMode.PASSWORD);
+            assertEquals(IMEEventKind.CANCEL, events.getLast().kind());
+            ime.setActive(true, IMEInputMode.PASSWORD);
             int count = events.size();
             host.sendMessage(hwnd, 0x10D, 0, 0);
             ime.updatePreedit("x", new byte[]{1}, 1);

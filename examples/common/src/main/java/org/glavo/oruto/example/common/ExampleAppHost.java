@@ -12,7 +12,7 @@ import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.spi.font.SystemFontProvider;
-import org.glavo.oruto.spi.gpu.GpuHal;
+import org.glavo.oruto.spi.gpu.GPUBackend;
 import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.PlatformHostKind;
@@ -87,7 +87,7 @@ public final class ExampleAppHost {
 
             boolean forceCpu = options.preview() != null || options.smoke();
             boolean nativeHandle = window.queryCapability(NativeHandleCapability.class) != null;
-            @Nullable GpuHal hal = forceCpu ? null : OrutoApp.selectGpu(options.backend(), nativeHandle);
+            @Nullable GPUBackend hal = forceCpu ? null : OrutoApp.selectGpu(options.backend(), nativeHandle);
             boolean interactive = !options.smoke() && options.preview() == null;
             var mode = host.name().equals("web")
                     ? RenderThreadingMode.DEDICATED_RENDER_THREAD : RenderThreadingMode.INLINE;

@@ -58,7 +58,7 @@ final class TextLayoutAndHitTestTest {
     @Test
     void reshapesBothSides() {
         var words = layout("AA BB", 48, HORIZONTAL_TB, TextAlign.START);
-        assertEquals(3, words.lines().getFirst().endUtf16());
+        assertEquals(3, words.lines().getFirst().endUTF16());
         assertEquals(2, words.lines().size());
         assertEquals(42, words.revision());
         assertEquals(18, words.firstBaseline());
@@ -75,7 +75,7 @@ final class TextLayoutAndHitTestTest {
         assertEquals(308, broken.glyphRuns().getLast().glyphId(0));
         roundTrip(broken, 3);
         var emoji = layout("👨‍👩‍👦A", 5, HORIZONTAL_TB, TextAlign.START);
-        assertEquals(8, emoji.lines().getFirst().endUtf16());
+        assertEquals(8, emoji.lines().getFirst().endUTF16());
         roundTrip(emoji, 9);
     }
 
@@ -165,8 +165,8 @@ final class TextLayoutAndHitTestTest {
         String input = "x".repeat(3 * 4096 + 500);
         var result = engine.layout(TextParagraph.of(input, grid), new TextLayoutConstraints(
                 Float.POSITIVE_INFINITY, HORIZONTAL_TB, TextDirection.AUTO, TextAlign.START, 10, 3));
-        assertEquals(input.length(), result.lines().getLast().endUtf16());
-        assertTrue(result.lines().stream().allMatch(l -> l.endUtf16() - l.startUtf16() <= 3 * 4096));
+        assertEquals(input.length(), result.lines().getLast().endUTF16());
+        assertTrue(result.lines().stream().allMatch(l -> l.endUTF16() - l.startUTF16() <= 3 * 4096));
         assertEquals(input.length(), result.glyphRuns().stream().mapToInt(GlyphRun::glyphCount).sum());
     }
 

@@ -1,9 +1,9 @@
 package org.glavo.oruto.image;
 
-import org.glavo.oruto.image.internal.png.PngImageDecoder;
-import org.glavo.oruto.image.internal.png.PngImageEncoder;
-import org.glavo.oruto.image.internal.qoi.QoiImageDecoder;
-import org.glavo.oruto.image.internal.qoi.QoiImageEncoder;
+import org.glavo.oruto.image.internal.png.PNGImageDecoder;
+import org.glavo.oruto.image.internal.png.PNGImageEncoder;
+import org.glavo.oruto.image.internal.qoi.QOIImageDecoder;
+import org.glavo.oruto.image.internal.qoi.QOIImageEncoder;
 import org.glavo.oruto.image.spi.*;
 import java.io.*;
 import java.lang.foreign.MemorySegment;
@@ -52,8 +52,8 @@ public final class ImageCodecRegistry {
 
         /// Registers QOI and static PNG reading and writing.
         public Builder registerBuiltins() {
-            return register(new QoiImageDecoder()).register(new QoiImageEncoder())
-                    .register(new PngImageDecoder()).register(new PngImageEncoder());
+            return register(new QOIImageDecoder()).register(new QOIImageEncoder())
+                    .register(new PNGImageDecoder()).register(new PNGImageEncoder());
         }
 
         /// Replaces any reader with the same format ID.

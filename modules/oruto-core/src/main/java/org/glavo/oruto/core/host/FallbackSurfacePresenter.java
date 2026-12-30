@@ -8,7 +8,7 @@ import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.geometry.DamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.tree.Scene;
-import org.glavo.oruto.spi.gpu.GpuDeviceLostException;
+import org.glavo.oruto.spi.gpu.GPUDeviceLostException;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.surface.Surface;
 import java.util.Objects;
@@ -94,7 +94,7 @@ public final class FallbackSurfacePresenter implements SurfacePresenter {
         if (!degraded) {
             try {
                 if (primary.present(surface, scene, pose, logicalDamage, presentationId)) return true;
-            } catch (GpuDeviceLostException lost) {
+            } catch (GPUDeviceLostException lost) {
                 // A lost generation cannot accept further submissions.
             }
             degraded = true;

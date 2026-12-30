@@ -10,13 +10,13 @@ import org.glavo.oruto.core.host.WindowSpec;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.spi.font.SystemFontProvider;
-import org.glavo.oruto.spi.gpu.GpuHal;
+import org.glavo.oruto.spi.gpu.GPUBackend;
 import org.glavo.oruto.spi.host.HostEnvironmentInfo;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.NativeHandleCapability;
-import org.glavo.oruto.spi.surface.RemoteGpuCapability;
+import org.glavo.oruto.spi.surface.RemoteGPUCapability;
 import org.glavo.oruto.spi.surface.TitlebarCapability;
 import org.glavo.oruto.spi.surface.WindowSurface;
 import org.glavo.oruto.theme.Theme;
@@ -152,9 +152,9 @@ public final class OrutoSession implements AutoCloseable {
                     if (titlebar != null) titlebar.setTitlebarMode(config.titlebarMode());
                     @Nullable var handles = surface.queryCapability(NativeHandleCapability.class);
                     var selected = context.isInteractive() ? OrutoApp.selectGpuChain(config,
-                            handles == null ? null : handles.nativeSurfaceKind(), environment) : List.<GpuHal>of();
+                            handles == null ? null : handles.nativeSurfaceKind(), environment) : List.<GPUBackend>of();
                     var presenter = new AppPresenter(surface, context.assets(),
-                            surface.queryCapability(RemoteGpuCapability.class), config.atlasBudgetBytes(), selected);
+                            surface.queryCapability(RemoteGPUCapability.class), config.atlasBudgetBytes(), selected);
                     holder[0] = presenter;
                     return presenter;
                 })

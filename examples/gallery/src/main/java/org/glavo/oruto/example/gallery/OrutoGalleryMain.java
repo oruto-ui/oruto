@@ -5,9 +5,9 @@ import org.glavo.oruto.platform.web.WebMirrorConfig;
 import org.glavo.oruto.platform.web.WebServerConfig;
 import org.glavo.oruto.spi.surface.NativeHandleCapability;
 import org.glavo.oruto.spi.surface.NativeSurfaceKind;
-import org.glavo.oruto.spi.surface.RemoteGpuCapability;
-import org.glavo.oruto.spi.gpu.GpuHal;
-import org.glavo.oruto.spi.gpu.GpuHalProvider;
+import org.glavo.oruto.spi.surface.RemoteGPUCapability;
+import org.glavo.oruto.spi.gpu.GPUBackend;
+import org.glavo.oruto.spi.gpu.GPUBackendProvider;
 import org.glavo.oruto.spi.host.PlatformHostKind;
 import org.glavo.oruto.spi.host.PlatformHostProvider;
 import org.glavo.oruto.spi.host.RemoteEndpointCapability;
@@ -176,35 +176,35 @@ public final class OrutoGalleryMain {
 
     /// Lists compatible providers in automatic selection order without opening devices.
     public static @Unmodifiable List<BackendOption> availableBackends(boolean nativeSurface,
-                                                                     @Nullable RemoteGpuCapability remote) {
+                                                                     @Nullable RemoteGPUCapability remote) {
         return availableBackends(nativeSurface, remote, "auto");
     }
 
     /// Lists compatible providers, seeding the initial browser GPU option according to `webMode`.
     public static @Unmodifiable List<BackendOption> availableBackends(boolean nativeSurface,
-                                                                     @Nullable RemoteGpuCapability remote,
+                                                                     @Nullable RemoteGPUCapability remote,
                                                                      String webMode) {
         return backends(nativeSurface ? NativeSurfaceKind.UNKNOWN : null, remote, webMode);
     }
 
     /// Lists compatible drivers for a borrowed native handle.
     static @Unmodifiable List<BackendOption> availableBackends(@Nullable NativeHandleCapability handles,
-                                                              @Nullable RemoteGpuCapability remote, String webMode) {
+                                                              @Nullable RemoteGPUCapability remote, String webMode) {
         return backends(handles == null ? null : handles.nativeSurfaceKind(), remote, webMode);
     }
 
     /// Filters native drivers by their presentation support.
     private static @Unmodifiable List<BackendOption> backends(@Nullable NativeSurfaceKind kind,
-                                                              @Nullable RemoteGpuCapability remote, String webMode) {
+                                                              @Nullable RemoteGPUCapability remote, String webMode) {
         if (remote != null) {
             String initialGpu = webMode.equals("webgl2") ? "webgl2" : "webgpu";
             return List.of(BackendOption.of(initialGpu), BackendOption.of("raster"));
         }
         var options = new java.util.ArrayList<BackendOption>();
         if (kind != null) {
-            ServiceLoader.load(GpuHalProvider.class).stream().map(ServiceLoader.Provider::get)
+            ServiceLoader.load(GPUBackendProvider.class).stream().map(ServiceLoader.Provider::get)
                     .filter(p -> p.isAvailable(kind))
-                    .sorted(Comparator.comparingInt(GpuHalProvider::priority).reversed())
+                    .sorted(Comparator.comparingInt(GPUBackendProvider::priority).reversed())
                     .forEach(provider -> options.add(BackendOption.of(provider.id())));
         }
         options.add(BackendOption.of("cpu"));
@@ -212,13 +212,13 @@ public final class OrutoGalleryMain {
     }
 
     /// Finds a driver only when a native swapchain can be created.
-    static @Nullable GpuHal gpu(String backend, @Nullable NativeHandleCapability handles) {
+    static @Nullable GPUBackend gpu(String backend, @Nullable NativeHandleCapability handles) {
         if (backend.equals("cpu")) return null;
         boolean auto = backend.equals("auto");
         if (handles != null) {
-            var provider = ServiceLoader.load(GpuHalProvider.class).stream().map(ServiceLoader.Provider::get)
+            var provider = ServiceLoader.load(GPUBackendProvider.class).stream().map(ServiceLoader.Provider::get)
                     .filter(p -> auto || p.id().equals(backend)).filter(p -> p.isAvailable(handles.nativeSurfaceKind()))
-                    .max(Comparator.comparingInt(GpuHalProvider::priority));
+                    .max(Comparator.comparingInt(GPUBackendProvider::priority));
             if (provider.isPresent()) return provider.get().create();
         }
         if (!auto) throw new IllegalStateException("Unavailable renderer for this surface: " + backend);
@@ -305,7 +305,7 @@ public final class OrutoGalleryMain {
         if (smoke && ((backend.equals("vulkan") && Boolean.getBoolean("oruto.demo.optionalVulkan"))
                 || (backend.equals("opengl") && Boolean.getBoolean("oruto.demo.optionalOpenGl")))) {
             String requested = backend;
-            var driver = ServiceLoader.load(GpuHalProvider.class).stream().map(ServiceLoader.Provider::get)
+            var driver = ServiceLoader.load(GPUBackendProvider.class).stream().map(ServiceLoader.Provider::get)
                     .filter(p -> p.id().equals(requested)).findFirst().orElseThrow();
             if (!driver.isAvailable()) {
                 System.out.println("Skipping " + requested + " smoke: no available device.");
@@ -332,7 +332,7 @@ public final class OrutoGalleryMain {
         try (var host = provider.create(settings)) {
             @Nullable var endpoint = host.queryCapability(RemoteEndpointCapability.class);
             if (endpoint != null) {
-                if (endpoint.endpointUri() != null) System.out.println("Open " + endpoint.endpointUri());
+                if (endpoint.endpointURI() != null) System.out.println("Open " + endpoint.endpointURI());
                 else System.out.println("Unix socket: " + endpoint.unixSocketPath());
             }
             OrutoShowcase.show(host, preview, exportPdf, previewPage, previewTab, previewWidth, previewHeight,

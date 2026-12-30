@@ -97,7 +97,7 @@ final class RichTextWidgetAndFeaturesTest {
             assertEquals(2, result.positionedGlyphRuns().getLast().style().features().size());
             assertEquals(1, result.decorations().size());
             var window = host.createWindow(new WindowDescriptor("Text", size, false, false));
-            var cpu = new CpuSurfacePresenter(new SceneRenderResources(fonts.imageResolver(), fonts.outlineResolver(), fonts.colorResolver()));
+            var cpu = new CPUSurfacePresenter(new SceneRenderResources(fonts.imageResolver(), fonts.outlineResolver(), fonts.colorResolver()));
             assertTrue(cpu.present(window, Objects.requireNonNull(ui.lastScene()), (Rect) null));
             var pixels = window.lastPresentedPixels();
             assertEquals(255, pixels.get(ValueLayout.JAVA_BYTE, 4 * (100 * 10 + 15)) & 255);

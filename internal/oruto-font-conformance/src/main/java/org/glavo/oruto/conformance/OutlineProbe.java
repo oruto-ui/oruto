@@ -117,7 +117,7 @@ final class OutlineProbe implements GlyphOutlineSink {
     void measureHinted(FontFace font, int id, float size, OutlineHinting mode) {
         reset();
         painting = false;
-        fittedCompact = font.hasCffOutlines() && (mode == OutlineHinting.SMOOTH || mode == OutlineHinting.AUTO_LIGHT);
+        fittedCompact = font.hasCFFOutlines() && (mode == OutlineHinting.SMOOTH || mode == OutlineHinting.AUTO_LIGHT);
         font.emitOutline(id, size, false, mode, this, scratch);
     }
 

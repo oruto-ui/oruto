@@ -23,7 +23,7 @@ import org.glavo.oruto.platform.android.AndroidPlatformHost;
 import org.glavo.oruto.platform.android.AndroidPlatformHostProvider;
 import org.glavo.oruto.platform.android.internal.AndroidHostTesting;
 import org.glavo.oruto.platform.android.internal.AndroidNdk;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.spi.host.PlatformHostKind;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -85,7 +85,7 @@ final class AndroidSurfaceLifecycleTest {
         var win2 = ops.registerWindow(ptr2, 2400, 1080, 2432);
         var bridge = new MockAndroidHostBridge();
         var host = AndroidHostTesting.withOverrides(ops, null, () -> new AndroidPlatformHost(bridge));
-        var cpu = new CpuSurfacePresenter(org.glavo.oruto.scene.resource.SceneRenderResources.EMPTY, 1);
+        var cpu = new CPUSurfacePresenter(org.glavo.oruto.scene.resource.SceneRenderResources.EMPTY, 1);
         var delegate = SurfacePresenter.of(cpu);
         var presenter = new SurfacePresenter() {
             @Override public boolean present(org.glavo.oruto.spi.surface.Surface surface,

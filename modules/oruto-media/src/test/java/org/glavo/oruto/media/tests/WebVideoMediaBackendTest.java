@@ -105,7 +105,7 @@ class WebVideoMediaBackendTest {
         /// No shortcuts.
         @Override public void setAcceleratorPreemptor(@Nullable Predicate<HostKeyEvent> value) {}
         /// Records URLs with their generation.
-        @Override public void openUrl(long gen, String url) { calls.add("open " + gen + " " + url); }
+        @Override public void openURL(long gen, String url) { calls.add("open " + gen + " " + url); }
         /// Records a byte load.
         @Override public void openBytes(long gen, byte[] data, @Nullable String mimeType) { calls.add("bytes " + gen); }
         /// Records a local file load.

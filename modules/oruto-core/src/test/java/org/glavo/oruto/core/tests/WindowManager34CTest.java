@@ -15,7 +15,7 @@ import org.glavo.oruto.core.host.WindowSpec;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.scene.resource.ImageResourceResolver;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.tree.Scene;
@@ -53,7 +53,7 @@ class WindowManager34CTest {
 
     /// Creates a fresh CPU surface presenter factory backed by the shared test glyph outlines.
     private static SurfacePresenter cpuPresenter() {
-        var cpu = new CpuSurfacePresenter(new SceneRenderResources(ImageResourceResolver.EMPTY, CoreEndToEndRenderTest.OUTLINES));
+        var cpu = new CPUSurfacePresenter(new SceneRenderResources(ImageResourceResolver.EMPTY, CoreEndToEndRenderTest.OUTLINES));
         return cpu::present;
     }
 

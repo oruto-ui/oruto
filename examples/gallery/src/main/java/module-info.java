@@ -27,7 +27,7 @@ module org.glavo.oruto.example.gallery {
 
     uses org.glavo.oruto.spi.host.PlatformHostProvider;
     uses org.glavo.oruto.spi.output.SharedTextureOutputProvider;
-    uses org.glavo.oruto.spi.gpu.GpuHalProvider;
+    uses org.glavo.oruto.spi.gpu.GPUBackendProvider;
     uses org.glavo.oruto.core.font.SvgGlyphRendererProvider;
     uses org.glavo.oruto.webview.spi.WebViewEngineProvider;
     exports org.glavo.oruto.example.gallery;

@@ -6,18 +6,18 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Shadow bytes are copied into submission-owned storage before each draw.
 @NotNullByDefault
-public final class VulkanBuffer implements GpuBuffer {
+public final class VulkanBuffer implements GPUBuffer {
     /// Owning device.
     final VulkanDevice device;
     /// Allocation policy.
-    private final GpuBufferDescriptor descriptor;
+    private final GPUBufferDescriptor descriptor;
     /// Persistent partial-upload contents.
     final MemorySegment shadow;
     /// Prevents further uploads and draws.
     boolean closed;
 
     /// Reserves the requested shadow storage.
-    VulkanBuffer(VulkanDevice device, GpuBufferDescriptor descriptor) {
+    VulkanBuffer(VulkanDevice device, GPUBufferDescriptor descriptor) {
         this.device = device;
         this.descriptor = descriptor;
         shadow = MemorySegment.ofArray(new byte[Math.toIntExact(descriptor.byteSize())]);

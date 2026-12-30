@@ -1,6 +1,6 @@
 package org.glavo.oruto.scene3d;
 
-import org.glavo.oruto.spi.gpu.GpuFilterMode;
+import org.glavo.oruto.spi.gpu.GPUFilterMode;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -21,10 +21,10 @@ public final class Texture3d {
     /// Immutable RGBA8 pixel bytes in top-left row-major order.
     private final byte @Unmodifiable [] rgba8Pixels;
     /// Default sampling filter.
-    private final GpuFilterMode filterMode;
+    private final GPUFilterMode filterMode;
 
     /// Validates dimensions and copies pixel data into an immutable backing array.
-    private Texture3d(int width, int height, byte[] pixels, GpuFilterMode filterMode) {
+    private Texture3d(int width, int height, byte[] pixels, GPUFilterMode filterMode) {
         if (width <= 0 || height <= 0) throw new IllegalArgumentException("Invalid texture dimensions");
         long expected = (long) width * height * 4L;
         if (pixels.length != expected) {
@@ -38,7 +38,7 @@ public final class Texture3d {
     }
 
     /// Creates an immutable RGBA8 texture asset copying {@code pixels}.
-    public static Texture3d ofRgba8(int width, int height, byte[] pixels, GpuFilterMode filterMode) {
+    public static Texture3d ofRgba8(int width, int height, byte[] pixels, GPUFilterMode filterMode) {
         return new Texture3d(width, height, pixels, filterMode);
     }
 
@@ -52,7 +52,7 @@ public final class Texture3d {
     public int height() { return height; }
 
     /// Default texture sampling filter.
-    public GpuFilterMode filterMode() { return filterMode; }
+    public GPUFilterMode filterMode() { return filterMode; }
 
     /// Returns a defensive copy of the raw RGBA8 pixels.
     public byte[] copyRgba8Pixels() { return rgba8Pixels.clone(); }

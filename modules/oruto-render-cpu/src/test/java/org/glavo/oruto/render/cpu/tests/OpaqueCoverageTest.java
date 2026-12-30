@@ -24,7 +24,7 @@ class OpaqueCoverageTest {
         int w = 75, h = 43, stride = w * 4 + 7;
         var bounds = new Rect(0, 0, w, h);
         var clear = Color.srgb(0.59f, 0.29f, 0.85f, 0.37f);
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         byte[] data = new byte[stride * h], reference = new byte[data.length];
         for (boolean covered : new boolean[]{false, true}) {
             var list = DisplayList.record(c -> {
@@ -44,8 +44,8 @@ class OpaqueCoverageTest {
                         if (order == ScenePixelFormat.RGBA16_FLOAT && space == ColorSpace.SRGB) continue;
                         ColorSpace targetSpace = order == ScenePixelFormat.RGBA16_FLOAT
                                 ? ColorSpace.EXTENDED_LINEAR_SRGB : space;
-                        var a = CpuRenderTarget.of(MemorySegment.ofArray(aBytes), w, h, rowStride, order, mode, targetSpace);
-                        var b = CpuRenderTarget.of(MemorySegment.ofArray(bBytes), w, h, rowStride, order, mode, targetSpace);
+                        var a = CPURenderTarget.of(MemorySegment.ofArray(aBytes), w, h, rowStride, order, mode, targetSpace);
+                        var b = CPURenderTarget.of(MemorySegment.ofArray(bBytes), w, h, rowStride, order, mode, targetSpace);
                         renderer.renderDisplayList(list, clear, 1, a, SceneRenderResources.EMPTY);
                         renderer.renderDisplayList(clipped, clear, 1, b, SceneRenderResources.EMPTY);
                         assertArrayEquals(bBytes, aBytes);
@@ -81,7 +81,7 @@ class OpaqueCoverageTest {
     @Test
     void nestedDrawsAndPartialTiles() {
         var extent = new Rect(0, 0, 121, 75);
-        var renderer = new CpuRenderer();
+        var renderer = new CPURenderer();
         byte[] data = new byte[121 * 75 * 4], expected = new byte[data.length];
         for (int i = 0; i < 9; i++) {
             int mode = i;

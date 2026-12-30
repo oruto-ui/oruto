@@ -49,7 +49,7 @@ public final class ColorScale {
         Objects.requireNonNull(stops, "stops");
         Color[] copy = new Color[stops.length];
         for (int i = 0; i < stops.length; i++) {
-            copy[i] = Objects.requireNonNull(stops[i], "stop").toSrgb();
+            copy[i] = Objects.requireNonNull(stops[i], "stop").toSRGB();
         }
         return new ColorScale(copy);
     }

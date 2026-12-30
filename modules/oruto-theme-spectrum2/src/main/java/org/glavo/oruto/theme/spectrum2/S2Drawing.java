@@ -181,7 +181,7 @@ final class S2Drawing {
 
     /// Chooses the higher-contrast ink for a solid badge.
     static Color onSolid(Color fill) {
-        var linear = fill.toLinearSrgb();
+        var linear = fill.toLinearSRGB();
         return .2126 * linear.c0() + .7152 * linear.c1() + .0722 * linear.c2() > .179 ? Color.BLACK : Color.WHITE;
     }
 }

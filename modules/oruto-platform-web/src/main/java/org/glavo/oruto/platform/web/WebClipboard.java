@@ -34,8 +34,8 @@ final class WebClipboard implements ClipboardCapability {
         cache = data;
         changed();
         byte @Nullable [] png = data.getBytes(DataTransfer.IMAGE_PNG);
-        if (png != null && png.length > limit && data.getText() == null && data.getHtml() == null) return;
-        send.accept(Wire.message("clipboard_write", 0, "text", data.getText(), "html", data.getHtml(),
+        if (png != null && png.length > limit && data.getText() == null && data.getHTML() == null) return;
+        send.accept(Wire.message("clipboard_write", 0, "text", data.getText(), "html", data.getHTML(),
                 "pngBase64", png != null && png.length <= limit ? java.util.Base64.getEncoder().encodeToString(png) : null));
     }
 
@@ -58,7 +58,7 @@ final class WebClipboard implements ClipboardCapability {
         if (result == null) return;
         var data = DataTransfer.builder();
         if (wire.fields().get("text") instanceof String text) data.putText(text);
-        if (wire.fields().get("html") instanceof String html) data.putHtml(html);
+        if (wire.fields().get("html") instanceof String html) data.putHTML(html);
         if (wire.fields().get("pngBase64") instanceof String png && png.length() <= (limit+2)/3*4) {
             try {
                 byte[] bytes = java.util.Base64.getDecoder().decode(png);

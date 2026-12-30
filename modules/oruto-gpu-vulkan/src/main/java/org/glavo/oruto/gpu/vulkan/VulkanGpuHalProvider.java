@@ -10,7 +10,7 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Discovers Vulkan independently of the native window system.
 @NotNullByDefault
-public final class VulkanGpuHalProvider implements GpuHalProvider {
+public final class VulkanGpuHalProvider implements GPUBackendProvider {
     /// Service loader entry point.
     public VulkanGpuHalProvider() {}
 
@@ -18,7 +18,7 @@ public final class VulkanGpuHalProvider implements GpuHalProvider {
     @Override public String id() { return "vulkan"; }
 
     /// Backend family.
-    @Override public GpuBackendKind kind() { return GpuBackendKind.VULKAN; }
+    @Override public GPUBackendKind kind() { return GPUBackendKind.VULKAN; }
 
     /// Keeps Direct3D first on Windows.
     @Override public int priority() { return System.getProperty("os.name").startsWith("Windows") ? 80 : 100; }
@@ -27,15 +27,15 @@ public final class VulkanGpuHalProvider implements GpuHalProvider {
     @Override public boolean isAvailable() { return Probe.AVAILABLE; }
 
     /// Creates a lazy adapter selector.
-    @Override public GpuHal create() { return new VulkanGpuHal(); }
+    @Override public GPUBackend create() { return new VulkanGpuHal(); }
 
     /// Returns an immutable snapshot in native enumeration order without opening a swapchain.
-    @Override public @Unmodifiable List<GpuAdapterInfo> enumerateAdapters(NativeSurfaceKind surface) {
+    @Override public @Unmodifiable List<GPUAdapterInfo> enumerateAdapters(NativeSurfaceKind surface) {
         return isAvailable(surface) ? VulkanDevice.enumerateAdapters() : List.of();
     }
 
     /// Binds a physical index from the current enumeration without automatic substitution.
-    @Override public GpuHal create(int adapterIndex) { return new VulkanGpuHal(adapterIndex); }
+    @Override public GPUBackend create(int adapterIndex) { return new VulkanGpuHal(adapterIndex); }
 
     /// Initialized on the first availability request.
     @NotNullByDefault

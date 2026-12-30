@@ -7,7 +7,7 @@ import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.core.widgets.ScrollView;
-import org.glavo.oruto.spi.controller.UiNavigationAction;
+import org.glavo.oruto.spi.controller.UINavigationAction;
 import org.glavo.oruto.test.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -50,8 +50,8 @@ final class UiMonkeyTest {
         try (var platform = HeadlessTestPlatform.create(new Size(280, 80), 1, Color.WHITE)) {
             var slider = RangeSlider.of(0, 10, 1, 2, 8);
             platform.mount(slider);
-            platform.sendNavigation(UiNavigationAction.STEP_NEXT);
-            platform.sendNavigation(UiNavigationAction.CONFIRM);
+            platform.sendNavigation(UINavigationAction.STEP_NEXT);
+            platform.sendNavigation(UINavigationAction.CONFIRM);
             assertTrue(platform.runtime().focusManager().isEditing());
             var error = new IllegalStateException("Injected widget failure");
             slider.onNavigation(cx -> { throw error; });

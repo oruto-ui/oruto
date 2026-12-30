@@ -130,8 +130,8 @@ public record Material3ColorScheme(
             return candidate;
         }
         Color pole = isDark ? Color.WHITE : Color.BLACK;
-        var src = candidate.toSrgb();
-        var dst = pole.toSrgb();
+        var src = candidate.toSRGB();
+        var dst = pole.toSRGB();
         for (int step = 1; step <= 20; step++) {
             float t = step / 20f;
             Color mixed = Color.srgb(
@@ -148,7 +148,7 @@ public record Material3ColorScheme(
 
     /// Computes relative luminance `Y` (`0..100`) from an sRGB color.
     private static double relativeLuminance(Color c) {
-        var l = c.toLinearSrgb();
+        var l = c.toLinearSRGB();
         return (0.2126 * l.c0() + 0.7152 * l.c1() + 0.0722 * l.c2()) * 100.0;
     }
 

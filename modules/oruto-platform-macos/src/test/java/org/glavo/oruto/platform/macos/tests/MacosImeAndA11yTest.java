@@ -16,22 +16,22 @@ class MacosImeAndA11yTest {
     /// Offsets count UTF-16 units, including both halves of a supplementary character.
     @Test void composition() {
         var ime=new MacosImeState();
-        var events=new ArrayList<ImeEvent>();
+        var events=new ArrayList<IMEEvent>();
         ime.setListener(events::add);
-        ime.setActive(true,ImeInputMode.TEXT);
+        ime.setActive(true,IMEInputMode.TEXT);
         ime.setMarkedText("\u4f60\u597d\ud83d\ude00",2,2,5,3);
-        assertEquals(ImeEventKind.START_COMPOSITION,events.getFirst().kind());
+        assertEquals(IMEEventKind.START_COMPOSITION,events.getFirst().kind());
         var update=events.getLast();
-        assertEquals(ImeEventKind.UPDATE_PREEDIT,update.kind());
-        assertEquals(4,update.selectionEndUtf16());
-        assertEquals(8,update.replaceEndUtf16());
+        assertEquals(IMEEventKind.UPDATE_PREEDIT,update.kind());
+        assertEquals(4,update.selectionEndUTF16());
+        assertEquals(8,update.replaceEndUTF16());
         assertEquals(9,ime.end);
         ime.insertText(ime.marked,-1,0);
-        assertEquals(ImeEventKind.COMMIT,events.getLast().kind());
+        assertEquals(IMEEventKind.COMMIT,events.getLast().kind());
         ime.setMarkedText("a",0,1,-1,0);
         ime.cancelComposition();
-        assertEquals(ImeEventKind.CANCEL,events.getLast().kind());
-        ime.setActive(true,ImeInputMode.PASSWORD);
+        assertEquals(IMEEventKind.CANCEL,events.getLast().kind());
+        ime.setActive(true,IMEInputMode.PASSWORD);
         ime.setMarkedText("secret",0,1,-1,0);
         ime.insertText("secret",-1,0);
         assertEquals(6,events.size());

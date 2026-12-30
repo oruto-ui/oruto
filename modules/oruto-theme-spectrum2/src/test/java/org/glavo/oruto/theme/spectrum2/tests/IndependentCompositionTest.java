@@ -4,7 +4,7 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.host.*;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Theme;
@@ -28,7 +28,7 @@ final class IndependentCompositionTest {
             try (var host = new VirtualOutputHost(time::get, 1)) {
                 var surface = host.createWindow(new WindowDescriptor("Spin", new Size(64, 64), false, false));
                 var ui = new UiRuntime();
-                try (var session = new WindowHostSession(host, surface, ui, SurfacePresenter.of(new CpuSurfacePresenter()),
+                try (var session = new WindowHostSession(host, surface, ui, SurfacePresenter.of(new CPUSurfacePresenter()),
                         new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                     var spinner = Spinner.create();
                     session.mount(spinner, env);

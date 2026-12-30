@@ -7,7 +7,7 @@ import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ColorMapping;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.render.cpu.internal.sdf.BrushEvaluator;
-import org.glavo.oruto.render.cpu.internal.sdf.Sdf;
+import org.glavo.oruto.render.cpu.internal.sdf.SDF;
 import org.glavo.oruto.scene.BlendMode;
 import org.glavo.oruto.scene.OpticalGlassSpec;
 import org.glavo.oruto.scene.SubpixelLayout;
@@ -267,20 +267,20 @@ final class TileCompositor {
             double dx = Math.abs(t.xx(i)), dy = Math.abs(t.yy(i));
             double fx = Math.min(w, u+dx*0.5) - Math.max(0, u-dx*0.5);
             double fy = Math.min(h, v+dy*0.5) - Math.max(0, v-dy*0.5);
-            return fx <= 0 || fy <= 0 ? 0 : Sdf.cover(fx*fy/(dx*dy));
+            return fx <= 0 || fy <= 0 ? 0 : SDF.cover(fx*fy/(dx*dy));
         }
-        double distance = Sdf.distance(u, v, w, h, t.tl[i], t.tr[i], t.br[i], t.bl[i]);
+        double distance = SDF.distance(u, v, w, h, t.tl[i], t.tr[i], t.br[i], t.bl[i]);
         if (t.border[i] == 0) {
-            return Sdf.coverage(u, v, w, h, t.tl[i], t.tr[i], t.br[i], t.bl[i],
+            return SDF.coverage(u, v, w, h, t.tl[i], t.tr[i], t.br[i], t.bl[i],
                     Math.abs(t.xx(i)), Math.abs(t.yy(i)), distance);
         }
         distance = Math.abs(distance) - t.border[i]*0.5;
         // Both edges can cross the same pixel when the border is narrower than a pixel.
-        return Math.min(t.border[i] * t.scale[i], Sdf.cover(0.5 - distance * t.scale[i]));
+        return Math.min(t.border[i] * t.scale[i], SDF.cover(0.5 - distance * t.scale[i]));
     }
 
     /// Scanline integration state for the active shadow.
-    private final Sdf.Shadow shadow = new Sdf.Shadow();
+    private final SDF.Shadow shadow = new SDF.Shadow();
     /// Local displacement of the active shadow.
     private float shadowX, shadowY;
     /// Whether the active shadow is confined to the box.
@@ -421,8 +421,8 @@ final class TileCompositor {
             double bottom = h - v - 0.5 * Math.abs(sy) - pad;
             if (top >= 0 && bottom >= 0) {
                 // The furthest inset within the pixel row occurs at one of its endpoints.
-                double x1 = pad + Math.max(Sdf.inset(t.tl[i] - pad, top), Sdf.inset(t.bl[i] - pad, bottom));
-                double x2 = w - pad - Math.max(Sdf.inset(t.tr[i] - pad, top), Sdf.inset(t.br[i] - pad, bottom));
+                double x1 = pad + Math.max(SDF.inset(t.tl[i] - pad, top), SDF.inset(t.bl[i] - pad, bottom));
+                double x2 = w - pad - Math.max(SDF.inset(t.tr[i] - pad, top), SDF.inset(t.br[i] - pad, bottom));
                 if (x2 > x1) {
                     double u = (x1 + dx) / sx, z = (x2 + dx) / sx;
                     int start = Math.max(l, (int) Math.ceil(Math.min(u, z)));
@@ -674,9 +674,9 @@ final class TileCompositor {
                 if (vector) cov *= coverage[p];
                 if (cov == 0) continue;
                 double u = t.xx(i) * (x + 0.5) + px - t.x[i], v = t.yx(i) * (x + 0.5) + py - t.y[i];
-                double d = Sdf.distance(u, v, t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i]);
+                double d = SDF.distance(u, v, t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i]);
                 if (!vector) {
-                    cov *= t.has(i, ROUNDED) ? Sdf.coverage(u, v, t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i],
+                    cov *= t.has(i, ROUNDED) ? SDF.coverage(u, v, t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i],
                             Math.abs(t.xx(i)), Math.abs(t.yy(i)), d) : box(i, u, v);
                 }
                 if (cov > 0) lens(i, p, x - x0, y - y0, u, v, cov, (float) d * t.scale[i]);
@@ -686,12 +686,12 @@ final class TileCompositor {
 
     /// Signed distance in physical pixels.
     private float distance(int i, double x, double y) {
-        return (float)Sdf.distance(x, y, t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i])*t.scale[i];
+        return (float)SDF.distance(x, y, t.w[i], t.h[i], t.tl[i], t.tr[i], t.br[i], t.bl[i])*t.scale[i];
     }
 
     /// Evaluates 3D convex squircle bevel refraction, continuous dispersion, vibrancy, and dual-lobe specular.
     private void lens(int i, int p, int x, int y, double u, double v, float coverage, float d) {
-        float bevelT = Sdf.cover(1f + d / lensBevel);
+        float bevelT = SDF.cover(1f + d / lensBevel);
         float nx = 0, ny = 0, invLen = 1, refract = 0;
         // Outside both the bevel and the 0.85 ± 1.25 pixel rim, only the radial bend remains.
         if (bevelT > 0 || d > -2.1f) {
@@ -722,7 +722,7 @@ final class TileCompositor {
             invLen = 1f / (float) Math.sqrt(1f + sg * sg);
             float sinT = sg * invLen * 0.6578947f;
             float cosT = (float) Math.sqrt(Math.max(1e-4f, 1f - sinT * sinT));
-            refract = Sdf.cover((sinT / cosT) * 1.346f);
+            refract = SDF.cover((sinT / cosT) * 1.346f);
         }
         // Forward-map local offset from box center back to physical pixels via the inverse of inverse affine.
         double det = lensDet;
@@ -770,7 +770,7 @@ final class TileCompositor {
         float fresnel2 = fresnel * fresnel;
         float align = nx * -0.6f + ny * -0.8f;
         float rimStrength = t.opacity[i];
-        float rimDepth = fresnel * (0.24f + 0.28f * Sdf.cover(-align)) * rimStrength;
+        float rimDepth = fresnel * (0.24f + 0.28f * SDF.cover(-align)) * rimStrength;
         float bodyScale = 1f - rimDepth;
         float[] tint = t.paint[i].samples;
         float invTintA = 1f - tint[3];
@@ -779,23 +779,23 @@ final class TileCompositor {
         float tintedB = tint[2] + vb * bodyScale * invTintA;
         float tintedA = tint[3] + sa * invTintA;
         // Linear-calibrated crystal catchlights, tight Fresnel lip glint, and whisper top gloss.
-        float top = Sdf.cover(align);
+        float top = SDF.cover(align);
         float top2 = top * top;
         float top3 = top2 * top;
-        float bot = Sdf.cover(-align);
+        float bot = SDF.cover(-align);
         float bot2 = bot * bot;
         float bot3 = bot2 * bot;
-        float edgeBand = Sdf.cover(1f - Math.abs(d + 0.85f) / 1.25f);
+        float edgeBand = SDF.cover(1f - Math.abs(d + 0.85f) / 1.25f);
         float edgeCurve = edgeBand * edgeBand * (3f - 2f * edgeBand);
         float rimSpec = edgeCurve * (0.025f + 0.975f * top3 + 0.65f * bot3);
         float bevelSheen = fresnel2 * (0.18f + 0.95f * top2 + 0.45f * bot2);
-        float topSlope = Sdf.cover(0.42f - (float) (v * t.scale[i]) / Math.max(t.h[i] * t.scale[i], 1f));
+        float topSlope = SDF.cover(0.42f - (float) (v * t.scale[i]) / Math.max(t.h[i] * t.scale[i], 1f));
         float domeGloss = topSlope * topSlope * 0.045f * (1f - fresnel);
         float spec = (rimSpec * 0.85f + bevelSheen * 0.42f + domeGloss) * rimStrength;
         float litR = Math.clamp(tintedR + spec * (1f - tintedR * 0.48f), 0f, 1f);
         float litG = Math.clamp(tintedG + spec * (1f - tintedG * 0.48f), 0f, 1f);
         float litB = Math.clamp(tintedB + spec * (1f - tintedB * 0.48f), 0f, 1f);
-        float outA = Sdf.cover(tintedA + spec * 0.35f * (1f - tintedA));
+        float outA = SDF.cover(tintedA + spec * 0.35f * (1f - tintedA));
         // Replace background proportionally to coverage because result already includes the refracted backdrop.
         float[] dst = layers[layer];
         int o = p * 4;
@@ -810,7 +810,7 @@ final class TileCompositor {
     private static float stemStrength(float[] rgba, int q, float size) {
         float luminance = (rgba[q]*0.2126f + rgba[q+1]*0.7152f + rgba[q+2]*0.0722f)
                 / Math.max(1e-8f, rgba[q+3]);
-        return 0.32f * Sdf.cover((luminance - 0.35f)/0.65f) * Sdf.cover((48-size)/32);
+        return 0.32f * SDF.cover((luminance - 0.35f)/0.65f) * SDF.cover((48-size)/32);
     }
 
     /// Blends only occupied mask rectangles, preserving glyph order and local paint coordinates.
@@ -1034,9 +1034,9 @@ final class TileCompositor {
 
     /// Encodes additive excess separately from the associated contribution.
     private static byte encodePremul(float premul, float alpha) {
-        if (alpha == 1 || alpha == 0) return (byte) Color.linearToSrgb8(premul);
-        if (premul <= alpha) return (byte) Color.linearToPremultipliedSrgb8(premul / alpha, alpha);
-        return (byte) Math.round(Math.min(1f, alpha + Color.linearToSrgb(premul - alpha)) * 255);
+        if (alpha == 1 || alpha == 0) return (byte) Color.linearToSRGB8(premul);
+        if (premul <= alpha) return (byte) Color.linearToPremultipliedSRGB8(premul / alpha, alpha);
+        return (byte) Math.round(Math.min(1f, alpha + Color.linearToSRGB(premul - alpha)) * 255);
     }
 
     /// Quantizes a linear channel, saturating out-of-gamut output.
@@ -1048,9 +1048,9 @@ final class TileCompositor {
     private void opaqueRow(float[] data, int p, int bytes, int red, boolean srgb) {
         int blue = 2 - red;
         for (int i = 0; i < bytes; i += 4, p += 4) {
-            row[i] = srgb ? (byte) Color.linearToSrgb8(data[p + red]) : linear(data[p + red]);
-            row[i + 1] = srgb ? (byte) Color.linearToSrgb8(data[p + 1]) : linear(data[p + 1]);
-            row[i + 2] = srgb ? (byte) Color.linearToSrgb8(data[p + blue]) : linear(data[p + blue]);
+            row[i] = srgb ? (byte) Color.linearToSRGB8(data[p + red]) : linear(data[p + red]);
+            row[i + 1] = srgb ? (byte) Color.linearToSRGB8(data[p + 1]) : linear(data[p + 1]);
+            row[i + 2] = srgb ? (byte) Color.linearToSRGB8(data[p + blue]) : linear(data[p + blue]);
             row[i + 3] = (byte) 255;
         }
     }
@@ -1083,9 +1083,9 @@ final class TileCompositor {
             float alpha = Math.clamp(data[p + 3], 0f, 1f);
             float k = alpha == 0 ? 0 : 1 / alpha;
             float r = data[p + red] * k, g = data[p + 1] * k, b = data[p + blue] * k;
-            row[i] = srgb ? (byte) Color.linearToSrgb8(r) : linear(r);
-            row[i + 1] = srgb ? (byte) Color.linearToSrgb8(g) : linear(g);
-            row[i + 2] = srgb ? (byte) Color.linearToSrgb8(b) : linear(b);
+            row[i] = srgb ? (byte) Color.linearToSRGB8(r) : linear(r);
+            row[i + 1] = srgb ? (byte) Color.linearToSRGB8(g) : linear(g);
+            row[i + 2] = srgb ? (byte) Color.linearToSRGB8(b) : linear(b);
             row[i + 3] = (byte) Math.round(alpha * 255);
         }
     }
@@ -1127,9 +1127,9 @@ final class TileCompositor {
             if (policy == ColorManagementPolicy.EXACT_BYPASS
                     && (space == ColorSpace.SRGB || space == ColorSpace.DISPLAY_P3)) {
                 // Match GPU hardware *_SRGB render target OETF on bypassed 8-bit outputs.
-                outR = Color.linearToSrgb(Math.clamp(outR, 0f, 1f));
-                outG = Color.linearToSrgb(Math.clamp(outG, 0f, 1f));
-                outB = Color.linearToSrgb(Math.clamp(outB, 0f, 1f));
+                outR = Color.linearToSRGB(Math.clamp(outR, 0f, 1f));
+                outG = Color.linearToSRGB(Math.clamp(outG, 0f, 1f));
+                outB = Color.linearToSRGB(Math.clamp(outB, 0f, 1f));
             }
             if (premul && a < 1f) {
                 outR *= a;
@@ -1205,7 +1205,7 @@ final class TileCompositor {
     /// Quantizes in the destination transfer space.
     private static int quantize(float linear, boolean srgb, int max, float dither) {
         float value = Math.clamp(linear, 0f, 1f);
-        if (srgb) value = Color.linearToSrgb(value);
+        if (srgb) value = Color.linearToSRGB(value);
         return Math.clamp(Math.round(value * max + dither), 0, max);
     }
 

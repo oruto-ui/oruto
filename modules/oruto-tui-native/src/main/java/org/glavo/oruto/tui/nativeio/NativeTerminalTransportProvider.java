@@ -1,6 +1,6 @@
 package org.glavo.oruto.tui.nativeio;
 
-import org.glavo.oruto.win32.abi.WindowsAbi;
+import org.glavo.oruto.win32.abi.WindowsABI;
 import org.glavo.oruto.tui.spi.TerminalTransport;
 import org.glavo.oruto.tui.spi.TerminalTransportProvider;
 import java.io.IOException;
@@ -31,7 +31,7 @@ public final class NativeTerminalTransportProvider implements TerminalTransportP
     @Override
     public boolean isSupported() {
         try {
-            return WINDOWS ? WindowsAbi.isSupported() && Win32TerminalTransport.isInteractive() : PosixTerminalTransport.isInteractive(MACOS);
+            return WINDOWS ? WindowsABI.isSupported() && Win32TerminalTransport.isInteractive() : PosixTerminalTransport.isInteractive(MACOS);
         } catch (UnsatisfiedLinkError | RuntimeException ex) {
             return false;
         }
@@ -39,7 +39,7 @@ public final class NativeTerminalTransportProvider implements TerminalTransportP
 
     @Override
     public TerminalTransport open() throws IOException {
-        if (WINDOWS && !WindowsAbi.isSupported()) throw new IOException("Windows stdcall is unavailable");
+        if (WINDOWS && !WindowsABI.isSupported()) throw new IOException("Windows stdcall is unavailable");
         return WINDOWS ? Win32TerminalTransport.open() : PosixTerminalTransport.open(MACOS);
     }
 }

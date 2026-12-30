@@ -10,8 +10,8 @@ import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.clipboard.DataTransfer;
-import org.glavo.oruto.spi.ime.ImeEvent;
-import org.glavo.oruto.spi.ime.ImeEventKind;
+import org.glavo.oruto.spi.ime.IMEEvent;
+import org.glavo.oruto.spi.ime.IMEEventKind;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.editor.HighlightSpan;
 import org.glavo.oruto.widgets.editor.TextEditor;
@@ -43,7 +43,7 @@ final class TextEditorTest {
             h.pressKey(PhysicalKey.H, 0, "hello");
             long version = e.editRevision();
             for (String text : List.of("nihao", "\u4f60\u597d")) {
-                e.applyImeEvent(new ImeEvent(ImeEventKind.UPDATE_PREEDIT, text, -1, -1, List.of(),
+                e.applyImeEvent(new IMEEvent(IMEEventKind.UPDATE_PREEDIT, text, -1, -1, List.of(),
                         text.length(), text.length()));
                 h.commit();
                 assertTrue(e.hasPreedit());
@@ -58,7 +58,7 @@ final class TextEditorTest {
             assertFalse(e.hasPreedit());
             h.pressKey(PhysicalKey.Z, KeyEvent.CTRL, null);
             assertEquals("hello", e.document().snapshot().fullText());
-            assertEquals(5, e.selectionEndUtf16());
+            assertEquals(5, e.selectionEndUTF16());
             h.pressKey(PhysicalKey.Z, KeyEvent.CTRL | KeyEvent.SHIFT, null);
             assertEquals("hello\u4f60\u597d", e.document().snapshot().fullText());
             h.pressKey(PhysicalKey.ENTER, 0, null);
@@ -123,13 +123,13 @@ final class TextEditorTest {
             h.mount(e, Environment.empty().with(Environment.CLIPBOARD, clipboard)
                     .with(PlatformEtiquette.KEY, PlatformEtiquette.MACOS));
             h.drag(14, 5, 26, 25, 4, PointerKind.MOUSE);
-            assertEquals(0, e.selectionStartUtf16());
-            assertEquals(6, e.selectionEndUtf16());
+            assertEquals(0, e.selectionStartUTF16());
+            assertEquals(6, e.selectionEndUTF16());
             e.select(3, 3);
             h.pressKey(PhysicalKey.DOWN, 0, null);
-            assertEquals(6, e.selectionEndUtf16());
+            assertEquals(6, e.selectionEndUTF16());
             h.pressKey(PhysicalKey.DOWN, KeyEvent.SHIFT, null);
-            assertEquals(10, e.selectionEndUtf16());
+            assertEquals(10, e.selectionEndUTF16());
             h.pressKey(PhysicalKey.C, KeyEvent.META, null);
             assertEquals("\n123", clipboard.value.getText());
             h.pressKey(PhysicalKey.X, KeyEvent.META, null);
@@ -152,10 +152,10 @@ final class TextEditorTest {
             h.click(12, 10);
             e.select(e.document().snapshot().length(), e.document().snapshot().length());
             h.pressKey(PhysicalKey.LEFT, KeyEvent.CTRL, null);
-            assertEquals(8, e.selectionEndUtf16());
+            assertEquals(8, e.selectionEndUTF16());
             h.pressKey(PhysicalKey.BACKSPACE, KeyEvent.CTRL, null);
             assertEquals("one three", e.document().snapshot().fullText());
-            e.applyImeEvent(new ImeEvent(ImeEventKind.UPDATE_PREEDIT, "xx", 999, 1001, List.of(), 0, 2));
+            e.applyImeEvent(new IMEEvent(IMEEventKind.UPDATE_PREEDIT, "xx", 999, 1001, List.of(), 0, 2));
             assertFalse(e.hasPreedit());
             assertEquals("one three", e.document().snapshot().fullText());
         }
@@ -171,17 +171,17 @@ final class TextEditorTest {
                 h.click(18, 12);
                 e.select(0, 0);
                 h.pressKey(PhysicalKey.DOWN, 0, null);
-                assertEquals(1, e.selectionEndUtf16());
+                assertEquals(1, e.selectionEndUTF16());
                 var bar = e.imeAnchor();
                 assertEquals(mode.name(), bar.orientation().name());
                 assertTrue(bar.caretLogical().width() > bar.caretLogical().height());
                 h.pressKey(mode == org.glavo.oruto.text.WritingMode.VERTICAL_LR ? PhysicalKey.RIGHT : PhysicalKey.LEFT, 0, null);
-                assertEquals(6, e.selectionEndUtf16());
+                assertEquals(6, e.selectionEndUTF16());
                 h.pressKey(PhysicalKey.HOME, 0, null);
-                assertEquals(5, e.selectionEndUtf16());
+                assertEquals(5, e.selectionEndUTF16());
                 h.pressKey(PhysicalKey.END, KeyEvent.SHIFT, null);
-                assertEquals(8, e.selectionEndUtf16());
-                assertEquals(5, e.selectionStartUtf16());
+                assertEquals(8, e.selectionEndUTF16());
+                assertEquals(5, e.selectionStartUTF16());
             }
             try (var h = host()) {
                 var input = org.glavo.oruto.core.control.TextInput.of("a\u0301bc").fonts(TestFonts.chain());
@@ -189,10 +189,10 @@ final class TextEditorTest {
                 h.click(150, 10);
                 input.select(0, 0);
                 h.pressKey(PhysicalKey.DOWN, 0, null);
-                assertEquals(2, input.selectionEndUtf16());
+                assertEquals(2, input.selectionEndUTF16());
                 assertEquals(mode.name(), input.imeAnchor().orientation().name());
                 h.pressKey(PhysicalKey.UP, 0, null);
-                assertEquals(0, input.selectionEndUtf16());
+                assertEquals(0, input.selectionEndUTF16());
             }
         }
     }

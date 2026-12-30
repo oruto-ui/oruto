@@ -14,7 +14,7 @@ import org.glavo.oruto.platform.android.AndroidActivityState;
 import org.glavo.oruto.platform.android.AndroidHostBridge;
 import org.glavo.oruto.spi.a11y.AccessibilityCapability;
 import org.glavo.oruto.spi.host.WindowDescriptor;
-import org.glavo.oruto.spi.ime.ImeInputCapability;
+import org.glavo.oruto.spi.ime.IMEInputCapability;
 import org.glavo.oruto.spi.surface.FramePacingConfig;
 import org.glavo.oruto.spi.surface.FramePacingMode;
 import org.glavo.oruto.spi.surface.HibernationCapability;
@@ -122,7 +122,7 @@ public final class AndroidWindowSurface implements WindowSurface, NativeHandleCa
                 || capabilityType == HibernationCapability.class) {
             return capabilityType.cast(this);
         }
-        if (capabilityType == ImeInputCapability.class) return capabilityType.cast(ime);
+        if (capabilityType == IMEInputCapability.class) return capabilityType.cast(ime);
         if (capabilityType == AccessibilityCapability.class) return capabilityType.cast(accessibility);
         return null;
     }

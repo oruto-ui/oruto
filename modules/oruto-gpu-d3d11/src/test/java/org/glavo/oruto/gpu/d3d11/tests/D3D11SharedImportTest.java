@@ -26,9 +26,9 @@ class D3D11SharedImportTest {
             var cap = a.queryCapability(SharedTextureExportCapability.class);
             assertNotNull(cap);
             Assumptions.assumeTrue(cap.supportsSharedExport());
-            try (var renderer = new GpuRenderer(a);
-                 var target = cap.createSharedRenderTarget(256, 160, GpuTextureFormat.BGRA8_UNORM, "Test")) {
-                renderer.renderToSharedTarget(scene(256, 160, Color.WHITE), target, GpuRenderResources.EMPTY, null);
+            try (var renderer = new GPURenderer(a);
+                 var target = cap.createSharedRenderTarget(256, 160, GPUTextureFormat.BGRA8_UNORM, "Test")) {
+                renderer.renderToSharedTarget(scene(256, 160, Color.WHITE), target, GPURenderResources.EMPTY, null);
                 assertEquals(SharedTextureHandleKind.DXGI_SHARED_HANDLE, target.descriptor().kind());
                 assertEquals(87, target.descriptor().nativeFormatCode());
                 assertNotEquals(0, target.descriptor().handleValue());
@@ -53,9 +53,9 @@ class D3D11SharedImportTest {
         var desc = target.descriptor();
         var release = new AtomicInteger();
         var frame = new ExternalSharedFrame(1, desc, true, release::incrementAndGet);
-        var source = new GpuExternalSurface.SharedSurface(frame);
-        var empty = GpuRenderResources.EMPTY;
-        var resources = new GpuRenderResources(empty.images(), empty.glyphs(), empty.colors(), id -> source);
+        var source = new GPUExternalSurface.SharedSurface(frame);
+        var empty = GPURenderResources.EMPTY;
+        var resources = new GPURenderResources(empty.images(), empty.glyphs(), empty.colors(), id -> source);
         var list = DisplayList.record(c -> {
             c.drawExternalSurface(new ExternalSurfaceId(2), 1, new Rect(0, 0, 256, 160));
             c.fillRoundedRect(RoundedRect.of(80,60,48,32,8), Brush.solid(Color.BLACK));
@@ -64,7 +64,7 @@ class D3D11SharedImportTest {
         var left = MemorySegment.ofArray(new byte[160*1024]);
         var right = MemorySegment.ofArray(new byte[160*1024]);
         try (var output = reader.createTexture(SharedTextureExportCapability.renderDescriptor(256,160,
-                GpuTextureFormat.BGRA8_UNORM, "Composite")); var renderer = new GpuRenderer(reader)) {
+                GPUTextureFormat.BGRA8_UNORM, "Composite")); var renderer = new GPURenderer(reader)) {
             renderer.renderToTexture(scene, output, resources, null);
             reader.readback(output, right, 1024);
             var reference = DisplayList.record(c -> {
@@ -72,7 +72,7 @@ class D3D11SharedImportTest {
                 c.fillCircle(40, 40, 28, Brush.solid(Color.argb8(0x804568ef)));
                 c.fillRoundedRect(RoundedRect.of(80,60,48,32,8), Brush.solid(Color.BLACK));
             });
-            try (var expected = new GpuRenderer(writer)) {
+            try (var expected = new GPURenderer(writer)) {
                 expected.renderToTexture(Scene.of(2, new Size(256,160), 1, Color.TRANSPARENT,
                         new DisplayListNode(2, Point.ZERO, reference)), target.texture(), empty, null);
                 writer.readback(target.texture(), left, 1024);

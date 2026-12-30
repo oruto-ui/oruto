@@ -1,9 +1,9 @@
 package org.glavo.oruto.gpu.gl.internal;
 
-import org.glavo.oruto.spi.gpu.GpuTexture;
-import org.glavo.oruto.spi.gpu.GpuTextureDescriptor;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
-import org.glavo.oruto.spi.gpu.GpuTextureUsage;
+import org.glavo.oruto.spi.gpu.GPUTexture;
+import org.glavo.oruto.spi.gpu.GPUTextureDescriptor;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
+import org.glavo.oruto.spi.gpu.GPUTextureUsage;
 import java.lang.foreign.MemorySegment;
 import org.jetbrains.annotations.NotNullByDefault;
 import static org.glavo.oruto.gpu.gl.internal.GlBindings.*;
@@ -11,11 +11,11 @@ import static java.lang.foreign.ValueLayout.JAVA_BYTE;
 
 /// OpenGL 2D texture with lazily created framebuffer object for render-target and snapshot operations.
 @NotNullByDefault
-final class GlTexture implements GpuTexture {
+final class GlTexture implements GPUTexture {
     /// Owning logical device.
     final GlDevice device;
     /// Texture dimensions, format, and usage mask.
-    private final GpuTextureDescriptor descriptor;
+    private final GPUTextureDescriptor descriptor;
     /// OpenGL texture object handle.
     final int handle;
     /// Sized internal storage format (`GL_RGBA8`, `GL_SRGB8_ALPHA8`, `GL_R8`, `GL_RGBA16F`).
@@ -30,12 +30,12 @@ final class GlTexture implements GpuTexture {
     boolean closed;
 
     /// Allocates GPU storage for the specified texture descriptor.
-    GlTexture(GlDevice device, GpuTextureDescriptor descriptor) {
+    GlTexture(GlDevice device, GPUTextureDescriptor descriptor) {
         this(device, descriptor, defaultInternalFormat(descriptor));
     }
 
     /// Allocates GPU storage using an explicit internal format (used for bit-exact snapshot copies).
-    GlTexture(GlDevice device, GpuTextureDescriptor descriptor, int internalFormat) {
+    GlTexture(GlDevice device, GPUTextureDescriptor descriptor, int internalFormat) {
         this.device = device;
         this.descriptor = descriptor;
         this.internalFormat = internalFormat;
@@ -74,8 +74,8 @@ final class GlTexture implements GpuTexture {
     }
 
     /// Maps logical formats to hardware sRGB for render targets and linear UNORM for sampled images.
-    private static int defaultInternalFormat(GpuTextureDescriptor desc) {
-        boolean target = (desc.usageMask() & GpuTextureUsage.RENDER_TARGET.mask()) != 0;
+    private static int defaultInternalFormat(GPUTextureDescriptor desc) {
+        boolean target = (desc.usageMask() & GPUTextureUsage.RENDER_TARGET.mask()) != 0;
         return switch (desc.format()) {
             case RGBA8_UNORM, BGRA8_UNORM -> target ? GL_SRGB8_ALPHA8 : GL_RGBA8;
             case R8_UNORM -> GL_R8;
@@ -92,7 +92,7 @@ final class GlTexture implements GpuTexture {
     @Override public int height() { return descriptor.height(); }
 
     /// Logical pixel format.
-    @Override public GpuTextureFormat format() { return descriptor.format(); }
+    @Override public GPUTextureFormat format() { return descriptor.format(); }
 
     /// Allowed usage flags.
     @Override public int usageMask() { return descriptor.usageMask(); }
@@ -130,7 +130,7 @@ final class GlTexture implements GpuTexture {
     /// Uploads a subrectangle of tightly or strided pixel rows, swizzling BGRA to RGBA if needed.
     @Override public void uploadRegion(int x, int y, int w, int h, MemorySegment bytes, int stride) {
         int row = validate(x, y, w, h, bytes, stride);
-        if ((usageMask() & GpuTextureUsage.COPY_DST.mask()) == 0) {
+        if ((usageMask() & GPUTextureUsage.COPY_DST.mask()) == 0) {
             throw new IllegalArgumentException("Texture lacks COPY_DST usage");
         }
         device.ensureCurrent();
@@ -139,7 +139,7 @@ final class GlTexture implements GpuTexture {
         gl.bindTexture(GL_TEXTURE_2D, handle);
         device.invalidateTextureUnit(0);
         gl.pixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        boolean bgra = format() == GpuTextureFormat.BGRA8_UNORM;
+        boolean bgra = format() == GPUTextureFormat.BGRA8_UNORM;
         if (bgra && !device.isGles()) {
             // Desktop OpenGL 3.3 Core supports GL_BGRA natively.
             var ptr = packNative(bytes, stride, row, h, false);
@@ -158,7 +158,7 @@ final class GlTexture implements GpuTexture {
         int fb = framebuffer();
         gl.bindFramebuffer(GL_READ_FRAMEBUFFER, fb);
         gl.pixelStorei(GL_PACK_ALIGNMENT, 1);
-        boolean bgra = format() == GpuTextureFormat.BGRA8_UNORM;
+        boolean bgra = format() == GPUTextureFormat.BGRA8_UNORM;
         int readFormat = (bgra && !device.isGles()) ? GL_BGRA : pixelFormat;
         boolean direct = dst.isNative() && stride == row && !bgra;
         if (direct) {

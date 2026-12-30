@@ -8,11 +8,11 @@ import static org.glavo.oruto.gpu.metal.internal.MetalObjc.*;
 /// Single-level texture. A drawable owns its image, all other images have a +1 retain.
 @NotNullByDefault
 @SuppressWarnings("try")
-final class MetalTexture implements GpuTexture {
+final class MetalTexture implements GPUTexture {
     /// Device owning this image.
     final MetalDevice device;
     /// Allocation attributes.
-    private final GpuTextureDescriptor descriptor;
+    private final GPUTextureDescriptor descriptor;
     /// Native texture identity.
     final MemorySegment handle;
     /// Whether this image belongs to a drawable.
@@ -21,12 +21,12 @@ final class MetalTexture implements GpuTexture {
     boolean closed;
 
     /// Creates CPU-accessible storage and tracks the handle.
-    MetalTexture(MetalDevice device, GpuTextureDescriptor descriptor) {
+    MetalTexture(MetalDevice device, GPUTextureDescriptor descriptor) {
         this(device, descriptor, MemorySegment.NULL, false);
     }
 
     /// Wraps an existing texture, either owned (`borrowed == false`) or owned by a drawable (`borrowed == true`).
-    MetalTexture(MetalDevice device, GpuTextureDescriptor descriptor, MemorySegment image, boolean borrowed) {
+    MetalTexture(MetalDevice device, GPUTextureDescriptor descriptor, MemorySegment image, boolean borrowed) {
         this.device = device;
         this.descriptor = descriptor;
         this.borrowed = borrowed;
@@ -42,10 +42,10 @@ final class MetalTexture implements GpuTexture {
                     send(spec, "setWidth:", (long) width());
                     send(spec, "setHeight:", (long) height());
                     send(spec, "setPixelFormat:", (long) pixelFormat());
-                    boolean depth = format() == GpuTextureFormat.DEPTH32_FLOAT;
+                    boolean depth = format() == GPUTextureFormat.DEPTH32_FLOAT;
                     send(spec, "setStorageMode:", depth ? 2L : (device.unified ? 0L : 1L));
-                    long usage = (has(GpuTextureUsage.RENDER_TARGET) || has(GpuTextureUsage.DEPTH_ATTACHMENT)) ? 4L : 0L;
-                    if (has(GpuTextureUsage.SAMPLED)) usage |= 1;
+                    long usage = (has(GPUTextureUsage.RENDER_TARGET) || has(GPUTextureUsage.DEPTH_ATTACHMENT)) ? 4L : 0L;
+                    if (has(GPUTextureUsage.SAMPLED)) usage |= 1;
                     send(spec, "setUsage:", usage);
                     handle = ptr(device.device, "newTextureWithDescriptor:", spec);
                     if (handle.address() == 0) throw new IllegalStateException("Cannot allocate " + descriptor.label());
@@ -64,11 +64,11 @@ final class MetalTexture implements GpuTexture {
     /// Physical height.
     @Override public int height() { return descriptor.height(); }
     /// Logical storage format.
-    @Override public GpuTextureFormat format() { return descriptor.format(); }
+    @Override public GPUTextureFormat format() { return descriptor.format(); }
     /// Declared access permissions.
     @Override public int usageMask() { return descriptor.usageMask(); }
     /// Whether a specific binding is allowed.
-    boolean has(GpuTextureUsage usage) { return (usageMask() & usage.mask()) != 0; }
+    boolean has(GPUTextureUsage usage) { return (usageMask() & usage.mask()) != 0; }
 
     /// Validates both native geometry and the last accessible byte of the caller's rows.
     private int check(int x, int y, int w, int h, MemorySegment bytes, int stride) {
@@ -83,7 +83,7 @@ final class MetalTexture implements GpuTexture {
 
     /// Packs arbitrary heap or native rows before copying into Metal storage.
     @Override public void uploadRegion(int x, int y, int w, int h, MemorySegment pixels, int stride) {
-        if (!has(GpuTextureUsage.COPY_DST)) throw new IllegalArgumentException("Texture is not writable");
+        if (!has(GPUTextureUsage.COPY_DST)) throw new IllegalArgumentException("Texture is not writable");
         int row = check(x, y, w, h, pixels, stride);
         try (var arena = Arena.ofConfined(); var pool = pool()) {
             var staging = arena.allocate((long) row * h, 8);

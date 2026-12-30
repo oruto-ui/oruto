@@ -38,9 +38,9 @@ class Spout2LiveIntegrationTest {
         Assumptions.assumeTrue(new Spout2OutputProvider().isAvailable());
         String name = "OrutoTest-" + ProcessHandle.current().pid() + "-" + System.nanoTime();
         try (var a = new D3D11Device(true); var b = new D3D11Device(true);
-             var renderer = new GpuRenderer(a); var arena = Arena.ofConfined();
-             var first = a.createSharedRenderTarget(256, 160, GpuTextureFormat.BGRA8_UNORM, "First");
-             var next = a.createSharedRenderTarget(320, 180, GpuTextureFormat.BGRA8_UNORM, "Second")) {
+             var renderer = new GPURenderer(a); var arena = Arena.ofConfined();
+             var first = a.createSharedRenderTarget(256, 160, GPUTextureFormat.BGRA8_UNORM, "First");
+             var next = a.createSharedRenderTarget(320, 180, GPUTextureFormat.BGRA8_UNORM, "Second")) {
             MemorySegment names, metadata;
             try (var sender = new Spout2Sender(name)) {
                 names = read(arena, SENDER_NAMES_MAP, DEFAULT_MAX_SENDERS * MAX_NAME_LENGTH);
@@ -51,7 +51,7 @@ class Spout2LiveIntegrationTest {
                 for (var target : new SharedRenderTarget[]{first, next}) {
                     var desc = target.descriptor();
                     renderer.renderToTexture(scene(desc.width(), desc.height(), target == first ? Color.WHITE : Color.BLACK),
-                            target.texture(), GpuRenderResources.EMPTY, null);
+                            target.texture(), GPURenderResources.EMPTY, null);
                     sender.publish(target);
                     var info = readSharedTextureInfo(metadata);
                     assertEquals(desc.width(), info.width());

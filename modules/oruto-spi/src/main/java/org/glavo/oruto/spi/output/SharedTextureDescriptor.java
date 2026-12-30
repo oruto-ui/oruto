@@ -1,7 +1,7 @@
 package org.glavo.oruto.spi.output;
 
 import org.jetbrains.annotations.*;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
 import java.util.Objects;
 
 /// Borrowed handle valid until the target closes. A zero stride denotes opaque tiling.
@@ -11,7 +11,7 @@ import java.util.Objects;
 /// - DRM uses ARGB8888 (0x34325241), ABGR8888 (0x34324241) and ABGR16161616F (0x48344241).
 @NotNullByDefault
 public record SharedTextureDescriptor(SharedTextureHandleKind kind, long handleValue, int width, int height,
-                                      GpuTextureFormat format, int nativeFormatCode, int rowStrideBytes) {
+                                      GPUTextureFormat format, int nativeFormatCode, int rowStrideBytes) {
     /// Checks geometry without interpreting a platform-specific handle.
     public SharedTextureDescriptor {
         Objects.requireNonNull(kind);

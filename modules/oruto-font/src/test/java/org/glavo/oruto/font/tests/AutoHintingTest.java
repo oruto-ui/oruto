@@ -510,7 +510,7 @@ final class AutoHintingTest {
 
     /// Light fitting shares the native CFF grid for endpoints and controls in either orientation.
     @Test void cubic() {
-        var face = CffOutlineTest.classic(false);
+        var face = CFFOutlineTest.classic(false);
         var scratch = new GlyphOutlineScratch();
         var smooth = new OutlineProbe();
         var light = new OutlineProbe();

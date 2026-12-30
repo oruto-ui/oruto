@@ -6,7 +6,7 @@ import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.widgets.*;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.*;
 public class WebViewCoreTest {
     /// Creates a host with an inline renderer.
     private WindowHostSession session(VirtualOutputHost host, VirtualOutputSurface window) {
-        return new WindowHostSession(host, window, new UiRuntime(), new CpuSurfacePresenter()::present,
+        return new WindowHostSession(host, window, new UiRuntime(), new CPUSurfacePresenter()::present,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE);
     }
 
@@ -114,11 +114,11 @@ public class WebViewCoreTest {
             assertEquals(CursorShape.TEXT, osr.cursorShape(false, false));
             session.onKeyEvent(new HostKeyEvent(HostKeyAction.DOWN, 65, 0, "a", 0, 2));
             assertNotNull(engine.lastKey());
-            for (var kind : List.of(ImeEventKind.UPDATE_PREEDIT, ImeEventKind.COMMIT)) {
-                var event = new ImeEvent(kind,"abc",-1,-1,List.of(),3,3);
+            for (var kind : List.of(IMEEventKind.UPDATE_PREEDIT, IMEEventKind.COMMIT)) {
+                var event = new IMEEvent(kind,"abc",-1,-1,List.of(),3,3);
                 osr.applyImeEvent(event);
                 assertSame(event, engine.lastIme());
-                assertEquals(kind == ImeEventKind.UPDATE_PREEDIT, osr.hasPreedit());
+                assertEquals(kind == IMEEventKind.UPDATE_PREEDIT, osr.hasPreedit());
             }
             assertEquals(36, osr.imeAnchor().caretLogical().x());
             channel.clearPopup();
@@ -208,8 +208,8 @@ public class WebViewCoreTest {
         // Exercise WebIframeWebViewEngineProvider base-tag insertion.
         var htmlOut = new java.util.concurrent.atomic.AtomicReference<String>();
         var iframeSlot = new org.glavo.oruto.spi.nativeview.WebIframeSlotCapability() {
-            @Override public void setUrl(String url) {}
-            @Override public void setHtml(String html) { htmlOut.set(html); }
+            @Override public void setURL(String url) {}
+            @Override public void setHTML(String html) { htmlOut.set(html); }
             @Override public void postMessage(String channel, String payload) {}
             @Override public void setMessageListener(@Nullable java.util.function.BiConsumer<String, String> listener) {}
         };

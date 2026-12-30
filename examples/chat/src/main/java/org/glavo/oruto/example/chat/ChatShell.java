@@ -1485,8 +1485,8 @@ final class ChatShell implements AutoCloseable {
 
     /// Inserts text directly at the composer's active caret position.
     private void insertText(String snippet) {
-        int start = composerEditor == null ? composerDoc.snapshot().length() : composerEditor.selectionStartUtf16();
-        int end = composerEditor == null ? start : composerEditor.selectionEndUtf16();
+        int start = composerEditor == null ? composerDoc.snapshot().length() : composerEditor.selectionStartUTF16();
+        int end = composerEditor == null ? start : composerEditor.selectionEndUTF16();
         composerDoc.replace(start, end, snippet);
         if (composerEditor != null && composerEditor.isMounted()) {
             int pos = start + snippet.length();

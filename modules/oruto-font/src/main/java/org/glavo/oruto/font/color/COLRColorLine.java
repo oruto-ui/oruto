@@ -1,0 +1,15 @@
+package org.glavo.oruto.font.color;
+
+import org.glavo.oruto.base.color.Color;
+import org.jetbrains.annotations.NotNullByDefault;
+
+/// Indexed gradient stops with foreground and opacity resolved.
+@NotNullByDefault
+public interface COLRColorLine {
+    /// Number of stops.
+    int stopCount();
+    /// Position along the gradient.
+    float stopOffset(int index);
+    /// Straight color including stop opacity.
+    Color stopColor(int index);
+}

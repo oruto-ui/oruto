@@ -57,7 +57,7 @@ public final class FontSubsetter {
                 if (face.hasTable(TableTag.of(tag))) copy(face, tables, TableTag.of(tag));
         } else {
             for (int id : chosen) keep[index(id, n)] = 1;
-            tables.put(CFF.value(), new Cff().subset(bytes(face, CFF), keep));
+            tables.put(CFF.value(), new CFF().subset(bytes(face, CFF), keep));
         }
         var map = new LinkedHashMap<Integer, Integer>();
         for (int i = 0; i < n; i++) if (keep[i] != 0)
@@ -93,13 +93,13 @@ public final class FontSubsetter {
         tables.put(POST.value(), post.putInt(0, 0x30000).array());
         if (options.retainNameTable() && face.hasTable(NAME)) tables.put(NAME.value(), names(face));
         if (options.retainKerning() && face.hasTable(KERN)) kern(face, tables, map);
-        var output = new Sfnt.Face(tt ? 0x10000 : 0x4f54544f, tables);
-        return new SubsetResult(Sfnt.write(0, List.of(output)), map, count);
+        var output = new SFNT.Face(tt ? 0x10000 : 0x4f54544f, tables);
+        return new SubsetResult(SFNT.write(0, List.of(output)), map, count);
     }
 
     private static MemorySegment data(FontFace face, TableTag tag) {
         var data = Objects.requireNonNull(face.tableData(tag));
-        require(data.byteSize() <= Sfnt.LIMIT);
+        require(data.byteSize() <= SFNT.LIMIT);
         return data;
     }
 

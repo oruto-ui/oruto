@@ -7,18 +7,18 @@ import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.focus.*;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.spi.controller.UiNavigationAction;
+import org.glavo.oruto.spi.controller.UINavigationAction;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
-import static org.glavo.oruto.spi.controller.UiNavigationAction.*;
+import static org.glavo.oruto.spi.controller.UINavigationAction.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /// Edit feedback also applies to focus acquired without a ring.
 @NotNullByDefault
 final class SliderEditModeTest {
     /// Routes a controller action through the current hit snapshot.
-    private static void send(UiRuntime ui, UiNavigationAction action) {
+    private static void send(UiRuntime ui, UINavigationAction action) {
         assertTrue(ui.inputDispatcher().dispatch(new UiNavigationEvent(action, false, 1, 1)));
     }
 

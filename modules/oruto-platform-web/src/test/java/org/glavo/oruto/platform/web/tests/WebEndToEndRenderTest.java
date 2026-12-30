@@ -7,7 +7,7 @@ import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.image.ImageCodecRegistry;
 import org.glavo.oruto.platform.web.WebPlatformHost;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.*;
@@ -109,7 +109,7 @@ final class WebEndToEndRenderTest {
     @Test void controlsPopupAndDpr() {
         try (var host = new WebPlatformHost();
              var window = host.createWindow(new WindowDescriptor("Test", new Size(640, 360), true, true));
-             var session = new WindowHostSession(host, window, new UiRuntime(), new CpuSurfacePresenter()::present,
+             var session = new WindowHostSession(host, window, new UiRuntime(), new CPUSurfacePresenter()::present,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var clicks = new AtomicInteger();
             var button = ActionButton.of("Run", clicks::incrementAndGet);

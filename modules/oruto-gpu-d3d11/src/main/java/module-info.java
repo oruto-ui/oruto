@@ -6,5 +6,5 @@ module org.glavo.oruto.gpu.d3d11 {
     requires transitive org.glavo.oruto.spi;
 
     exports org.glavo.oruto.gpu.d3d11;
-    provides org.glavo.oruto.spi.gpu.GpuHalProvider with org.glavo.oruto.gpu.d3d11.D3D11GpuHalProvider;
+    provides org.glavo.oruto.spi.gpu.GPUBackendProvider with org.glavo.oruto.gpu.d3d11.D3D11GpuHalProvider;
 }

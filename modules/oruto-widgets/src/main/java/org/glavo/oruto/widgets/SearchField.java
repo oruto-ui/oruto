@@ -2,7 +2,7 @@ package org.glavo.oruto.widgets;
 
 import org.glavo.oruto.base.reactive.*;
 import org.glavo.oruto.core.input.*;
-import org.glavo.oruto.spi.ime.ImeInputMode;
+import org.glavo.oruto.spi.ime.IMEInputMode;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.theme.ControlSize;
 import org.jetbrains.annotations.*;
@@ -14,7 +14,7 @@ import java.util.function.Consumer;
 public final class SearchField extends TextField {
     private SearchField(String initial, @Nullable ReadableSignal<String> source, Consumer<String> change) {
         super(initial, source, change);
-        leadingIcon(StandardIcon.SEARCH).clearable(true).inputMode(ImeInputMode.SEARCH);
+        leadingIcon(StandardIcon.SEARCH).clearable(true).inputMode(IMEInputMode.SEARCH);
         onKey(EventPhase.CAPTURING, cx -> {
             var key = cx.event();
             if (key.action() == KeyAction.DOWN && key.physicalKey() == PhysicalKey.ESCAPE

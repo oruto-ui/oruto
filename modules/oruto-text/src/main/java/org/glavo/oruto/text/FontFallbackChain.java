@@ -153,7 +153,7 @@ public final class FontFallbackChain {
     private static boolean color(FontEntry font, int glyph) {
         var face = font.face();
         return face.hasColorOutlines() && face.hasColorGlyph(glyph)
-                || face.hasSvgGlyph(glyph)
+                || face.hasSVGGlyph(glyph)
                 || face.hasBitmapStrikes() && face.hasBitmapGlyph(glyph);
     }
 

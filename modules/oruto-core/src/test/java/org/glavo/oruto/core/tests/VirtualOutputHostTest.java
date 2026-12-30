@@ -45,7 +45,7 @@ class VirtualOutputHostTest {
     /// Transparent rendering survives signal updates and physical reallocation.
     @Test void frames() {
         var clock = new long[]{10};
-        var cpu = new CpuSurfacePresenter(new SceneRenderResources(ImageResourceResolver.EMPTY, CoreEndToEndRenderTest.OUTLINES));
+        var cpu = new CPUSurfacePresenter(new SceneRenderResources(ImageResourceResolver.EMPTY, CoreEndToEndRenderTest.OUTLINES));
         var host = new VirtualOutputHost(() -> clock[0], 1);
         var surface = host.createWindow(new WindowDescriptor("Capture", new Size(320, 200), false, false));
         var frames = new ArrayList<Long>();

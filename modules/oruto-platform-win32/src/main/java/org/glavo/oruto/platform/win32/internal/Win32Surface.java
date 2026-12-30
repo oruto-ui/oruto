@@ -5,7 +5,7 @@ import org.glavo.oruto.base.geometry.IntSize;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.spi.a11y.AccessibilityCapability;
-import org.glavo.oruto.spi.ime.ImeInputCapability;
+import org.glavo.oruto.spi.ime.IMEInputCapability;
 import org.glavo.oruto.spi.surface.*;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -468,7 +468,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
     }
 
     /// Returns the IME capability associated with this surface.
-    ImeInputCapability imeCapability() {
+    IMEInputCapability imeCapability() {
         return ime;
     }
 
@@ -487,7 +487,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
         if (capabilityType == DropTargetCapability.class || capabilityType == CursorCapability.class) {
             return capabilityType.cast(desktop);
         }
-        if (capabilityType == ImeInputCapability.class) return capabilityType.cast(imeCapability());
+        if (capabilityType == IMEInputCapability.class) return capabilityType.cast(imeCapability());
         if (capabilityType == AccessibilityCapability.class) return capabilityType.cast(uia);
         if (capabilityType == WindowBackdropCapability.class && this instanceof WindowSurface
                 || capabilityType == OverlayCapability.class

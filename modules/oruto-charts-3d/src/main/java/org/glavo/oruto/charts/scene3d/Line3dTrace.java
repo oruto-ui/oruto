@@ -7,7 +7,7 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// 3D trajectory / polyline trace rendered using {@code GpuTopology.LINES} with {@code NaN} gap breaking
+/// 3D trajectory / polyline trace rendered using {@code GPUTopology.LINES} with {@code NaN} gap breaking
 /// and optional continuous per-vertex color mapping.
 @NotNullByDefault
 public final class Line3dTrace implements Trace3d {

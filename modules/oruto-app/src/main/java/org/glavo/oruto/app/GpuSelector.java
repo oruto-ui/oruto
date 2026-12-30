@@ -1,6 +1,6 @@
 package org.glavo.oruto.app;
 
-import org.glavo.oruto.spi.gpu.GpuAdapterInfo;
+import org.glavo.oruto.spi.gpu.GPUAdapterInfo;
 import org.glavo.oruto.spi.host.HostEnvironmentInfo;
 import org.glavo.oruto.spi.surface.NativeSurfaceKind;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -13,6 +13,6 @@ import java.util.List;
 @NotNullByDefault
 public interface GpuSelector {
     /// Returns the adapters to try in order, or an empty list to use software rendering.
-    @Unmodifiable List<GpuAdapterInfo> select(@Unmodifiable List<GpuAdapterInfo> adapters,
+    @Unmodifiable List<GPUAdapterInfo> select(@Unmodifiable List<GPUAdapterInfo> adapters,
                                              NativeSurfaceKind surfaceKind, HostEnvironmentInfo env);
 }

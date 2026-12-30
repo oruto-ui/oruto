@@ -82,7 +82,7 @@ class FontZeroAllocationTest {
         var bean = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
         if (!bean.isThreadAllocatedMemoryEnabled()) bean.setThreadAllocatedMemoryEnabled(true);
         var tt = FontFace.parse(new TestFontBuilder().build());
-        var compact = CffOutlineTest.classic(false);
+        var compact = CFFOutlineTest.classic(false);
         for (int pass = 0; pass < 3; pass++) {
             long start = bean.getCurrentThreadAllocatedBytes();
             for (int i = 0; i < 20000; i++) {
@@ -111,7 +111,7 @@ class FontZeroAllocationTest {
     void cffNoAllocations() {
         var bean = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
         if (!bean.isThreadAllocatedMemoryEnabled()) bean.setThreadAllocatedMemoryEnabled(true);
-        var font = CffOutlineTest.classic(false);
+        var font = CFFOutlineTest.classic(false);
         var scratch = new GlyphOutlineScratch();
         var sink = new OutlineProbe();
         for (int i = 0; i < 40000; i++) {

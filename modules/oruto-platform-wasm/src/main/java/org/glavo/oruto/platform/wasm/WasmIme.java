@@ -13,13 +13,13 @@ import java.util.function.Consumer;
 
 /// Browser keyboard and composition session for a canvas and its focused editor.
 @NotNullByDefault
-final class WasmIme implements ImeInputCapability, AutoCloseable {
+final class WasmIme implements IMEInputCapability, AutoCloseable {
     /// Canvas-local keyboard handlers and transient native editor.
     final JSObject binding;
     /// Receiver for the current editor session.
-    private @Nullable Consumer<ImeEvent> listener;
+    private @Nullable Consumer<IMEEvent> listener;
     /// Active input purpose, or null when no editor is focused.
-    private @Nullable ImeInputMode mode;
+    private @Nullable IMEInputMode mode;
     /// Last candidate position in canvas coordinates.
     private @Nullable Rect caret;
     /// Selection mirrored for synchronous clipboard events, never for passwords.
@@ -37,17 +37,17 @@ final class WasmIme implements ImeInputCapability, AutoCloseable {
     static native void replaceCanvas(JSObject input, JSObject next);
 
     /// Replaces the active editor callback.
-    @Override public void setListener(@Nullable Consumer<ImeEvent> listener) {
+    @Override public void setListener(@Nullable Consumer<IMEEvent> listener) {
         if (!closed) this.listener = listener;
     }
 
     /// Uses the default editing hints for this purpose.
-    @Override public void setActive(boolean active, ImeInputMode mode) {
-        setActive(active, ImeInputOptions.of(mode));
+    @Override public void setActive(boolean active, IMEInputMode mode) {
+        setActive(active, IMEInputOptions.of(mode));
     }
 
     /// Starts a fresh DOM editing session or returns focus to the canvas.
-    @Override public void setActive(boolean active, ImeInputOptions options) {
+    @Override public void setActive(boolean active, IMEInputOptions options) {
         if (closed) return;
         mode = active ? options.mode() : null;
         caret = null;
@@ -58,7 +58,7 @@ final class WasmIme implements ImeInputCapability, AutoCloseable {
 
     /// Clipboard events need only the current non-sensitive selection.
     @Override public boolean needsSurroundingText() {
-        return mode != null && mode != ImeInputMode.PASSWORD;
+        return mode != null && mode != IMEInputMode.PASSWORD;
     }
 
     /// Mirrors only selected text, leaving the document in the toolkit.
@@ -71,7 +71,7 @@ final class WasmIme implements ImeInputCapability, AutoCloseable {
     }
 
     /// Tracks the logical insertion point independently of the canvas backing store.
-    @Override public void updateAnchor(ImeAnchor anchor) {
+    @Override public void updateAnchor(IMEAnchor anchor) {
         if (mode == null || anchor.caretLogical().equals(caret)) return;
         caret = anchor.caretLogical();
         position(binding, caret.x(), caret.maxY());
@@ -83,9 +83,9 @@ final class WasmIme implements ImeInputCapability, AutoCloseable {
     }
 
     /// Applies the browser's UTF-16 text to the current selection.
-    void accept(ImeEventKind kind, String text) {
+    void accept(IMEEventKind kind, String text) {
         if (needsSurroundingText() && listener != null) {
-            listener.accept(new ImeEvent(kind, text, -1, -1, List.of(), text.length(), text.length()));
+            listener.accept(new IMEEvent(kind, text, -1, -1, List.of(), text.length(), text.length()));
         }
     }
 

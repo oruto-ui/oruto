@@ -23,7 +23,7 @@ import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
-import org.glavo.oruto.svg.SvgDocument;
+import org.glavo.oruto.svg.SVGDocument;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.widgets.ActionButton;
@@ -184,7 +184,7 @@ class OrutoApp40ATest {
             assertNotNull(assets.resolveImage(imageId));
             assertEquals(2, assets.resolveImage(imageId).width());
 
-            var svg = SvgDocument.parse(svgXml);
+            var svg = SVGDocument.parse(svgXml);
             assertEquals(24f, svg.intrinsicSize().width());
             assertEquals(24f, svg.intrinsicSize().height());
 

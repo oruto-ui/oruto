@@ -11,7 +11,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.resource.SceneAlphaMode;
 import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.scene.resource.RenderStats;
-import org.glavo.oruto.render.cpu.CpuRenderTarget;
+import org.glavo.oruto.render.cpu.CPURenderTarget;
 import org.glavo.oruto.scene.resource.SceneImageView;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.render.cpu.internal.sdf.BrushEvaluator;
@@ -91,19 +91,19 @@ public final class TilePipeline {
 
     /// Renders a single logical rectangle.
     public void render(@Nullable Scene scene, @Nullable DisplayList list, Color clear, float factor,
-                       CpuRenderTarget target, SceneRenderResources resources, @Nullable Rect damage) {
+                       CPURenderTarget target, SceneRenderResources resources, @Nullable Rect damage) {
         render(scene, list, clear, factor, target, resources, damage == null ? null : DamageRegion.of(damage));
     }
 
     /// Renders a retained tree or a single immutable fragment.
     public void render(@Nullable Scene scene, @Nullable DisplayList list, Color clear, float factor,
-                       CpuRenderTarget target, SceneRenderResources resources, @Nullable DamageRegion damage) {
+                       CPURenderTarget target, SceneRenderResources resources, @Nullable DamageRegion damage) {
         render(scene, list, clear, factor, target, resources, null, damage);
     }
 
     /// Renders with the same sample for backdrop planning and drawing.
     public void render(@Nullable Scene scene, @Nullable DisplayList list, Color clear, float factor,
-                       CpuRenderTarget target, SceneRenderResources resources, @Nullable EvaluatedPose pose,
+                       CPURenderTarget target, SceneRenderResources resources, @Nullable EvaluatedPose pose,
                        @Nullable DamageRegion damage) {
         long start = System.nanoTime();
         if (damage != null && damage.isEmpty()) {
@@ -180,7 +180,7 @@ public final class TilePipeline {
                     if (!rect.equals(region.bounds()) || region.pixelLayout() != constraints.pixelLayout()) {
                         throw new IllegalArgumentException("Unexpected region bounds or pixel layout");
                     }
-                    var target = CpuRenderTarget.of(region.pixels(), rect.width(), rect.height(), region.strideBytes(),
+                    var target = CPURenderTarget.of(region.pixels(), rect.width(), rect.height(), region.strideBytes(),
                             format, alpha, ColorSpace.SRGB, constraints.dither());
                     boolean parallel = output.bindRegion(target, rect, width, height, parallel(target, ends[k] - starts[k]));
                     dispatch(starts[k], ends[k], parallel);
@@ -273,7 +273,7 @@ public final class TilePipeline {
     }
 
     /// A thumbnail can read millions of samples in just a few output tiles.
-    private boolean parallel(CpuRenderTarget target, int count) {
+    private boolean parallel(CPURenderTarget target, int count) {
         return workers.parallelism() > 1 && count >= (t.largeReduction ? 2 : 64) && independent(target);
     }
 
@@ -292,7 +292,7 @@ public final class TilePipeline {
     }
 
     /// Confined sources require the calling thread, aliased sources require serial visit order.
-    private boolean independent(CpuRenderTarget target) {
+    private boolean independent(CPURenderTarget target) {
         @Nullable SceneImageView previous = null;
         for (int i = 0; i < t.imageCount; i++) {
             @Nullable var image = t.image[i];
@@ -342,9 +342,9 @@ public final class TilePipeline {
             @Nullable SceneImageView image = t.image[i];
             if (image == null) continue;
             if (image.pixelFormat() == ScenePixelFormat.RGBA16_FLOAT
-                    || image.colorSpace().isWideGamut() || image.colorSpace().isHdr()) {
+                    || image.colorSpace().isWideGamut() || image.colorSpace().isHDR()) {
                 wideOrHdrImage = true;
-                if (image.pixelFormat() == ScenePixelFormat.RGBA16_FLOAT || image.colorSpace().isHdr()) {
+                if (image.pixelFormat() == ScenePixelFormat.RGBA16_FLOAT || image.colorSpace().isHDR()) {
                     peak = Float.POSITIVE_INFINITY;
                 }
                 break;

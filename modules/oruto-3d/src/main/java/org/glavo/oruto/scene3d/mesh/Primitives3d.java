@@ -3,8 +3,8 @@ package org.glavo.oruto.scene3d.mesh;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.scene3d.Texture3d;
 import org.glavo.oruto.scene3d.math.Vec3;
-import org.glavo.oruto.spi.gpu.GpuFilterMode;
-import org.glavo.oruto.spi.gpu.GpuTopology;
+import org.glavo.oruto.spi.gpu.GPUFilterMode;
+import org.glavo.oruto.spi.gpu.GPUTopology;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Procedural 3D primitive mesh generators using counter-clockwise ({@code CCW}) outward-facing winding.
@@ -23,7 +23,7 @@ public final class Primitives3d {
         float hx = width * 0.5f;
         float hy = height * 0.5f;
         float hz = depth * 0.5f;
-        var b = Mesh3d.builder(GpuTopology.TRIANGLES);
+        var b = Mesh3d.builder(GPUTopology.TRIANGLES);
         // +Z front
         addQuad(b, new Vec3(-hx, -hy, hz), new Vec3(hx, -hy, hz), new Vec3(hx, hy, hz), new Vec3(-hx, hy, hz),
                 Vec3.UNIT_Z, color);
@@ -68,7 +68,7 @@ public final class Primitives3d {
     public static Mesh3d uvSphere(float radius, int slices, int stacks, Color color) {
         int s = Math.max(3, slices);
         int st = Math.max(2, stacks);
-        var b = Mesh3d.builder(GpuTopology.TRIANGLES);
+        var b = Mesh3d.builder(GPUTopology.TRIANGLES);
         for (int stack = 0; stack <= st; stack++) {
             double v = (double) stack / st;
             double phi = v * Math.PI;
@@ -109,7 +109,7 @@ public final class Primitives3d {
         int seg = Math.max(3, segments);
         float hy = height * 0.5f;
         float slope = (radiusBottom - radiusTop) / Math.max(1e-5f, height);
-        var b = Mesh3d.builder(GpuTopology.TRIANGLES);
+        var b = Mesh3d.builder(GPUTopology.TRIANGLES);
         int sideBase = b.vertexCount();
         for (int i = 0; i <= seg; i++) {
             double u = (double) i / seg;
@@ -169,7 +169,7 @@ public final class Primitives3d {
     public static Mesh3d torus(float majorRadius, float minorRadius, int majorSegments, int minorSegments, Color color) {
         int maj = Math.max(3, majorSegments);
         int min = Math.max(3, minorSegments);
-        var b = Mesh3d.builder(GpuTopology.TRIANGLES);
+        var b = Mesh3d.builder(GPUTopology.TRIANGLES);
         for (int i = 0; i <= maj; i++) {
             double u = (double) i / maj;
             double phi = u * Math.PI * 2.0;
@@ -206,7 +206,7 @@ public final class Primitives3d {
         int sz = Math.max(1, segsZ);
         float hw = width * 0.5f;
         float hd = depth * 0.5f;
-        var b = Mesh3d.builder(GpuTopology.TRIANGLES);
+        var b = Mesh3d.builder(GPUTopology.TRIANGLES);
         for (int z = 0; z <= sz; z++) {
             float v = (float) z / sz;
             float pz = -hd + v * depth;
@@ -229,10 +229,10 @@ public final class Primitives3d {
         return b.build();
     }
 
-    /// Creates an XZ reference grid at {@code y = 0} using {@link GpuTopology#LINES}.
+    /// Creates an XZ reference grid at {@code y = 0} using {@link GPUTopology#LINES}.
     public static Mesh3d gridLines(float halfExtent, int divisions, Color majorColor, Color minorColor) {
         int div = Math.max(2, divisions);
-        var b = Mesh3d.builder(GpuTopology.LINES);
+        var b = Mesh3d.builder(GPUTopology.LINES);
         for (int i = 0; i <= div; i++) {
             float t = -halfExtent + (2f * halfExtent * i) / div;
             boolean major = div % 2 == 0 && i == div / 2;
@@ -247,9 +247,9 @@ public final class Primitives3d {
         return b.build();
     }
 
-    /// Creates RGB coordinate axes from the origin (X=red, Y=green, Z=blue) using {@link GpuTopology#LINES}.
+    /// Creates RGB coordinate axes from the origin (X=red, Y=green, Z=blue) using {@link GPUTopology#LINES}.
     public static Mesh3d axesLines(float length) {
-        var b = Mesh3d.builder(GpuTopology.LINES);
+        var b = Mesh3d.builder(GPUTopology.LINES);
         Color red = Color.argb8(0xffef4444);
         Color green = Color.argb8(0xff22c55e);
         Color blue = Color.argb8(0xff3b82f6);
@@ -269,8 +269,8 @@ public final class Primitives3d {
     public static Texture3d checkerTexture(int size, int tileSize, Color a, Color b) {
         int s = Math.max(2, size);
         int t = Math.max(1, tileSize);
-        int rgbaA = a.toRgba8();
-        int rgbaB = b.toRgba8();
+        int rgbaA = a.toRGBA8();
+        int rgbaB = b.toRGBA8();
         byte[] pixels = new byte[s * s * 4];
         for (int y = 0; y < s; y++) {
             int ty = y / t;
@@ -283,6 +283,6 @@ public final class Primitives3d {
                 pixels[off + 3] = (byte) (c & 0xff);
             }
         }
-        return Texture3d.ofRgba8(s, s, pixels, GpuFilterMode.NEAREST);
+        return Texture3d.ofRgba8(s, s, pixels, GPUFilterMode.NEAREST);
     }
 }

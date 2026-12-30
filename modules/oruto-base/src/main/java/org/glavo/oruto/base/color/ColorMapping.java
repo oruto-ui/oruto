@@ -153,30 +153,30 @@ public final class ColorMapping {
         switch (target) {
             case SRGB -> {
                 gamutMapToUnitCube(out, offset);
-                out[offset] = Color.linearToSrgb(out[offset]);
-                out[offset + 1] = Color.linearToSrgb(out[offset + 1]);
-                out[offset + 2] = Color.linearToSrgb(out[offset + 2]);
+                out[offset] = Color.linearToSRGB(out[offset]);
+                out[offset + 1] = Color.linearToSRGB(out[offset + 1]);
+                out[offset + 2] = Color.linearToSRGB(out[offset + 2]);
             }
             case LINEAR_SRGB -> gamutMapToUnitCube(out, offset);
             case EXTENDED_LINEAR_SRGB -> {
                 // Already extended linear sRGB after tone mapping.
             }
             case DISPLAY_P3 -> {
-                Color.linearSrgbToDisplayP3(tr, tg, tb, out, offset);
+                Color.linearSRGBToDisplayP3(tr, tg, tb, out, offset);
                 gamutMapToRange(out, offset, headroom, LUMA_P3_R, LUMA_P3_G, LUMA_P3_B);
-                out[offset] = Color.linearToSrgb(out[offset]);
-                out[offset + 1] = Color.linearToSrgb(out[offset + 1]);
-                out[offset + 2] = Color.linearToSrgb(out[offset + 2]);
+                out[offset] = Color.linearToSRGB(out[offset]);
+                out[offset + 1] = Color.linearToSRGB(out[offset + 1]);
+                out[offset + 2] = Color.linearToSRGB(out[offset + 2]);
             }
             case REC2020 -> {
-                Color.linearSrgbToRec2020(tr, tg, tb, out, offset);
+                Color.linearSRGBToRec2020(tr, tg, tb, out, offset);
                 gamutMapToRange(out, offset, 1.0f, LUMA_REC2020_R, LUMA_REC2020_G, LUMA_REC2020_B);
                 out[offset] = Color.linearToRec2020(out[offset]);
                 out[offset + 1] = Color.linearToRec2020(out[offset + 1]);
                 out[offset + 2] = Color.linearToRec2020(out[offset + 2]);
             }
             case REC2100_PQ -> {
-                Color.linearSrgbToRec2020(tr, tg, tb, out, offset);
+                Color.linearSRGBToRec2020(tr, tg, tb, out, offset);
                 float maxLinear = Math.min(headroom, Color.PQ_PEAK_NITS / whiteNits);
                 gamutMapToRange(out, offset, maxLinear, LUMA_REC2020_R, LUMA_REC2020_G, LUMA_REC2020_B);
                 out[offset] = Color.nitsToPq(out[offset] * whiteNits);
@@ -184,7 +184,7 @@ public final class ColorMapping {
                 out[offset + 2] = Color.nitsToPq(out[offset + 2] * whiteNits);
             }
             case REC2100_HLG -> {
-                Color.linearSrgbToRec2020(tr, tg, tb, out, offset);
+                Color.linearSRGBToRec2020(tr, tg, tb, out, offset);
                 float maxLinear = Math.min(headroom, (float) (HLG_NOMINAL_PEAK_NITS / whiteNits));
                 gamutMapToRange(out, offset, maxLinear, LUMA_REC2020_R, LUMA_REC2020_G, LUMA_REC2020_B);
                 double dr = Math.max(0.0, out[offset] * (whiteNits / HLG_NOMINAL_PEAK_NITS));

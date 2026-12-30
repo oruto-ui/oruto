@@ -205,7 +205,7 @@ public final class RichTextWidget extends TextBlock {
         var highlights = new ArrayList<Highlight>();
         var links = new ArrayList<Link>();
         int start = 0;
-        int end = result.lines().isEmpty() ? 0 : result.lines().getLast().endUtf16();
+        int end = result.lines().isEmpty() ? 0 : result.lines().getLast().endUTF16();
         for (var leaf : leaves) {
             int next = start + leaf.text().length() + (leaf.embed() == null ? 0 : 1);
             if (start < end && (leaf.background() != null || leaf.onClick() != null)) {

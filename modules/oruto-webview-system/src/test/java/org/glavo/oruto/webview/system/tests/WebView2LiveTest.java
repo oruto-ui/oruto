@@ -15,7 +15,7 @@ import org.glavo.oruto.render.gpu.*;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.external.ExternalSharedFrame;
 import org.glavo.oruto.spi.external.SharedTextureImportCapability;
-import org.glavo.oruto.spi.gpu.GpuReadbackCapability;
+import org.glavo.oruto.spi.gpu.GPUReadbackCapability;
 import org.glavo.oruto.spi.output.SharedTextureExportCapability;
 import org.glavo.oruto.spi.output.SharedTextureHandleKind;
 import java.lang.foreign.MemorySegment;
@@ -23,9 +23,9 @@ import java.lang.foreign.ValueLayout;
 import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
-import org.glavo.oruto.spi.ime.ImeEvent;
-import org.glavo.oruto.spi.ime.ImeEventKind;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
+import org.glavo.oruto.spi.ime.IMEEvent;
+import org.glavo.oruto.spi.ime.IMEEventKind;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.platform.win32.Win32PlatformHost;
 import org.glavo.oruto.platform.win32.internal.Win32EventLoop;
@@ -198,9 +198,9 @@ class WebView2LiveTest {
         int w = Math.round(scene.viewportSize().width() * scene.scaleFactor());
         int h = Math.round(scene.viewportSize().height() * scene.scaleFactor());
         var pixels = MemorySegment.ofArray(new int[w * h]);
-        var target = CpuRenderTarget.of(pixels, w, h, w * 4, ScenePixelFormat.BGRA8_UNORM,
+        var target = CPURenderTarget.of(pixels, w, h, w * 4, ScenePixelFormat.BGRA8_UNORM,
                 SceneAlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
-        new CpuRenderer().render(scene, target, resources);
+        new CPURenderer().render(scene, target, resources);
         if (pixels.getAtIndex(ValueLayout.JAVA_INT, w * (h / 2) + w / 2) != 0xffff0000) return false;
         assertEquals(0xff000000, pixels.getAtIndex(ValueLayout.JAVA_INT, 8 * w + 8));
         CompletableFuture.runAsync(() -> sharedComposite(session, scene, w, h)).join();
@@ -212,22 +212,22 @@ class WebView2LiveTest {
         try (var device = D3D11GpuHal.createDefault()) {
             var imports = Objects.requireNonNull(device.queryCapability(SharedTextureImportCapability.class));
             if (!imports.supportsSharedImport()) return;
-            var downloads = Objects.requireNonNull(device.queryCapability(GpuReadbackCapability.class));
-            var empty = GpuRenderResources.EMPTY;
+            var downloads = Objects.requireNonNull(device.queryCapability(GPUReadbackCapability.class));
+            var empty = GPURenderResources.EMPTY;
             var releases = new java.util.concurrent.atomic.AtomicInteger();
-            var resources = new GpuRenderResources(empty.images(), empty.glyphs(), empty.colors(), id -> {
+            var resources = new GPURenderResources(empty.images(), empty.glyphs(), empty.colors(), id -> {
                 var lease = Objects.requireNonNull(session.resolveExternalSharedFrame(id), "Missing shared WebView2 frame");
                 assertEquals(SharedTextureHandleKind.DXGI_SHARED_HANDLE, lease.descriptor().kind());
-                assertEquals(GpuTextureFormat.BGRA8_UNORM, lease.descriptor().format());
-                var release = Objects.requireNonNull(lease.onGpuRelease());
-                return new GpuExternalSurface.SharedSurface(new ExternalSharedFrame(lease.revision(), lease.descriptor(),
+                assertEquals(GPUTextureFormat.BGRA8_UNORM, lease.descriptor().format());
+                var release = Objects.requireNonNull(lease.onGPURelease());
+                return new GPUExternalSurface.SharedSurface(new ExternalSharedFrame(lease.revision(), lease.descriptor(),
                         lease.premultipliedAlpha(), () -> {
                             release.run();
                             releases.incrementAndGet();
                         }, () -> fail("Unexpected WebView2 CPU fallback")));
             });
             try (var output = device.createTexture(SharedTextureExportCapability.renderDescriptor(
-                    w, h, GpuTextureFormat.BGRA8_UNORM, "Browser output")); var renderer = new GpuRenderer(device)) {
+                    w, h, GPUTextureFormat.BGRA8_UNORM, "Browser output")); var renderer = new GPURenderer(device)) {
                 var pixels = MemorySegment.ofArray(new int[w * h]);
                 for (int i = 0; i < 2; i++) {
                     renderer.renderToTexture(scene, output, resources, null);
@@ -287,7 +287,7 @@ class WebView2LiveTest {
                 channel.setFrameAvailableListener(() -> loop.post(() -> {
                     try {
                         var frame = Objects.requireNonNull(channel.pixelFrame());
-                        assertEquals(GpuTextureFormat.BGRA8_UNORM, frame.format());
+                        assertEquals(GPUTextureFormat.BGRA8_UNORM, frame.format());
                         int argb = frame.pixels().get(ValueLayout.JAVA_INT_UNALIGNED, 0);
                         if (stage[0] == 0 && argb == 0xffff0000) {
                             assertEquals(200, frame.width());
@@ -305,7 +305,7 @@ class WebView2LiveTest {
                             stage[0]++;
                             engine.sendKeyEvent(new KeyEvent(KeyAction.DOWN, PhysicalKey.UNKNOWN, "a", 0, host.nanoTime()));
                             engine.sendKeyEvent(new KeyEvent(KeyAction.DOWN, PhysicalKey.SPACE, null, 0, host.nanoTime()));
-                            engine.sendImeEvent(new ImeEvent(ImeEventKind.COMMIT, "b", -1, -1, List.of(), 1, 1));
+                            engine.sendImeEvent(new IMEEvent(IMEEventKind.COMMIT, "b", -1, -1, List.of(), 1, 1));
                         } else if (stage[0] == 3 && argb == 0xff00ff00) {
                             stage[0]++;
                             loop.requestExit();
@@ -320,7 +320,7 @@ class WebView2LiveTest {
                 @Nullable var red = held.get();
                 if (red != null) {
                     try { verifyRetiredFrame(red); }
-                    finally { Objects.requireNonNull(red.onGpuRelease()).run(); }
+                    finally { Objects.requireNonNull(red.onGPURelease()).run(); }
                 }
             }
         }
@@ -333,7 +333,7 @@ class WebView2LiveTest {
             if (!imports.supportsSharedImport()) return;
             try (var old = imports.importSharedTexture(frame.descriptor())) {
                 var copy = MemorySegment.ofArray(new int[200 * 140]);
-                Objects.requireNonNull(device.queryCapability(GpuReadbackCapability.class))
+                Objects.requireNonNull(device.queryCapability(GPUReadbackCapability.class))
                         .readback(old.texture(), copy, 200 * 4);
                 assertEquals(0xffff0000, copy.get(ValueLayout.JAVA_INT, 0));
             }

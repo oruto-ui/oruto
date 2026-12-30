@@ -4,10 +4,10 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.scene.raster.RasterWorkers;
 import org.glavo.oruto.scene3d.math.Mat4;
 import org.glavo.oruto.scene3d.mesh.Mesh3d;
-import org.glavo.oruto.spi.gpu.GpuCompareOp;
-import org.glavo.oruto.spi.gpu.GpuDepthState;
-import org.glavo.oruto.spi.gpu.GpuFilterMode;
-import org.glavo.oruto.spi.gpu.GpuTopology;
+import org.glavo.oruto.spi.gpu.GPUCompareOp;
+import org.glavo.oruto.spi.gpu.GPUDepthState;
+import org.glavo.oruto.spi.gpu.GPUFilterMode;
+import org.glavo.oruto.spi.gpu.GPUTopology;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.ByteOrder;
@@ -16,7 +16,7 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Pure-Java software Z-buffer rasterizer matching {@code Oruto3dShaders}'s canonical {@code [0, 1]} clip depth,
+/// Pure-Java software Z-buffer rasterizer matching {@code Oruto3DShaders}'s canonical {@code [0, 1]} clip depth,
 /// CCW front-face culling, perspective-correct interpolation, hemisphere/Blinn-Phong lighting, and premultiplied
 /// linear-to-sRGB output.
 ///
@@ -128,7 +128,7 @@ public final class Software3dRasterizer {
     private int batchSize(Scene3d scene, int start, Node3d first) {
         Mesh3d mesh = first.mesh();
         int indices = mesh.indexCount();
-        if (draws.count - start < 8 || mesh.topology() != GpuTopology.TRIANGLES
+        if (draws.count - start < 8 || mesh.topology() != GPUTopology.TRIANGLES
                 || indices > 1024 || indices < mesh.vertexCount()) return 1;
         int limit = Math.min(draws.count - start, INSTANCE_INDEX_LIMIT / indices);
         int n = 1;
@@ -156,7 +156,7 @@ public final class Software3dRasterizer {
         int matrix = index * 16;
         float tr = tint.c0(), tg = tint.c1(), tb = tint.c2(), ta = tint.alpha();
 
-        if (mesh.topology() == GpuTopology.LINES) {
+        if (mesh.topology() == GPUTopology.LINES) {
             for (int i = 0; i < idxCount; i += 2) {
                 int i0 = mesh.indexAt(i);
                 int i1 = mesh.indexAt(i + 1);
@@ -420,7 +420,7 @@ public final class Software3dRasterizer {
 
         float dx = x1 - x0, dy = y1 - y0;
         int steps = Math.max(1, (int) Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))));
-        GpuDepthState depth = mat.depthState();
+        GPUDepthState depth = mat.depthState();
         boolean blend = mat.transparent();
 
         float r0 = polyA[o0 + 9], g0 = polyA[o0 + 10], b0 = polyA[o0 + 11], a0 = polyA[o0 + 12];
@@ -496,7 +496,7 @@ public final class Software3dRasterizer {
         int maxY = SoftwareTriangleBins.last(y0, y1, y2, bottom);
         if (minX > maxX || minY > maxY) return;
 
-        GpuDepthState depth = mat.depthState();
+        GPUDepthState depth = mat.depthState();
         boolean blend = mat.transparent(), lit = mat.lit();
         float specStrength = mat.specularStrength(), shininess = mat.shininess(), alphaCutoff = mat.alphaCutoff();
         @Nullable Texture3d tex = mat.albedoTexture();
@@ -570,7 +570,7 @@ public final class Software3dRasterizer {
                         ny *= invLen;
                         nz *= invLen;
                     }
-                    // Two-sided lighting: match Oruto3dShaders normal flip toward camera ray.
+                    // Two-sided lighting: match Oruto3DShaders normal flip toward camera ray.
                     if (nx * vx + ny * vy + nz * vz < 0f) {
                         nx = -nx;
                         ny = -ny;
@@ -615,7 +615,7 @@ public final class Software3dRasterizer {
     }
 
     /// Tests fragment depth {@code z} against stored {@code dst} using {@code op}.
-    private static boolean passesDepth(float z, float dst, GpuCompareOp op) {
+    private static boolean passesDepth(float z, float dst, GPUCompareOp op) {
         return switch (op) {
             case ALWAYS -> true;
             case LESS -> z < dst;
@@ -630,7 +630,7 @@ public final class Software3dRasterizer {
         int w = tex.width(), h = tex.height();
         float fu = u - (float) Math.floor(u);
         float fv = v - (float) Math.floor(v);
-        if (tex.filterMode() == GpuFilterMode.NEAREST) {
+        if (tex.filterMode() == GPUFilterMode.NEAREST) {
             int tx = Math.clamp((int) (fu * w), 0, w - 1);
             int ty = Math.clamp((int) (fv * h), 0, h - 1);
             int off = (ty * w + tx) * 4;
@@ -678,19 +678,19 @@ public final class Software3dRasterizer {
             int dst = pixels[idx], alpha = dst & 255;
             if (alpha != 0) {
                 float remaining = (alpha / 255f) * (1 - a);
-                pr += Color.premultipliedSrgb8ToLinear(dst >>> 24, alpha) * remaining;
-                pg += Color.premultipliedSrgb8ToLinear(dst >>> 16 & 255, alpha) * remaining;
-                pb += Color.premultipliedSrgb8ToLinear(dst >>> 8 & 255, alpha) * remaining;
+                pr += Color.premultipliedSRGB8ToLinear(dst >>> 24, alpha) * remaining;
+                pg += Color.premultipliedSRGB8ToLinear(dst >>> 16 & 255, alpha) * remaining;
+                pb += Color.premultipliedSRGB8ToLinear(dst >>> 8 & 255, alpha) * remaining;
                 a += remaining;
             }
         }
         if (a >= 1) {
-            pixels[idx] = (Color.linearToSrgb8(pr) << 24) | (Color.linearToSrgb8(pg) << 16)
-                    | (Color.linearToSrgb8(pb) << 8) | 255;
+            pixels[idx] = (Color.linearToSRGB8(pr) << 24) | (Color.linearToSRGB8(pg) << 16)
+                    | (Color.linearToSRGB8(pb) << 8) | 255;
         } else if (a > 0) {
-            pixels[idx] = (Color.linearToPremultipliedSrgb8(pr / a, a) << 24)
-                    | (Color.linearToPremultipliedSrgb8(pg / a, a) << 16)
-                    | (Color.linearToPremultipliedSrgb8(pb / a, a) << 8) | Math.round(a * 255);
+            pixels[idx] = (Color.linearToPremultipliedSRGB8(pr / a, a) << 24)
+                    | (Color.linearToPremultipliedSRGB8(pg / a, a) << 16)
+                    | (Color.linearToPremultipliedSRGB8(pb / a, a) << 8) | Math.round(a * 255);
         } else {
             pixels[idx] = 0;
         }

@@ -98,11 +98,11 @@ final class ControlsTest {
             press(ui, PhysicalKey.TAB);
             press(ui, PhysicalKey.HOME);
             press(ui, PhysicalKey.RIGHT);
-            assertEquals(1, field.selectionEndUtf16());
+            assertEquals(1, field.selectionEndUTF16());
             press(ui, PhysicalKey.RIGHT);
-            assertEquals(1 + family.length(), field.selectionStartUtf16());
+            assertEquals(1 + family.length(), field.selectionStartUTF16());
             press(ui, PhysicalKey.LEFT);
-            assertEquals(1, field.selectionStartUtf16());
+            assertEquals(1, field.selectionStartUTF16());
             press(ui, PhysicalKey.DELETE);
             assertEquals("A" + face, field.text());
             press(ui, PhysicalKey.END);
@@ -144,8 +144,8 @@ final class ControlsTest {
         field.style(s -> s.fontSize(20));
         try (var ui = mount(field)) {
             pointer(ui, 0, PointerAction.DOWN, 8 + 2 * 12);
-            assertEquals(2, field.selectionStartUtf16());
-            assertEquals(2, field.selectionEndUtf16());
+            assertEquals(2, field.selectionStartUTF16());
+            assertEquals(2, field.selectionEndUTF16());
             ui.commitFrame(2);
             assertNotNull(ui.lastScene());
         }
@@ -279,20 +279,20 @@ final class ControlsTest {
         try (var ui = mount(field)) {
             assertTrue(ui.focusManager().requestFocus(new FocusTarget(field, null), true));
             ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.A, null, KeyEvent.CTRL, 1));
-            assertEquals(0, field.selectionStartUtf16());
-            assertEquals(6, field.selectionEndUtf16());
+            assertEquals(0, field.selectionStartUTF16());
+            assertEquals(6, field.selectionEndUTF16());
             ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.HOME, null, 0, 2));
             ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.RIGHT, null, KeyEvent.SHIFT, 3));
             ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.RIGHT, null, KeyEvent.SHIFT, 4));
-            assertEquals(0, field.selectionStartUtf16());
-            assertEquals(2, field.selectionEndUtf16());
+            assertEquals(0, field.selectionStartUTF16());
+            assertEquals(2, field.selectionEndUTF16());
             assertTrue(field.performAction(null, SemanticAction.SET_TEXT, "line1\r\nline2"));
             assertEquals("line1 line2", field.text());
             pointer(ui, 1, PointerAction.DOWN, 8);
             pointer(ui, 1, PointerAction.MOVE, 8 + 3 * 12);
             pointer(ui, 1, PointerAction.UP, 8 + 3 * 12);
-            assertEquals(0, field.selectionStartUtf16());
-            assertEquals(3, field.selectionEndUtf16());
+            assertEquals(0, field.selectionStartUTF16());
+            assertEquals(3, field.selectionEndUTF16());
         }
         var locked = Signal.of("ok");
         var controlled = TextInput.controlled(locked, ignored -> {}).fonts(TestFonts.chain());
@@ -301,8 +301,8 @@ final class ControlsTest {
             controlled.select(1, 1);
             assertTrue(controlled.performAction(null, SemanticAction.SET_TEXT, "rejected"));
             assertEquals("ok", controlled.text());
-            assertEquals(1, controlled.selectionStartUtf16());
-            assertEquals(1, controlled.selectionEndUtf16());
+            assertEquals(1, controlled.selectionStartUTF16());
+            assertEquals(1, controlled.selectionEndUTF16());
         }
     }
 
@@ -314,8 +314,8 @@ final class ControlsTest {
         var root = org.glavo.oruto.core.widgets.Row.create().children(org.glavo.oruto.core.component.Show.when(show::get, () -> field));
         try (var ui = mount(root)) {
             assertTrue(ui.focusManager().requestFocus(new FocusTarget(field, null), true));
-            field.applyImeEvent(new org.glavo.oruto.spi.ime.ImeEvent(
-                    org.glavo.oruto.spi.ime.ImeEventKind.UPDATE_PREEDIT, "x", -1, -1, java.util.List.of(), 1, 1));
+            field.applyImeEvent(new org.glavo.oruto.spi.ime.IMEEvent(
+                    org.glavo.oruto.spi.ime.IMEEventKind.UPDATE_PREEDIT, "x", -1, -1, java.util.List.of(), 1, 1));
             assertTrue(field.hasPreedit());
             show.set(false);
             assertDoesNotThrow(() -> ui.commitFrame(1));
@@ -333,7 +333,7 @@ final class ControlsTest {
                     ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, action,
                             24, 20, time, ui.surfaceGeneration(), ui.commitVersion()));
                 }
-                int length = field.selectionEndUtf16() - field.selectionStartUtf16();
+                int length = field.selectionEndUTF16() - field.selectionStartUTF16();
                 assertEquals(i == 1 ? 5 : i == 2 ? 11 : 0, length);
             }
         }
@@ -346,20 +346,20 @@ final class ControlsTest {
         try (var ui = mount(field)) {
             assertTrue(ui.focusManager().requestFocus(new FocusTarget(field, null), true));
             ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.LEFT, null, KeyEvent.SHIFT, 1));
-            assertEquals(10, field.selectionStartUtf16());
-            assertEquals(11, field.selectionEndUtf16());
+            assertEquals(10, field.selectionStartUTF16());
+            assertEquals(11, field.selectionEndUTF16());
             // Ctrl+Tab and Alt+Space must not be consumed by keyboard navigation or text insertion.
             ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.TAB, "\t", 0, 2));
             assertEquals("hello world", field.text());
             field.select(field.text().length(), field.text().length());
-            field.applyImeEvent(new org.glavo.oruto.spi.ime.ImeEvent(
-                    org.glavo.oruto.spi.ime.ImeEventKind.COMMIT, "a\r\nb", -1, -1, java.util.List.of(), 4, 4));
+            field.applyImeEvent(new org.glavo.oruto.spi.ime.IMEEvent(
+                    org.glavo.oruto.spi.ime.IMEEventKind.COMMIT, "a\r\nb", -1, -1, java.util.List.of(), 4, 4));
             assertEquals("hello worlda b", field.text());
             // Password mode hides word boundaries from Ctrl+Left.
             field.passwordMode(true);
             field.select(field.text().length(), field.text().length());
             ui.inputDispatcher().dispatch(new KeyEvent(KeyAction.DOWN, PhysicalKey.LEFT, null, KeyEvent.CTRL, 3));
-            assertEquals(0, field.selectionStartUtf16());
+            assertEquals(0, field.selectionStartUTF16());
         }
     }
 

@@ -55,30 +55,30 @@ public class BackendSelectionTest {
 
     /// Indexed adapters discovered through the test service descriptor.
     @NotNullByDefault
-    public static final class Adapters implements GpuHalProvider {
+    public static final class Adapters implements GPUBackendProvider {
         /// Stable alias for testing GL selection.
         @Override public String id() { return "opengl"; }
         /// Synthetic backend.
-        @Override public GpuBackendKind kind() { return GpuBackendKind.MOCK; }
+        @Override public GPUBackendKind kind() { return GPUBackendKind.MOCK; }
         /// Lower priority than native providers.
         @Override public int priority() { return 0; }
         /// Hardware independent.
         @Override public boolean isAvailable() { return true; }
         /// Builds a descriptor in this provider's namespace.
-        private GpuAdapterInfo adapter(int index, String name, GpuAdapterKind type) {
-            return new GpuAdapterInfo(id(), kind(), index, name, 0, index, type, 0, null, index == 0);
+        private GPUAdapterInfo adapter(int index, String name, GPUAdapterKind type) {
+            return new GPUAdapterInfo(id(), kind(), index, name, 0, index, type, 0, null, index == 0);
         }
         /// Includes unsupported and deny-listed devices.
-        @Override public @Unmodifiable List<GpuAdapterInfo> enumerateAdapters(NativeSurfaceKind surface) {
-            return List.of(adapter(0, "integrated", GpuAdapterKind.INTEGRATED),
-                    adapter(1, "software", GpuAdapterKind.SOFTWARE),
-                    adapter(2, "broken", GpuAdapterKind.DISCRETE),
-                    adapter(3, "dedicated", GpuAdapterKind.DISCRETE));
+        @Override public @Unmodifiable List<GPUAdapterInfo> enumerateAdapters(NativeSurfaceKind surface) {
+            return List.of(adapter(0, "integrated", GPUAdapterKind.INTEGRATED),
+                    adapter(1, "software", GPUAdapterKind.SOFTWARE),
+                    adapter(2, "broken", GPUAdapterKind.DISCRETE),
+                    adapter(3, "dedicated", GPUAdapterKind.DISCRETE));
         }
         /// Uses the first adapter by default.
-        @Override public GpuHal create() { return create(0); }
+        @Override public GPUBackend create() { return create(0); }
         /// Exposes the selected index without opening a device.
-        @Override public GpuHal create(int index) { return new Failed("adapter-" + index); }
+        @Override public GPUBackend create(int index) { return new Failed("adapter-" + index); }
     }
 
     /// Selector results preserve ordering and carry adapter indices into device creation.
@@ -89,12 +89,12 @@ public class BackendSelectionTest {
             assertSame(env, info);
             assertEquals(kind, surface);
             assertThrows(UnsupportedOperationException.class, all::clear);
-            return all.stream().filter(a -> a.backendKind() == GpuBackendKind.MOCK)
+            return all.stream().filter(a -> a.backendKind() == GPUBackendKind.MOCK)
                     .filter(a -> !a.isSoftware() && !a.name().equals("broken"))
-                    .sorted(Comparator.comparing(GpuAdapterInfo::isDiscrete).reversed()).toList();
+                    .sorted(Comparator.comparing(GPUAdapterInfo::isDiscrete).reversed()).toList();
         });
         assertEquals(List.of("adapter-3", "adapter-0"), OrutoApp.selectGpuChain(config.build(), kind, env)
-                .stream().map(GpuHal::backendId).toList());
+                .stream().map(GPUBackend::backendId).toList());
         assertTrue(OrutoApp.selectGpuChain(config.gpuSelector((all, s, e) -> List.of()).build(), kind, env).isEmpty());
         assertEquals(4, OrutoApp.selectGpuChain(config.backendFallbackOrder(List.of("gl", "opengl")).build(),
                 kind, env).size());
@@ -113,8 +113,8 @@ public class BackendSelectionTest {
         var chosen = adapters.stream().filter(adapter -> !adapter.isSoftware()).findFirst().orElse(adapters.getFirst());
         var config = AppLaunchConfig.builder("Native", SIZE).gpuSelector((all, kind, env) -> {
             assertEquals(surface, kind);
-            return all.stream().filter(adapter -> adapter.backendKind() == GpuBackendKind.D3D11)
-                    .sorted(Comparator.comparing(GpuAdapterInfo::isSoftware)).limit(1).toList();
+            return all.stream().filter(adapter -> adapter.backendKind() == GPUBackendKind.D3D11)
+                    .sorted(Comparator.comparing(GPUAdapterInfo::isSoftware)).limit(1).toList();
         }).build();
         var candidates = OrutoApp.selectGpuChain(config, surface, HostEnvironmentInfo.current());
         assertEquals(1, candidates.size());
@@ -134,14 +134,14 @@ public class BackendSelectionTest {
 
     /// Device allocation failure before a swapchain exists.
     @NotNullByDefault
-    private record Failed(String backendId) implements GpuHal {
+    private record Failed(String backendId) implements GPUBackend {
         /// Always fails on the presentation thread.
-        @Override public GpuDevice createDevice() { throw new IllegalStateException("Device unavailable"); }
+        @Override public GPUDevice createDevice() { throw new IllegalStateException("Device unavailable"); }
     }
 
     /// In-memory GPU transport that acknowledges complete command streams immediately.
     @NotNullByDefault
-    private static final class Canvas implements GpuHal, WebGpuTransport {
+    private static final class Canvas implements GPUBackend, WebGpuTransport {
         /// Target window.
         private final Surface surface;
         /// Completed frames.
@@ -157,12 +157,12 @@ public class BackendSelectionTest {
         /// Target swapchain.
         @Override public Surface surface() { return surface; }
         /// Encodes real commands without a GPU.
-        @Override public GpuDevice createDevice() {
-            return new WebGpuDevice(this, 4096, GpuTextureFormat.BGRA8_UNORM, 0);
+        @Override public GPUDevice createDevice() {
+            return new WebGpuDevice(this, 4096, GPUTextureFormat.BGRA8_UNORM, 0);
         }
         /// Grants a frame while the connection is live.
         @Override public boolean acquire(WebGpuDevice device) {
-            if (lost) throw new GpuDeviceLostException("Lost");
+            if (lost) throw new GPUDeviceLostException("Lost");
             return true;
         }
         /// Completes one frame.

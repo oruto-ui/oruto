@@ -8,7 +8,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.UiRuntime;
 import org.glavo.oruto.core.font.FontManager;
 import org.glavo.oruto.core.host.VirtualOutputHost;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.spi.font.SystemFontCatalog;
 import org.glavo.oruto.spi.host.WindowDescriptor;
@@ -34,7 +34,7 @@ final class TextInputFeaturesTest {
             input.fonts(fonts.resolveChain(List.of("Fixture"), 400, FontSlant.NORMAL, FontSynthesis.NONE, Locale.ROOT));
             input.style(s -> s.fontSize(20).foreground(Color.BLACK));
             var window = host.createWindow(new WindowDescriptor("Field", size, false, false));
-            var cpu = new CpuSurfacePresenter(new SceneRenderResources(fonts.imageResolver(), fonts.outlineResolver(),
+            var cpu = new CPUSurfacePresenter(new SceneRenderResources(fonts.imageResolver(), fonts.outlineResolver(),
                     fonts.colorResolver()));
             ui.configureViewport(size, 1, Color.WHITE);
             ui.mount(input);
@@ -68,7 +68,7 @@ final class TextInputFeaturesTest {
             assertEquals("Example", input.placeholder());
             assertTrue(input.isChromeless());
             input.requestText("abc");
-            assertEquals(3, input.selectionEndUtf16());
+            assertEquals(3, input.selectionEndUTF16());
             input.readOnly(true);
             assertTrue(ui.focusManager().requestFocus(new FocusTarget(input), true));
             input.select(0, 2);
@@ -76,7 +76,7 @@ final class TextInputFeaturesTest {
             assertFalse(input.acceptsEdits());
             assertFalse(input.performAction(null, SemanticAction.SET_TEXT, "other"));
             assertEquals("abc", input.text());
-            assertEquals(2, input.selectionEndUtf16());
+            assertEquals(2, input.selectionEndUTF16());
             assertNotEquals(0, input.semanticFlags(null) & SemanticFlag.READ_ONLY.mask());
             ui.commitFrame(1);
         }

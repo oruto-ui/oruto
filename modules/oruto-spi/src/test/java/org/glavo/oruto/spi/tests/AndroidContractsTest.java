@@ -1,8 +1,8 @@
 package org.glavo.oruto.spi.tests;
 
-import org.glavo.oruto.spi.gpu.GpuBackendKind;
-import org.glavo.oruto.spi.gpu.GpuHal;
-import org.glavo.oruto.spi.gpu.GpuHalProvider;
+import org.glavo.oruto.spi.gpu.GPUBackendKind;
+import org.glavo.oruto.spi.gpu.GPUBackend;
+import org.glavo.oruto.spi.gpu.GPUBackendProvider;
 import org.glavo.oruto.spi.host.HostEnvironmentInfo;
 import org.glavo.oruto.spi.surface.NativeSurfaceKind;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -23,26 +23,26 @@ final class AndroidContractsTest {
 
     /// Only Android window backends reach the driver probe.
     @Test void windowSupport() {
-        for (var kind : GpuBackendKind.values()) {
-            boolean supported = kind == GpuBackendKind.VULKAN || kind == GpuBackendKind.GLES3;
+        for (var kind : GPUBackendKind.values()) {
+            boolean supported = kind == GPUBackendKind.VULKAN || kind == GPUBackendKind.GLES3;
             assertEquals(supported, new Provider(kind).isAvailable(NativeSurfaceKind.ANDROID_NATIVE_WINDOW));
         }
     }
 
     /// Driver-independent provider.
     @NotNullByDefault
-    private record Provider(GpuBackendKind kind) implements GpuHalProvider {
+    private record Provider(GPUBackendKind kind) implements GPUBackendProvider {
         /// Reports the family name.
         @Override public String id() { return kind.name(); }
         /// No selection preference.
         @Override public int priority() { return 0; }
         /// Rejects unexpected probes.
         @Override public boolean isAvailable() {
-            assertTrue(kind == GpuBackendKind.VULKAN || kind == GpuBackendKind.GLES3);
+            assertTrue(kind == GPUBackendKind.VULKAN || kind == GPUBackendKind.GLES3);
             return true;
         }
         /// Never opens a device.
-        @Override public GpuHal create() { throw new AssertionError(); }
+        @Override public GPUBackend create() { throw new AssertionError(); }
     }
 
     /// Android discovery does not require a display server.

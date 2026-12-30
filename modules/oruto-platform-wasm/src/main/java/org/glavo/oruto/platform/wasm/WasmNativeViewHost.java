@@ -141,7 +141,7 @@ final class WasmNativeViewHost implements NativeViewHostCapability, AutoCloseabl
         @Override void disconnect() { listener = null; }
 
         /// Navigates to an absolute web URL or an empty document.
-        @Override public void setUrl(String url) {
+        @Override public void setURL(String url) {
             var uri = URI.create(url);
             if (!url.equals("about:blank") && (uri.getHost() == null ||
                     !("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))))
@@ -150,7 +150,7 @@ final class WasmNativeViewHost implements NativeViewHostCapability, AutoCloseabl
         }
 
         /// Replaces the sandboxed inline document.
-        @Override public void setHtml(String html) {
+        @Override public void setHTML(String html) {
             if (!removed) navigate(binding, JSString.of(html), true);
         }
 
@@ -216,7 +216,7 @@ final class WasmNativeViewHost implements NativeViewHostCapability, AutoCloseabl
         }
 
         /// Opens a browser URL.
-        @Override public void openUrl(long gen, String url) {
+        @Override public void openURL(long gen, String url) {
             if (!removed) loadUrl(binding, gen, url);
         }
 

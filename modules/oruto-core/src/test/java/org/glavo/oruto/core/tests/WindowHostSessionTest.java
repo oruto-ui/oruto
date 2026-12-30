@@ -15,10 +15,10 @@ import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.host.RenderThreadingMode;
 import org.glavo.oruto.core.host.WindowHostSession;
-import org.glavo.oruto.spi.ime.ImeAnchor;
-import org.glavo.oruto.spi.ime.ImeEvent;
-import org.glavo.oruto.spi.ime.ImeInputCapability;
-import org.glavo.oruto.spi.ime.ImeInputMode;
+import org.glavo.oruto.spi.ime.IMEAnchor;
+import org.glavo.oruto.spi.ime.IMEEvent;
+import org.glavo.oruto.spi.ime.IMEInputCapability;
+import org.glavo.oruto.spi.ime.IMEInputMode;
 import org.glavo.oruto.spi.surface.HostKeyAction;
 import org.glavo.oruto.spi.surface.HostKeyEvent;
 import org.glavo.oruto.core.widgets.ImageWidget;
@@ -349,15 +349,15 @@ final class WindowHostSessionTest {
         var host = new Host() {
             @Override public void post(Runnable task) { posted.addLast(task); }
             @Override public <C> @Nullable C queryCapability(Class<C> type) {
-                if (type == ImeInputCapability.class) {
-                    ImeInputCapability ime = new ImeInputCapability() {
-                        @Override public void setActive(boolean active, ImeInputMode mode) {
+                if (type == IMEInputCapability.class) {
+                    IMEInputCapability ime = new IMEInputCapability() {
+                        @Override public void setActive(boolean active, IMEInputMode mode) {
                             ownerImeActive[0] = active;
                             ownerImeTransitions.add(active);
                         }
-                        @Override public void updateAnchor(ImeAnchor anchor) {}
+                        @Override public void updateAnchor(IMEAnchor anchor) {}
                         @Override public void cancelComposition() {}
-                        @Override public void setListener(@Nullable Consumer<ImeEvent> listener) {}
+                        @Override public void setListener(@Nullable Consumer<IMEEvent> listener) {}
                     };
                     return type.cast(ime);
                 }

@@ -6,10 +6,10 @@ import org.glavo.oruto.scene3d.math.Mat4;
 import org.glavo.oruto.scene3d.math.Vec3;
 import org.glavo.oruto.scene3d.mesh.Mesh3d;
 import org.glavo.oruto.scene3d.mesh.Primitives3d;
-import org.glavo.oruto.spi.gpu.GpuCullMode;
-import org.glavo.oruto.spi.gpu.GpuDepthState;
-import org.glavo.oruto.spi.gpu.GpuFilterMode;
-import org.glavo.oruto.spi.gpu.GpuTopology;
+import org.glavo.oruto.spi.gpu.GPUCullMode;
+import org.glavo.oruto.spi.gpu.GPUDepthState;
+import org.glavo.oruto.spi.gpu.GPUFilterMode;
+import org.glavo.oruto.spi.gpu.GPUTopology;
 import java.lang.foreign.Arena;
 import java.lang.foreign.ValueLayout;
 import java.nio.ByteOrder;
@@ -30,7 +30,7 @@ class Software3dRasterizerTest {
 
     /// Creates two triangles with a shared diagonal crossing pixel centers.
     private static Mesh3d quad(boolean reverse) {
-        var b = Mesh3d.builder(GpuTopology.TRIANGLES);
+        var b = Mesh3d.builder(GPUTopology.TRIANGLES);
         b.vertex(new Vec3(-1, -1, 0), Vec3.UNIT_Z, 0, 0, Color.WHITE);
         b.vertex(new Vec3(1, -1, 0), Vec3.UNIT_Z, 1, 0, Color.WHITE);
         b.vertex(new Vec3(1, 1, 0), Vec3.UNIT_Z, 1, 1, Color.WHITE);
@@ -42,7 +42,7 @@ class Software3dRasterizerTest {
 
     /// Uses two-sided unlit shading for exact color comparisons.
     private static Material3d material(Color color, boolean blend) {
-        return Material3d.builder().lit(false).transparent(blend).baseColor(color).cullMode(GpuCullMode.NONE).build();
+        return Material3d.builder().lit(false).transparent(blend).baseColor(color).cullMode(GPUCullMode.NONE).build();
     }
 
     /// Software fallback preserves premultiplied RGBA byte order and leaves the GPU producer available.
@@ -53,7 +53,7 @@ class Software3dRasterizerTest {
             long revision = viewport.ensureSurfaceReady(3, 2);
             var pixels = Objects.requireNonNull(channel.pixelFrame());
             assertEquals(revision, pixels.revision());
-            assertNotNull(channel.frame3d());
+            assertNotNull(channel.frame3D());
             assertSame(pixels, channel.pixelFrame());
             assertTrue(pixels.pixels().isReadOnly());
             assertFalse(pixels.pixels().isNative());
@@ -85,11 +85,11 @@ class Software3dRasterizerTest {
     void textureRepeatSeam() {
         byte @Unmodifiable [] samples = {20, 0, 0, -1, 60, 0, 0, -1, 100, 0, 0, -1};
         for (boolean horizontal : new boolean[]{true, false}) {
-            var texture = Texture3d.ofRgba8(horizontal ? 3 : 1, horizontal ? 1 : 3, samples, GpuFilterMode.LINEAR);
+            var texture = Texture3d.ofRgba8(horizontal ? 3 : 1, horizontal ? 1 : 3, samples, GPUFilterMode.LINEAR);
             var paint = Material3d.DEFAULT_UNLIT.toBuilder().albedoTexture(texture).build();
             for (int k = -8; k <= 8; k++) {
                 float uv = k * 0.25f;
-                var b = Mesh3d.builder(GpuTopology.TRIANGLES);
+                var b = Mesh3d.builder(GPUTopology.TRIANGLES);
                 b.vertex(new Vec3(-1, -1, 0), Vec3.UNIT_Z, uv, uv, Color.WHITE);
                 b.vertex(new Vec3(1, -1, 0), Vec3.UNIT_Z, uv, uv, Color.WHITE);
                 b.vertex(new Vec3(1, 1, 0), Vec3.UNIT_Z, uv, uv, Color.WHITE);
@@ -108,10 +108,10 @@ class Software3dRasterizerTest {
     /// Opaque output matches the analytic transfer, including channel saturation.
     @Test
     void opaqueTransfer() {
-        var color = Color.linearSrgb(0.18f, 0.5f, 1.2f, 1);
+        var color = Color.linearSRGB(0.18f, 0.5f, 1.2f, 1);
         for (boolean blend : new boolean[]{false, true}) {
             var node = Node3d.of("opaque", quad(false), material(color, blend), Mat4.IDENTITY);
-            for (int pixel : frame(Color.WHITE, node)) assertEquals(color.toPremultipliedRgba8(), pixel);
+            for (int pixel : frame(Color.WHITE, node)) assertEquals(color.toPremultipliedRGBA8(), pixel);
         }
     }
 
@@ -132,7 +132,7 @@ class Software3dRasterizerTest {
         var node = Node3d.of("red", quad(false), material(Color.srgb(1, 0, 0, 0.5f), true), Mat4.IDENTITY);
         float remaining = 0.5f * (128 / 255f);
         float alpha = 0.5f + remaining;
-        int expected = Color.linearSrgb(0.5f / alpha, 0, remaining / alpha, alpha).toPremultipliedRgba8();
+        int expected = Color.linearSRGB(0.5f / alpha, 0, remaining / alpha, alpha).toPremultipliedRGBA8();
         for (int pixel : frame(clear, node)) assertEquals(expected, pixel);
         for (int pixel : frame(Color.BLACK, node)) assertEquals(0xbc0000ff, pixel);
     }
@@ -140,7 +140,7 @@ class Software3dRasterizerTest {
     /// A projected subpixel line covers a pixel once and honors the material's alpha test.
     @Test
     void shortLines() {
-        var b = Mesh3d.builder(GpuTopology.LINES);
+        var b = Mesh3d.builder(GPUTopology.LINES);
         var color = Color.srgb(1, 0, 0, 0.5f);
         b.vertex(new Vec3(0.01f, 0, 0), Vec3.UNIT_Z, 0, 0, color);
         b.vertex(new Vec3(0.02f, 0, 0), Vec3.UNIT_Z, 0, 0, color);
@@ -190,8 +190,8 @@ class Software3dRasterizerTest {
         assertEquals(0x0000ffff, frame(Color.BLACK, blue, red)[0]);
         var near = red.withTransform(Mat4.translation(0, 0, 0.5f));
         assertArrayEquals(frame(Color.BLACK, near), frame(Color.BLACK, blue, near));
-        var overlay = Material3d.builder().lit(false).cullMode(GpuCullMode.NONE)
-                .depthState(GpuDepthState.DISABLED).build();
+        var overlay = Material3d.builder().lit(false).cullMode(GPUCullMode.NONE)
+                .depthState(GPUDepthState.DISABLED).build();
         var white = blue.withMaterial(overlay);
         assertEquals(0xffffffff, frame(Color.BLACK, near, white)[0]);
         assertEquals(0xff0000ff, frame(Color.BLACK, blue, white, near)[0]);
@@ -251,7 +251,7 @@ class Software3dRasterizerTest {
             for (int i = 0; i < nodes.size(); i++) {
                 int slot = (i + shift) % 49;
                 int center = (16 * (slot / 7) + 8) * 112 + 16 * (slot % 7) + 8;
-                assertEquals(nodes.get(i).material().baseColor().toPremultipliedRgba8(), pixels[center]);
+                assertEquals(nodes.get(i).material().baseColor().toPremultipliedRGBA8(), pixels[center]);
             }
         }
     }
@@ -330,8 +330,8 @@ class Software3dRasterizerTest {
         var parallel = new Software3dRasterizer(4);
         var texture = Texture3d.ofRgba8(2, 2, new byte[]{
                 -1, 0, 0, -1, 0, -1, 0, 55, 0, 0, -1, 12, -1, -1, -1, -100
-        }, GpuFilterMode.LINEAR);
-        var paint = Material3d.builder().transparent(true).cullMode(GpuCullMode.NONE).albedoTexture(texture)
+        }, GPUFilterMode.LINEAR);
+        var paint = Material3d.builder().transparent(true).cullMode(GPUCullMode.NONE).albedoTexture(texture)
                 .alphaCutoff(0.1f).build();
         var sphere = Primitives3d.uvSphere(0.92f, 36, 28);
         @Unmodifiable List<Node3d> nodes = List.of(
@@ -363,7 +363,7 @@ class Software3dRasterizerTest {
         var ink = material(Color.srgb(0.7f, 0.4f, 0.5f, 0.6f), true);
         for (int sign : new int[]{-1, 1}) {
             for (float shift : new float[]{0, 1f / 512, 0.0625f, 0.4f}) {
-                var b = Mesh3d.builder(GpuTopology.TRIANGLES);
+                var b = Mesh3d.builder(GPUTopology.TRIANGLES);
                 b.vertex(new Vec3(-1, sign, 0), Vec3.UNIT_Z, 0, 0, Color.WHITE);
                 b.vertex(new Vec3(1, -sign, 0), Vec3.UNIT_Z, 1, 0, Color.WHITE);
                 b.vertex(new Vec3(1, -sign * (0.985f - shift), 0), Vec3.UNIT_Z, 1, 1, Color.WHITE);
@@ -428,7 +428,7 @@ class Software3dRasterizerTest {
         var red = Node3d.of("red", mesh, material(Color.srgb(1, 0, 0), false), model);
         var blue = red.withMaterial(material(Color.srgb(0, 0, 1), false));
         var near = red.withTransform(Mat4.translation(0, 0, 0.1f).multiply(model));
-        var overlay = near.withMaterial(Material3d.DEFAULT_UNLIT.toBuilder().depthState(GpuDepthState.DISABLED).build());
+        var overlay = near.withMaterial(Material3d.DEFAULT_UNLIT.toBuilder().depthState(GPUDepthState.DISABLED).build());
         var renderer = new Software3dRasterizer();
         for (var nodes : List.of(List.of(blue, near), List.of(near, blue), List.of(red, blue))) {
             var scene = new Scene3d(camera, LightRig3d.STUDIO_DEFAULT, Color.BLACK, nodes);

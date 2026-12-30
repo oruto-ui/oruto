@@ -8,7 +8,7 @@ import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.scene.resource.SceneAlphaMode;
 import org.glavo.oruto.scene.resource.ScenePixelFormat;
-import org.glavo.oruto.render.cpu.CpuRenderTarget;
+import org.glavo.oruto.render.cpu.CPURenderTarget;
 import java.lang.foreign.MemorySegment;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -64,7 +64,7 @@ final class TileOutput {
     }
 
     /// Borrows the target encoding and row layout independently of the frame extent.
-    private void borrow(CpuRenderTarget target) {
+    private void borrow(CPURenderTarget target) {
         format = target.pixelFormat();
         dither = target.dither();
         red = format == ScenePixelFormat.RGBA8_UNORM ? 0 : 2;
@@ -76,7 +76,7 @@ final class TileOutput {
     }
 
     /// Selects direct writes or compact staging. Returns whether helpers may paint the frame.
-    boolean bind(CpuRenderTarget target, TileBins bins, boolean parallel) {
+    boolean bind(CPURenderTarget target, TileBins bins, boolean parallel) {
         borrow(target);
         width = target.width();
         height = target.height();
@@ -106,7 +106,7 @@ final class TileOutput {
     }
 
     /// Publishes completed rows on the owner thread, preserving padding and undamaged pixels.
-    void present(CpuRenderTarget target, TileBins bins) {
+    void present(CPURenderTarget target, TileBins bins) {
         if (storage != staging) return;
         if (damage != null && (!bins.fullFrame || damage.size() > 1)) {
             int bpp = format.bytesPerPixel();
@@ -123,7 +123,7 @@ final class TileOutput {
     }
 
     /// Copies a contiguous rectangle while preserving destination row padding.
-    private void copyRows(CpuRenderTarget target, long dst) {
+    private void copyRows(CPURenderTarget target, long dst) {
         if (target.strideBytes() == stride) {
             MemorySegment.copy(staging, 0, target.segment(), dst, (long) stride * (bottom - top));
             return;
@@ -134,7 +134,7 @@ final class TileOutput {
     }
 
     /// Uses global coordinates for filtering and dithering while addressing local storage.
-    boolean bindRegion(CpuRenderTarget target, IntRect bounds, int fullWidth, int fullHeight, boolean parallel) {
+    boolean bindRegion(CPURenderTarget target, IntRect bounds, int fullWidth, int fullHeight, boolean parallel) {
         borrow(target);
         width = fullWidth;
         height = fullHeight;
@@ -155,7 +155,7 @@ final class TileOutput {
     }
 
     /// Copies packed staging rows back on the region's owning thread, preserving padding.
-    void presentRegion(CpuRenderTarget target) {
+    void presentRegion(CPURenderTarget target) {
         if (storage == staging) copyRows(target, 0);
     }
 

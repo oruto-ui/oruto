@@ -1,6 +1,6 @@
 package org.glavo.oruto.gpu.gl.internal;
 
-import org.glavo.oruto.win32.abi.WindowsAbi;
+import org.glavo.oruto.win32.abi.WindowsABI;
 import org.glavo.oruto.spi.surface.FramePacingConfig;
 import org.glavo.oruto.spi.surface.NativeHandleCapability;
 import org.glavo.oruto.spi.surface.NativeSurfaceKind;
@@ -84,7 +84,7 @@ final class WglPlatform implements GlPlatform {
 
     /// Bootstraps a WGL OpenGL 3.3 Core context on a hidden dummy window.
     static WglPlatform open() {
-        WindowsAbi.requireSupported();
+        WindowsABI.requireSupported();
         return new WglPlatform();
     }
 
@@ -319,7 +319,7 @@ final class WglPlatform implements GlPlatform {
     /// Binds an optional WGL extension handle during bootstrap.
     private @Nullable MethodHandle bindWglExt(String name, FunctionDescriptor descriptor) {
         var addr = procAddress(name);
-        return addr.address() == 0 ? null : LINKER.downcallHandle(addr, descriptor, WindowsAbi.options());
+        return addr.address() == 0 ? null : LINKER.downcallHandle(addr, descriptor, WindowsABI.options());
     }
 
     /// Rebinds the OpenGL 3.3 Core context to the device's persistent hidden HDC when needed.
@@ -450,7 +450,7 @@ final class WglPlatform implements GlPlatform {
 
     private static MethodHandle bind(SymbolLookup lookup, String name, FunctionDescriptor descriptor) {
         return LINKER.downcallHandle(lookup.find(name).orElseThrow(() ->
-                new UnsupportedOperationException("Missing Win32 symbol: " + name)), descriptor, WindowsAbi.options());
+                new UnsupportedOperationException("Missing Win32 symbol: " + name)), descriptor, WindowsABI.options());
     }
 
     private MemorySegment invokeGetModuleHandle(MemorySegment name) {

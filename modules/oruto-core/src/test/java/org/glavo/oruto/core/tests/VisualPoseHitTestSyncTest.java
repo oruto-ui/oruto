@@ -15,7 +15,7 @@ import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.core.widgets.ScrollView;
 import org.glavo.oruto.core.widgets.Stack;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -124,7 +124,7 @@ final class VisualPoseHitTestSyncTest {
             try (var host = new VirtualOutputHost(clock::get, 1);
                  var session = new WindowHostSession(host,
                          host.createWindow(new WindowDescriptor("Translation", SIZE, false, false)),
-                         new UiRuntime(), SurfacePresenter.of(new CpuSurfacePresenter()),
+                         new UiRuntime(), SurfacePresenter.of(new CPUSurfacePresenter()),
                          new ResourceLifecycleTracker(), mode)) {
                 session.mount(Stack.create().children(button));
                 awaitPresentation(session, 1);
@@ -154,7 +154,7 @@ final class VisualPoseHitTestSyncTest {
         try (var host = new VirtualOutputHost(clock::get, 1);
              var session = new WindowHostSession(host,
                      host.createWindow(new WindowDescriptor("Reveal", SIZE, false, false)),
-                     new UiRuntime(), SurfacePresenter.of(new CpuSurfacePresenter()), new ResourceLifecycleTracker(),
+                     new UiRuntime(), SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(),
                      RenderThreadingMode.INLINE)) {
             session.mount(Stack.create().children(target));
             var ui = session.runtime();
@@ -212,7 +212,7 @@ final class VisualPoseHitTestSyncTest {
     @Test void failedPresentation() {
         var clock = new AtomicLong();
         var attempts = new AtomicInteger();
-        var cpu = new CpuSurfacePresenter();
+        var cpu = new CPUSurfacePresenter();
         SurfacePresenter.Sampled presenter = (surface, scene, pose, damage, id) ->
                 attempts.incrementAndGet() == 1 && cpu.present(surface, scene, pose, damage);
         var clicks = new AtomicInteger();
@@ -242,7 +242,7 @@ final class VisualPoseHitTestSyncTest {
         try (var host = new VirtualOutputHost(clock::get, 1);
              var session = new WindowHostSession(host,
                      host.createWindow(new WindowDescriptor("Replacement", SIZE, false, false)),
-                     new UiRuntime(), SurfacePresenter.of(new CpuSurfacePresenter()), new ResourceLifecycleTracker(),
+                     new UiRuntime(), SurfacePresenter.of(new CPUSurfacePresenter()), new ResourceLifecycleTracker(),
                      RenderThreadingMode.INLINE)) {
             session.mount(Stack.create().children(target));
             var ui = session.runtime();

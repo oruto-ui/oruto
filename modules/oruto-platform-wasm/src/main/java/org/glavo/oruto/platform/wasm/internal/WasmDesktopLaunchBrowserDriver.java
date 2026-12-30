@@ -11,7 +11,7 @@ final class WasmDesktopLaunchBrowserDriver implements WasmDesktopLaunchBinding.D
 
     /// Opens `mailto:` links via a temporary anchor to avoid leaving an empty tab behind.
     @Override public boolean openExternalUri(String uri) {
-        return openUri(uri);
+        return openURI(uri);
     }
 
     /// Uses `window.open` with `noopener,noreferrer` for web URLs and an anchor click for `mailto:`.
@@ -35,5 +35,5 @@ final class WasmDesktopLaunchBrowserDriver implements WasmDesktopLaunchBinding.D
                 return false;
             }
             """)
-    private static native boolean openUri(String uri);
+    private static native boolean openURI(String uri);
 }

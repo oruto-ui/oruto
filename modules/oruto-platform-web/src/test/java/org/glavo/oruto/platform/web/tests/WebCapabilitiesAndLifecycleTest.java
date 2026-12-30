@@ -139,7 +139,7 @@ final class WebCapabilitiesAndLifecycleTest {
                             """.formatted(id));
                     var data = reply.orTimeout(4, TimeUnit.SECONDS).join();
                     assertEquals("remote", data.getText());
-                    assertEquals("<i>remote</i>", data.getHtml());
+                    assertEquals("<i>remote</i>", data.getHTML());
                     assertArrayEquals(new byte[]{1,2,3}, data.getBytes(DataTransfer.IMAGE_PNG));
                     var oversized = call(host, clipboard::readAsync);
                     tab.send("""
@@ -187,11 +187,11 @@ final class WebCapabilitiesAndLifecycleTest {
     /// Plain text commits still reach the IME listener in password mode while preedit updates remain blocked.
     @Test void passwordAcceptsPlainCommitOnly() {
         try (var host = new WebPlatformHost(); var surface = window(host)) {
-            var ime = Objects.requireNonNull(surface.queryCapability(org.glavo.oruto.spi.ime.ImeInputCapability.class));
-            var received = new java.util.concurrent.CopyOnWriteArrayList<org.glavo.oruto.spi.ime.ImeEvent>();
+            var ime = Objects.requireNonNull(surface.queryCapability(org.glavo.oruto.spi.ime.IMEInputCapability.class));
+            var received = new java.util.concurrent.CopyOnWriteArrayList<org.glavo.oruto.spi.ime.IMEEvent>();
             run(host, () -> {
                 ime.setListener(received::add);
-                ime.setActive(true, org.glavo.oruto.spi.ime.ImeInputMode.PASSWORD);
+                ime.setActive(true, org.glavo.oruto.spi.ime.IMEInputMode.PASSWORD);
                 try (var tab = new WebProbe(host)) {
                     long id = ((Number) message(tab, "hello").get("surfaceId")).longValue();
                     tab.send("""
@@ -203,7 +203,7 @@ final class WebCapabilitiesAndLifecycleTest {
                              "selectionStartUtf16":1,"selectionEndUtf16":1}
                             """.formatted(id));
                     until(host, () -> received.size() == 1);
-                    assertEquals(org.glavo.oruto.spi.ime.ImeEventKind.COMMIT, received.getFirst().kind());
+                    assertEquals(org.glavo.oruto.spi.ime.IMEEventKind.COMMIT, received.getFirst().kind());
                     assertEquals("p", received.getFirst().text());
                 }
             });

@@ -7,13 +7,13 @@ import org.jetbrains.annotations.Nullable;
 
 /// Logical browser canvas, redrawn in full after every presentation.
 @NotNullByDefault
-final class WebGpuSwapchain implements GpuSwapchain, SwapchainColorCapability {
+final class WebGpuSwapchain implements GPUSwapchain, SwapchainColorCapability {
     /// Negotiated browser endpoint.
     private final WebGpuDevice device;
     /// Active presentation color mode.
     private SwapchainColorMode colorMode = SwapchainColorMode.SDR_SRGB;
     /// Active canvas storage format.
-    private GpuTextureFormat activeFormat;
+    private GPUTextureFormat activeFormat;
     /// Extent of the next canvas.
     private WebGpuTexture target;
     /// Rejects further acquisitions.
@@ -33,9 +33,9 @@ final class WebGpuSwapchain implements GpuSwapchain, SwapchainColorCapability {
 
     /// Describes the browser-owned presentation texture.
     private WebGpuTexture canvas(int width, int height) {
-        return new WebGpuTexture(device, 0, new GpuTextureDescriptor(width, height, activeFormat,
-                GpuTextureUsage.RENDER_TARGET.mask() | GpuTextureUsage.COPY_SRC.mask()
-                        | GpuTextureUsage.SAMPLED.mask(), "Canvas"));
+        return new WebGpuTexture(device, 0, new GPUTextureDescriptor(width, height, activeFormat,
+                GPUTextureUsage.RENDER_TARGET.mask() | GPUTextureUsage.COPY_SRC.mask()
+                        | GPUTextureUsage.SAMPLED.mask(), "Canvas"));
     }
 
     /// Physical width.
@@ -43,11 +43,11 @@ final class WebGpuSwapchain implements GpuSwapchain, SwapchainColorCapability {
     /// Physical height.
     @Override public int height() { return target.height(); }
     /// Active canvas channel format.
-    @Override public GpuTextureFormat format() { return activeFormat; }
+    @Override public GPUTextureFormat format() { return activeFormat; }
 
     /// WebGPU supports Display P3 and extended rgba16float; WebGL2 remains SDR.
     @Override public boolean supportsMode(SwapchainColorMode mode) {
-        if (device.capabilities().backendKind() != GpuBackendKind.WEBGPU) {
+        if (device.capabilities().backendKind() != GPUBackendKind.WEBGPU) {
             return mode == SwapchainColorMode.SDR_SRGB;
         }
         return mode == SwapchainColorMode.SDR_SRGB
@@ -67,7 +67,7 @@ final class WebGpuSwapchain implements GpuSwapchain, SwapchainColorCapability {
         device.commands.op(17).octet(mode.ordinal());
         colorMode = mode;
         activeFormat = mode == SwapchainColorMode.HDR_SCRGB_LINEAR
-                ? GpuTextureFormat.RGBA16_FLOAT : device.format;
+                ? GPUTextureFormat.RGBA16_FLOAT : device.format;
         var replacement = canvas(target.width(), target.height());
         target.close();
         target = replacement;
@@ -84,7 +84,7 @@ final class WebGpuSwapchain implements GpuSwapchain, SwapchainColorCapability {
     }
 
     /// Backpressure skips the frame without blocking input.
-    @Override public @Nullable GpuTexture acquireNextBackbuffer() {
+    @Override public @Nullable GPUTexture acquireNextBackbuffer() {
         if (closed) throw new IllegalStateException("Closed canvas");
         return device.acquire(this) ? target : null;
     }

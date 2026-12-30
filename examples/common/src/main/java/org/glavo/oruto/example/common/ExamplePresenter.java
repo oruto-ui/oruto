@@ -8,7 +8,7 @@ import org.glavo.oruto.core.host.SurfacePresenter;
 import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.tree.Scene;
-import org.glavo.oruto.spi.gpu.GpuHal;
+import org.glavo.oruto.spi.gpu.GPUBackend;
 import org.glavo.oruto.spi.surface.Surface;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -20,12 +20,12 @@ public final class ExamplePresenter implements SurfacePresenter, AutoCloseable {
     private final AppPresenter delegate;
 
     /// Creates a presenter over the given window surface, shared render resources, and optional GPU HAL.
-    public ExamplePresenter(Surface window, SceneRenderResources resources, @Nullable GpuHal hal) {
+    public ExamplePresenter(Surface window, SceneRenderResources resources, @Nullable GPUBackend hal) {
         this(window, resources, hal, 32L << 20);
     }
 
     /// Creates a presenter with an explicit GPU atlas budget for large full-screen surfaces.
-    public ExamplePresenter(Surface window, SceneRenderResources resources, @Nullable GpuHal hal, long atlasBudgetBytes) {
+    public ExamplePresenter(Surface window, SceneRenderResources resources, @Nullable GPUBackend hal, long atlasBudgetBytes) {
         this.delegate = new AppPresenter(window, resources, hal, null, Math.max(32L << 20, atlasBudgetBytes));
     }
 

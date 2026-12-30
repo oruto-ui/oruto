@@ -1,6 +1,6 @@
 package org.glavo.oruto.platform.win32.internal;
 
-import org.glavo.oruto.win32.abi.WindowsAbi;
+import org.glavo.oruto.win32.abi.WindowsABI;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
@@ -96,7 +96,7 @@ public enum UiaMethod {
             var target = MethodHandles.lookup().findVirtual(UiaMethod.class, "dispatch",
                     MethodType.methodType(int.class, Object[].class)).bindTo(this);
             return Linker.nativeLinker().upcallStub(target.asCollector(Object[].class, signature.argumentLayouts().size())
-                    .asType(signature.toMethodType()), signature, Arena.global(), WindowsAbi.options());
+                    .asType(signature.toMethodType()), signature, Arena.global(), WindowsABI.options());
         } catch (NoSuchMethodException | IllegalAccessException e) {
             throw new ExceptionInInitializerError(e);
         }
@@ -167,7 +167,7 @@ public enum UiaMethod {
     private static final class Native {
         /// Unbound vtable methods with explicit receiver.
         static final java.lang.invoke.MethodHandle[] METHODS = java.util.Arrays.stream(values())
-                .map(method -> Linker.nativeLinker().downcallHandle(method.signature, WindowsAbi.options()))
+                .map(method -> Linker.nativeLinker().downcallHandle(method.signature, WindowsABI.options()))
                 .toArray(java.lang.invoke.MethodHandle[]::new);
     }
 }

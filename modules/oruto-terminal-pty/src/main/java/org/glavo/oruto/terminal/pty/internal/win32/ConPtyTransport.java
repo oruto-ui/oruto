@@ -2,7 +2,7 @@ package org.glavo.oruto.terminal.pty.internal.win32;
 
 import org.glavo.oruto.terminal.spi.TerminalPtyConfig;
 import org.glavo.oruto.terminal.spi.TerminalTransport;
-import org.glavo.oruto.win32.abi.WindowsAbi;
+import org.glavo.oruto.win32.abi.WindowsABI;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -83,12 +83,12 @@ public final class ConPtyTransport implements TerminalTransport {
 
     /// Uses the Win32 calling convention, including x86 stdcall where available.
     private static MethodHandle bind(String symbol, FunctionDescriptor type) {
-        return Linker.nativeLinker().downcallHandle(KERNEL.find(symbol).orElseThrow(), type, WindowsAbi.options());
+        return Linker.nativeLinker().downcallHandle(KERNEL.find(symbol).orElseThrow(), type, WindowsABI.options());
     }
 
     /// Captures the calling thread's error before Java or the runtime can overwrite it.
     private static MethodHandle captured(String symbol, FunctionDescriptor type) {
-        var abi = WindowsAbi.options();
+        var abi = WindowsABI.options();
         var options = Arrays.copyOf(abi, abi.length + 1);
         options[abi.length] = Linker.Option.captureCallState("GetLastError");
         return Linker.nativeLinker().downcallHandle(KERNEL.find(symbol).orElseThrow(), type, options);

@@ -4,4 +4,4 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// Restored revision and directional selection.
 @NotNullByDefault
-public record EditResult(DocumentSnapshot snapshot, int selectionStartUtf16, int selectionEndUtf16) {}
+public record EditResult(DocumentSnapshot snapshot, int selectionStartUTF16, int selectionEndUTF16) {}

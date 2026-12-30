@@ -1,7 +1,7 @@
 /// Vulkan and native presentation tests.
 @SuppressWarnings("module")
 open module org.glavo.oruto.gpu.vulkan.tests {
-    uses org.glavo.oruto.spi.gpu.GpuHalProvider;
+    uses org.glavo.oruto.spi.gpu.GPUBackendProvider;
     requires static org.jetbrains.annotations;
     requires org.glavo.oruto.shader;
     requires org.junit.jupiter.api;

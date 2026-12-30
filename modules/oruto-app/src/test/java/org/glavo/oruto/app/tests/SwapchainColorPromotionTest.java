@@ -17,10 +17,10 @@ import org.glavo.oruto.scene.resource.SceneColorConfig;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.tree.DisplayListNode;
 import org.glavo.oruto.scene.tree.Scene;
-import org.glavo.oruto.spi.gpu.GpuBackendKind;
-import org.glavo.oruto.spi.gpu.GpuSwapchain;
-import org.glavo.oruto.spi.gpu.GpuTexture;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
+import org.glavo.oruto.spi.gpu.GPUBackendKind;
+import org.glavo.oruto.spi.gpu.GPUSwapchain;
+import org.glavo.oruto.spi.gpu.GPUTexture;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
 import org.glavo.oruto.spi.gpu.SwapchainColorCapability;
 import org.glavo.oruto.spi.gpu.SwapchainColorMode;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
@@ -49,7 +49,7 @@ final class SwapchainColorPromotionTest {
                 ColorManagementPolicy.MANAGED, ToneMappingMode.BT2408);
 
         boolean switched = controller.prepareFrame(
-                GpuBackendKind.METAL, false, swapchain, config::set, scene(Color.WHITE));
+                GPUBackendKind.METAL, false, swapchain, config::set, scene(Color.WHITE));
 
         assertFalse(switched);
         assertEquals(0, swapchain.modeCalls.size());
@@ -71,7 +71,7 @@ final class SwapchainColorPromotionTest {
         metalController.configure(DisplayColorSpace.DISPLAY_P3, 1.0f, 203f,
                 ColorManagementPolicy.MANAGED, ToneMappingMode.BT2408);
         assertTrue(metalController.prepareFrame(
-                GpuBackendKind.METAL, false, metalSwapchain, config::set, p3Scene));
+                GPUBackendKind.METAL, false, metalSwapchain, config::set, p3Scene));
         assertEquals(SwapchainColorMode.WIDE_GAMUT_P3, metalSwapchain.activeMode());
         assertEquals(DisplayColorSpace.DISPLAY_P3, config.get().targetColorSpace());
         assertEquals(1.0f, config.get().targetHeadroom());
@@ -83,7 +83,7 @@ final class SwapchainColorPromotionTest {
         d3dController.configure(DisplayColorSpace.DISPLAY_P3, 1.0f, 240f,
                 ColorManagementPolicy.MANAGED, ToneMappingMode.BT2408);
         assertTrue(d3dController.prepareFrame(
-                GpuBackendKind.D3D11, true, d3dSwapchain, config::set, p3Scene));
+                GPUBackendKind.D3D11, true, d3dSwapchain, config::set, p3Scene));
         assertEquals(SwapchainColorMode.HDR_SCRGB_LINEAR, d3dSwapchain.activeMode());
         assertEquals(DisplayColorSpace.EXTENDED_LINEAR_SRGB, config.get().targetColorSpace());
         assertEquals(1.0f, config.get().targetHeadroom());
@@ -102,7 +102,7 @@ final class SwapchainColorPromotionTest {
         winVkController.configure(DisplayColorSpace.EXTENDED_LINEAR_SRGB, 3.0f, 200f,
                 ColorManagementPolicy.MANAGED, ToneMappingMode.BT2408);
         assertTrue(winVkController.prepareFrame(
-                GpuBackendKind.VULKAN, true, winVkSwapchain, config::set, hdrScene));
+                GPUBackendKind.VULKAN, true, winVkSwapchain, config::set, hdrScene));
         assertEquals(200f / 80f, config.get().sdrWhiteScale(), 1e-5f);
         assertEquals(3.0f, config.get().targetHeadroom());
 
@@ -112,7 +112,7 @@ final class SwapchainColorPromotionTest {
         webController.configure(DisplayColorSpace.EXTENDED_LINEAR_SRGB, 3.0f, 200f,
                 ColorManagementPolicy.MANAGED, ToneMappingMode.BT2408);
         assertTrue(webController.prepareFrame(
-                GpuBackendKind.WEBGPU, true, webSwapchain, config::set, hdrScene));
+                GPUBackendKind.WEBGPU, true, webSwapchain, config::set, hdrScene));
         assertEquals(1.0f, config.get().sdrWhiteScale());
     }
 
@@ -132,29 +132,29 @@ final class SwapchainColorPromotionTest {
         Scene hdrScene = scene(Color.of(ColorSpace.EXTENDED_LINEAR_SRGB, 2.0f, 1.5f, 1.0f, 1f));
         Scene sdrScene = scene(Color.WHITE);
 
-        assertTrue(controller.prepareFrame(GpuBackendKind.METAL, false, swapchain, config::set, hdrScene));
+        assertTrue(controller.prepareFrame(GPUBackendKind.METAL, false, swapchain, config::set, hdrScene));
         assertEquals(List.of(SwapchainColorMode.HDR_SCRGB_LINEAR), modes);
 
         // Switching to SDR arms the deadline once without demoting immediately.
-        assertFalse(controller.prepareFrame(GpuBackendKind.METAL, false, swapchain, config::set, sdrScene));
+        assertFalse(controller.prepareFrame(GPUBackendKind.METAL, false, swapchain, config::set, sdrScene));
         assertEquals(SwapchainColorMode.HDR_SCRGB_LINEAR, swapchain.activeMode());
         assertEquals(1, scheduled.size());
         assertEquals(1_000L + SwapchainColorController.DEFAULT_DEMOTION_DELAY_NANOS, scheduled.getFirst());
 
         // Returning before deadline cancels demotion.
         now.addAndGet(500_000_000L);
-        assertFalse(controller.prepareFrame(GpuBackendKind.METAL, false, swapchain, config::set, hdrScene));
+        assertFalse(controller.prepareFrame(GPUBackendKind.METAL, false, swapchain, config::set, hdrScene));
         assertEquals(SwapchainColorMode.HDR_SCRGB_LINEAR, swapchain.activeMode());
 
         // Second SDR spell arms a new deadline and demotes only once elapsed.
-        assertFalse(controller.prepareFrame(GpuBackendKind.METAL, false, swapchain, config::set, sdrScene));
+        assertFalse(controller.prepareFrame(GPUBackendKind.METAL, false, swapchain, config::set, sdrScene));
         assertEquals(2, scheduled.size());
         now.addAndGet(SwapchainColorController.DEFAULT_DEMOTION_DELAY_NANOS - 1L);
-        assertFalse(controller.prepareFrame(GpuBackendKind.METAL, false, swapchain, config::set, sdrScene));
+        assertFalse(controller.prepareFrame(GPUBackendKind.METAL, false, swapchain, config::set, sdrScene));
         assertEquals(SwapchainColorMode.HDR_SCRGB_LINEAR, swapchain.activeMode());
 
         now.addAndGet(1L);
-        assertTrue(controller.prepareFrame(GpuBackendKind.METAL, false, swapchain, config::set, sdrScene));
+        assertTrue(controller.prepareFrame(GPUBackendKind.METAL, false, swapchain, config::set, sdrScene));
         assertEquals(SwapchainColorMode.SDR_SRGB, swapchain.activeMode());
         assertEquals(List.of(SwapchainColorMode.HDR_SCRGB_LINEAR, SwapchainColorMode.SDR_SRGB), modes);
     }
@@ -172,14 +172,14 @@ final class SwapchainColorPromotionTest {
         controller.configure(DisplayColorSpace.REC_2020, 4.0f, 203f,
                 ColorManagementPolicy.MANAGED, ToneMappingMode.BT2408);
 
-        assertTrue(controller.prepareFrame(GpuBackendKind.VULKAN, false, pqSwapchain, config::set, hdrScene));
+        assertTrue(controller.prepareFrame(GPUBackendKind.VULKAN, false, pqSwapchain, config::set, hdrScene));
         assertEquals(SwapchainColorMode.HDR_PQ10, pqSwapchain.activeMode());
         assertTrue(config.get().pqOutput());
         assertEquals(DisplayColorSpace.REC_2020, config.get().targetColorSpace());
 
         // Subsequent frame does not retry the rejected scRGB mode.
         int calls = pqSwapchain.modeCalls.size();
-        assertFalse(controller.prepareFrame(GpuBackendKind.VULKAN, false, pqSwapchain, config::set, hdrScene));
+        assertFalse(controller.prepareFrame(GPUBackendKind.VULKAN, false, pqSwapchain, config::set, hdrScene));
         assertEquals(calls, pqSwapchain.modeCalls.size());
 
         // When every elevated mode fails, stay cleanly on SDR without retrying.
@@ -187,17 +187,17 @@ final class SwapchainColorPromotionTest {
                 SwapchainColorMode.SDR_SRGB, SwapchainColorMode.HDR_SCRGB_LINEAR, SwapchainColorMode.HDR_PQ10));
         allFail.reject(SwapchainColorMode.HDR_SCRGB_LINEAR);
         allFail.reject(SwapchainColorMode.HDR_PQ10);
-        assertFalse(controller.prepareFrame(GpuBackendKind.VULKAN, false, allFail, config::set, hdrScene));
+        assertFalse(controller.prepareFrame(GPUBackendKind.VULKAN, false, allFail, config::set, hdrScene));
         assertEquals(SwapchainColorMode.SDR_SRGB, allFail.activeMode());
         assertFalse(config.get().pqOutput());
         int failCalls = allFail.modeCalls.size();
-        assertFalse(controller.prepareFrame(GpuBackendKind.VULKAN, false, allFail, config::set, hdrScene));
+        assertFalse(controller.prepareFrame(GPUBackendKind.VULKAN, false, allFail, config::set, hdrScene));
         assertEquals(failCalls, allFail.modeCalls.size());
     }
 
     /// Minimal swapchain double exposing configurable mode support and forced rejections.
     @NotNullByDefault
-    private static final class MockSwapchain implements GpuSwapchain, SwapchainColorCapability {
+    private static final class MockSwapchain implements GPUSwapchain, SwapchainColorCapability {
         /// Supported modes advertised by {@link #supportsMode}.
         private final Set<SwapchainColorMode> supported;
         /// Modes whose {@link #setMode} call returns false.
@@ -219,15 +219,15 @@ final class SwapchainColorPromotionTest {
 
         @Override public int width() { return 64; }
         @Override public int height() { return 64; }
-        @Override public GpuTextureFormat format() {
+        @Override public GPUTextureFormat format() {
             return switch (active) {
-                case HDR_SCRGB_LINEAR -> GpuTextureFormat.RGBA16_FLOAT;
-                case HDR_PQ10 -> GpuTextureFormat.RGB10A2_UNORM;
-                default -> GpuTextureFormat.BGRA8_UNORM;
+                case HDR_SCRGB_LINEAR -> GPUTextureFormat.RGBA16_FLOAT;
+                case HDR_PQ10 -> GPUTextureFormat.RGB10A2_UNORM;
+                default -> GPUTextureFormat.BGRA8_UNORM;
             };
         }
         @Override public void resize(int width, int height) {}
-        @Override public @Nullable GpuTexture acquireNextBackbuffer() { return null; }
+        @Override public @Nullable GPUTexture acquireNextBackbuffer() { return null; }
         @Override public PresentationFeedback present(long commitVersion) {
             throw new UnsupportedOperationException();
         }

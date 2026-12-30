@@ -4,9 +4,9 @@ import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.spi.external.ExternalSurfaceChannel;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
 import org.glavo.oruto.spi.host.PlatformHost;
-import org.glavo.oruto.spi.ime.ImeEvent;
+import org.glavo.oruto.spi.ime.IMEEvent;
 import org.glavo.oruto.webview.WebViewConfig;
 import org.glavo.oruto.webview.spi.*;
 import java.lang.foreign.MemorySegment;
@@ -127,7 +127,7 @@ final class DemoOsrWebViewEngine extends DocumentEngine implements OsrWebViewEng
         if (ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN) {
             for (int i = 0; i < pixels.length; i++) pixels[i] = Integer.reverseBytes(pixels[i]);
         }
-        channel.submitPixels(width, height, width * 4, GpuTextureFormat.BGRA8_UNORM, true, buffer, List.of());
+        channel.submitPixels(width, height, width * 4, GPUTextureFormat.BGRA8_UNORM, true, buffer, List.of());
     }
 
     private static int mix(int a, int b, float amount) {
@@ -187,7 +187,7 @@ final class DemoOsrWebViewEngine extends DocumentEngine implements OsrWebViewEng
     @Override public void postMessage(String channel, String payload) {}
     @Override public void setFocused(boolean focused) {}
     @Override public void sendKeyEvent(KeyEvent event) {}
-    @Override public void sendImeEvent(ImeEvent event) {}
+    @Override public void sendImeEvent(IMEEvent event) {}
     @Override public void close() {
         channel = null;
         ripple = 34;

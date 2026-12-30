@@ -11,7 +11,7 @@ import org.glavo.oruto.core.widgets.ScrollView;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.devtools.DevToolsSession;
 import org.glavo.oruto.platform.web.WebMirrorConfig;
-import org.glavo.oruto.spi.gpu.GpuHal;
+import org.glavo.oruto.spi.gpu.GPUBackend;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.host.RemoteEndpointCapability;
 import org.glavo.oruto.spi.surface.HibernationCapability;
@@ -20,7 +20,7 @@ import org.glavo.oruto.spi.surface.HostKeyEvent;
 import org.glavo.oruto.spi.surface.HostPointerAction;
 import org.glavo.oruto.spi.surface.HostPointerEvent;
 import org.glavo.oruto.spi.surface.HostPointerKind;
-import org.glavo.oruto.spi.surface.RemoteGpuCapability;
+import org.glavo.oruto.spi.surface.RemoteGPUCapability;
 import org.glavo.oruto.spi.surface.WindowSurface;
 import org.glavo.oruto.text.FontSlant;
 import org.glavo.oruto.text.FontSynthesis;
@@ -58,7 +58,7 @@ final class DemoSmokeHarness {
     static void runSmoke(PlatformHost host, WindowSurface window, WindowHostSession session,
                          DemoPresenter presenter, @Nullable DevToolsSession tools, GalleryState state,
                          CaptureUtility utility, boolean browser, boolean accelerate,
-                         @Nullable RemoteGpuCapability remote, @Nullable GpuHal hal, String backend,
+                         @Nullable RemoteGPUCapability remote, @Nullable GPUBackend hal, String backend,
                          @Nullable NativeMirror mirror, @Nullable WebMirrorConfig mirrorConfig,
                          @Nullable RemoteEndpointCapability endpoint,
                          Function<String, BackendSwitchResult> switcher, Runnable runBrowserLoop) {
@@ -137,7 +137,7 @@ final class DemoSmokeHarness {
             throw new IllegalStateException("Gallery did not update", session.runtime().lastFailure());
         }
         if (mirror != null) mirror.smoke(host, Objects.requireNonNull(mirrorConfig).webGpuEnabled());
-        if (endpoint != null && endpoint.endpointUri() != null) {
+        if (endpoint != null && endpoint.endpointURI() != null) {
             runBrowserLoop.run();
         }
         if (!browser && tools == null) checkMotion(host, session, state);

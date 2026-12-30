@@ -18,10 +18,10 @@ import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.clipboard.DataTransfer;
 import org.glavo.oruto.spi.host.PlatformHost;
-import org.glavo.oruto.spi.ime.ImeAnchor;
-import org.glavo.oruto.spi.ime.ImeInputCapability;
-import org.glavo.oruto.spi.ime.ImeInputMode;
-import org.glavo.oruto.spi.ime.ImeInputOptions;
+import org.glavo.oruto.spi.ime.IMEAnchor;
+import org.glavo.oruto.spi.ime.IMEInputCapability;
+import org.glavo.oruto.spi.ime.IMEInputMode;
+import org.glavo.oruto.spi.ime.IMEInputOptions;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -38,7 +38,7 @@ final class SessionImeCoordinator {
     /// Single-writer UI runtime owning focus state.
     private final UiRuntime ui;
     /// Native input method adapter for this surface.
-    private final @Nullable ImeInputCapability ime;
+    private final @Nullable IMEInputCapability ime;
     /// Optional native clipboard used by text-editing shortcuts.
     private final @Nullable ClipboardCapability clipboard;
     /// Executes deferred callbacks inside the owning session's guarded input path.
@@ -51,18 +51,18 @@ final class SessionImeCoordinator {
     private final Function<PresentedVisualPose, @Nullable HitTestSnapshot> presentedHits;
 
     /// Optional browser input method adapter, detached with the last controller.
-    private @Nullable ImeInputCapability remoteIme;
+    private @Nullable IMEInputCapability remoteIme;
     /// Field owning the active composition session.
     private @Nullable TextInputClient editor;
     /// Mode options used to activate the current context.
-    private @Nullable ImeInputOptions imeOptions;
+    private @Nullable IMEInputOptions imeOptions;
     /// Session identity held by active IME callbacks.
     private long imeSession;
     /// Suppresses owner IME binding while an owned non-activating popup is open.
     private boolean suspended;
 
     /// Creates an IME and text-shortcut coordinator for a single window or popup session.
-    SessionImeCoordinator(PlatformHost host, UiRuntime ui, @Nullable ImeInputCapability ime,
+    SessionImeCoordinator(PlatformHost host, UiRuntime ui, @Nullable IMEInputCapability ime,
                           @Nullable ClipboardCapability clipboard, Consumer<Runnable> input,
                           BooleanSupplier isClosed, Supplier<PresentedVisualPose> presentation,
                           Function<PresentedVisualPose, @Nullable HitTestSnapshot> presentedHits) {
@@ -80,7 +80,7 @@ final class SessionImeCoordinator {
     void initialize() {
         if (ime != null) {
             ui.focusManager().setFocusListener(this::syncEditor);
-            ime.setActive(false, ImeInputMode.TEXT);
+            ime.setActive(false, IMEInputMode.TEXT);
         }
     }
 
@@ -90,7 +90,7 @@ final class SessionImeCoordinator {
     }
 
     /// Installs or removes a remote IME adapter without affecting native clipboard ownership.
-    void setRemoteIme(@Nullable ImeInputCapability remote) {
+    void setRemoteIme(@Nullable IMEInputCapability remote) {
         if (remoteIme != null) disconnectEditor(remoteIme);
         remoteIme = remote;
         if (ime == null) ui.focusManager().setFocusListener(remoteIme == null ? null : this::syncEditor);
@@ -107,7 +107,7 @@ final class SessionImeCoordinator {
         if (ime == null && remoteIme == null) return;
         syncEditor();
         if (editor != null) {
-            if (ime != null && imeOptions != null && imeOptions.mode() != ImeInputMode.PASSWORD
+            if (ime != null && imeOptions != null && imeOptions.mode() != IMEInputMode.PASSWORD
                     && !editor.isPassword() && ime.needsSurroundingText()) {
                 editor.supplySurroundingText(ime);
             }
@@ -168,14 +168,14 @@ final class SessionImeCoordinator {
     }
 
     /// Cancels only after detaching callbacks from the previous editor.
-    private static void disconnectEditor(ImeInputCapability adapter) {
+    private static void disconnectEditor(IMEInputCapability adapter) {
         adapter.setListener(null);
         adapter.cancelComposition();
-        adapter.setActive(false, ImeInputMode.TEXT);
+        adapter.setActive(false, IMEInputMode.TEXT);
     }
 
     /// Rejects edits that outlive the focused editor session.
-    private void connectEditor(ImeInputCapability adapter, TextInputClient next, long connection) {
+    private void connectEditor(IMEInputCapability adapter, TextInputClient next, long connection) {
         adapter.setListener(event -> input.accept(() -> {
             if (next == focusedEditor() && next.sessionId() == connection) next.applyImeEvent(event);
         }));
@@ -194,12 +194,12 @@ final class SessionImeCoordinator {
     }
 
     /// Editor geometry already includes layout and scroll translations in viewport units.
-    private ImeAnchor visualAnchor(TextInputClient client, PresentedVisualPose visual) {
+    private IMEAnchor visualAnchor(TextInputClient client, PresentedVisualPose visual) {
         var anchor = client.imeAnchor();
         @Nullable var hits = presentedHits.apply(visual);
         if (hits == null || !hits.hasVisualTransforms() || !(client instanceof Widget widget)) return anchor;
         var target = anchor.targetClauseLogical();
-        return new ImeAnchor(target.isEmpty() ? target : hits.projectBounds(widget, target, visual.pose()),
+        return new IMEAnchor(target.isEmpty() ? target : hits.projectBounds(widget, target, visual.pose()),
                 hits.projectBounds(widget, anchor.caretLogical(), visual.pose()), anchor.orientation());
     }
 
@@ -211,7 +211,7 @@ final class SessionImeCoordinator {
         if (!(focusedTextInput() instanceof TextInput field) || field.hasPreedit()) return false;
         boolean cutOrPaste = event.physicalKey() == PhysicalKey.X || event.physicalKey() == PhysicalKey.V;
         if (cutOrPaste && !field.acceptsEdits()) return field.isReadOnly();
-        int start = field.selectionStartUtf16(), end = field.selectionEndUtf16();
+        int start = field.selectionStartUTF16(), end = field.selectionEndUTF16();
         long revision = field.editRevision(), connection = field.sessionId();
         switch (event.physicalKey()) {
             case A -> {
@@ -243,7 +243,7 @@ final class SessionImeCoordinator {
     /// Rejects clipboard completions after an intervening edit, selection change or focus loss.
     private void paste(TextInput field, long connection, long revision, int start, int end, String value) {
         if (focusedEditor() != field || connection != field.sessionId() || revision != field.editRevision()
-                || start != field.selectionStartUtf16() || end != field.selectionEndUtf16()) return;
+                || start != field.selectionStartUTF16() || end != field.selectionEndUTF16()) return;
         String singleLine = value.replace("\r\n", " ").replace('\r', ' ').replace('\n', ' ');
         int caret = start + singleLine.length();
         field.applyTextEdit(new TextEditTransaction(connection, revision, field.session().nextSequence(),

@@ -82,9 +82,9 @@ class Sdl3DialogAndDropTest {
     /// External actions accept only the SPI allowlist.
     @Test void validation() {
         assertThrows(IllegalArgumentException.class, () ->
-                DesktopLaunchCapability.validateExternalUri(URI.create("file:///test")));
+                DesktopLaunchCapability.validateExternalURI(URI.create("file:///test")));
         assertThrows(IllegalArgumentException.class, () ->
-                DesktopLaunchCapability.validateExternalUri(URI.create("https://example.org/%0A")));
+                DesktopLaunchCapability.validateExternalURI(URI.create("https://example.org/%0A")));
         assertTrue(DesktopLaunchCapability.validateLocalPath(Path.of(".")).isAbsolute());
     }
 }

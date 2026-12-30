@@ -9,7 +9,7 @@ import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.scene.OverlayPainter;
 import org.glavo.oruto.image.*;
-import org.glavo.oruto.render.cpu.CpuSurfacePresenter;
+import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.render.gpu.*;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.tree.Scene;
@@ -74,7 +74,7 @@ final class HeadlessOutputRunner {
                         throw new UncheckedIOException(failure);
                     }
                 });
-                render(host, window, SurfacePresenter.of(new CpuSurfacePresenter()), clock, count, transparent);
+                render(host, window, SurfacePresenter.of(new CPUSurfacePresenter()), clock, count, transparent);
                 if (window.presentedFrameCount() != count) throw new IllegalStateException("Missing PNG frames");
             } else {
                 stream(host, window, Objects.requireNonNull(sender), clock, smoke ? count : 0, transparent);
@@ -102,7 +102,7 @@ final class HeadlessOutputRunner {
         var provider = ServiceLoader.load(SharedTextureOutputProvider.class).stream().map(ServiceLoader.Provider::get)
                 .filter(p -> p.id().equals("spout2") && p.isAvailable()).findFirst()
                 .orElseThrow(() -> new UnsupportedOperationException("Spout2 requires 64-bit Windows"));
-        var driver = ServiceLoader.load(GpuHalProvider.class).stream().map(ServiceLoader.Provider::get)
+        var driver = ServiceLoader.load(GPUBackendProvider.class).stream().map(ServiceLoader.Provider::get)
                 .filter(p -> p.id().equals("d3d11") && p.isAvailable()).findFirst().orElseThrow();
         var stopped = new CountDownLatch(1);
         var owner = Thread.currentThread();
@@ -112,7 +112,7 @@ final class HeadlessOutputRunner {
         });
         if (count == 0) Runtime.getRuntime().addShutdownHook(hook);
         try (var device = driver.create().createDevice();
-             var renderer = new GpuRenderer(device);
+             var renderer = new GPURenderer(device);
              var output = new Output(device, renderer);
              var sender = provider.createSender(name)) {
             render(host, window, (surface, scene, damage) -> output.publish(sender, surface, scene, damage),
@@ -133,14 +133,14 @@ final class HeadlessOutputRunner {
         /// Export allocator.
         private final SharedTextureExportCapability capability;
         /// Device-local renderer.
-        private final GpuRenderer renderer;
+        private final GPURenderer renderer;
         /// Published target.
         private @Nullable SharedRenderTarget current;
         /// Completed submissions.
         private int frames;
 
         /// Requires DXGI sharing.
-        Output(GpuDevice device, GpuRenderer renderer) {
+        Output(GPUDevice device, GPURenderer renderer) {
             capability = Objects.requireNonNull(device.queryCapability(SharedTextureExportCapability.class));
             this.renderer = renderer;
         }
@@ -151,9 +151,9 @@ final class HeadlessOutputRunner {
             @Nullable var old = current;
             boolean resize = old == null || old.texture().width() != size.width() || old.texture().height() != size.height();
             var target = resize ? capability.createSharedRenderTarget(size.width(), size.height(),
-                    GpuTextureFormat.BGRA8_UNORM, "Oruto") : Objects.requireNonNull(old);
+                    GPUTextureFormat.BGRA8_UNORM, "Oruto") : Objects.requireNonNull(old);
             try {
-                renderer.renderToTexture(scene, target.texture(), GpuRenderResources.EMPTY, resize ? null : damage);
+                renderer.renderToTexture(scene, target.texture(), GPURenderResources.EMPTY, resize ? null : damage);
                 sender.publish(target);
             } catch (Throwable error) {
                 if (resize) target.close();

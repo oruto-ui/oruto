@@ -2,10 +2,10 @@ package org.glavo.oruto.platform.wasm;
 
 import org.glavo.oruto.gpu.web.WebGpuDevice;
 import org.glavo.oruto.gpu.web.WebGpuTransport;
-import org.glavo.oruto.spi.gpu.GpuBackendKind;
-import org.glavo.oruto.spi.gpu.GpuDevice;
-import org.glavo.oruto.spi.gpu.GpuDeviceLostException;
-import org.glavo.oruto.spi.gpu.GpuTextureFormat;
+import org.glavo.oruto.spi.gpu.GPUBackendKind;
+import org.glavo.oruto.spi.gpu.GPUDevice;
+import org.glavo.oruto.spi.gpu.GPUDeviceLostException;
+import org.glavo.oruto.spi.gpu.GPUTextureFormat;
 import org.glavo.oruto.spi.surface.Surface;
 import org.graalvm.webimage.api.JS;
 import org.graalvm.webimage.api.JSObject;
@@ -26,7 +26,7 @@ final class WasmBrowserGpu implements WebGpuTransport, AutoCloseable {
     /// Requests a full frame after loss or a skipped acquisition.
     private final Runnable redraw;
     /// Cleared as soon as negotiation completes.
-    private @Nullable Consumer<@Nullable GpuDevice> pending;
+    private @Nullable Consumer<@Nullable GPUDevice> pending;
     /// Negotiated queue, retained until shutdown.
     private @Nullable WebGpuDevice device;
     /// Four command bytes per Web Image array access, reused after synchronous decoding.
@@ -40,7 +40,7 @@ final class WasmBrowserGpu implements WebGpuTransport, AutoCloseable {
 
     /// Begins negotiation without blocking the browser event loop.
     WasmBrowserGpu(WasmWindowSurface window, JSObject canvas, String baseUrl, String api,
-                   Consumer<@Nullable GpuDevice> ready, Runnable redraw, Consumer<WasmBrowserGpu> restored) {
+                   Consumer<@Nullable GPUDevice> ready, Runnable redraw, Consumer<WasmBrowserGpu> restored) {
         this.window = window;
         this.pending = ready;
         this.redraw = redraw;
@@ -54,10 +54,10 @@ final class WasmBrowserGpu implements WebGpuTransport, AutoCloseable {
         if (closed || callback == null) return;
         pending = null;
         var format = options.get("bgra", Boolean.class)
-                ? GpuTextureFormat.BGRA8_UNORM : GpuTextureFormat.RGBA8_UNORM;
+                ? GPUTextureFormat.BGRA8_UNORM : GPUTextureFormat.RGBA8_UNORM;
         boolean gl = options.get("api", String.class).equals("webgl2");
         device = new WebGpuDevice(this, options.get("limit", Integer.class), format, 0,
-                gl ? GpuBackendKind.GLES3 : GpuBackendKind.WEBGPU, gl ? "Browser WebGL2" : "Browser WebGPU");
+                gl ? GPUBackendKind.GLES3 : GPUBackendKind.WEBGPU, gl ? "Browser WebGL2" : "Browser WebGPU");
         callback.accept(device);
     }
 
@@ -101,7 +101,7 @@ final class WasmBrowserGpu implements WebGpuTransport, AutoCloseable {
         }
         if (!submit(binding, words, packet.length, () -> completed(device, fence))) {
             device.markLost();
-            throw new GpuDeviceLostException("Browser GPU submission failed");
+            throw new GPUDeviceLostException("Browser GPU submission failed");
         }
     }
 

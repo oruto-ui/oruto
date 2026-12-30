@@ -1,9 +1,9 @@
 package org.glavo.oruto.gpu.metal.tests;
 
 import org.glavo.oruto.gpu.metal.internal.MetalLanguageSupport;
-import org.glavo.oruto.shader.ui.Oruto3dShaders;
-import org.glavo.oruto.shader.ui.OrutoUiShaders;
-import org.glavo.oruto.spi.gpu.GpuPipelineKind;
+import org.glavo.oruto.shader.ui.Oruto3DShaders;
+import org.glavo.oruto.shader.ui.OrutoUIShaders;
+import org.glavo.oruto.spi.gpu.GPUPipelineKind;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -30,22 +30,22 @@ class MetalLegacyCompatTest {
 
     /// The fallback has no dual-output layouts and retains every other UI entry.
     @Test void singleSource() {
-        var standard = OrutoUiShaders.mslSource();
-        var legacy = OrutoUiShaders.mslSourceWithoutLcd();
+        var standard = OrutoUIShaders.mslSource();
+        var legacy = OrutoUIShaders.mslSourceWithoutLcd();
         assertTrue(standard.contains("index(1)"));
         assertFalse(legacy.contains("index("));
         assertFalse(legacy.contains("glyph_lcd"));
-        for (var kind : GpuPipelineKind.values()) {
+        for (var kind : GPUPipelineKind.values()) {
             for (var prefix : List.of("vs_", "ps_")) {
                 var entry = prefix + kind.name().toLowerCase(Locale.ROOT) + "(";
                 assertTrue(standard.contains(entry), entry);
-                assertEquals(kind != GpuPipelineKind.GLYPH_LCD, legacy.contains(entry), entry);
+                assertEquals(kind != GPUPipelineKind.GLYPH_LCD, legacy.contains(entry), entry);
             }
         }
-        var mesh = Oruto3dShaders.mslSource();
+        var mesh = Oruto3DShaders.mslSource();
         assertFalse(mesh.contains("index("));
-        for (var entry : List.of(Oruto3dShaders.VS_LIT, Oruto3dShaders.VS_UNLIT,
-                Oruto3dShaders.FS_LIT, Oruto3dShaders.FS_UNLIT)) assertTrue(mesh.contains(entry + "("), entry);
+        for (var entry : List.of(Oruto3DShaders.VS_LIT, Oruto3DShaders.VS_UNLIT,
+                Oruto3DShaders.FS_LIT, Oruto3DShaders.FS_UNLIT)) assertTrue(mesh.contains(entry + "("), entry);
     }
 
     /// Metal 1.1 skips LCD entirely and an accepting driver needs just one compilation.
@@ -55,7 +55,7 @@ class MetalLegacyCompatTest {
             boolean expected = minor > 11;
             boolean accepted = MetalLanguageSupport.forVersion(10, minor).compileUi((source, lcd) -> {
                 attempts.add(lcd);
-                assertSame(lcd ? OrutoUiShaders.mslSource() : OrutoUiShaders.mslSourceWithoutLcd(), source);
+                assertSame(lcd ? OrutoUIShaders.mslSource() : OrutoUIShaders.mslSourceWithoutLcd(), source);
             });
             assertEquals(expected, accepted);
             assertEquals(List.of(expected), attempts);

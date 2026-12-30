@@ -2,7 +2,7 @@ package org.glavo.oruto.platform.sdl3.internal;
 
 import java.lang.foreign.Arena;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.glavo.oruto.spi.ime.ImeInputCapability;
+import org.glavo.oruto.spi.ime.IMEInputCapability;
 import java.lang.foreign.MemorySegment;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.spi.surface.*;
@@ -210,7 +210,7 @@ abstract class Sdl3Surface implements Surface, CursorCapability, HibernationCapa
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == SoftwarePresentCapability.class) return type.cast(presenter);
         if (type == HibernationCapability.class) return type.cast(this);
-        if (type == ImeInputCapability.class) return type.cast(ime);
+        if (type == IMEInputCapability.class) return type.cast(ime);
         if (type == CursorCapability.class) return type.cast(this);
         return null;
     }

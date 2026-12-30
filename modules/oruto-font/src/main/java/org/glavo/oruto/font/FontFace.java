@@ -65,7 +65,7 @@ public final class FontFace {
     /// Embedded SVG document data, validated on first lookup.
     private final @Nullable MemorySegment svg;
     /// Parsed document ranges shared by all variations.
-    private volatile @Nullable SvgTable svgTable;
+    private volatile @Nullable SVGTable svgTable;
     /// Optional vertical metrics, legacy kerning, color, and bitmap tables.
     final @Nullable MemorySegment vertical, kern, vorg, colr, cpal, sbix, cbdt, cblc;
     /// Cached palette view populated lazily so parse tolerates stub CPAL tables.
@@ -372,7 +372,7 @@ public final class FontFace {
     }
 
     /// A CFF or CFF2 table is present.
-    public boolean hasCffOutlines() {
+    public boolean hasCFFOutlines() {
         return hasTable(CFF) || hasTable(CFF2);
     }
 
@@ -401,33 +401,33 @@ public final class FontFace {
     }
 
     /// Whether the face contains embedded vector artwork.
-    public boolean hasSvgOutlines() { return svg != null; }
+    public boolean hasSVGOutlines() { return svg != null; }
 
     /// Returns the lazily validated document directory.
-    private SvgTable svgDirectory() {
+    private SVGTable svgDirectory() {
         @Nullable var table = origin.svgTable;
         if (table == null) synchronized (origin) {
             table = origin.svgTable;
-            if (table == null) origin.svgTable = table = new SvgTable(Objects.requireNonNull(svg), glyphCount);
+            if (table == null) origin.svgTable = table = new SVGTable(Objects.requireNonNull(svg), glyphCount);
         }
         return table;
     }
 
     /// Checks whether a glyph is covered by an SVG record without decoding XML.
-    public boolean hasSvgGlyph(int glyphId) {
+    public boolean hasSVGGlyph(int glyphId) {
         Objects.checkIndex(glyphId, glyphCount);
         return svg != null && svgDirectory().hasGlyph(glyphId);
     }
 
     /// Returns the decoded document shared by the glyph range, or null when absent.
-    public @Nullable SvgGlyphDocument findSvgGlyph(int glyphId) {
+    public @Nullable SVGGlyphDocument findSVGGlyph(int glyphId) {
         Objects.checkIndex(glyphId, glyphCount);
         return svg == null ? null : svgDirectory().find(glyphId);
     }
 
     /// Reports whether the face advertises COLR, SVG or bitmap artwork for any glyph.
     public boolean hasColorArtwork() {
-        return hasColorOutlines() || hasSvgOutlines() || hasBitmapStrikes();
+        return hasColorOutlines() || hasSVGOutlines() || hasBitmapStrikes();
     }
 
     /// Both color layers and palettes are present.
@@ -686,13 +686,13 @@ public final class FontFace {
     /// Whether a vector paint graph or legacy layer list exists.
     public boolean hasColorGlyph(int glyphId) {
         Objects.checkIndex(glyphId, glyphCount);
-        return colr != null && Colr.find(colr, glyphId) != 0;
+        return colr != null && org.glavo.oruto.font.COLR.find(colr, glyphId) != 0;
     }
 
     /// Streams design-space paints, preferring version one over legacy layers.
-    public boolean paintColorGlyph(int glyphId, int paletteIndex, Color foreground, ColrPainter painter) {
+    public boolean paintColorGlyph(int glyphId, int paletteIndex, Color foreground, COLRPainter painter) {
         Objects.checkIndex(glyphId, glyphCount);
-        return colr != null && new Colr(colr, coords, glyphCount, colorPalette(), paletteIndex, foreground, painter).glyph(glyphId, 0);
+        return colr != null && new COLR(colr, coords, glyphCount, colorPalette(), paletteIndex, foreground, painter).glyph(glyphId, 0);
     }
 
     /// Reports whether any embedded bitmap strike contains the given glyph without allocating a slice.
@@ -721,7 +721,7 @@ public final class FontFace {
         float scale = metrics.factor(fontSize);
         if (outlines == null) {
             if (cff == null) throw new UnsupportedFontException("No supported outlines");
-            if (scratch.cff == null) scratch.cff = new Cff();
+            if (scratch.cff == null) scratch.cff = new CFF();
             return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, null, OutlineHinting.NONE, 0);
         }
         return outlines.emit(glyphId, scale, flipY, sink, scratch);
@@ -738,7 +738,7 @@ public final class FontFace {
         if (scale <= 0) return emitOutline(glyphId, ppem, true, sink, scratch);
         if (outlines == null) {
             if (cff == null) throw new UnsupportedFontException("No supported outlines");
-            if (scratch.cff == null) scratch.cff = new Cff();
+            if (scratch.cff == null) scratch.cff = new CFF();
             return scratch.cff.emit(cff, glyphId, unitsPerEm(), true, sink, coords, null, OutlineHinting.NONE, scale);
         }
         return outlines.emitUnhintedRasterOutline(this, glyphId, scale, sink, scratch);
@@ -785,7 +785,7 @@ public final class FontFace {
     }
 
     /// Whether the face supports embedded TrueType programs or CFF stem hints.
-    public boolean hasNativeHints() { return hasTrueTypeInstructions() || hasCffOutlines(); }
+    public boolean hasNativeHints() { return hasTrueTypeInstructions() || hasCFFOutlines(); }
 
     /// Whether this TrueType face carries global or glyph-specific hinting data.
     public boolean hasTrueTypeInstructions() {
@@ -872,8 +872,8 @@ public final class FontFace {
         if (hinting != OutlineHinting.NONE && outlines == null && cff != null) {
             Objects.checkIndex(glyphId, glyphCount);
             metrics.factor(fontSize);
-            if (scratch.cff == null) scratch.cff = new Cff();
-            if (scratch.cffHints == null) scratch.cffHints = new CffHintMap();
+            if (scratch.cff == null) scratch.cff = new CFF();
+            if (scratch.cffHints == null) scratch.cffHints = new CFFHintMap();
             // Native smooth masks and LIGHT share the device grid even without declared stems.
             var mode = raster && hinting == OutlineHinting.SMOOTH ? OutlineHinting.AUTO_LIGHT : hinting;
             return scratch.cff.emit(cff, glyphId, fontSize, flipY, sink, coords, scratch.cffHints, mode, 0);
@@ -938,10 +938,10 @@ public final class FontFace {
         var head = java.nio.ByteBuffer.allocate(54).putShort(18, (short)1000);
         var hhea = java.nio.ByteBuffer.allocate(36).putShort(4, (short)800)
                 .putShort(6, (short)-200).putShort(34, (short)1);
-        var face = new org.glavo.oruto.font.internal.Sfnt.Face(0x10000, java.util.Map.of(
+        var face = new org.glavo.oruto.font.internal.SFNT.Face(0x10000, java.util.Map.of(
                 HEAD.value(), head.array(), HHEA.value(), hhea.array(),
                 HMTX.value(), new byte[]{2, 0, 0, 0}, MAXP.value(), new byte[]{0, 1, 0, 0, 0, 1}));
-        return parse(MemorySegment.ofArray(org.glavo.oruto.font.internal.Sfnt.write(0, java.util.List.of(face))));
+        return parse(MemorySegment.ofArray(org.glavo.oruto.font.internal.SFNT.write(0, java.util.List.of(face))));
     }
 
     /// Whether vertical origins are explicit or derivable from vertical metrics.

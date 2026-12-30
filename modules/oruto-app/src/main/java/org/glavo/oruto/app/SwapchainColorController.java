@@ -9,9 +9,9 @@ import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.scene.resource.SceneColorConfig;
 import org.glavo.oruto.scene.tree.Scene;
-import org.glavo.oruto.spi.gpu.GpuBackendKind;
-import org.glavo.oruto.spi.gpu.GpuDevice;
-import org.glavo.oruto.spi.gpu.GpuSwapchain;
+import org.glavo.oruto.spi.gpu.GPUBackendKind;
+import org.glavo.oruto.spi.gpu.GPUDevice;
+import org.glavo.oruto.spi.gpu.GPUSwapchain;
 import org.glavo.oruto.spi.gpu.SwapchainColorCapability;
 import org.glavo.oruto.spi.gpu.SwapchainColorMode;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
@@ -51,7 +51,7 @@ public final class SwapchainColorController {
     private volatile SwapchainColorMode activeMode = SwapchainColorMode.SDR_SRGB;
 
     /// Swapchain instance for which {@link #rejectedMask} and {@link #demotionDeadlineNanos} apply.
-    private @Nullable GpuSwapchain boundSwapchain;
+    private @Nullable GPUSwapchain boundSwapchain;
     /// Bitmask of modes that failed {@link SwapchainColorCapability#setMode} on the bound swapchain.
     private int rejectedMask;
     /// Armed monotonic timestamp for pending demotion, or {@link Long#MIN_VALUE} when none is pending.
@@ -120,14 +120,14 @@ public final class SwapchainColorController {
 
     /// Negotiates swapchain mode using the host's OS policy and delivers the matching {@link SceneColorConfig}.
     /// Returns {@code true} when the swapchain mode changed and the caller must invalidate retained damage.
-    public boolean prepareFrame(GpuDevice device, GpuSwapchain swapchain,
+    public boolean prepareFrame(GPUDevice device, GPUSwapchain swapchain,
                                 Consumer<SceneColorConfig> configSink, Scene scene) {
         return prepareFrame(device.capabilities().backendKind(), IS_WINDOWS, swapchain, configSink, scene);
     }
 
     /// Negotiates swapchain mode for an explicit backend kind and delivers the matching {@link SceneColorConfig}.
     /// Returns {@code true} when the swapchain mode changed and the caller must invalidate retained damage.
-    public boolean prepareFrame(GpuBackendKind backendKind, boolean windowsHost, GpuSwapchain swapchain,
+    public boolean prepareFrame(GPUBackendKind backendKind, boolean windowsHost, GPUSwapchain swapchain,
                                 Consumer<SceneColorConfig> configSink, Scene scene) {
         Objects.requireNonNull(backendKind, "backendKind");
         Objects.requireNonNull(swapchain, "swapchain");
@@ -145,7 +145,7 @@ public final class SwapchainColorController {
         ToneMappingMode tm = toneMapping;
         boolean displayHdr = dh > 1.0f;
         boolean displayWide = displayHdr || ds != DisplayColorSpace.SRGB;
-        boolean sceneHdr = scene.hasHdrContent();
+        boolean sceneHdr = scene.hasHDRContent();
         boolean sceneWide = scene.hasWideGamutContent();
         boolean wantHdr = displayHdr && (sceneHdr || pol == ColorManagementPolicy.EXACT_BYPASS);
         boolean wantWide = displayWide && (sceneWide || sceneHdr || pol == ColorManagementPolicy.EXACT_BYPASS);
@@ -197,7 +197,7 @@ public final class SwapchainColorController {
         }
 
         boolean windowsScrgb = windowsHost
-                && (backendKind == GpuBackendKind.D3D11 || backendKind == GpuBackendKind.VULKAN);
+                && (backendKind == GPUBackendKind.D3D11 || backendKind == GPUBackendKind.VULKAN);
         SceneColorConfig config = switch (current) {
             case SDR_SRGB -> new SceneColorConfig(DisplayColorSpace.SRGB, 1.0f, 1.0f, tm, pol, wn, false);
             case WIDE_GAMUT_P3 -> new SceneColorConfig(DisplayColorSpace.DISPLAY_P3, 1.0f, 1.0f, tm, pol, wn, false);

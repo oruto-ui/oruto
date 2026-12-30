@@ -37,7 +37,7 @@ public final class ChartChrome {
 
     /// Returns {@code color} converted to sRGB with alpha replaced by {@code alpha} clamped to {@code [0, 1]}.
     public static Color withAlpha(Color color, float alpha) {
-        Color s = color.toSrgb();
+        Color s = color.toSRGB();
         return Color.srgb(s.c0(), s.c1(), s.c2(), Math.clamp(alpha, 0f, 1f));
     }
 

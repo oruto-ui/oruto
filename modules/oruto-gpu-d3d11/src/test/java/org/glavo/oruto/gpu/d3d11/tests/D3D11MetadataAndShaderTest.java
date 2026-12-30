@@ -5,7 +5,7 @@ import org.glavo.oruto.gpu.d3d11.D3D11GpuHalProvider;
 import org.glavo.oruto.gpu.d3d11.internal.Call;
 import org.glavo.oruto.gpu.d3d11.internal.DxgiAdapters;
 import org.glavo.oruto.parity.AdapterChecks;
-import org.glavo.oruto.shader.ui.OrutoUiShaders;
+import org.glavo.oruto.shader.ui.OrutoUIShaders;
 import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.surface.NativeSurfaceKind;
 import java.io.IOException;
@@ -30,17 +30,17 @@ class D3D11MetadataAndShaderTest {
             desc.set(JAVA_INT, 256, 0x10de);
             desc.set(JAVA_INT, 260, 0xabcd);
             desc.set(JAVA_LONG, 272, 8L << 30);
-            assertEquals(new GpuAdapterInfo("d3d11", GpuBackendKind.D3D11, 0, "GPU Ω", 0x10de, 0xabcd,
-                    GpuAdapterKind.DISCRETE, 8L << 30, null, true), DxgiAdapters.decode(desc, 0));
+            assertEquals(new GPUAdapterInfo("d3d11", GPUBackendKind.D3D11, 0, "GPU Ω", 0x10de, 0xabcd,
+                    GPUAdapterKind.DISCRETE, 8L << 30, null, true), DxgiAdapters.decode(desc, 0));
             desc.set(JAVA_INT, 304, 3);
             assertTrue(DxgiAdapters.decode(desc, 1).isSoftware());
             assertFalse(DxgiAdapters.decode(desc, 1).defaultAdapter());
             desc.set(JAVA_INT, 304, 0);
             desc.set(JAVA_LONG, 272, 128L << 20);
             desc.set(JAVA_INT, 256, 0x8086);
-            assertEquals(GpuAdapterKind.INTEGRATED, DxgiAdapters.decode(desc, 1).kind());
+            assertEquals(GPUAdapterKind.INTEGRATED, DxgiAdapters.decode(desc, 1).kind());
             desc.set(JAVA_INT, 256, 0);
-            assertEquals(GpuAdapterKind.UNKNOWN, DxgiAdapters.decode(desc, 1).kind());
+            assertEquals(GPUAdapterKind.UNKNOWN, DxgiAdapters.decode(desc, 1).kind());
         }
     }
 
@@ -68,9 +68,9 @@ class D3D11MetadataAndShaderTest {
 
     /// All built-in pipelines share a multi-entry IR module.
     @Test void entries() {
-        var shader = OrutoUiShaders.hlslSource();
-        assertEquals(22, OrutoUiShaders.compileBundle().entries().size());
-        for (var kind : GpuPipelineKind.values()) {
+        var shader = OrutoUIShaders.hlslSource();
+        assertEquals(22, OrutoUIShaders.compileBundle().entries().size());
+        for (var kind : GPUPipelineKind.values()) {
             var name = kind.name().toLowerCase(Locale.ROOT);
             assertTrue(shader.contains("vs_" + name + "("));
             assertTrue(shader.contains("ps_" + name + "("));
@@ -85,7 +85,7 @@ class D3D11MetadataAndShaderTest {
         }
         try (var device = D3D11GpuHal.createWarp()) {
             assertFalse(device.isLost());
-            assertNotNull(device.queryCapability(GpuReadbackCapability.class));
+            assertNotNull(device.queryCapability(GPUReadbackCapability.class));
         }
     }
 }

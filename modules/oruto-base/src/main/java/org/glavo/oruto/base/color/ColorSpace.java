@@ -44,7 +44,7 @@ public enum ColorSpace {
     }
 
     /// Reports support for extended luminance.
-    public boolean isHdr() {
+    public boolean isHDR() {
         return this == EXTENDED_LINEAR_SRGB || this == REC2100_PQ || this == REC2100_HLG;
     }
 }

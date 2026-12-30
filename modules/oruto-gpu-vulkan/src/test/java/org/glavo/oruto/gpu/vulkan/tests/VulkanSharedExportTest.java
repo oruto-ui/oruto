@@ -32,7 +32,7 @@ class VulkanSharedExportTest {
             assertEquals(cap.handleKind(), imports.handleKind());
             // Import-only adapters must reject invalid descriptors before consuming a file descriptor.
             var invalid = new SharedTextureDescriptor(cap.handleKind(), -1, 64, 64,
-                    GpuTextureFormat.BGRA8_UNORM, 0x34325241, 256);
+                    GPUTextureFormat.BGRA8_UNORM, 0x34325241, 256);
             if (imports.supportsSharedImport()) {
                 assertThrows(IllegalArgumentException.class, () -> imports.importSharedTexture(invalid));
             } else {
@@ -40,7 +40,7 @@ class VulkanSharedExportTest {
             }
             if (!cap.supportsSharedExport()) {
                 assertThrows(UnsupportedOperationException.class, () ->
-                        cap.createSharedRenderTarget(64, 64, GpuTextureFormat.BGRA8_UNORM, "Disabled"));
+                        cap.createSharedRenderTarget(64, 64, GPUTextureFormat.BGRA8_UNORM, "Disabled"));
             } else {
                 verifyExport(device, cap, imports);
             }
@@ -51,9 +51,9 @@ class VulkanSharedExportTest {
     /// Checks the exported descriptor even when the device cannot import it back.
     private static void verifyExport(VulkanDevice device, SharedTextureExportCapability cap,
                                      SharedTextureImportCapability imports) {
-        try (var renderer = new GpuRenderer(device);
-             var target = cap.createSharedRenderTarget(256, 160, GpuTextureFormat.BGRA8_UNORM, "Export")) {
-            renderer.renderToSharedTarget(scene(256, 160, Color.WHITE), target, GpuRenderResources.EMPTY, null);
+        try (var renderer = new GPURenderer(device);
+             var target = cap.createSharedRenderTarget(256, 160, GPUTextureFormat.BGRA8_UNORM, "Export")) {
+            renderer.renderToSharedTarget(scene(256, 160, Color.WHITE), target, GPURenderResources.EMPTY, null);
             var desc = target.descriptor();
             assertEquals(cap.handleKind(), desc.kind());
             assertTrue(desc.handleValue() >= 0);
@@ -63,19 +63,19 @@ class VulkanSharedExportTest {
                 try (var imported = imports.importSharedTexture(desc)) {
                     assertEquals(desc, imported.descriptor());
                     assertEquals(256, imported.texture().width());
-                    assertTrue((imported.texture().usageMask() & GpuTextureUsage.SAMPLED.mask()) != 0);
+                    assertTrue((imported.texture().usageMask() & GPUTextureUsage.SAMPLED.mask()) != 0);
                 }
                 var pixels = MemorySegment.ofArray(new byte[160 * 1024]);
-                var source = new GpuExternalSurface.SharedSurface(new ExternalSharedFrame(1, desc, true, null));
-                var empty = GpuRenderResources.EMPTY;
-                var resources = new GpuRenderResources(empty.images(), empty.glyphs(), empty.colors(), id -> source);
+                var source = new GPUExternalSurface.SharedSurface(new ExternalSharedFrame(1, desc, true, null));
+                var empty = GPURenderResources.EMPTY;
+                var resources = new GPURenderResources(empty.images(), empty.glyphs(), empty.colors(), id -> source);
                 var display = DisplayList.record(c -> c.drawExternalSurface(new ExternalSurfaceId(1), 1,
                         new Rect(0, 0, 256, 160)));
                 var composite = Scene.of(2, new Size(256, 160), 1, Color.TRANSPARENT,
                         new DisplayListNode(1, Point.ZERO, display));
                 try (var output = device.createTexture(SharedTextureExportCapability.renderDescriptor(
-                        256, 160, GpuTextureFormat.BGRA8_UNORM, "Imported pixels"));
-                     var receiver = new GpuRenderer(device)) {
+                        256, 160, GPUTextureFormat.BGRA8_UNORM, "Imported pixels"));
+                     var receiver = new GPURenderer(device)) {
                     receiver.renderToTexture(composite, output, resources, null);
                     device.readback(output, pixels, 1024);
                 }

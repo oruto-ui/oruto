@@ -115,9 +115,9 @@ final class PlatformSelectionTest {
     @Test void servicesAreDiscoverable() {
         var hosts = ServiceLoader.load(PlatformHostProvider.class).stream().map(p -> p.get().id()).toList();
         assertTrue(hosts.containsAll(List.of("web", "win32", "xdg", "macos")), hosts.toString());
-        assertTrue(ServiceLoader.load(GpuHalProvider.class).stream().anyMatch(p -> p.get().id().equals("d3d11")));
-        assertTrue(ServiceLoader.load(GpuHalProvider.class).stream().anyMatch(p -> p.get().id().equals("vulkan")));
-        assertTrue(ServiceLoader.load(GpuHalProvider.class).stream().anyMatch(p -> p.get().id().equals("metal")));
+        assertTrue(ServiceLoader.load(GPUBackendProvider.class).stream().anyMatch(p -> p.get().id().equals("d3d11")));
+        assertTrue(ServiceLoader.load(GPUBackendProvider.class).stream().anyMatch(p -> p.get().id().equals("vulkan")));
+        assertTrue(ServiceLoader.load(GPUBackendProvider.class).stream().anyMatch(p -> p.get().id().equals("metal")));
     }
 
     /// Supports explicit `--web-mode=webgl2` and exposes accurate WebGL2 and mixed labels.
@@ -137,43 +137,43 @@ final class PlatformSelectionTest {
 
     /// Remote WebGL2 device activates `webgl2` ID and label and toggles cleanly with `raster`.
     @Test void presenterTracksRemoteWebGl2BackendIdAndLabel() {
-        var caps = new GpuCapabilities(GpuBackendKind.GLES3, 4096, false, true, "Browser WebGL2");
+        var caps = new GPUCapabilities(GPUBackendKind.GLES3, 4096, false, true, "Browser WebGL2");
         var queue = new QueueKey(1L, 0);
-        var swapchain = new GpuSwapchain() {
+        var swapchain = new GPUSwapchain() {
             @Override public int width() { return 64; }
             @Override public int height() { return 64; }
-            @Override public GpuTextureFormat format() { return GpuTextureFormat.RGBA8_UNORM; }
+            @Override public GPUTextureFormat format() { return GPUTextureFormat.RGBA8_UNORM; }
             @Override public void resize(int width, int height) {}
-            @Override public @Nullable GpuTexture acquireNextBackbuffer() { return null; }
+            @Override public @Nullable GPUTexture acquireNextBackbuffer() { return null; }
             @Override public PresentationFeedback present(long commitVersion) {
                 return new PresentationFeedback(1, commitVersion, 0, 0, 0);
             }
             @Override public void close() {}
         };
-        var device = new GpuDevice() {
+        var device = new GPUDevice() {
             @Override public long deviceGeneration() { return 1L; }
             @Override public QueueKey primaryQueue() { return queue; }
-            @Override public GpuCapabilities capabilities() { return caps; }
-            @Override public GpuBuffer createBuffer(GpuBufferDescriptor descriptor) { throw new UnsupportedOperationException(); }
-            @Override public GpuTexture createTexture(GpuTextureDescriptor descriptor) { throw new UnsupportedOperationException(); }
-            @Override public GpuSwapchain createSwapchain(Surface surface, int width, int height, FramePacingConfig pacing) {
+            @Override public GPUCapabilities capabilities() { return caps; }
+            @Override public GPUBuffer createBuffer(GPUBufferDescriptor descriptor) { throw new UnsupportedOperationException(); }
+            @Override public GPUTexture createTexture(GPUTextureDescriptor descriptor) { throw new UnsupportedOperationException(); }
+            @Override public GPUSwapchain createSwapchain(Surface surface, int width, int height, FramePacingConfig pacing) {
                 return swapchain;
             }
-            @Override public GpuCommandEncoder beginFrame() { throw new UnsupportedOperationException(); }
-            @Override public long submit(GpuCommandEncoder encoder) { return 0; }
+            @Override public GPUCommandEncoder beginFrame() { throw new UnsupportedOperationException(); }
+            @Override public long submit(GPUCommandEncoder encoder) { return 0; }
             @Override public long completedFence() { return 0; }
             @Override public boolean isLost() { return false; }
             @Override public void close() {}
         };
-        var remote = new RemoteGpuCapability() {
-            @Override public boolean isRemoteGpuReady() { return true; }
-            @Override public GpuHal createRemoteGpuHal() {
-                return new GpuHal() {
-                    @Override public GpuDevice createDevice() { return device; }
+        var remote = new RemoteGPUCapability() {
+            @Override public boolean isRemoteGPUReady() { return true; }
+            @Override public GPUBackend createRemoteGPUBackend() {
+                return new GPUBackend() {
+                    @Override public GPUDevice createDevice() { return device; }
                     @Override public String backendId() { return "webgpu"; }
                 };
             }
-            @Override public void setRemoteGpuStateListener(@Nullable Runnable listener) {}
+            @Override public void setRemoteGPUStateListener(@Nullable Runnable listener) {}
         };
         assertEquals("webgl2", OrutoGalleryMain.availableBackends(false, remote, "webgl2").getFirst().id());
         assertEquals("webgpu", OrutoGalleryMain.availableBackends(false, remote, "auto").getFirst().id());

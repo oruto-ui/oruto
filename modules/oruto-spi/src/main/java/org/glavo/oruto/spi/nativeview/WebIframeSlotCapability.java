@@ -7,9 +7,9 @@ import java.util.function.BiConsumer;
 @NotNullByDefault
 public interface WebIframeSlotCapability {
     /// Navigates to a web page.
-    void setUrl(String url);
+    void setURL(String url);
     /// Replaces inline content.
-    void setHtml(String html);
+    void setHTML(String html);
     /// Sends a structured message.
     void postMessage(String channel, String payload);
     /// Replaces the incoming message handler.

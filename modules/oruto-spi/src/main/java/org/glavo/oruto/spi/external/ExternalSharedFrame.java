@@ -8,20 +8,20 @@ import org.glavo.oruto.spi.output.*;
 /// Read the snapshot before releasing the lease. The returned pixels outlive the lease.
 @NotNullByDefault
 public record ExternalSharedFrame(long revision, SharedTextureDescriptor descriptor,
-                                  boolean premultipliedAlpha, @Nullable Runnable onGpuRelease,
+                                  boolean premultipliedAlpha, @Nullable Runnable onGPURelease,
                                   @Nullable Supplier<ExternalPixelFrame> pixelFallback) {
     /// Creates a GPU-only frame.
     public ExternalSharedFrame(long revision, SharedTextureDescriptor descriptor,
-                               boolean premultipliedAlpha, @Nullable Runnable onGpuRelease) {
-        this(revision, descriptor, premultipliedAlpha, onGpuRelease, null);
+                               boolean premultipliedAlpha, @Nullable Runnable onGPURelease) {
+        this(revision, descriptor, premultipliedAlpha, onGPURelease, null);
     }
 
     /// Requires the exported descriptor.
     public ExternalSharedFrame {
         java.util.Objects.requireNonNull(descriptor);
-        if (onGpuRelease != null) {
-            var release = new java.util.concurrent.atomic.AtomicReference<Runnable>(onGpuRelease);
-            onGpuRelease = () -> {
+        if (onGPURelease != null) {
+            var release = new java.util.concurrent.atomic.AtomicReference<Runnable>(onGPURelease);
+            onGPURelease = () -> {
                 @Nullable var action = release.getAndSet(null);
                 if (action != null) action.run();
             };

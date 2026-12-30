@@ -21,35 +21,35 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-import static org.glavo.oruto.spi.gpu.GpuBlendState.SRC_OVER_PREMULTIPLIED;
-import static org.glavo.oruto.spi.gpu.GpuFilterMode.*;
-import static org.glavo.oruto.spi.gpu.GpuPipelineKind.*;
+import static org.glavo.oruto.spi.gpu.GPUBlendState.SRC_OVER_PREMULTIPLIED;
+import static org.glavo.oruto.spi.gpu.GPUFilterMode.*;
+import static org.glavo.oruto.spi.gpu.GPUPipelineKind.*;
 
 /// Lowers shared traversal into hardware instances and ordered attachment passes.
 @NotNullByDefault
 final class SceneBatcher extends SceneTraversal {
     /// Transparent attachment initialization.
-    private static final GpuLoadOp CLEAR = GpuLoadOp.clear(Color.TRANSPARENT);
+    private static final GPULoadOp CLEAR = GPULoadOp.clear(Color.TRANSPARENT);
     /// Coverage brush for isolation masks.
     private static final Brush WHITE = Brush.solid(Color.WHITE);
     /// Maps explicitly so changes in either enumeration cannot silently change blending.
-    private static GpuBlendState blend(BlendMode mode) {
+    private static GPUBlendState blend(BlendMode mode) {
         return switch (mode) {
             case SRC_OVER -> SRC_OVER_PREMULTIPLIED;
-            case SRC -> GpuBlendState.SRC;
-            case CLEAR -> GpuBlendState.CLEAR;
-            case DST_OVER -> GpuBlendState.DST_OVER;
-            case SRC_IN -> GpuBlendState.SRC_IN;
-            case DST_IN -> GpuBlendState.DST_IN;
-            case SRC_OUT -> GpuBlendState.SRC_OUT;
-            case DST_OUT -> GpuBlendState.DST_OUT;
-            case SRC_ATOP -> GpuBlendState.SRC_ATOP;
-            case PLUS -> GpuBlendState.PLUS;
-            case MULTIPLY -> GpuBlendState.MULTIPLY;
-            case SCREEN -> GpuBlendState.SCREEN;
-            case OVERLAY -> GpuBlendState.OVERLAY;
-            case DARKEN -> GpuBlendState.DARKEN;
-            case LIGHTEN -> GpuBlendState.LIGHTEN;
+            case SRC -> GPUBlendState.SRC;
+            case CLEAR -> GPUBlendState.CLEAR;
+            case DST_OVER -> GPUBlendState.DST_OVER;
+            case SRC_IN -> GPUBlendState.SRC_IN;
+            case DST_IN -> GPUBlendState.DST_IN;
+            case SRC_OUT -> GPUBlendState.SRC_OUT;
+            case DST_OUT -> GPUBlendState.DST_OUT;
+            case SRC_ATOP -> GPUBlendState.SRC_ATOP;
+            case PLUS -> GPUBlendState.PLUS;
+            case MULTIPLY -> GPUBlendState.MULTIPLY;
+            case SCREEN -> GPUBlendState.SCREEN;
+            case OVERLAY -> GPUBlendState.OVERLAY;
+            case DARKEN -> GPUBlendState.DARKEN;
+            case LIGHTEN -> GPUBlendState.LIGHTEN;
         };
     }
     /// Submission state.
@@ -63,7 +63,7 @@ final class SceneBatcher extends SceneTraversal {
     /// Isolated layer attachments.
     final OffscreenLayerPool pool;
     /// Borrowed frame callbacks.
-    private GpuRenderResources resources = GpuRenderResources.EMPTY;
+    private GPURenderResources resources = GPURenderResources.EMPTY;
     /// Shared geometry workspaces.
     private final LineBuffer lines = new LineBuffer();
     /// All frame coverage in one upload.
@@ -75,13 +75,13 @@ final class SceneBatcher extends SceneTraversal {
     /// Paint-independent coverage for dense, retained outlines.
     private final StrokeCoverageCache strokeCache = new StrokeCoverageCache(lines);
     /// Current attachment and origin.
-    private @Nullable GpuTexture target;
+    private @Nullable GPUTexture target;
     /// Attachment origin and full frame bounds.
     private int ox, oy, width, height, validW, validH;
     /// True when the current render pass actually recorded work (not skipped for empty damage).
     private boolean rendered;
     /// Cached full repaint operation.
-    private GpuLoadOp background = CLEAR;
+    private GPULoadOp background = CLEAR;
     /// Nested clip and layer state.
     private @Nullable Scope[] scopes = new Scope[16];
     /// Current stack depth.
@@ -105,13 +105,13 @@ final class SceneBatcher extends SceneTraversal {
         /// Parent scissor and origin.
         int left, top, right, bottom, x, y, w, h;
         /// Parent attachment when isolated.
-        @Nullable GpuTexture parent;
+        @Nullable GPUTexture parent;
         /// Optional mask attachment.
-        @Nullable GpuTexture mask;
+        @Nullable GPUTexture mask;
         /// Group opacity.
         float opacity;
         /// Composition operator.
-        GpuBlendState blend = SRC_OVER_PREMULTIPLIED;
+        GPUBlendState blend = SRC_OVER_PREMULTIPLIED;
     }
 
     /// Allocates frame workspaces without creating GPU storage.
@@ -124,14 +124,14 @@ final class SceneBatcher extends SceneTraversal {
     }
 
     /// Records the scene in device coordinates, preserving pixels outside partial damage.
-    long render(Scene scene, GpuTexture destination, GpuRenderResources services, @Nullable Rect damage) {
+    long render(Scene scene, GPUTexture destination, GPURenderResources services, @Nullable Rect damage) {
         return render(scene, null, destination, services, damage);
     }
 
     /// Output color-management configuration controlling the optional RGBA16_FLOAT resolve pass.
-    GpuColorConfig colorConfig = GpuColorConfig.DEFAULT;
+    GPUColorConfig colorConfig = GPUColorConfig.DEFAULT;
     /// Format used by isolated intermediate layers and optical-glass snapshots in the active frame.
-    private GpuTextureFormat activeLayerFormat = GpuTextureFormat.RGBA8_UNORM;
+    private GPUTextureFormat activeLayerFormat = GPUTextureFormat.RGBA8_UNORM;
     /// Tracks whether the previous frame encountered wide-gamut or HDR images/external surfaces.
     private boolean hadWideOrHdrMedia;
     /// Tracks whether the current frame encountered wide-gamut or HDR images/external surfaces.
@@ -140,9 +140,9 @@ final class SceneBatcher extends SceneTraversal {
     private boolean sawHdrFloatMedia;
 
     /// Records a sampled scene.
-    long render(Scene scene, @Nullable EvaluatedPose pose, GpuTexture destination, GpuRenderResources services,
+    long render(Scene scene, @Nullable EvaluatedPose pose, GPUTexture destination, GPURenderResources services,
                 @Nullable Rect damage) {
-        boolean forceResolve = destination.format() == GpuTextureFormat.RGBA16_FLOAT
+        boolean forceResolve = destination.format() == GPUTextureFormat.RGBA16_FLOAT
                 || colorConfig.targetColorSpace() != DisplayColorSpace.SRGB
                 || colorConfig.policy() != ColorManagementPolicy.MANAGED
                 || colorConfig.sdrWhiteScale() != 1.0f
@@ -161,8 +161,8 @@ final class SceneBatcher extends SceneTraversal {
     }
 
     /// Encodes either the zero-extra-pass SDR fast path or the pooled RGBA16_FLOAT + OUTPUT_RESOLVE path.
-    private long renderPass(Scene scene, @Nullable EvaluatedPose pose, GpuTexture destination,
-                            GpuRenderResources services, @Nullable Rect damage, boolean resolve) {
+    private long renderPass(Scene scene, @Nullable EvaluatedPose pose, GPUTexture destination,
+                            GPURenderResources services, @Nullable Rect damage, boolean resolve) {
         setPose(pose);
         resources = services;
         displayScale = scene.scaleFactor();
@@ -188,19 +188,19 @@ final class SceneBatcher extends SceneTraversal {
             dr = stream.right;
             db = stream.bottom;
         }
-        Color clearColor = resolve ? scene.backgroundColor().toExtendedLinearSrgb() : scene.backgroundColor();
-        activeLayerFormat = resolve ? GpuTextureFormat.RGBA16_FLOAT : GpuTextureFormat.RGBA8_UNORM;
-        @Nullable GpuTexture intermediate = resolve ? pool.acquire(width, height, GpuTextureFormat.RGBA16_FLOAT) : null;
-        GpuTexture renderTarget = intermediate != null ? intermediate : destination;
+        Color clearColor = resolve ? scene.backgroundColor().toExtendedLinearSRGB() : scene.backgroundColor();
+        activeLayerFormat = resolve ? GPUTextureFormat.RGBA16_FLOAT : GPUTextureFormat.RGBA8_UNORM;
+        @Nullable GPUTexture intermediate = resolve ? pool.acquire(width, height, GPUTextureFormat.RGBA16_FLOAT) : null;
+        GPUTexture renderTarget = intermediate != null ? intermediate : destination;
         opaqueTarget = scene.backgroundColor().alpha() == 1 ? renderTarget : null;
         target = renderTarget;
         if (damage != null) {
-            stream.begin(renderTarget, resolve ? GpuLoadOp.dontCare() : GpuLoadOp.load(), 0, 0, width, height);
-            int i = stream.add(SDF_BOX, GpuBlendState.SRC, null, NEAREST, null);
+            stream.begin(renderTarget, resolve ? GPULoadOp.dontCare() : GPULoadOp.load(), 0, 0, width, height);
+            int i = stream.add(SDF_BOX, GPUBlendState.SRC, null, NEAREST, null);
             stream.put(i, 0, 0, width, height);
             color(i + 8, clearColor);
         } else {
-            if (background.clearColor() != clearColor) background = GpuLoadOp.clear(clearColor);
+            if (background.clearColor() != clearColor) background = GPULoadOp.clear(clearColor);
             stream.begin(renderTarget, background, 0, 0, width, height);
         }
         rendered = true;
@@ -218,12 +218,12 @@ final class SceneBatcher extends SceneTraversal {
             stream.top = dt;
             stream.right = dr;
             stream.bottom = db;
-            stream.begin(destination, damage != null ? GpuLoadOp.load() : GpuLoadOp.dontCare(), 0, 0, width, height);
-            int i = stream.add(OUTPUT_RESOLVE, GpuBlendState.SRC, intermediate, NEAREST, null);
+            stream.begin(destination, damage != null ? GPULoadOp.load() : GPULoadOp.dontCare(), 0, 0, width, height);
+            int i = stream.add(OUTPUT_RESOLVE, GPUBlendState.SRC, intermediate, NEAREST, null);
             stream.put(i, 0, 0, width, height);
             stream.put(i + 4, 0, 0, (float) width / intermediate.width(), (float) height / intermediate.height());
             int encoding = colorConfig.pqOutput() ? 3
-                    : (destination.format() == GpuTextureFormat.RGBA16_FLOAT
+                    : (destination.format() == GPUTextureFormat.RGBA16_FLOAT
                             || colorConfig.targetColorSpace() == DisplayColorSpace.EXTENDED_LINEAR_SRGB) ? 2
                     : colorConfig.targetColorSpace() == DisplayColorSpace.DISPLAY_P3 ? 1
                     : colorConfig.targetColorSpace() == DisplayColorSpace.REC_2020 ? 4 : 0;
@@ -235,7 +235,7 @@ final class SceneBatcher extends SceneTraversal {
             stream.put(i + 12, colorConfig.sdrWhiteNits(), 0f, 0f, 0f);
         }
         if (damage == null) external.sweep();
-        long fence = stream.submit(strips, external.drainPending3d());
+        long fence = stream.submit(strips, external.drainPending3D());
         external.commitSubmitted();
         return fence;
     }
@@ -248,7 +248,7 @@ final class SceneBatcher extends SceneTraversal {
         setPose(null);
         target = null;
         opaqueTarget = null;
-        resources = GpuRenderResources.EMPTY;
+        resources = GPURenderResources.EMPTY;
         for (int i = 0; i < depth; i++) scopes[i].parent = scopes[i].mask = null;
         stream.reset();
         external.finish(stream.fence);
@@ -391,19 +391,19 @@ final class SceneBatcher extends SceneTraversal {
             float px = x(ax, ay), py = y(ax, ay);
             stream.put(i, px, py, (float) (px + nx * k), (float) (py + ny * k));
             spread = g.spread();
-            flags = GpuInstanceLayout.LINEAR;
+            flags = GPUInstanceLayout.LINEAR;
         } else {
             RadialGradient g = (RadialGradient) brush;
             float cx = g.center().x(), cy = g.center().y();
             stream.put(i, x(cx, cy), y(cx, cy), g.radius() * (float) Math.hypot(matrix[m], matrix[m+1]),
                     g.radius() * (float) Math.hypot(matrix[m+3], matrix[m+4]));
             spread = g.spread();
-            flags = GpuInstanceLayout.RADIAL;
+            flags = GPUInstanceLayout.RADIAL;
         }
         return flags | switch (spread) {
             case CLAMP -> 0;
-            case REPEAT -> GpuInstanceLayout.REPEAT;
-            case REFLECT -> GpuInstanceLayout.REFLECT;
+            case REPEAT -> GPUInstanceLayout.REPEAT;
+            case REFLECT -> GPUInstanceLayout.REFLECT;
         };
     }
 
@@ -413,12 +413,12 @@ final class SceneBatcher extends SceneTraversal {
     }
 
     /// Uses a custom operator when subtracting an outline from a transformed shadow.
-    private void emit(int first, Brush brush, GpuBlendState mode) {
+    private void emit(int first, Brush brush, GPUBlendState mode) {
         emit(first, brush, mode, 0);
     }
 
     /// A positive device size enables perceptual glyph coverage.
-    private void emit(int first, Brush brush, GpuBlendState mode, float ppem) {
+    private void emit(int first, Brush brush, GPUBlendState mode, float ppem) {
         if (first == strips.size() || empty()) return;
         paint.prepare(brush);
         int source = -1;
@@ -520,15 +520,15 @@ final class SceneBatcher extends SceneTraversal {
     }
 
     /// Converts a renderer-agnostic image view into a GPU texel upload descriptor.
-    private static @Nullable GpuImageData toGpuImage(@Nullable SceneImageView view) {
+    private static @Nullable GPUImageData toGPUImage(@Nullable SceneImageView view) {
         if (view == null) return null;
-        @Nullable GpuTextureFormat format = switch (view.pixelFormat()) {
-            case RGBA8_UNORM -> GpuTextureFormat.RGBA8_UNORM;
-            case BGRA8_UNORM -> GpuTextureFormat.BGRA8_UNORM;
-            case RGBA16_FLOAT -> GpuTextureFormat.RGBA16_FLOAT;
+        @Nullable GPUTextureFormat format = switch (view.pixelFormat()) {
+            case RGBA8_UNORM -> GPUTextureFormat.RGBA8_UNORM;
+            case BGRA8_UNORM -> GPUTextureFormat.BGRA8_UNORM;
+            case RGBA16_FLOAT -> GPUTextureFormat.RGBA16_FLOAT;
             default -> null;
         };
-        return format == null ? null : new GpuImageData(view.segment(), view.width(), view.height(),
+        return format == null ? null : new GPUImageData(view.segment(), view.width(), view.height(),
                 view.strideBytes(), format, view.alphaMode() == SceneAlphaMode.PREMULTIPLIED,
                 view.colorSpace());
     }
@@ -542,7 +542,7 @@ final class SceneBatcher extends SceneTraversal {
         if (id != null) {
             region = atlas.lookup(id);
             if (region == null || region.width() != region.texture().width() || region.height() != region.texture().height()) {
-                @Nullable var data = toGpuImage(resources.images().resolve(id));
+                @Nullable var data = toGPUImage(resources.images().resolve(id));
                 if (data == null) return;
                 region = atlas.mesh(id, data);
             }
@@ -580,18 +580,18 @@ final class SceneBatcher extends SceneTraversal {
             return;
         }
         float blurPx = spec.blurRadius() * scale();
-        GpuTexture snapshot;
+        GPUTexture snapshot;
         if (blurPx <= 0.05f) {
             snapshot = pool.acquire(validW, validH, activeLayerFormat);
             stream.begin(snapshot, CLEAR, ox, oy, validW, validH);
-            composite(parent, null, ox, oy, validW, validH, 1, 0, GpuBlendState.SRC);
+            composite(parent, null, ox, oy, validW, validH, 1, 0, GPUBlendState.SRC);
         } else {
             float[] weights = OpticalGlassSpec.glassBlurSchedule(blurPx);
-            GpuTexture dst = pool.acquire(validW, validH, activeLayerFormat);
-            @Nullable GpuTexture alt = weights.length > 1 ? pool.acquire(validW, validH, activeLayerFormat) : null;
+            GPUTexture dst = pool.acquire(validW, validH, activeLayerFormat);
+            @Nullable GPUTexture alt = weights.length > 1 ? pool.acquire(validW, validH, activeLayerFormat) : null;
             stream.begin(dst, CLEAR, ox, oy, validW, validH);
-            composite(parent, null, ox, oy, validW, validH, 1, blurPx * weights[0], GpuBlendState.SRC);
-            GpuTexture src = dst;
+            composite(parent, null, ox, oy, validW, validH, 1, blurPx * weights[0], GPUBlendState.SRC);
+            GPUTexture src = dst;
             float scMinX = stream.left - ox, scMinY = stream.top - oy;
             float scMaxX = stream.right - ox, scMaxY = stream.bottom - oy;
             for (int p = 1; p < weights.length; p++) {
@@ -605,7 +605,7 @@ final class SceneBatcher extends SceneTraversal {
             snapshot = src;
         }
         popClip();
-        stream.begin(parent, GpuLoadOp.load(), ox, oy, validW, validH);
+        stream.begin(parent, GPULoadOp.load(), ox, oy, validW, validH);
         int i = stream.add(OPTICAL_GLASS, SRC_OVER_PREMULTIPLIED, snapshot, LINEAR, null);
         box(i, r.x(), r.y(), r.width(), r.height(), radii.topLeft(), radii.topRight(),
                 radii.bottomRight(), radii.bottomLeft());
@@ -623,15 +623,15 @@ final class SceneBatcher extends SceneTraversal {
         if (empty() || w <= 0 || h <= 0 || (source && (sw <= 0 || sh <= 0))) return;
         @Nullable PagedAtlasCache.Region region = atlas.lookup(id);
         if (region == null) {
-            @Nullable GpuImageData data = toGpuImage(resources.images().resolve(id));
+            @Nullable GPUImageData data = toGPUImage(resources.images().resolve(id));
             if (data == null) return;
             region = atlas.put(id, data);
         }
-        GpuTexture page = region.texture();
+        GPUTexture page = region.texture();
         ColorSpace space = region.colorSpace();
-        if (space.isWideGamut() || space.isHdr() || page.format() == GpuTextureFormat.RGBA16_FLOAT) {
+        if (space.isWideGamut() || space.isHDR() || page.format() == GPUTextureFormat.RGBA16_FLOAT) {
             sawWideOrHdrMedia = true;
-            if (space.isHdr() || page.format() == GpuTextureFormat.RGBA16_FLOAT) sawHdrFloatMedia = true;
+            if (space.isHDR() || page.format() == GPUTextureFormat.RGBA16_FLOAT) sawHdrFloatMedia = true;
         }
         int colorMode = switch (space) {
             case SRGB -> 0;
@@ -656,7 +656,7 @@ final class SceneBatcher extends SceneTraversal {
         stream.put(i, x(x, y), y(x, y), (float) (matrix[m] * w), (float) (matrix[m + 4] * h));
         stream.put(i + 4, u0 / page.width(), v0 / page.height(), u1 / page.width(), v1 / page.height());
         stream.put(i + 8, 1, 1, 1, 1);
-        int flags = (region.premultiplied() ? 0 : GpuInstanceLayout.STRAIGHT_ALPHA) | (colorMode << 2);
+        int flags = (region.premultiplied() ? 0 : GPUInstanceLayout.STRAIGHT_ALPHA) | (colorMode << 2);
         stream.put(i + 12, opacity, flags,
                 (float) (matrix[m + 1] * h), (float) (matrix[m + 3] * w));
     }
@@ -697,7 +697,7 @@ final class SceneBatcher extends SceneTraversal {
         int i = stream.add(SDF_BOX, SRC_OVER_PREMULTIPLIED, null, NEAREST, paint.texture);
         box(i, x, y, w, h, tl, tr, br, bl);
         int flags = brush(i + 8, brush);
-        stream.put(i + 12, stroke * scale(), paint.v, flags | (stroke > 0 ? GpuInstanceLayout.STROKE : 0), 0);
+        stream.put(i + 12, stroke * scale(), paint.v, flags | (stroke > 0 ? GPUInstanceLayout.STROKE : 0), 0);
     }
 
     /// Uses analytic erf shadows on the direct path and isolated coverage for transformed shadows.
@@ -730,28 +730,28 @@ final class SceneBatcher extends SceneTraversal {
             contour(flat, x + dx, y + dy, w, h, tl, tr, br, bl, inset ? -spread : spread);
             emit(finish(FillRule.NON_ZERO), WHITE);
             if (blur > 0) {
-                GpuTexture src = target;
+                GPUTexture src = target;
                 int srcW = validW, srcH = validH;
                 attachment();
-                composite(src, null, ox, oy, srcW, srcH, 1, blur * scale() / 2, GpuBlendState.SRC);
+                composite(src, null, ox, oy, srcW, srcH, 1, blur * scale() / 2, GPUBlendState.SRC);
                 pool.release(src);
             }
-            GpuTexture blurred = target;
+            GPUTexture blurred = target;
             int blurW = validW, blurH = validH;
             attachment();
             if (inset) {
                 start();
                 contour(flat, x, y, w, h, tl, tr, br, bl, 0);
                 emit(finish(FillRule.NON_ZERO), WHITE);
-                composite(blurred, null, ox, oy, blurW, blurH, 1, 0, GpuBlendState.DST_OUT);
+                composite(blurred, null, ox, oy, blurW, blurH, 1, 0, GPUBlendState.DST_OUT);
             } else {
-                composite(blurred, null, ox, oy, blurW, blurH, 1, 0, GpuBlendState.SRC);
+                composite(blurred, null, ox, oy, blurW, blurH, 1, 0, GPUBlendState.SRC);
                 start();
                 contour(flat, x, y, w, h, tl, tr, br, bl, 0);
-                emit(finish(FillRule.NON_ZERO), WHITE, GpuBlendState.DST_OUT);
+                emit(finish(FillRule.NON_ZERO), WHITE, GPUBlendState.DST_OUT);
             }
             pool.release(blurred);
-            int i = stream.add(SDF_BOX, GpuBlendState.SRC_IN, null, NEAREST, null);
+            int i = stream.add(SDF_BOX, GPUBlendState.SRC_IN, null, NEAREST, null);
             stream.put(i, ox, oy, stream.right - ox, stream.bottom - oy);
             color(i + 8, tint);
         }
@@ -769,7 +769,7 @@ final class SceneBatcher extends SceneTraversal {
     }
 
     /// Starts a group with an independent color attachment.
-    private void isolate(Scope s, float opacity, GpuBlendState blend) {
+    private void isolate(Scope s, float opacity, GPUBlendState blend) {
         s.parent = target;
         s.opacity = opacity;
         s.blend = blend;
@@ -777,22 +777,22 @@ final class SceneBatcher extends SceneTraversal {
     }
 
     /// Samples a previously completed attachment in its own coordinate system, clamping blur taps to valid content.
-    private void composite(GpuTexture src, @Nullable GpuTexture mask, int x, int y, int srcValidW, int srcValidH,
-                           float opacity, float blur, GpuBlendState mode) {
+    private void composite(GPUTexture src, @Nullable GPUTexture mask, int x, int y, int srcValidW, int srcValidH,
+                           float opacity, float blur, GPUBlendState mode) {
         int i = stream.add(blur > 0 ? KAWASE_BLUR : LAYER_COMPOSITE, mode, src, LINEAR, mask);
         stream.put(i, stream.left, stream.top, stream.right - stream.left, stream.bottom - stream.top);
         stream.put(i + 4, (float) (stream.left - x) / src.width(), (float) (stream.top - y) / src.height(),
                 (float) (stream.right - x) / src.width(), (float) (stream.bottom - y) / src.height());
-        stream.put(i + 8, opacity, blur / src.width(), blur / src.height(), mask == null ? 0 : GpuInstanceLayout.MASKED);
+        stream.put(i + 8, opacity, blur / src.width(), blur / src.height(), mask == null ? 0 : GPUInstanceLayout.MASKED);
         if (blur > 0) {
             stream.put(i + 12, 0f, 0f, (float) srcValidW / src.width(), (float) srcValidH / src.height());
         }
     }
 
     /// Blurs a populated sub-rectangle of an intermediate attachment while clamping taps to its edges.
-    private void compositeClamped(GpuTexture src, int x, int y, float minX, float minY, float maxX, float maxY,
+    private void compositeClamped(GPUTexture src, int x, int y, float minX, float minY, float maxX, float maxY,
                                   float blur) {
-        int i = stream.add(KAWASE_BLUR, GpuBlendState.SRC, src, LINEAR, null);
+        int i = stream.add(KAWASE_BLUR, GPUBlendState.SRC, src, LINEAR, null);
         stream.put(i, stream.left, stream.top, stream.right - stream.left, stream.bottom - stream.top);
         stream.put(i + 4, (float) (stream.left - x) / src.width(), (float) (stream.top - y) / src.height(),
                 (float) (stream.right - x) / src.width(), (float) (stream.bottom - y) / src.height());
@@ -809,7 +809,7 @@ final class SceneBatcher extends SceneTraversal {
         scope.mask = target;
         attachment();
         // Clips preserve the backdrop for destination-dependent blends inside the mask.
-        composite(scope.parent, null, scope.x, scope.y, scope.w, scope.h, 1, 0, GpuBlendState.SRC);
+        composite(scope.parent, null, scope.x, scope.y, scope.w, scope.h, 1, 0, GPUBlendState.SRC);
     }
 
     /// Uses scissors for integral aligned edges and coverage masks elsewhere.
@@ -872,27 +872,27 @@ final class SceneBatcher extends SceneTraversal {
     public void popClip() {
         Scope s = scopes[--depth];
         if (s.parent != null) {
-            GpuTexture src = target;
+            GPUTexture src = target;
             int srcW = validW, srcH = validH;
             target = s.parent;
             ox = s.x;
             oy = s.y;
             validW = s.w;
             validH = s.h;
-            stream.begin(target, GpuLoadOp.load(), ox, oy, validW, validH);
+            stream.begin(target, GPULoadOp.load(), ox, oy, validW, validH);
             if (s.mask != null) {
                 // Replace only covered pixels, including when the original backdrop is translucent.
-                composite(s.mask, null, stream.left, stream.top, srcW, srcH, 1, 0, GpuBlendState.DST_OUT);
-                s.blend = GpuBlendState.PLUS;
+                composite(s.mask, null, stream.left, stream.top, srcW, srcH, 1, 0, GPUBlendState.DST_OUT);
+                s.blend = GPUBlendState.PLUS;
             } else if (s.backdropBlur && s.blend == SRC_OVER_PREMULTIPLIED) {
                 // Interpolate instead of double-blending the already-blurred backdrop over translucent parents.
                 if (s.opacity >= 1f) {
-                    s.blend = GpuBlendState.SRC;
+                    s.blend = GPUBlendState.SRC;
                 } else {
-                    int fade = stream.add(SDF_BOX, GpuBlendState.DST_OUT, null, NEAREST, null);
+                    int fade = stream.add(SDF_BOX, GPUBlendState.DST_OUT, null, NEAREST, null);
                     stream.put(fade, stream.left, stream.top, stream.right - stream.left, stream.bottom - stream.top);
                     stream.put(fade + 8, 0, 0, 0, s.opacity);
-                    s.blend = GpuBlendState.PLUS;
+                    s.blend = GPUBlendState.PLUS;
                 }
             }
             composite(src, s.mask, stream.left, stream.top, srcW, srcH, s.opacity, 0, s.blend);
@@ -942,7 +942,7 @@ final class SceneBatcher extends SceneTraversal {
         if (empty()) return;
         isolate(scope, opacity, blend(mode));
         scope.backdropBlur = blur > 0;
-        if (blur > 0) composite(scope.parent, null, scope.x, scope.y, scope.w, scope.h, 1, blur * scale() * 0.5f, GpuBlendState.SRC);
+        if (blur > 0) composite(scope.parent, null, scope.x, scope.y, scope.w, scope.h, 1, blur * scale() * 0.5f, GPUBlendState.SRC);
     }
 
     /// Composites the completed layer.
@@ -958,7 +958,7 @@ final class SceneBatcher extends SceneTraversal {
         if (empty() || dst.isEmpty()) return;
         @Nullable var frame = external.resolve(id, resources.externals().resolve(id));
         if (frame == null) return;
-        if (frame.texture().format() == GpuTextureFormat.RGBA16_FLOAT) {
+        if (frame.texture().format() == GPUTextureFormat.RGBA16_FLOAT) {
             sawWideOrHdrMedia = true;
             sawHdrFloatMedia = true;
         }
@@ -968,9 +968,9 @@ final class SceneBatcher extends SceneTraversal {
         stream.put(i + 4, 0, 0, 1, 1);
         stream.put(i + 8, 1, 1, 1, 1);
         // Shared sRGB render targets encode RGB after linear premultiplication: skip both unpremultiply and premultiply.
-        int encoding = !frame.premultiplied() ? GpuInstanceLayout.STRAIGHT_ALPHA
-                : frame.imported() != null && frame.texture().format() != org.glavo.oruto.spi.gpu.GpuTextureFormat.RGBA16_FLOAT
-                ? (GpuInstanceLayout.STRAIGHT_ALPHA | 2) : 0;
+        int encoding = !frame.premultiplied() ? GPUInstanceLayout.STRAIGHT_ALPHA
+                : frame.imported() != null && frame.texture().format() != org.glavo.oruto.spi.gpu.GPUTextureFormat.RGBA16_FLOAT
+                ? (GPUInstanceLayout.STRAIGHT_ALPHA | 2) : 0;
         stream.put(i + 12, opacity, encoding,
                 (float) (matrix[m + 1] * dst.height()), (float) (matrix[m + 3] * dst.width()));
     }
@@ -1049,8 +1049,8 @@ final class SceneBatcher extends SceneTraversal {
                 glyphs.copy(0, glyphs.size(), l - 1, t - 1, w, h, coverage);
                 for (int k = 0; k < needed; k++) pixels[k] = (byte) Math.round(coverage[k] * 255);
             }
-            region = atlas.put(key, new GpuImageData(java.lang.foreign.MemorySegment.ofArray(pixels),
-                    w, h, lcd ? w * 4 : w, lcd ? GpuTextureFormat.RGBA8_UNORM : GpuTextureFormat.R8_UNORM,
+            region = atlas.put(key, new GPUImageData(java.lang.foreign.MemorySegment.ofArray(pixels),
+                    w, h, lcd ? w * 4 : w, lcd ? GPUTextureFormat.RGBA8_UNORM : GPUTextureFormat.R8_UNORM,
                     true), l - 257, t - 257);
         }
         if (region.width() == 1) return true;
@@ -1062,7 +1062,7 @@ final class SceneBatcher extends SceneTraversal {
         var page = region.texture();
         float w = page.width(), h = page.height();
         int i = stream.add(lcd ? GLYPH_LCD : GLYPH_QUAD,
-                lcd ? GpuBlendState.DUAL_SOURCE_LCD : SRC_OVER_PREMULTIPLIED, page, NEAREST, null);
+                lcd ? GPUBlendState.DUAL_SOURCE_LCD : SRC_OVER_PREMULTIPLIED, page, NEAREST, null);
         stream.put(i, left, top, region.width(), region.height());
         stream.put(i + 4, region.x() / w, region.y() / h, (region.x() + region.width()) / w,
                 (region.y() + region.height()) / h);
@@ -1111,7 +1111,7 @@ final class SceneBatcher extends SceneTraversal {
     SubpixelLayout order = SubpixelLayout.NONE;
     GlyphHintingMode hinting = GlyphHintingMode.NONE;
     private float displayScale;
-    private @Nullable GpuTexture opaqueTarget;
+    private @Nullable GPUTexture opaqueTarget;
     private float[] lcdCoverage = new float[0];
 
     /// Packs either resolved physical apertures or oversampled strips into the atlas.

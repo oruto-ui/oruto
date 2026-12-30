@@ -13,8 +13,8 @@ import org.jetbrains.annotations.Nullable;
 @NotNullByDefault
 record Sdl3DesktopLaunch(Sdl3PlatformHost host) implements DesktopLaunchCapability {
     /// Opens a permitted scheme.
-    @Override public CompletableFuture<Boolean> openUri(URI uri) {
-        return launch(DesktopLaunchCapability.validateExternalUri(uri));
+    @Override public CompletableFuture<Boolean> openURI(URI uri) {
+        return launch(DesktopLaunchCapability.validateExternalURI(uri));
     }
 
     /// Opens an existing local file or directory.
