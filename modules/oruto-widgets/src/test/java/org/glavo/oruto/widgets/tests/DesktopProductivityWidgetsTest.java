@@ -1,5 +1,5 @@
 package org.glavo.oruto.widgets.tests;
-import org.glavo.oruto.widgets.editor.TextArea;
+import org.glavo.oruto.widgets.editor.TextAreaWidget;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.color.Color;
@@ -64,7 +64,7 @@ final class DesktopProductivityWidgetsTest {
             var source = Signal.of("");
             var changes = new AtomicInteger();
             var sends = new AtomicInteger();
-            var area = TextArea.controlled(source, source::set).placeholder("Notes").maxLength(10)
+            var area = TextAreaWidget.controlled(source, source::set).placeholder("Notes").maxLength(10)
                     .autoResize(2, 5).showCharacterCount(true).submitOnEnter(true)
                     .onSubmit(sends::incrementAndGet).onChange(v -> changes.incrementAndGet());
             app.mount(ColumnWidget.create().children(area));

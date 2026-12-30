@@ -69,8 +69,8 @@ final class VirtualCollectionScrollTest {
     }
 
     /// Six columns with a 40 dp pitch.
-    private static VirtualGrid<Integer> grid() {
-        return new VirtualGrid<>(Signal.of(items()), i -> i, (item, index) -> BoxWidget.create(),
+    private static VirtualGridWidget<Integer> grid() {
+        return new VirtualGridWidget<>(Signal.of(items()), i -> i, (item, index) -> BoxWidget.create(),
                 50, 40, 0, 0, 6, 0, 48, new SelectionModel<>(SelectionMode.MULTIPLE));
     }
 
@@ -97,8 +97,8 @@ final class VirtualCollectionScrollTest {
     }
 
     /// The first scrollable column supplies an editor without its own pointer capture.
-    private static VirtualTable<Integer> table() {
-        return new VirtualTable<>(Signal.of(items()), i -> i, List.of(
+    private static VirtualTableWidget<Integer> table() {
+        return new VirtualTableWidget<>(Signal.of(items()), i -> i, List.of(
                 column("L", ColumnPin.LEFT), column("A", ColumnPin.NONE).withEditor(ctx ->
                         BoxWidget.create().size(90, 28).hitTestPolicy(HitTestPolicy.OPAQUE)),
                 column("B", ColumnPin.NONE), column("C", ColumnPin.NONE), column("D", ColumnPin.NONE),
@@ -118,13 +118,13 @@ final class VirtualCollectionScrollTest {
     }
 
     /// Returns the first visible center header in paint order.
-    private static Widget header(VirtualTable<Integer> table) {
+    private static Widget header(VirtualTableWidget<Integer> table) {
         return table.children().stream().filter(w -> w.semanticRole() == SemanticRole.COLUMN_HEADER)
                 .findFirst().orElseThrow();
     }
 
     /// Checks retained center cells, header alignment and pinned edges against absolute offsets.
-    private static void checkGeometry(UIRuntime ui, VirtualTable<Integer> table) {
+    private static void checkGeometry(UIRuntime ui, VirtualTableWidget<Integer> table) {
         var row = table.children().getFirst();
         var cells = row.children();
         var center = bounds(ui, cells.getFirst());
@@ -148,7 +148,7 @@ final class VirtualCollectionScrollTest {
     /// A grid or tree consumes five units and optionally forwards the remaining twenty-five.
     @Test void nestedWheel() {
         for (boolean chain : new boolean[]{false, true}) {
-            Widget @Unmodifiable [] roots = {grid().scrollChaining(chain), new VirtualTree<>(new Branches()).scrollChaining(chain)};
+            Widget @Unmodifiable [] roots = {grid().scrollChaining(chain), new VirtualTreeWidget<>(new Branches()).scrollChaining(chain)};
             for (var root : roots) {
                 var outer = outer(root);
                 try (var ui = mount(outer, false)) {
@@ -207,7 +207,7 @@ final class VirtualCollectionScrollTest {
     /// The outer grid must not replace a nested table's capture during bubbling.
     @Test void tableInGrid() {
         var table = table();
-        var grid = new VirtualGrid<>(Signal.of(items()), i -> i, (item, index) -> index.peek() == 0
+        var grid = new VirtualGridWidget<>(Signal.of(items()), i -> i, (item, index) -> index.peek() == 0
                 ? table : BoxWidget.create(), 300, 160, 0, 0, 1, 0, 8, new SelectionModel<>(SelectionMode.SINGLE));
         try (var ui = mount(grid, false)) {
             touch(ui, DOWN, 100, 100, 1);
@@ -339,7 +339,7 @@ final class VirtualCollectionScrollTest {
 
     /// Only a completed tap on a disclosure affordance toggles the tree.
     @Test void disclosure() {
-        var tree = new VirtualTree<>(new Branches());
+        var tree = new VirtualTreeWidget<>(new Branches());
         try (var ui = mount(tree, false)) {
             touch(ui, DOWN, 10, 15, 1);
             assertTrue(tree.expandedKeys().peek().isEmpty());
@@ -361,7 +361,7 @@ final class VirtualCollectionScrollTest {
 
     /// A tree at its trailing boundary yields the full contact and velocity.
     @Test void treeHandoff() {
-        var tree = new VirtualTree<>(new Branches()).scrollChaining(true);
+        var tree = new VirtualTreeWidget<>(new Branches()).scrollChaining(true);
         var outer = outer(tree);
         try (var ui = mount(outer, false)) {
             tree.scrollTo(tree.verticalScrollPosition().maxScrollExtent());

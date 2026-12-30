@@ -16,7 +16,7 @@ import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.*;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.editor.PieceTableDocument;
-import org.glavo.oruto.widgets.editor.TextEditor;
+import org.glavo.oruto.widgets.editor.TextEditorWidget;
 import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -117,7 +117,7 @@ final class CursorResolutionTest {
             button.style(s -> s.opacity(.9f));
             var field = new TextInput("");
             var slider = new RangeSlider(0, 100, 1, 25, 75);
-            var editor = new TextEditor(new PieceTableDocument());
+            var editor = new TextEditorWidget(new PieceTableDocument());
             var link = BoxWidget.create().size(40, 20).focusable(true).style(s -> s.cursor(POINTER));
             var child = BoxWidget.create().size(50, 25).focusable(true);
             var parent = BoxWidget.create().child(child).style(s -> s.cursor(CROSSHAIR));

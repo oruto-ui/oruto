@@ -92,7 +92,7 @@ import org.glavo.oruto.widgets.ToastHost;
 import org.glavo.oruto.widgets.TooltipWidget;
 import org.glavo.oruto.widgets.TooltipPlacement;
 import org.glavo.oruto.widgets.editor.PieceTableDocument;
-import org.glavo.oruto.widgets.editor.TextEditor;
+import org.glavo.oruto.widgets.editor.TextEditorWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
@@ -163,7 +163,7 @@ final class ChatShell implements AutoCloseable {
                                  boolean rtl, Supplier<Widget> contentFactory) {}
 
     /// Active composer editor control.
-    private @Nullable TextEditor composerEditor;
+    private @Nullable TextEditorWidget composerEditor;
     /// Currently open in-window anchored popover, or null when closed.
     private final Signal<@Nullable ActivePopover> activePopover = Signal.of(null);
     /// Active OS global capture shortcut handle when toggled on.
@@ -978,8 +978,8 @@ final class ChatShell implements AutoCloseable {
     }
 
     /// Creates and binds the frameless shared composer `TextEditor`.
-    private TextEditor buildComposerEditor() {
-        var editor = new TextEditor(composerDoc).showLineNumbers(false).chromeless(true);
+    private TextEditorWidget buildComposerEditor() {
+        var editor = new TextEditorWidget(composerDoc).showLineNumbers(false).chromeless(true);
         composerEditor = editor;
         editor.onKey(EventPhase.CAPTURING, cx -> {
             var e = cx.event();

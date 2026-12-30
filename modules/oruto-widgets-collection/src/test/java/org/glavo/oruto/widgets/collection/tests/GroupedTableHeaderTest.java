@@ -17,7 +17,7 @@ import org.glavo.oruto.widgets.collection.SelectionMode;
 import org.glavo.oruto.widgets.collection.SelectionModel;
 import org.glavo.oruto.widgets.collection.TableColumn;
 import org.glavo.oruto.widgets.collection.TableColumnGroup;
-import org.glavo.oruto.widgets.collection.VirtualTable;
+import org.glavo.oruto.widgets.collection.VirtualTableWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -41,7 +41,7 @@ final class GroupedTableHeaderTest {
         var perfGroup = TableColumnGroup.of("perf", "Performance", cpuCol, memGroup);
 
         var model = new ListDataModel<>(List.of(new Row("app", "12%", "50M", "20M")), Row::name);
-        var table = VirtualTable.grouped(model, Row::name, List.of(nameCol, perfGroup),
+        var table = VirtualTableWidget.grouped(model, Row::name, List.of(nameCol, perfGroup),
                 28f, new SelectionModel<>(SelectionMode.SINGLE));
 
         try (var h = HeadlessTestPlatform.create(new Size(480f, 200f), 1f, Color.WHITE)) {

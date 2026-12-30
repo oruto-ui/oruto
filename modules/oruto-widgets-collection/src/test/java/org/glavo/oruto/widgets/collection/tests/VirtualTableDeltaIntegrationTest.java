@@ -15,11 +15,11 @@ import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.Themes;
 import org.glavo.oruto.widgets.collection.SortFilterProxy;
 import org.glavo.oruto.widgets.collection.TableColumn;
-import org.glavo.oruto.widgets.collection.VirtualTable;
+import org.glavo.oruto.widgets.collection.VirtualTableWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
-/// Verifies Slice 110A end-to-end {@link ListDataModel} -> {@link SortFilterProxy} -> {@link VirtualTable}.
+/// Verifies Slice 110A end-to-end {@link ListDataModel} -> {@link SortFilterProxy} -> {@link VirtualTableWidget}.
 @NotNullByDefault
 final class VirtualTableDeltaIntegrationTest {
     private record Row(String id, String label) {}
@@ -30,7 +30,7 @@ final class VirtualTableDeltaIntegrationTest {
         for (int i = 0; i < 20; i++) initial.add(new Row("k" + i, "Row " + i));
         var model = new ListDataModel<>(initial, Row::id);
         var proxy = SortFilterProxy.of(model);
-        var table = new VirtualTable<>(proxy, Row::id, List.of(
+        var table = new VirtualTableWidget<>(proxy, Row::id, List.of(
                 new TableColumn<>("label", "Label", 200f, 80f, 400f, true, null,
                         (item, _) -> TextWidget.bind(() -> item.get().label()))
         ));

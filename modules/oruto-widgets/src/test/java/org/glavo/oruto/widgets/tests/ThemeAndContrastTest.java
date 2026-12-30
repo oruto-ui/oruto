@@ -18,7 +18,7 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.ActionButtonWidget;
-import org.glavo.oruto.widgets.editor.TextArea;
+import org.glavo.oruto.widgets.editor.TextAreaWidget;
 import org.glavo.oruto.widgets.TextFieldWidget;
 import org.glavo.oruto.theme.*;
 import java.util.Arrays;
@@ -111,7 +111,7 @@ final class ThemeAndContrastTest {
                 m.fontSm(), m.fontMd(), m.fontLg(), m.fontXl());
         var next = new Theme(base.appearance(), base.palette(), base.density(), custom, base.motion(), base.skins());
         var field = TextFieldWidget.of("Draft");
-        var area = TextArea.create();
+        var area = TextAreaWidget.create();
         try (var app = HeadlessTestPlatform.create(new Size(300, 180), 1, Color.WHITE)) {
             app.mount(ColumnWidget.create().children(field, area), Environment.empty().with(Theme.KEY, Theme.dynamic(theme)));
             assertEquals(CornerRadii.all(6), field.presented(StyleKey.CORNER_RADII));

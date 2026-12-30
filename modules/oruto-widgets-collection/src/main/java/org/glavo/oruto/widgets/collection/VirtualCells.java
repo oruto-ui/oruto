@@ -433,7 +433,7 @@ abstract class VirtualCells<T, V extends VirtualCells<T, V>> extends ContainerWi
             selection.toggle(keys.get(index));
         } else {
             int next = current < 0 && (event.physicalKey() == PhysicalKey.DOWN
-                    || (this instanceof VirtualGrid<?> && event.physicalKey() == PhysicalKey.RIGHT))
+                    || (this instanceof VirtualGridWidget<?> && event.physicalKey() == PhysicalKey.RIGHT))
                     ? 0 : destination(event.physicalKey(), index);
             if (next == Integer.MIN_VALUE) return;
             next = Math.clamp(next, 0, keys.size() - 1);
@@ -526,7 +526,7 @@ abstract class VirtualCells<T, V extends VirtualCells<T, V>> extends ContainerWi
     public void paintOverlay(Canvas canvas, Rect localBounds) {
         var theme = Theme.from(environment());
         var palette = theme.palette();
-        boolean tree = this instanceof VirtualTree<?>;
+        boolean tree = this instanceof VirtualTreeWidget<?>;
         var selected = selection.selectedKeys().peek();
         @Nullable Object activeKey = selection.activeKey();
         float alpha = switch (theme.appearance()) {

@@ -91,7 +91,7 @@ import org.glavo.oruto.widgets.SliderWidget;
 import org.glavo.oruto.widgets.svg.SVGIcons;
 import org.glavo.oruto.widgets.TabItem;
 import org.glavo.oruto.widgets.TabsWidget;
-import org.glavo.oruto.widgets.editor.TextArea;
+import org.glavo.oruto.widgets.editor.TextAreaWidget;
 import org.glavo.oruto.widgets.FormField;
 import org.glavo.oruto.widgets.ComboBoxWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;

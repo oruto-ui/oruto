@@ -53,9 +53,9 @@ import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.widgets.collection.ColumnPin;
 import org.glavo.oruto.widgets.collection.TableColumn;
 import org.glavo.oruto.widgets.collection.TreeDataSource;
-import org.glavo.oruto.widgets.collection.VirtualGrid;
-import org.glavo.oruto.widgets.collection.VirtualTable;
-import org.glavo.oruto.widgets.collection.VirtualTree;
+import org.glavo.oruto.widgets.collection.VirtualGridWidget;
+import org.glavo.oruto.widgets.collection.VirtualTableWidget;
+import org.glavo.oruto.widgets.collection.VirtualTreeWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
@@ -156,13 +156,13 @@ final class CollectionsPage {
             state.tableSelection.clear();
         }).size(ControlSize.S).controlStyle(ControlStyle.QUIET);
 
-        var tree = new VirtualTree<>(new FolderTree(m), 30, 30, 30, state.treeSelection);
+        var tree = new VirtualTreeWidget<>(new FolderTree(m), 30, 30, 30, state.treeSelection);
         var treePane = BoxWidget.create().style(s -> s.paddingInline(6f).paddingBlock(8f))
                 .child(FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                         .children(GalleryComponents.fieldLabel(m.coFolders()),
                                 FlexItemWidget.grow(1).applyTo(new FolderSync(state, tree))));
 
-        var table = new VirtualTable<>(state.filteredEntries, GalleryState.CatalogEntry::id, List.of(
+        var table = new VirtualTableWidget<>(state.filteredEntries, GalleryState.CatalogEntry::id, List.of(
                 new TableColumn<GalleryState.CatalogEntry>("name", m.coColName(), 192, 120, 340, true,
                         Comparator.comparing(GalleryState.CatalogEntry::name),
                         (item, index) -> TextWidget.bind(() -> catalogName(state, item.get(), panel)).maxLines(1))
@@ -210,7 +210,7 @@ final class CollectionsPage {
 
         var centerPane = SwitchWidget.of(state.catalogGridView, isGrid -> {
             if (isGrid) {
-                var grid = new VirtualGrid<>(state.filteredEntries, GalleryState.CatalogEntry::id,
+                var grid = new VirtualGridWidget<>(state.filteredEntries, GalleryState.CatalogEntry::id,
                         (item, index) -> gridTile(state, item),
                         172f, 74f, 10f, 10f, 0, 0f, 48, state.gridSelection);
                 return new ContextMenu(BoxWidget.create().style(s -> s.paddingInline(10f).paddingBlock(10f)).child(grid), List.of(
@@ -245,7 +245,7 @@ final class CollectionsPage {
 
     /// Builds the Columns popover allowing visibility toggling, pin cycling, and layout reset.
     private static Widget columnsPopoverContent(GalleryState state,
-                                                VirtualTable<GalleryState.CatalogEntry> table,
+                                                VirtualTableWidget<GalleryState.CatalogEntry> table,
                                                 org.glavo.oruto.base.reactive.BooleanSignal open) {
         var m = state.messages();
         record ColMeta(String id, String label, ColumnPin defaultPin, float defaultWidth) {}
@@ -575,10 +575,10 @@ final class CollectionsPage {
         /// Shared gallery state.
         private final GalleryState state;
         /// Backed folder tree widget.
-        private final VirtualTree<FolderNode> tree;
+        private final VirtualTreeWidget<FolderNode> tree;
 
         /// Binds the sync wrapper to the tree widget.
-        FolderSync(GalleryState state, VirtualTree<FolderNode> tree) {
+        FolderSync(GalleryState state, VirtualTreeWidget<FolderNode> tree) {
             this.state = state;
             this.tree = tree;
         }

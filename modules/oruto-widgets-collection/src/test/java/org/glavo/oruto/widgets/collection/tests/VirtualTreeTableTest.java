@@ -12,17 +12,17 @@ import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.Themes;
-import org.glavo.oruto.widgets.collection.CollectionUI;
 import org.glavo.oruto.widgets.collection.ColumnPin;
 import org.glavo.oruto.widgets.collection.TableColumn;
 import org.glavo.oruto.widgets.collection.TableColumnGroup;
 import org.glavo.oruto.widgets.collection.TreeDataSource;
 import org.glavo.oruto.widgets.collection.TreeRow;
 import org.glavo.oruto.widgets.collection.VirtualTreeTable;
+import org.glavo.oruto.widgets.collection.VirtualTreeTableWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
-/// Verifies Slice 111B {@link VirtualTreeTable}, keyboard expand/collapse, selection pruning,
+/// Verifies Slice 111B {@link VirtualTreeTableWidget}, keyboard expand/collapse, selection pruning,
 /// sibling sorting, grouped headers, and repeat materialization.
 @NotNullByDefault
 final class VirtualTreeTableTest {
@@ -50,14 +50,14 @@ final class VirtualTreeTableTest {
                 Comparator.comparingInt(Node::size), (item, _) -> TextWidget.bind(() -> String.valueOf(item.get().size())));
         var statsGroup = TableColumnGroup.of("stats", "Stats", sizeCol);
 
-        var spec = CollectionUI.virtualTreeTable(sampleTree(), List.of(nameCol, statsGroup))
+        var spec = VirtualTreeTable.of(sampleTree(), List.of(nameCol, statsGroup))
                 .indentStep(18f)
                 .showTreeGuides(true);
 
         @SuppressWarnings("unchecked")
-        var t1 = (VirtualTreeTable<Node>) assertInstanceOf(VirtualTreeTable.class, spec.materialize());
+        var t1 = (VirtualTreeTableWidget<Node>) assertInstanceOf(VirtualTreeTableWidget.class, spec.materialize());
         @SuppressWarnings("unchecked")
-        var t2 = (VirtualTreeTable<Node>) assertInstanceOf(VirtualTreeTable.class, spec.materialize());
+        var t2 = (VirtualTreeTableWidget<Node>) assertInstanceOf(VirtualTreeTableWidget.class, spec.materialize());
         assertNotSame(t1, t2);
 
         try (var h = HeadlessTestPlatform.create(new Size(400f, 260f), 1f, Color.WHITE)) {

@@ -94,7 +94,7 @@ final class TableScrollBars {
     }
 
     /// Handles pointer press, drag, release, and hover on overlay scrollbar tracks.
-    boolean handlePointer(VirtualTable<?> table, PointerEvent e, float vx, float vy, float height, float body,
+    boolean handlePointer(VirtualTableWidget<?> table, PointerEvent e, float vx, float vy, float height, float body,
                           float viewportWidth, float leftWidth, float centerViewportWidth, float centerWidth,
                           double contentH, double x, double y, double maxScrollX, Scroller scroller,
                           Runnable repaint) {

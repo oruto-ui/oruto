@@ -11,7 +11,7 @@ import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.SliderWidget;
-import org.glavo.oruto.widgets.editor.TextEditor;
+import org.glavo.oruto.widgets.editor.TextEditorWidget;
 import org.glavo.oruto.theme.*;
 import java.util.List;
 import java.util.Objects;
@@ -39,7 +39,7 @@ final class UniversalSkinProviderTest {
                 .with(RangeSlider.class, () -> new Sample<>(height))
                 .with(Button.class, () -> new Sample<>(height))
                 .with(TextInput.class, () -> new Sample<>(height))
-                .with(TextEditor.class, () -> new Sample<>(height))
+                .with(TextEditorWidget.class, () -> new Sample<>(height))
                 .with(SliderWidget.class, () -> new Sample<>(height)));
     }
 
@@ -49,7 +49,7 @@ final class UniversalSkinProviderTest {
         var range = RangeSlider.of(0, 10, 1, 2, 8);
         var button = Button.of("Test", () -> {});
         var input = TextInput.create();
-        var editor = TextEditor.of("");
+        var editor = TextEditorWidget.of("");
         var slider = SliderWidget.of(0, 10, 1, 5);
         var local = new Sample<Button>(15);
         var fixed = Button.of("Fixed", () -> {}).skin(local);

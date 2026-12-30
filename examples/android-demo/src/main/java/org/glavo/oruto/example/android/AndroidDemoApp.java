@@ -47,7 +47,7 @@ import org.glavo.oruto.theme.material3.component.M3TopAppBar;
 import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.BadgeWidget;
 import org.glavo.oruto.widgets.Tone;
-import org.glavo.oruto.widgets.editor.TextEditor;
+import org.glavo.oruto.widgets.editor.TextEditorWidget;
 import org.glavo.oruto.theme.ThemeAppearance;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -318,7 +318,7 @@ public final class AndroidDemoApp {
         private Widget buildTextTab() {
             var single = TextInput.controlled(singleLineText, singleLineText::set)
                     .placeholder("Type single-line text");
-            var editor = TextEditor.of("Oruto Android IME\nTry composing CJK text here.")
+            var editor = TextEditorWidget.of("Oruto Android IME\nTry composing CJK text here.")
                     .placeholder("Multiline notes");
             FlexItemWidget.grow(1f).applyTo(editor);
             return ColumnWidget.create().gap(12f)

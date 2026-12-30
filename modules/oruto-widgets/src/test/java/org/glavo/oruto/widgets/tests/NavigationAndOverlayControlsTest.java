@@ -315,7 +315,7 @@ final class NavigationAndOverlayControlsTest {
                 }
             }
             try (var app = host()) {
-                var editor = org.glavo.oruto.widgets.editor.TextEditor.of("column ".repeat(500));
+                var editor = org.glavo.oruto.widgets.editor.TextEditorWidget.of("column ".repeat(500));
                 app.mount(editor, env);
                 var ui = app.runtime();
                 float before = editor.scrollX();

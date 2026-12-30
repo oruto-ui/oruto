@@ -43,7 +43,7 @@ final class TableHeaderSection<T> {
     private static final float PIN_SHADOW_WIDTH = 6f;
 
     /// Owning table widget.
-    private final VirtualTable<T> table;
+    private final VirtualTableWidget<T> table;
     /// Shared column layout state.
     private final TableColumnLayout<T> layout;
     /// Active multi-column sort specifications (empty means unsorted).
@@ -75,7 +75,7 @@ final class TableHeaderSection<T> {
     private CursorShape hoverCursor = CursorShape.DEFAULT;
 
     /// Creates header chrome and interaction state for {@code table}.
-    TableHeaderSection(VirtualTable<T> table, TableColumnLayout<T> layout) {
+    TableHeaderSection(VirtualTableWidget<T> table, TableColumnLayout<T> layout) {
         this.table = table;
         this.layout = layout;
     }
@@ -154,7 +154,7 @@ final class TableHeaderSection<T> {
     }
 
     /// Builds a header cell slot whose clicks and drags are intercepted centrally by the table.
-    VirtualTable.Slot createHeaderSlot(int colIdx) {
+    VirtualTableWidget.Slot createHeaderSlot(int colIdx) {
         var column = layout.column(colIdx);
         var caption = ActionButtonWidget.of(column.title(), () -> cycle(colIdx, false))
                 .controlStyle(ControlStyle.QUIET).variant(ControlVariant.PRIMARY);
@@ -167,7 +167,7 @@ final class TableHeaderSection<T> {
                 : caption)
                 .style(s -> s.paddingInline(rightPad > 0 ? 4f : 0f)
                         .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(table.environment()).palette().surfaceSubtle())));
-        var slot = new VirtualTable.Slot(SemanticRole.COLUMN_HEADER, box, false, layout.pinAt(colIdx) != ColumnPin.NONE);
+        var slot = new VirtualTableWidget.Slot(SemanticRole.COLUMN_HEADER, box, false, layout.pinAt(colIdx) != ColumnPin.NONE);
         slot.semanticName(column.title());
         return slot;
     }

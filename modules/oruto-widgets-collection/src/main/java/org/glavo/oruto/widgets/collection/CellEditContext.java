@@ -19,7 +19,7 @@ public final class CellEditContext<T> {
     private final Runnable commitAction;
     /// Cancels the active edit and closes the editor without flushing drafts.
     private final Runnable cancelAction;
-    /// Optional editor-registered flush hook invoked by {@link VirtualTable#commitEdit()}.
+    /// Optional editor-registered flush hook invoked by {@link VirtualTableWidget#commitEdit()}.
     private @Nullable Runnable commitHook;
 
     /// Constructs a cell edit context bound to the owning table's commit and cancel actions.
@@ -53,7 +53,7 @@ public final class CellEditContext<T> {
         return columnId;
     }
 
-    /// Registers a callback invoked when the edit is committed via Enter, Tab, blur, or {@link VirtualTable#commitEdit()}.
+    /// Registers a callback invoked when the edit is committed via Enter, Tab, blur, or {@link VirtualTableWidget#commitEdit()}.
     public void onCommit(Runnable hook) {
         commitHook = Objects.requireNonNull(hook, "hook");
     }

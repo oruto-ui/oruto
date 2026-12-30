@@ -47,7 +47,7 @@ import org.glavo.oruto.widgets.TabsWidget;
 import org.glavo.oruto.widgets.Tag;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.widgets.Tone;
-import org.glavo.oruto.widgets.editor.TextEditor;
+import org.glavo.oruto.widgets.editor.TextEditorWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
@@ -112,7 +112,7 @@ final class Material3ControlSkinsTest {
         var progress = ProgressBarWidget.of(0.6f);
         var spinner = SpinnerWidget.create();
         var input = TextInput.of("Hello");
-        var editor = TextEditor.of("Line 1\nLine 2");
+        var editor = TextEditorWidget.of("Line 1\nLine 2");
         var tabs = TabsWidget.controlled(List.of(TabItem.of(0, "Tab A", ColumnWidget::create), TabItem.of(1, "Tab B", ColumnWidget::create)),
                 Signal.of(0), ignored -> {});
         var badge = BadgeWidget.of("New", Tone.POSITIVE);

@@ -28,7 +28,7 @@ import org.glavo.oruto.webview.spi.WebViewPresentationMode;
 import org.glavo.oruto.widgets.*;
 import org.glavo.oruto.widgets.editor.DocumentSnapshot;
 import org.glavo.oruto.widgets.editor.HighlightSpan;
-import org.glavo.oruto.widgets.editor.TextEditor;
+import org.glavo.oruto.widgets.editor.TextEditorWidget;
 import org.glavo.oruto.theme.*;
 import java.util.*;
 import java.util.regex.Pattern;
@@ -182,7 +182,7 @@ final class WebViewPage {
         MarkdownEditor(DemoFonts fonts) { this.fonts = fonts; }
 
         @Override protected Widget build(BuildContext cx) {
-            var editor = new TextEditor(state.markdownDocument).showLineNumbers(true);
+            var editor = new TextEditorWidget(state.markdownDocument).showLineNumbers(true);
             editor.highlighter((snapshot, index) -> highlightMarkdownLine(snapshot.lineText(index),
                     Theme.from(editor.environment()).palette()));
             editor.monospace(fonts.editorChain(state.locale.peek(), state.editorFontFamily.peek()));

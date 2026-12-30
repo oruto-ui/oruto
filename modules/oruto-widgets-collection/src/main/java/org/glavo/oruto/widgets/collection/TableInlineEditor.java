@@ -49,7 +49,7 @@ final class TableInlineEditor<T> {
     }
 
     /// Owning table widget.
-    private final VirtualTable<T> table;
+    private final VirtualTableWidget<T> table;
     /// Shared column layout state.
     private final TableColumnLayout<T> layout;
     /// Active inline cell edit coordinate, or {@code null} when not editing.
@@ -60,20 +60,20 @@ final class TableInlineEditor<T> {
     /// Whether clicking outside the active editor commits instead of cancelling.
     private boolean commitOnBlur = true;
     /// Visual order lock held while a cell is actively editing.
-    private @Nullable VirtualTable<T>.OrderLock editOrderLock;
+    private @Nullable VirtualTableWidget<T>.OrderLock editOrderLock;
     /// Context for the currently active cell editor.
     private @Nullable CellEditContext<T> activeEditContext;
     /// Editor widget currently mounted inside the active cell slot.
     private @Nullable Widget activeEditorWidget;
     /// Slot currently hosting the active cell editor.
-    private @Nullable VirtualTable.Slot activeEditorSlot;
+    private @Nullable VirtualTableWidget.Slot activeEditorSlot;
     /// Whether focus should be moved into the newly mounted editor after commit.
     private boolean focusEditorPending;
     /// Pointer that started within an inline editor.
     private int editorPressPointer = -1;
 
     /// Creates an inline cell editor coordinator for {@code table}.
-    TableInlineEditor(VirtualTable<T> table, TableColumnLayout<T> layout) {
+    TableInlineEditor(VirtualTableWidget<T> table, TableColumnLayout<T> layout) {
         this.table = table;
         this.layout = layout;
     }
@@ -149,12 +149,12 @@ final class TableInlineEditor<T> {
     }
 
     /// Builds a slot hosting the active inline editor widget and schedules initial focus.
-    @Nullable VirtualTable.Slot createEditorSlot(boolean isPinned) {
+    @Nullable VirtualTableWidget.Slot createEditorSlot(boolean isPinned) {
         if (activeEditorWidget == null) return null;
         var editorBox = BoxWidget.create().child(new EditorSlot(activeEditorWidget))
                 .style(s -> s.paddingInline(4).bind(StyleKey.BACKGROUND, () ->
                         Brush.solid(Theme.from(table.environment()).palette().surface())));
-        var slot = new VirtualTable.Slot(SemanticRole.CELL, editorBox, true, isPinned);
+        var slot = new VirtualTableWidget.Slot(SemanticRole.CELL, editorBox, true, isPinned);
         activeEditorSlot = slot;
         if (focusEditorPending) {
             focusEditorPending = false;
@@ -173,7 +173,7 @@ final class TableInlineEditor<T> {
         @Nullable CellCoord current = editing.peek();
         if (current == null) return;
         @Nullable CellEditContext<T> ctx = activeEditContext;
-        @Nullable VirtualTable<T>.OrderLock lock = editOrderLock;
+        @Nullable VirtualTableWidget<T>.OrderLock lock = editOrderLock;
         activeEditContext = null;
         activeEditorWidget = null;
         activeEditorSlot = null;
@@ -247,7 +247,7 @@ final class TableInlineEditor<T> {
 
     /// Returns whether {@code target} lies inside the currently active inline editor slot.
     private boolean isInsideActiveEditor(Widget target) {
-        @Nullable VirtualTable.Slot editorSlot = activeEditorSlot;
+        @Nullable VirtualTableWidget.Slot editorSlot = activeEditorSlot;
         if (editorSlot == null) return false;
         for (@Nullable Widget w = target; w != null; w = w.parent()) {
             if (w == editorSlot) return true;
@@ -259,7 +259,7 @@ final class TableInlineEditor<T> {
     void onUnmount() {
         editorPressPointer = -1;
         cellClicks.reset();
-        @Nullable VirtualTable<T>.OrderLock lock = editOrderLock;
+        @Nullable VirtualTableWidget<T>.OrderLock lock = editOrderLock;
         editOrderLock = null;
         if (activeEditContext != null) {
             activeEditContext.clearCommitHook();

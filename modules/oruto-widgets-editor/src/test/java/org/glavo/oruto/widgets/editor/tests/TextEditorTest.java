@@ -14,7 +14,7 @@ import org.glavo.oruto.spi.ime.IMEEvent;
 import org.glavo.oruto.spi.ime.IMEEventKind;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.editor.HighlightSpan;
-import org.glavo.oruto.widgets.editor.TextEditor;
+import org.glavo.oruto.widgets.editor.TextEditorWidget;
 import org.glavo.oruto.theme.PlatformEtiquette;
 import java.util.ArrayDeque;
 import java.util.List;
@@ -36,7 +36,7 @@ final class TextEditorTest {
     @Test
     void compositionAndHistory() {
         try (var h = host()) {
-            var e = TextEditor.of("").fonts(TestFonts.chain());
+            var e = TextEditorWidget.of("").fonts(TestFonts.chain());
             assertTrue(e.imeInputOptions().multiline());
             h.mount(e);
             h.click(12, 10);
@@ -71,7 +71,7 @@ final class TextEditorTest {
     void boundedViewportAndStaleResults() {
         try (var h = host()) {
             var jobs = new ArrayDeque<Runnable>();
-            var e = TextEditor.of("abc\n".repeat(49_999) + "end").monospace(TestFonts.chain())
+            var e = TextEditorWidget.of("abc\n".repeat(49_999) + "end").monospace(TestFonts.chain())
                     .showLineNumbers(true).highlighter((s, i) -> List.of(
                             new HighlightSpan(0, 1, s.editRevision() == 0 ? Color.BLACK : Color.WHITE, true, true)),
                             jobs::add);
@@ -119,7 +119,7 @@ final class TextEditorTest {
     void navigationClipboardAndReadOnly() {
         try (var h = host()) {
             var clipboard = new Clipboard();
-            var e = TextEditor.of("abcd\nx\n1234").fonts(TestFonts.chain());
+            var e = TextEditorWidget.of("abcd\nx\n1234").fonts(TestFonts.chain());
             h.mount(e, Environment.empty().with(Environment.CLIPBOARD, clipboard)
                     .with(PlatformEtiquette.KEY, PlatformEtiquette.MACOS));
             h.drag(14, 5, 26, 25, 4, PointerKind.MOUSE);
@@ -147,7 +147,7 @@ final class TextEditorTest {
     @Test
     void wordNavigationAndRejectedIME() {
         try (var h = host()) {
-            var e = TextEditor.of("one two three").fonts(TestFonts.chain());
+            var e = TextEditorWidget.of("one two three").fonts(TestFonts.chain());
             h.mount(e, Environment.empty().with(PlatformEtiquette.KEY, PlatformEtiquette.WINDOWS_LINUX));
             h.click(12, 10);
             e.select(e.document().snapshot().length(), e.document().snapshot().length());
@@ -166,7 +166,7 @@ final class TextEditorTest {
         for (var mode : java.util.List.of(org.glavo.oruto.text.WritingMode.VERTICAL_LR, org.glavo.oruto.text.WritingMode.VERTICAL_RL)) {
             var env = Environment.empty().with(Environment.WRITING_MODE, mode);
             try (var h = host()) {
-                var e = TextEditor.of("abcd\nxyz\n123").fonts(TestFonts.chain());
+                var e = TextEditorWidget.of("abcd\nxyz\n123").fonts(TestFonts.chain());
                 h.mount(e, env);
                 h.click(18, 12);
                 e.select(0, 0);
@@ -200,7 +200,7 @@ final class TextEditorTest {
     /// Updating a control's font chain marks both layout and paint dirty for fixed-bounds editors.
     @Test void fontChangeMarksPaintDirty() {
         try (var h = host()) {
-            var e = TextEditor.of("sample").fonts(TestFonts.chain());
+            var e = TextEditorWidget.of("sample").fonts(TestFonts.chain());
             h.mount(e);
             h.commit();
             e.monospace(TestFonts.chain());

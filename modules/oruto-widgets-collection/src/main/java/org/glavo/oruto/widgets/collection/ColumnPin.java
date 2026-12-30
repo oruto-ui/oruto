@@ -2,7 +2,7 @@ package org.glavo.oruto.widgets.collection;
 
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Horizontal pinning zone for a column inside {@link VirtualTable}.
+/// Horizontal pinning zone for a column inside {@link VirtualTableWidget}.
 @NotNullByDefault
 public enum ColumnPin {
     /// Scrolls horizontally inside the center viewport zone.

@@ -38,7 +38,7 @@ final class VirtualGridTest {
         var reads = new AtomicInteger();
         var tick = Signal.ofInt(0);
         var data = Signal.of(IntStream.range(0, 100_000).boxed().toList());
-        var grid = new VirtualGrid<>(data, i -> i, (item, index) -> {
+        var grid = new VirtualGridWidget<>(data, i -> i, (item, index) -> {
             /// Counts live subscriptions on each source change.
             @NotNullByDefault
             class Cell extends ContainerWidget {
@@ -85,7 +85,7 @@ final class VirtualGridTest {
     /// Intersections are evaluated in document coordinates independently of active mounts.
     @Test void marquee() {
         var model = new SelectionModel<Object>(SelectionMode.MULTIPLE);
-        var grid = new VirtualGrid<>(Signal.of(IntStream.range(0, 1000).boxed().toList()),
+        var grid = new VirtualGridWidget<>(Signal.of(IntStream.range(0, 1000).boxed().toList()),
                 i -> i, (value, index) -> new ContainerWidget(), 50, 50, 0, 0, 6, 0, 32, model);
         try (var host = platform()) {
             host.mount(grid);
@@ -111,7 +111,7 @@ final class VirtualGridTest {
     @Test void removedCellsPruneSelection() {
         var model = new SelectionModel<Object>(SelectionMode.MULTIPLE);
         var data = Signal.of(List.of(1, 2, 3));
-        var grid = new VirtualGrid<>(data, i -> i, (value, index) -> new ContainerWidget(),
+        var grid = new VirtualGridWidget<>(data, i -> i, (value, index) -> new ContainerWidget(),
                 50, 50, 0, 0, 6, 0, 32, model);
         try (var host = platform()) {
             host.mount(grid);
@@ -144,7 +144,7 @@ final class VirtualGridTest {
     /// A sub-threshold press without release does not block a subsequent marquee drag.
     @Test void subThresholdLeaveResetsPointer() {
         var model = new SelectionModel<Object>(SelectionMode.MULTIPLE);
-        var grid = new VirtualGrid<>(Signal.of(IntStream.range(0, 24).boxed().toList()),
+        var grid = new VirtualGridWidget<>(Signal.of(IntStream.range(0, 24).boxed().toList()),
                 i -> i, (value, index) -> new ContainerWidget(), 50, 50, 0, 0, 6, 0, 24, model);
         try (var host = platform()) {
             host.mount(grid);
@@ -161,7 +161,7 @@ final class VirtualGridTest {
     @Test void releaseOutsideNoGhostMarquee() {
         var items = Signal.of(IntStream.range(0, 12).boxed().toList());
         var selection = new SelectionModel<Object>(SelectionMode.MULTIPLE);
-        var grid = new VirtualGrid<>(items, i -> i,
+        var grid = new VirtualGridWidget<>(items, i -> i,
                 (item, idx) -> org.glavo.oruto.core.widgets.BoxWidget.create().size(60, 30),
                 60, 30, 4, 4, 3, 0, 32, selection);
         try (var host = platform()) {

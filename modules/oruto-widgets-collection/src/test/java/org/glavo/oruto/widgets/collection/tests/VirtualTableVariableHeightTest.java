@@ -15,11 +15,11 @@ import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.Themes;
-import org.glavo.oruto.widgets.collection.CollectionUI;
 import org.glavo.oruto.widgets.collection.ColumnPin;
 import org.glavo.oruto.widgets.collection.RowExtentPolicy;
 import org.glavo.oruto.widgets.collection.TableColumn;
 import org.glavo.oruto.widgets.collection.VirtualTable;
+import org.glavo.oruto.widgets.collection.VirtualTableWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -55,14 +55,14 @@ final class VirtualTableVariableHeightTest {
                         .withPin(ColumnPin.RIGHT)
         );
 
-        var spec = CollectionUI.virtualTable(model, Row::id, columns)
+        var spec = VirtualTable.of(model, Row::id, columns)
                 .rowExtentPolicy(RowExtentPolicy.variable(28f))
                 .headerHeight(32f)
                 .overscanExtent(40f);
 
         // Repeat materialization produces independent VirtualTable instances.
-        var t1 = assertInstanceOf(VirtualTable.class, spec.materialize());
-        var t2 = assertInstanceOf(VirtualTable.class, spec.materialize());
+        var t1 = assertInstanceOf(VirtualTableWidget.class, spec.materialize());
+        var t2 = assertInstanceOf(VirtualTableWidget.class, spec.materialize());
         assertNotSame(t1, t2);
         assertTrue(t1.hasVariableExtentIndex());
 
@@ -106,7 +106,7 @@ final class VirtualTableVariableHeightTest {
     @Test
     void fixedHeightPolicyDoesNotAllocateVariableExtentIndex() {
         var model = new ListDataModel<>(List.of(new Row("a", false, "A")), Row::id);
-        var table = new VirtualTable<>(model, Row::id, List.of(
+        var table = new VirtualTableWidget<>(model, Row::id, List.of(
                 new TableColumn<>("label", "Label", 160f, 80f, 300f, true, null,
                         (item, _) -> TextWidget.bind(() -> item.get().label()))
         )).rowExtentPolicy(RowExtentPolicy.fixed(32f));

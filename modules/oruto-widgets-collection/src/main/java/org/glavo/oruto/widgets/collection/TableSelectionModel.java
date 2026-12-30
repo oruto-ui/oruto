@@ -22,7 +22,7 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Manages row data reconciliation, visual order locks, selection modifiers,
-/// keyboard row traversal, virtual focus, and touch-body tap tracking for {@link VirtualTable}.
+/// keyboard row traversal, virtual focus, and touch-body tap tracking for {@link VirtualTableWidget}.
 @NotNullByDefault
 final class TableSelectionModel<T> {
     /// Immutable row snapshot source.
@@ -72,7 +72,7 @@ final class TableSelectionModel<T> {
     /// Press sample used when a touch release confirms a tap.
     private @Nullable PointerEvent touchBodyDown;
 
-    /// Creates a row-selection and reconciliation model for {@link VirtualTable}.
+    /// Creates a row-selection and reconciliation model for {@link VirtualTableWidget}.
     TableSelectionModel(ReadableSignal<List<T>> items, Function<? super T, ?> key,
                         SelectionModel<Object> selection) {
         this(items, null, key, selection);

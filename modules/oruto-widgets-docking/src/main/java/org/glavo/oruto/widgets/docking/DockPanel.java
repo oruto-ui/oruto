@@ -7,7 +7,7 @@ import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Descriptor for a panel hosted inside a {@link DockWorkspace}.
+/// Descriptor for a panel hosted inside a {@link DockWorkspaceWidget}.
 @NotNullByDefault
 public record DockPanel(
         String id,

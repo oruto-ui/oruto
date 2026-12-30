@@ -19,7 +19,7 @@ import org.glavo.oruto.widgets.SplitPaneWidget;
 import org.glavo.oruto.widgets.SplitPaneItem;
 import org.glavo.oruto.widgets.editor.HighlightSpan;
 import org.glavo.oruto.widgets.editor.SelectionRegion;
-import org.glavo.oruto.widgets.editor.TextEditor;
+import org.glavo.oruto.widgets.editor.TextEditorWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
@@ -51,8 +51,8 @@ final class EditorPage {
     static Widget embed(GalleryState state, FileActions files, DemoFonts fonts,
                         ReadableSignal<@Nullable Widget> activeFontPicker, FontPicker.Opener openFontPicker) {
         var m = state.messages();
-        var holder = new TextEditor[1];
-        var editor = new TextEditor(state.document).showLineNumbers(true).highlighter((snapshot, index) -> {
+        var holder = new TextEditorWidget[1];
+        var editor = new TextEditorWidget(state.document).showLineNumbers(true).highlighter((snapshot, index) -> {
             String line = snapshot.lineText(index);
             var palette = Theme.from(holder[0].environment()).palette();
             return highlightJSONLine(line, palette);
@@ -336,12 +336,12 @@ final class EditorPage {
         /// Font catalog resolving editor fallback chains.
         private final DemoFonts fonts;
         /// Target code editor receiving updated monospace font stacks.
-        private final TextEditor editor;
+        private final TextEditorWidget editor;
         /// Framed editor container returned as child.
         private final Widget child;
 
         /// Configures the reactive font binder around the editor frame.
-        EditorFontBinder(GalleryState state, DemoFonts fonts, TextEditor editor, Widget child) {
+        EditorFontBinder(GalleryState state, DemoFonts fonts, TextEditorWidget editor, Widget child) {
             this.state = state;
             this.fonts = fonts;
             this.editor = editor;

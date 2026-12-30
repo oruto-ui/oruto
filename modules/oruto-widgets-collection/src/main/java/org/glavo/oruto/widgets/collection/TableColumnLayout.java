@@ -15,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 /// Manages column definitions, widths, pin zones, visibility, display order,
-/// three-zone prefix geometry, placement, and auto-fit measurement for {@link VirtualTable}.
+/// three-zone prefix geometry, placement, and auto-fit measurement for {@link VirtualTableWidget}.
 @NotNullByDefault
 final class TableColumnLayout<T> {
     /// Immutable source column definitions.
@@ -182,7 +182,7 @@ final class TableColumnLayout<T> {
     }
 
     /// Measures header text and realized visible cells in {@code id} and resizes within bounds.
-    void autoFitColumn(String id, Collection<Map<Integer, VirtualTable.Slot>> realizedRows,
+    void autoFitColumn(String id, Collection<Map<Integer, VirtualTableWidget.Slot>> realizedRows,
                        @Nullable FontFallbackChain chain, Supplier<TextLayoutEngine> engineSupplier,
                        Runnable onChanged) {
         int col = index(id);
@@ -190,7 +190,7 @@ final class TableColumnLayout<T> {
         if (!column.resizable()) return;
         float needed = measureHeaderWidth(column, chain, engineSupplier) + 28f;
         for (var rowCells : realizedRows) {
-            @Nullable VirtualTable.Slot slot = rowCells.get(col);
+            @Nullable VirtualTableWidget.Slot slot = rowCells.get(col);
             if (slot == null) continue;
             float cellW = measureSubtreeWidth(slot) + 24f;
             if (cellW > needed) needed = cellW;
@@ -296,7 +296,7 @@ final class TableColumnLayout<T> {
     }
 
     /// Places visible slots for both header and data rows using identical three-zone coordinates.
-    void placeZonedColumns(LayoutContext cx, Map<Integer, VirtualTable.Slot> slots,
+    void placeZonedColumns(LayoutContext cx, Map<Integer, VirtualTableWidget.Slot> slots,
                            int first, int limit, float viewportWidth, float height, double visualX) {
         float rightStart = Math.max(leftWidth, viewportWidth - rightWidth);
         for (int k = first; k < limit; k++) {

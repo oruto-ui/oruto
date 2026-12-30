@@ -66,7 +66,7 @@ final class VirtualTableTest {
         var reads = new AtomicInteger();
         var columns = IntStream.range(0, 120).mapToObj(i -> new TableColumn<Integer>("id" + i, "C" + i,
                 100, 50, 140, true, null, (item, index) -> new Probe(reads, input))).toList();
-        var table = new VirtualTable<>(Signal.of(IntStream.range(0, 50_000).boxed().toList()), i -> i, columns);
+        var table = new VirtualTableWidget<>(Signal.of(IntStream.range(0, 50_000).boxed().toList()), i -> i, columns);
         try (var host = platform()) {
             host.mount(table);
             assertEquals(12, host.findAll(n -> n.role() == SemanticRole.CELL).size());
@@ -100,13 +100,13 @@ final class VirtualTableTest {
     }
 
     /// Original application bindings retained across sorting.
-    private static VirtualTable<Score> table(Signal<List<Score>> source, Map<String, ReadableSignal<Score>> bindings) {
+    private static VirtualTableWidget<Score> table(Signal<List<Score>> source, Map<String, ReadableSignal<Score>> bindings) {
         var score = new TableColumn<Score>("score", "Score", 100, 70, 130, true,
                 Comparator.comparingInt(Score::value), (item, index) -> {
                     bindings.put(item.peek().key(), item);
                     return TextWidget.bind(() -> Integer.toString(item.get().value())).fonts(TestFonts.chain());
                 });
-        return new VirtualTable<>(source, Score::key, List.of(score));
+        return new VirtualTableWidget<>(source, Score::key, List.of(score));
     }
 
     /// Header commands and divider gestures never overlap.
@@ -292,7 +292,7 @@ final class VirtualTableTest {
                         Comparator.comparingInt(Item::score),
                         (item, idx) -> TextWidget.bind(() -> "OK").fonts(TestFonts.chain()))
                         .withPin(ColumnPin.RIGHT));
-        var table = new VirtualTable<>(rows, Item::id, columns);
+        var table = new VirtualTableWidget<>(rows, Item::id, columns);
         try (var host = HeadlessTestPlatform.create(new Size(300, 160), 1f, Color.WHITE)) {
             host.mount(table);
             assertEquals(0f, headerBounds(host, "ID").x(), 0.5f);
@@ -330,7 +330,7 @@ final class VirtualTableTest {
                 new TableColumn<Item>("c", "C", 90, 60, 260, true,
                         Comparator.comparingInt(Item::score),
                         (item, idx) -> TextWidget.bind(() -> String.valueOf(item.get().score())).fonts(TestFonts.chain())));
-        var table = new VirtualTable<>(rows, Item::id, columns)
+        var table = new VirtualTableWidget<>(rows, Item::id, columns)
                 .onColumnOrderChange(observedOrder::set);
         try (var host = HeadlessTestPlatform.create(new Size(360, 160), 1f, Color.WHITE)) {
             host.mount(table);
@@ -386,7 +386,7 @@ final class VirtualTableTest {
                 new TableColumn<Item>("score", "Score", 100, 60, 180, true,
                         Comparator.comparingInt(Item::score),
                         (item, idx) -> TextWidget.bind(() -> String.valueOf(item.get().score())).fonts(TestFonts.chain())));
-        var table = new VirtualTable<>(rows, Item::id, columns);
+        var table = new VirtualTableWidget<>(rows, Item::id, columns);
         try (var host = HeadlessTestPlatform.create(new Size(300, 200), 1f, Color.WHITE)) {
             host.mount(table);
 
@@ -444,7 +444,7 @@ final class VirtualTableTest {
                     ctx.onCommit(() -> committed.put(ctx.rowKey() + ":g", draft.peek()));
                     return TextFieldWidget.controlled(draft, draft::set);
                 });
-        var table = new VirtualTable<>(rows, Item::id, List.of(idCol, groupCol, editorCol))
+        var table = new VirtualTableWidget<>(rows, Item::id, List.of(idCol, groupCol, editorCol))
                 .sortBy(new SortSpec("note", SortDirection.ASCENDING));
         try (var host = HeadlessTestPlatform.create(new Size(360, 180), 1f, Color.WHITE)) {
             host.mount(table);
@@ -504,7 +504,7 @@ final class VirtualTableTest {
                 new TableColumn<Item>("note", "Note", 160, 80, 240, true, null,
                         (item, idx) -> TextWidget.bind(() -> item.get().note()).fonts(TestFonts.chain()))
                         .withEditor(ctx -> TextFieldWidget.of(ctx.rowValue().note())));
-        var table = new VirtualTable<>(rows, Item::id, columns)
+        var table = new VirtualTableWidget<>(rows, Item::id, columns)
                 .sortBy(new SortSpec("id", SortDirection.ASCENDING));
         try (var host = HeadlessTestPlatform.create(new Size(320, 160), 1f, Color.WHITE)) {
             host.mount(table);
@@ -556,7 +556,7 @@ final class VirtualTableTest {
                         .withEditor(ctx -> TextFieldWidget.of(ctx.rowValue().note())));
 
         for (Theme theme : new Theme[]{Themes.light(), Themes.dark(), Themes.highContrast()}) {
-            var table = new VirtualTable<>(rows, Item::id, columns);
+            var table = new VirtualTableWidget<>(rows, Item::id, columns);
             try (var host = HeadlessTestPlatform.create(new Size(300, 160), 1f, Color.WHITE)) {
                 host.mount(new EnvironmentProvider(
                         Environment.empty().with(Theme.KEY, theme), table));

@@ -9,25 +9,25 @@ import org.glavo.oruto.widgets.docking.DockController;
 import org.glavo.oruto.widgets.docking.DockLayout;
 import org.glavo.oruto.widgets.docking.DockNode;
 import org.glavo.oruto.widgets.docking.DockPanel;
-import org.glavo.oruto.widgets.docking.DockWorkspace;
+import org.glavo.oruto.widgets.docking.DockWorkspaceWidget;
 import org.glavo.oruto.widgets.docking.DockZone;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Verifies {@link DockWorkspace} stateful panel preservation, directional drop zone mapping, and docking transitions.
+/// Verifies {@link DockWorkspaceWidget} stateful panel preservation, directional drop zone mapping, and docking transitions.
 @NotNullByDefault
 final class DockWorkspaceInteractionTest {
     /// Verifies zone hit mapping across CENTER, LEFT, RIGHT, TOP, and BOTTOM edges.
     @Test void zoneHitMappingAndPreview() {
         var r = new Rect(0f, 0f, 200f, 100f);
-        assertEquals(DockZone.CENTER, DockWorkspace.zoneAt(r, 100f, 50f));
-        assertEquals(DockZone.LEFT, DockWorkspace.zoneAt(r, 10f, 50f));
-        assertEquals(DockZone.RIGHT, DockWorkspace.zoneAt(r, 190f, 50f));
-        assertEquals(DockZone.TOP, DockWorkspace.zoneAt(r, 100f, 5f));
-        assertEquals(DockZone.BOTTOM, DockWorkspace.zoneAt(r, 100f, 95f));
-        assertEquals(100f, DockWorkspace.previewRectFor(r, DockZone.LEFT).width());
+        assertEquals(DockZone.CENTER, DockWorkspaceWidget.zoneAt(r, 100f, 50f));
+        assertEquals(DockZone.LEFT, DockWorkspaceWidget.zoneAt(r, 10f, 50f));
+        assertEquals(DockZone.RIGHT, DockWorkspaceWidget.zoneAt(r, 190f, 50f));
+        assertEquals(DockZone.TOP, DockWorkspaceWidget.zoneAt(r, 100f, 5f));
+        assertEquals(DockZone.BOTTOM, DockWorkspaceWidget.zoneAt(r, 100f, 95f));
+        assertEquals(100f, DockWorkspaceWidget.previewRectFor(r, DockZone.LEFT).width());
     }
 
     /// Moving panels across splits and tabs preserves the exact live MovableContent widget slot.
@@ -43,7 +43,7 @@ final class DockWorkspaceInteractionTest {
                 .registerPanel(DockPanel.of("b", "Panel B", () -> widgetB))
                 .registerPanel(DockPanel.of("c", "Panel C", () -> widgetC));
 
-        var workspace = new DockWorkspace(controller);
+        var workspace = new DockWorkspaceWidget(controller);
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(800f, 600f), 1f, Color.WHITE);
             ui.mount(workspace);

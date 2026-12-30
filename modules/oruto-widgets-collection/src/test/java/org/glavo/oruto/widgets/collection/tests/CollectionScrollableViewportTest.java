@@ -31,8 +31,8 @@ import org.glavo.oruto.widgets.collection.ColumnPin;
 import org.glavo.oruto.widgets.collection.SelectionMode;
 import org.glavo.oruto.widgets.collection.SelectionModel;
 import org.glavo.oruto.widgets.collection.TableColumn;
-import org.glavo.oruto.widgets.collection.VirtualGrid;
-import org.glavo.oruto.widgets.collection.VirtualTable;
+import org.glavo.oruto.widgets.collection.VirtualGridWidget;
+import org.glavo.oruto.widgets.collection.VirtualTableWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -45,8 +45,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @NotNullByDefault
 final class CollectionScrollableViewportTest {
     /// Six columns with a deterministic row stride.
-    private static VirtualGrid<Integer> grid(SelectionModel<Object> selection) {
-        return new VirtualGrid<>(Signal.of(IntStream.range(0, 600).boxed().toList()), i -> i,
+    private static VirtualGridWidget<Integer> grid(SelectionModel<Object> selection) {
+        return new VirtualGridWidget<>(Signal.of(IntStream.range(0, 600).boxed().toList()), i -> i,
                 (value, index) -> BoxWidget.create().testTag("item" + value.peek()), 50, 50, 0, 0, 6, 0, 100, selection);
     }
 
@@ -76,7 +76,7 @@ final class CollectionScrollableViewportTest {
                 100, 50, 140, true, null, (value, index) -> BoxWidget.create().size(80, 32).testTag(value.peek() + "/" + i))).toList();
         var hx = new ScrollController(200);
         var vy = new ScrollController(320);
-        var table = new VirtualTable<>(Signal.of(IntStream.range(0, 100).boxed().toList()), i -> i, columns)
+        var table = new VirtualTableWidget<>(Signal.of(IntStream.range(0, 100).boxed().toList()), i -> i, columns)
                 .horizontalController(hx).verticalController(vy);
         table.pinColumn("id0", ColumnPin.LEFT);
         try (var host = HeadlessTestPlatform.create(new Size(300, 160), 1, Color.WHITE)) {

@@ -9,10 +9,10 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.canvas.CanvasCamera;
 import org.glavo.oruto.canvas.CanvasItem;
-import org.glavo.oruto.canvas.CanvasMinimap;
+import org.glavo.oruto.canvas.CanvasMinimapWidget;
 import org.glavo.oruto.canvas.CanvasPaintContext;
 import org.glavo.oruto.canvas.CanvasScene;
-import org.glavo.oruto.canvas.CanvasView;
+import org.glavo.oruto.canvas.CanvasViewWidget;
 import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
@@ -32,7 +32,7 @@ final class CanvasViewInteractionTest {
     /// Verifies zoomAt keeps the scene coordinate under the anchor viewport point invariant.
     @Test void cursorAnchoredZoomIsInvariant() {
         var scene = new CanvasScene();
-        var view = new CanvasView(scene);
+        var view = new CanvasViewWidget(scene);
         try (var app = HeadlessTestPlatform.create(new Size(800, 600), 1f, Color.WHITE)) {
             app.mount(view);
             app.commit();
@@ -59,7 +59,7 @@ final class CanvasViewInteractionTest {
         scene.addItem(lodItem);
         scene.addItem(handle);
 
-        var view = new CanvasView(scene);
+        var view = new CanvasViewWidget(scene);
         try (var app = HeadlessTestPlatform.create(new Size(400, 300), 2f, Color.WHITE)) {
             app.mount(view);
             app.commit();
@@ -87,9 +87,9 @@ final class CanvasViewInteractionTest {
         scene.addItem(c);
 
         var movedRef = new AtomicReference<Map<String, Point>>();
-        var view = new CanvasView(scene).onItemsMoved((oldPos, newPos) -> movedRef.set(newPos));
+        var view = new CanvasViewWidget(scene).onItemsMoved((oldPos, newPos) -> movedRef.set(newPos));
         view.fixedSize(420f, 400f);
-        var minimap = new CanvasMinimap(view);
+        var minimap = new CanvasMinimapWidget(view);
         minimap.fixedSize(180f, 400f);
 
         try (var app = HeadlessTestPlatform.create(new Size(600, 400), 1f, Color.WHITE)) {

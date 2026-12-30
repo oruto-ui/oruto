@@ -64,7 +64,7 @@ import org.glavo.oruto.widgets.TabItem;
 import org.glavo.oruto.widgets.TabsWidget;
 import org.glavo.oruto.widgets.Tag;
 import org.glavo.oruto.widgets.TagGroup;
-import org.glavo.oruto.widgets.editor.TextArea;
+import org.glavo.oruto.widgets.editor.TextAreaWidget;
 import org.glavo.oruto.widgets.TextFieldWidget;
 import org.glavo.oruto.core.toast.ToastRequest;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
@@ -524,7 +524,7 @@ final class ControlsPage {
     /// Edits the same notes in the workspace and side sheet.
     static Widget notes(GalleryState state) {
         var m = state.messages();
-        return FormField.of(m.ctNotes(), TextArea.controlled(state.projectNotes, state.projectNotes::set)
+        return FormField.of(m.ctNotes(), TextAreaWidget.controlled(state.projectNotes, state.projectNotes::set)
                 .placeholder(m.ctNotesHint()).autoResize(2, 5).maxLength(240).showCharacterCount(true));
     }
 

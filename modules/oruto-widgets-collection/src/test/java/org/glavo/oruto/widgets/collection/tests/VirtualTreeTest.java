@@ -31,7 +31,7 @@ final class VirtualTreeTest {
     /// Disclosure arrows alternate between opening and entering a branch.
     @Test void disclosure() {
         try (var host = HeadlessTestPlatform.create(new Size(240, 160), 1, Color.WHITE)) {
-            var tree = new VirtualTree<>(new Chain());
+            var tree = new VirtualTreeWidget<>(new Chain());
             host.mount(tree);
             host.pressKey(PhysicalKey.TAB, 0, null);
             host.pressKey(PhysicalKey.RIGHT, 0, null);
@@ -55,7 +55,7 @@ final class VirtualTreeTest {
     /// A chain deeper than the JVM stack still mounts just its visible rows.
     @Test void deepTree() {
         try (var host = HeadlessTestPlatform.create(new Size(240, 160), 1, Color.WHITE)) {
-            var tree = new VirtualTree<>(new Chain());
+            var tree = new VirtualTreeWidget<>(new Chain());
             tree.expandedKeys().set(IntStream.range(0, 49_999).boxed().collect(Collectors.toUnmodifiableSet()));
             host.mount(tree);
             assertEquals(50_000, tree.visibleRows().size());
@@ -71,7 +71,7 @@ final class VirtualTreeTest {
     @Test void collapseClearsHiddenSelectionAndThemeRepaints() {
         var theme = org.glavo.oruto.base.reactive.Signal.of(org.glavo.oruto.theme.Themes.light());
         try (var host = HeadlessTestPlatform.create(new Size(240, 160), 1, Color.WHITE)) {
-            var tree = new VirtualTree<>(new Chain());
+            var tree = new VirtualTreeWidget<>(new Chain());
             host.mount(tree, org.glavo.oruto.core.environment.Environment.empty()
                     .with(org.glavo.oruto.theme.Theme.KEY, org.glavo.oruto.theme.Theme.dynamic(theme)));
             tree.setExpanded(0, true);
@@ -91,7 +91,7 @@ final class VirtualTreeTest {
     /// Selecting a tree row updates both painted dirty state and SemanticFlag.SELECTED immediately.
     @Test void selectionRepaintsAndUpdatesSemanticFlagLive() {
         try (var host = HeadlessTestPlatform.create(new Size(240, 160), 1, Color.WHITE)) {
-            var tree = new VirtualTree<>(new Chain());
+            var tree = new VirtualTreeWidget<>(new Chain());
             host.mount(tree);
             tree.setExpanded(0, true);
             host.commit();

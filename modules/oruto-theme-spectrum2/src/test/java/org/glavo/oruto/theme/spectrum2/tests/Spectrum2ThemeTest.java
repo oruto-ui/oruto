@@ -1,5 +1,5 @@
 package org.glavo.oruto.theme.spectrum2.tests;
-import org.glavo.oruto.widgets.editor.TextArea;
+import org.glavo.oruto.widgets.editor.TextAreaWidget;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
@@ -188,7 +188,7 @@ final class Spectrum2ThemeTest {
 
     /// Field decoration appears behind the editor, with a rounded border and no change to default pixels.
     @Test void editorSurfacesFollowThePack() {
-        for (var editor : List.<Widget>of(TextFieldWidget.create(), TextArea.create())) {
+        for (var editor : List.<Widget>of(TextFieldWidget.create(), TextAreaWidget.create())) {
             var theme = Signal.of(Themes.light());
             try (var app = HeadlessTestPlatform.create(new Size(160, 48), 1, Color.TRANSPARENT)) {
                 app.mount(editor, Environment.empty().with(Theme.KEY, Theme.dynamic(theme)));

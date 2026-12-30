@@ -87,7 +87,7 @@ import org.glavo.oruto.widgets.SegmentedControl;
 import org.glavo.oruto.widgets.SegmentOption;
 import org.glavo.oruto.widgets.SliderWidget;
 import org.glavo.oruto.widgets.svg.SVGIcons;
-import org.glavo.oruto.widgets.editor.TextArea;
+import org.glavo.oruto.widgets.editor.TextAreaWidget;
 import org.glavo.oruto.widgets.FormField;
 import org.glavo.oruto.widgets.ComboBoxWidget;
 import org.glavo.oruto.widgets.ToggleSwitchWidget;
@@ -805,7 +805,7 @@ final class GraphicsStudioTabs {
                 IconButtonWidget.custom(SVGIcons.painter(compassDoc), "Compass", () -> applySource.accept(SVG_ICON_COMPASS)),
                 IconButtonWidget.custom(SVGIcons.painter(penDoc), "Pen", () -> applySource.accept(SVG_ICON_PEN)));
 
-        var editor = TextArea.controlled(source, applySource::accept).rows(8);
+        var editor = TextAreaWidget.controlled(source, applySource::accept).rows(8);
 
         var exportButton = ActionButtonWidget.of(m.grSvgExportPdf(), () -> {
             var doc = docSignal.peek();

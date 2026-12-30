@@ -4,7 +4,7 @@ import org.glavo.oruto.base.reactive.ToFloatFunction;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Row height sizing strategy for {@link VirtualTable}.
+/// Row height sizing strategy for {@link VirtualTableWidget}.
 ///
 /// {@link Fixed} preserves the O(1) zero-allocation arithmetic fast path, while {@link Variable}
 /// uses a Fenwick-tree {@code VariableExtentIndex} with anchor-stable scroll compensation.

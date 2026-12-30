@@ -52,8 +52,8 @@ final class DialogAndVirtualFocusTest {
                     cells.put(item.peek(), button);
                     return button;
                 });
-        var table = new VirtualTable<>(data, i -> i, List.of(column));
-        var grid = new VirtualGrid<>(data, i -> i, (item, index) -> Button.of("Cell"), 100, 50,
+        var table = new VirtualTableWidget<>(data, i -> i, List.of(column));
+        var grid = new VirtualGridWidget<>(data, i -> i, (item, index) -> Button.of("Cell"), 100, 50,
                 0, 0, 0, 0, 32, new SelectionModel<>(SelectionMode.SINGLE));
         for (boolean useGrid : new boolean[] {false, true}) {
             try (var host = HeadlessTestPlatform.create(new Size(300, 150), 1, Color.WHITE)) {

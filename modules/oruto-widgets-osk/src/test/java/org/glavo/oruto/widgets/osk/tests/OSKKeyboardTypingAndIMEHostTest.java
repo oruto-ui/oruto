@@ -20,7 +20,7 @@ import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.NumberFieldWidget;
 import org.glavo.oruto.widgets.PasswordField;
 import org.glavo.oruto.widgets.TextFieldWidget;
-import org.glavo.oruto.widgets.editor.TextEditor;
+import org.glavo.oruto.widgets.editor.TextEditorWidget;
 import org.glavo.oruto.widgets.osk.OSKHost;
 import org.glavo.oruto.widgets.osk.OSKInputMethodEngine;
 import org.glavo.oruto.widgets.osk.OSKInputState;
@@ -44,7 +44,7 @@ final class OSKKeyboardTypingAndIMEHostTest {
         try (var host = HeadlessTestPlatform.create(new Size(800, 600), 1f, Color.WHITE)) {
             var field = TextFieldWidget.of("");
             var password = PasswordField.of("");
-            var editor = TextEditor.of("").fonts(TestFonts.chain());
+            var editor = TextEditorWidget.of("").fonts(TestFonts.chain());
             var oskHost = OSKHost.of(FlexWidget.create(FlexDirection.BLOCK).gap(8).children(field, password, editor))
                     .triggerPolicy(OSKTriggerPolicy.ALWAYS);
             host.mount(oskHost, env());
