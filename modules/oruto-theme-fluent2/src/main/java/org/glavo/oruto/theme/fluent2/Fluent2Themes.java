@@ -2,25 +2,40 @@ package org.glavo.oruto.theme.fluent2;
 
 import java.util.Objects;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.spi.host.SystemAppearance;
 import org.glavo.oruto.theme.AdaptivePolicy;
 import org.glavo.oruto.theme.Density;
+import org.glavo.oruto.theme.SkinRegistry;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.ThemeAppearance;
+import org.glavo.oruto.theme.ThemeMetrics;
+import org.glavo.oruto.theme.ThemePalette;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// Public entry points for Microsoft Fluent 2 themes.
 @NotNullByDefault
 public final class Fluent2Themes {
     /// Light theme preset with classic Windows accent `#0067C0`.
-    private static final Theme LIGHT = build(ThemeAppearance.LIGHT, Fluent2Tokens.LIGHT, null);
+    private static final Theme LIGHT = build(ThemeAppearance.LIGHT, Fluent2Tokens.LIGHT, null, Density.COMFORTABLE);
     /// Dark theme preset with readable accent `#60CDFF`.
-    private static final Theme DARK = build(ThemeAppearance.DARK, Fluent2Tokens.DARK, null);
+    private static final Theme DARK = build(ThemeAppearance.DARK, Fluent2Tokens.DARK, null, Density.COMFORTABLE);
     /// High-contrast theme preset.
-    private static final Theme HIGH_CONTRAST = build(ThemeAppearance.HIGH_CONTRAST, Fluent2Tokens.HIGH_CONTRAST, null);
+    private static final Theme HIGH_CONTRAST = build(ThemeAppearance.HIGH_CONTRAST, Fluent2Tokens.HIGH_CONTRAST, null, Density.COMFORTABLE);
 
     /// Static factories only.
     private Fluent2Themes() {}
+
+    /// Returns the shared immutable Fluent 2 control skin registry.
+    public static SkinRegistry skins() {
+        return Fluent2Skins.REGISTRY;
+    }
+
+    /// Returns the shared Fluent 2 logical metrics and elevations.
+    public static ThemeMetrics metrics() {
+        return Fluent2Tokens.METRICS;
+    }
 
     /// Returns the Fluent 2 light theme preset.
     public static Theme light() {
@@ -41,22 +56,36 @@ public final class Fluent2Themes {
     public static Theme fromAccent(Color accent, boolean dark) {
         Objects.requireNonNull(accent, "accent");
         var mode = dark ? ThemeAppearance.DARK : ThemeAppearance.LIGHT;
-        return build(mode, Fluent2Tokens.fromAccentPalette(accent, dark), accent);
+        return of(mode, accent, Density.COMFORTABLE);
+    }
+
+    /// Creates a Fluent 2 theme with explicit appearance, optional custom accent seed, and density preset.
+    public static Theme of(ThemeAppearance appearance, @Nullable Color accent, Density density) {
+        Objects.requireNonNull(appearance, "appearance");
+        Objects.requireNonNull(density, "density");
+        if (appearance == ThemeAppearance.HIGH_CONTRAST) {
+            return build(ThemeAppearance.HIGH_CONTRAST, Fluent2Tokens.HIGH_CONTRAST, accent, density);
+        }
+        boolean dark = appearance == ThemeAppearance.DARK;
+        ThemePalette palette = accent == null
+                ? (dark ? Fluent2Tokens.DARK : Fluent2Tokens.LIGHT)
+                : Fluent2Tokens.fromAccentPalette(accent, dark);
+        return build(appearance, palette, accent, density);
     }
 
     /// Resolves the best Fluent 2 theme for {@code appearance}, honoring high-contrast and system accent color.
     public static Theme resolve(SystemAppearance appearance) {
         Objects.requireNonNull(appearance, "appearance");
         if (appearance.highContrast()) return HIGH_CONTRAST;
-        boolean dark = appearance.colorScheme() == org.glavo.oruto.spi.host.ColorScheme.DARK;
+        boolean dark = appearance.colorScheme() == ColorScheme.DARK;
         Color accent = appearance.accentColor();
         return accent != null ? fromAccent(accent, dark) : (dark ? DARK : LIGHT);
     }
 
     /// Constructs a theme wired with {@link AdaptivePolicy#FLUENT_2} and dynamic palette resolution.
-    private static Theme build(ThemeAppearance mode, org.glavo.oruto.theme.ThemePalette palette,
-                               @org.jetbrains.annotations.Nullable Color customAccent) {
-        return new Theme(mode, palette, Density.COMFORTABLE, Fluent2Tokens.METRICS, Fluent2Tokens.MOTION, Fluent2Skins.REGISTRY)
+    private static Theme build(ThemeAppearance mode, ThemePalette palette,
+                               @Nullable Color customAccent, Density density) {
+        return new Theme(mode, palette, density, Fluent2Tokens.METRICS, Fluent2Tokens.MOTION, Fluent2Skins.REGISTRY)
                 .withExtension(AdaptivePolicy.class, AdaptivePolicy.FLUENT_2)
                 .withPaletteResolver(next -> switch (next) {
                     case HIGH_CONTRAST -> Fluent2Tokens.HIGH_CONTRAST;
