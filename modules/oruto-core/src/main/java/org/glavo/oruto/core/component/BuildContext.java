@@ -7,6 +7,12 @@ import org.glavo.oruto.core.MountGuard;
 import org.glavo.oruto.core.StateOwner;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.task.ProgressDeliveryPolicy;
+import org.glavo.oruto.core.task.RestartableTask;
+import org.glavo.oruto.core.task.TaskDispatchers;
+import org.glavo.oruto.core.task.UITask;
+import org.glavo.oruto.core.task.UITaskBody;
+import java.util.Objects;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNullByDefault;
 
@@ -56,6 +62,39 @@ public final class BuildContext {
     /// New independent slot that supersedes only its own requests.
     public LatestTaskSlot latestTaskSlot() {
         return LatestTaskSlot.in(scope);
+    }
+
+    /// Resolves {@link TaskDispatchers#KEY} from this mount's environment or throws clearly.
+    private TaskDispatchers requireTaskDispatchers() {
+        var dispatchers = environment.get(TaskDispatchers.KEY);
+        if (dispatchers == null) {
+            throw new IllegalStateException("No TaskDispatchers configured in Environment (TaskDispatchers.KEY)");
+        }
+        return dispatchers;
+    }
+
+    /// Starts a mount-scoped background {@link UITask} using {@link TaskDispatchers#KEY}.
+    public <T> UITask<T> runTask(UITaskBody<T> body) {
+        var dispatchers = requireTaskDispatchers();
+        return UITask.start(runtime, scope, dispatchers, Objects.requireNonNull(body, "body"));
+    }
+
+    /// Starts a mount-scoped background {@link UITask} with an explicit {@link ProgressDeliveryPolicy}.
+    public <T> UITask<T> runTask(UITaskBody<T> body, ProgressDeliveryPolicy policy) {
+        var dispatchers = requireTaskDispatchers();
+        return UITask.start(runtime, scope, dispatchers, Objects.requireNonNull(body, "body"),
+                Objects.requireNonNull(policy, "policy"), true);
+    }
+
+    /// Creates a mount-scoped {@link RestartableTask} using {@link TaskDispatchers#KEY}.
+    public <T> RestartableTask<T> restartableTask() {
+        return new RestartableTask<>(runtime, scope, requireTaskDispatchers());
+    }
+
+    /// Creates a mount-scoped {@link RestartableTask} with an explicit default {@link ProgressDeliveryPolicy}.
+    public <T> RestartableTask<T> restartableTask(ProgressDeliveryPolicy defaultPolicy) {
+        return new RestartableTask<>(runtime, scope, requireTaskDispatchers(),
+                Objects.requireNonNull(defaultPolicy, "defaultPolicy"));
     }
 
     /// Persistent state initialized on first use.

@@ -26,6 +26,8 @@ import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.EnvironmentKey;
+import org.glavo.oruto.core.task.ProgressDeliveryPolicy;
+import org.glavo.oruto.core.task.TaskDispatchers;
 import org.glavo.oruto.core.host.ManagedWindow;
 import org.glavo.oruto.core.host.WindowManager;
 import org.glavo.oruto.core.host.WindowSpec;
@@ -120,6 +122,9 @@ public final class AppContext {
     /// Tracks whether {@link #close()} has already run.
     private boolean closed;
 
+    /// Shared virtual-thread and UI-loop task dispatchers injected into managed windows.
+    private final TaskDispatchers taskDispatchers;
+
     /// Constructs the runtime context for one {@link OrutoApp} invocation.
     AppContext(PlatformHost platformHost,
                ResourceLifecycleTracker resourceTracker,
@@ -147,7 +152,13 @@ public final class AppContext {
         this.interactive = interactive;
         this.adaptThemeToDisplayMedium = adaptThemeToDisplayMedium;
         this.atlasBudgetBytes = atlasBudgetBytes;
+        this.taskDispatchers = new TaskDispatchers(backgroundExecutor, this::runOnUI, ProgressDeliveryPolicy.FRAME_PACED);
         bindReactiveSynchronizers();
+    }
+
+    /// Returns the default {@link TaskDispatchers} backed by virtual threads and the platform UI loop.
+    public TaskDispatchers taskDispatchers() {
+        return taskDispatchers;
     }
 
     /// Follows the primary backend even for subscribers created before the first window.

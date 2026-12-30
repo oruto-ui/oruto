@@ -27,4 +27,5 @@ module org.glavo.oruto.core {
     exports org.glavo.oruto.core.toast;
     exports org.glavo.oruto.core.undo;
     exports org.glavo.oruto.core.spec;
+    exports org.glavo.oruto.core.task;
 }

@@ -99,7 +99,9 @@ public final class OrutoSession implements AutoCloseable {
         context = new AppContext(host, tracker, windows, assets, theme, Signal.of(config.themeMode()), Signal.of(locale),
                 config.followSystemLocale(), config.writingModeResolver(), config.textDirectionResolver(),
                 interactive, config.adaptThemeToDisplayMedium(), config.atlasBudgetBytes());
-        windows.baseEnvironment(base.with(AppContext.CURRENT, context));
+        windows.baseEnvironment(base
+                .with(AppContext.CURRENT, context)
+                .with(org.glavo.oruto.core.task.TaskDispatchers.KEY, context.taskDispatchers()));
     }
 
     /// Returns the isolated application context.

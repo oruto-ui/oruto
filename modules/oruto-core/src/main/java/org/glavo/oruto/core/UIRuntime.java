@@ -77,6 +77,8 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
     private LongSupplier monotonicClock = System::nanoTime;
     /// Optional presentation source. Reading it never schedules a UI commit.
     private @Nullable Supplier<EvaluatedPose> visualPoseSupplier;
+    /// One-shot writer callbacks drained at the start of the next commit while still {@code IDLE}.
+    private final ArrayList<Runnable> beforeCommit = new ArrayList<>();
     /// Writer-owned alarms are independent of pending frame work.
     private final DeadlineQueue deadlineQueue = new DeadlineQueue();
     /// Host alarm updater.
@@ -852,6 +854,25 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
         if (phase == IDLE) onWorkPending();
     }
 
+    /// Registers a one-shot writer callback executed in {@code IDLE} immediately before the next commit.
+    /// Useful for frame-paced coalesced progress writes that must mutate signals safely.
+    public void runBeforeNextCommit(Runnable action) {
+        checkThread();
+        Objects.requireNonNull(action, "action");
+        beforeCommit.add(action);
+        if (phase == IDLE) onWorkPending();
+    }
+
+    /// Drains all queued pre-commit callbacks while {@code phase == IDLE}.
+    private void drainBeforeCommit() {
+        if (beforeCommit.isEmpty()) return;
+        var batch = List.copyOf(beforeCommit);
+        beforeCommit.clear();
+        for (var action : batch) {
+            action.run();
+        }
+    }
+
     /// Returns a reusable writer-thread layout engine initialized with default dictionaries.
     public TextLayoutEngine textLayoutEngine() {
         checkThread();
@@ -868,6 +889,7 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
     public boolean hasPendingWork() {
         checkThread();
         if (awaitingReplacement()) return false;
+        if (!beforeCommit.isEmpty()) return true;
         if (pending != 0 || styleActive || !after.isEmpty()) return true;
         for (var registration : tickers) if (registration.ticker.isActive()) return true;
         return false;
@@ -1183,6 +1205,7 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
         requireIdle();
         workNotified = false;
         if (!hasPendingWork()) return null;
+        drainBeforeCommit();
         compositionTimeNanos = frameTimeNanos;
         frameTime = frameClock == null ? frameTimeNanos : frameClock.applyAsLong(frameTimeNanos);
         boolean completed = false;
