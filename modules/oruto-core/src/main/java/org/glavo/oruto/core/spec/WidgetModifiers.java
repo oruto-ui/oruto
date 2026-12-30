@@ -14,6 +14,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.focus.FocusHandle;
 import org.glavo.oruto.core.focus.FocusScopeConfig;
 import org.glavo.oruto.core.focus.FocusedValueKey;
+import org.glavo.oruto.core.focus.NavigationGroupId;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.KeyboardAccelerator;
@@ -249,11 +250,27 @@ public final class WidgetModifiers {
                 onShortcutOverride, fixedSize);
     }
 
-    /// Returns a copy with {@code focusScope}.
+    /// Returns a copy with {@code focusScope}, preserving any previously assigned navigation group
+    /// when {@code focusScope} does not specify one.
     public WidgetModifiers withFocusScope(FocusScopeConfig focusScope) {
         Objects.requireNonNull(focusScope, "focusScope");
+        FocusScopeConfig merged = focusScope.navigationGroup() == null
+                && this.focusScope != null && this.focusScope.navigationGroup() != null
+                ? focusScope.withNavigationGroup(this.focusScope.navigationGroup())
+                : focusScope;
         return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
-                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, accelerators,
+                tag, focusHandle, merged, focusedValues, accessKey, accessKeyScope, accelerators,
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy assigning or clearing a declarative {@link NavigationGroupId} on {@code focusScope}.
+    public WidgetModifiers withNavigationGroup(@Nullable NavigationGroupId group) {
+        FocusScopeConfig base = focusScope == null ? FocusScopeConfig.DEFAULT : focusScope;
+        FocusScopeConfig next = base.withNavigationGroup(group);
+        return new WidgetModifiers(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, next, focusedValues, accessKey, accessKeyScope, accelerators,
                 cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
                 pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
                 onShortcutOverride, fixedSize);

@@ -137,6 +137,11 @@ public final class ManagedWindow implements AutoCloseable {
         return session.connectedControllersSignal();
     }
 
+    /// Returns the per-window registry binding device channels to declarative navigation groups.
+    public org.glavo.oruto.core.focus.DeviceNavigationBindings navigationBindings() {
+        return session.navigationBindings();
+    }
+
     /// Installs or replaces the close-request veto guard consulted by {@link #requestClose()}.
     public ManagedWindow onCloseRequest(BooleanSupplier allowClose) {
         closeGuard = Objects.requireNonNull(allowClose);

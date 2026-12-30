@@ -5,12 +5,18 @@ import org.glavo.oruto.spi.controller.*;
 import java.util.*;
 import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.focus.FocusEditable;
+import org.glavo.oruto.core.focus.FocusManager;
+import org.glavo.oruto.core.focus.NavigationBinding;
+import org.glavo.oruto.core.focus.NavigationGroupId;
+import org.glavo.oruto.core.focus.NavigationInputChannel;
+import org.glavo.oruto.core.focus.RightStickBindingMode;
 import org.glavo.oruto.core.input.*;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
 import java.util.function.Consumer;
 import static org.glavo.oruto.spi.controller.UINavigationAction.*;
 
-/// Translates device-local samples into window-scoped navigation.
+/// Translates device-local samples into window-scoped or device-group-scoped navigation.
 @NotNullByDefault
 final class ControllerRouter implements ControllerListener, FrameTicker {
     /// Owning UI writer.
@@ -39,6 +45,8 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         final float[] raw = new float[4];
         /// Left stick deadlines.
         final StickNavigationRepeater repeat = new StickNavigationRepeater();
+        /// Optional independent right-stick repeater used in {@link RightStickBindingMode#NAVIGATE_WITH_R3}.
+        final StickNavigationRepeater rightRepeat = new StickNavigationRepeater();
         /// Filtered right stick.
         RadialDeadzone.StickSample right = new RadialDeadzone.StickSample(0, 0);
         /// Last scroll integration timestamp.
@@ -52,6 +60,13 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
 
     /// Enforces the writer's event-phase boundary.
     void enqueue(Consumer<ControllerRouter> task) { session.input(() -> task.accept(this)); }
+
+    /// Clears stale right-stick repeat holds after navigation bindings change.
+    void onBindingsChanged() {
+        for (var stick : sticks.values()) {
+            stick.rightRepeat.reset();
+        }
+    }
 
     /// Tracks physical movement without responding to subpixel jitter.
     void pointer(PointerKind kind, PointerAction action, float x, float y) {
@@ -100,6 +115,27 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         return null;
     }
 
+    /// Resolves the deterministic zero-based slot among connected devices sharing {@code info.kind()}.
+    private int kindSlotIndex(ControllerInfo info) {
+        int slot = 0;
+        var list = session.connectedControllers();
+        for (int i = 0; i < list.size(); i++) {
+            var pad = list.get(i);
+            if (pad.id() == info.id()) return slot;
+            if (pad.kind() == info.kind()) slot++;
+        }
+        return slot;
+    }
+
+    /// Resolves the first matching binding for {@code (controllerId, channel)}, or {@code null}.
+    private @Nullable NavigationBinding resolveBinding(long id, NavigationInputChannel channel) {
+        var bindings = session.navigationBindings();
+        if (!bindings.hasBindings()) return null;
+        @Nullable ControllerInfo info = device(id);
+        if (info == null) return null;
+        return bindings.resolve(info, kindSlotIndex(info), channel);
+    }
+
     /// Selects the last active device's prompt family.
     private void activate(long id) {
         @Nullable var pad = device(id);
@@ -112,6 +148,28 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         if (pressed) activate(id);
         if (observer != null) observer.onButtonChanged(id, button, pressed, time);
         if (!pressed || !enabled) return;
+        if (button == GamepadButton.LEFT_SHOULDER || button == GamepadButton.RIGHT_SHOULDER) {
+            var action = button == GamepadButton.LEFT_SHOULDER ? PAGE_PREV : PAGE_NEXT;
+            @Nullable NavigationBinding shoulderBinding = resolveBinding(id, NavigationInputChannel.SHOULDERS);
+            if (shoulderBinding != null) {
+                navigate(id, action, false, time, 1, 0f,
+                        shoulderBinding.group(), shoulderBinding.promoteTextInputToPrimaryFocus());
+                return;
+            }
+            @Nullable NavigationBinding primaryBinding = resolveBinding(id, NavigationInputChannel.PRIMARY);
+            navigate(id, action, false, time, 1, 0f,
+                    primaryBinding == null ? null : primaryBinding.group(),
+                    primaryBinding == null || primaryBinding.promoteTextInputToPrimaryFocus());
+            return;
+        }
+        if (button == GamepadButton.RIGHT_STICK) {
+            @Nullable NavigationBinding rightBinding = resolveBinding(id, NavigationInputChannel.RIGHT_STICK);
+            if (rightBinding != null && rightBinding.rightStickMode() == RightStickBindingMode.NAVIGATE_WITH_R3) {
+                navigate(id, CONFIRM, false, time, 1, 0f,
+                        rightBinding.group(), rightBinding.promoteTextInputToPrimaryFocus());
+            }
+            return;
+        }
         @Nullable var action = switch (button) {
             case SOUTH -> policy == ConfirmButtonPolicy.SOUTH_CONFIRM ? CONFIRM : CANCEL;
             case EAST -> policy == ConfirmButtonPolicy.EAST_CONFIRM ? CONFIRM : CANCEL;
@@ -121,13 +179,16 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
             case DPAD_DOWN -> DOWN;
             case DPAD_LEFT -> LEFT;
             case DPAD_RIGHT -> RIGHT;
-            case LEFT_SHOULDER -> PAGE_PREV;
-            case RIGHT_SHOULDER -> PAGE_NEXT;
             case START -> MENU;
             case BACK -> VIEW;
             default -> null;
         };
-        if (action != null) navigate(id, action, false, time);
+        if (action != null) {
+            @Nullable NavigationBinding binding = resolveBinding(id, NavigationInputChannel.PRIMARY);
+            navigate(id, action, false, time, 1, 0f,
+                    binding == null ? null : binding.group(),
+                    binding == null || binding.promoteTextInputToPrimaryFocus());
+        }
     }
 
     /// Routes independent left and right sticks.
@@ -143,10 +204,23 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         if (sample.x() != 0 || sample.y() != 0) activate(id);
         if (!enabled) return;
         if (i < 2) {
-            state.repeat.update(sample.x(), sample.y(), time, (action, repeat) -> navigate(id, action, repeat, time));
+            @Nullable NavigationBinding primary = resolveBinding(id, NavigationInputChannel.PRIMARY);
+            @Nullable NavigationGroupId group = primary == null ? null : primary.group();
+            boolean promote = primary == null || primary.promoteTextInputToPrimaryFocus();
+            state.repeat.update(sample.x(), sample.y(), time,
+                    (action, repeat) -> navigate(id, action, repeat, time, 1, 0f, group, promote));
         } else {
-            if (!state.scrolling()) state.last = time;
-            state.right = sample;
+            @Nullable NavigationBinding rightBinding = resolveBinding(id, NavigationInputChannel.RIGHT_STICK);
+            if (rightBinding != null && rightBinding.rightStickMode() == RightStickBindingMode.NAVIGATE_WITH_R3) {
+                state.right = new RadialDeadzone.StickSample(0, 0);
+                state.rightRepeat.update(sample.x(), sample.y(), time,
+                        (action, repeat) -> navigate(id, action, repeat, time, 1, 0f,
+                                rightBinding.group(), rightBinding.promoteTextInputToPrimaryFocus()));
+            } else {
+                state.rightRepeat.reset();
+                if (!state.scrolling()) state.last = time;
+                state.right = sample;
+            }
         }
     }
 
@@ -155,7 +229,11 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         if (!focused || !session.acceptsNavigation()) return;
         activate(id);
         if (observer != null) observer.onNavigationAction(id, action, repeat, time);
-        if (enabled) navigate(id, action, repeat, time, 1, 0f);
+        if (!enabled) return;
+        @Nullable NavigationBinding binding = resolveBinding(id, NavigationInputChannel.PRIMARY);
+        navigate(id, action, repeat, time, 1, 0f,
+                binding == null ? null : binding.group(),
+                binding == null || binding.promoteTextInputToPrimaryFocus());
     }
 
     /// Routes high-resolution rotary encoder deltas with per-device independent accumulation.
@@ -166,12 +244,30 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         }
         activate(id);
         var focusManager = session.runtime().focusManager();
-        boolean editing = focusManager.isEditing();
-        if (editing) {
-            var focus = focusManager.currentFocus();
-            if (focus != null && focus.widget() instanceof org.glavo.oruto.core.focus.FocusEditable editable
-                    && editable.handleRotaryDelta(focus.partId(), deltaDetents)) {
-                return;
+        @Nullable NavigationBinding binding = resolveBinding(id, NavigationInputChannel.PRIMARY);
+        @Nullable NavigationGroupId group = binding == null ? null : binding.group();
+        boolean editing;
+        if (group != null) {
+            focusManager.validateGroupCursors();
+            editing = focusManager.isGroupEditing(group);
+            if (editing) {
+                var target = focusManager.groupTarget(group);
+                var frame = session.runtime().lastHitTestSnapshot();
+                if (target != null && frame != null
+                        && !frame.isBlocked(target.widget(), target.partId(), session.runtime().visualPose())
+                        && target.widget() instanceof FocusEditable editable
+                        && editable.handleRotaryDelta(target.partId(), deltaDetents)) {
+                    return;
+                }
+            }
+        } else {
+            editing = focusManager.isEditing();
+            if (editing) {
+                var focus = focusManager.currentFocus();
+                if (focus != null && focus.widget() instanceof FocusEditable editable
+                        && editable.handleRotaryDelta(focus.partId(), deltaDetents)) {
+                    return;
+                }
             }
         }
         var acc = rotaries.computeIfAbsent(id, _ -> new RotaryDetentAccumulator());
@@ -179,19 +275,18 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         int steps = acc.accumulate(deltaDetents, velocityDetentsPerSec, time, accel);
         if (steps == 0) return;
         var action = steps > 0 ? STEP_NEXT : STEP_PREV;
-        navigate(id, action, false, time, Math.abs(steps), deltaDetents);
+        navigate(id, action, false, time, Math.abs(steps), deltaDetents,
+                group, binding == null || binding.promoteTextInputToPrimaryFocus());
     }
 
-    /// Applies feedback only to the originating device.
-    private void navigate(long id, UINavigationAction action, boolean repeat, long time) {
-        navigate(id, action, repeat, time, 1, 0f);
-    }
-
-    /// Dispatches a navigation event carrying explicit step count and optional raw rotary delta.
-    private void navigate(long id, UINavigationAction action, boolean repeat, long time, int stepCount, float rawDelta) {
+    /// Dispatches a navigation event carrying step count, raw rotary delta, and optional target group.
+    private void navigate(long id, UINavigationAction action, boolean repeat, long time,
+                          int stepCount, float rawDelta, @Nullable NavigationGroupId targetGroup,
+                          boolean promoteTextInput) {
         boolean handled = session.runtime().inputDispatcher().dispatch(
-                new UINavigationEvent(action, repeat, id, time, stepCount, rawDelta));
-        if (!handled && action == CANCEL) session.cancelPopup();
+                new UINavigationEvent(action, repeat, id, time, stepCount, rawDelta, targetGroup),
+                promoteTextInput);
+        if (!handled && action == CANCEL && targetGroup == null) session.cancelPopup();
         if (haptics && (action == CONFIRM || !handled && (action == LEFT || action == RIGHT || action == UP || action == DOWN))) {
             @Nullable var driver = session.driverFor(id);
             if (driver != null) driver.setRumble(id, .08f, .18f, 18);
@@ -201,7 +296,9 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
     /// Centered devices do not request frames.
     @Override public boolean isActive() {
         if (!enabled || sticks.isEmpty() || !session.acceptsNavigation()) return false;
-        for (var stick : sticks.values()) if (stick.repeat.active() || stick.scrolling()) return true;
+        for (var stick : sticks.values()) {
+            if (stick.repeat.active() || stick.rightRepeat.active() || stick.scrolling()) return true;
+        }
         return false;
     }
 
@@ -215,12 +312,32 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
     /// Integrates in the same monotonic domain as hardware events.
     private void advance(long now) {
         for (var entry : List.copyOf(sticks.entrySet())) {
+            long id = entry.getKey();
             var stick = entry.getValue();
-            stick.repeat.tick(now, (action, repeat) -> navigate(entry.getKey(), action, repeat, now));
+            @Nullable NavigationBinding primary = resolveBinding(id, NavigationInputChannel.PRIMARY);
+            @Nullable NavigationGroupId primaryGroup = primary == null ? null : primary.group();
+            boolean primaryPromote = primary == null || primary.promoteTextInputToPrimaryFocus();
+            stick.repeat.tick(now, (action, repeat) ->
+                    navigate(id, action, repeat, now, 1, 0f, primaryGroup, primaryPromote));
+            if (stick.rightRepeat.active()) {
+                @Nullable NavigationBinding rightBinding = resolveBinding(id, NavigationInputChannel.RIGHT_STICK);
+                if (rightBinding != null && rightBinding.rightStickMode() == RightStickBindingMode.NAVIGATE_WITH_R3) {
+                    stick.rightRepeat.tick(now, (action, repeat) ->
+                            navigate(id, action, repeat, now, 1, 0f,
+                                    rightBinding.group(), rightBinding.promoteTextInputToPrimaryFocus()));
+                } else {
+                    stick.rightRepeat.reset();
+                }
+            }
             if (stick.scrolling()) {
                 double distance = Math.clamp(now - stick.last, 0L, 50_000_000L) * .0000008;
                 stick.last = now;
-                scroll(stick.right.x() * distance, stick.right.y() * distance);
+                @Nullable NavigationBinding rightBinding = resolveBinding(id, NavigationInputChannel.RIGHT_STICK);
+                @Nullable NavigationGroupId scrollGroup = rightBinding != null
+                        && rightBinding.rightStickMode() == RightStickBindingMode.SCROLL_VIEWPORT
+                        ? rightBinding.group()
+                        : null;
+                scroll(stick.right.x() * distance, stick.right.y() * distance, scrollGroup);
             }
         }
     }
@@ -233,11 +350,27 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         return false;
     }
 
-    /// Finds the nearest scroll owner or the first visible viewport.
-    private void scroll(double dx, double dy) {
+    /// Finds the nearest scroll owner or the first visible viewport, restricted to {@code targetGroup} when bound.
+    private void scroll(double dx, double dy, @Nullable NavigationGroupId targetGroup) {
         var runtime = session.runtime();
         @Nullable var frame = runtime.lastHitTestSnapshot();
         @Nullable Widget scope = frame == null ? null : runtime.focusManager().navigationRoot(frame);
+        if (targetGroup != null) {
+            if (frame == null) return;
+            var pose = runtime.visualPose();
+            // Prefer a visible, unblocked ScrollableViewport inside targetGroup (and active modal trap).
+            for (int i = 0; i < frame.entries().size(); i++) {
+                var e = frame.entries().get(i);
+                Widget w = e.widget();
+                if (!(w instanceof ScrollableViewport)) continue;
+                if (scope != null && !within(w, scope)) continue;
+                if (!targetGroup.equals(FocusManager.navigationGroupOf(w))) continue;
+                if (FocusManager.isInert(w)) continue;
+                if (!frame.visualClippedBounds(i, pose).isEmpty() && !frame.isBlocked(w, e.partId(), pose)
+                        && scroll(w, dx, dy)) return;
+            }
+            return;
+        }
         @Nullable var focus = runtime.focusManager().currentFocus();
         for (@Nullable Widget p = focus == null ? null : focus.widget(); p != null; p = p.parent()) {
             if (scroll(p, dx, dy)) return;

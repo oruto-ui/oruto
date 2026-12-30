@@ -14,6 +14,7 @@ import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.focus.FocusHandle;
 import org.glavo.oruto.core.focus.FocusScopeConfig;
 import org.glavo.oruto.core.focus.FocusedValueKey;
+import org.glavo.oruto.core.focus.NavigationGroupId;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.KeyboardAccelerator;
@@ -114,6 +115,11 @@ public abstract class AbstractWidgetSpec<S extends AbstractWidgetSpec<S>> implem
     /// Configures a local {@link FocusScopeConfig}.
     public final S focusScope(FocusScopeConfig config) {
         return withModifiers(modifiers.withFocusScope(config));
+    }
+
+    /// Assigns or clears a declarative {@link NavigationGroupId} for multi-device or dual-stick routing.
+    public final S navigationGroup(@Nullable NavigationGroupId group) {
+        return withModifiers(modifiers.withNavigationGroup(group));
     }
 
     /// Exposes a contextual value along the focus ancestor chain.

@@ -1,9 +1,13 @@
 package org.glavo.oruto.core.focus;
 
+import org.glavo.oruto.base.reactive.BooleanSignal;
+import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.MountGuard;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.jetbrains.annotations.Unmodifiable;
 import org.glavo.oruto.core.scroll.BringIntoViewOptions;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
@@ -169,17 +173,378 @@ public final class FocusManager {
         return true;
     }
 
-    /// Updates the active part before notifying focus observers.
-    private void setEditing(FocusTarget target, boolean active) {
+    /// Per-group independent cursor state, allocated lazily only when navigation groups are used.
+    @NotNullByDefault
+    private static final class GroupCursor {
+        /// Current cursor target within the group.
+        @Nullable FocusTarget target;
+        /// Mount generation of {@link #target} for teardown validation.
+        @Nullable MountGuard guard;
+        /// Whether this group cursor is currently editing its target independently of primary focus.
+        boolean editing;
+        /// Optional distinct dual-ring visual style bound to this group.
+        @Nullable FocusVisualStyle ringStyle;
+        /// Reactive snapshot of {@link #target}.
+        final Signal<@Nullable FocusTarget> targetSignal = Signal.of(null);
+        /// Reactive snapshot of {@link #editing}.
+        final BooleanSignal editingSignal = Signal.ofBoolean(false);
+    }
+
+    /// Snapshot of one active group cursor overlay ring rendered in the unclipped top overlay.
+    @NotNullByDefault
+    public record GroupOverlayRing(NavigationGroupId group, FocusTarget target, @Nullable FocusVisualStyle style) {}
+
+    /// Lazy registry of active navigation group cursors ({@code null} when no group is used).
+    private @Nullable Map<NavigationGroupId, GroupCursor> groupCursors;
+
+    /// Returns the nearest ancestor (including {@code widget}) declaring a {@link NavigationGroupId}, or {@code null}.
+    public static @Nullable NavigationGroupId navigationGroupOf(Widget widget) {
+        for (@Nullable Widget w = widget; w != null; w = w.parent()) {
+            @Nullable NavigationGroupId group = w.focusScope().navigationGroup();
+            if (group != null) return group;
+        }
+        return null;
+    }
+
+    /// Returns the existing cursor for {@code group}, or allocates one lazily.
+    private GroupCursor cursorFor(NavigationGroupId group) {
+        if (groupCursors == null) groupCursors = new LinkedHashMap<>();
+        return groupCursors.computeIfAbsent(group, _ -> new GroupCursor());
+    }
+
+    /// Returns the reactive target signal for {@code group}.
+    public ReadableSignal<@Nullable FocusTarget> groupTargetSignal(NavigationGroupId group) {
+        runtime.checkThread();
+        return cursorFor(Objects.requireNonNull(group, "group")).targetSignal;
+    }
+
+    /// Returns the reactive edit-mode signal for {@code group}.
+    public ReadableBooleanSignal groupEditingSignal(NavigationGroupId group) {
+        runtime.checkThread();
+        return cursorFor(Objects.requireNonNull(group, "group")).editingSignal;
+    }
+
+    /// Returns the active cursor target for {@code group}, or {@code null}.
+    public @Nullable FocusTarget groupTarget(NavigationGroupId group) {
+        runtime.checkThread();
+        @Nullable GroupCursor cursor = groupCursors == null ? null : groupCursors.get(group);
+        return cursor == null ? null : cursor.target;
+    }
+
+    /// Returns whether {@code group} is currently editing its target.
+    public boolean isGroupEditing(NavigationGroupId group) {
+        runtime.checkThread();
+        @Nullable GroupCursor cursor = groupCursors == null ? null : groupCursors.get(group);
+        return cursor != null && cursor.editing;
+    }
+
+    /// Returns the optional custom ring style assigned to {@code group}.
+    public @Nullable FocusVisualStyle groupRingStyle(NavigationGroupId group) {
+        runtime.checkThread();
+        @Nullable GroupCursor cursor = groupCursors == null ? null : groupCursors.get(group);
+        return cursor == null ? null : cursor.ringStyle;
+    }
+
+    /// Assigns or clears the custom unclipped focus ring style for {@code group}.
+    public void setGroupRingStyle(NavigationGroupId group, @Nullable FocusVisualStyle style) {
+        runtime.checkThread();
+        Objects.requireNonNull(group, "group");
+        if (groupCursors == null && style == null) return;
+        GroupCursor cursor = cursorFor(group);
+        if (Objects.equals(cursor.ringStyle, style)) return;
+        cursor.ringStyle = style;
+        if (cursor.target != null && cursor.target.widget().isMounted()) {
+            cursor.target.widget().markDirty(DirtyDomain.PAINT);
+        }
+    }
+
+    /// Collects all live, unblocked group cursors for top-level unclipped focus ring rendering.
+    public @Unmodifiable List<GroupOverlayRing> activeGroupOverlays() {
+        if (groupCursors == null || groupCursors.isEmpty()) return List.of();
+        @Nullable HitTestSnapshot snapshot = runtime.lastHitTestSnapshot();
+        var pose = runtime.visualPose();
+        @Nullable Widget scope = snapshot == null ? null : trap(snapshot);
+        List<GroupOverlayRing> result = new ArrayList<>(groupCursors.size());
+        for (var entry : groupCursors.entrySet()) {
+            GroupCursor cursor = entry.getValue();
+            @Nullable FocusTarget target = cursor.target;
+            if (target == null || !target.widget().isMounted()) continue;
+            if (scope != null && !within(target.widget(), scope)) continue;
+            if (snapshot != null && snapshot.isBlocked(target.widget(), target.partId(), pose)) continue;
+            result.add(new GroupOverlayRing(entry.getKey(), target, cursor.ringStyle));
+        }
+        return List.copyOf(result);
+    }
+
+    /// Reports whether any bound group cursor is currently editing {@code target}.
+    private boolean isAnyGroupEditingTarget(FocusTarget target) {
+        if (groupCursors == null) return false;
+        for (var cursor : groupCursors.values()) {
+            if (cursor.editing && target.equals(cursor.target)) return true;
+        }
+        return false;
+    }
+
+    /// Synchronizes {@link PseudoState#EDITED} on {@code target} without clobbering overlapping owners.
+    private void syncEditedPseudoState(FocusTarget target) {
+        boolean shouldEdit = (editing && target.equals(focused)) || isAnyGroupEditingTarget(target);
         var widget = target.widget();
+        if (!widget.isMounted()) return;
         if (target.partId() != null && widget instanceof Control<?, ?> control) {
-            control.setPartPseudoState(target.partId(), PseudoState.EDITED, active);
+            control.setPartPseudoState(target.partId(), PseudoState.EDITED, shouldEdit);
         } else {
-            widget.setPseudoState(PseudoState.EDITED, active);
+            widget.setPseudoState(PseudoState.EDITED, shouldEdit);
             widget.markDirty(DirtyDomain.PAINT);
             widget.markDirty(DirtyDomain.SEMANTICS);
         }
+    }
+
+    /// Updates the active part before notifying focus observers without clobbering group edit states.
+    private void setEditing(FocusTarget target, boolean active) {
         editing = active;
+        syncEditedPseudoState(target);
+    }
+
+    /// Moves {@code group}'s independent cursor to {@code target} when unblocked and inside {@code group}.
+    public boolean requestGroupFocus(NavigationGroupId group, FocusTarget target, FocusOrigin cause) {
+        runtime.checkThread();
+        Objects.requireNonNull(group, "group");
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(cause, "cause");
+        @Nullable HitTestSnapshot snapshot = runtime.lastHitTestSnapshot();
+        Widget widget = target.widget();
+        if (snapshot == null || !widget.isMounted()
+                || !group.equals(navigationGroupOf(widget))
+                || snapshot.isBlocked(widget, target.partId(), runtime.visualPose())
+                || !enabled(snapshot, widget, target.partId())) {
+            return false;
+        }
+        @Nullable Widget scope = trap(snapshot);
+        if (scope != null && !within(widget, scope)) return false;
+        GroupCursor cursor = cursorFor(group);
+        @Nullable FocusTarget old = cursor.target;
+        if (Objects.equals(old, target)) return true;
+        if (old != null && cursor.editing) {
+            cursor.editing = false;
+            cursor.editingSignal.set(false);
+            syncEditedPseudoState(old);
+        }
+        if (old != null && old.widget().isMounted()) old.widget().markDirty(DirtyDomain.PAINT);
+        cursor.target = target;
+        cursor.guard = widget.mountGuard();
+        cursor.targetSignal.set(target);
+        widget.markDirty(DirtyDomain.PAINT);
+        return true;
+    }
+
+    /// Starts editing {@code group}'s current target if it is an unblocked, enabled {@link FocusEditable}.
+    public boolean enterGroupEditMode(NavigationGroupId group) {
+        runtime.checkThread();
+        @Nullable GroupCursor cursor = groupCursors == null ? null : groupCursors.get(group);
+        @Nullable FocusTarget target = cursor == null ? null : cursor.target;
+        @Nullable HitTestSnapshot snapshot = runtime.lastHitTestSnapshot();
+        if (guarded() || cursor == null || target == null || snapshot == null
+                || snapshot.isBlocked(target.widget(), target.partId(), runtime.visualPose())
+                || !enabled(snapshot, target.widget(), target.partId())
+                || !(target.widget() instanceof FocusEditable editable)
+                || !editable.supportsEditMode(target.partId())) {
+            return false;
+        }
+        if (!cursor.editing) {
+            cursor.editing = true;
+            cursor.editingSignal.set(true);
+            syncEditedPseudoState(target);
+        }
+        return true;
+    }
+
+    /// Leaves edit mode for {@code group} without disturbing primary focus or other groups.
+    public boolean exitGroupEditMode(NavigationGroupId group) {
+        runtime.checkThread();
+        @Nullable GroupCursor cursor = groupCursors == null ? null : groupCursors.get(group);
+        if (cursor == null || !cursor.editing) return false;
+        cursor.editing = false;
+        cursor.editingSignal.set(false);
+        if (cursor.target != null) syncEditedPseudoState(cursor.target);
+        return true;
+    }
+
+    /// Clears {@code group}'s active cursor and releases its edit state safely.
+    public void clearGroupCursor(NavigationGroupId group) {
+        clearGroupCursor(group, false);
+    }
+
+    /// Clears {@code group}'s active cursor; skips widget mutation while tearing down a retiring subtree.
+    private void clearGroupCursor(NavigationGroupId group, boolean retiring) {
+        runtime.checkThread();
+        @Nullable GroupCursor cursor = groupCursors == null ? null : groupCursors.get(group);
+        if (cursor == null || cursor.target == null) return;
+        FocusTarget old = cursor.target;
+        boolean wasEditing = cursor.editing;
+        cursor.target = null;
+        cursor.guard = null;
+        cursor.editing = false;
+        cursor.editingSignal.set(false);
+        cursor.targetSignal.set(null);
+        if (retiring) return;
+        if (wasEditing) syncEditedPseudoState(old);
+        if (old.widget().isMounted()) old.widget().markDirty(DirtyDomain.PAINT);
+    }
+
+    /// Validates all active group cursors against the latest or supplied hit snapshot.
+    public void validateGroupCursors() {
+        if (groupCursors == null) return;
+        @Nullable HitTestSnapshot snapshot = runtime.lastHitTestSnapshot();
+        if (snapshot != null) validateGroupCursors(snapshot);
+    }
+
+    /// Prunes retired, inert, unblocked-trap-violating, or reassigned group cursors.
+    public void validateGroupCursors(HitTestSnapshot snapshot) {
+        if (groupCursors == null) return;
+        @Nullable Widget scope = trap(snapshot);
+        var pose = runtime.visualPose();
+        for (var entry : groupCursors.entrySet()) {
+            GroupCursor cursor = entry.getValue();
+            @Nullable FocusTarget target = cursor.target;
+            if (target == null) continue;
+            Widget w = target.widget();
+            if (!w.isMounted() || (cursor.guard != null && !cursor.guard.isAlive())
+                    || !isActiveInTree(w)
+                    || !entry.getKey().equals(navigationGroupOf(w))
+                    || snapshot.isBlocked(w, target.partId(), pose)
+                    || !enabled(snapshot, w, target.partId())
+                    || (scope != null && !within(w, scope))) {
+                clearGroupCursor(entry.getKey());
+            }
+        }
+    }
+
+    /// Collects live, unblocked focusable candidates belonging strictly to {@code group}.
+    private List<FocusTarget> groupCandidates(HitTestSnapshot snapshot, NavigationGroupId group, boolean sequential) {
+        @Nullable Widget scope = trap(snapshot);
+        var result = new ArrayList<FocusTarget>();
+        var pose = runtime.visualPose();
+        for (var e : snapshot.documentEntries()) {
+            Widget w = e.widget();
+            if (!group.equals(navigationGroupOf(w))) continue;
+            if (scope != null && !within(w, scope)) continue;
+            if (sequential && (w.focusScope().tabIndex() < 0 || !w.isTabStop(e.partId()))) continue;
+            if (e.worldBounds().isEmpty() || !enabled(snapshot, w, e.partId())
+                    || snapshot.isBlocked(w, e.partId(), pose)) continue;
+            boolean isVisible = snapshot.hasVisualTransforms()
+                    ? !Objects.requireNonNull(snapshot.visualClippedBounds(w, e.partId(), pose)).isEmpty()
+                    : e.worldBounds().intersects(e.clipBounds());
+            if (isVisible || scrollable(w)) {
+                result.add(new FocusTarget(w, e.partId()));
+            }
+        }
+        return result;
+    }
+
+    /// Resolves the boundary policy of {@code group}'s root or active target.
+    private FocusBoundaryPolicy groupBoundaryPolicy(NavigationGroupId group, @Nullable FocusTarget target) {
+        if (target != null) {
+            for (@Nullable Widget w = target.widget(); w != null; w = w.parent()) {
+                if (group.equals(w.focusScope().navigationGroup())) {
+                    var policy = w.focusScope().boundaryPolicy();
+                    return policy == FocusBoundaryPolicy.EXIT_TO_PARENT ? FocusBoundaryPolicy.WRAP : policy;
+                }
+            }
+        }
+        return FocusBoundaryPolicy.WRAP;
+    }
+
+    /// Moves {@code group}'s cursor forward in document/tab order.
+    public boolean moveGroupFocusNext(NavigationGroupId group, FocusOrigin cause) {
+        return moveGroup(group, 1, cause);
+    }
+
+    /// Moves {@code group}'s cursor backward in document/tab order.
+    public boolean moveGroupFocusPrevious(NavigationGroupId group, FocusOrigin cause) {
+        return moveGroup(group, -1, cause);
+    }
+
+    /// Sequential traversal restricted strictly to {@code group}.
+    private boolean moveGroup(NavigationGroupId group, int delta, FocusOrigin cause) {
+        runtime.checkThread();
+        @Nullable HitTestSnapshot snapshot = runtime.lastHitTestSnapshot();
+        if (snapshot == null) return false;
+        var targets = groupCandidates(snapshot, group, true);
+        if (targets.isEmpty()) return false;
+        targets.sort(Comparator.comparingLong(FocusManager::rank));
+        @Nullable FocusTarget current = groupTarget(group);
+        int index = current == null ? -1 : targets.indexOf(current);
+        int next = index < 0 ? (delta > 0 ? 0 : targets.size() - 1) : index + delta;
+        if (groupBoundaryPolicy(group, current) == FocusBoundaryPolicy.CLAMP
+                && (next < 0 || next >= targets.size())) {
+            return false;
+        }
+        FocusTarget chosen = targets.get(Math.floorMod(next, targets.size()));
+        if (!requestGroupFocus(group, chosen, cause)) return false;
+        reveal(snapshot, chosen);
+        return true;
+    }
+
+    /// Performs 2D spatial navigation restricted strictly to targets belonging to {@code group}.
+    public boolean moveGroupFocusDirection(NavigationGroupId group, FocusDirection direction, FocusOrigin cause) {
+        runtime.checkThread();
+        @Nullable HitTestSnapshot snapshot = runtime.lastHitTestSnapshot();
+        if (snapshot == null) return false;
+        @Nullable FocusTarget current = groupTarget(group);
+        if (current == null || snapshot.entry(current.widget(), current.partId()) == null
+                || snapshot.isBlocked(current.widget(), current.partId(), runtime.visualPose())) {
+            return moveGroupFocusNext(group, cause);
+        }
+        var pose = runtime.visualPose();
+        var originBounds = Objects.requireNonNull(snapshot.visualBounds(current.widget(), current.partId(), pose));
+        boolean wrap = groupBoundaryPolicy(group, current) == FocusBoundaryPolicy.WRAP;
+        double edge = Double.POSITIVE_INFINITY;
+        @Nullable FocusTarget wrapped = null;
+        double best = Double.POSITIVE_INFINITY;
+        @Nullable FocusTarget chosen = null;
+        for (var candidate : groupCandidates(snapshot, group, false)) {
+            if (candidate.equals(current) || candidate.widget() instanceof VirtualListWidget<?>) continue;
+            var r = Objects.requireNonNull(snapshot.visualBounds(candidate.widget(), candidate.partId(), pose));
+            double dx = r.centerX() - originBounds.centerX();
+            double dy = r.centerY() - originBounds.centerY();
+            double forward = switch (direction) {
+                case LEFT -> -dx;
+                case RIGHT -> dx;
+                case UP -> -dy;
+                case DOWN -> dy;
+            };
+            if (forward <= 0) {
+                if (wrap && forward < edge) {
+                    edge = forward;
+                    wrapped = candidate;
+                }
+                continue;
+            }
+            double side = direction == FocusDirection.UP || direction == FocusDirection.DOWN ? dx : dy;
+            double score = forward * forward + 4 * side * side;
+            if (score < best) {
+                best = score;
+                chosen = candidate;
+            }
+        }
+        if (chosen == null) chosen = wrapped;
+        if (chosen == null || !requestGroupFocus(group, chosen, cause)) return false;
+        reveal(snapshot, chosen);
+        return true;
+    }
+
+    /// Finds the first live, unblocked, non-inert widget declaring or belonging to {@code group}.
+    public @Nullable Widget findGroupRoot(HitTestSnapshot snapshot, NavigationGroupId group) {
+        @Nullable Widget scope = trap(snapshot);
+        var pose = runtime.visualPose();
+        for (var e : snapshot.entries()) {
+            if (e.partId() != null) continue;
+            Widget w = e.widget();
+            if (scope != null && !within(w, scope)) continue;
+            if (!group.equals(w.focusScope().navigationGroup())) continue;
+            if (!isInert(w) && isActiveInTree(w) && !snapshot.isBlocked(w, null, pose)) return w;
+        }
+        return null;
     }
 
     /// Includes the ancestor itself.
@@ -400,6 +765,7 @@ public final class FocusManager {
 
     /// Drops focus against a candidate or published hit snapshot.
     public void validateFocus(HitTestSnapshot snapshot) {
+        if (groupCursors != null) validateGroupCursors(snapshot);
         if (focused == null) return;
         var widget = focused.widget();
         @Nullable Widget scope = trap(snapshot);
@@ -413,6 +779,14 @@ public final class FocusManager {
     /// Retires an entire branch at once so focus cannot briefly land on another dying ancestor.
     public void onUnmount(Widget branch) {
         runtime.checkThread();
+        if (groupCursors != null) {
+            for (var entry : List.copyOf(groupCursors.entrySet())) {
+                @Nullable FocusTarget target = entry.getValue().target;
+                if (target != null && within(target.widget(), branch)) {
+                    clearGroupCursor(entry.getKey(), true);
+                }
+            }
+        }
         remembered.entrySet().removeIf(entry -> within(entry.getKey(), branch)
                 || within(entry.getValue().target().widget(), branch));
         if (suspended != null && within(suspended.target().widget(), branch)) suspended = null;

@@ -75,6 +75,14 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private final @Nullable HostAccessibility accessibility;
     /// Window-local controller state.
     private final ControllerRouter router = new ControllerRouter(this);
+    /// Per-window registry mapping device channels to declarative navigation groups.
+    private final org.glavo.oruto.core.focus.DeviceNavigationBindings navigationBindings =
+            new org.glavo.oruto.core.focus.DeviceNavigationBindings(this::verifyWriterThread, this::onNavigationBindingsChanged);
+
+    /// Confirms mutation occurs on the owning UI writer thread.
+    private void verifyWriterThread() {
+        ui.checkThread();
+    }
     /// Shared by this window and its popups.
     private final ControllerSelectionPolicy controllerPolicy;
     /// Shared hardware subscription.
@@ -848,6 +856,23 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     void cancelPopup() { if (registration != null) host.eventLoop().post(registration::close); }
     /// Host clock for analog navigation.
     long controllerTime() { return host.nanoTime(); }
+    /// Returns the per-window registry binding device channels to declarative navigation groups.
+    public org.glavo.oruto.core.focus.DeviceNavigationBindings navigationBindings() {
+        return navigationBindings;
+    }
+
+    /// Synchronizes group ring styles and clears detached cursors when bindings change.
+    private void onNavigationBindingsChanged(org.glavo.oruto.core.focus.@Nullable NavigationGroupId group) {
+        if (group != null) {
+            var fm = ui.focusManager();
+            fm.setGroupRingStyle(group, navigationBindings.ringStyle(group));
+            if (!navigationBindings.hasBindingsFor(group)) {
+                fm.clearGroupCursor(group);
+            }
+        }
+        router.onBindingsChanged();
+    }
+
     /// Combined local and interactive mirror snapshot.
     public @Unmodifiable List<ControllerInfo> connectedControllers() { return mirrorCoordinator.connectedControllers(); }
     /// Reactive snapshot of connected local and interactive mirror controllers.

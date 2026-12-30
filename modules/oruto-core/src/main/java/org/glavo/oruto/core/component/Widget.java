@@ -788,6 +788,16 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         return Objects.requireNonNullElse(property(FOCUS_SCOPE), FocusScopeConfig.DEFAULT);
     }
 
+    /// Assigns or clears the declarative device-navigation group on this widget's {@link FocusScopeConfig}.
+    public final Widget navigationGroup(@Nullable org.glavo.oruto.core.focus.NavigationGroupId group) {
+        return focusScope(focusScope().withNavigationGroup(group));
+    }
+
+    /// Returns the local navigation group assigned directly to this widget, or {@code null}.
+    public final @Nullable org.glavo.oruto.core.focus.NavigationGroupId navigationGroup() {
+        return focusScope().navigationGroup();
+    }
+
     /// Supplies an automation identifier independent of the accessible name.
     public final Widget testTag(String tag) {
         return setProperty(TAG, Objects.requireNonNull(tag));

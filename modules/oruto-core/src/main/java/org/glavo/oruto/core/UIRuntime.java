@@ -1002,57 +1002,85 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
         return lastMetrics;
     }
 
-    /// Builds a non-hit-testable top-level dual-ring focus overlay painter when active.
+    /// Builds a non-hit-testable top-level dual-ring focus overlay painter covering primary focus
+    /// and every active, unblocked navigation group cursor.
     private @Nullable Consumer<Canvas> focusOverlayPainter(Size viewport) {
-        if (!focus.isFocusVisible()) return null;
-        @Nullable FocusTarget target = focus.currentFocus();
-        if (target == null) return null;
-        Widget widget = target.widget();
-        if (!widget.isMounted() || !widget.usesOverlayFocusRing()) return null;
-        @Nullable FocusVisualStyle style = widget.environment().get(Environment.FOCUS_VISUAL_STYLE);
-        if (style == null || (style.primaryWidth() <= 0f && style.secondaryWidth() <= 0f)) return null;
+        @Nullable FocusTarget primaryTarget = focus.isFocusVisible() ? focus.currentFocus() : null;
+        var groupRings = focus.activeGroupOverlays();
+        boolean hasPrimary = primaryTarget != null
+                && primaryTarget.widget().isMounted()
+                && primaryTarget.widget().usesOverlayFocusRing();
+        if (!hasPrimary && groupRings.isEmpty()) return null;
+        @Nullable FocusVisualStyle primaryStyle = hasPrimary
+                ? primaryTarget.widget().environment().get(Environment.FOCUS_VISUAL_STYLE)
+                : null;
+        boolean drawPrimary = hasPrimary && primaryStyle != null
+                && (primaryStyle.primaryWidth() > 0f || primaryStyle.secondaryWidth() > 0f);
+        if (!drawPrimary && groupRings.isEmpty()) return null;
         return canvas -> {
-            if (!widget.isMounted() || widget.layoutGeometry() == null) return;
-            Rect widgetBounds = PaintOrder.bounds(widget);
-            Rect local = new Rect(0f, 0f, widgetBounds.width(), widgetBounds.height());
-            if (target.partId() != null && hits != null) {
-                @Nullable var part = hits.part(widget, target.partId());
-                if (part != null) local = part.localBounds();
+            if (drawPrimary) {
+                paintDualRing(canvas, primaryTarget, primaryStyle, viewport);
             }
-            @Nullable RoundedRect custom = widget.focusVisualBounds(local);
-            RoundedRect localShape = custom != null ? custom : RoundedRect.of(local, style.defaultRadii());
-            float wx = 0f, wy = 0f;
-            for (@Nullable Widget cur = widget; cur != null; cur = cur.parent()) {
-                if (cur.layoutGeometry() != null) {
-                    Rect b = PaintOrder.bounds(cur);
-                    wx += b.x();
-                    wy += b.y();
-                }
-                @Nullable Widget p = cur.parent();
-                if (p instanceof ScrollableViewport vp) {
-                    wx -= (float) vp.scrollTranslationX();
-                    wy -= (float) vp.scrollTranslationY();
-                }
-            }
-            Rect worldBounds = new Rect(
-                    localShape.bounds().x() + wx,
-                    localShape.bounds().y() + wy,
-                    localShape.bounds().width(),
-                    localShape.bounds().height());
-            CornerRadii baseRadii = localShape.radii();
-            if (style.secondaryWidth() > 0f) {
-                float off = style.outset() + style.secondaryWidth() * 0.5f;
-                Rect r = clampRingRect(worldBounds.outset(off, off), style.secondaryWidth(), viewport);
-                canvas.strokeRoundedRect(RoundedRect.of(r, expandRadii(baseRadii, off)),
-                        style.secondaryWidth(), Brush.solid(style.secondaryColor()));
-            }
-            if (style.primaryWidth() > 0f) {
-                float off = style.outset() + style.secondaryWidth() + style.primaryWidth() * 0.5f;
-                Rect r = clampRingRect(worldBounds.outset(off, off), style.primaryWidth(), viewport);
-                canvas.strokeRoundedRect(RoundedRect.of(r, expandRadii(baseRadii, off)),
-                        style.primaryWidth(), Brush.solid(style.primaryColor()));
+            for (int i = 0; i < groupRings.size(); i++) {
+                var ring = groupRings.get(i);
+                var target = ring.target();
+                Widget widget = target.widget();
+                if (!widget.isMounted()) continue;
+                @Nullable FocusVisualStyle style = ring.style() != null
+                        ? ring.style()
+                        : widget.environment().get(Environment.FOCUS_VISUAL_STYLE);
+                if (style == null || (style.primaryWidth() <= 0f && style.secondaryWidth() <= 0f)) continue;
+                // Avoid drawing an identical duplicate ring directly over the primary focus ring.
+                if (drawPrimary && target.equals(primaryTarget) && style.equals(primaryStyle)) continue;
+                if (ring.style() == null && !widget.usesOverlayFocusRing()) continue;
+                paintDualRing(canvas, target, style, viewport);
             }
         };
+    }
+
+    /// Strokes a single dual-ring focus indicator in viewport-clamped world coordinates.
+    private void paintDualRing(Canvas canvas, FocusTarget target, FocusVisualStyle style, Size viewport) {
+        Widget widget = target.widget();
+        if (!widget.isMounted() || widget.layoutGeometry() == null) return;
+        Rect widgetBounds = PaintOrder.bounds(widget);
+        Rect local = new Rect(0f, 0f, widgetBounds.width(), widgetBounds.height());
+        if (target.partId() != null && hits != null) {
+            @Nullable var part = hits.part(widget, target.partId());
+            if (part != null) local = part.localBounds();
+        }
+        @Nullable RoundedRect custom = widget.focusVisualBounds(local);
+        RoundedRect localShape = custom != null ? custom : RoundedRect.of(local, style.defaultRadii());
+        float wx = 0f, wy = 0f;
+        for (@Nullable Widget cur = widget; cur != null; cur = cur.parent()) {
+            if (cur.layoutGeometry() != null) {
+                Rect b = PaintOrder.bounds(cur);
+                wx += b.x();
+                wy += b.y();
+            }
+            @Nullable Widget p = cur.parent();
+            if (p instanceof ScrollableViewport vp) {
+                wx -= (float) vp.scrollTranslationX();
+                wy -= (float) vp.scrollTranslationY();
+            }
+        }
+        Rect worldBounds = new Rect(
+                localShape.bounds().x() + wx,
+                localShape.bounds().y() + wy,
+                localShape.bounds().width(),
+                localShape.bounds().height());
+        CornerRadii baseRadii = localShape.radii();
+        if (style.secondaryWidth() > 0f) {
+            float off = style.outset() + style.secondaryWidth() * 0.5f;
+            Rect r = clampRingRect(worldBounds.outset(off, off), style.secondaryWidth(), viewport);
+            canvas.strokeRoundedRect(RoundedRect.of(r, expandRadii(baseRadii, off)),
+                    style.secondaryWidth(), Brush.solid(style.secondaryColor()));
+        }
+        if (style.primaryWidth() > 0f) {
+            float off = style.outset() + style.secondaryWidth() + style.primaryWidth() * 0.5f;
+            Rect r = clampRingRect(worldBounds.outset(off, off), style.primaryWidth(), viewport);
+            canvas.strokeRoundedRect(RoundedRect.of(r, expandRadii(baseRadii, off)),
+                    style.primaryWidth(), Brush.solid(style.primaryColor()));
+        }
     }
 
     /// Clamps a focus ring centerline rectangle so the entire stroke stays inside the viewport.

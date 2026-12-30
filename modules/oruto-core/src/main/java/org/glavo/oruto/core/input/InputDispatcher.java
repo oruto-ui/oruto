@@ -814,14 +814,33 @@ public final class InputDispatcher {
         }
     }
 
-    /// Routes a semantic intent within the current focus scope.
-    public boolean dispatch(UINavigationEvent event) { return dispatchEvent(event, null); }
+    /// Whether the currently dispatched group navigation event may promote a TextInputClient to primary focus.
+    private boolean promoteGroupTextInput = true;
+
+    /// Routes a semantic intent within the current focus scope or bound navigation group.
+    public boolean dispatch(UINavigationEvent event) {
+        return dispatch(event, true);
+    }
+
+    /// Routes a semantic intent with explicit control over promoting confirmed text inputs to primary focus.
+    public boolean dispatch(UINavigationEvent event, boolean promoteTextInput) {
+        boolean prev = this.promoteGroupTextInput;
+        this.promoteGroupTextInput = promoteTextInput;
+        try {
+            return dispatchEvent(event, null);
+        } finally {
+            this.promoteGroupTextInput = prev;
+        }
+    }
 
     /// Allows routed handlers to replace defaults before focus or activation changes.
     private boolean navigation(UINavigationEvent event) {
         var manager = runtime.focusManager();
         @Nullable var frame = runtime.lastHitTestSnapshot();
         if (frame == null || frame.surfaceGeneration() != runtime.surfaceGeneration()) return false;
+        if (event.targetGroup() != null) {
+            return groupNavigation(event, event.targetGroup(), frame, manager);
+        }
         manager.validateFocus();
         @Nullable var focus = manager.currentFocus();
         @Nullable var target = focus == null ? manager.navigationRoot(frame) : focus.widget();
@@ -877,6 +896,102 @@ public final class InputDispatcher {
             }
             default -> false;
         };
+    }
+
+    /// Routes a navigation intent strictly inside {@code group} without disturbing primary keyboard/IME focus.
+    private boolean groupNavigation(UINavigationEvent event,
+                                    org.glavo.oruto.core.focus.NavigationGroupId group,
+                                    HitTestSnapshot frame,
+                                    org.glavo.oruto.core.focus.FocusManager manager) {
+        manager.validateGroupCursors(frame);
+        @Nullable FocusTarget focus = manager.groupTarget(group);
+        @Nullable Widget target = focus != null ? focus.widget() : manager.findGroupRoot(frame, group);
+        @Nullable PartId part = focus == null ? null : focus.partId();
+        if (target == null || org.glavo.oruto.core.focus.FocusManager.isInert(target)
+                || frame.isBlocked(target, part, activePose)) {
+            return false;
+        }
+        var context = new RoutedEventContext<UINavigationEvent>();
+        context.begin(event, target, part);
+        try {
+            traverse(context, Widget::deliverNavigation);
+            if (context.isDefaultPrevented()) return true;
+        } finally {
+            context.end();
+        }
+        manager.validateGroupCursors(frame);
+        focus = manager.groupTarget(group);
+        if (manager.isGroupEditing(group)) {
+            if (focus != null && focus.widget() instanceof FocusEditable editable) {
+                int steps = event.stepCount();
+                return switch (event.action()) {
+                    case STEP_NEXT, RIGHT, UP -> editable.handleEditStep(focus.partId(), steps);
+                    case STEP_PREV, LEFT, DOWN -> editable.handleEditStep(focus.partId(), -steps);
+                    case CONFIRM, CANCEL -> manager.exitGroupEditMode(group);
+                    default -> false;
+                };
+            }
+            manager.exitGroupEditMode(group);
+        }
+        return switch (event.action()) {
+            case STEP_NEXT -> {
+                boolean moved = false;
+                for (int i = 0; i < event.stepCount(); i++) {
+                    if (manager.moveGroupFocusNext(group, FocusOrigin.ENCODER)) moved = true;
+                    else break;
+                }
+                yield moved;
+            }
+            case STEP_PREV -> {
+                boolean moved = false;
+                for (int i = 0; i < event.stepCount(); i++) {
+                    if (manager.moveGroupFocusPrevious(group, FocusOrigin.ENCODER)) moved = true;
+                    else break;
+                }
+                yield moved;
+            }
+            case UP, DOWN, LEFT, RIGHT -> manager.moveGroupFocusDirection(
+                    group, FocusDirection.valueOf(event.action().name()), FocusOrigin.GAMEPAD);
+            case CONFIRM -> {
+                if (focus == null) yield manager.moveGroupFocusNext(group, FocusOrigin.GAMEPAD);
+                if (promoteGroupTextInput && focus.widget() instanceof TextInputClient) {
+                    yield manager.requestFocus(focus, FocusOrigin.GAMEPAD);
+                }
+                if (focus.widget() instanceof FocusEditable editable && editable.supportsEditMode(focus.partId())) {
+                    yield manager.enterGroupEditMode(group);
+                }
+                yield activateTarget(focus, PhysicalKey.ENTER, event);
+            }
+            case CANCEL -> {
+                if (focus == null) yield false;
+                yield activateTarget(focus, PhysicalKey.ESCAPE, event);
+            }
+            default -> false;
+        };
+    }
+
+    /// Dispatches a synthetic key press/release directly to {@code focus} without altering primary focus.
+    private boolean activateTarget(FocusTarget focus, PhysicalKey key, UINavigationEvent event) {
+        var down = new KeyEvent(KeyAction.DOWN, key, null, 0, event.timestampNanos());
+        var up = new KeyEvent(KeyAction.UP, key, null, 0, event.timestampNanos());
+        boolean consumed = deliverSyntheticKey(focus, down);
+        deliverSyntheticKey(focus, up);
+        return consumed;
+    }
+
+    /// Delivers one synthetic key event strictly to {@code focus} and its ancestor chain.
+    private boolean deliverSyntheticKey(FocusTarget focus, KeyEvent keyEvent) {
+        var ctx = new RoutedEventContext<KeyEvent>();
+        ctx.begin(keyEvent, focus.widget(), focus.partId());
+        try {
+            traverse(ctx, Widget::deliverKey);
+            if (!ctx.isDefaultPrevented() && focus.widget() instanceof Control<?, ?> control) {
+                control.handleKey(ctx);
+            }
+            return ctx.isDefaultPrevented();
+        } finally {
+            ctx.end();
+        }
     }
 
     /// Reuses control behavior without changing host input modality.
