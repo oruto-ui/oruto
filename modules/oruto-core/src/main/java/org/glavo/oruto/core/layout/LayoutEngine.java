@@ -380,7 +380,7 @@ public final class LayoutEngine {
                     || result.height() < constraints.minHeight() || result.height() > constraints.maxHeight()) {
                 throw new IllegalStateException("Measurement outside constraints: " + result + " in " + constraints);
             }
-            for (int ci = 0, count = node.children().size(); ci < count; ci++) measured(node.children().get(ci));
+            for (var activeChild : node.activeChildren()) measured(activeChild);
             e.dirty = false;
             e.input = input;
             e.fixed = fixed;
@@ -416,7 +416,7 @@ public final class LayoutEngine {
             if (!scaleChanged && !resized && e.measured != pass) return;
             left = top = 0;
         }
-        for (var child : node.children()) {
+        for (var child : node.activeChildren()) {
             Entry c = entry(child);
             placeTree(child, left + c.x, top + c.y, scaleChanged);
         }

@@ -22,18 +22,30 @@ public final class PaintOrder {
     /// Shared order for trees without elevated content.
     public static final PaintOrder EMPTY = new PaintOrder();
 
+    /// Reports whether {@code widget} is reachable from {@code root} via {@link Widget#activeChildren()}.
+    private static boolean isActiveFromRoot(Widget widget, Widget root) {
+        Widget cur = widget;
+        while (cur != root) {
+            @Nullable Widget p = cur.parent();
+            if (p == null || !p.activeChildren().contains(cur)) return false;
+            cur = p;
+        }
+        return true;
+    }
+
     /// Indexes only paths to mounted overlays and modal barriers.
     public static PaintOrder fromRanked(Widget root, Map<Widget, Integer> rankedNodes) {
         if (rankedNodes.isEmpty()) return EMPTY;
         var order = new PaintOrder();
         rankedNodes.forEach((widget, rank) -> {
-            if (!widget.isMounted() || rank <= 0) return;
+            if (!widget.isMounted() || rank <= 0 || !isActiveFromRoot(widget, root)) return;
             order.ownRanks.put(widget, rank);
             for (@Nullable Widget w = widget; w != null; w = w.parent()) {
                 order.ranks.merge(w, rank, Math::max);
             }
             if (rankedNodes.size() == 1 && widget.isOverlay()) order.overlays.add(widget);
         });
+        if (order.ownRanks.isEmpty()) return EMPTY;
         if (rankedNodes.size() > 1) order.collectOverlays(root);
         return order;
     }
@@ -41,7 +53,7 @@ public final class PaintOrder {
     /// Preserves document order across independently elevated branches.
     private void collectOverlays(Widget node) {
         if (node.isOverlay()) overlays.add(node);
-        for (var child : node.children()) if (ranks.containsKey(child)) collectOverlays(child);
+        for (var child : node.activeChildren()) if (ranks.containsKey(child)) collectOverlays(child);
     }
 
     /// Direct stacking rank (`1` overlay, `2` high-priority overlay, `3` modal barrier) of elevated nodes.
@@ -59,7 +71,7 @@ public final class PaintOrder {
         if (widget.isOverlay()) overlays.add(widget);
         if (own > 0) ownRanks.put(widget, own);
         int rank = own;
-        var children = widget.children();
+        var children = widget.activeChildren();
         for (int i = 0; i < children.size(); i++) rank = Math.max(rank, index(children.get(i)));
         if (rank > 0) ranks.put(widget, rank);
         return rank;
@@ -109,7 +121,7 @@ public final class PaintOrder {
 
     /// Returns children in local paint order without leaking overlay elevation onto unrelated siblings.
     public @Unmodifiable List<Widget> children(Widget widget) {
-        var children = widget.children();
+        var children = widget.activeChildren();
         if (children.size() < 2 || !widget.hasLocalPaintPriority()) return children;
         var ordered = new ArrayList<>(children);
         ordered.sort(Comparator.comparingInt(widget::localPaintPriority));

@@ -149,10 +149,8 @@ public final class M3BottomSheet extends ContainerWidget implements FrameTicker 
                     float maxFraction = expandedFraction();
                     float raw = currentFraction + deltaFraction;
                     // Rubber-band resistance when dragged upward above EXPANDED.
-                    if (raw > maxFraction) {
-                        raw = maxFraction + (raw - maxFraction) * 0.25f;
-                    }
-                    currentFraction = Math.max(0f, raw);
+                    currentFraction = Math.max(0f, org.glavo.oruto.widgets.PresentationDetent.applyRubberBand(
+                            raw, 0f, maxFraction, false, true));
                     invalidatePosition();
                     markDirty(DirtyDomain.PAINT);
                 })

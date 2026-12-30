@@ -242,6 +242,12 @@ public abstract class Widget implements LayoutParticipant {
         return children;
     }
 
+    /// Returns the subset of mounted children participating in painting, hit-testing, focus, and semantics.
+    /// Defaults to all mounted children.
+    public @Unmodifiable List<Widget> activeChildren() {
+        return children;
+    }
+
     /// Subtree policy, omitted for ordinary inheriting widgets.
     private static final PropertyKey<TransactionPolicy> TRANSACTION_POLICY = new PropertyKey<>();
     /// Optional layout motion, independent of explicit visual decorators.

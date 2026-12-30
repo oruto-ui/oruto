@@ -217,9 +217,17 @@ public final class FocusManager {
         return null;
     }
 
+    /// Reports whether {@code widget} is reachable from its root via {@link Widget#activeChildren()}.
+    private static boolean isActiveInTree(Widget widget) {
+        for (Widget cur = widget; cur.parent() != null; cur = cur.parent()) {
+            if (!cur.parent().activeChildren().contains(cur)) return false;
+        }
+        return true;
+    }
+
     /// Tests the part's own focus policy, independently of the host's.
     private boolean enabled(HitTestSnapshot snapshot, Widget widget, @Nullable PartId part) {
-        if (isInert(widget)) return false;
+        if (isInert(widget) || !isActiveInTree(widget)) return false;
         if (part == null) return widget.isFocusable();
         @Nullable SubPart descriptor = snapshot.part(widget, part);
         return descriptor != null && descriptor.focusable();
@@ -394,7 +402,8 @@ public final class FocusManager {
         if (focused == null) return;
         var widget = focused.widget();
         @Nullable Widget scope = trap(snapshot);
-        if (snapshot.isBlocked(widget, focused.partId(), runtime.visualPose()) || !enabled(snapshot, widget, focused.partId())
+        if (!isActiveInTree(widget) || snapshot.isBlocked(widget, focused.partId(), runtime.visualPose())
+                || !enabled(snapshot, widget, focused.partId())
                 || scope != null && !within(widget, scope)) {
             clearFocus();
         }
