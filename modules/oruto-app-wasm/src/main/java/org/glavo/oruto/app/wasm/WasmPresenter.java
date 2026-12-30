@@ -223,8 +223,8 @@ public final class WasmPresenter implements SurfacePresenter, AutoCloseable {
             ready.run();
             redraw();
         };
-        if (target == Backend.WEBGL2) canvas.requestWebGl2(assetBase, connected, this::redraw, this::restoreWebGL2);
-        else canvas.requestWebGpu(assetBase, connected, this::redraw);
+        if (target == Backend.WEBGL2) canvas.requestWebGL2(assetBase, connected, this::redraw, this::restoreWebGL2);
+        else canvas.requestWebGPU(assetBase, connected, this::redraw);
     }
 
     /// A restored context cannot reuse the previous device's textures or pipelines.

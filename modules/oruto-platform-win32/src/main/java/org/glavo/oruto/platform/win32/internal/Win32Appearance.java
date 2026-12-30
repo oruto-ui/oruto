@@ -26,7 +26,7 @@ final class Win32Appearance implements SystemAppearanceCapability {
              @Nullable var key = Win32Registry.open(0x80000001, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", arena)) {
             boolean dark = key != null && key.number("AppsUseLightTheme", 1, arena) == 0;
             var value = arena.allocate(JAVA_INT);
-            var contrast = arena.allocate(Win32Abi.CURRENT.contrast);
+            var contrast = arena.allocate(Win32ABI.CURRENT.contrast);
             int size = (int) contrast.byteSize();
             contrast.set(JAVA_INT, 0, size);
             boolean high = SystemParametersInfoW.number(0x42, size, contrast, 0) != 0

@@ -51,7 +51,7 @@ public final class StatusNotifierTray implements TrayCapability, AutoCloseable {
     /// Converts the icon once per replacement.
     private static DbusValue pixmap(TrayIconImage image) {
         var bytes=new ArrayList<DbusValue>();
-        for (byte value : XdgTrayPixmap.argb(image)) bytes.add(y(value));
+        for (byte value : XDGTrayPixmap.argb(image)) bytes.add(y(value));
         return array("(iiay)",List.of(struct(i(image.width()),i(image.height()),array("y",bytes))));
     }
 

@@ -6,5 +6,5 @@ module org.glavo.oruto.gpu.metal {
     requires transitive org.glavo.oruto.spi;
 
     exports org.glavo.oruto.gpu.metal;
-    provides org.glavo.oruto.spi.gpu.GPUBackendProvider with org.glavo.oruto.gpu.metal.MetalGpuHalProvider;
+    provides org.glavo.oruto.spi.gpu.GPUBackendProvider with org.glavo.oruto.gpu.metal.MetalGPUBackendProvider;
 }

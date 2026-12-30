@@ -5,8 +5,8 @@ import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.output.*;
 import java.lang.foreign.*;
 import static java.lang.foreign.ValueLayout.*;
-import static org.glavo.oruto.gpu.vulkan.internal.VkCall.*;
-import static org.glavo.oruto.gpu.vulkan.internal.VkUtil.*;
+import static org.glavo.oruto.gpu.vulkan.internal.VKCall.*;
+import static org.glavo.oruto.gpu.vulkan.internal.VKUtil.*;
 
 /// One linear, dedicated DMA-BUF allocation with external queue-family handoff.
 @NotNullByDefault

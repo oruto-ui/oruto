@@ -8,5 +8,5 @@ module org.glavo.oruto.gpu.gl {
 
     exports org.glavo.oruto.gpu.gl;
     provides org.glavo.oruto.spi.gpu.GPUBackendProvider
-            with org.glavo.oruto.gpu.gl.GlGpuHalProvider, org.glavo.oruto.gpu.gl.GlesGpuHalProvider;
+            with org.glavo.oruto.gpu.gl.OpenGLBackendProvider, org.glavo.oruto.gpu.gl.GLESBackendProvider;
 }

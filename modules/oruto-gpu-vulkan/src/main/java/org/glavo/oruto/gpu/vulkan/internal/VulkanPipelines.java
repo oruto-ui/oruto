@@ -16,8 +16,8 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
-import static org.glavo.oruto.gpu.vulkan.internal.VkCall.*;
-import static org.glavo.oruto.gpu.vulkan.internal.VkUtil.*;
+import static org.glavo.oruto.gpu.vulkan.internal.VKCall.*;
+import static org.glavo.oruto.gpu.vulkan.internal.VKUtil.*;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
@@ -34,11 +34,11 @@ final class VulkanPipelines implements AutoCloseable {
 
     /// 3D render pass key covering color format and load ops.
     @NotNullByDefault
-    private record Pass3d(int colorFormat, GPULoadAction colorLoad, boolean clearDepth) {}
+    private record Pass3D(int colorFormat, GPULoadAction colorLoad, boolean clearDepth) {}
 
     /// 3D pipeline cache key.
     @NotNullByDefault
-    private record Pipeline3d(GPU3DPipelineKind kind, GPUBlendState blend, GPUDepthState depth,
+    private record Pipeline3D(GPU3DPipelineKind kind, GPUBlendState blend, GPUDepthState depth,
                               GPUCullMode cull, GPUTopology topology, int colorFormat) {}
 
     /// Device owning all cached handles.
@@ -68,8 +68,8 @@ final class VulkanPipelines implements AutoCloseable {
     /// Lazily initialized 3D mesh shader bundle, descriptor layout, pipeline layout, passes, and pipelines.
     private @org.jetbrains.annotations.Nullable ShaderBundle meshShaders;
     private final Map<String, Long> meshModules = new HashMap<>();
-    private final Map<Pass3d, Long> meshPasses = new HashMap<>();
-    private final Map<Pipeline3d, Long> meshPipelines = new HashMap<>();
+    private final Map<Pass3D, Long> meshPasses = new HashMap<>();
+    private final Map<Pipeline3D, Long> meshPipelines = new HashMap<>();
     long meshDescriptorLayout;
     long meshLayout;
 
@@ -100,7 +100,7 @@ final class VulkanPipelines implements AutoCloseable {
     }
 
     /// Creates one object with default Vulkan allocation callbacks.
-    private long create(Arena a, VkCall call, MemorySegment info) {
+    private long create(Arena a, VKCall call, MemorySegment info) {
         var out = a.allocate(JAVA_LONG);
         d.check(d.vk.call(call, d.handle, info, 0L, out));
         return out.get(JAVA_LONG, 0);
@@ -306,12 +306,12 @@ final class VulkanPipelines implements AutoCloseable {
     }
 
     /// Releases a valid device object.
-    private void release(VkCall call, long handle) {
+    private void release(VKCall call, long handle) {
         if (handle != 0) d.vk.call(call, d.handle, handle, 0L);
     }
 
     /// Lazily initializes 3D shader modules, descriptor set layout, and pipeline layout.
-    void ensureMesh3d() {
+    void ensureMesh3D() {
         if (meshLayout != 0) return;
         meshShaders = Oruto3DShaders.compileBundle();
         try (var a = Arena.ofConfined()) {
@@ -342,13 +342,13 @@ final class VulkanPipelines implements AutoCloseable {
     }
 
     /// Returns a 2-attachment color + D32_SFLOAT render pass.
-    long pass3d(int colorFormat, GPULoadAction colorLoad, boolean clearDepth) {
-        ensureMesh3d();
-        return meshPasses.computeIfAbsent(new Pass3d(colorFormat, colorLoad, clearDepth), this::createPass3d);
+    long pass3D(int colorFormat, GPULoadAction colorLoad, boolean clearDepth) {
+        ensureMesh3D();
+        return meshPasses.computeIfAbsent(new Pass3D(colorFormat, colorLoad, clearDepth), this::createPass3D);
     }
 
     /// Creates a color + depth render pass preserving both attachments.
-    private long createPass3d(Pass3d pass) {
+    private long createPass3D(Pass3D pass) {
         try (var a = Arena.ofConfined()) {
             int cLoad = switch (pass.colorLoad()) {
                 case LOAD -> 0;
@@ -373,15 +373,15 @@ final class VulkanPipelines implements AutoCloseable {
     }
 
     /// Returns a cached 3D graphics pipeline.
-    long pipeline3d(GPU3DPipelineKind kind, GPUBlendState blend, GPUDepthState depth,
+    long pipeline3D(GPU3DPipelineKind kind, GPUBlendState blend, GPUDepthState depth,
                     GPUCullMode cull, GPUTopology topology, int colorFormat) {
-        ensureMesh3d();
+        ensureMesh3D();
         return meshPipelines.computeIfAbsent(
-                new Pipeline3d(kind, blend, depth, cull, topology, colorFormat), this::createPipeline3d);
+                new Pipeline3D(kind, blend, depth, cull, topology, colorFormat), this::createPipeline3D);
     }
 
     /// Builds a 3D graphics pipeline with 64-byte per-vertex layout, CCW front faces, and hardware depth state.
-    private long createPipeline3d(Pipeline3d key) {
+    private long createPipeline3D(Pipeline3D key) {
         try (var a = Arena.ofConfined()) {
             String vsName = key.kind() == GPU3DPipelineKind.MESH_LIT ? Oruto3DShaders.VS_LIT : Oruto3DShaders.VS_UNLIT;
             String fsName = key.kind() == GPU3DPipelineKind.MESH_LIT ? Oruto3DShaders.FS_LIT : Oruto3DShaders.FS_UNLIT;
@@ -444,7 +444,7 @@ final class VulkanPipelines implements AutoCloseable {
             ptr(info, 88, blend(a, key.blend()));
             ptr(info, 96, dynamic);
             put(info, 104, meshLayout);
-            put(info, 112, pass3d(key.colorFormat(), GPULoadAction.LOAD, false));
+            put(info, 112, pass3D(key.colorFormat(), GPULoadAction.LOAD, false));
             i(info, 136, -1);
             var out = a.allocate(JAVA_LONG);
             d.check(d.vk.call(CREATE_GRAPHICS_PIPELINES, d.handle, cache, 1, info, 0L, out));

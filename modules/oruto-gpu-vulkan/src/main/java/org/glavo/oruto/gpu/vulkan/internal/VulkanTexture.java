@@ -5,8 +5,8 @@ import java.lang.foreign.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static java.lang.foreign.ValueLayout.*;
-import static org.glavo.oruto.gpu.vulkan.internal.VkCall.*;
-import static org.glavo.oruto.gpu.vulkan.internal.VkUtil.*;
+import static org.glavo.oruto.gpu.vulkan.internal.VKCall.*;
+import static org.glavo.oruto.gpu.vulkan.internal.VKUtil.*;
 
 /// Optimal color image or borrowed swapchain image with a single subresource.
 @NotNullByDefault

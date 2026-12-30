@@ -63,7 +63,7 @@ public final class AndroidNativeSessionManager {
         var host = new AndroidPlatformHost(bridge);
         @Nullable var callbacks = bridge instanceof NativeBridgeCallbacks nativeBridge ? nativeBridge : null;
         long handle = NEXT_HANDLE.getAndIncrement();
-        var uiThread = host.startUiThread(() -> {
+        var uiThread = host.startUIThread(() -> {
             try {
                 entryPoint.launch(host, List.of(frozenArgs).toArray(String[]::new));
             } catch (Throwable failure) {
@@ -236,10 +236,10 @@ public final class AndroidNativeSessionManager {
         @Nullable var session = SESSIONS.get(handle);
         if (session == null) return;
         switch (kind) {
-            case IME_COMMIT_TEXT -> session.host.onImeCommitText(text);
-            case IME_SET_COMPOSING_TEXT -> session.host.onImeSetComposingText(text, argA);
-            case IME_DELETE_SURROUNDING -> session.host.onImeDeleteSurrounding(argA, argB);
-            case IME_FINISH_COMPOSING -> session.host.onImeFinishComposing();
+            case IME_COMMIT_TEXT -> session.host.onIMECommitText(text);
+            case IME_SET_COMPOSING_TEXT -> session.host.onIMESetComposingText(text, argA);
+            case IME_DELETE_SURROUNDING -> session.host.onIMEDeleteSurrounding(argA, argB);
+            case IME_FINISH_COMPOSING -> session.host.onIMEFinishComposing();
             default -> {}
         }
     }
@@ -288,10 +288,10 @@ public final class AndroidNativeSessionManager {
     }
 
     /// Delivers an asynchronous URI launch reply to [handle].
-    public static void openUriReply(long handle, long requestId, boolean opened) {
+    public static void openURIReply(long handle, long requestId, boolean opened) {
         @Nullable var session = SESSIONS.get(handle);
         if (session != null && session.callbacks != null) {
-            session.callbacks.completeOpenUri(requestId, opened);
+            session.callbacks.completeOpenURI(requestId, opened);
         }
     }
 

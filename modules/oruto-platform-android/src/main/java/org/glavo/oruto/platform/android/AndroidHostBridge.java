@@ -22,7 +22,7 @@ public interface AndroidHostBridge {
     void hideSoftKeyboard();
 
     /// Reports the current UTF-16 selection and composing range to Android's input connection.
-    void updateImeSelection(int start, int end, int compStart, int compEnd);
+    void updateIMESelection(int start, int end, int compStart, int compEnd);
 
     /// Asynchronously reads plain UTF-8 text from the Android clipboard, completing with null if absent.
     CompletableFuture<@Nullable String> readClipboardText();

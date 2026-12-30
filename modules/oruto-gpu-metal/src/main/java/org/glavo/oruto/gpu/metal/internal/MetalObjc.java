@@ -1,6 +1,6 @@
 package org.glavo.oruto.gpu.metal.internal;
 
-import org.glavo.oruto.gpu.metal.MetalGpuHalProvider;
+import org.glavo.oruto.gpu.metal.MetalGPUBackendProvider;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
 import java.util.*;
@@ -112,7 +112,7 @@ public final class MetalObjc {
         /// Optional system frameworks can be absent even on a 64-bit Mac.
         @SuppressWarnings("try")
         private static boolean probe() {
-            if (!MetalGpuHalProvider.isAvailable(System.getProperty("os.name"), ADDRESS.byteSize())) return false;
+            if (!MetalGPUBackendProvider.isAvailable(System.getProperty("os.name"), ADDRESS.byteSize())) return false;
             try {
                 link();
                 try (var scope = pool()) {

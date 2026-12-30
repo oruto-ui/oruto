@@ -14,7 +14,7 @@ public final class WasmDesktopLaunchBinding implements DesktopLaunchCapability {
     @NotNullByDefault
     public interface Driver {
         /// Attempts to open the validated external URI and returns whether the browser accepted it.
-        boolean openExternalUri(String uri);
+        boolean openExternalURI(String uri);
     }
 
     /// Underlying URI launcher.
@@ -42,7 +42,7 @@ public final class WasmDesktopLaunchBinding implements DesktopLaunchCapability {
     @Override public CompletableFuture<Boolean> openURI(URI uri) {
         checkThread.run();
         var validated = DesktopLaunchCapability.validateExternalURI(uri);
-        return CompletableFuture.completedFuture(driver.openExternalUri(validated.toASCIIString()));
+        return CompletableFuture.completedFuture(driver.openExternalURI(validated.toASCIIString()));
     }
 
     /// Validates `path` and returns `false` because browsers cannot open arbitrary local paths.

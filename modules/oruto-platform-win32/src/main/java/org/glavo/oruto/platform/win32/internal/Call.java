@@ -9,7 +9,7 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
-import static org.glavo.oruto.platform.win32.internal.Win32Abi.*;
+import static org.glavo.oruto.platform.win32.internal.Win32ABI.*;
 import java.util.LinkedHashSet;
 import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -509,10 +509,10 @@ enum Call {
         var upcalls = new LinkedHashSet<String>();
         add(upcalls, PROCEDURE);
         add(upcalls, MONITOR);
-        for (var method : UiaMethod.values()) {
-            if (method == UiaMethod.FIND) {
+        for (var method : UIAMethod.values()) {
+            if (method == UIAMethod.FIND) {
                 for (int width : new int[]{8, 4}) {
-                    var find = entry(UiaMethod.findSignature(width));
+                    var find = entry(UIAMethod.findSignature(width));
                     upcalls.add(find);
                     downcalls.add(find);
                 }

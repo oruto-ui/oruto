@@ -1,7 +1,7 @@
 package org.glavo.oruto.platform.win32.tests;
 
 import org.glavo.oruto.platform.win32.Win32PlatformHost;
-import org.glavo.oruto.platform.win32.internal.Win32Abi;
+import org.glavo.oruto.platform.win32.internal.Win32ABI;
 import org.glavo.oruto.platform.win32.internal.Win32ClassicDialogs;
 import org.glavo.oruto.platform.win32.internal.Win32EventLoop;
 import org.glavo.oruto.spi.dialog.FileFilter;
@@ -75,12 +75,12 @@ class Win32LegacyCompatTest {
 
     /// Checks every field against the SDK offsets for both target architectures.
     @Test void layouts() {
-        assertThrows(IllegalArgumentException.class, () -> Win32Abi.of(2));
-        assertEquals(8, Win32Abi.POINT_LAYOUT.byteSize());
-        assertEquals(0, Win32Abi.offset(Win32Abi.POINT_LAYOUT, "x"));
-        assertEquals(4, Win32Abi.offset(Win32Abi.POINT_LAYOUT, "y"));
-        var x86 = Win32Abi.of(4);
-        var x64 = Win32Abi.of(8);
+        assertThrows(IllegalArgumentException.class, () -> Win32ABI.of(2));
+        assertEquals(8, Win32ABI.POINT_LAYOUT.byteSize());
+        assertEquals(0, Win32ABI.offset(Win32ABI.POINT_LAYOUT, "x"));
+        assertEquals(4, Win32ABI.offset(Win32ABI.POINT_LAYOUT, "y"));
+        var x86 = Win32ABI.of(4);
+        var x64 = Win32ABI.of(8);
         check(x86.wndClass, x64.wndClass, 48, 80,
                 "cbSize style lpfnWndProc cbClsExtra cbWndExtra hInstance hIcon hCursor hbrBackground lpszMenuName "
                         + "lpszClassName hIconSm",
@@ -140,8 +140,8 @@ class Win32LegacyCompatTest {
         assertEquals(large, x64.byteSize(), names);
         int i = 0;
         for (var field : names.split(" ")) {
-            assertEquals(offsets[i++], Win32Abi.offset(x86, field), field);
-            assertEquals(offsets[i++], Win32Abi.offset(x64, field), field);
+            assertEquals(offsets[i++], Win32ABI.offset(x86, field), field);
+            assertEquals(offsets[i++], Win32ABI.offset(x64, field), field);
         }
         assertEquals(offsets.length, i);
     }

@@ -7,8 +7,8 @@ import java.lang.foreign.Arena;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-import static org.glavo.oruto.gpu.vulkan.internal.VkCall.*;
-import static org.glavo.oruto.gpu.vulkan.internal.VkUtil.*;
+import static org.glavo.oruto.gpu.vulkan.internal.VKCall.*;
+import static org.glavo.oruto.gpu.vulkan.internal.VKUtil.*;
 import static java.lang.foreign.ValueLayout.*;
 
 /// Creates a Vulkan surface without taking ownership of the native window.
@@ -22,13 +22,13 @@ final class WsiSurface {
         @Nullable var handles = surface.queryCapability(NativeHandleCapability.class);
         if (handles == null || handles.nativeHandle() == 0) throw new IllegalStateException("No native window");
         var kind = handles.nativeSurfaceKind();
-        if (kind == NativeSurfaceKind.UNKNOWN && VkLoader.WINDOWS) {
+        if (kind == NativeSurfaceKind.UNKNOWN && VKLoader.WINDOWS) {
             kind = NativeSurfaceKind.WIN32_HWND;
         }
         try (var arena = Arena.ofConfined()) {
             var info = struct(arena, 40, 0);
             long window = handles.nativeHandle();
-            VkCall create = switch (kind) {
+            VKCall create = switch (kind) {
                 case ANDROID_NATIVE_WINDOW -> {
                     if (!d.vk.extensions.contains("VK_KHR_android_surface")) {
                         throw new UnsupportedOperationException("VK_KHR_android_surface unavailable");
@@ -38,7 +38,7 @@ final class WsiSurface {
                     yield CREATE_ANDROID_SURFACE;
                 }
                 case WIN32_HWND -> {
-                    if (!VkLoader.WINDOWS) throw new IllegalStateException("HWND requires Windows");
+                    if (!VKLoader.WINDOWS) throw new IllegalStateException("HWND requires Windows");
                     i(info, 0, 1000009000);
                     put(info, 24, d.vk.call(GET_MODULE_HANDLE, 0L));
                     put(info, 32, window);

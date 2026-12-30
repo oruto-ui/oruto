@@ -31,7 +31,7 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 import static org.glavo.oruto.platform.win32.internal.Call.*;
-import static org.glavo.oruto.platform.win32.internal.Win32Abi.*;
+import static org.glavo.oruto.platform.win32.internal.Win32ABI.*;
 import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.*;
 
@@ -51,7 +51,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
     /// Lazily allocated XInput state.
     private @Nullable Win32Controllers controllers;
     /// Indicates whether the mailbox is subscribed to gamepad HID collections.
-    public boolean gamepadHidRegistered() { return controllers != null && controllers.hid.registered(); }
+    public boolean gamepadHIDRegistered() { return controllers != null && controllers.hid.registered(); }
 
     /// Controller service sharing the mailbox.
     public org.glavo.oruto.spi.controller.ControllerCapability controllers() {
@@ -168,7 +168,7 @@ public final class Win32EventLoop implements HostEventLoop, AutoCloseable {
         WindowsABI.requireSupported();
         try {
             // A process that already selected its DPI context can refuse this request.
-            Win32Dpi.initialize();
+            Win32DPI.initialize();
             instance = GetModuleHandleW.handle(NULL);
             className = arena.allocateFrom("Oruto-" + CLASS_IDS.incrementAndGet(), StandardCharsets.UTF_16LE);
             windowClass = registerClass();

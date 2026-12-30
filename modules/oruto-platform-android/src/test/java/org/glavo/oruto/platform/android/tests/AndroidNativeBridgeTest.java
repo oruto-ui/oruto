@@ -79,13 +79,13 @@ final class AndroidNativeBridgeTest {
     void dispatchesCallbacksAndCorrelatesReplies() throws Exception {
         var calls = new CopyOnWriteArrayList<String>();
         var invoker = new NativeBridgeCallbacks.Invoker() {
-            @Override public void showIme(long fn, long userData, int mode, int ml, int ac, int cap) {
+            @Override public void showIME(long fn, long userData, int mode, int ml, int ac, int cap) {
                 calls.add("showIme:" + fn + ":" + userData + ":" + mode + ":" + ml + ":" + ac + ":" + cap);
             }
-            @Override public void hideIme(long fn, long userData) {
+            @Override public void hideIME(long fn, long userData) {
                 calls.add("hideIme:" + fn + ":" + userData);
             }
-            @Override public void updateImeSelection(long fn, long userData, int s, int e, int cs, int ce) {
+            @Override public void updateIMESelection(long fn, long userData, int s, int e, int cs, int ce) {
                 calls.add("sel:" + s + ":" + e + ":" + cs + ":" + ce);
             }
             @Override public void readClipboard(long fn, long userData, long reqId) {
@@ -136,7 +136,7 @@ final class AndroidNativeBridgeTest {
 
                 bridge.showSoftKeyboard(IMEInputOptions.of(IMEInputMode.EMAIL));
                 bridge.hideSoftKeyboard();
-                bridge.updateImeSelection(1, 3, -1, -1);
+                bridge.updateIMESelection(1, 3, -1, -1);
                 bridge.writeClipboardText("hello");
                 bridge.updateAccessibilityTree(new AccessibilityUpdate(7L, List.of(10L, 20L), 10L));
                 bridge.requestFinish();
@@ -147,7 +147,7 @@ final class AndroidNativeBridgeTest {
                 pendingClip = bridge.readClipboardText();
 
                 bridge.completeClipboardRead(1L, "copied");
-                bridge.completeOpenUri(2L, true);
+                bridge.completeOpenURI(2L, true);
                 bridge.completeFileDialog(3L, List.of(Path.of("/cache/doc.txt")));
 
                 assertEquals("copied", clipFuture.get(1, TimeUnit.SECONDS));

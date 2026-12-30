@@ -3,7 +3,7 @@ package org.glavo.oruto.platform.xdg.tests;
 import java.util.List;
 import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.platform.xdg.internal.XdgDisplays;
+import org.glavo.oruto.platform.xdg.internal.XDGDisplays;
 import org.glavo.oruto.platform.xdg.internal.wayland.WaylandOutput;
 import org.glavo.oruto.spi.host.DisplayCapabilities;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
@@ -61,13 +61,13 @@ final class WaylandOutputCapabilitiesTest {
         assertEquals(240f, WaylandOutput.refreshHzFromMillihertz(240000), 1e-4f);
     }
 
-    /// Ensures [XdgDisplays#update] preserves each output's [DisplayCapabilities].
+    /// Ensures [XDGDisplays#update] preserves each output's [DisplayCapabilities].
     @Test
     void xdgDisplaysPreservesCapabilities() {
         var caps = new DisplayCapabilities(144f, DisplaySubpixelOrder.BGR_HORIZONTAL,
                 DisplayColorSpace.DISPLAY_P3, 1.5f, DisplayMedium.OLED);
         var bounds = new Rect(0, 0, 2560, 1440);
-        var displays = new XdgDisplays();
+        var displays = new XDGDisplays();
         displays.update(List.of(new DisplayInfo(10L, "DP-1", false, bounds, bounds,
                 new IntRect(0, 0, 2560, 1440), 1f, caps)));
         var published = displays.displays().getFirst();

@@ -32,7 +32,7 @@ abstract class WebSurface implements Surface, HibernationCapability, CursorCapab
     /// Retained pixels and per-tab delivery state.
     final WebFrames frames;
     /// Negotiates presentation with every attached viewer.
-    private final WebGpuSession gpu = new WebGpuSession(this);
+    private final WebGPUSession gpu = new WebGPUSession(this);
     /// Surface-local IME and accessibility bridge.
     final WebInput input;
     /// Whether a paint wakeup is already queued.

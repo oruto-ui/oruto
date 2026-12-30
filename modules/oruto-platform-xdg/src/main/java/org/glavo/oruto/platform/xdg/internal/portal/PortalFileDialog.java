@@ -1,6 +1,6 @@
 package org.glavo.oruto.platform.xdg.internal.portal;
 
-import org.glavo.oruto.platform.xdg.internal.XdgUriList;
+import org.glavo.oruto.platform.xdg.internal.XDGURIList;
 import org.glavo.oruto.platform.xdg.internal.dbus.DbusConnection;
 import org.glavo.oruto.platform.xdg.internal.dbus.DbusMessage;
 import org.glavo.oruto.platform.xdg.internal.dbus.DbusValue;
@@ -94,7 +94,7 @@ public final class PortalFileDialog implements FileDialogCapability {
             var uris = option.items().getLast().unwrap().items();
             var paths = new ArrayList<Path>();
             for (var uri : uris) {
-                if (uri.text().lines().count() == 1) paths.addAll(XdgUriList.parse(uri.text()));
+                if (uri.text().lines().count() == 1) paths.addAll(XDGURIList.parse(uri.text()));
             }
             return List.copyOf(paths);
         }

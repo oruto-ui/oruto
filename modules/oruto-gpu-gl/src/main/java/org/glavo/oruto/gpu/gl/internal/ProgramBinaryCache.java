@@ -1,6 +1,6 @@
 package org.glavo.oruto.gpu.gl.internal;
 
-import org.glavo.oruto.gpu.gl.GlApi;
+import org.glavo.oruto.gpu.gl.GLProfile;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -32,13 +32,13 @@ public final class ProgramBinaryCache {
     public record Entry(int format, byte[] bytes) {}
 
     /// Creates a cache scoped to the current API, renderer, and GL version strings.
-    public ProgramBinaryCache(GlApi api, String renderer, String version, boolean supported) {
+    public ProgramBinaryCache(GLProfile api, String renderer, String version, boolean supported) {
         this.driverKey = computeDriverKey(api, renderer, version);
         this.directory = supported && enabled() ? resolveDirectory() : null;
     }
 
     /// Computes a deterministic SHA-256 identity key for the driver and GL profile.
-    public static String computeDriverKey(GlApi api, String renderer, String version) {
+    public static String computeDriverKey(GLProfile api, String renderer, String version) {
         return sha256Hex(api.name() + "\0" + renderer + "\0" + version);
     }
 

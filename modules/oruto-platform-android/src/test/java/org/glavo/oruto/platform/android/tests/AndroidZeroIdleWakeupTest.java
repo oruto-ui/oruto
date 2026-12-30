@@ -36,7 +36,7 @@ final class AndroidZeroIdleWakeupTest {
             }
         });
 
-        var uiThread = host.startUiThread(() -> host.eventLoop().runLoop());
+        var uiThread = host.startUIThread(() -> host.eventLoop().runLoop());
         try {
             assertTrue(ops.awaitWaiting(2_000L));
             assertEquals(-1, ops.lastPollTimeout());
@@ -103,7 +103,7 @@ final class AndroidZeroIdleWakeupTest {
         var fired = new AtomicInteger();
         var cancelRef = new java.util.concurrent.atomic.AtomicReference<Runnable>(() -> {});
 
-        var uiThread = host.startUiThread(() -> host.eventLoop().runLoop());
+        var uiThread = host.startUIThread(() -> host.eventLoop().runLoop());
         try {
             assertTrue(ops.awaitWaiting(2_000L));
             assertEquals(-1, ops.lastPollTimeout());

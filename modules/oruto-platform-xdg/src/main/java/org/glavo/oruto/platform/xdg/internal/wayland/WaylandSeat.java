@@ -19,7 +19,7 @@ final class WaylandSeat implements AutoCloseable {
     /// Native display.
     private final WaylandHost host;
     /// Keyboard layout and modifier state.
-    final XdgKeyboard keyboard = new XdgKeyboard();
+    final XDGKeyboard keyboard = new XDGKeyboard();
     /// Pointer proxy.
     private MemorySegment pointer = NULL;
     /// Frames are available since wl_pointer version five.
@@ -97,7 +97,7 @@ final class WaylandSeat implements AutoCloseable {
     void cursor(WaylandSurface target, CursorShape cursor) {
         if (target != hover || owner != null && owner.lock.isPointerLocked()) return;
         if (cursor == CursorShape.NONE) host.request(pointer, 0, enter, NULL, 0, 0);
-        else if (shape.address() != 0) host.request(shape, 1, enter, XdgCursorMapper.wayland(cursor));
+        else if (shape.address() != 0) host.request(shape, 1, enter, XDGCursorMapper.wayland(cursor));
     }
 
     /// Converts 24.8 fixed-point coordinates to logical pixels.
@@ -126,7 +126,7 @@ final class WaylandSeat implements AutoCloseable {
             }
             case 3 -> {
                 serial = number(a, 0);
-                button = XdgKeymap.evdevButton(number(a, 2));
+                button = XDGKeymap.evdevButton(number(a, 2));
                 action = number(a, 3) == 1 ? DOWN : UP;
                 if (action == DOWN && hover instanceof WaylandWindowSurface w && w.caption(serial, x, y, button)) return;
                 buttons = action == DOWN ? buttons | button : buttons & ~button;

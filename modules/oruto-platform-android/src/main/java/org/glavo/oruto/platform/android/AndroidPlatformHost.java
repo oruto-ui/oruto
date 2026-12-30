@@ -15,7 +15,7 @@ import org.glavo.oruto.platform.android.internal.AndroidDisplays;
 import org.glavo.oruto.platform.android.internal.AndroidEventLoop;
 import org.glavo.oruto.platform.android.internal.AndroidFileDialog;
 import org.glavo.oruto.platform.android.internal.AndroidHostTesting;
-import org.glavo.oruto.platform.android.internal.AndroidIme;
+import org.glavo.oruto.platform.android.internal.AndroidIME;
 import org.glavo.oruto.platform.android.internal.AndroidNativeOps;
 import org.glavo.oruto.platform.android.internal.AndroidSystemBack;
 import org.glavo.oruto.platform.android.internal.AndroidSystemFontProvider;
@@ -70,7 +70,7 @@ public final class AndroidPlatformHost implements PlatformHost {
     /// Surface-scoped accessibility adapter.
     private final AndroidAccessibility accessibility;
     /// Surface-scoped IME adapter.
-    private final AndroidIme ime;
+    private final AndroidIME ime;
     /// Optional lazily loaded system font provider.
     private @Nullable SystemFontProvider fonts;
     /// Primary Activity window surface (Android hosts one primary window per Activity).
@@ -123,7 +123,7 @@ public final class AndroidPlatformHost implements PlatformHost {
                 new Size(1f, 1f), new IntSize(1, 1), safeScale, Rect.EMPTY));
         this.controllers = new AndroidControllers(bridge);
         this.accessibility = new AndroidAccessibility(bridge);
-        this.ime = new AndroidIme(bridge, event -> {
+        this.ime = new AndroidIME(bridge, event -> {
             @Nullable var activeWindow = window;
             if (activeWindow != null) activeWindow.dispatchRawKeyEvent(event);
         });
@@ -131,7 +131,7 @@ public final class AndroidPlatformHost implements PlatformHost {
     }
 
     /// Spawns the dedicated `Oruto-Android-UI` platform thread, binds `ALooper`, and invokes [entry].
-    public Thread startUiThread(Runnable entry) {
+    public Thread startUIThread(Runnable entry) {
         Objects.requireNonNull(entry);
         var thread = Thread.ofPlatform().name("Oruto-Android-UI").unstarted(() -> {
             loop.bindPlatformThread();
@@ -311,25 +311,25 @@ public final class AndroidPlatformHost implements PlatformHost {
     }
 
     /// Forwards committed IME text onto the platform thread.
-    public void onImeCommitText(String text) {
+    public void onIMECommitText(String text) {
         Objects.requireNonNull(text);
         long now = nanoTime();
         runOrPost(() -> ime.onCommitText(text, now));
     }
 
     /// Forwards composing IME text and cursor offset onto the platform thread.
-    public void onImeSetComposingText(String text, int cursor) {
+    public void onIMESetComposingText(String text, int cursor) {
         Objects.requireNonNull(text);
         runOrPost(() -> ime.onSetComposingText(text, cursor));
     }
 
     /// Forwards an IME surrounding-text deletion request onto the platform thread.
-    public void onImeDeleteSurrounding(int before, int after) {
+    public void onIMEDeleteSurrounding(int before, int after) {
         runOrPost(() -> ime.onDeleteSurrounding(before, after));
     }
 
     /// Forwards completion of active IME composition onto the platform thread.
-    public void onImeFinishComposing() {
+    public void onIMEFinishComposing() {
         runOrPost(ime::onFinishComposing);
     }
 

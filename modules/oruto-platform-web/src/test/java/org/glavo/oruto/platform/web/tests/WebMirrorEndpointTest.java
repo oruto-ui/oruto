@@ -38,8 +38,8 @@ final class WebMirrorEndpointTest {
              var window = host.createWindow(new WindowDescriptor("Owner", SIZE, true, true));
              var endpoint = new WebMirrorEndpoint(config, host.eventLoop(), window.metrics(), "Test", new SurfaceEventListener() {});
              var http = HttpClient.newHttpClient()) {
-            assertNull(endpoint.controlUri());
-            var url = endpoint.observeUri();
+            assertNull(endpoint.controlURI());
+            var url = endpoint.observeURI();
             for (String path : List.of("/", "/?token=wrong")) {
                 assertEquals(401, http.send(HttpRequest.newBuilder(url.resolve(path)).build(),
                         HttpResponse.BodyHandlers.discarding()).statusCode());
@@ -117,14 +117,14 @@ final class WebMirrorEndpointTest {
             session.mount(Column.create().children(button));
             var box = Objects.requireNonNull(button.layoutGeometry()).logicalBounds();
             run(host, () -> {
-                try (var view = new WebProbe(endpoint.observeUri(), null)) {
+                try (var view = new WebProbe(endpoint.observeURI(), null)) {
                     var hello = view.await("hello");
                     assertTrue(hello.contains("\"mirror\":true") && hello.contains("\"interactive\":false"));
                     until(host, () -> endpoint.observerCount() == 1);
                     ack(view);
                     click(view, box);
                     view.send("{\"type\":\"close_request\"}");
-                    try (var control = new WebProbe(Objects.requireNonNull(endpoint.controlUri()), null)) {
+                    try (var control = new WebProbe(Objects.requireNonNull(endpoint.controlURI()), null)) {
                         assertTrue(control.await("hello").contains("\"interactive\":true"));
                         until(host, () -> endpoint.controllerCount() == 1);
                         ack(control);
@@ -188,7 +188,7 @@ final class WebMirrorEndpointTest {
     }
 
     /// Transport negotiation never requires interaction privileges.
-    @Test void observerGpuPromotion() {
+    @Test void observerGPUPromotion() {
         var tracker = new ResourceLifecycleTracker();
         try (var host = new WebPlatformHost();
              var window = host.createWindow(new WindowDescriptor("Owner", SIZE, true, true));
@@ -212,7 +212,7 @@ final class WebMirrorEndpointTest {
                 cap.setRemoteGPUStateListener(presenter::requestMirrorRefresh);
                 session.mount(ActionButton.of("Test", () -> {}));
                 run(host, () -> {
-                    try (var tab = new WebProbe(endpoint.observeUri(), null)) {
+                    try (var tab = new WebProbe(endpoint.observeURI(), null)) {
                         tab.await("hello");
                         tab.send("{\"type\":\"client_caps\",\"webgpu\":true}");
                         assertTrue(tab.await("gpu_init").contains("wgsl"));

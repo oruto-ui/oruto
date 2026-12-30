@@ -5,7 +5,7 @@ import org.glavo.oruto.spi.host.DesktopLaunchCapability;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.platform.web.internal.net.Connection;
 import org.glavo.oruto.platform.web.internal.net.WebServer;
-import org.glavo.oruto.platform.web.internal.protocol.JsonCodec;
+import org.glavo.oruto.platform.web.internal.protocol.JSONCodec;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.host.*;
 import org.glavo.oruto.spi.dialog.FileDialogCapability;
@@ -205,7 +205,7 @@ public final class WebPlatformHost extends WebSurfaceOwner implements RemoteEndp
     /// Parse once on the reader. Observers may only negotiate transport and acknowledge frames.
     private void route(Connection peer, String text) {
         try {
-            if (!(JsonCodec.parse(text) instanceof Map<?, ?> map)) return;
+            if (!(JSONCodec.parse(text) instanceof Map<?, ?> map)) return;
             Wire wire = new Wire(map);
             if (mirror != null) {
                 boolean allowed = switch (wire.type()) {
@@ -241,14 +241,14 @@ public final class WebPlatformHost extends WebSurfaceOwner implements RemoteEndp
     }
 
     /// Public base address without credentials.
-    public @Nullable URI baseUri() { return server.baseUri(); }
+    public @Nullable URI baseURI() { return server.baseURI(); }
     /// Initial browser navigation URL, including credentials when required.
-    public @Nullable URI authenticatedUri() {
-        @Nullable URI base = baseUri();
+    public @Nullable URI authenticatedURI() {
+        @Nullable URI base = baseURI();
         return base == null || authToken() == null ? base : base.resolve("/?token=" + authToken());
     }
     /// Authenticated TCP address, absent for Unix sockets.
-    @Override public @Nullable URI endpointURI() { return authenticatedUri(); }
+    @Override public @Nullable URI endpointURI() { return authenticatedURI(); }
     /// Bound Unix socket name, absent for TCP.
     @Override public @Nullable Path unixSocketPath() { return server.unixSocketPath(); }
     /// Bearer credential for the initial navigation.

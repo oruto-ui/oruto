@@ -121,7 +121,7 @@ final class AndroidSurfaceLifecycleTest {
         var failure = new AtomicReference<@Nullable Throwable>();
         var presents = new AtomicInteger();
 
-        var uiThread = host.startUiThread(() -> {
+        var uiThread = host.startUIThread(() -> {
             try {
                 var counter = Signal.of(0);
                 var root = Box.create();

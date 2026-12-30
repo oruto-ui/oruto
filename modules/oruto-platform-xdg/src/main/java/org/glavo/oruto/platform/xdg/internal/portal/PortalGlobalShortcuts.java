@@ -1,7 +1,7 @@
 package org.glavo.oruto.platform.xdg.internal.portal;
 
 import org.jetbrains.annotations.*;
-import org.glavo.oruto.platform.xdg.internal.XdgShortcutMapper;
+import org.glavo.oruto.platform.xdg.internal.XDGShortcutMapper;
 import org.glavo.oruto.platform.xdg.internal.dbus.*;
 import org.glavo.oruto.spi.shortcut.*;
 import java.util.*;
@@ -124,7 +124,7 @@ public final class PortalGlobalShortcuts implements GlobalShortcutCapability, Au
                     remove=unsubscribe;
                 }
                 var options=array("{sv}",List.of(entry(s("description"),v(s(spec.description()))),
-                        entry(s("preferred_trigger"),v(s(XdgShortcutMapper.trigger(spec))))));
+                        entry(s("preferred_trigger"),v(s(XDGShortcutMapper.trigger(spec))))));
                 return requests.invoke(IFACE,"BindShortcuts",token -> new DbusValue[]{o(path),
                         array("(sa{sv})",List.of(struct(s(spec.id()),options))),s(""),
                         array("{sv}",List.of(entry(s("handle_token"),v(s(token)))) )},true);

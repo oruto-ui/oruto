@@ -2,7 +2,7 @@ package org.glavo.oruto.gpu.vulkan.tests;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
-import org.glavo.oruto.gpu.vulkan.VulkanGpuHal;
+import org.glavo.oruto.gpu.vulkan.VulkanGPUBackend;
 import org.glavo.oruto.gpu.vulkan.internal.VulkanDevice;
 import org.glavo.oruto.platform.win32.Win32PlatformHost;
 import org.glavo.oruto.render.gpu.*;
@@ -22,14 +22,14 @@ class VulkanSwapchainAndWin32Test {
     /// Win32 requires swapchain and native client extents to agree even for hidden windows.
     @Test void resizeAndHibernate() {
         Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));
-        Assumptions.assumeTrue(VulkanGpuHal.availablePhysicalDeviceCount() > 0);
+        Assumptions.assumeTrue(VulkanGPUBackend.availablePhysicalDeviceCount() > 0);
         var tracker = new ResourceLifecycleTracker();
         var cards = DisplayList.record(c -> c.fillCircle(50, 50, 33, Brush.solid(Color.BLACK)));
         var anchor = new PopupAnchor(Rect.EMPTY, Point.ZERO, PopupFlipRule.NONE);
         try (var host = new Win32PlatformHost();
              var owner = host.createWindow(new WindowDescriptor("Vulkan", new Size(320, 200), false, false));
              var window = owner.createPopup(anchor, new Size(200, 100));
-             var device = (VulkanDevice) VulkanGpuHal.createDefault()) {
+             var device = (VulkanDevice) VulkanGPUBackend.createDefault()) {
             float scale = owner.metrics().scaleFactor();
             var size = window.metrics().physicalSize();
             try (var renderer = new GPURenderer(device, tracker);

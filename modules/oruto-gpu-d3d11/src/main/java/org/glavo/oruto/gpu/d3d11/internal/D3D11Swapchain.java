@@ -7,7 +7,7 @@ import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.gpu.d3d11.internal.Call.*;
-import static org.glavo.oruto.gpu.d3d11.internal.Com.*;
+import static org.glavo.oruto.gpu.d3d11.internal.COM.*;
 import static org.glavo.oruto.gpu.d3d11.internal.D3D11SwapchainDesc.*;
 import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.*;
@@ -39,9 +39,9 @@ final class D3D11Swapchain implements GPUSwapchain, SwapchainColorCapability {
     /// Surface used for feedback.
     private final Surface surface;
     /// DXGI queue.
-    private final Com chain;
+    private final COM chain;
     /// Optional IDXGISwapChain3 interface for wide-gamut and scRGB color-space negotiation.
-    private final @Nullable Com chain3;
+    private final @Nullable COM chain3;
     /// Whether the active flip swapchain advertises scRGB presentation support.
     private final boolean scRgbSupported;
     /// Active presentation color mode.
@@ -55,7 +55,7 @@ final class D3D11Swapchain implements GPUSwapchain, SwapchainColorCapability {
     /// Backbuffer view between resizes.
     private @Nullable D3D11Texture back;
     /// DXGI output buffer for the retained sRGB attachment.
-    private @Nullable Com output;
+    private @Nullable COM output;
     /// Acquisition state.
     private boolean acquired;
 
@@ -68,7 +68,7 @@ final class D3D11Swapchain implements GPUSwapchain, SwapchainColorCapability {
         long hwnd = handle == null ? 0 : handle.nativeHandle();
         if (hwnd == 0) throw new IllegalArgumentException("Missing HWND");
         validate(width, height);
-        @Nullable Com queriedChain3 = null;
+        @Nullable COM queriedChain3 = null;
         boolean supportsScRgb = false;
         try (var arena = Arena.ofConfined()) {
             @Nullable var flip = createFlip(arena, device.ptr(), hwnd, width, height);
@@ -78,7 +78,7 @@ final class D3D11Swapchain implements GPUSwapchain, SwapchainColorCapability {
                 var out = arena.allocate(ADDRESS);
                 var iid3 = ints(arena, 0x94d99bdb, 0x4ab0f1f8, 0xa07d36b2, 0xb1da0e17);
                 if (QueryInterface.accepted(QueryInterface.result(chain.ptr(), iid3, out))) {
-                    queriedChain3 = new Com(out.get(ADDRESS, 0));
+                    queriedChain3 = new COM(out.get(ADDRESS, 0));
                     var flags = arena.allocate(JAVA_INT);
                     int hr = CheckColorSpaceSupport.result(queriedChain3.ptr(), DXGI_COLOR_SPACE_SCRGB, flags);
                     supportsScRgb = CheckColorSpaceSupport.accepted(hr)
@@ -106,20 +106,20 @@ final class D3D11Swapchain implements GPUSwapchain, SwapchainColorCapability {
 
     /// Owns the first accepted flip chain and its resize policy.
     @NotNullByDefault
-    private record Flip(Com chain, D3D11SwapchainDesc mode) {}
+    private record Flip(COM chain, D3D11SwapchainDesc mode) {}
 
     /// Tries native sizing before stretch for each flip effect.
     private static @Nullable Flip createFlip(Arena arena, MemorySegment device, long hwnd, int width, int height) {
         var out = arena.allocate(ADDRESS);
         if (!CreateDXGIFactory1.accepted(CreateDXGIFactory1.result(FLIP_DISCARD.factoryId(arena), out))) return null;
-        try (var factory = new Com(out.get(ADDRESS, 0))) {
+        try (var factory = new COM(out.get(ADDRESS, 0))) {
             var window = MemorySegment.ofAddress(hwnd);
             for (var mode : java.util.List.of(FLIP_DISCARD, FLIP_SEQUENTIAL)) {
                 for (int attempt = 0; attempt < 2; attempt++) {
                     var desc = mode.build(arena, width, height, hwnd, attempt != 0);
                     out.set(ADDRESS, 0, NULL);
                     int hr = CreateSwapChainForHwnd.result(factory.ptr(), device, window, desc, NULL, NULL, out);
-                    if (CreateSwapChainForHwnd.accepted(hr)) return new Flip(new Com(out.get(ADDRESS, 0)), mode);
+                    if (CreateSwapChainForHwnd.accepted(hr)) return new Flip(new COM(out.get(ADDRESS, 0)), mode);
                 }
             }
         }

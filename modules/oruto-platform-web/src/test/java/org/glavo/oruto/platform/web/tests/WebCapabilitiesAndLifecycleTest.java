@@ -11,7 +11,7 @@ import org.glavo.oruto.core.widgets.Column;
 import org.glavo.oruto.platform.web.WebPlatformHost;
 import org.glavo.oruto.platform.web.WebServerConfig;
 import org.glavo.oruto.platform.web.WebSessionMode;
-import org.glavo.oruto.platform.web.internal.protocol.JsonCodec;
+import org.glavo.oruto.platform.web.internal.protocol.JSONCodec;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.clipboard.DataTransfer;
 import org.glavo.oruto.spi.host.WindowDescriptor;
@@ -40,7 +40,7 @@ final class WebCapabilitiesAndLifecycleTest {
 
     /// Receives a control message using the same JSON contract as a browser tab.
     private static @Unmodifiable Map<?, ?> message(WebProbe tab, String type) {
-        return (Map<?, ?>) JsonCodec.parse(tab.await(type));
+        return (Map<?, ?>) JSONCodec.parse(tab.await(type));
     }
 
     /// Skips inactive and previous caret updates in the control stream.
@@ -101,7 +101,7 @@ final class WebCapabilitiesAndLifecycleTest {
                             """.formatted(id));
                     String tree = tab.await("a11y_tree");
                     assertFalse(tree.contains("private-value"));
-                    var nodes = (List<?>) ((Map<?, ?>) JsonCodec.parse(tree)).get("nodes");
+                    var nodes = (List<?>) ((Map<?, ?>) JSONCodec.parse(tree)).get("nodes");
                     var password = nodes.stream().map(node -> (Map<?, ?>) node)
                             .filter(node -> (((Number) node.get("flags")).intValue() & 8) != 0)
                             .findFirst().orElseThrow();

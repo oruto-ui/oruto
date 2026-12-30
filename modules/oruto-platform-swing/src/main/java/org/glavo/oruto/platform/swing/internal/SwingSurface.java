@@ -32,7 +32,7 @@ public abstract class SwingSurface implements Surface, CursorCapability, DropTar
     /// Presentation buffer pair or direct EDT image.
     private final SwingPixelStore pixels = new SwingPixelStore(this::repaint);
     /// Native composition connection.
-    private final SwingIme ime;
+    private final SwingIME ime;
     /// Component event subscriptions.
     private final SwingInputMapper input;
     /// Coalesces UI requests from all producers.
@@ -83,7 +83,7 @@ public abstract class SwingSurface implements Surface, CursorCapability, DropTar
         this.panels = panels;
         metrics = dimensions(size, 1);
         panel = panels.apply(this);
-        ime = new SwingIme(panel);
+        ime = new SwingIME(panel);
         panel.setFocusable(focusable);
         panel.enableInputMethods(true);
         panel.setPreferredSize(new Dimension(Math.round(size.width()), Math.round(size.height())));
@@ -101,7 +101,7 @@ public abstract class SwingSurface implements Surface, CursorCapability, DropTar
     /// Whether primary presses may take keyboard focus.
     final boolean focusable() { return panel.isFocusable(); }
     /// Current input method connection.
-    public final SwingIme ime() { return ime; }
+    public final SwingIME ime() { return ime; }
     /// Current event sink.
     final @Nullable SurfaceEventListener listener() { return listener; }
     /// Stable identity for this mount.

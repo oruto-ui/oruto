@@ -4,7 +4,7 @@ import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.platform.web.WebPlatformHost;
 import org.glavo.oruto.platform.web.WebServerConfig;
-import org.glavo.oruto.platform.web.internal.protocol.JsonCodec;
+import org.glavo.oruto.platform.web.internal.protocol.JSONCodec;
 import org.glavo.oruto.spi.clipboard.DataTransfer;
 import org.glavo.oruto.spi.dialog.*;
 import org.glavo.oruto.spi.host.*;
@@ -37,7 +37,7 @@ final class WebDesktopCapabilitiesTest {
 
     /// Reads the next control of a given type.
     private static @Unmodifiable Map<?, ?> message(WebProbe tab, String type) {
-        return (Map<?, ?>) JsonCodec.parse(tab.await(type));
+        return (Map<?, ?>) JSONCodec.parse(tab.await(type));
     }
 
     /// Presents a fresh frame with an empty damage hint.

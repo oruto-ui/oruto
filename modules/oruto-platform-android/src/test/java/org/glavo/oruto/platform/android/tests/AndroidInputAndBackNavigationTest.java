@@ -114,7 +114,7 @@ final class AndroidInputAndBackNavigationTest {
 
     /// Exercises 2-finger pinch into [ScaleGestureRecognizer], IME edits into [TextInput], Back, and gamepads.
     @Test
-    void pinchImeGamepadBackAndBridgeCapabilities() throws Exception {
+    void pinchIMEGamepadBackAndBridgeCapabilities() throws Exception {
         var ops = new FakeAndroidNativeOps();
         ops.registerWindow(0xB001L, 1080, 2400, 1080);
         var bridge = new MockAndroidHostBridge();
@@ -137,7 +137,7 @@ final class AndroidInputAndBackNavigationTest {
         var failure = new AtomicReference<@Nullable Throwable>();
         var customBackCalls = new AtomicInteger();
 
-        var uiThread = host.startUiThread(() -> {
+        var uiThread = host.startUIThread(() -> {
             try {
                 var canvas = Box.create().width(360).height(800).addGestureRecognizer(recognizer);
                 var textInput = TextInput.of("Hi");
@@ -199,22 +199,22 @@ final class AndroidInputAndBackNavigationTest {
             });
             awaitCondition(() -> !bridge.shownKeyboards.isEmpty(), 2_000L);
 
-            host.onImeSetComposingText("ni", 2);
+            host.onIMESetComposingText("ni", 2);
             runSync(host, () -> {
                 assertTrue(textInput.hasPreedit());
                 assertEquals("Hini", textInput.displayText());
             });
 
-            host.onImeFinishComposing();
+            host.onIMEFinishComposing();
             runSync(host, () -> {
                 assertFalse(textInput.hasPreedit());
                 assertEquals("Hini", textInput.text());
             });
 
-            host.onImeDeleteSurrounding(2, 0);
+            host.onIMEDeleteSurrounding(2, 0);
             runSync(host, () -> assertEquals("Hi", textInput.text()));
 
-            host.onImeCommitText("!");
+            host.onIMECommitText("!");
             runSync(host, () -> assertEquals("Hi!", textInput.text()));
 
             // Physical AKEYCODE_A -> 'a'

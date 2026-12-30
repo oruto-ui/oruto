@@ -1,2 +1,2 @@
-org.glavo.oruto.gpu.gl.GlGpuHalProvider
-org.glavo.oruto.gpu.gl.GlesGpuHalProvider
+org.glavo.oruto.gpu.gl.OpenGLBackendProvider
+org.glavo.oruto.gpu.gl.GLESBackendProvider

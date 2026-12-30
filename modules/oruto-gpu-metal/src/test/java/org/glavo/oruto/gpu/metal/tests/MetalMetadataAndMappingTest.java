@@ -31,9 +31,9 @@ class MetalMetadataAndMappingTest {
 
     /// A retained device survives release of the copied array and matches the system default marker.
     @Test void adapters() {
-        var adapters = AdapterChecks.verify(new MetalGpuHalProvider(), NativeSurfaceKind.MACOS_METAL_LAYER);
+        var adapters = AdapterChecks.verify(new MetalGPUBackendProvider(), NativeSurfaceKind.MACOS_METAL_LAYER);
         if (adapters.isEmpty()) return;
-        try (var device = MetalGpuHal.createDefault()) {
+        try (var device = MetalGPUBackend.createDefault()) {
             var preferred = adapters.stream().filter(GPUAdapterInfo::defaultAdapter).findFirst().orElseThrow();
             assertEquals(preferred.name(), device.capabilities().adapterName());
         }
@@ -43,7 +43,7 @@ class MetalMetadataAndMappingTest {
     /// Every downcall must match the checked-in AOT manifest.
     @Test void metadata() throws IOException {
         String path = "META-INF/native-image/org.glavo.oruto/oruto-gpu-metal/reachability-metadata.json";
-        try (@Nullable InputStream stream = MetalGpuHal.class.getModule().getResourceAsStream(path)) {
+        try (@Nullable InputStream stream = MetalGPUBackend.class.getModule().getResourceAsStream(path)) {
             assertNotNull(stream, path);
             var json = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
             assertEquals(MetalObjc.metadata(), json);
@@ -57,16 +57,16 @@ class MetalMetadataAndMappingTest {
                 .filter(p -> p.id().equals("metal")).findFirst().orElseThrow();
         assertEquals(GPUBackendKind.METAL, provider.kind());
         assertEquals(100, provider.priority());
-        assertInstanceOf(MetalGpuHal.class, provider.create());
-        assertTrue(MetalGpuHalProvider.isAvailable("Mac OS X", 8));
-        assertTrue(MetalGpuHalProvider.isAvailable("macOS", 8));
-        assertFalse(MetalGpuHalProvider.isAvailable("Mac OS X", 4));
-        assertFalse(MetalGpuHalProvider.isAvailable("Linux", 8));
-        assertFalse(MetalGpuHalProvider.isAvailable("Windows 11", 8));
-        if (!MetalGpuHalProvider.isAvailable(System.getProperty("os.name"), ADDRESS.byteSize()))
+        assertInstanceOf(MetalGPUBackend.class, provider.create());
+        assertTrue(MetalGPUBackendProvider.isAvailable("Mac OS X", 8));
+        assertTrue(MetalGPUBackendProvider.isAvailable("macOS", 8));
+        assertFalse(MetalGPUBackendProvider.isAvailable("Mac OS X", 4));
+        assertFalse(MetalGPUBackendProvider.isAvailable("Linux", 8));
+        assertFalse(MetalGPUBackendProvider.isAvailable("Windows 11", 8));
+        if (!MetalGPUBackendProvider.isAvailable(System.getProperty("os.name"), ADDRESS.byteSize()))
             assertFalse(provider.isAvailable());
         assertEquals(MetalObjc.isAvailable(), provider.isAvailable());
-        if (!provider.isAvailable()) assertThrows(UnsupportedOperationException.class, MetalGpuHal::createDefault);
+        if (!provider.isAvailable()) assertThrows(UnsupportedOperationException.class, MetalGPUBackend::createDefault);
     }
 
     /// Verifies native argument packing for Metal structs across 64-bit ABIs.

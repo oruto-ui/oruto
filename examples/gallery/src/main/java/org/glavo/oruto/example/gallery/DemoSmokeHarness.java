@@ -136,7 +136,7 @@ final class DemoSmokeHarness {
         if (first == 0 || session.presentedCommitVersion() <= first || session.runtime().lastFailure() != null) {
             throw new IllegalStateException("Gallery did not update", session.runtime().lastFailure());
         }
-        if (mirror != null) mirror.smoke(host, Objects.requireNonNull(mirrorConfig).webGpuEnabled());
+        if (mirror != null) mirror.smoke(host, Objects.requireNonNull(mirrorConfig).webGPUEnabled());
         if (endpoint != null && endpoint.endpointURI() != null) {
             runBrowserLoop.run();
         }

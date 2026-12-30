@@ -132,7 +132,7 @@ public final class WindowInput {
                 if (buttons != 0 && (wParam & MOUSE_BUTTONS) == 0) cancel(listener);
                 if (!tracking) {
                     try (var temp = Arena.ofConfined()) {
-                        var request = temp.allocate(Win32Abi.CURRENT.track);
+                        var request = temp.allocate(Win32ABI.CURRENT.track);
                         request.set(JAVA_INT, 0, (int) request.byteSize());
                         request.set(JAVA_INT, 4, 2);
                         request.set(ADDRESS, 8, window.hwnd);
@@ -215,13 +215,13 @@ public final class WindowInput {
 
     /// Enables or removes mouse raw input without disturbing gamepad registrations.
     private boolean register(boolean active) {
-        var layout = Win32Abi.CURRENT.rawDevice;
+        var layout = Win32ABI.CURRENT.rawDevice;
         try (var a = Arena.ofConfined()) {
             var d = a.allocate(layout);
             d.set(JAVA_SHORT, 0, (short) 1);
             d.set(JAVA_SHORT, 2, (short) 2);
             d.set(JAVA_INT, 4, active ? 0 : 1);
-            d.set(ADDRESS, Win32Abi.offset(layout, "hwndTarget"), active ? window.hwnd : MemorySegment.NULL);
+            d.set(ADDRESS, Win32ABI.offset(layout, "hwndTarget"), active ? window.hwnd : MemorySegment.NULL);
             return RegisterRawInputDevices.number(d, 1, (int) layout.byteSize()) != 0;
         }
     }
@@ -263,7 +263,7 @@ public final class WindowInput {
 
     /// Ignores absolute devices and synthetic warp moves.
     private void raw(long handle, SurfaceEventListener target) {
-        var abi = Win32Abi.CURRENT;
+        var abi = Win32ABI.CURRENT;
         int header = (int) abi.rawHeader.byteSize();
         int size = header + (int) abi.rawMouse.byteSize();
         try (var a = Arena.ofConfined()) {
@@ -282,7 +282,7 @@ public final class WindowInput {
     }
 
     /// Converts optional SDK pen measurements, preserving contact pressure when unavailable.
-    public static HostPointerEvent axes(HostPointerEvent sample, MemorySegment info, Win32Abi abi) {
+    public static HostPointerEvent axes(HostPointerEvent sample, MemorySegment info, Win32ABI abi) {
         long at = abi.pointerInfo.byteSize();
         int flags = info.get(JAVA_INT, at), mask = info.get(JAVA_INT, at + 4);
         return sample.withStylusAxes((flags & 4) != 0 ? HostStylusTool.ERASER : HostStylusTool.TIP,
@@ -295,13 +295,13 @@ public final class WindowInput {
     /// Handles only PT_PEN. Other messages retain normal OS promotion.
     private boolean pen(int message, int id, SurfaceEventListener target) {
         if (!GetPointerType.available() || !GetPointerPenInfo.available()) return false;
-        var abi = Win32Abi.CURRENT;
+        var abi = Win32ABI.CURRENT;
         try (var a = Arena.ofConfined()) {
             var type = a.allocate(JAVA_INT);
             if (GetPointerType.number(id, type) == 0 || type.get(JAVA_INT, 0) != 3) return false;
             var info = a.allocate(abi.penInfo);
             if (GetPointerPenInfo.number(id, info) == 0) return false;
-            var point = info.asSlice(Win32Abi.offset(abi.pointerInfo, "ptPixelLocation"), 8);
+            var point = info.asSlice(Win32ABI.offset(abi.pointerInfo, "ptPixelLocation"), 8);
             if (ScreenToClient.number(window.hwnd, point) == 0) return false;
             float scale = window.metrics().scaleFactor();
             var action = message == 0x246 ? HostPointerAction.DOWN

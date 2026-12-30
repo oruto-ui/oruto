@@ -43,7 +43,7 @@ public final class WebServerConfig {
     /// Clipboard reply deadline.
     private final long clipboardReadTimeoutMillis;
     /// Optional Progressive Web App manifest, icons, and minimal Service Worker configuration.
-    private final @Nullable WebPwaConfig pwa;
+    private final @Nullable WebPWAConfig pwa;
 
     /// Validates all limits before any socket is opened.
     private WebServerConfig(Builder b) {
@@ -127,10 +127,10 @@ public final class WebServerConfig {
     public int maxUploadBytes() { return maxUploadBytes; }
 
     /// Allows the browser to probe and advertise WebGPU.
-    public boolean webGpuEnabled() { return webGpuEnabled; }
+    public boolean webGPUEnabled() { return webGpuEnabled; }
 
     /// Allows the browser to probe and advertise WebGL2.
-    public boolean webGl2Enabled() { return webGl2Enabled; }
+    public boolean webGL2Enabled() { return webGl2Enabled; }
 
     /// PNG compression level.
     public int pngCompressionLevel() { return pngCompressionLevel; }
@@ -139,7 +139,7 @@ public final class WebServerConfig {
     public long clipboardReadTimeoutMillis() { return clipboardReadTimeoutMillis; }
 
     /// Optional Progressive Web App configuration, or null when disabled.
-    public @Nullable WebPwaConfig pwa() { return pwa; }
+    public @Nullable WebPWAConfig pwa() { return pwa; }
 
     /// Configures endpoint, connection limits and session behavior.
     @NotNullByDefault
@@ -233,17 +233,17 @@ public final class WebServerConfig {
         private int maxUploadBytes = 4 * 1024 * 1024;
         /// Negotiation is enabled unless the application forces raster mode.
         private boolean webGpuEnabled = true;
-        /// Optional explicit override for WebGL2 negotiation; follows `webGpuEnabled` when unset.
+        /// Optional explicit override for WebGL2 negotiation; follows `webGPUEnabled` when unset.
         private @Nullable Boolean webGl2Enabled;
 
         /// Disables adapter creation for software-only applications.
-        public Builder webGpuEnabled(boolean value) {
+        public Builder webGPUEnabled(boolean value) {
             webGpuEnabled = value;
             return this;
         }
 
         /// Explicitly enables or disables WebGL2 negotiation independently of WebGPU.
-        public Builder webGl2Enabled(boolean value) {
+        public Builder webGL2Enabled(boolean value) {
             webGl2Enabled = value;
             return this;
         }
@@ -272,7 +272,7 @@ public final class WebServerConfig {
         /// Clipboard timeout.
         private long clipboardReadTimeoutMillis = 2_000;
         /// Optional Progressive Web App configuration.
-        private @Nullable WebPwaConfig pwa;
+        private @Nullable WebPWAConfig pwa;
 
         /// Sets the clipboard timeout in milliseconds.
         public Builder clipboardReadTimeoutMillis(long value) {
@@ -281,7 +281,7 @@ public final class WebServerConfig {
         }
 
         /// Enables or disables optional installable Progressive Web App support.
-        public Builder pwa(@Nullable WebPwaConfig value) {
+        public Builder pwa(@Nullable WebPWAConfig value) {
             pwa = value;
             return this;
         }

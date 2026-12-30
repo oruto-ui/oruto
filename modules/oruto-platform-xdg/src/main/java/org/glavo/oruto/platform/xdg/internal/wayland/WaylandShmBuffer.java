@@ -61,14 +61,14 @@ final class WaylandShmBuffer implements AutoCloseable {
     }
 
     /// Falls back to a private, immediately unlinked POSIX shared object.
-    private static int open(XdgCall libc) {
+    private static int open(XDGCall libc) {
         try (var scratch = Arena.ofConfined()) {
             if (libc.find("memfd_create") != null) {
                 int fd = libc.i("memfd_create", scratch.allocateFrom("oruto"), 1);
                 if (fd >= 0) return fd;
             }
             var name = scratch.allocateFrom("/oruto-" + UUID.randomUUID());
-            int fd = libc.i("shm_open", name, XdgCall.shmFlags(System.getProperty("os.name")), 0600);
+            int fd = libc.i("shm_open", name, XDGCall.shmFlags(System.getProperty("os.name")), 0600);
             if (fd < 0) throw new IllegalStateException("Cannot allocate shm");
             if (libc.i("shm_unlink", name) != 0) {
                 libc.i("close", fd);
@@ -80,7 +80,7 @@ final class WaylandShmBuffer implements AutoCloseable {
 
     /// Refreshes only the pixels missing from this free slot.
     long attach(MemorySegment surface, MemorySegment pixels) {
-        long bytes = XdgSurface.copyPixels(pixels, mapping, width, pending);
+        long bytes = XDGSurface.copyPixels(pixels, mapping, width, pending);
         host.request(surface, 1, buffer, 0, 0);
         busy = true;
         pending = IntDamageRegion.EMPTY;

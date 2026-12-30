@@ -117,10 +117,10 @@ public final class WindowFrame implements TitlebarCapability, OverlayCapability,
     @Override
     public Rect captionControlsInset() {
         window.requireLive();
-        int dpi = Win32Dpi.window(window.hwnd);
+        int dpi = Win32DPI.window(window.hwnd);
         float width = window.metrics().logicalSize().width();
-        float controls = Math.min(width, 3 * Win32Dpi.metric(30, dpi) * 96f / dpi);
-        return new Rect(width - controls, 0, controls, Win32Dpi.metric(31, dpi) * 96f / dpi);
+        float controls = Math.min(width, 3 * Win32DPI.metric(30, dpi) * 96f / dpi);
+        return new Rect(width - controls, 0, controls, Win32DPI.metric(31, dpi) * 96f / dpi);
     }
 
     /// Selects HWND_TOPMOST or HWND_NOTOPMOST without stealing focus.
@@ -197,8 +197,8 @@ public final class WindowFrame implements TitlebarCapability, OverlayCapability,
             }
             if (mode == TitlebarMode.SYSTEM) return Long.MIN_VALUE;
             if ((GetWindowLongW.number(window.hwnd, -16) & 0x40000) != 0 && IsZoomed.number(window.hwnd) == 0) {
-                int dpi = Win32Dpi.window(window.hwnd);
-                int edge = Win32Dpi.metric(32, dpi) + Win32Dpi.metric(92, dpi);
+                int dpi = Win32DPI.window(window.hwnd);
+                int edge = Win32DPI.metric(32, dpi) + Win32DPI.metric(92, dpi);
                 var size = window.metrics().physicalSize();
                 boolean left = x < edge;
                 boolean right = x >= size.width() - edge;

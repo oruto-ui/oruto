@@ -84,7 +84,7 @@ final class WaylandWindowSurface extends WaylandSurface implements WindowSurface
             }
             if (!active) lock.setPointerLocked(false);
             refreshInhibitor();
-            var value = XdgWindowPolicy.state(list);
+            var value = XDGWindowPolicy.state(list);
             maximized = value == WindowState.MAXIMIZED;
             policy.update(value);
             events().onFocusChanged(active);

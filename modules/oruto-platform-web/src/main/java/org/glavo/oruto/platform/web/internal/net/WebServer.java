@@ -2,9 +2,9 @@ package org.glavo.oruto.platform.web.internal.net;
 
 import org.glavo.oruto.platform.web.WebMirrorRole;
 import org.glavo.oruto.platform.web.WebMirrorConfig;
-import org.glavo.oruto.platform.web.WebPwaConfig;
+import org.glavo.oruto.platform.web.WebPWAConfig;
 import org.glavo.oruto.platform.web.WebServerConfig;
-import org.glavo.oruto.platform.web.internal.protocol.JsonCodec;
+import org.glavo.oruto.platform.web.internal.protocol.JSONCodec;
 import java.io.*;
 import java.net.*;
 import java.nio.ByteBuffer;
@@ -239,7 +239,7 @@ public final class WebServer implements AutoCloseable {
         permits = new Semaphore(config.isolatedSessions()
                 ? (int) Math.min(Integer.MAX_VALUE, (long) MAX_CONNECTIONS + config.maxConcurrentSessions())
                 : MAX_CONNECTIONS);
-        @Nullable WebPwaConfig pwa = config.pwa();
+        @Nullable WebPWAConfig pwa = config.pwa();
         if (pwa == null) {
             manifestJson = null;
             pwaIcons = Map.of();
@@ -270,11 +270,11 @@ public final class WebServer implements AutoCloseable {
             manifest.put("theme_color", pwa.themeColor());
             manifest.put("background_color", pwa.backgroundColor());
             manifest.put("icons", manifestIcons);
-            manifestJson = JsonCodec.stringify(manifest).getBytes(UTF_8);
+            manifestJson = JSONCodec.stringify(manifest).getBytes(UTF_8);
             pwaServiceWorkerEnabled = pwa.serviceWorkerEnabled();
             var head = new StringBuilder();
             head.append("<link rel='manifest' href='/manifest.webmanifest'>");
-            head.append("<meta name='theme-color' content='").append(escapeHtmlAttr(pwa.themeColor())).append("'>");
+            head.append("<meta name='theme-color' content='").append(escapeHTMLAttr(pwa.themeColor())).append("'>");
             if (pwaIcons.containsKey("/pwa-icon-180.png")) {
                 head.append("<link rel='apple-touch-icon' href='/pwa-icon-180.png'>");
             } else if (pwaIcons.containsKey("/pwa-icon-192.png")) {
@@ -304,7 +304,7 @@ public final class WebServer implements AutoCloseable {
     }
 
     /// Current TCP origin or null for Unix sockets.
-    public @Nullable URI baseUri() { return baseUri; }
+    public @Nullable URI baseURI() { return baseUri; }
 
     /// Assigned port, or minus one for Unix sockets.
     public int port() { return baseUri == null ? -1 : baseUri.getPort(); }
@@ -557,7 +557,7 @@ public final class WebServer implements AutoCloseable {
     }
 
     /// Escapes HTML attribute characters in injected head metadata.
-    private static String escapeHtmlAttr(String value) {
+    private static String escapeHTMLAttr(String value) {
         var out = new StringBuilder(value.length());
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);

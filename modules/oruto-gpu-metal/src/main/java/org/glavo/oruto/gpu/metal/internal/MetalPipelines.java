@@ -22,7 +22,7 @@ final class MetalPipelines implements AutoCloseable {
 
     /// 3D render pipeline cache key.
     @NotNullByDefault
-    private record Key3d(GPU3DPipelineKind kind, GPUBlendState blend, long colorFormat) {}
+    private record Key3D(GPU3DPipelineKind kind, GPUBlendState blend, long colorFormat) {}
 
     /// Borrowed device, released by the owner after this cache.
     private final MemorySegment device;
@@ -36,7 +36,7 @@ final class MetalPipelines implements AutoCloseable {
     private final Map<Key, MemorySegment> states = new HashMap<>();
     /// Lazily initialized 3D MSL library, pipelines, and depth-stencil states.
     private MemorySegment library3d = NULL;
-    private final Map<Key3d, MemorySegment> states3d = new HashMap<>();
+    private final Map<Key3D, MemorySegment> states3d = new HashMap<>();
     private final Map<GPUDepthState, MemorySegment> depthStates = new HashMap<>();
     /// Owned Objective-C references.
     private MemorySegment library = NULL, nearest = NULL, linear = NULL, archive = NULL;
@@ -51,7 +51,7 @@ final class MetalPipelines implements AutoCloseable {
         this.language = language;
         file = archiveFile;
         try (var ignored = pool()) {
-            dualSource = language.compileUi(this::compileUi);
+            dualSource = language.compileUI(this::compileUI);
             nearest = createSampler(0);
             linear = createSampler(1);
             if (file != null && responds(device, "newBinaryArchiveWithDescriptor:error:")) archive = openArchive(file);
@@ -62,7 +62,7 @@ final class MetalPipelines implements AutoCloseable {
     }
 
     /// Legacy drivers can defer rejection of the secondary output until pipeline creation.
-    private void compileUi(String source, boolean lcd) {
+    private void compileUI(String source, boolean lcd) {
         library = compileLibrary(source, "Metal shader compilation");
         if (lcd && language.languageVersion() < 0x20001L) {
             try {
@@ -156,8 +156,8 @@ final class MetalPipelines implements AutoCloseable {
                 send(attachment, "setPixelFormat:", key.pixelFormat);
                 var factors = MetalBlendMapper.factors(key.blend);
                 send(attachment, "setBlendingEnabled:", (byte) 1);
-                send(attachment, "setSourceRGBBlendFactor:", (long) factors.srcRgb());
-                send(attachment, "setDestinationRGBBlendFactor:", (long) factors.dstRgb());
+                send(attachment, "setSourceRGBBlendFactor:", (long) factors.srcRGB());
+                send(attachment, "setDestinationRGBBlendFactor:", (long) factors.dstRGB());
                 send(attachment, "setSourceAlphaBlendFactor:", (long) factors.srcAlpha());
                 send(attachment, "setDestinationAlphaBlendFactor:", (long) factors.dstAlpha());
                 if (archive.address() != 0) {
@@ -224,7 +224,7 @@ final class MetalPipelines implements AutoCloseable {
     }
 
     /// Lazily compiles the 3D Metal shader library once on first 3D pass.
-    void ensureMesh3d() {
+    void ensureMesh3D() {
         if (library3d.address() != 0) return;
         try (var ignored = pool()) {
             library3d = compileLibrary(Oruto3DShaders.mslSource(), "Metal 3D shader compilation");
@@ -232,9 +232,9 @@ final class MetalPipelines implements AutoCloseable {
     }
 
     /// Returns a cached 3D render pipeline configured for DEPTH32_FLOAT attachment and 64-byte vertex layout.
-    MemorySegment pipeline3d(GPU3DPipelineKind kind, GPUBlendState blend, long colorFormat) {
-        ensureMesh3d();
-        return states3d.computeIfAbsent(new Key3d(kind, blend, colorFormat), this::compile3d);
+    MemorySegment pipeline3D(GPU3DPipelineKind kind, GPUBlendState blend, long colorFormat) {
+        ensureMesh3D();
+        return states3d.computeIfAbsent(new Key3D(kind, blend, colorFormat), this::compile3D);
     }
 
     /// Returns a cached MTLDepthStencilState for {@code state}.
@@ -264,7 +264,7 @@ final class MetalPipelines implements AutoCloseable {
         }
     }
 
-    private MemorySegment compile3d(Key3d key) {
+    private MemorySegment compile3D(Key3D key) {
         try (var ignored = pool(); var arena = Arena.ofConfined()) {
             var desc = descriptor("MTLRenderPipelineDescriptor");
             var vDesc = descriptor("MTLVertexDescriptor");
@@ -299,8 +299,8 @@ final class MetalPipelines implements AutoCloseable {
                 send(attachment, "setPixelFormat:", key.colorFormat());
                 var factors = MetalBlendMapper.factors(key.blend());
                 send(attachment, "setBlendingEnabled:", (byte) 1);
-                send(attachment, "setSourceRGBBlendFactor:", (long) factors.srcRgb());
-                send(attachment, "setDestinationRGBBlendFactor:", (long) factors.dstRgb());
+                send(attachment, "setSourceRGBBlendFactor:", (long) factors.srcRGB());
+                send(attachment, "setDestinationRGBBlendFactor:", (long) factors.dstRGB());
                 send(attachment, "setSourceAlphaBlendFactor:", (long) factors.srcAlpha());
                 send(attachment, "setDestinationAlphaBlendFactor:", (long) factors.dstAlpha());
                 send(desc, "setDepthAttachmentPixelFormat:", 252L); // MTLPixelFormatDepth32Float

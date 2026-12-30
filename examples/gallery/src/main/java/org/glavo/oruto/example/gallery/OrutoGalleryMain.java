@@ -355,8 +355,8 @@ public final class OrutoGalleryMain {
         var builder = WebMirrorConfig.builder()
                 .listenAddress(new WebListenAddress.Tcp(InetAddress.ofLiteral(host), port))
                 .allowInteractive(interactive)
-                .webGpuEnabled(allowWebGpu)
-                .webGl2Enabled(allowWebGl2);
+                .webGPUEnabled(allowWebGpu)
+                .webGL2Enabled(allowWebGl2);
         if (!allowedOrigins.isEmpty()) builder.allowedOrigins(allowedOrigins);
         return builder.build();
     }

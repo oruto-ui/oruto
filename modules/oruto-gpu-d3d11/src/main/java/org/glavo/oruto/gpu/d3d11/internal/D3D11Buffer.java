@@ -4,7 +4,7 @@ import org.glavo.oruto.spi.gpu.*;
 import java.lang.foreign.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import static org.glavo.oruto.gpu.d3d11.internal.Call.*;
-import static org.glavo.oruto.gpu.d3d11.internal.Com.*;
+import static org.glavo.oruto.gpu.d3d11.internal.COM.*;
 import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.*;
 
@@ -14,7 +14,7 @@ final class D3D11Buffer implements GPUBuffer {
     /// Owning immediate context.
     final D3D11Device device;
     /// Buffer lifetime.
-    final Com buffer;
+    final COM buffer;
     /// Allocation parameters.
     private final GPUBufferDescriptor desc;
     /// Final D3D11 bind flags passed to CreateBuffer.

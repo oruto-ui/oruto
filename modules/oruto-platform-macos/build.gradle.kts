@@ -19,7 +19,7 @@ val macosLiveSmoke = tasks.register<JavaExec>("macosLiveSmoke") {
     onlyIf("Requires macOS") { System.getProperty("os.name").lowercase().contains("mac") }
     classpath = testPath
     mainModule.set("org.glavo.oruto.platform.macos.tests")
-    mainClass.set("org.glavo.oruto.platform.macos.tests.MacosLiveSmoke")
+    mainClass.set("org.glavo.oruto.platform.macos.tests.MacOSLiveSmoke")
     jvmArgs("-XstartOnFirstThread", "--illegal-native-access=deny", "--add-exports", internals,
         "--enable-native-access=org.glavo.oruto.platform.macos,org.glavo.oruto.gpu.metal")
 }

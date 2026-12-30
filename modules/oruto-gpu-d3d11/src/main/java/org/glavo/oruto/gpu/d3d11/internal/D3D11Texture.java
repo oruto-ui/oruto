@@ -5,7 +5,7 @@ import java.lang.foreign.*;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.gpu.d3d11.internal.Call.*;
-import static org.glavo.oruto.gpu.d3d11.internal.Com.*;
+import static org.glavo.oruto.gpu.d3d11.internal.COM.*;
 import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.*;
 
@@ -17,14 +17,14 @@ final class D3D11Texture implements GPUTexture {
     /// Allocation attributes.
     final GPUTextureDescriptor desc;
     /// Native texture.
-    final Com handle;
+    final COM handle;
     /// Attachment, depth-stencil, and sampled views.
-    private @Nullable Com rtv, dsv, srv;
+    private @Nullable COM rtv, dsv, srv;
     /// Underlying resource format, also used for staging.
     private final int storage;
 
     /// Takes ownership of an optional DXGI backbuffer.
-    D3D11Texture(D3D11Device device, GPUTextureDescriptor desc, @Nullable Com backbuffer) {
+    D3D11Texture(D3D11Device device, GPUTextureDescriptor desc, @Nullable COM backbuffer) {
         this.device = device;
         this.desc = desc;
         if (desc.width() > 16384 || desc.height() > 16384) throw new IllegalArgumentException("Texture too large");
@@ -70,7 +70,7 @@ final class D3D11Texture implements GPUTexture {
     }
 
     /// Creates storage compatible with CopyResource.
-    private Com allocate(Arena arena, boolean staging, int flags) {
+    private COM allocate(Arena arena, boolean staging, int flags) {
         var spec = ints(arena, width(), height(), 1, 1, storage, 1, 0, staging ? 3 : 0, flags, staging ? 0x20000 : 0, 0);
         return create(CreateTexture2D, device.ptr(), spec, NULL);
     }

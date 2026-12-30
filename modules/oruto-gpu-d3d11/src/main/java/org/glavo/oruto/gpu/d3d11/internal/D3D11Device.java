@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.gpu.d3d11.internal.Call.*;
-import static org.glavo.oruto.gpu.d3d11.internal.Com.*;
+import static org.glavo.oruto.gpu.d3d11.internal.COM.*;
 import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.*;
 
@@ -92,7 +92,7 @@ public final class D3D11Device implements GPUDevice, GPUReadbackCapability, Shar
     /// Distinct lifetimes for independent devices.
     private static final AtomicLong GENERATIONS = new AtomicLong();
     /// Device and immediate context.
-    private final Com device, immediate;
+    private final COM device, immediate;
     /// Permanent device removal indicator.
     private boolean lost;
     /// Shutdown flag.
@@ -106,9 +106,9 @@ public final class D3D11Device implements GPUDevice, GPUReadbackCapability, Shar
     /// Cached state.
     final Pipelines pipelines;
     /// Completed queries available for reuse.
-    private final ArrayDeque<Com> idle = new ArrayDeque<>();
+    private final ArrayDeque<COM> idle = new ArrayDeque<>();
     /// In-flight events in submission order.
-    private final ArrayDeque<Com> pending = new ArrayDeque<>();
+    private final ArrayDeque<COM> pending = new ArrayDeque<>();
     /// Queue high-water marks.
     private long submitted, completed;
     /// Active encoder, if any.
@@ -124,14 +124,14 @@ public final class D3D11Device implements GPUDevice, GPUReadbackCapability, Shar
         if (!Call.isAvailable()) throw new UnsupportedOperationException("Direct3D 11 runtime unavailable");
         String name = warp ? "Microsoft WARP" : "Default DXGI hardware adapter";
         try (var arena = Arena.ofConfined();
-             @Nullable var adapter = index < 0 ? null : DxgiAdapters.acquire(arena, index)) {
+             @Nullable var adapter = index < 0 ? null : DXGIAdapters.acquire(arena, index)) {
             var dev = arena.allocate(ADDRESS);
             var context = arena.allocate(ADDRESS);
-            if (adapter != null) name = DxgiAdapters.describe(arena, adapter, index).name();
+            if (adapter != null) name = DXGIAdapters.describe(arena, adapter, index).name();
             D3D11CreateDevice.check(adapter == null ? NULL : adapter.ptr(), adapter != null ? 0 : warp ? 5 : 1,
                     NULL, 32, ints(arena, 0xb000), 1, 7, dev, NULL, context);
-            device = new Com(dev.get(ADDRESS, 0));
-            immediate = new Com(context.get(ADDRESS, 0));
+            device = new COM(dev.get(ADDRESS, 0));
+            immediate = new COM(context.get(ADDRESS, 0));
         }
         try {
             caps = new GPUCapabilities(GPUBackendKind.D3D11, 16384, true, true, name, true);
@@ -251,8 +251,8 @@ public final class D3D11Device implements GPUDevice, GPUReadbackCapability, Shar
         } catch (Exception failure) {
             throw new IllegalStateException("D3D11 cleanup failed", failure);
         } finally {
-            pending.forEach(Com::close);
-            idle.forEach(Com::close);
+            pending.forEach(COM::close);
+            idle.forEach(COM::close);
             pending.clear();
             idle.clear();
             pipelines.close();

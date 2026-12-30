@@ -40,7 +40,7 @@ final class WaylandPopupSurface extends WaylandSurface implements PopupSurface {
         host.request(p, 2, Math.round(r.x()), Math.round(r.y()), Math.max(1, Math.round(r.width())), Math.max(1, Math.round(r.height())));
         host.request(p, 3, 6);
         host.request(p, 4, 8);
-        host.request(p, 5, XdgPopupPositioner.constraints(next.flipRule()));
+        host.request(p, 5, XDGPopupPositioner.constraints(next.flipRule()));
         host.request(p, 6, Math.round(next.offsetLogical().x()), Math.round(next.offsetLogical().y()));
         if (role.address() == 0) {
             role = host.create(shell, 2, "xdg_popup", owner.shell, p);

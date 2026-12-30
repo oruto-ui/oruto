@@ -247,7 +247,7 @@ final class MetalEncoder implements GPUCommandEncoder, GPU3DCapability {
                 || (long) vp.y() + vp.height() > color.height()) {
             throw new IllegalArgumentException("Invalid 3D viewport");
         }
-        device.pipelines.ensureMesh3d();
+        device.pipelines.ensureMesh3D();
         target = color;
         in3dPass = true;
         viewport = vp;
@@ -328,7 +328,7 @@ final class MetalEncoder implements GPUCommandEncoder, GPU3DCapability {
         }
         try (var pool = pool()) {
             var states = device.pipelines;
-            send(pass, "setRenderPipelineState:", states.pipeline3d(pipeline, blendState, target.pixelFormat()));
+            send(pass, "setRenderPipelineState:", states.pipeline3D(pipeline, blendState, target.pixelFormat()));
             send(pass, "setDepthStencilState:", states.depthState(depthState));
             send(pass, "setCullMode:", switch (cullMode) {
                 case NONE -> 0L;

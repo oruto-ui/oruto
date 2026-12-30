@@ -2,7 +2,7 @@ package org.glavo.oruto.gpu.d3d11.tests;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
-import org.glavo.oruto.gpu.d3d11.D3D11GpuHal;
+import org.glavo.oruto.gpu.d3d11.D3D11GPUBackend;
 import org.glavo.oruto.gpu.d3d11.internal.D3D11Device;
 import org.glavo.oruto.platform.win32.Win32PlatformHost;
 import org.glavo.oruto.render.gpu.*;
@@ -31,7 +31,7 @@ class D3D11OptimizationTest {
         var damage = new Rect(0, 0, 8, 8);
         try (var host = new Win32PlatformHost();
              var window = host.createWindow(new WindowDescriptor("WARP", size, false, false));
-             var device = (D3D11Device) D3D11GpuHal.createWarp();
+             var device = (D3D11Device) D3D11GPUBackend.createWarp();
              var chain = device.createSwapchain(window, 32, 32, FramePacingConfig.DEFAULT);
              var renderer = new GPURenderer(device)) {
             assertEquals(0, D3D11Device.runtimeCompilations());
@@ -58,7 +58,7 @@ class D3D11OptimizationTest {
     @Test void lateMaskMatchesImmediateIsolation() {
         Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));
         int usage = GPUTextureUsage.RENDER_TARGET.mask() | GPUTextureUsage.COPY_SRC.mask();
-        try (var device = D3D11GpuHal.createWarp();
+        try (var device = D3D11GPUBackend.createWarp();
              var target = device.createTexture(new GPUTextureDescriptor(64, 64, GPUTextureFormat.BGRA8_UNORM, usage, "Card"));
              var renderer = new GPURenderer(device)) {
             var read = Objects.requireNonNull(device.queryCapability(GPUReadbackCapability.class));

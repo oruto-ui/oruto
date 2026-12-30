@@ -11,7 +11,7 @@ import static org.glavo.oruto.platform.win32.internal.Win32XInputParser.*;
 @NotNullByDefault
 final class Win32Controllers implements ControllerCapability {
     /// Push-driven non-XInput controllers.
-    final Win32RawInputHid hid = new Win32RawInputHid();
+    final Win32RawInputHID hid = new Win32RawInputHID();
     /// Private mailbox timer.
     static final long TIMER = 0x5849;
     /// Event-loop owner.

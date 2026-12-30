@@ -4,8 +4,8 @@ import org.glavo.oruto.spi.gpu.*;
 import java.lang.foreign.*;
 import org.jetbrains.annotations.NotNullByDefault;
 
-import static org.glavo.oruto.gpu.vulkan.internal.VkCall.*;
-import static org.glavo.oruto.gpu.vulkan.internal.VkUtil.*;
+import static org.glavo.oruto.gpu.vulkan.internal.VKCall.*;
+import static org.glavo.oruto.gpu.vulkan.internal.VKUtil.*;
 import static java.lang.foreign.ValueLayout.*;
 
 /// Coherent Vulkan staging, vertex or uniform allocation mapped for its entire lifetime.

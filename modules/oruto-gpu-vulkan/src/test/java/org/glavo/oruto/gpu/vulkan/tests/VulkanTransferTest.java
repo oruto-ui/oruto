@@ -1,7 +1,7 @@
 package org.glavo.oruto.gpu.vulkan.tests;
 
 import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.gpu.vulkan.VulkanGpuHal;
+import org.glavo.oruto.gpu.vulkan.VulkanGPUBackend;
 import org.glavo.oruto.gpu.vulkan.internal.VulkanBuffer;
 import org.glavo.oruto.gpu.vulkan.internal.VulkanDevice;
 import org.glavo.oruto.spi.gpu.*;
@@ -23,12 +23,12 @@ class VulkanTransferTest {
 
     /// Requires a graphics queue but no window system.
     @BeforeEach void available() {
-        Assumptions.assumeTrue(VulkanGpuHal.availablePhysicalDeviceCount() > 0);
+        Assumptions.assumeTrue(VulkanGPUBackend.availablePhysicalDeviceCount() > 0);
     }
 
     /// Updating the middle of a shadow buffer must preserve both ends.
     @Test void partialBuffer() {
-        try (var device = (VulkanDevice) VulkanGpuHal.createDefault()) {
+        try (var device = (VulkanDevice) VulkanGPUBackend.createDefault()) {
             int initial = device.liveHandleCount();
             try (var buffer = (VulkanBuffer) device.createBuffer(
                     new GPUBufferDescriptor(8, GPUBufferUsage.INSTANCE.mask(), true, "Shadow"))) {
@@ -44,7 +44,7 @@ class VulkanTransferTest {
 
     /// Compares exact texel bytes and verifies untouched row padding and adjacent texels.
     @Test void formats() {
-        try (var device = (VulkanDevice) VulkanGpuHal.createDefault(); var arena = Arena.ofConfined()) {
+        try (var device = (VulkanDevice) VulkanGPUBackend.createDefault(); var arena = Arena.ofConfined()) {
             var read = Objects.requireNonNull(device.queryCapability(GPUReadbackCapability.class));
             int initial = device.liveHandleCount();
             for (var format : GPUTextureFormat.values()) {
@@ -81,7 +81,7 @@ class VulkanTransferTest {
     /// Crosses four descriptor pools and both mapped ring boundaries with one mutable source.
     @Test void independentDrawSlices() {
         int width = 1030;
-        try (var device = VulkanGpuHal.createDefault();
+        try (var device = VulkanGPUBackend.createDefault();
              var buffer = device.createBuffer(new GPUBufferDescriptor(64, GPUBufferUsage.INSTANCE.mask(), true, "Box"));
              var target = device.createTexture(new GPUTextureDescriptor(width, 1, GPUTextureFormat.RGBA8_UNORM,
                      GPUTextureUsage.RENDER_TARGET.mask(), "Stripes"))) {
@@ -118,7 +118,7 @@ class VulkanTransferTest {
 
     /// Even two logical devices on the same adapter use disjoint object namespaces.
     @Test void foreignTexture() {
-        try (var device = VulkanGpuHal.createDefault(); var other = VulkanGpuHal.createDefault();
+        try (var device = VulkanGPUBackend.createDefault(); var other = VulkanGPUBackend.createDefault();
              var texture = other.createTexture(new GPUTextureDescriptor(1, 1, GPUTextureFormat.R8_UNORM, USAGE, "Foreign"))) {
             var read = Objects.requireNonNull(device.queryCapability(GPUReadbackCapability.class));
             var dst = MemorySegment.ofArray(new byte[1]);

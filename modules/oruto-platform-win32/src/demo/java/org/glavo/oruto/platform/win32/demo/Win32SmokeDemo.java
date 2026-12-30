@@ -37,7 +37,7 @@ import java.lang.foreign.ValueLayout;
 import org.glavo.oruto.example.gallery.DemoFonts;
 import org.glavo.oruto.example.gallery.DemoPresenter;
 import org.glavo.oruto.example.gallery.OrutoGalleryMain;
-import org.glavo.oruto.gpu.d3d11.D3D11GpuHal;
+import org.glavo.oruto.gpu.d3d11.D3D11GPUBackend;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -95,7 +95,7 @@ public final class Win32SmokeDemo {
             var runtime = new UIRuntime();
             long hwnd = Objects.requireNonNull(window.queryCapability(NativeViewHostCapability.class)).parentNativeHandle();
             var target = Objects.requireNonNull(window.queryCapability(NativeHandleCapability.class));
-            var presenter = new DemoPresenter(window, resources, d3d11 ? new D3D11GpuHal() : null);
+            var presenter = new DemoPresenter(window, resources, d3d11 ? new D3D11GPUBackend() : null);
             // DXGI may synchronously send messages to the owner thread during presentation.
             var mode = d3d11 ? RenderThreadingMode.INLINE : RenderThreadingMode.DEDICATED_RENDER_THREAD;
             try (fonts; presenter; var session = new WindowHostSession(host, window, runtime, (surface, scene, damage) -> {

@@ -23,14 +23,14 @@ final class WebServerSecurityTest {
     /// Startup secret, session cookie and static resources.
     @Test void page() throws Exception {
         try (var host = new WebPlatformHost(); var client = HttpClient.newHttpClient()) {
-            var uri = Objects.requireNonNull(host.baseUri());
+            var uri = Objects.requireNonNull(host.baseURI());
             assertEquals("127.0.0.1", uri.getHost());
             assertEquals(32, Base64.getUrlDecoder().decode(host.authToken()).length);
             var body = HttpResponse.BodyHandlers.ofString();
             for (var path : new String[]{"/", "/?token=wrong"}) {
                 assertEquals(401, client.send(HttpRequest.newBuilder(uri.resolve(path)).build(), body).statusCode());
             }
-            var ok = client.send(HttpRequest.newBuilder(host.authenticatedUri()).build(), body);
+            var ok = client.send(HttpRequest.newBuilder(host.authenticatedURI()).build(), body);
             assertEquals(200, ok.statusCode());
             assertTrue(ok.body().contains("oruto-main"));
             var cookie = ok.headers().firstValue("Set-Cookie").orElseThrow();
@@ -54,7 +54,7 @@ final class WebServerSecurityTest {
     /// The public icon uses its own binary content type and is absent unless the host supplies one.
     @Test void favicon() throws Exception {
         try (var host = new WebPlatformHost(); var client = HttpClient.newHttpClient()) {
-            var uri = Objects.requireNonNull(host.baseUri());
+            var uri = Objects.requireNonNull(host.baseURI());
             var request = HttpRequest.newBuilder(uri.resolve("/favicon.ico")).build();
             var bytes = HttpResponse.BodyHandlers.ofByteArray();
             assertEquals(404, client.send(request, bytes).statusCode());
@@ -65,7 +65,7 @@ final class WebServerSecurityTest {
             assertEquals(200, response.statusCode());
             assertEquals("image/x-icon", response.headers().firstValue("Content-Type").orElseThrow());
             assertArrayEquals(new byte[]{0, 0, 1, 0, -1, -2}, response.body());
-            var page = client.send(HttpRequest.newBuilder(host.authenticatedUri()).build(),
+            var page = client.send(HttpRequest.newBuilder(host.authenticatedURI()).build(),
                     HttpResponse.BodyHandlers.ofString());
             assertTrue(page.body().contains("href='/favicon.ico'"));
         }

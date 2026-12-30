@@ -7,8 +7,8 @@ import org.jetbrains.annotations.NotNullByDefault;
 import java.util.IdentityHashMap;
 import org.jetbrains.annotations.Nullable;
 
-import static org.glavo.oruto.gpu.vulkan.internal.VkCall.*;
-import static org.glavo.oruto.gpu.vulkan.internal.VkUtil.*;
+import static org.glavo.oruto.gpu.vulkan.internal.VKCall.*;
+import static org.glavo.oruto.gpu.vulkan.internal.VKUtil.*;
 import static java.lang.foreign.ValueLayout.*;
 
 /// Records ordered UI and hardware Z-buffered 3D passes with frame-private input data and descriptors.
@@ -255,11 +255,11 @@ final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability {
         in3dPass = true;
         viewport = vp;
         left = vp.x(); top = vp.y(); width = vp.width(); height = vp.height();
-        start3d(colorLoadOp, clearDepth, clearDepthValue);
+        start3D(colorLoadOp, clearDepth, clearDepthValue);
     }
 
     /// Starts or resumes a 3D color+depth render pass using the active attachments and viewport.
-    private void start3d(GPULoadOp colorLoadOp, boolean clearDepth, float clearDepthValue) {
+    private void start3D(GPULoadOp colorLoadOp, boolean clearDepth, float clearDepthValue) {
         var color = java.util.Objects.requireNonNull(target);
         var depth = java.util.Objects.requireNonNull(depthTarget);
         var vp = java.util.Objects.requireNonNull(viewport);
@@ -268,7 +268,7 @@ final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability {
         color.transition(slot.cmd, 2);
         depth.transition(slot.cmd, 3);
 
-        long pass = d.pipelines.pass3d(color.format, colorLoadOp.action(), clearDepth);
+        long pass = d.pipelines.pass3D(color.format, colorLoadOp.action(), clearDepth);
         try (var a = Arena.ofConfined()) {
             var fbInfo = struct(a, 64, 37);
             put(fbInfo, 24, pass);
@@ -355,7 +355,7 @@ final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability {
         if (albedoTexture != null && needsBarrier(tex)) {
             d.vk.cmdEndRenderPass(slot.cmd);
             tex = sampled(tex, depthTarget, null);
-            start3d(GPULoadOp.load(), false, 1f);
+            start3D(GPULoadOp.load(), false, 1f);
         }
 
         var uniforms = slot.uniforms.reserve(GPU3DPipelineKind.UNIFORM_SIZE_BYTES);
@@ -377,7 +377,7 @@ final class VulkanEncoder implements GPUCommandEncoder, GPU3DCapability {
             d.vk.updateDescriptorSets(d.handle, 3, writes, 0, 0L);
 
             d.vk.cmdBindPipeline(slot.cmd, 0,
-                    p.pipeline3d(pipeline, blendState, depthState, cullMode, topology, target.format));
+                    p.pipeline3D(pipeline, blendState, depthState, cullMode, topology, target.format));
             d.vk.cmdBindDescriptorSets(slot.cmd, 0, p.meshLayout, 0, 1, a.allocateFrom(JAVA_LONG, set),
                     1, a.allocateFrom(JAVA_INT, Math.toIntExact(uOffset)));
             d.vk.cmdBindVertexBuffers(slot.cmd, 0, 1, a.allocateFrom(JAVA_LONG, vertices.handle),

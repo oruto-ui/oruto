@@ -239,9 +239,9 @@ public final class AndroidCEntryPoints {
 
     /// Completes an asynchronous URI launch request.
     @CEntryPoint(name = "oruto_android_open_uri_reply")
-    public static void openUriReply(IsolateThread thread, long handle, long reqId, int opened) {
+    public static void openURIReply(IsolateThread thread, long handle, long reqId, int opened) {
         try {
-            AndroidNativeSessionManager.openUriReply(handle, reqId, opened != 0);
+            AndroidNativeSessionManager.openURIReply(handle, reqId, opened != 0);
         } catch (Throwable ignored) {
             // Never unwind across native frames.
         }

@@ -1,7 +1,7 @@
 package org.glavo.oruto.platform.web;
 
 import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.platform.web.internal.protocol.JsonCodec;
+import org.glavo.oruto.platform.web.internal.protocol.JSONCodec;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -17,7 +17,7 @@ record Wire(Map<?, ?> fields) {
         result.put("type", type);
         result.put("surfaceId", surfaceId);
         for (int i = 0; i < pairs.length; i += 2) result.put((String) pairs[i], pairs[i + 1]);
-        return JsonCodec.stringify(result);
+        return JSONCodec.stringify(result);
     }
 
     /// Logical geometry in CSS pixels.

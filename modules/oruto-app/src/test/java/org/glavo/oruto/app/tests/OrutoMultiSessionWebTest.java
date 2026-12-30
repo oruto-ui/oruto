@@ -43,7 +43,7 @@ final class OrutoMultiSessionWebTest {
 
         /// Starts the upgrade without waiting for other browser connections.
         Browser(HttpClient client, WebPlatformHost server) {
-            var base = Objects.requireNonNull(server.baseUri());
+            var base = Objects.requireNonNull(server.baseURI());
             socket = client.newWebSocketBuilder().header("Origin", "http://" + base.getRawAuthority())
                     .header("Cookie", "oruto_session=" + server.authToken())
                     .buildAsync(URI.create("ws://" + base.getRawAuthority() + "/ws"), this);

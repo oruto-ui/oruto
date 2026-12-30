@@ -59,7 +59,7 @@ public final class AndroidSystemFontProvider implements SystemFontProvider {
             try {
                 if (Files.isRegularFile(xmlPath)) {
                     String xml = Files.readString(xmlPath, StandardCharsets.UTF_8);
-                    var parsed = parseFontsXml(xml, fontDir, true);
+                    var parsed = parseFontsXML(xml, fontDir, true);
                     if (!parsed.availableFonts().isEmpty()) return parsed;
                 }
             } catch (IOException ignored) {
@@ -70,10 +70,10 @@ public final class AndroidSystemFontProvider implements SystemFontProvider {
     }
 
     /// Parses an Android `fonts.xml` document with zero reflection.
-    public static AndroidSystemFontProvider parseFontsXml(String xml, Path fontDirectory, boolean requireExistingFiles) {
+    public static AndroidSystemFontProvider parseFontsXML(String xml, Path fontDirectory, boolean requireExistingFiles) {
         var families = new ArrayList<FamilySpec>();
         var aliases = new ArrayList<AliasSpec>();
-        parseXml(xml, families, aliases);
+        parseXML(xml, families, aliases);
 
         var namedFaces = new LinkedHashMap<String, List<SystemFontDescriptor>>();
         var allDescriptors = new ArrayList<SystemFontDescriptor>();
@@ -287,7 +287,7 @@ public final class AndroidSystemFontProvider implements SystemFontProvider {
     }
 
     /// Streaming zero-reflection XML parser collecting `<family>`, `<font>`, `<axis>`, and `<alias>` entries.
-    private static void parseXml(String xml, List<FamilySpec> families, List<AliasSpec> aliases) {
+    private static void parseXML(String xml, List<FamilySpec> families, List<AliasSpec> aliases) {
         int pos = 0;
         int len = xml.length();
         boolean inFamily = false;

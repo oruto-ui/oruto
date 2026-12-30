@@ -7,8 +7,8 @@ import org.jetbrains.annotations.NotNullByDefault;
 import java.util.ArrayList;
 import org.jetbrains.annotations.Nullable;
 
-import static org.glavo.oruto.gpu.vulkan.internal.VkCall.*;
-import static org.glavo.oruto.gpu.vulkan.internal.VkUtil.*;
+import static org.glavo.oruto.gpu.vulkan.internal.VKCall.*;
+import static org.glavo.oruto.gpu.vulkan.internal.VKUtil.*;
 import static java.lang.foreign.ValueLayout.*;
 
 /// Fence-owned commands and upload storage, reused only after retirement.

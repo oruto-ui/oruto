@@ -21,12 +21,12 @@ import static java.lang.foreign.ValueLayout.*;
 /// One Wayland display and its default event queue.
 @SuppressWarnings("restricted")
 @NotNullByDefault
-public final class WaylandHost implements XdgDisplay {
+public final class WaylandHost implements XDGDisplay {
     /// Published desktop geometry.
-    private final org.glavo.oruto.platform.xdg.internal.XdgDisplays topology = new org.glavo.oruto.platform.xdg.internal.XdgDisplays();
+    private final org.glavo.oruto.platform.xdg.internal.XDGDisplays topology = new org.glavo.oruto.platform.xdg.internal.XDGDisplays();
 
     /// Current output snapshot.
-    @Override public org.glavo.oruto.platform.xdg.internal.XdgDisplays topology() { return topology; }
+    @Override public org.glavo.oruto.platform.xdg.internal.XDGDisplays topology() { return topology; }
 
     /// Current blur capability advertised by the background effect manager.
     boolean blurAvailable;
@@ -65,11 +65,11 @@ public final class WaylandHost implements XdgDisplay {
     /// Shared lifetime for the callback and libraries.
     private final Arena arena = Arena.ofShared();
     /// Event writer.
-    final XdgEventLoop loop;
+    final XDGEventLoop loop;
     /// Client ABI.
-    private final XdgCall client;
+    private final XDGCall client;
     /// File descriptor operations.
-    final XdgCall libc;
+    final XDGCall libc;
     /// Transfer workers joined before unloading libc.
     final ExecutorService transfers = Executors.newVirtualThreadPerTaskExecutor();
     /// Object descriptors.
@@ -105,13 +105,13 @@ public final class WaylandHost implements XdgDisplay {
     volatile boolean closing;
 
     /// Negotiates the shell before accepting any windows.
-    public WaylandHost(XdgEventLoop loop) {
+    public WaylandHost(XDGEventLoop loop) {
         this.loop = loop;
         MemorySegment connected = NULL;
         try {
-            client = XdgCall.loadAny(arena, java.util.List.of("libwayland-client.so.0", "libwayland-client.so"), CLIENT);
-            libc = XdgCall.libc(LIBC);
-            var abi = XdgCall.descriptor("ippipp");
+            client = XDGCall.loadAny(arena, java.util.List.of("libwayland-client.so.0", "libwayland-client.so"), CLIENT);
+            libc = XDGCall.libc(LIBC);
+            var abi = XDGCall.descriptor("ippipp");
             var target = MethodHandles.lookup().findVirtual(WaylandHost.class, "route", abi.toMethodType());
             stub = Linker.nativeLinker().upcallStub(target.bindTo(this), abi, arena);
             connected = client.p("wl_display_connect", NULL);
@@ -365,7 +365,7 @@ public final class WaylandHost implements XdgDisplay {
     @Override public boolean prepare() {
         while (client.i("wl_display_prepare_read", display) != 0) check(client.i("wl_display_dispatch_pending", display));
         if (client.i("wl_display_flush", display) >= 0) return false;
-        if (XdgCall.errno() == (XdgCall.bsd() ? 35 : 11)) return true;
+        if (XDGCall.errno() == (XDGCall.bsd() ? 35 : 11)) return true;
         client.v("wl_display_cancel_read", display);
         throw new IllegalStateException("Wayland flush failed");
     }

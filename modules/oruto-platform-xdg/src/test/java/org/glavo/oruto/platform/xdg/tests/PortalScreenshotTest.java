@@ -2,7 +2,7 @@ package org.glavo.oruto.platform.xdg.tests;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.geometry.*;
-import org.glavo.oruto.platform.xdg.internal.XdgDisplays;
+import org.glavo.oruto.platform.xdg.internal.XDGDisplays;
 import org.glavo.oruto.platform.xdg.internal.portal.PortalScreenshot;
 import org.glavo.oruto.spi.host.DisplayInfo;
 import java.lang.foreign.ValueLayout;
@@ -23,7 +23,7 @@ class PortalScreenshotTest {
     /// The signal can precede the method return.
     @Test void cropAndCancel(@TempDir Path directory) throws Exception {
         var path = Files.write(directory.resolve("capture image.png"),Base64.getDecoder().decode(PNG));
-        var topology = new XdgDisplays();
+        var topology = new XDGDisplays();
         var left = new Rect(-8,0,8,16);
         var right = new Rect(0,0,8,16);
         topology.update(List.of(new DisplayInfo(1,"Left",false,left,left,new IntRect(-8,0,8,16),1),

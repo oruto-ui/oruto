@@ -1,7 +1,7 @@
 package org.glavo.oruto.gpu.metal.tests;
 
 import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.gpu.metal.MetalGpuHal;
+import org.glavo.oruto.gpu.metal.MetalGPUBackend;
 import org.glavo.oruto.gpu.metal.internal.MetalBuffer;
 import org.glavo.oruto.gpu.metal.internal.MetalDevice;
 import org.glavo.oruto.spi.gpu.*;
@@ -23,12 +23,12 @@ class MetalTransferTest {
 
     /// Requires a graphics queue but no window system.
     @BeforeEach void available() {
-        Assumptions.assumeTrue((new org.glavo.oruto.gpu.metal.MetalGpuHalProvider().isAvailable() ? 1 : 0) > 0);
+        Assumptions.assumeTrue((new org.glavo.oruto.gpu.metal.MetalGPUBackendProvider().isAvailable() ? 1 : 0) > 0);
     }
 
     /// Updating the middle of a shadow buffer must preserve both ends.
     @Test void partialBuffer() {
-        try (var device = (MetalDevice) MetalGpuHal.createDefault()) {
+        try (var device = (MetalDevice) MetalGPUBackend.createDefault()) {
             int initial = device.liveHandleCount();
             try (var buffer = (MetalBuffer) device.createBuffer(
                     new GPUBufferDescriptor(8, GPUBufferUsage.INSTANCE.mask(), true, "Shadow"))) {
@@ -44,7 +44,7 @@ class MetalTransferTest {
 
     /// Compares exact texel bytes and verifies untouched row padding and adjacent texels.
     @Test void formats() {
-        try (var device = (MetalDevice) MetalGpuHal.createDefault(); var arena = Arena.ofConfined()) {
+        try (var device = (MetalDevice) MetalGPUBackend.createDefault(); var arena = Arena.ofConfined()) {
             var read = Objects.requireNonNull(device.queryCapability(GPUReadbackCapability.class));
             int initial = device.liveHandleCount();
             for (var format : GPUTextureFormat.values()) {
@@ -81,7 +81,7 @@ class MetalTransferTest {
     /// Crosses the staging buffer boundaries with one mutable source.
     @Test void independentDrawSlices() {
         int width = 1030;
-        try (var device = MetalGpuHal.createDefault();
+        try (var device = MetalGPUBackend.createDefault();
              var buffer = device.createBuffer(new GPUBufferDescriptor(64, GPUBufferUsage.INSTANCE.mask(), true, "Box"));
              var target = device.createTexture(new GPUTextureDescriptor(width, 1, GPUTextureFormat.RGBA8_UNORM,
                      GPUTextureUsage.RENDER_TARGET.mask(), "Stripes"))) {
@@ -118,7 +118,7 @@ class MetalTransferTest {
 
     /// Even two logical devices on the same adapter use disjoint object namespaces.
     @Test void foreignTexture() {
-        try (var device = MetalGpuHal.createDefault(); var other = MetalGpuHal.createDefault();
+        try (var device = MetalGPUBackend.createDefault(); var other = MetalGPUBackend.createDefault();
              var texture = other.createTexture(new GPUTextureDescriptor(1, 1, GPUTextureFormat.R8_UNORM, USAGE, "Foreign"))) {
             var read = Objects.requireNonNull(device.queryCapability(GPUReadbackCapability.class));
             var dst = MemorySegment.ofArray(new byte[1]);

@@ -12,7 +12,7 @@ public final class MetalBlendMapper {
 
     /// Metal blend factors for additive RGB and alpha channels.
     @NotNullByDefault
-    public record Factors(int srcRgb, int dstRgb, int srcAlpha, int dstAlpha) {}
+    public record Factors(int srcRGB, int dstRGB, int srcAlpha, int dstAlpha) {}
 
     /// Selects the shader operation before lowering the fixed-function state.
     public static int advanced(GPUPipelineKind kind, GPUBlendState mode) {

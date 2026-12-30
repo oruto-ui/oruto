@@ -3,7 +3,7 @@ package org.glavo.oruto.platform.web.tests;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.platform.web.WebPlatformHost;
-import org.glavo.oruto.platform.web.internal.protocol.JsonCodec;
+import org.glavo.oruto.platform.web.internal.protocol.JSONCodec;
 import org.glavo.oruto.spi.clipboard.*;
 import org.glavo.oruto.spi.host.*;
 import org.glavo.oruto.spi.ime.*;
@@ -34,7 +34,7 @@ class WebPlatformUtilitiesTest {
                 try (var tab = new WebProbe(host)) {
                     tab.await("hello");
                     assertTrue(call(host, () -> desktop.openURI(uri)).join());
-                    assertEquals(uri.toString(), ((Map<?, ?>) JsonCodec.parse(tab.await("open_uri"))).get("uri"));
+                    assertEquals(uri.toString(), ((Map<?, ?>) JSONCodec.parse(tab.await("open_uri"))).get("uri"));
                     var changes = new CountDownLatch(2);
                     host.eventLoop().post(() -> {
                         clipboard.setChangeListener(changes::countDown);
@@ -48,8 +48,8 @@ class WebPlatformUtilitiesTest {
                         clipboard.setChangeListener(null);
                         ime.setActive(true, IMEInputOptions.of(IMEInputMode.SEARCH).withMultiline(true).withAutocorrect(false));
                     });
-                    assertEquals(false, ((Map<?, ?>) JsonCodec.parse(tab.await("clipboard_watch"))).get("enabled"));
-                    var state = (Map<?, ?>) JsonCodec.parse(tab.await("ime_state"));
+                    assertEquals(false, ((Map<?, ?>) JSONCodec.parse(tab.await("clipboard_watch"))).get("enabled"));
+                    var state = (Map<?, ?>) JSONCodec.parse(tab.await("ime_state"));
                     assertEquals("SEARCH", state.get("mode"));
                     assertEquals(true, state.get("multiline"));
                     assertEquals(false, state.get("autocorrect"));

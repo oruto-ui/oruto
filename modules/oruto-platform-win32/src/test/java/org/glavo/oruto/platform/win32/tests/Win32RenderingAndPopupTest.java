@@ -28,7 +28,7 @@ import org.glavo.oruto.image.PixelBuffer;
 import org.glavo.oruto.image.PixelFormat;
 import org.glavo.oruto.platform.win32.PopupPositioner;
 import org.glavo.oruto.platform.win32.Win32PlatformHost;
-import org.glavo.oruto.platform.win32.internal.Win32Ime;
+import org.glavo.oruto.platform.win32.internal.Win32IME;
 import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.ime.IMEInputCapability;
@@ -58,7 +58,7 @@ class Win32RenderingAndPopupTest {
 
     /// Checks each pixel, then losslessly encodes and decodes the same DIB.
     @Test
-    void fractionalDpi() {
+    void fractionalDPI() {
         assumeTrue(System.getProperty("os.name").startsWith("Windows"));
         try (var host = new Win32PlatformHost(); var ui = new UIRuntime()) {
             var window = host.createWindow(WINDOW);
@@ -162,14 +162,14 @@ class Win32RenderingAndPopupTest {
 
     /// Closing an owner retires its remaining child windows.
     @Test
-    void popupReceivesOwnerKeyboardAndIme() {
+    void popupReceivesOwnerKeyboardAndIME() {
         assumeTrue(System.getProperty("os.name").startsWith("Windows"));
         var errors = new ArrayList<Throwable>();
         try (var host = new Win32PlatformHost()) {
             host.setUncaughtUpcallHandler(errors::add);
             var window = host.createWindow(WINDOW);
             long ownerHwnd = Objects.requireNonNull(window.queryCapability(NativeHandleCapability.class)).nativeHandle();
-            var ownerIme = (Win32Ime) Objects.requireNonNull(window.queryCapability(IMEInputCapability.class));
+            var ownerIme = (Win32IME) Objects.requireNonNull(window.queryCapability(IMEInputCapability.class));
             var ui = new UIRuntime();
             try (var session = new WindowHostSession(host, window, ui, new CPUSurfacePresenter()::present,
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {

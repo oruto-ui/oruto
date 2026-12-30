@@ -5,7 +5,7 @@ import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.output.*;
 import java.lang.foreign.*;
 import static org.glavo.oruto.gpu.d3d11.internal.Call.*;
-import static org.glavo.oruto.gpu.d3d11.internal.Com.*;
+import static org.glavo.oruto.gpu.d3d11.internal.COM.*;
 
 /// Copies the typeless render image into a shareable typed texture without conversion.
 @NotNullByDefault
@@ -15,9 +15,9 @@ final class D3D11SharedRenderTarget implements SharedRenderTarget {
     /// Private sRGB render target.
     private final D3D11Texture render;
     /// Owner of the borrowed DXGI handle.
-    private final Com shared;
+    private final COM shared;
     /// Reusable completion query for the copy protected by the sender mutex.
-    private final Com completion;
+    private final COM completion;
     /// Stable receiver metadata.
     private final SharedTextureDescriptor descriptor;
     /// Lifetime guard.

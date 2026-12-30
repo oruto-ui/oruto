@@ -7,7 +7,7 @@ import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.widgets.Box;
 import org.glavo.oruto.media.*;
 import org.glavo.oruto.platform.web.WebPlatformHost;
-import org.glavo.oruto.platform.web.internal.protocol.JsonCodec;
+import org.glavo.oruto.platform.web.internal.protocol.JSONCodec;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.nativeview.*;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -36,7 +36,7 @@ class WebVideoNativeViewTest {
     /// Reads through initial controls up to the next video navigation.
     private static String open(WebProbe tab, int generation) {
         while (true) {
-            var m = (Map<?, ?>) JsonCodec.parse(tab.await("native_view_video"));
+            var m = (Map<?, ?>) JSONCodec.parse(tab.await("native_view_video"));
             if ("open".equals(m.get("op"))) {
                 assertEquals(generation, ((Number) m.get("generation")).intValue());
                 String route = (String) m.get("url");
@@ -82,7 +82,7 @@ class WebVideoNativeViewTest {
             run(host, () -> {
                 try (var tab = new WebProbe(host); var client = HttpClient.newHttpClient()) {
                     tab.await("hello");
-                    var geometry = (Map<?, ?>) JsonCodec.parse(tab.await("native_view_update"));
+                    var geometry = (Map<?, ?>) JSONCodec.parse(tab.await("native_view_update"));
                     assertEquals("VIDEO", geometry.get("kind"));
                     assertEquals(true, geometry.get("visible"));
                     for (String field : new String[]{"x", "clipX"}) assertEquals(10, ((Number) geometry.get(field)).intValue());
@@ -90,10 +90,10 @@ class WebVideoNativeViewTest {
                     for (String field : new String[]{"w", "clipW"}) assertEquals(220, ((Number) geometry.get(field)).intValue());
                     for (String field : new String[]{"h", "clipH"}) assertEquals(144, ((Number) geometry.get(field)).intValue());
                     String path = open(tab, 1);
-                    var base = Objects.requireNonNull(host.baseUri());
+                    var base = Objects.requireNonNull(host.baseURI());
                     var body = HttpResponse.BodyHandlers.ofString();
                     assertEquals(401, client.send(HttpRequest.newBuilder(base.resolve(path)).build(), body).statusCode());
-                    var page = client.send(HttpRequest.newBuilder(Objects.requireNonNull(host.authenticatedUri())).build(), body);
+                    var page = client.send(HttpRequest.newBuilder(Objects.requireNonNull(host.authenticatedURI())).build(), body);
                     assertTrue(page.headers().firstValue("Content-Security-Policy").orElseThrow()
                             .contains("media-src 'self' blob: data: https: http:"));
                     var browser = new Browser(client, base, page.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0]);
@@ -127,20 +127,20 @@ class WebVideoNativeViewTest {
                         assertEquals(next, open(second, 2));
                     }
                     Object id = geometry.get("id");
-                    tab.send(JsonCodec.stringify(Map.of("type", "native_view_video_event", "id", id, "gen", 2,
+                    tab.send(JSONCodec.stringify(Map.of("type", "native_view_video_event", "id", id, "gen", 2,
                             "event", "prepared", "duration", 8.5, "videoWidth", 1280, "videoHeight", 720,
                             "tracks", java.util.List.of(Map.of("id", "fr", "kind", "SUBTITLE", "selected", true)))));
                     until(host, () -> player.state().get() == MediaState.READY);
                     assertEquals(Duration.ofMillis(8500), call(host, player.duration()::get));
                     assertEquals(new Size(1280, 720), call(host, player.videoSize()::get));
                     assertTrue(call(host, () -> player.tracks().get().getFirst().selected()));
-                    tab.send(JsonCodec.stringify(Map.of("type", "native_view_video_event", "id", id, "gen", 2,
+                    tab.send(JSONCodec.stringify(Map.of("type", "native_view_video_event", "id", id, "gen", 2,
                             "event", "state", "state", "PLAYING")));
-                    tab.send(JsonCodec.stringify(Map.of("type", "native_view_video_event", "id", id, "gen", 2,
+                    tab.send(JSONCodec.stringify(Map.of("type", "native_view_video_event", "id", id, "gen", 2,
                             "event", "position", "position", 2.75)));
                     until(host, () -> player.state().get() == MediaState.PLAYING
                             && player.position().get().equals(Duration.ofMillis(2750)));
-                    tab.send(JsonCodec.stringify(Map.of("type", "native_view_video_event", "id", id, "gen", 2,
+                    tab.send(JSONCodec.stringify(Map.of("type", "native_view_video_event", "id", id, "gen", 2,
                             "event", "ended")));
                     until(host, () -> player.state().get() == MediaState.ENDED);
                     host.eventLoop().post(player::stop);

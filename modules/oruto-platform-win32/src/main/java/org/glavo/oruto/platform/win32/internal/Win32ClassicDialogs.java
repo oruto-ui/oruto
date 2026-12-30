@@ -12,7 +12,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 import static org.glavo.oruto.platform.win32.internal.Call.*;
-import static org.glavo.oruto.platform.win32.internal.Win32Abi.*;
+import static org.glavo.oruto.platform.win32.internal.Win32ABI.*;
 import static java.lang.foreign.ValueLayout.*;
 import static java.nio.charset.StandardCharsets.UTF_16LE;
 

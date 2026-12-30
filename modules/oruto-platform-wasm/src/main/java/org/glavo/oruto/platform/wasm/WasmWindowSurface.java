@@ -30,13 +30,13 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
     /// Client callbacks on the browser thread.
     private @Nullable SurfaceEventListener listener;
     /// Browser editing is available only on a DOM-backed surface.
-    private @Nullable WasmIme ime;
+    private @Nullable WasmIME ime;
     /// Browser semantics are absent on raw frame surfaces.
     private @Nullable WasmAccessibility accessibility;
     /// DOM slots exist only for windows opened through WasmCanvas.
     private @Nullable WasmNativeViewHost nativeViews;
     /// Pending or active browser graphics device.
-    private @Nullable WasmBrowserGpu gpu;
+    private @Nullable WasmBrowserGPU gpu;
     /// Whether the page allows presentation.
     private boolean visible = true;
     /// Presentation availability, including zero-sized canvases.
@@ -80,14 +80,14 @@ public final class WasmWindowSurface implements WindowSurface, SoftwarePresentCa
     @Override public SurfaceLifecycleState lifecycleState() { return state; }
 
     /// Attaches the browser editor and child containers before mounting a session.
-    void bindDom(WasmIme ime, WasmNativeViewHost nativeViews, WasmAccessibility accessibility) {
+    void bindDom(WasmIME ime, WasmNativeViewHost nativeViews, WasmAccessibility accessibility) {
         this.accessibility = accessibility;
         this.ime = ime;
         this.nativeViews = nativeViews;
     }
 
     /// Keeps the GPU generation scoped to this surface, including pending requests.
-    void bindGpu(WasmBrowserGpu gpu) { this.gpu = gpu; }
+    void bindGPU(WasmBrowserGPU gpu) { this.gpu = gpu; }
 
     /// Retained CPU damage and outstanding leases cannot cross a context change.
     void releaseSoftwareFrames() {

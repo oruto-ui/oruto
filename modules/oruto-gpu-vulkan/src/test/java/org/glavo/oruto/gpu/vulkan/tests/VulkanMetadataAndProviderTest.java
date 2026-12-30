@@ -1,8 +1,8 @@
 package org.glavo.oruto.gpu.vulkan.tests;
 
-import org.glavo.oruto.gpu.vulkan.VulkanGpuHal;
-import org.glavo.oruto.gpu.vulkan.VulkanGpuHalProvider;
-import org.glavo.oruto.gpu.vulkan.internal.VkCall;
+import org.glavo.oruto.gpu.vulkan.VulkanGPUBackend;
+import org.glavo.oruto.gpu.vulkan.VulkanGPUBackendProvider;
+import org.glavo.oruto.gpu.vulkan.internal.VKCall;
 import org.glavo.oruto.gpu.vulkan.internal.VulkanDevice;
 import org.glavo.oruto.parity.AdapterChecks;
 import org.glavo.oruto.parity.GlyphParity;
@@ -58,9 +58,9 @@ class VulkanMetadataAndProviderTest {
         var surface = System.getProperty("os.name").startsWith("Windows") ? NativeSurfaceKind.WIN32_HWND
                 : System.getProperty("os.name").startsWith("Mac") ? NativeSurfaceKind.MACOS_METAL_LAYER
                 : System.getenv("WAYLAND_DISPLAY") != null ? NativeSurfaceKind.WAYLAND_SURFACE : NativeSurfaceKind.XCB_WINDOW;
-        var adapters = AdapterChecks.verify(new VulkanGpuHalProvider(), surface);
+        var adapters = AdapterChecks.verify(new VulkanGPUBackendProvider(), surface);
         if (adapters.isEmpty()) return;
-        try (var device = VulkanGpuHal.createDefault()) {
+        try (var device = VulkanGPUBackend.createDefault()) {
             var preferred = adapters.stream().filter(GPUAdapterInfo::defaultAdapter).findFirst().orElseThrow();
             assertEquals(preferred.name(), device.capabilities().adapterName());
         }
@@ -70,10 +70,10 @@ class VulkanMetadataAndProviderTest {
     /// All native downcalls must be listed exactly once per distinct signature.
     @Test void metadata() throws IOException {
         String path = "META-INF/native-image/org.glavo.oruto/oruto-gpu-vulkan/reachability-metadata.json";
-        try (@Nullable InputStream stream = VulkanGpuHal.class.getModule().getResourceAsStream(path)) {
+        try (@Nullable InputStream stream = VulkanGPUBackend.class.getModule().getResourceAsStream(path)) {
             assertNotNull(stream, path);
             String json = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-            assertEquals(VkCall.metadata(), json);
+            assertEquals(VKCall.metadata(), json);
             // Android shares the existing four-pointer WSI downcall.
             assertTrue(json.contains(
                     "\"returnType\": \"int\", \"parameterTypes\": [\"void*\", \"void*\", \"void*\", \"void*\"]"));
@@ -87,17 +87,17 @@ class VulkanMetadataAndProviderTest {
                 .filter(p -> p.id().equals("vulkan")).findFirst().orElseThrow();
         assertEquals(GPUBackendKind.VULKAN, provider.kind());
         assertEquals(System.getProperty("os.name").startsWith("Windows") ? 80 : 100, provider.priority());
-        assertInstanceOf(VulkanGpuHal.class, provider.create());
-        int count = VulkanGpuHal.availablePhysicalDeviceCount();
+        assertInstanceOf(VulkanGPUBackend.class, provider.create());
+        int count = VulkanGPUBackend.availablePhysicalDeviceCount();
         System.out.println("Vulkan graphics adapters: " + count);
         if (Boolean.getBoolean("oruto.vulkan.requireDevice")) assertTrue(count > 0);
         assertEquals(count > 0, provider.isAvailable());
-        assertThrows(IllegalArgumentException.class, () -> VulkanGpuHal.createForPhysicalDevice(-1));
+        assertThrows(IllegalArgumentException.class, () -> VulkanGPUBackend.createForPhysicalDevice(-1));
     }
 
     /// Rejects incomplete driver headers and checks corruption recovery for complete caches.
     @Test void cache(@TempDir Path dir) throws IOException {
-        Assumptions.assumeTrue(VulkanGpuHal.availablePhysicalDeviceCount() > 0);
+        Assumptions.assumeTrue(VulkanGPUBackend.availablePhysicalDeviceCount() > 0);
         @Nullable String oldPath = System.setProperty("oruto.vulkan.pipelineCacheDir", dir.toString());
         @Nullable String oldEnabled = System.setProperty("oruto.vulkan.pipelineCache", "true");
         try {
@@ -129,7 +129,7 @@ class VulkanMetadataAndProviderTest {
 
     /// Returns the driver's cache byte count after the device flushes on close.
     private static long render() {
-        var device = (VulkanDevice) VulkanGpuHal.createDefault();
+        var device = (VulkanDevice) VulkanGPUBackend.createDefault();
         try (device) {
             GlyphParity.compare(device);
         }

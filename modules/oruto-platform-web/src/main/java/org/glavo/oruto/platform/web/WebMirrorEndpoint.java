@@ -49,13 +49,13 @@ public final class WebMirrorEndpoint implements AutoCloseable {
 
     /// Forms the initial navigation link.
     private URI uri(String token) {
-        return Objects.requireNonNullElse(host.baseUri(), URI.create("/")).resolve("/?token=" + token);
+        return Objects.requireNonNullElse(host.baseURI(), URI.create("/")).resolve("/?token=" + token);
     }
 
     /// Relative to the proxy origin when using a Unix socket.
-    public URI observeUri() { return uri(config.observeToken()); }
+    public URI observeURI() { return uri(config.observeToken()); }
     /// Privileged link, absent in observation-only mode.
-    public @Nullable URI controlUri() { return config.controlToken() == null ? null : uri(config.controlToken()); }
+    public @Nullable URI controlURI() { return config.controlToken() == null ? null : uri(config.controlToken()); }
     /// Bound filesystem address, absent on TCP.
     public @Nullable Path unixSocketPath() { return host.unixSocketPath(); }
     /// Bound TCP port or -1 on Unix sockets.

@@ -27,7 +27,7 @@ final class Win32PopupSurface extends Win32Surface implements PopupSurface {
     /// Reference coordinate system.
     private final Win32WindowSurface owner;
     /// Bridges IME requests from the non-activating popup to its activated owner HWND.
-    private final Win32PopupIme popupIme;
+    private final Win32PopupIME popupIme;
     /// Current logical placement request.
     private PopupAnchor anchor;
 
@@ -35,7 +35,7 @@ final class Win32PopupSurface extends Win32Surface implements PopupSurface {
     Win32PopupSurface(Win32WindowSurface owner, PopupAnchor anchor, Size size) {
         super(owner.loop, createPopupHandle(owner, anchor, size));
         this.owner = owner;
-        this.popupIme = new Win32PopupIme(owner, this);
+        this.popupIme = new Win32PopupIME(owner, this);
         this.anchor = anchor;
         owner.popups.add(this);
         try {
@@ -98,14 +98,14 @@ final class Win32PopupSurface extends Win32Surface implements PopupSurface {
 
     /// Routes popup IME state and candidate anchors onto the activated owner HWND.
     @NotNullByDefault
-    private static final class Win32PopupIme implements IMEInputCapability {
+    private static final class Win32PopupIME implements IMEInputCapability {
         /// Activated owner receiving OS `WM_IME_*` messages.
         private final Win32WindowSurface owner;
         /// Non-activating popup owning the focused text input.
         private final Win32PopupSurface popup;
 
         /// Connects [popup] IME calls to [owner].
-        Win32PopupIme(Win32WindowSurface owner, Win32PopupSurface popup) {
+        Win32PopupIME(Win32WindowSurface owner, Win32PopupSurface popup) {
             this.owner = owner;
             this.popup = popup;
         }

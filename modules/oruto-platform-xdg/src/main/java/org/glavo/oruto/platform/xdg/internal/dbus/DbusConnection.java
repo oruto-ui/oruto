@@ -2,7 +2,7 @@ package org.glavo.oruto.platform.xdg.internal.dbus;
 
 import org.jetbrains.annotations.*;
 
-import org.glavo.oruto.platform.xdg.internal.XdgCall;
+import org.glavo.oruto.platform.xdg.internal.XDGCall;
 
 import java.io.IOException;
 import java.net.StandardProtocolFamily;
@@ -47,7 +47,7 @@ public final class DbusConnection implements AutoCloseable {
     public static DbusConnection connect(String address) throws IOException {
         @Nullable var path = DbusAddress.parse(address);
         if (path == null) throw new IOException("No Unix path in D-Bus address");
-        return connect(path, Integer.toUnsignedString(XdgCall.uid()));
+        return connect(path, Integer.toUnsignedString(XDGCall.uid()));
     }
 
     /// Authenticates an explicit decimal identity, including on non-POSIX test hosts.

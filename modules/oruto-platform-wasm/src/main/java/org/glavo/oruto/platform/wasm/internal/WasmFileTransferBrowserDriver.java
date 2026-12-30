@@ -40,7 +40,7 @@ public final class WasmFileTransferBrowserDriver implements WasmFileTransferBind
             return;
         }
         String mime = fileMime(file);
-        var url = objectUrl(file);
+        var url = objectURL(file);
         WasmResources.fetch(url.asString(), bytes -> {
             revoke(url);
             if (bytes.length > maxBytes) {
@@ -93,7 +93,7 @@ public final class WasmFileTransferBrowserDriver implements WasmFileTransferBind
 
     /// Exposes a local file temporarily to the binary fetch helper.
     @JS(args = {"file"}, value = "return URL.createObjectURL(file);")
-    private static native JSString objectUrl(JSObject file);
+    private static native JSString objectURL(JSObject file);
 
     /// Releases the temporary object URL after the fetch completes or fails.
     @JS(args = {"url"}, value = "URL.revokeObjectURL(url);")

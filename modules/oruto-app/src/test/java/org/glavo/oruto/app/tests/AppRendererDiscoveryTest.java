@@ -13,8 +13,8 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.font.SVGGlyphRendererProvider;
 import org.glavo.oruto.core.host.VirtualOutputHost;
-import org.glavo.oruto.gpu.web.WebGpuDevice;
-import org.glavo.oruto.gpu.web.WebGpuTransport;
+import org.glavo.oruto.gpu.web.WebGPUDevice;
+import org.glavo.oruto.gpu.web.WebGPUTransport;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.GlyphHintingMode;
 import org.glavo.oruto.scene.GPUSceneRendererProvider;
@@ -150,7 +150,7 @@ public final class AppRendererDiscoveryTest {
     private static GPUSceneRendererProvider stubGPU(AtomicInteger frames, boolean throwLost) {
         return (window, factory, atlasBudgetBytes, subpixel, hinting) -> {
             var transport = new StubTransport(window);
-            var device = new WebGpuDevice(transport, 1024, GPUTextureFormat.BGRA8_UNORM, 0);
+            var device = new WebGPUDevice(transport, 1024, GPUTextureFormat.BGRA8_UNORM, 0);
             var swapchain = new StubSwapchain();
             var closed = new AtomicBoolean();
             return new GPUSceneSession() {
@@ -181,14 +181,14 @@ public final class AppRendererDiscoveryTest {
         @Override public GPUDevice createDevice() { throw new UnsupportedOperationException(); }
     }
 
-    /// Minimal in-memory WebGPU transport satisfying {@link WebGpuDevice}.
+    /// Minimal in-memory WebGPU transport satisfying {@link WebGPUDevice}.
     @NotNullByDefault
-    private record StubTransport(Surface surface) implements WebGpuTransport {
-        @Override public boolean acquire(WebGpuDevice device) { return true; }
-        @Override public void send(WebGpuDevice device, long fence, byte @Unmodifiable [] packet) {
+    private record StubTransport(Surface surface) implements WebGPUTransport {
+        @Override public boolean acquire(WebGPUDevice device) { return true; }
+        @Override public void send(WebGPUDevice device, long fence, byte @Unmodifiable [] packet) {
             device.complete(fence);
         }
-        @Override public void release(WebGpuDevice device) {}
+        @Override public void release(WebGPUDevice device) {}
     }
 
     /// Minimal swapchain double sized to {@link #SIZE}.

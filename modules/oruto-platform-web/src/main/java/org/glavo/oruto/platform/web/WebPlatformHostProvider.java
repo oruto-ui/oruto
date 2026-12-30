@@ -44,10 +44,10 @@ public final class WebPlatformHostProvider implements PlatformHostProvider {
         @Nullable var limit = options.get("web.maxConcurrentSessions");
         if (limit != null) config.maxConcurrentSessions(Integer.parseInt(limit));
         switch (mode) {
-            case "auto" -> config.webGpuEnabled(true).webGl2Enabled(true);
-            case "webgpu" -> config.webGpuEnabled(true).webGl2Enabled(false);
-            case "webgl2" -> config.webGpuEnabled(false).webGl2Enabled(true);
-            case "raster" -> config.webGpuEnabled(false).webGl2Enabled(false);
+            case "auto" -> config.webGPUEnabled(true).webGL2Enabled(true);
+            case "webgpu" -> config.webGPUEnabled(true).webGL2Enabled(false);
+            case "webgl2" -> config.webGPUEnabled(false).webGL2Enabled(true);
+            case "raster" -> config.webGPUEnabled(false).webGL2Enabled(false);
             default -> throw new IllegalArgumentException("Unsupported web.mode: " + mode);
         }
         @Nullable String path = options.get("web.unixSocket");

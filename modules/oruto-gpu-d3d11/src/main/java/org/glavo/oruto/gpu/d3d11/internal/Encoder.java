@@ -261,7 +261,7 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability {
         }
         var rtv = color.attachment();
         var dsv = d.depthAttachment();
-        device.pipelines.ensureMesh3d();
+        device.pipelines.ensureMesh3D();
         target = color;
         depthTarget = d;
         in3dPass = true;
@@ -346,7 +346,7 @@ final class Encoder implements GPUCommandEncoder, GPU3DCapability {
             Map.check(ctx, stagingCb, 0, 4, 0, scratch);
             try {
                 MemorySegment.copy(ub.cpuSlice(uniformOffsetBytes, GPU3DPipelineKind.UNIFORM_SIZE_BYTES), 0,
-                        Com.mapped(scratch, GPU3DPipelineKind.UNIFORM_SIZE_BYTES), 0,
+                        COM.mapped(scratch, GPU3DPipelineKind.UNIFORM_SIZE_BYTES), 0,
                         GPU3DPipelineKind.UNIFORM_SIZE_BYTES);
             } finally {
                 Unmap.run(ctx, stagingCb, 0);

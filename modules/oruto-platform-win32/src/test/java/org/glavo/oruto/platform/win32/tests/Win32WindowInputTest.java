@@ -14,14 +14,14 @@ class Win32WindowInputTest {
     /// Checks x86 and x64 offsets, scales and device data.
     @Test void models() {
         for (int p : new int[]{4, 8}) {
-            var abi = Win32Abi.of(p);
+            var abi = Win32ABI.of(p);
             assertEquals(p == 4 ? 20 : 32, abi.flashInfo.byteSize());
-            assertEquals(p, Win32Abi.offset(abi.flashInfo, "hwnd"));
-            assertEquals(32, Win32Abi.offset(abi.minMaxInfo, "ptMaxTrackSize"));
+            assertEquals(p, Win32ABI.offset(abi.flashInfo, "hwnd"));
+            assertEquals(32, Win32ABI.offset(abi.minMaxInfo, "ptMaxTrackSize"));
             assertEquals(8 + 2 * p, abi.rawHeader.byteSize());
             assertEquals(8 + p, abi.rawDevice.byteSize());
             assertEquals(24, abi.rawMouse.byteSize());
-            assertEquals(12, Win32Abi.offset(abi.rawMouse, "lLastX"));
+            assertEquals(12, Win32ABI.offset(abi.rawMouse, "lLastX"));
             long n = p == 4 ? 88 : 96;
             assertEquals(n, abi.pointerInfo.byteSize());
             assertEquals(n + 24, abi.penInfo.byteSize());

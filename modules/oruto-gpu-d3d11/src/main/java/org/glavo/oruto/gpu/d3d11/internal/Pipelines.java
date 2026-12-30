@@ -8,7 +8,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 import static org.glavo.oruto.gpu.d3d11.internal.Call.*;
-import static org.glavo.oruto.gpu.d3d11.internal.Com.*;
+import static org.glavo.oruto.gpu.d3d11.internal.COM.*;
 import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.*;
 
@@ -16,7 +16,7 @@ import static java.lang.foreign.ValueLayout.*;
 @NotNullByDefault
 final class Pipelines implements AutoCloseable {
     /// Created references in ownership order.
-    private final ArrayList<Com> states = new ArrayList<>();
+    private final ArrayList<COM> states = new ArrayList<>();
     /// Vertex programs by portable pipeline.
     final MemorySegment @Unmodifiable [] vs = new MemorySegment[GPUPipelineKind.values().length];
     /// Pixel programs by portable pipeline.
@@ -72,7 +72,7 @@ final class Pipelines implements AutoCloseable {
     }
 
     /// Retains a reference until device shutdown.
-    private MemorySegment keep(Com com) {
+    private MemorySegment keep(COM com) {
         states.add(com);
         return com.ptr();
     }
@@ -112,7 +112,7 @@ final class Pipelines implements AutoCloseable {
     }
 
     /// Lazily initializes the 3D shader pair, 64-byte vertex input layout, and 256-byte staging constant buffer.
-    void ensureMesh3d() {
+    void ensureMesh3D() {
         if (meshLayout != null) return;
         try (var arena = Arena.ofConfined()) {
             MemorySegment input = NULL;
@@ -225,13 +225,13 @@ final class Pipelines implements AutoCloseable {
         byte[] code = resource(name + ".dxbc");
         if (code.length == 0) {
             compilations++;
-            var source = is3d ? Source3d.HLSL : Source.HLSL;
+            var source = is3d ? Source3D.HLSL : Source.HLSL;
             try (var arena = Arena.ofConfined()) {
                 var output = arena.allocate(ADDRESS);
                 var errors = arena.allocate(ADDRESS);
                 int hr = D3DCompile.result(arena.allocateFrom(JAVA_BYTE, source), (long) source.length, NULL, NULL,
                         NULL, arena.allocateFrom(name), arena.allocateFrom(profile), 0x40800, 0, output, errors);
-                try (@Nullable Com diagnostics = reference(errors); @Nullable Com binary = reference(output)) {
+                try (@Nullable COM diagnostics = reference(errors); @Nullable COM binary = reference(output)) {
                     if (hr < 0 || binary == null || diagnostics != null) {
                         throw new IllegalStateException(name + ": " + (diagnostics == null ? Integer.toHexString(hr)
                                 : readDiagnostics(diagnostics.ptr())));
@@ -258,15 +258,15 @@ final class Pipelines implements AutoCloseable {
 
     /// Lazy fallback avoids generating 3D HLSL source when precompiled DXBC is bundled.
     @NotNullByDefault
-    private static final class Source3d {
+    private static final class Source3D {
         static final byte @Unmodifiable [] HLSL = org.glavo.oruto.shader.ui.Oruto3DShaders.hlslSource()
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 
     /// Takes an optional compiler output.
-    private static @Nullable Com reference(MemorySegment slot) {
+    private static @Nullable COM reference(MemorySegment slot) {
         var ptr = slot.get(ADDRESS, 0);
-        return ptr.address() == 0 ? null : new Com(ptr);
+        return ptr.address() == 0 ? null : new COM(ptr);
     }
 
     /// Releases all shaders and state objects.

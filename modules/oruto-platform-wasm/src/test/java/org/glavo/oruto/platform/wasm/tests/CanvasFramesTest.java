@@ -101,7 +101,7 @@ class CanvasFramesTest implements RawFrameSink {
     }
 
     /// The CPU presenter synchronizes only edited tiles, including a partial tile at the edge.
-    @Test void exactCpuDamage() {
+    @Test void exactCPUDamage() {
         var size = new Size(100, 90);
         RawFrameSink sink = (id, width, height, stride, bgra, pixels, bounds) -> {
             calls++;

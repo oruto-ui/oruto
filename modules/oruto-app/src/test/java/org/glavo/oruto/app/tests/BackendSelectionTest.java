@@ -8,9 +8,9 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.core.widgets.Box;
-import org.glavo.oruto.gpu.d3d11.D3D11GpuHalProvider;
-import org.glavo.oruto.gpu.web.WebGpuDevice;
-import org.glavo.oruto.gpu.web.WebGpuTransport;
+import org.glavo.oruto.gpu.d3d11.D3D11GPUBackendProvider;
+import org.glavo.oruto.gpu.web.WebGPUDevice;
+import org.glavo.oruto.gpu.web.WebGPUTransport;
 import org.glavo.oruto.image.*;
 import org.glavo.oruto.image.spi.ImageEncoder;
 import org.glavo.oruto.platform.win32.Win32PlatformHostProvider;
@@ -106,7 +106,7 @@ public class BackendSelectionTest {
     /// Selects a real DXGI adapter and submits a frame to an invisible native window.
     @Test void nativeAdapter() {
         var platform = new Win32PlatformHostProvider();
-        var provider = new D3D11GpuHalProvider();
+        var provider = new D3D11GPUBackendProvider();
         Assumptions.assumeTrue(platform.isAvailable() && provider.isAvailable());
         var surface = NativeSurfaceKind.WIN32_HWND;
         var adapters = provider.enumerateAdapters(surface);
@@ -141,7 +141,7 @@ public class BackendSelectionTest {
 
     /// In-memory GPU transport that acknowledges complete command streams immediately.
     @NotNullByDefault
-    private static final class Canvas implements GPUBackend, WebGpuTransport {
+    private static final class Canvas implements GPUBackend, WebGPUTransport {
         /// Target window.
         private final Surface surface;
         /// Completed frames.
@@ -158,20 +158,20 @@ public class BackendSelectionTest {
         @Override public Surface surface() { return surface; }
         /// Encodes real commands without a GPU.
         @Override public GPUDevice createDevice() {
-            return new WebGpuDevice(this, 4096, GPUTextureFormat.BGRA8_UNORM, 0);
+            return new WebGPUDevice(this, 4096, GPUTextureFormat.BGRA8_UNORM, 0);
         }
         /// Grants a frame while the connection is live.
-        @Override public boolean acquire(WebGpuDevice device) {
+        @Override public boolean acquire(WebGPUDevice device) {
             if (lost) throw new GPUDeviceLostException("Lost");
             return true;
         }
         /// Completes one frame.
-        @Override public void send(WebGpuDevice device, long fence, byte @Unmodifiable [] packet) {
+        @Override public void send(WebGPUDevice device, long fence, byte @Unmodifiable [] packet) {
             frames++;
             device.complete(fence);
         }
         /// Counts retired generations.
-        @Override public void release(WebGpuDevice device) { releases++; }
+        @Override public void release(WebGPUDevice device) { releases++; }
     }
 
     /// Both startup failure and later device loss retry the same frame before CPU fallback.

@@ -1,9 +1,9 @@
 package org.glavo.oruto.gpu.d3d11.tests;
 
-import org.glavo.oruto.gpu.d3d11.D3D11GpuHal;
-import org.glavo.oruto.gpu.d3d11.D3D11GpuHalProvider;
+import org.glavo.oruto.gpu.d3d11.D3D11GPUBackend;
+import org.glavo.oruto.gpu.d3d11.D3D11GPUBackendProvider;
 import org.glavo.oruto.gpu.d3d11.internal.Call;
-import org.glavo.oruto.gpu.d3d11.internal.DxgiAdapters;
+import org.glavo.oruto.gpu.d3d11.internal.DXGIAdapters;
 import org.glavo.oruto.parity.AdapterChecks;
 import org.glavo.oruto.shader.ui.OrutoUIShaders;
 import org.glavo.oruto.spi.gpu.*;
@@ -31,29 +31,29 @@ class D3D11MetadataAndShaderTest {
             desc.set(JAVA_INT, 260, 0xabcd);
             desc.set(JAVA_LONG, 272, 8L << 30);
             assertEquals(new GPUAdapterInfo("d3d11", GPUBackendKind.D3D11, 0, "GPU Ω", 0x10de, 0xabcd,
-                    GPUAdapterKind.DISCRETE, 8L << 30, null, true), DxgiAdapters.decode(desc, 0));
+                    GPUAdapterKind.DISCRETE, 8L << 30, null, true), DXGIAdapters.decode(desc, 0));
             desc.set(JAVA_INT, 304, 3);
-            assertTrue(DxgiAdapters.decode(desc, 1).isSoftware());
-            assertFalse(DxgiAdapters.decode(desc, 1).defaultAdapter());
+            assertTrue(DXGIAdapters.decode(desc, 1).isSoftware());
+            assertFalse(DXGIAdapters.decode(desc, 1).defaultAdapter());
             desc.set(JAVA_INT, 304, 0);
             desc.set(JAVA_LONG, 272, 128L << 20);
             desc.set(JAVA_INT, 256, 0x8086);
-            assertEquals(GPUAdapterKind.INTEGRATED, DxgiAdapters.decode(desc, 1).kind());
+            assertEquals(GPUAdapterKind.INTEGRATED, DXGIAdapters.decode(desc, 1).kind());
             desc.set(JAVA_INT, 256, 0);
-            assertEquals(GPUAdapterKind.UNKNOWN, DxgiAdapters.decode(desc, 1).kind());
+            assertEquals(GPUAdapterKind.UNKNOWN, DXGIAdapters.decode(desc, 1).kind());
         }
     }
 
     /// Every DXGI index must open its own device, including a listed software adapter.
     @Test void adapters() {
-        var adapters = AdapterChecks.verify(new D3D11GpuHalProvider(), NativeSurfaceKind.WIN32_HWND);
+        var adapters = AdapterChecks.verify(new D3D11GPUBackendProvider(), NativeSurfaceKind.WIN32_HWND);
         if (!adapters.isEmpty()) assertTrue(adapters.getFirst().defaultAdapter());
     }
 
 
     /// Reads from the published driver module.
     private static String resource(String path) throws IOException {
-        try (@Nullable InputStream stream = D3D11GpuHal.class.getModule().getResourceAsStream(path)) {
+        try (@Nullable InputStream stream = D3D11GPUBackend.class.getModule().getResourceAsStream(path)) {
             assertNotNull(stream, path);
             return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
         }
@@ -80,10 +80,10 @@ class D3D11MetadataAndShaderTest {
     /// Eager creation requires every shader to compile and link without warnings.
     @Test void compileWarp() {
         if (!System.getProperty("os.name").startsWith("Windows")) {
-            assertThrows(UnsupportedOperationException.class, D3D11GpuHal::createWarp);
+            assertThrows(UnsupportedOperationException.class, D3D11GPUBackend::createWarp);
             return;
         }
-        try (var device = D3D11GpuHal.createWarp()) {
+        try (var device = D3D11GPUBackend.createWarp()) {
             assertFalse(device.isLost());
             assertNotNull(device.queryCapability(GPUReadbackCapability.class));
         }

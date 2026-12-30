@@ -18,17 +18,17 @@ public final class Win32TrayLayout {
     /// XP accepts the V3 prefix without the Vista balloon icon.
     public static MemorySegment pack(Arena a, MemorySegment owner, int id, int callback, MemorySegment icon,
                                      String tip, boolean vistaOrLater) {
-        var layout = Win32Abi.CURRENT.notifyIcon;
+        var layout = Win32ABI.CURRENT.notifyIcon;
         var p = a.allocate(layout);
-        p.set(JAVA_INT, 0, Win32Abi.CURRENT.traySize(vistaOrLater));
-        p.set(ADDRESS, Win32Abi.offset(layout, "hWnd"), owner);
-        p.set(JAVA_INT, Win32Abi.offset(layout, "uID"), id);
-        p.set(JAVA_INT, Win32Abi.offset(layout, "uFlags"), 7);
-        p.set(JAVA_INT, Win32Abi.offset(layout, "uCallbackMessage"), callback);
-        p.set(ADDRESS, Win32Abi.offset(layout, "hIcon"), icon);
+        p.set(JAVA_INT, 0, Win32ABI.CURRENT.traySize(vistaOrLater));
+        p.set(ADDRESS, Win32ABI.offset(layout, "hWnd"), owner);
+        p.set(JAVA_INT, Win32ABI.offset(layout, "uID"), id);
+        p.set(JAVA_INT, Win32ABI.offset(layout, "uFlags"), 7);
+        p.set(JAVA_INT, Win32ABI.offset(layout, "uCallbackMessage"), callback);
+        p.set(ADDRESS, Win32ABI.offset(layout, "hIcon"), icon);
         int n = Math.min(127,tip.length());
         if (n > 0 && Character.isHighSurrogate(tip.charAt(n-1))) n--;
-        p.setString(Win32Abi.offset(layout, "szTip"), tip.substring(0,n),java.nio.charset.StandardCharsets.UTF_16LE);
+        p.setString(Win32ABI.offset(layout, "szTip"), tip.substring(0,n),java.nio.charset.StandardCharsets.UTF_16LE);
         return p;
     }
 }

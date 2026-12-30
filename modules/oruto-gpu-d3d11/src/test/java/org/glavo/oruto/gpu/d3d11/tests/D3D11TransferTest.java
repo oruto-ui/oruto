@@ -1,7 +1,7 @@
 package org.glavo.oruto.gpu.d3d11.tests;
 
 import org.glavo.oruto.base.color.Color;
-import org.glavo.oruto.gpu.d3d11.D3D11GpuHal;
+import org.glavo.oruto.gpu.d3d11.D3D11GPUBackend;
 import org.glavo.oruto.spi.gpu.*;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
@@ -18,7 +18,7 @@ class D3D11TransferTest {
         Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));
         int uploads = GPUTextureUsage.COPY_DST.mask() | GPUTextureUsage.SAMPLED.mask();
         int attachment = GPUTextureUsage.RENDER_TARGET.mask() | GPUTextureUsage.COPY_SRC.mask();
-        try (var device = D3D11GpuHal.createWarp();
+        try (var device = D3D11GPUBackend.createWarp();
              var mask = device.createTexture(new GPUTextureDescriptor(1, 1, GPUTextureFormat.R8_UNORM, uploads, "Opaque"));
              var target = device.createTexture(new GPUTextureDescriptor(16, 16, GPUTextureFormat.RGBA8_UNORM, attachment, "Grid"));
              var buffer = device.createBuffer(new GPUBufferDescriptor(128, GPUBufferUsage.INSTANCE.mask(), true, "Colors"))) {
@@ -56,7 +56,7 @@ class D3D11TransferTest {
         Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));
         int uploads = GPUTextureUsage.COPY_DST.mask() | GPUTextureUsage.SAMPLED.mask();
         int attachment = GPUTextureUsage.RENDER_TARGET.mask() | GPUTextureUsage.COPY_SRC.mask();
-        try (var device = D3D11GpuHal.createWarp();
+        try (var device = D3D11GPUBackend.createWarp();
              var mask = device.createTexture(new GPUTextureDescriptor(4, 4, GPUTextureFormat.R8_UNORM, uploads, "Mask"));
              var target = device.createTexture(new GPUTextureDescriptor(2, 2, GPUTextureFormat.BGRA8_UNORM, attachment, "Target"));
              var buffer = device.createBuffer(new GPUBufferDescriptor(64, GPUBufferUsage.INSTANCE.mask(), true, "Glyph"))) {

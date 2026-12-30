@@ -53,7 +53,7 @@ class MetalLegacyCompatTest {
         for (int minor = 11; minor <= 14; minor++) {
             var attempts = new ArrayList<Boolean>();
             boolean expected = minor > 11;
-            boolean accepted = MetalLanguageSupport.forVersion(10, minor).compileUi((source, lcd) -> {
+            boolean accepted = MetalLanguageSupport.forVersion(10, minor).compileUI((source, lcd) -> {
                 attempts.add(lcd);
                 assertSame(lcd ? OrutoUIShaders.mslSource() : OrutoUIShaders.mslSourceWithoutLcd(), source);
             });
@@ -65,7 +65,7 @@ class MetalLegacyCompatTest {
     /// A rejection retries without LCD and disables the renderer's dual-source capability.
     @Test void driverRejection() {
         var attempts = new ArrayList<Boolean>();
-        assertFalse(MetalLanguageSupport.forVersion(10, 12).compileUi((source, lcd) -> {
+        assertFalse(MetalLanguageSupport.forVersion(10, 12).compileUI((source, lcd) -> {
             attempts.add(lcd);
             if (source.contains("index(1)")) throw new IllegalStateException("Unsupported output index");
         }));
@@ -75,7 +75,7 @@ class MetalLegacyCompatTest {
     /// Failure of the core shader set still reports both native diagnostics.
     @Test void coreFailure() {
         var failure = assertThrows(IllegalStateException.class, () ->
-                MetalLanguageSupport.forVersion(10, 13).compileUi((source, lcd) -> {
+                MetalLanguageSupport.forVersion(10, 13).compileUI((source, lcd) -> {
                     throw new IllegalStateException(lcd ? "LCD" : "Core");
                 }));
         assertEquals("Core", failure.getMessage());

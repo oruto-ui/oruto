@@ -8,7 +8,7 @@ import org.glavo.oruto.platform.wasm.internal.WasmDesktopLaunchBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmDisplayBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmFileTransferBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmFileTransferBrowserDriver;
-import org.glavo.oruto.platform.wasm.internal.WasmPwaBinding;
+import org.glavo.oruto.platform.wasm.internal.WasmPWABinding;
 import org.glavo.oruto.spi.gpu.GPUDevice;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.ime.IMEEventKind;
@@ -46,19 +46,19 @@ public final class WasmCanvas implements AutoCloseable {
     /// Canvas-local drawing context and reusable ImageData.
     private @Nullable JSObject output;
     /// Last requested GPU generation, including pending negotiation.
-    private @Nullable WasmBrowserGpu gpu;
+    private @Nullable WasmBrowserGPU gpu;
     /// Single-threaded platform owning this canvas.
     private final WasmPlatformHost host;
     /// Window receiving DOM input.
     private final WasmWindowSurface window;
     /// Keyboard and editor binding for this canvas.
-    private final WasmIme ime;
+    private final WasmIME ime;
     /// Accessible DOM projection shared by all renderer generations.
     private final WasmAccessibility accessibility;
     /// Clipboard snapshot shared by browser edit events and application commands.
     private final WasmClipboard clipboard = new WasmClipboard();
     /// Progressive Web App lifecycle bridge bound to `window.__orutoPwa`.
-    private final WasmPwaBinding pwa;
+    private final WasmPWABinding pwa;
     /// System appearance and accessibility preferences from CSS media queries.
     private final WasmAppearanceBinding appearance;
     /// Display gamut and dynamic-range probes from CSS media queries.
@@ -91,8 +91,8 @@ public final class WasmCanvas implements AutoCloseable {
         host = new WasmPlatformHost(() -> (long) (now() * 1_000_000), WasmCanvas::schedule,
                 this::present, this::presentRegion, WasmCanvas::scheduleTimeout);
         host.bindClipboard(clipboard);
-        pwa = WasmPwaBinding.browser(host::checkThread);
-        host.bindPwa(pwa);
+        pwa = WasmPWABinding.browser(host::checkThread);
+        host.bindPWA(pwa);
         appearance = WasmAppearanceBinding.browser(host::checkThread);
         host.bindAppearance(appearance);
         displays = WasmDisplayBinding.browser(host::checkThread);
@@ -103,7 +103,7 @@ public final class WasmCanvas implements AutoCloseable {
         host.bindFileTransfer(fileTransfer);
         window = host.createWindow(new WindowDescriptor("", size(), true, false));
         resize();
-        ime = new WasmIme(element, this::dispatch);
+        ime = new WasmIME(element, this::dispatch);
         nativeViews = new WasmNativeViewHost(element);
         accessibility = new WasmAccessibility(element);
         window.bindDom(ime, nativeViews, accessibility);
@@ -119,7 +119,7 @@ public final class WasmCanvas implements AutoCloseable {
     public WasmWindowSurface window() { return window; }
 
     /// Returns the Progressive Web App lifecycle capability bound to this canvas.
-    public WasmPwaCapability pwa() { return pwa; }
+    public WasmPWACapability pwa() { return pwa; }
 
     /// Registers or clears the listener for files dropped onto or images pasted into the active canvas.
     /// Automatically re-binds across canvas replacements during GPU backend transitions.
@@ -170,24 +170,24 @@ public final class WasmCanvas implements AutoCloseable {
     ///
     /// Software presentation remains available while retrying. Changing context types replaces the
     /// DOM canvas, preserving its attributes and Oruto input. Failed retries leave the canvas intact.
-    public void requestWebGpu(String baseURL, Consumer<@Nullable GPUDevice> ready, Runnable redraw) {
-        requestGpu("webgpu", baseURL, ready, redraw, () -> {});
+    public void requestWebGPU(String baseURL, Consumer<@Nullable GPUDevice> ready, Runnable redraw) {
+        requestGPU("webgpu", baseURL, ready, redraw, () -> {});
     }
 
-    /// Requests WebGL2 with the same lifetime and callbacks as [#requestWebGpu].
+    /// Requests WebGL2 with the same lifetime and callbacks as [#requestWebGPU].
     /// The asset directory must contain webgl2.js and oruto-webgl2-shaders.json.
-    public void requestWebGl2(String baseURL, Consumer<@Nullable GPUDevice> ready, Runnable redraw) {
-        requestWebGl2(baseURL, ready, redraw, () -> {});
+    public void requestWebGL2(String baseURL, Consumer<@Nullable GPUDevice> ready, Runnable redraw) {
+        requestWebGL2(baseURL, ready, redraw, () -> {});
     }
 
     /// Also signals when a lost WebGL2 context becomes available for a new device request.
     /// Another request or closing the window suppresses this notification.
-    public void requestWebGl2(String baseURL, Consumer<@Nullable GPUDevice> ready, Runnable redraw, Runnable restored) {
-        requestGpu("webgl2", baseURL, ready, redraw, Objects.requireNonNull(restored));
+    public void requestWebGL2(String baseURL, Consumer<@Nullable GPUDevice> ready, Runnable redraw, Runnable restored) {
+        requestGPU("webgl2", baseURL, ready, redraw, Objects.requireNonNull(restored));
     }
 
     /// Negotiates one device generation without disturbing a live software frame.
-    private void requestGpu(String api, String baseURL, Consumer<@Nullable GPUDevice> ready, Runnable redraw,
+    private void requestGPU(String api, String baseURL, Consumer<@Nullable GPUDevice> ready, Runnable redraw,
                             Runnable restored) {
         host.checkThread();
         if (closed || window.lifecycleState() == SurfaceLifecycleState.CLOSED
@@ -198,7 +198,7 @@ public final class WasmCanvas implements AutoCloseable {
         // Validate the next device offscreen so the current canvas stays interactive on failure.
         boolean replace = output != null || gpu != null;
         var target = replace ? cloneCanvas(element) : element;
-        gpu = new WasmBrowserGpu(window, target, Objects.requireNonNull(baseURL), api, device -> {
+        gpu = new WasmBrowserGPU(window, target, Objects.requireNonNull(baseURL), api, device -> {
             if (device != null && replace) {
                 replaceCanvas(target);
                 output = null;
@@ -209,7 +209,7 @@ public final class WasmCanvas implements AutoCloseable {
         }, Objects.requireNonNull(redraw), generation -> {
             if (gpu == generation && !closed && window.lifecycleState() != SurfaceLifecycleState.CLOSED) restored.run();
         });
-        window.bindGpu(gpu);
+        window.bindGPU(gpu);
     }
 
     /// Layout uses CSS pixels, independently of the physical backing store.
@@ -404,7 +404,7 @@ public final class WasmCanvas implements AutoCloseable {
     private void replaceCanvas(JSObject next) {
         detach.invoke();
         detachFileDropListener();
-        WasmIme.replaceCanvas(ime.binding, next);
+        WasmIME.replaceCanvas(ime.binding, next);
         nativeViews.replaceCanvas(next);
         accessibility.replaceCanvas(next);
         element = next;

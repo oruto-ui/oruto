@@ -30,8 +30,8 @@ final class WebUnixDomainSocketTest {
              var window = host.createWindow(new WindowDescriptor("Unix", new Size(8, 6), true, true))) {
             assertEquals(-1, host.port());
             assertEquals(path, host.unixSocketPath());
-            assertNull(host.baseUri());
-            assertNull(host.authenticatedUri());
+            assertNull(host.baseURI());
+            assertNull(host.authenticatedURI());
             window.setVisible(true);
             var presenter = Objects.requireNonNull(window.queryCapability(SoftwarePresentCapability.class));
             try (var frame = Objects.requireNonNull(presenter.acquireFrame(8, 6))) {

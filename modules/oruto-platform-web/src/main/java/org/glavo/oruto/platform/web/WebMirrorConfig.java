@@ -39,9 +39,9 @@ public final class WebMirrorConfig {
     /// Requested local binding.
     public WebListenAddress listenAddress() { return server.listenAddress(); }
     /// Whether the browser can negotiate GPU rendering.
-    public boolean webGpuEnabled() { return server.webGpuEnabled(); }
+    public boolean webGPUEnabled() { return server.webGPUEnabled(); }
     /// Whether the browser can negotiate WebGL2 rendering.
-    public boolean webGl2Enabled() { return server.webGl2Enabled(); }
+    public boolean webGL2Enabled() { return server.webGL2Enabled(); }
     /// Explicitly trusted browser origins.
     public @Unmodifiable Set<String> allowedOrigins() { return server.allowedOrigins(); }
     /// Compression level of raster updates.
@@ -76,9 +76,9 @@ public final class WebMirrorConfig {
         /// Adds trusted origins to the local origin.
         public Builder allowedOrigins(Set<String> value) { server.allowedOrigins(value); return this; }
         /// Enables WebGPU negotiation.
-        public Builder webGpuEnabled(boolean value) { server.webGpuEnabled(value); return this; }
+        public Builder webGPUEnabled(boolean value) { server.webGPUEnabled(value); return this; }
         /// Enables or disables WebGL2 negotiation independently of WebGPU.
-        public Builder webGl2Enabled(boolean value) { server.webGl2Enabled(value); return this; }
+        public Builder webGL2Enabled(boolean value) { server.webGL2Enabled(value); return this; }
         /// Selects PNG compression effort.
         public Builder pngCompressionLevel(int value) { server.pngCompressionLevel(value); return this; }
         /// Limits HTTP request headers.

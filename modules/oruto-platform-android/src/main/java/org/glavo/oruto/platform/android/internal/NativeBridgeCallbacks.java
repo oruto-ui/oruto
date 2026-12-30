@@ -138,11 +138,11 @@ public final class NativeBridgeCallbacks implements AndroidHostBridge, AutoClose
     @NotNullByDefault
     public interface Invoker {
         /// Calls `show_ime`.
-        void showIme(long fn, long userData, int mode, int multiline, int autocorrect, int autocapitalize);
+        void showIME(long fn, long userData, int mode, int multiline, int autocorrect, int autocapitalize);
         /// Calls `hide_ime`.
-        void hideIme(long fn, long userData);
+        void hideIME(long fn, long userData);
         /// Calls `update_ime_selection`.
-        void updateImeSelection(long fn, long userData, int start, int end, int compStart, int compEnd);
+        void updateIMESelection(long fn, long userData, int start, int end, int compStart, int compEnd);
         /// Calls `read_clipboard`.
         void readClipboard(long fn, long userData, long requestId);
         /// Calls `write_clipboard`.
@@ -252,7 +252,7 @@ public final class NativeBridgeCallbacks implements AndroidHostBridge, AutoClose
     @Override
     public void showSoftKeyboard(IMEInputOptions options) {
         if (closed || fnShowIme == 0L) return;
-        invoker.showIme(fnShowIme, userData, options.mode().ordinal(),
+        invoker.showIME(fnShowIme, userData, options.mode().ordinal(),
                 options.multiline() ? 1 : 0, options.autocorrect() ? 1 : 0, options.autocapitalize() ? 1 : 0);
     }
 
@@ -260,14 +260,14 @@ public final class NativeBridgeCallbacks implements AndroidHostBridge, AutoClose
     @Override
     public void hideSoftKeyboard() {
         if (closed || fnHideIme == 0L) return;
-        invoker.hideIme(fnHideIme, userData);
+        invoker.hideIME(fnHideIme, userData);
     }
 
     /// Forwards current UTF-16 selection and composing range to JNI.
     @Override
-    public void updateImeSelection(int start, int end, int compStart, int compEnd) {
+    public void updateIMESelection(int start, int end, int compStart, int compEnd) {
         if (closed || fnUpdateImeSelection == 0L) return;
-        invoker.updateImeSelection(fnUpdateImeSelection, userData, start, end, compStart, compEnd);
+        invoker.updateIMESelection(fnUpdateImeSelection, userData, start, end, compStart, compEnd);
     }
 
     /// Initiates an asynchronous clipboard text read completed by [completeClipboardRead].
@@ -288,7 +288,7 @@ public final class NativeBridgeCallbacks implements AndroidHostBridge, AutoClose
         invoker.writeClipboard(fnWriteClipboard, userData, Objects.requireNonNull(text));
     }
 
-    /// Initiates an external URI intent completed by [completeOpenUri].
+    /// Initiates an external URI intent completed by [completeOpenURI].
     @Override
     public CompletableFuture<Boolean> openURI(URI uri) {
         if (closed || fnOpenUri == 0L) return CompletableFuture.completedFuture(false);
@@ -370,7 +370,7 @@ public final class NativeBridgeCallbacks implements AndroidHostBridge, AutoClose
     }
 
     /// Completes a pending external URI launch request.
-    public void completeOpenUri(long requestId, boolean opened) {
+    public void completeOpenURI(long requestId, boolean opened) {
         @Nullable var future = openUriRequests.remove(requestId);
         if (future != null) future.complete(opened);
     }
@@ -423,7 +423,7 @@ public final class NativeBridgeCallbacks implements AndroidHostBridge, AutoClose
 
         /// Calls `show_ime`.
         @Override
-        public void showIme(long fn, long userData, int mode, int multiline, int autocorrect, int autocapitalize) {
+        public void showIME(long fn, long userData, int mode, int multiline, int autocorrect, int autocapitalize) {
             try {
                 CALL_4INT.invokeExact(MemorySegment.ofAddress(fn), MemorySegment.ofAddress(userData),
                         mode, multiline, autocorrect, autocapitalize);
@@ -434,7 +434,7 @@ public final class NativeBridgeCallbacks implements AndroidHostBridge, AutoClose
 
         /// Calls `hide_ime`.
         @Override
-        public void hideIme(long fn, long userData) {
+        public void hideIME(long fn, long userData) {
             try {
                 CALL_VOID_PTR.invokeExact(MemorySegment.ofAddress(fn), MemorySegment.ofAddress(userData));
             } catch (Throwable failure) {
@@ -444,7 +444,7 @@ public final class NativeBridgeCallbacks implements AndroidHostBridge, AutoClose
 
         /// Calls `update_ime_selection`.
         @Override
-        public void updateImeSelection(long fn, long userData, int start, int end, int compStart, int compEnd) {
+        public void updateIMESelection(long fn, long userData, int start, int end, int compStart, int compEnd) {
             try {
                 CALL_4INT.invokeExact(MemorySegment.ofAddress(fn), MemorySegment.ofAddress(userData),
                         start, end, compStart, compEnd);

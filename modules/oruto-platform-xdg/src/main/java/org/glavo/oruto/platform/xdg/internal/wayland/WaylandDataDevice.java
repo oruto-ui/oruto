@@ -209,12 +209,12 @@ final class WaylandDataDevice implements ClipboardCapability {
                 int ready = host.libc.i("poll", poll, 1L, 200);
                 if (ready == 0) continue;
                 if (ready < 0) {
-                    if (XdgCall.errno() == 4) continue;
+                    if (XDGCall.errno() == 4) continue;
                     break;
                 }
                 int n = (int) host.libc.l("read", fd, block, block.byteSize());
                 if (n < 0) {
-                    if (XdgCall.errno() == 4) continue;
+                    if (XDGCall.errno() == 4) continue;
                     break;
                 }
                 if (n == 0) return DataTransfer.builder().putBytes(type.equals(UTF8) ? DataTransfer.TEXT_PLAIN : type,
@@ -263,11 +263,11 @@ final class WaylandDataDevice implements ClipboardCapability {
                 int ready = host.libc.i("poll", poll, 1L, 200);
                 if (ready == 0) continue;
                 if (ready < 0) {
-                    if (XdgCall.errno() == 4) continue;
+                    if (XDGCall.errno() == 4) continue;
                     break;
                 }
                 long n = host.libc.l("write", fd, data.asSlice(at), Math.min(4096, bytes.length - at));
-                if (n < 0 && XdgCall.errno() == 4) continue;
+                if (n < 0 && XDGCall.errno() == 4) continue;
                 if (n <= 0) break;
                 at += n;
             }

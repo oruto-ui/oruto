@@ -8,12 +8,12 @@ import java.util.Objects;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 import org.glavo.oruto.platform.wasm.WasmPlatformHost;
-import org.glavo.oruto.platform.wasm.WasmPwaCapability;
+import org.glavo.oruto.platform.wasm.WasmPWACapability;
 import org.glavo.oruto.platform.wasm.internal.WasmAppearanceBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmDesktopLaunchBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmDisplayBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmFileTransferBinding;
-import org.glavo.oruto.platform.wasm.internal.WasmPwaBinding;
+import org.glavo.oruto.platform.wasm.internal.WasmPWABinding;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.dialog.FileFilter;
 import org.glavo.oruto.spi.dialog.FileOpenRequest;
@@ -159,9 +159,9 @@ final class WasmCapabilitiesParityTest {
     /// `WasmPlatformHost` exposes all bound capabilities and clears/closes managed bindings on teardown.
     @Test void hostQueriesAndClosesAllBoundCapabilities() {
         int[] unsubscribed = {0};
-        var pwa = new WasmPwaBinding(new WasmPwaBinding.Driver() {
-            @Override public @Nullable org.glavo.oruto.platform.wasm.WasmPwaState readState() { return null; }
-            @Override public Runnable subscribe(Consumer<org.glavo.oruto.platform.wasm.WasmPwaState> onChange) {
+        var pwa = new WasmPWABinding(new WasmPWABinding.Driver() {
+            @Override public @Nullable org.glavo.oruto.platform.wasm.WasmPWAState readState() { return null; }
+            @Override public Runnable subscribe(Consumer<org.glavo.oruto.platform.wasm.WasmPWAState> onChange) {
                 return () -> unsubscribed[0]++;
             }
             @Override public void promptInstall(Consumer<Boolean> outcome) { outcome.accept(false); }
@@ -184,7 +184,7 @@ final class WasmCapabilitiesParityTest {
 
         var host = new WasmPlatformHost(System::nanoTime, _ -> {}, (_, _, _, _, _, _, _) -> {});
         assertNull(host.queryCapability(ClipboardCapability.class));
-        assertNull(host.queryCapability(WasmPwaCapability.class));
+        assertNull(host.queryCapability(WasmPWACapability.class));
         assertNull(host.queryCapability(SystemAppearanceCapability.class));
         assertNull(host.queryCapability(DesktopLaunchCapability.class));
         assertNull(host.queryCapability(FileTransferCapability.class));
@@ -199,13 +199,13 @@ final class WasmCapabilitiesParityTest {
             }
         });
 
-        host.bindPwa(pwa);
+        host.bindPWA(pwa);
         host.bindAppearance(appearance);
         host.bindDisplays(displays);
         host.bindDesktopLaunch(launch);
         host.bindFileTransfer(transfer);
 
-        assertSame(pwa, host.queryCapability(WasmPwaCapability.class));
+        assertSame(pwa, host.queryCapability(WasmPWACapability.class));
         assertSame(appearance, host.queryCapability(SystemAppearanceCapability.class));
         assertSame(displays, host.queryCapability(DisplayTopologyCapability.class));
         assertSame(launch, host.queryCapability(DesktopLaunchCapability.class));
@@ -221,7 +221,7 @@ final class WasmCapabilitiesParityTest {
 
         host.close();
         assertEquals(3, unsubscribed[0]);
-        assertNull(host.queryCapability(WasmPwaCapability.class));
+        assertNull(host.queryCapability(WasmPWACapability.class));
         assertNull(host.queryCapability(SystemAppearanceCapability.class));
         assertNull(host.queryCapability(DisplayTopologyCapability.class));
         assertNull(host.queryCapability(DesktopLaunchCapability.class));

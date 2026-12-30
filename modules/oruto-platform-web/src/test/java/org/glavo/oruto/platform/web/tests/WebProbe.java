@@ -1,7 +1,7 @@
 package org.glavo.oruto.platform.web.tests;
 
 import org.glavo.oruto.platform.web.WebPlatformHost;
-import org.glavo.oruto.platform.web.internal.protocol.JsonCodec;
+import org.glavo.oruto.platform.web.internal.protocol.JSONCodec;
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -56,7 +56,7 @@ final class WebProbe implements WebSocket.Listener, AutoCloseable {
 
     /// Opens a same-origin WebSocket using the server's published endpoint.
     WebProbe(WebPlatformHost host) {
-        this(Objects.requireNonNull(host.baseUri()), host.authToken() == null ? null : "oruto_session=" + host.authToken());
+        this(Objects.requireNonNull(host.baseURI()), host.authToken() == null ? null : "oruto_session=" + host.authToken());
     }
 
     /// Connects using the specified navigation credential or session cookie.
@@ -146,7 +146,7 @@ final class WebProbe implements WebSocket.Listener, AutoCloseable {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
         while (System.nanoTime() < deadline) {
             String json = take(controls, deadline, type);
-            if (type.equals(((Map<?, ?>) JsonCodec.parse(json)).get("type"))) return json;
+            if (type.equals(((Map<?, ?>) JSONCodec.parse(json)).get("type"))) return json;
         }
         throw new AssertionError("Missing " + type);
     }

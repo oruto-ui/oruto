@@ -22,8 +22,8 @@ import org.glavo.oruto.gpu.vulkan.internal.*;
 class VulkanSharedExportTest {
     /// Exercise the active adapter when available.
     @Test void export() {
-        Assumptions.assumeTrue(new VulkanGpuHalProvider().isAvailable());
-        try (var device = (VulkanDevice) VulkanGpuHal.createDefault()) {
+        Assumptions.assumeTrue(new VulkanGPUBackendProvider().isAvailable());
+        try (var device = (VulkanDevice) VulkanGPUBackend.createDefault()) {
             var cap = device.queryCapability(SharedTextureExportCapability.class);
             assertNotNull(cap);
             var imports = device.queryCapability(SharedTextureImportCapability.class);

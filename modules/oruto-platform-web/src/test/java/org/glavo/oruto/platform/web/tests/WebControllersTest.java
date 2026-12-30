@@ -3,7 +3,7 @@ package org.glavo.oruto.platform.web.tests;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.platform.web.*;
-import org.glavo.oruto.platform.web.internal.protocol.JsonCodec;
+import org.glavo.oruto.platform.web.internal.protocol.JSONCodec;
 import org.glavo.oruto.spi.controller.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.surface.SurfaceEventListener;
@@ -46,8 +46,8 @@ class WebControllersTest {
             remote.setListener(listener);
             run(host, () -> {
                 try (var normal = new WebProbe(host);
-                     var observe = new WebProbe(endpoint.observeUri(), null);
-                     var control = new WebProbe(Objects.requireNonNull(endpoint.controlUri()), null)) {
+                     var observe = new WebProbe(endpoint.observeURI(), null);
+                     var control = new WebProbe(Objects.requireNonNull(endpoint.controlURI()), null)) {
                     normal.await("controller_watch");
                     observe.await("hello");
                     control.await("controller_watch");
@@ -62,7 +62,7 @@ class WebControllersTest {
                         var pad = call(host, () -> driver.connectedControllers().getFirst());
                         assertEquals(ControllerGlyphStyle.PLAYSTATION, pad.glyphStyle());
                         assertTrue(call(host, () -> driver.setRumble(pad.id(), 2, -1, 20)));
-                        var msg = (Map<?, ?>) JsonCodec.parse(tab.await("controller_rumble"));
+                        var msg = (Map<?, ?>) JSONCodec.parse(tab.await("controller_rumble"));
                         assertEquals(2, ((Number) msg.get("id")).intValue());
                         assertEquals(1, ((Number) msg.get("low")).floatValue());
                         tab.send("{\"type\":\"controller_disconnected\",\"id\":2}");

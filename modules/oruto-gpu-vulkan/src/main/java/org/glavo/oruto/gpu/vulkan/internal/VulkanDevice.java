@@ -13,8 +13,8 @@ import java.util.function.LongConsumer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
-import static org.glavo.oruto.gpu.vulkan.internal.VkCall.*;
-import static org.glavo.oruto.gpu.vulkan.internal.VkUtil.*;
+import static org.glavo.oruto.gpu.vulkan.internal.VKCall.*;
+import static org.glavo.oruto.gpu.vulkan.internal.VKUtil.*;
 import static java.lang.foreign.ValueLayout.*;
 
 /// Single-owner logical device with ordered graphics and transfer submissions.
@@ -38,7 +38,7 @@ public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, Sha
     /// Primary graphics timeline.
     private final QueueKey key = new QueueKey(GENERATION.incrementAndGet(), 0);
     /// Dispatch table owner.
-    final VkLoader vk;
+    final VKLoader vk;
     /// Physical adapter.
     final long physical;
     /// Logical device.
@@ -86,7 +86,7 @@ public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, Sha
 
     /// Counts eligible devices without retaining a native instance.
     public static int count() {
-        try (var loader = new VkLoader()) {
+        try (var loader = new VKLoader()) {
             return loader.adapters().size();
         } catch (UnsupportedOperationException | IllegalCallerException | LinkageError unavailable) {
             return 0;
@@ -95,10 +95,10 @@ public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, Sha
 
     /// Describes physical devices without creating a logical device, queue or surface.
     public static @Unmodifiable List<GPUAdapterInfo> enumerateAdapters() {
-        try (var loader = new VkLoader()) {
+        try (var loader = new VKLoader()) {
             var adapters = loader.physicalAdapters();
-            @Nullable var preferred = adapters.stream().filter(VkLoader.Adapter::eligible)
-                    .max(Comparator.comparingInt(VkLoader.Adapter::rank)).orElse(null);
+            @Nullable var preferred = adapters.stream().filter(VKLoader.Adapter::eligible)
+                    .max(Comparator.comparingInt(VKLoader.Adapter::rank)).orElse(null);
             var result = new ArrayList<GPUAdapterInfo>(adapters.size());
             var memory = loader.arena.allocate(1024, 8);
             for (var adapter : adapters) {
@@ -147,7 +147,7 @@ public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, Sha
 
     /// Transfers loader ownership to the logical device only after successful initialization.
     private static VulkanDevice open(int index, boolean physicalIndex) {
-        var loader = new VkLoader();
+        var loader = new VKLoader();
         try {
             if (physicalIndex) {
                 var devices = loader.physicalAdapters();
@@ -160,7 +160,7 @@ public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, Sha
             if (index >= adapters.size()) throw new IllegalArgumentException("Unknown Vulkan adapter " + index);
             var adapter = index >= 0 ? adapters.get(index) : adapters.stream()
                     .filter(a -> index == -1 || (index == -3) == (a.rank() == 0))
-                    .max(Comparator.comparingInt(VkLoader.Adapter::rank))
+                    .max(Comparator.comparingInt(VKLoader.Adapter::rank))
                     .orElseThrow(() -> new UnsupportedOperationException("No matching Vulkan graphics adapter"));
             return new VulkanDevice(loader, adapter);
         } catch (RuntimeException | Error failure) {
@@ -170,7 +170,7 @@ public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, Sha
     }
 
     /// Enables only supported features and available WSI extensions.
-    private VulkanDevice(VkLoader loader, VkLoader.Adapter adapter) {
+    private VulkanDevice(VKLoader loader, VKLoader.Adapter adapter) {
         vk = loader;
         physical = adapter.physical();
         family = adapter.family();
@@ -256,7 +256,7 @@ public final class VulkanDevice implements GPUDevice, GPUReadbackCapability, Sha
             lost = true;
             throw new GPUDeviceLostException("VK_ERROR_DEVICE_LOST");
         }
-        VkLoader.success(result);
+        VKLoader.success(result);
     }
 
     /// Number of outstanding API handles, excluding device internals.

@@ -15,7 +15,7 @@ import static java.lang.foreign.ValueLayout.*;
 
 /// Shared wl_surface and xdg_surface lifecycle.
 @NotNullByDefault
-abstract class WaylandSurface extends XdgSurface {
+abstract class WaylandSurface extends XDGSurface {
     /// Display owner.
     final WaylandHost host;
     /// Optional seat text input bound to this surface.

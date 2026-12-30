@@ -2,7 +2,7 @@ package org.glavo.oruto.gpu.d3d11.tests;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
-import org.glavo.oruto.gpu.d3d11.D3D11GpuHal;
+import org.glavo.oruto.gpu.d3d11.D3D11GPUBackend;
 import org.glavo.oruto.gpu.d3d11.internal.D3D11Device;
 import org.glavo.oruto.platform.win32.Win32PlatformHost;
 import org.glavo.oruto.render.gpu.*;
@@ -30,7 +30,7 @@ class D3D11SwapchainAndWin32Test {
         var descriptor = new GPUTextureDescriptor(16, 16, GPUTextureFormat.BGRA8_UNORM, usage, "Clip");
         try (var host = new Win32PlatformHost();
              var window = host.createWindow(new WindowDescriptor("WARP", new Size(16, 16), false, false));
-             var device = (D3D11Device) D3D11GpuHal.createWarp();
+             var device = (D3D11Device) D3D11GPUBackend.createWarp();
              var chain = device.createSwapchain(window, 16, 16, FramePacingConfig.DEFAULT);
              var target = device.createTexture(descriptor);
              var fallback = device.createTexture(descriptor);
@@ -78,7 +78,7 @@ class D3D11SwapchainAndWin32Test {
         var cards = DisplayList.record(c -> c.fillCircle(50, 50, 33, Brush.solid(Color.BLACK)));
         try (var host = new Win32PlatformHost();
              var window = host.createWindow(new WindowDescriptor("WARP", new Size(200, 100), false, false));
-             var device = D3D11GpuHal.createWarp();
+             var device = D3D11GPUBackend.createWarp();
              var renderer = new GPURenderer(device, tracker);
              var chain = device.createSwapchain(window, 200, 100, FramePacingConfig.DEFAULT)) {
             for (int frame = 1; frame <= 4; frame++) {

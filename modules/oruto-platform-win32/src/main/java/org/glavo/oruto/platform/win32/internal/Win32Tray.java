@@ -54,11 +54,11 @@ final class Win32Tray implements TrayCapability, AutoCloseable {
                     bits.set(JAVA_BYTE, i + 3, (byte) alpha);
                 }
                 mask = CreateBitmap.handle(w, h, 1, 1, a.allocate(((w + 15L) / 16) * 2 * h));
-                var layout = Win32Abi.CURRENT.icon;
+                var layout = Win32ABI.CURRENT.icon;
                 var spec = a.allocate(layout);
                 spec.set(JAVA_INT, 0, 1);
-                spec.set(ADDRESS, Win32Abi.offset(layout, "hbmMask"), mask);
-                spec.set(ADDRESS, Win32Abi.offset(layout, "hbmColor"), bitmap);
+                spec.set(ADDRESS, Win32ABI.offset(layout, "hbmMask"), mask);
+                spec.set(ADDRESS, Win32ABI.offset(layout, "hbmColor"), bitmap);
                 return CreateIconIndirect.handle(spec);
             } finally {
                 if (mask.address() != 0) DeleteObject.number(mask);
@@ -162,7 +162,7 @@ final class Win32Tray implements TrayCapability, AutoCloseable {
                 if (Shell_NotifyIconW.number(op, data) != 0) return true;
                 if (op != 0 || !fullSize) return false;
                 fullSize = false;
-                data.set(JAVA_INT, 0, Win32Abi.CURRENT.traySize(false));
+                data.set(JAVA_INT, 0, Win32ABI.CURRENT.traySize(false));
                 return Shell_NotifyIconW.number(op, data) != 0;
             }
         }

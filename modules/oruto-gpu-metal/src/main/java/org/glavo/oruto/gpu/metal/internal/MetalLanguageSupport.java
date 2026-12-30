@@ -17,7 +17,7 @@ public record MetalLanguageSupport(long languageVersion, boolean supportsDualSou
     }
 
     /// Returns whether the accepted library includes LCD stages. Preserves both diagnostics on failure.
-    public boolean compileUi(BiConsumer<String, Boolean> compiler) {
+    public boolean compileUI(BiConsumer<String, Boolean> compiler) {
         if (supportsDualSourceBlending) {
             try {
                 compiler.accept(OrutoUIShaders.mslSource(), true);

@@ -23,7 +23,7 @@ val generateWebGpuAssets = tasks.register<JavaExec>("generateWebGpuAssets") {
     description = "Generate standalone WebGPU and WebGL2 modules and shaders for browser-local applications."
     javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
     classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set("org.glavo.oruto.platform.web.internal.protocol.WebGpuAssets")
+    mainClass.set("org.glavo.oruto.platform.web.internal.protocol.WebGPUAssets")
     outputs.dir(webGpuDirectory)
     args(webGpuDirectory.get().asFile.absolutePath)
 }

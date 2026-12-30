@@ -21,8 +21,8 @@ import org.glavo.oruto.gpu.metal.internal.*;
 class MetalSharedExportTest {
     /// Exercise the active adapter when available.
     @Test void export() {
-        Assumptions.assumeTrue(new MetalGpuHalProvider().isAvailable());
-        try (var device = (MetalDevice) MetalGpuHal.createDefault()) {
+        Assumptions.assumeTrue(new MetalGPUBackendProvider().isAvailable());
+        try (var device = (MetalDevice) MetalGPUBackend.createDefault()) {
             var cap = device.queryCapability(SharedTextureExportCapability.class);
             assertNotNull(cap);
             var imports = device.queryCapability(org.glavo.oruto.spi.external.SharedTextureImportCapability.class);

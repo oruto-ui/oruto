@@ -10,7 +10,7 @@ import org.glavo.oruto.scene.resource.SceneAlphaMode;
 import org.glavo.oruto.scene.resource.SceneImageView;
 import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
-import org.glavo.oruto.gpu.d3d11.D3D11GpuHal;
+import org.glavo.oruto.gpu.d3d11.D3D11GPUBackend;
 import org.glavo.oruto.render.gpu.*;
 import org.glavo.oruto.scene.tree.Scene;
 import org.glavo.oruto.spi.external.ExternalSharedFrame;
@@ -29,7 +29,7 @@ import org.glavo.oruto.spi.ime.IMEEventKind;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.platform.win32.Win32PlatformHost;
 import org.glavo.oruto.platform.win32.internal.Win32EventLoop;
-import org.glavo.oruto.platform.xdg.XdgPlatformHost;
+import org.glavo.oruto.platform.xdg.XDGPlatformHost;
 import org.glavo.oruto.spi.host.*;
 import org.glavo.oruto.spi.nativeview.*;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -93,7 +93,7 @@ class WebView2LiveTest {
     @Test void xdgSlot() {
         Assumptions.assumeTrue(System.getProperty("os.name").matches("Linux|.*BSD")
                 && (System.getenv("DISPLAY") != null || System.getenv("WAYLAND_DISPLAY") != null));
-        try (var host = new XdgPlatformHost()) { slot(host); }
+        try (var host = new XDGPlatformHost()) { slot(host); }
     }
     /// Exercises the installed Evergreen runtime.
     @Test void browser() throws Exception {
@@ -209,7 +209,7 @@ class WebView2LiveTest {
 
     /// Samples the captured texture on another thread and device, rejecting any upload fallback.
     private static void sharedComposite(WindowHostSession session, Scene scene, int w, int h) {
-        try (var device = D3D11GpuHal.createDefault()) {
+        try (var device = D3D11GPUBackend.createDefault()) {
             var imports = Objects.requireNonNull(device.queryCapability(SharedTextureImportCapability.class));
             if (!imports.supportsSharedImport()) return;
             var downloads = Objects.requireNonNull(device.queryCapability(GPUReadbackCapability.class));
@@ -328,7 +328,7 @@ class WebView2LiveTest {
 
     /// The original red frame survives subsequent edits, a resize and producer shutdown.
     private static void verifyRetiredFrame(ExternalSharedFrame frame) {
-        try (var device = D3D11GpuHal.createDefault()) {
+        try (var device = D3D11GPUBackend.createDefault()) {
             var imports = Objects.requireNonNull(device.queryCapability(SharedTextureImportCapability.class));
             if (!imports.supportsSharedImport()) return;
             try (var old = imports.importSharedTexture(frame.descriptor())) {

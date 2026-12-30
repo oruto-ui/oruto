@@ -5,7 +5,7 @@ import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.host.*;
 import org.glavo.oruto.platform.web.WebPlatformHost;
-import org.glavo.oruto.platform.web.internal.protocol.JsonCodec;
+import org.glavo.oruto.platform.web.internal.protocol.JSONCodec;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.nativeview.*;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
@@ -38,15 +38,15 @@ class WebNativeViewTest {
             run(host, () -> {
                 try (var tab = new WebProbe(host)) {
                     tab.await("hello");
-                    var geometry = (Map<?,?>) JsonCodec.parse(tab.await("native_view_update"));
+                    var geometry = (Map<?,?>) JSONCodec.parse(tab.await("native_view_update"));
                     assertEquals(240, ((Number) geometry.get("w")).intValue());
-                    String path = (String) ((Map<?,?>) JsonCodec.parse(tab.await("native_view_iframe"))).get("url");
+                    String path = (String) ((Map<?,?>) JSONCodec.parse(tab.await("native_view_iframe"))).get("url");
                     try (var client = HttpClient.newHttpClient()) {
-                        var uri = Objects.requireNonNull(host.baseUri()).resolve(path);
+                        var uri = Objects.requireNonNull(host.baseURI()).resolve(path);
                         var request = HttpRequest.newBuilder(uri);
                         var body = HttpResponse.BodyHandlers.ofString();
                         assertEquals(401, client.send(request.build(), body).statusCode());
-                        var page = client.send(HttpRequest.newBuilder(Objects.requireNonNull(host.authenticatedUri())).build(), body);
+                        var page = client.send(HttpRequest.newBuilder(Objects.requireNonNull(host.authenticatedURI())).build(), body);
                         assertFalse(page.headers().firstValue("Content-Security-Policy").orElseThrow().contains("unsafe-inline"));
                         request.header("Cookie", page.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0]);
                         var frame = client.send(request.build(), body);
@@ -56,13 +56,13 @@ class WebNativeViewTest {
                         assertTrue(csp.contains("sandbox allow-scripts;"));
                         assertTrue(csp.contains("frame-ancestors 'self'"));
                         host.eventLoop().post(controller::reload);
-                        var next = (Map<?,?>) JsonCodec.parse(tab.await("native_view_iframe"));
+                        var next = (Map<?,?>) JSONCodec.parse(tab.await("native_view_iframe"));
                         assertNotEquals(path, next.get("url"));
                         assertEquals(404, client.send(request.build(), body).statusCode());
                     } catch (java.io.IOException | InterruptedException error) {
                         throw new AssertionError(error);
                     }
-                    tab.send(JsonCodec.stringify(Map.of("type","native_view_message","id",geometry.get("id"),
+                    tab.send(JSONCodec.stringify(Map.of("type","native_view_message","id",geometry.get("id"),
                             "channel","echo","payload","received")));
                     assertEquals("received", result.orTimeout(5,TimeUnit.SECONDS).join());
                     host.eventLoop().post(() -> {

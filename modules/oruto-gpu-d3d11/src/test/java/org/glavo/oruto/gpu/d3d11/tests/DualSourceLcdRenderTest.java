@@ -3,7 +3,7 @@ package org.glavo.oruto.gpu.d3d11.tests;
 import org.jetbrains.annotations.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
-import org.glavo.oruto.gpu.d3d11.D3D11GpuHal;
+import org.glavo.oruto.gpu.d3d11.D3D11GPUBackend;
 import org.glavo.oruto.gpu.d3d11.internal.D3D11Device;
 import org.glavo.oruto.render.gpu.*;
 import org.glavo.oruto.scene.tree.*;
@@ -45,11 +45,11 @@ final class DualSourceLcdRenderTest {
         return bytes;
     }
 
-    @Test void warpMatchesCpu() {
+    @Test void warpMatchesCPU() {
         org.junit.jupiter.api.Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));
         var scene = Scene.of(1, new Size(32, 32), 1, Color.BLACK, new DisplayListNode(1, Point.ZERO, tape()));
         int usage = GPUTextureUsage.RENDER_TARGET.mask() | GPUTextureUsage.COPY_SRC.mask();
-        try (var device = D3D11GpuHal.createWarp();
+        try (var device = D3D11GPUBackend.createWarp();
              var target = device.createTexture(new GPUTextureDescriptor(32, 32, GPUTextureFormat.RGBA8_UNORM, usage, "LCD"));
              var renderer = new GPURenderer(device)) {
             renderer.configureText(SubpixelLayout.RGB_HORIZONTAL, GlyphHintingMode.NONE);

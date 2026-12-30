@@ -8,7 +8,7 @@ import org.jetbrains.annotations.Nullable;
 import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.*;
 import static org.glavo.oruto.platform.win32.internal.Call.*;
-import static org.glavo.oruto.platform.win32.internal.Win32Abi.*;
+import static org.glavo.oruto.platform.win32.internal.Win32ABI.*;
 
 /// Window-manager operations and native idle requirements.
 @NotNullByDefault
@@ -107,7 +107,7 @@ public final class Win32WindowPolicy {
         if (placement != null || limits.equals(WindowSizeConstraints.UNCONSTRAINED)) return;
         try (var a = Arena.ofConfined()) {
             var out = MemorySegment.ofAddress(address).reinterpret(CURRENT.minMaxInfo.byteSize());
-            int dpi = Win32Dpi.window(window.hwnd);
+            int dpi = Win32DPI.window(window.hwnd);
             var r = borders(a, dpi);
             int dx = r.get(JAVA_INT, 8) - r.get(JAVA_INT, 0);
             int dy = r.get(JAVA_INT, 12) - r.get(JAVA_INT, 4);
@@ -128,7 +128,7 @@ public final class Win32WindowPolicy {
         var next = limits.constrain(size);
         if (next.equals(size)) return;
         try (var a = Arena.ofConfined()) {
-            int dpi = Win32Dpi.window(window.hwnd);
+            int dpi = Win32DPI.window(window.hwnd);
             var r = borders(a, dpi);
             SetWindowPos.check(window.hwnd, NULL, 0, 0,
                     outer(next.width(), dpi, r.get(JAVA_INT, 8) - r.get(JAVA_INT, 0)),

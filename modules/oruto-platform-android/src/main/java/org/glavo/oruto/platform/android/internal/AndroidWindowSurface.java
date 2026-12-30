@@ -51,7 +51,7 @@ public final class AndroidWindowSurface implements WindowSurface, NativeHandleCa
     /// Display topology updated alongside surface metrics.
     private final AndroidDisplays displays;
     /// Surface-scoped IME adapter queried by `WindowHostSession`.
-    private final AndroidIme ime;
+    private final AndroidIME ime;
     /// Surface-scoped accessibility adapter queried by `WindowHostSession`.
     private final AndroidAccessibility accessibility;
     /// Input normalizer translating Android `MotionEvent` batches.
@@ -97,7 +97,7 @@ public final class AndroidWindowSurface implements WindowSurface, NativeHandleCa
 
     /// Creates an initially hibernated Android primary window surface.
     public AndroidWindowSurface(AndroidNativeOps ops, AndroidEventLoop loop, AndroidHostBridge bridge,
-                         AndroidDisplays displays, AndroidIme ime, AndroidAccessibility accessibility,
+                         AndroidDisplays displays, AndroidIME ime, AndroidAccessibility accessibility,
                          WindowDescriptor descriptor) {
         this.ops = Objects.requireNonNull(ops);
         this.loop = Objects.requireNonNull(loop);

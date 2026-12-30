@@ -73,13 +73,13 @@ final class NativeMirror implements SurfacePresenter, SurfaceEventListener, Wind
             badge.accept(endpoint.observerCount(), endpoint.controllerCount());
             window.requestWakeup();
         });
-        System.out.println("Observe " + endpoint.observeUri());
-        if (endpoint.controlUri() != null) System.out.println("Remote control " + endpoint.controlUri());
+        System.out.println("Observe " + endpoint.observeURI());
+        if (endpoint.controlURI() != null) System.out.println("Remote control " + endpoint.controlURI());
     }
 
     /// Negotiates GPU and PNG against the actual native event loop.
     void smoke(PlatformHost host, boolean accelerate) {
-        WebDemoProbe.run(host, endpoint.observeUri(), accelerate);
+        WebDemoProbe.run(host, endpoint.observeURI(), accelerate);
     }
 
     /// Connects the native UI writer and popup lifecycle.

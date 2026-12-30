@@ -22,7 +22,7 @@ final class MockAndroidHostBridge implements AndroidHostBridge {
     final CopyOnWriteArrayList<IMEInputOptions> shownKeyboards = new CopyOnWriteArrayList<>();
     /// Count of `hideSoftKeyboard` requests.
     final AtomicInteger hideKeyboardCount = new AtomicInteger();
-    /// Recorded `updateImeSelection` tuples.
+    /// Recorded `updateIMESelection` tuples.
     final CopyOnWriteArrayList<String> imeSelections = new CopyOnWriteArrayList<>();
     /// Recorded clipboard text writes.
     final CopyOnWriteArrayList<String> writtenClipboard = new CopyOnWriteArrayList<>();
@@ -66,7 +66,7 @@ final class MockAndroidHostBridge implements AndroidHostBridge {
 
     /// Records an IME selection range update.
     @Override
-    public void updateImeSelection(int start, int end, int compStart, int compEnd) {
+    public void updateIMESelection(int start, int end, int compStart, int compEnd) {
         imeSelections.add(start + ":" + end + ":" + compStart + ":" + compEnd);
     }
 

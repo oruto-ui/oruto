@@ -6,7 +6,7 @@ import org.glavo.oruto.base.geometry.IntRect;
 import org.glavo.oruto.platform.wasm.internal.WasmAppearanceBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmDisplayBinding;
 import org.glavo.oruto.platform.wasm.internal.WasmFileTransferBinding;
-import org.glavo.oruto.platform.wasm.internal.WasmPwaBinding;
+import org.glavo.oruto.platform.wasm.internal.WasmPWABinding;
 import org.glavo.oruto.spi.clipboard.ClipboardCapability;
 import org.glavo.oruto.spi.dialog.FileTransferCapability;
 import org.glavo.oruto.spi.host.DesktopLaunchCapability;
@@ -118,7 +118,7 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
     /// DOM clipboard service, absent for raw frame hosts.
     private @Nullable WasmClipboard clipboard;
     /// Optional Progressive Web App lifecycle capability owned by the browser canvas.
-    private @Nullable WasmPwaCapability pwa;
+    private @Nullable WasmPWACapability pwa;
     /// Optional system appearance capability bound by the browser canvas.
     private @Nullable SystemAppearanceCapability appearance;
     /// Optional display topology capability bound by the browser canvas.
@@ -164,7 +164,7 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
     }
 
     /// Binds or clears the Progressive Web App capability exposed by this host.
-    public void bindPwa(@Nullable WasmPwaCapability pwa) {
+    public void bindPWA(@Nullable WasmPWACapability pwa) {
         checkThread();
         if (closed) throw new IllegalStateException("Browser host closed");
         this.pwa = pwa;
@@ -202,7 +202,7 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
         if (type == WakeLockCapability.class) return type.cast(wake);
         if (type == ClipboardCapability.class) return type.cast(clipboard);
-        if (type == WasmPwaCapability.class) return type.cast(pwa);
+        if (type == WasmPWACapability.class) return type.cast(pwa);
         if (type == SystemAppearanceCapability.class) return type.cast(appearance);
         if (type == DisplayTopologyCapability.class) return type.cast(displays);
         if (type == DesktopLaunchCapability.class) return type.cast(desktopLaunch);
@@ -314,7 +314,7 @@ public final class WasmPlatformHost implements PlatformHost, HostEventLoop {
                 if (boundClipboard != null) boundClipboard.close();
             } finally {
                 try {
-                    if (boundPwa instanceof WasmPwaBinding binding) binding.close();
+                    if (boundPwa instanceof WasmPWABinding binding) binding.close();
                 } finally {
                     try {
                         if (boundAppearance instanceof WasmAppearanceBinding binding) binding.close();
