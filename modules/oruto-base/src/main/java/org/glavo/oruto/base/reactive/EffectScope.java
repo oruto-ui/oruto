@@ -107,14 +107,32 @@ public final class EffectScope implements AutoCloseable {
         return new TentativeScope(child(dispatch));
     }
 
+    /// Returns an idempotent O(1) subscription handle that unlinks {@code entry} and invokes its cleanup once.
+    private Subscription detachable(Entry entry) {
+        return () -> {
+            context.checkThread();
+            if (entry.removed || disposed) return;
+            unlink(entry);
+            Signal.untracked(entry.action);
+        };
+    }
+
     /// Registers a cleanup. Newer callbacks run first.
-    public void onDispose(Runnable cleanup) {
+    /// The returned {@link Subscription} detaches and invokes {@code cleanup} immediately once.
+    public Subscription onDispose(Runnable cleanup) {
         checkActive();
-        append(Objects.requireNonNull(cleanup));
+        return detachable(append(Objects.requireNonNull(cleanup)));
+    }
+
+    /// Attaches an external {@link Subscription} to be unsubscribed when this scope closes.
+    public Subscription own(Subscription subscription) {
+        Objects.requireNonNull(subscription, "subscription");
+        return onDispose(subscription::unsubscribe);
     }
 
     /// Tracks a callback immediately, discarding its subscriptions on initial failure.
-    public void effect(Runnable fn) {
+    /// The returned {@link Subscription} disposes and unlinks the effect in O(1).
+    public Subscription effect(Runnable fn) {
         checkActive();
         var effect = new Effect(scheduler, Objects.requireNonNull(fn));
         var entry = append(effect::dispose);
@@ -125,6 +143,7 @@ public final class EffectScope implements AutoCloseable {
             effect.dispose();
             throw ex;
         }
+        return detachable(entry);
     }
 
     /// True from the start of disposal, including inside cleanup callbacks.
