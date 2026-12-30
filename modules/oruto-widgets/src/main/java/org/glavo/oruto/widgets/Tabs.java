@@ -87,9 +87,9 @@ public final class Tabs<K> extends Component {
                 .crossAxisAlignment(org.glavo.oruto.core.widgets.CrossAxisAlignment.STRETCH)
                 .children(workspace() ? new Strip() : bar, org.glavo.oruto.core.widgets.FlexItem.grow(1)
                         .applyTo(Switch.of(current, page -> {
-                            if (page.isEmpty()) return new Panel();
+                            if (page.isEmpty()) return new Panel<>(null, this);
                             var item = page.get();
-                            return new Panel().children(item.content().get()).semanticName(item.label());
+                            return new Panel<>(item.key(), this).children(item.content().get()).semanticName(item.label());
                         })));
         body.onNavigation(cx -> {
             if (cx.isDefaultPrevented()) return;
@@ -253,7 +253,29 @@ public final class Tabs<K> extends Component {
 
     /// Names the page independently from its descendants.
     @NotNullByDefault
-    private static final class Panel extends ContainerWidget {
+    private static final class Panel<K> extends ContainerWidget {
+        /// Key of the tab owning this panel, or null for an empty fallback panel.
+        private final @Nullable K key;
+        /// Owning tab group for bring-into-view activation.
+        private final Tabs<K> owner;
+
+        /// Creates a panel associated with {@code key}.
+        Panel(@Nullable K key, Tabs<K> owner) {
+            this.key = key;
+            this.owner = owner;
+            if (key != null) {
+                onBringIntoView(event -> {
+                    if (!key.equals(owner.selectedKey())) {
+                        int i = owner.index(key);
+                        if (i >= 0) {
+                            owner.bar.move(i, true, false);
+                            event.markRevealed();
+                        }
+                    }
+                });
+            }
+        }
+
         /// Exposes the selected content region.
         @Override public SemanticRole semanticRole() { return SemanticRole.TAB_PANEL; }
 

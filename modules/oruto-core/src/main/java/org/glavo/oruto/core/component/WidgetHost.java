@@ -619,6 +619,9 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
         for (var child : node.children) updateDepth(child, depth + 1);
     }
 
+    /// Hook for runtime-level bookkeeping immediately after a widget mount commits.
+    protected void onWidgetMounted(Widget node) {}
+
     /// Binds a node with a tentative lifetime and rolls back descendants before propagating an error.
     private void attach(Widget node, Environment env) {
         node.host = this;
@@ -649,6 +652,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
                     recover(boundary, failure);
                 }
                 attempt.commit();
+                onWidgetMounted(node);
                 dirty(node, DirtyDomain.STYLE.mask() | DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask());
             } catch (RuntimeException | Error failure) {
                 dispose(node, failure);

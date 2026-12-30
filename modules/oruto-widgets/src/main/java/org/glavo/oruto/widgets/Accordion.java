@@ -103,7 +103,9 @@ public final class Accordion extends Component {
             nodes.add(item.trailing() == null ? button : Flex.create(FlexDirection.INLINE).gap(8)
                     .crossAxisAlignment(CrossAxisAlignment.CENTER)
                     .children(FlexItem.grow(1).applyTo(button), new ContentSlot(item.trailing())));
-            nodes.add(keep ? Box.create().clipContent(true).child(new Disclosure.Retained(item.content().get(), open))
+            nodes.add(keep ? Box.create().clipContent(true).child(new Disclosure.Retained(item.content().get(), open, () -> {
+                        if (!expanded.peek().contains(item.id())) toggle(item.id());
+                    }))
                     : Show.when(open::get, item.content()));
         }
         var body = Flex.create(FlexDirection.BLOCK).crossAxisAlignment(CrossAxisAlignment.STRETCH)

@@ -1,6 +1,7 @@
 package org.glavo.oruto.core.widgets;
 
 import org.glavo.oruto.core.animation.TransactionPolicy;
+import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.CommitPhase;
@@ -33,7 +34,7 @@ import java.util.Objects;
 /// Sections share one realization budget. Measured length changes preserve the reading key.
 @NotNullByDefault
 public final class SliverViewport extends ContainerWidget
-        implements ScrollableViewport, OverlayPainter, HoverBoundary, SliverHost {
+        implements ScrollableViewport, BringIntoViewParticipant, OverlayPainter, HoverBoundary, SliverHost {
     /// Elevated direct slots never enter the global overlay registry.
     private final IdentityHashMap<Widget, Integer> elevatedSlots = new IdentityHashMap<>();
     /// Mount and source dependencies, including nested descriptors.
@@ -296,6 +297,31 @@ public final class SliverViewport extends ContainerWidget
         interruptSnap();
         driver.animateTo(axis, next, duration);
         return this;
+    }
+
+    /// Scrolls along this viewport's axis to reveal a bubbling target and relays upward.
+    @Override public void handleBringIntoView(BringIntoViewEvent event) {
+        Rect rect = event.targetRect();
+        BringIntoViewOptions options = event.options();
+        boolean horiz = axis == ScrollAxis.HORIZONTAL;
+        double raw = BringIntoViewOptions.computeAxisDelta(
+                horiz ? rect.x() : rect.y(),
+                horiz ? rect.width() : rect.height(),
+                viewport,
+                horiz ? options.horizontalAlignmentRatio() : options.verticalAlignmentRatio());
+        double next = raw == 0d ? offset : Math.clamp(offset + raw, 0d, limit());
+        double applied = next - offset;
+        if (applied != 0d) {
+            if (options.animate() && !environment().get(Environment.REDUCED_MOTION)) {
+                animateTo(next, Duration.ofMillis(200));
+            } else {
+                scrollTo(next);
+            }
+            event.setTargetRect(horiz
+                    ? new Rect(rect.x() - (float) applied, rect.y(), rect.width(), rect.height())
+                    : new Rect(rect.x(), rect.y() - (float) applied, rect.width(), rect.height()));
+            event.markRevealed();
+        }
     }
 
     /// Shared input, chaining and physics configuration.

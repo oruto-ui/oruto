@@ -43,6 +43,10 @@ public final class VideoView extends Widget implements OverlayPainter {
     private @Nullable ImageHandle poster;
     /// Allows the last unmount to suspend playback.
     private boolean pauseOnUnmount = true;
+    /// Opt-in automatic pause when scrolled completely outside effective viewport.
+    private boolean pauseWhenOffscreen;
+    /// True only when playback was paused by offscreen visibility tracking.
+    private boolean pausedByOffscreen;
     /// Detaches this mount from frame delivery.
     private @Nullable Runnable detach;
 
@@ -125,6 +129,35 @@ public final class VideoView extends Widget implements OverlayPainter {
         return this;
     }
 
+    /// Whether playback automatically pauses while this view is completely offscreen.
+    public boolean pauseWhenOffscreen() {
+        return pauseWhenOffscreen;
+    }
+
+    /// Enables or disables automatic pause/resume driven by effective-viewport visibility.
+    public VideoView pauseWhenOffscreen(boolean enabled) {
+        checkMutation();
+        if (pauseWhenOffscreen == enabled) return this;
+        pauseWhenOffscreen = enabled;
+        pausedByOffscreen = false;
+        onEffectiveViewportChanged(enabled ? this::handleEffectiveViewport : null);
+        return this;
+    }
+
+    /// Pauses active playback when clipped offscreen and resumes when visible again.
+    private void handleEffectiveViewport(EffectiveViewport viewport) {
+        if (!pauseWhenOffscreen || player.isClosed()) return;
+        if (viewport.visibilityRatio() <= 0f) {
+            if (player.state().peek() == MediaState.PLAYING) {
+                pausedByOffscreen = true;
+                player.pause();
+            }
+        } else if (pausedByOffscreen) {
+            pausedByOffscreen = false;
+            player.play();
+        }
+    }
+
     /// Coalesces frame notifications and watches metadata separately from playback state.
     @Override protected void onMount() {
         var ui = environment().get(Environment.UI_EXECUTOR);
@@ -183,6 +216,7 @@ public final class VideoView extends Widget implements OverlayPainter {
 
     /// Stops notifications before pausing. Nested reconciliation must defer reactive writes.
     @Override protected void onUnmount() {
+        pausedByOffscreen = false;
         wakeLocks = null;
         releaseWakeLock();
         if (detach == null) return;

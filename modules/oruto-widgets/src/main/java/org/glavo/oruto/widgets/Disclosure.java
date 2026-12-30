@@ -59,7 +59,7 @@ public final class Disclosure extends Component {
                 .controlStyle(ControlStyle.QUIET).expansion(expanded::get);
         var header = trailing == null ? button
                 : Flex.create(FlexDirection.INLINE).gap(8).children(button, new ContentSlot(trailing));
-        Widget body = keep ? Box.create().clipContent(true).child(new Retained(content.get(), expanded))
+        Widget body = keep ? Box.create().clipContent(true).child(new Retained(content.get(), expanded, () -> change.accept(true)))
                 : Show.when(expanded::get, content);
         return Flex.create(FlexDirection.BLOCK).children(header, body);
     }
@@ -71,11 +71,28 @@ public final class Disclosure extends Component {
         /// Keeps local state without exposing collapsed controls to keyboard focus.
         private final ReadableSignal<Boolean> expanded;
 
-        Retained(Widget child, ReadableSignal<Boolean> expanded) {
+        Retained(Widget child, ReadableSignal<Boolean> expanded, @Nullable Runnable onExpand) {
             this.expanded = expanded;
             this.child = new ContentSlot(child);
             children(this.child);
             focusScope(org.glavo.oruto.core.focus.FocusScopeConfig.DEFAULT.withInert(!expanded.peek()));
+            if (onExpand != null) {
+                onBringIntoView(event -> {
+                    if (!expanded.peek()) {
+                        onExpand.run();
+                        event.markRevealed();
+                        event.markHandled();
+                        var source = event.originalSource();
+                        var opts = event.options();
+                        var guard = source.mountGuard();
+                        runtime().scheduleAfterCommit(() -> {
+                            if (guard.isAlive() && expanded.peek()) {
+                                source.bringIntoView(opts);
+                            }
+                        });
+                    }
+                });
+            }
         }
         @Override protected void onMount() {
             watchLayout(() -> {

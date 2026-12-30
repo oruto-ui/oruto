@@ -5,6 +5,7 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.MountGuard;
 import java.util.IdentityHashMap;
 import org.jetbrains.annotations.Unmodifiable;
+import org.glavo.oruto.core.scroll.BringIntoViewOptions;
 import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.glavo.oruto.core.widgets.VirtualList;
 import org.glavo.oruto.core.DirtyDomain;
@@ -596,32 +597,14 @@ public final class FocusManager {
         return false;
     }
 
-    /// Scrolls nested viewports from inside out.
+    /// Scrolls nested viewports from inside out via the bubbling bring-into-view protocol.
     private static void reveal(HitTestSnapshot snapshot, FocusTarget target) {
-        @Nullable var entry = snapshot.entry(target.widget(), target.partId());
-        if (entry == null) return;
-        var r = entry.worldBounds();
-        double x = r.x(), y = r.y();
-        for (@Nullable var p = target.widget().parent(); p != null; p = p.parent()) {
-            if (!(p instanceof ScrollableViewport scroll)) continue;
-            @Nullable var viewport = snapshot.entry(p, null);
-            if (viewport == null) continue;
-            var v = viewport.worldBounds();
-            double dx = shift(x, r.width(), v.x(), v.width());
-            double dy = shift(y, r.height(), v.y(), v.height());
-            @Nullable var hx = scroll.horizontalScrollPosition();
-            @Nullable var vy = scroll.verticalScrollPosition();
-            double prevX = hx == null ? 0 : hx.offset(), prevY = vy == null ? 0 : vy.offset();
-            scroll.scrollByClamped(dx, dy);
-            if (hx != null) x -= hx.offset() - prevX;
-            if (vy != null) y -= vy.offset() - prevY;
-        }
-    }
-
-    /// Minimizes movement with up to four logical pixels of padding.
-    private static double shift(double start, double size, double origin, double extent) {
-        double margin = Math.clamp((extent - size) / 2, 0, 4);
-        double offset = start - origin;
-        return offset < margin ? offset - margin : Math.max(0, offset + size + margin - extent);
+        Widget widget = target.widget();
+        if (!widget.isMounted()) return;
+        @Nullable var part = target.partId() == null ? null : snapshot.part(widget, target.partId());
+        var options = part == null
+                ? BringIntoViewOptions.MINIMAL_INSTANT
+                : BringIntoViewOptions.MINIMAL_INSTANT.withTargetRect(part.localBounds());
+        widget.bringIntoView(options);
     }
 }

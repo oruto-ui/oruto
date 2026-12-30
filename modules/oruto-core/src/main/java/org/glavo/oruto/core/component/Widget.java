@@ -44,12 +44,18 @@ import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.layout.BoxConstraints;
+import org.glavo.oruto.core.layout.EffectiveViewport;
 import org.glavo.oruto.core.layout.IntrinsicContext;
 import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutGeometry;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.layout.LayoutParticipant;
+import org.glavo.oruto.core.internal.PaintOrder;
+import org.glavo.oruto.core.scroll.BringIntoViewEvent;
+import org.glavo.oruto.core.scroll.BringIntoViewOptions;
+import org.glavo.oruto.core.scroll.BringIntoViewParticipant;
+import org.glavo.oruto.core.scroll.ScrollableViewport;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleBuilder;
 import org.glavo.oruto.core.style.StyleInspection;
@@ -100,6 +106,12 @@ public abstract class Widget implements LayoutParticipant {
     private static final PropertyKey<Boolean> UNREDACTED = new PropertyKey<>();
     /// Optional focus-chain contextual values keyed by identity.
     private static final PropertyKey<Map<FocusedValueKey<?>, Object>> FOCUSED_VALUES = new PropertyKey<>();
+    /// Optional bubbling bring-into-view handler.
+    private static final PropertyKey<Consumer<BringIntoViewEvent>> BRING_INTO_VIEW = new PropertyKey<>();
+    /// Optional effective-viewport visibility listener.
+    private static final PropertyKey<Consumer<EffectiveViewport>> EFFECTIVE_VIEWPORT_LISTENER = new PropertyKey<>();
+    /// Optional lazily created signal for effective-viewport visibility.
+    private static final PropertyKey<Signal<EffectiveViewport>> EFFECTIVE_VIEWPORT_SIGNAL = new PropertyKey<>();
     /// Optional pointer registration.
     private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<PointerEvent>>>> POINTER = new PropertyKey<>();
     /// Optional keyboard registration.
@@ -753,6 +765,103 @@ public abstract class Widget implements LayoutParticipant {
     public final Map<FocusedValueKey<?>, Object> localFocusedValuesMap() {
         @Nullable Map<FocusedValueKey<?>, Object> map = property(FOCUSED_VALUES);
         return map == null ? Map.of() : map;
+    }
+
+    /// Installs or clears a handler invoked during bubbling {@link #bringIntoView} traversal.
+    public final Widget onBringIntoView(@Nullable Consumer<BringIntoViewEvent> handler) {
+        checkMutation();
+        store(BRING_INTO_VIEW, handler);
+        return this;
+    }
+
+    /// Bubbles a minimal animated reveal request from this widget up the tree.
+    public final void bringIntoView() {
+        bringIntoView(BringIntoViewOptions.MINIMAL);
+    }
+
+    /// Bubbles a reveal request with {@code options} from this widget up the tree.
+    /// If layout geometry is not yet available, defers once until after the next commit.
+    public final void bringIntoView(BringIntoViewOptions options) {
+        Objects.requireNonNull(options, "options");
+        dispatchBringIntoView(options, true);
+    }
+
+    /// Executes synchronous bubbling reveal traversal with optional one-shot deferral.
+    private void dispatchBringIntoView(BringIntoViewOptions options, boolean allowDefer) {
+        if (!isMounted()) throw new IllegalStateException("Detached widget");
+        host().checkThread();
+        @Nullable LayoutGeometry geo = layoutGeometry();
+        if (geo == null) {
+            if (allowDefer) {
+                var guard = mountGuard();
+                runtime().scheduleAfterCommit(() -> {
+                    if (guard.isAlive()) dispatchBringIntoView(options, false);
+                });
+            }
+            return;
+        }
+        Rect initial = options.targetRect() != null
+                ? options.targetRect()
+                : new Rect(0f, 0f, geo.logicalBounds().width(), geo.logicalBounds().height());
+        var event = new BringIntoViewEvent(this, initial, options);
+        Widget child = this;
+        for (@Nullable Widget ancestor = child.parent; ancestor != null; child = ancestor, ancestor = ancestor.parent) {
+            Rect rect = event.targetRect();
+            if (child.layoutGeometry() != null) {
+                Rect cb = PaintOrder.bounds(child);
+                rect = new Rect(rect.x() + cb.x(), rect.y() + cb.y(), rect.width(), rect.height());
+            }
+            if (ancestor instanceof ScrollableViewport vp) {
+                rect = new Rect(
+                        rect.x() - (float) vp.scrollTranslationX(),
+                        rect.y() - (float) vp.scrollTranslationY(),
+                        rect.width(), rect.height());
+            }
+            event.setTargetRect(rect);
+            @Nullable Consumer<BringIntoViewEvent> handler = ancestor.property(BRING_INTO_VIEW);
+            if (handler != null) {
+                handler.accept(event);
+                if (event.isHandled()) return;
+            }
+            if (ancestor instanceof BringIntoViewParticipant participant) {
+                participant.handleBringIntoView(event);
+                if (event.isHandled()) return;
+            }
+        }
+    }
+
+    /// Registers or clears an opt-in callback notified after commit when clipped visibility changes.
+    public final Widget onEffectiveViewportChanged(@Nullable Consumer<EffectiveViewport> listener) {
+        checkMutation();
+        store(EFFECTIVE_VIEWPORT_LISTENER, listener);
+        if (isMounted()) runtime().syncEffectiveViewportObserver(this);
+        return this;
+    }
+
+    /// Returns a lazily created reactive signal tracking this widget's effective viewport.
+    public final ReadableSignal<EffectiveViewport> effectiveViewportSignal() {
+        @Nullable Signal<EffectiveViewport> signal = property(EFFECTIVE_VIEWPORT_SIGNAL);
+        if (signal == null) {
+            signal = Signal.of(EffectiveViewport.EMPTY);
+            store(EFFECTIVE_VIEWPORT_SIGNAL, signal);
+            if (isMounted()) runtime().syncEffectiveViewportObserver(this);
+        }
+        return signal;
+    }
+
+    /// Reports whether this widget has an active effective-viewport listener or signal.
+    public final boolean hasEffectiveViewportObserver() {
+        return property(EFFECTIVE_VIEWPORT_LISTENER) != null || property(EFFECTIVE_VIEWPORT_SIGNAL) != null;
+    }
+
+    /// Returns the attached effective-viewport listener, if any.
+    public final @Nullable Consumer<EffectiveViewport> effectiveViewportListener() {
+        return property(EFFECTIVE_VIEWPORT_LISTENER);
+    }
+
+    /// Returns the lazily created effective-viewport signal, if any.
+    public final @Nullable Signal<EffectiveViewport> localEffectiveViewportSignal() {
+        return property(EFFECTIVE_VIEWPORT_SIGNAL);
     }
 
     /// Appends a listener to a sparse per-phase chain.

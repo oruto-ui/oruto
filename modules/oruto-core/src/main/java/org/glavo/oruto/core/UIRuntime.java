@@ -26,6 +26,7 @@ import org.glavo.oruto.core.input.HitTestSnapshot;
 import org.glavo.oruto.core.input.InputDispatcher;
 import org.glavo.oruto.core.semantics.SemanticsBus;
 import org.glavo.oruto.core.layout.BoxConstraints;
+import org.glavo.oruto.core.layout.EffectiveViewport;
 import org.glavo.oruto.core.scene.SceneProjector;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.scene.tree.Scene;
@@ -34,10 +35,12 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.PriorityQueue;
+import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 import java.util.function.LongSupplier;
 import java.util.function.LongUnaryOperator;
@@ -381,6 +384,71 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
     private final FocusManager focus = new FocusManager(this, this::restoreAncestorFocus);
     /// Dormant until a consumer subscribes.
     private final SemanticsBus semantics = new SemanticsBus(this);
+    /// Per-widget effective-viewport observer state; empty when no widget subscribes.
+    private final IdentityHashMap<Widget, EffectiveViewportState> effectiveViewportObservers = new IdentityHashMap<>();
+
+    /// Tracks the last delivered visibility snapshot for one subscribed widget.
+    @NotNullByDefault
+    private static final class EffectiveViewportState {
+        /// Last snapshot delivered to this widget's observers.
+        @Nullable EffectiveViewport last;
+    }
+
+    /// Registers or removes a widget from opt-in effective-viewport tracking.
+    public void syncEffectiveViewportObserver(Widget widget) {
+        checkThread();
+        if (widget.isMounted() && widget.hasEffectiveViewportObserver()) {
+            effectiveViewportObservers.computeIfAbsent(widget, ignored -> new EffectiveViewportState());
+        } else {
+            effectiveViewportObservers.remove(widget);
+        }
+    }
+
+    /// Number of currently mounted widgets subscribed to effective-viewport notifications.
+    public int effectiveViewportObserverCount() {
+        checkThread();
+        return effectiveViewportObservers.size();
+    }
+
+    /// Registers pre-mount effective-viewport subscriptions once a mount commits.
+    @Override
+    protected void onWidgetMounted(Widget node) {
+        if (node.hasEffectiveViewportObserver()) {
+            syncEffectiveViewportObserver(node);
+        }
+    }
+
+    /// Computes and delivers visibility updates only for explicitly subscribed mounted widgets.
+    private void notifyEffectiveViewports() {
+        if (effectiveViewportObservers.isEmpty() || hits == null) return;
+        var snapshot = hits;
+        var pose = snapshot.hasVisualTransforms() ? visualPose() : null;
+        var entries = List.copyOf(effectiveViewportObservers.entrySet());
+        for (var mapEntry : entries) {
+            Widget widget = mapEntry.getKey();
+            EffectiveViewportState state = mapEntry.getValue();
+            if (!widget.isMounted() || !widget.hasEffectiveViewportObserver()) {
+                effectiveViewportObservers.remove(widget);
+                continue;
+            }
+            @Nullable var hit = snapshot.entry(widget, null);
+            EffectiveViewport next;
+            if (hit == null) {
+                next = EffectiveViewport.EMPTY;
+            } else {
+                Rect world = pose != null ? snapshot.visualBounds(widget, null, pose) : hit.worldBounds();
+                if (world == null) world = hit.worldBounds();
+                Rect localBounds = new Rect(0f, 0f, hit.worldBounds().width(), hit.worldBounds().height());
+                next = EffectiveViewport.fromBounds(localBounds, world, hit.clipBounds());
+            }
+            if (state.last != null && state.last.approximatelyEquals(next)) continue;
+            state.last = next;
+            @Nullable Signal<EffectiveViewport> signal = widget.localEffectiveViewportSignal();
+            if (signal != null) signal.set(next);
+            @Nullable Consumer<EffectiveViewport> listener = widget.effectiveViewportListener();
+            if (listener != null) listener.accept(next);
+        }
+    }
     /// Borrowed event batch. The writer cannot be reentered.
     private @Nullable Runnable event;
     /// Stable adapter avoids a fresh closure on every pointer sample.
@@ -483,6 +551,7 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
     /// Teardown is independent of the application's unmount hook.
     @Override
     protected void retireInteraction(Widget widget) {
+        effectiveViewportObservers.remove(widget);
         try {
             drag.onUnmount(widget);
         } finally {
@@ -843,6 +912,7 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
             input.gestureArena().validateEntries();
             enter(POST_COMMIT_EFFECTS);
             semantics.notifySubscribers();
+            notifyEffectiveViewports();
             for (int i = 0; i < count; i++) after.removeFirst().run();
         });
     }
@@ -927,6 +997,7 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
             }
         } finally {
             semantics.close();
+            effectiveViewportObservers.clear();
             hitHistory.clear();
             hits = null;
             scene = null;

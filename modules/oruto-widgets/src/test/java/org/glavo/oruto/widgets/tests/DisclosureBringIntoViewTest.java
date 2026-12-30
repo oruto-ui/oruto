@@ -1,0 +1,42 @@
+package org.glavo.oruto.widgets.tests;
+
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.core.UIRuntime;
+import org.glavo.oruto.core.scroll.BringIntoViewOptions;
+import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexDirection;
+import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.widgets.Disclosure;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Verifies {@link Disclosure} expands and reveals descendants on bubbling bring-into-view.
+@NotNullByDefault
+final class DisclosureBringIntoViewTest {
+    /// Calling bringIntoView on a child inside a collapsed retained Disclosure expands it and scrolls into view.
+    @Test void expandsCollapsedDisclosureAndScrolls() {
+        var child = Box.create().fixedSize(100f, 60f);
+        var disclosure = Disclosure.of("Details", child).keepMounted(true);
+        var scroll = new ScrollView(Flex.create(FlexDirection.BLOCK).children(
+                Box.create().fixedSize(200f, 400f),
+                disclosure));
+
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(300f, 200f), 1f, Color.WHITE);
+            ui.mount(scroll);
+            ui.commitFrame(0L);
+            assertFalse(disclosure.isExpanded());
+            assertEquals(0d, scroll.scrollY(), 1e-2d);
+
+            child.bringIntoView(BringIntoViewOptions.MINIMAL_INSTANT);
+            ui.commitFrame(16_000_000L);
+
+            assertTrue(disclosure.isExpanded(), "Disclosure should expand for bringIntoView");
+            assertTrue(scroll.scrollY() > 200d, "ScrollView should scroll expanded child into view");
+        }
+    }
+}

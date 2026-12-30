@@ -15,6 +15,10 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import java.time.Duration;
 import org.glavo.oruto.core.scroll.AxisScrollPosition;
+import org.glavo.oruto.core.scroll.BringIntoViewEvent;
+import org.glavo.oruto.core.scroll.BringIntoViewOptions;
+import org.glavo.oruto.core.scroll.BringIntoViewParticipant;
+import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.core.scroll.ScrollBehavior;
 import org.glavo.oruto.core.scroll.ScrollDriver;
 import org.glavo.oruto.core.scroll.ScrollPhysics;
@@ -27,7 +31,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 
 /// A two-axis viewport. Scroll offsets are absolute logical content coordinates, without clamping.
 @NotNullByDefault
-public final class ScrollView extends ContainerWidget implements ScrollableViewport, org.glavo.oruto.core.scene.OverlayPainter, org.glavo.oruto.core.input.HoverBoundary {
+public final class ScrollView extends ContainerWidget implements ScrollableViewport, BringIntoViewParticipant, org.glavo.oruto.core.scene.OverlayPainter, org.glavo.oruto.core.input.HoverBoundary {
     /// Deferred deduplicated scroll-geometry observers attached on mount.
     private final java.util.List<Runnable> geometrySubscriptions = new java.util.ArrayList<>();
 
@@ -88,6 +92,32 @@ public final class ScrollView extends ContainerWidget implements ScrollableViewp
         if (x == scrollX && y == scrollY) return false;
         scrollTo(x, y);
         return true;
+    }
+
+    /// Scrolls to reveal a bubbling target rectangle and relays the adjusted rectangle upward.
+    @Override public void handleBringIntoView(BringIntoViewEvent event) {
+        Rect rect = event.targetRect();
+        BringIntoViewOptions options = event.options();
+        double rawDx = BringIntoViewOptions.computeAxisDelta(rect.x(), rect.width(), viewportWidth,
+                options.horizontalAlignmentRatio());
+        double rawDy = BringIntoViewOptions.computeAxisDelta(rect.y(), rect.height(), viewportHeight,
+                options.verticalAlignmentRatio());
+        double nextX = rawDx == 0d ? scrollX : Math.clamp(scrollX + rawDx, 0d, maxX());
+        double nextY = rawDy == 0d ? scrollY : Math.clamp(scrollY + rawDy, 0d, maxY());
+        double appliedDx = nextX - scrollX;
+        double appliedDy = nextY - scrollY;
+        if (appliedDx != 0d || appliedDy != 0d) {
+            if (options.animate() && !environment().get(Environment.REDUCED_MOTION)) {
+                animateTo(nextX, nextY, Duration.ofMillis(200));
+            } else {
+                jumpTo(nextX, nextY);
+            }
+            event.setTargetRect(new Rect(
+                    rect.x() - (float) appliedDx,
+                    rect.y() - (float) appliedDy,
+                    rect.width(), rect.height()));
+            event.markRevealed();
+        }
     }
 
     /// Logical horizontal travel.

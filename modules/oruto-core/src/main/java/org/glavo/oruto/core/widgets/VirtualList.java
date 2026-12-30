@@ -24,7 +24,12 @@ import java.util.Objects;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.time.Duration;
+import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.scroll.AxisScrollPosition;
+import org.glavo.oruto.core.scroll.BringIntoViewEvent;
+import org.glavo.oruto.core.scroll.BringIntoViewOptions;
+import org.glavo.oruto.core.scroll.BringIntoViewParticipant;
 import org.glavo.oruto.core.scroll.ScrollBehavior;
 import org.glavo.oruto.core.scroll.ScrollDriver;
 import org.glavo.oruto.core.scroll.ScrollMetrics;
@@ -42,7 +47,7 @@ import org.jetbrains.annotations.Unmodifiable;
 /// A vertical list of variable-height, keyed rows. Each source value must be an immutable snapshot.
 /// Only rows in the overscanned window own mounts. Measurement corrections preserve the reading anchor.
 @NotNullByDefault
-public final class VirtualList<T> extends ContainerWidget implements ScrollableViewport, VirtualFocusHost, org.glavo.oruto.core.scene.OverlayPainter, org.glavo.oruto.core.input.HoverBoundary {
+public final class VirtualList<T> extends ContainerWidget implements ScrollableViewport, BringIntoViewParticipant, VirtualFocusHost, org.glavo.oruto.core.scene.OverlayPainter, org.glavo.oruto.core.input.HoverBoundary {
     /// Only the residual offset relative to the floating origin affects placed rows.
     @Override public double scrollTranslationY() { return localScrollOffset() + driver.overscrollY(); }
 
@@ -193,6 +198,26 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
         checkMutation();
         driver.animateTo(ScrollAxis.VERTICAL, next, duration);
         return this;
+    }
+
+    /// Scrolls vertically to reveal a bubbling target and relays upward.
+    @Override public void handleBringIntoView(BringIntoViewEvent event) {
+        Rect rect = event.targetRect();
+        BringIntoViewOptions options = event.options();
+        double max = Math.max(0d, contentExtent() - viewport);
+        double raw = BringIntoViewOptions.computeAxisDelta(rect.y(), rect.height(), viewport,
+                options.verticalAlignmentRatio());
+        double next = raw == 0d ? offset : Math.clamp(offset + raw, 0d, max);
+        double applied = next - offset;
+        if (applied != 0d) {
+            if (options.animate() && !environment().get(Environment.REDUCED_MOTION)) {
+                animateTo(next, Duration.ofMillis(200));
+            } else {
+                scrollTo(next);
+            }
+            event.setTargetRect(new Rect(rect.x(), rect.y() - (float) applied, rect.width(), rect.height()));
+            event.markRevealed();
+        }
     }
 
     /// Shared input, chaining and physics configuration.
