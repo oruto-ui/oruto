@@ -2,6 +2,7 @@ package org.glavo.oruto.text;
 
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -72,6 +73,11 @@ public record TextLayoutConstraints(float maxInlineExtent, WritingMode writingMo
     /// Sets explicit/custom tab stops, or {@code null} for legacy behavior.
     public TextLayoutConstraints withTabStops(@Nullable TabStops value) {
         return withParagraphFormat(paragraphFormat.withTabStops(value));
+    }
+
+    /// Sets per-line exclusion obstacles around floats or drop-caps.
+    public TextLayoutConstraints withExclusions(List<LineExclusion> value) {
+        return withParagraphFormat(paragraphFormat.withExclusions(value));
     }
 
     /// Uses English as the default language for discretionary hyphenation.

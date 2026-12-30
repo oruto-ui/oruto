@@ -22,6 +22,7 @@ import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.font.TableTag;
 import org.glavo.oruto.text.FontFallbackChain;
+import org.glavo.oruto.text.LineExclusion;
 import org.glavo.oruto.text.ParagraphFormat;
 import org.glavo.oruto.text.TabStops;
 import org.glavo.oruto.text.TextAlign;
@@ -255,6 +256,19 @@ public final class TextWidget extends TextBlock {
         paragraphFormat = paragraphFormat.withTabStops(stops);
         markDirty(DirtyDomain.LAYOUT);
         return this;
+    }
+
+    /// Configures per-line exclusion obstacles in paragraph-local coordinates.
+    public TextWidget exclusions(List<LineExclusion> exclusions) {
+        checkMutation();
+        paragraphFormat = paragraphFormat.withExclusions(exclusions);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Updates per-line exclusions during a parent layout pass without mutating dirty state.
+    void setMeasureExclusions(List<LineExclusion> exclusions) {
+        paragraphFormat = paragraphFormat.withExclusions(exclusions);
     }
 
     /// Selects an ordered stack of named and generic families.

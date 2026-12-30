@@ -22,6 +22,7 @@ import org.glavo.oruto.core.spec.BoxSpec;
 import org.glavo.oruto.core.spec.CoreUI;
 import org.glavo.oruto.core.spec.EnvironmentSpec;
 import org.glavo.oruto.core.spec.FlexItemSpec;
+import org.glavo.oruto.core.spec.ExclusionFlowSpec;
 import org.glavo.oruto.core.spec.FlexSpec;
 import org.glavo.oruto.core.spec.FlowTableSpec;
 import org.glavo.oruto.core.spec.GridPlacementSpec;
@@ -38,6 +39,7 @@ import org.glavo.oruto.core.spec.SwitchSpec;
 import org.glavo.oruto.core.spec.TextSpec;
 import org.glavo.oruto.core.spec.ViewThatFitsSpec;
 import org.glavo.oruto.core.spec.WrapSpec;
+import org.glavo.oruto.core.widgets.FloatingItem;
 import org.glavo.oruto.core.widgets.FlowTableRow;
 import org.glavo.oruto.core.widgets.GridPlacement;
 import org.glavo.oruto.core.widgets.GridTrack;
@@ -140,6 +142,16 @@ public final class UI {
 
     /// Creates a {@link FlowTableSpec} populated with {@code rows}.
     public static FlowTableSpec flowTable(List<FlowTableRow> rows) { return CoreUI.flowTable(rows); }
+
+    /// Creates an {@link ExclusionFlowSpec} wrapping {@code body} around {@code floats}.
+    public static ExclusionFlowSpec exclusionFlow(WidgetSpec body, FloatingItem... floats) {
+        return CoreUI.exclusionFlow(body, floats);
+    }
+
+    /// Creates an {@link ExclusionFlowSpec} wrapping {@code body} around {@code floats}.
+    public static ExclusionFlowSpec exclusionFlow(WidgetSpec body, List<FloatingItem> floats) {
+        return CoreUI.exclusionFlow(body, floats);
+    }
 
     /// Creates a static {@link TextSpec}.
     public static TextSpec text(String value) { return CoreUI.text(value); }

@@ -80,7 +80,13 @@ final class ParagraphLayout {
 
     /// Logical line metrics before block-axis positioning.
     @NotNullByDefault
-    record Row(int start, int end, float width, float before, float after, @Nullable Marker suffix, float indent) {}
+    record Row(int start, int end, float width, float before, float after, @Nullable Marker suffix,
+               float indent, float inlineOffset, float blockOffset, float availableWidth) {
+        /// Standard uniform-measure row without per-line exclusion shifts.
+        Row(int start, int end, float width, float before, float after, @Nullable Marker suffix, float indent) {
+            this(start, end, width, before, after, suffix, indent, 0f, Float.NaN, Float.NaN);
+        }
+    }
 
     /// Analyzes once before choosing line edges.
     ParagraphLayout(TextParagraph source, TextLayoutConstraints constraints, TextShaper shaper,
@@ -635,8 +641,12 @@ final class ParagraphLayout {
                 || cp == '\u205F' || cp == '\u3000';
     }
 
-    /// Dispatches to greedy, balanced, or Knuth-Plass-style pretty line breaking.
+    /// Dispatches to exclusion-aware, greedy, balanced, or Knuth-Plass-style pretty line breaking.
     private void wrap() {
+        if (!constraints.paragraphFormat().exclusions().isEmpty()) {
+            wrapWithExclusions();
+            return;
+        }
         var mode = constraints.paragraphFormat().wrapMode();
         if (mode == TextWrapMode.BALANCE) {
             wrapBalanced();
@@ -644,6 +654,128 @@ final class ParagraphLayout {
             wrapPretty();
         } else {
             wrapGreedy(constraints.maxInlineExtent());
+        }
+    }
+
+    /// Estimates the nominal block height of a line for initial exclusion intersection queries.
+    private float estimateLineHeight() {
+        float est = 0f;
+        for (var item : items) {
+            if (item.style != null) {
+                est = Math.max(est, item.style.fontSize() * item.style.lineHeightMultiplier());
+                break;
+            }
+        }
+        if (est <= 0f && source.defaultStyle != null) {
+            est = source.defaultStyle.fontSize() * source.defaultStyle.lineHeightMultiplier();
+        }
+        return est > 0f ? est : 1f;
+    }
+
+    /// Wraps text line-by-line around {@link LineExclusion} obstacles, expanding back to full width
+    /// once lines advance past each obstacle's block extent.
+    private void wrapWithExclusions() {
+        var exclusions = constraints.paragraphFormat().exclusions();
+        float maxInline = constraints.maxInlineExtent();
+        float estLineH = estimateLineHeight();
+        float currentBlock = 0f;
+        int p = 0;
+        int reshapedEnd = 0;
+        boolean paragraphStart = true;
+
+        if (text.isEmpty()) {
+            addExcludedRow(0, 0, lineIndent(true), 0f, 0f, Math.max(0f, maxInline - lineIndent(true)));
+            return;
+        }
+
+        while (p < text.length()) {
+            if (reshapedEnd > p || p > 0) {
+                int startItem = indexAt(p);
+                Item firstItem = items.get(startItem);
+                if (p > firstItem.start || reshapedEnd > p) {
+                    int endItem = reshapedEnd > p ? indexAt(Math.min(reshapedEnd, text.length()) - 1) : startItem;
+                    for (int idx = startItem; idx <= endItem; idx++) {
+                        Item item = items.get(idx);
+                        if (item.end > p && (idx > startItem || p > item.start || item.start < reshapedEnd)) {
+                            measure(item, Math.max(p, item.start), item.end);
+                        }
+                    }
+                    reshapedEnd = 0;
+                }
+            }
+
+            float indent = lineIndent(paragraphStart);
+            float lineStart = indent;
+            float lineEnd = maxInline;
+            float minGlyph = Math.max(1f, widths[p]);
+            int jumps = 0;
+            while (jumps <= exclusions.size() + 2) {
+                lineStart = indent;
+                lineEnd = maxInline;
+                float bandTop = currentBlock;
+                float bandBottom = currentBlock + estLineH;
+                float nextClear = Float.POSITIVE_INFINITY;
+                boolean overlapped = false;
+                for (var excl : exclusions) {
+                    if (!excl.intersectsBlockRange(bandTop, bandBottom)) continue;
+                    overlapped = true;
+                    nextClear = Math.min(nextClear, excl.blockEnd());
+                    if (excl.inlineStart() <= lineStart + 1e-3f) {
+                        lineStart = Math.max(lineStart, excl.inlineEnd());
+                    } else if (Float.isFinite(lineEnd) && excl.inlineEnd() >= lineEnd - 1e-3f) {
+                        lineEnd = Math.min(lineEnd, excl.inlineStart());
+                    }
+                }
+                float avail = Float.isFinite(lineEnd) ? lineEnd - lineStart : Float.POSITIVE_INFINITY;
+                if (avail >= minGlyph || !overlapped || !Float.isFinite(nextClear)) {
+                    break;
+                }
+                // Advance cleanly past the blocking obstacle (bounded step prevents infinite loops).
+                currentBlock = Math.max(nextClear, currentBlock + estLineH);
+                jumps++;
+            }
+            float avail = Float.isFinite(lineEnd) ? Math.max(0f, lineEnd - lineStart) : Float.POSITIVE_INFINITY;
+
+            int limit = (int) Math.min(text.length(), p + (long) CHUNK * constraints.maxLineChunks());
+            while (limit < text.length() && ((flags[limit] & STOP) == 0 || (flags[limit] & JOIN) != 0)) limit++;
+            int end = fit(p, limit, avail);
+            while (end > p) {
+                int first = indexAt(p), last = indexAt(end - 1);
+                Item left = items.get(first), right = items.get(last);
+                if (p != left.start || first == last && end != left.end) {
+                    int pieceEnd = Math.min(end, left.end);
+                    measure(left, p, pieceEnd);
+                    if (pieceEnd < left.end) reshapedEnd = Math.max(reshapedEnd, pieceEnd);
+                }
+                if (last != first && end != right.end) {
+                    measure(right, right.start, end);
+                    reshapedEnd = Math.max(reshapedEnd, end);
+                }
+                int shorter = fit(p, end, avail);
+                if (shorter == end) break;
+                end = shorter;
+            }
+            if (rows.size() + 1 == constraints.maxLines()) {
+                boolean oversized = p < end && widths[p] > avail;
+                if (end < text.length() || oversized) {
+                    truncated = true;
+                    if (constraints.overflow() == TextOverflow.ELLIPSIS) end = ellipsize(p, end, avail);
+                    addExcludedRow(p, end, indent, lineStart, currentBlock, avail);
+                    return;
+                }
+            }
+            Row emitted = addExcludedRow(p, end, indent, lineStart, currentBlock, avail);
+            currentBlock += emitted.before() + emitted.after();
+            p = end;
+            paragraphStart = false;
+            if (p < text.length() && (flags[p] & HARD) != 0) {
+                p = next(p);
+                paragraphStart = true;
+                if (p == text.length()) {
+                    addExcludedRow(p, p, lineIndent(true), lineIndent(true), currentBlock,
+                            Math.max(0f, maxInline - lineIndent(true)));
+                }
+            }
         }
     }
 
@@ -1014,6 +1146,17 @@ final class ParagraphLayout {
 
     /// Combines alphabetic metrics or central column metrics with object baselines.
     private void addRow(int start, int end, float indent, float avail) {
+        addRowInternal(start, end, indent, 0f, Float.NaN, Float.NaN, avail);
+    }
+
+    /// Emits a line positioned within an exclusion-narrowed inline band.
+    private Row addExcludedRow(int start, int end, float indent, float inlineOffset, float blockOffset, float avail) {
+        return addRowInternal(start, end, indent, inlineOffset, blockOffset, avail, avail);
+    }
+
+    /// Shared row construction supporting both uniform-measure and exclusion-shifted lines.
+    private Row addRowInternal(int start, int end, float indent, float inlineOffset, float blockOffset,
+                               float storedAvail, float avail) {
         int measuredEnd = end;
         while (measuredEnd > start) {
             int prev = previous(measuredEnd);
@@ -1069,14 +1212,24 @@ final class ParagraphLayout {
         if (suffix == null && end > start && !truncated && (flags[end] & (HYPHEN | JOIN)) == HYPHEN
                 && width + hyphen(end).width() <= avail) suffix = hyphen(end);
         if (suffix != null) width += suffix.width();
-        rows.add(new Row(start, end, width, before, after, suffix, indent));
-        inlineExtent = Math.max(inlineExtent, width + indent);
-        blockExtent += before + after;
+        var row = new Row(start, end, width, before, after, suffix, indent, inlineOffset, blockOffset, storedAvail);
+        rows.add(row);
+        if (Float.isNaN(blockOffset)) {
+            inlineExtent = Math.max(inlineExtent, width + indent);
+            blockExtent += before + after;
+        } else {
+            inlineExtent = Math.max(inlineExtent, inlineOffset + width);
+            blockExtent = Math.max(blockExtent, blockOffset + before + after);
+        }
+        return row;
     }
 
     /// Pattern offsets are advisory and never override a grapheme boundary.
     private void automatic() {
-        var provider = constraints.hyphenator() == null ? LiangHyphenator.ENGLISH : constraints.hyphenator();
+        @Nullable var provider = constraints.hyphenator() != null
+                ? constraints.hyphenator()
+                : TextDictionaries.resolveHyphenator(constraints.locale());
+        if (provider == null) return;
         for (int p = 0; p < text.length();) {
             if (!Character.isLetter(text.codePointAt(p)) || items.get(indexAt(p)).group != null) { p = next(p); continue; }
             int start = p;

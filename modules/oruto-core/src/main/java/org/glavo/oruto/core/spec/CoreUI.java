@@ -16,6 +16,7 @@ import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.environment.EnvironmentKey;
 import org.glavo.oruto.core.environment.RedactionReasons;
 import org.glavo.oruto.core.scroll.ScrollController;
+import org.glavo.oruto.core.widgets.FloatingItem;
 import org.glavo.oruto.core.widgets.FlowTableRow;
 import org.glavo.oruto.core.widgets.GridPlacement;
 import org.glavo.oruto.core.widgets.GridTrack;
@@ -88,6 +89,16 @@ public final class CoreUI {
 
     /// Creates a {@link FlowTableSpec} populated with {@code rows}.
     public static FlowTableSpec flowTable(List<FlowTableRow> rows) { return FlowTableSpec.of(rows); }
+
+    /// Creates an {@link ExclusionFlowSpec} wrapping {@code body} around {@code floats}.
+    public static ExclusionFlowSpec exclusionFlow(WidgetSpec body, FloatingItem... floats) {
+        return ExclusionFlowSpec.of(body, floats);
+    }
+
+    /// Creates an {@link ExclusionFlowSpec} wrapping {@code body} around {@code floats}.
+    public static ExclusionFlowSpec exclusionFlow(WidgetSpec body, List<FloatingItem> floats) {
+        return ExclusionFlowSpec.of(body, floats);
+    }
 
     /// Creates a static {@link TextSpec}.
     public static TextSpec text(String value) { return TextSpec.of(value); }

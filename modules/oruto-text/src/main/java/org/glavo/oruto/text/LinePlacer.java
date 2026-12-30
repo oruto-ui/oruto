@@ -62,20 +62,37 @@ final class LinePlacer {
         float block = 0;
         for (Row row : layout.rows) {
             float height = row.before() + row.after();
-            float start = mode == WritingMode.VERTICAL_RL ? layout.blockExtent - block - height : block;
+            float rowBlock = Float.isNaN(row.blockOffset()) ? block : row.blockOffset();
+            float start = mode == WritingMode.VERTICAL_RL ? layout.blockExtent - rowBlock - height : rowBlock;
             baseline = start + row.before();
-            float free = Math.max(0, measure - row.width() - row.indent());
-            float expansion = justify(row, free);
-            free -= expansion;
+            boolean excluded = !Float.isNaN(row.blockOffset());
             TextDirection base = row.start() < layout.text.length()
                     ? layout.bidi.baseDirectionAt(row.start()) : direction;
-            pen = switch (layout.constraints.alignment()) {
-                case START, JUSTIFY -> base == TextDirection.RTL ? free : row.indent();
-                case END -> base == TextDirection.RTL ? 0 : row.indent() + free;
-                case CENTER -> row.indent() + free / 2;
-                case LEFT -> row.indent();
-                case RIGHT -> Math.max(0, measure - row.width() - expansion);
-            };
+            float expansion;
+            if (excluded) {
+                float bandWidth = Float.isFinite(row.availableWidth()) ? row.availableWidth() : row.width();
+                float free = Math.max(0, bandWidth - row.width());
+                expansion = justify(row, free);
+                free -= expansion;
+                pen = switch (layout.constraints.alignment()) {
+                    case START, JUSTIFY -> base == TextDirection.RTL ? row.inlineOffset() + free : row.inlineOffset();
+                    case END -> base == TextDirection.RTL ? row.inlineOffset() : row.inlineOffset() + free;
+                    case CENTER -> row.inlineOffset() + free / 2;
+                    case LEFT -> row.inlineOffset();
+                    case RIGHT -> row.inlineOffset() + free;
+                };
+            } else {
+                float free = Math.max(0, measure - row.width() - row.indent());
+                expansion = justify(row, free);
+                free -= expansion;
+                pen = switch (layout.constraints.alignment()) {
+                    case START, JUSTIFY -> base == TextDirection.RTL ? free : row.indent();
+                    case END -> base == TextDirection.RTL ? 0 : row.indent() + free;
+                    case CENTER -> row.indent() + free / 2;
+                    case LEFT -> row.indent();
+                    case RIGHT -> Math.max(0, measure - row.width() - expansion);
+                };
+            }
             rowContentOrigin = pen;
             currentRowStart = row.start();
             currentRowEnd = row.end();

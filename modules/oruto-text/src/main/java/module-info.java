@@ -6,4 +6,7 @@ module org.glavo.oruto.text {
 
     exports org.glavo.oruto.text;
     exports org.glavo.oruto.text.unicode;
+
+    uses org.glavo.oruto.text.HyphenationDictionaryProvider;
+    uses org.glavo.oruto.text.unicode.ComplexLineBreakServiceProvider;
 }

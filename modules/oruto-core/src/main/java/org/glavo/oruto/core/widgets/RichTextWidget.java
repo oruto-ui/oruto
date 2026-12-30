@@ -236,6 +236,18 @@ public final class RichTextWidget extends TextBlock {
         return dirty();
     }
 
+    /// Configures per-line exclusion obstacles in paragraph-local coordinates.
+    public RichTextWidget exclusions(List<LineExclusion> exclusions) {
+        checkMutation();
+        paragraphFormat = paragraphFormat.withExclusions(exclusions);
+        return dirty();
+    }
+
+    /// Updates per-line exclusions during a parent layout pass without mutating dirty state.
+    void setMeasureExclusions(List<LineExclusion> exclusions) {
+        paragraphFormat = paragraphFormat.withExclusions(exclusions);
+    }
+
     /// Invalidates cached shaping after a local configuration change.
     private RichTextWidget dirty() {
         layout = null;

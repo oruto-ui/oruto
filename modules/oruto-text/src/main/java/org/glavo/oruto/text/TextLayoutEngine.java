@@ -28,9 +28,10 @@ public final class TextLayoutEngine {
         return new LinePlacer(layout).place();
     }
 
-    /// Includes built-in Southeast Asian word boundaries.
+    /// Uses the highest-priority {@link ServiceLoader}-registered complex-script dictionary,
+    /// falling back to the built-in Southeast Asian word boundary dictionary.
     public static TextLayoutEngine withDefaultDictionaries() {
-        return new TextLayoutEngine(org.glavo.oruto.text.unicode.BuiltInComplexLineBreakProvider.INSTANCE);
+        return new TextLayoutEngine(TextDictionaries.resolveComplexLineBreaker());
     }
 
 }
