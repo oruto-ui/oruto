@@ -36,6 +36,9 @@ final class LinePlacer {
     private final float[] leading, trailing;
     /// Current inline pen and physical baseline.
     private float pen, baseline;
+    /// Logical origin and UTF-16 boundaries of the row currently being placed.
+    private float rowContentOrigin;
+    private int currentRowStart, currentRowEnd;
     /// Allocated only for horizontal skip-ink runs.
     private @Nullable UnderlineInk ink;
     /// Additional advance at eligible logical cluster boundaries.
@@ -61,18 +64,21 @@ final class LinePlacer {
             float height = row.before() + row.after();
             float start = mode == WritingMode.VERTICAL_RL ? layout.blockExtent - block - height : block;
             baseline = start + row.before();
-            float free = Math.max(0, measure - row.width());
+            float free = Math.max(0, measure - row.width() - row.indent());
             float expansion = justify(row, free);
             free -= expansion;
             TextDirection base = row.start() < layout.text.length()
                     ? layout.bidi.baseDirectionAt(row.start()) : direction;
             pen = switch (layout.constraints.alignment()) {
-                case START, JUSTIFY -> base == TextDirection.RTL ? free : 0;
-                case END -> base == TextDirection.RTL ? 0 : free;
-                case CENTER -> free / 2;
-                case LEFT -> 0;
-                case RIGHT -> free;
+                case START, JUSTIFY -> base == TextDirection.RTL ? free : row.indent();
+                case END -> base == TextDirection.RTL ? 0 : row.indent() + free;
+                case CENTER -> row.indent() + free / 2;
+                case LEFT -> row.indent();
+                case RIGHT -> Math.max(0, measure - row.width() - expansion);
             };
+            rowContentOrigin = pen;
+            currentRowStart = row.start();
+            currentRowEnd = row.end();
             Rect box = vertical ? new Rect(start, pen, height, row.width() + expansion)
                     : new Rect(pen, start, row.width() + expansion, height);
             lines.add(new TextLine(row.start(), row.end(), box, baseline));
@@ -136,7 +142,28 @@ final class LinePlacer {
             } else if (item.embed() != null) {
                 embed(item.embed(), a);
             } else {
-                var buffer = layout.shape(item, a, b, rtl);
+                var buffer = layout.shape(item, a, b, rtl, currentRowEnd);
+                layout.applySpacingTrim(buffer, currentRowStart, currentRowEnd, rtl);
+                var tabStops = layout.constraints.paragraphFormat().tabStops();
+                if (tabStops != null && buffer.size > 0) {
+                    float localPen = pen - rowContentOrigin;
+                    float spaceAdv = layout.spaceAdvance(item);
+                    for (int i = 0; i < buffer.size; ) {
+                        int c = buffer.clusters[i];
+                        int clusterEnd = i + 1;
+                        while (clusterEnd < buffer.size && buffer.clusters[clusterEnd] == c) clusterEnd++;
+                        if (layout.text.charAt(c) == '\t') {
+                            float nextStop = tabStops.nextStop(localPen, spaceAdv);
+                            float tabAdv = Math.max(0f, nextStop - localPen);
+                            buffer.advances[i] = tabAdv;
+                            for (int k = i + 1; k < clusterEnd; k++) buffer.advances[k] = 0f;
+                            localPen += tabAdv;
+                        } else {
+                            for (int k = i; k < clusterEnd; k++) localPen += buffer.advances[k];
+                        }
+                        i = clusterEnd;
+                    }
+                }
                 if (gaps != null) {
                     for (int i = 0; i < buffer.size;) {
                         int c = buffer.clusters[i];

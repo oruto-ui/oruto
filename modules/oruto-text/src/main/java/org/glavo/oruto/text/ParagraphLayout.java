@@ -78,7 +78,7 @@ final class ParagraphLayout {
 
     /// Logical line metrics before block-axis positioning.
     @NotNullByDefault
-    record Row(int start, int end, float width, float before, float after, @Nullable Marker suffix) {}
+    record Row(int start, int end, float width, float before, float after, @Nullable Marker suffix, float indent) {}
 
     /// Analyzes once before choosing line edges.
     ParagraphLayout(TextParagraph source, TextLayoutConstraints constraints, TextShaper shaper,
@@ -337,6 +337,11 @@ final class ParagraphLayout {
 
     /// Always starts with disconnected joining state at a real line edge.
     ShapingBuffer shape(Item item, int start, int end, boolean rtl) {
+        return shape(item, start, end, rtl, text.length());
+    }
+
+    /// Shapes {@code [start, end)} and applies word spacing and autospace adjustments up to {@code rowEnd}.
+    ShapingBuffer shape(Item item, int start, int end, boolean rtl, int rowEnd) {
         var style = Objects.requireNonNull(item.style);
         var buffer = shaper.shape(text, start, end, style,
                 Objects.requireNonNull(item.font), item.script, rtl, constraints.writingMode());
@@ -349,7 +354,143 @@ final class ParagraphLayout {
         }
         if (buffer.size > 0 && (flags[end] & LATIN_GAP) != 0)
             buffer.advances[buffer.size - 1] += style.fontSize() * 0.15f;
+        float wordSpacing = style.wordSpacing();
+        boolean autospace = constraints.paragraphFormat().autospace() == TextAutospace.IDEOGRAPH_ALPHA_NUMERIC;
+        if (buffer.size > 0 && (wordSpacing != 0f || autospace)) {
+            float autoGap = 0.125f * style.fontSize();
+            for (int i = 0; i < buffer.size; ) {
+                int c = buffer.clusters[i];
+                int clusterEnd = i + 1;
+                while (clusterEnd < buffer.size && buffer.clusters[clusterEnd] == c) clusterEnd++;
+                int target = clusterEnd - 1;
+                if (rtl) {
+                    target = i;
+                    for (int k = i; k < clusterEnd; k++) {
+                        if (buffer.advances[k] > 0) {
+                            target = k;
+                            break;
+                        }
+                    }
+                }
+                int cp = text.codePointAt(c);
+                if (wordSpacing != 0f && CjkTypography.isWordSpace(cp)) {
+                    buffer.advances[target] += wordSpacing;
+                }
+                if (autospace) {
+                    int nextStart = clusterEnd < buffer.size ? buffer.clusters[clusterEnd] : end;
+                    if (nextStart < rowEnd && (flags[nextStart] & HARD) == 0
+                            && CjkTypography.needsAutospace(cp, text.codePointAt(nextStart))) {
+                        buffer.advances[target] += autoGap;
+                    }
+                }
+                i = clusterEnd;
+            }
+        }
         return buffer;
+    }
+
+    /// Computes leading and trailing trim adjustments for full-width punctuation inside {@code [rowStart, rowEnd)}.
+    void applySpacingTrim(ShapingBuffer buffer, int rowStart, int rowEnd, boolean rtl) {
+        var mode = constraints.paragraphFormat().spacingTrim();
+        if (mode == TextSpacingTrim.NONE || buffer.size == 0) return;
+        boolean trimStart = mode == TextSpacingTrim.TRIM_START;
+        boolean vertical = constraints.writingMode().isVertical();
+        for (int i = 0; i < buffer.size; ) {
+            int c = buffer.clusters[i];
+            int clusterEnd = i + 1;
+            while (clusterEnd < buffer.size && buffer.clusters[clusterEnd] == c) clusterEnd++;
+            float adv = 0f;
+            for (int k = i; k < clusterEnd; k++) adv += buffer.advances[k];
+            if (adv > 0f && c >= rowStart && c < rowEnd) {
+                int cp = text.codePointAt(c);
+                float leadTrim = 0f;
+                float trailTrim = 0f;
+                if (trimStart && c == rowStart && CjkTypography.isFullwidthOpen(cp)) {
+                    leadTrim = 0.5f * adv;
+                } else if (c > rowStart) {
+                    int prev = previous(c);
+                    if (prev >= rowStart && CjkTypography.shouldTrimLeadingAfter(text.codePointAt(prev), cp)) {
+                        leadTrim = 0.5f * adv;
+                    }
+                }
+                int nextPos = next(c);
+                if (nextPos < rowEnd && (flags[nextPos] & HARD) == 0
+                        && CjkTypography.shouldTrimTrailing(cp, text.codePointAt(nextPos))) {
+                    trailTrim = 0.5f * adv;
+                }
+                if (leadTrim != 0f || trailTrim != 0f) {
+                    float totalTrim = Math.min(adv, leadTrim + trailTrim);
+                    int target = clusterEnd - 1;
+                    if (rtl) {
+                        target = i;
+                        for (int k = i; k < clusterEnd; k++) {
+                            if (buffer.advances[k] > 0) {
+                                target = k;
+                                break;
+                            }
+                        }
+                    }
+                    buffer.advances[target] = Math.max(0f, buffer.advances[target] - totalTrim);
+                    if (leadTrim != 0f) {
+                        for (int k = i; k < clusterEnd; k++) {
+                            if (vertical) buffer.yOffset[k] -= leadTrim;
+                            else buffer.xOffset[k] -= leadTrim;
+                        }
+                    }
+                }
+            }
+            i = clusterEnd;
+        }
+    }
+
+    /// Computes the logical advance of a single space glyph for fallback tab expansion.
+    float spaceAdvance(Item item) {
+        var font = item.font;
+        var style = item.style;
+        if (font == null || style == null) return 0f;
+        int gid = font.face().glyphId(' ');
+        if (gid == 0) return style.fontSize() * 0.25f;
+        return font.face().horizontalAdvance(gid) * (style.fontSize() / font.face().unitsPerEm());
+    }
+
+    /// Computes the effective inline advance of grapheme {@code p} inside {@code [rowStart, rowEnd)}
+    /// accounting for dynamic tab stops and CJK punctuation trimming.
+    private float effectiveAdvance(int p, int rowStart, int rowEnd, float currentPen) {
+        float w = widths[p];
+        var format = constraints.paragraphFormat();
+        var tabStops = format.tabStops();
+        if (tabStops != null && text.charAt(p) == '\t') {
+            float spaceAdv = spaceAdvance(items.get(indexAt(p)));
+            return Math.max(0f, tabStops.nextStop(currentPen, spaceAdv) - currentPen);
+        }
+        var trim = format.spacingTrim();
+        if (trim != TextSpacingTrim.NONE && w > 0f) {
+            int cp = text.codePointAt(p);
+            float reduction = 0f;
+            if (trim == TextSpacingTrim.TRIM_START && p == rowStart && CjkTypography.isFullwidthOpen(cp)) {
+                reduction += 0.5f * w;
+            } else if (p > rowStart) {
+                int prev = previous(p);
+                if (prev >= rowStart && CjkTypography.shouldTrimLeadingAfter(text.codePointAt(prev), cp)) {
+                    reduction += 0.5f * w;
+                }
+            }
+            int nextPos = next(p);
+            if (nextPos < rowEnd && (flags[nextPos] & HARD) == 0
+                    && CjkTypography.shouldTrimTrailing(cp, text.codePointAt(nextPos))) {
+                reduction += 0.5f * w;
+            }
+            return Math.max(0f, w - reduction);
+        }
+        return w;
+    }
+
+    /// Returns the leading inline indent for a line inside its paragraph.
+    private float lineIndent(boolean paragraphStart) {
+        float indent = constraints.paragraphFormat().firstLineIndent();
+        if (indent > 0f) return paragraphStart ? indent : 0f;
+        if (indent < 0f) return paragraphStart ? 0f : -indent;
+        return 0f;
     }
 
     /// Interpolates caret positions through a ligature at the original grapheme stops.
@@ -380,18 +521,27 @@ final class ParagraphLayout {
         }
     }
 
-    /// Last fitting legal stop, allowing trailing whitespace to hang past the inline limit.
+    /// Last fitting legal stop, allowing trailing whitespace and optional hanging punctuation past the limit.
     private int fit(int start, int limit) {
+        return fit(start, limit, constraints.maxInlineExtent());
+    }
+
+    /// Last fitting legal stop against an explicit available inline measure.
+    private int fit(int start, int limit, float maxMeasure) {
+        var format = constraints.paragraphFormat();
+        boolean fastDefault = format.spacingTrim() == TextSpacingTrim.NONE
+                && format.tabStops() == null
+                && !format.hangingPunctuation();
         int p = start, legal = start;
         float pen = 0;
         while (p < limit && (flags[p] & HARD) == 0) {
-            float w = widths[p];
+            float w = fastDefault ? widths[p] : effectiveAdvance(p, start, limit, pen);
             int unitEnd = next(p);
             while (unitEnd < limit && (flags[unitEnd] & JOIN) != 0) {
-                w += widths[unitEnd];
+                w += fastDefault ? widths[unitEnd] : effectiveAdvance(unitEnd, start, limit, pen + w);
                 unitEnd = next(unitEnd);
             }
-            if (pen + w > constraints.maxInlineExtent() && (flags[p] & JOIN) == 0) {
+            if (pen + w > maxMeasure && (flags[p] & JOIN) == 0) {
                 if (isHangingSpace(text.codePointAt(p))) {
                     // Consume consecutive hanging spaces so they stay on this line without triggering a spurious wrap.
                     while (p < limit && (flags[p] & HARD) == 0 && isHangingSpace(text.codePointAt(p))) {
@@ -399,6 +549,15 @@ final class ParagraphLayout {
                     }
                     if (p == limit || (flags[p] & (SOFT | HARD)) != 0) return p;
                     return legal > start ? legal : p;
+                }
+                if (format.hangingPunctuation() && CjkTypography.isHangingEnd(text.codePointAt(p))) {
+                    int after = unitEnd;
+                    while (after < limit && (flags[after] & HARD) == 0 && isHangingSpace(text.codePointAt(after))) {
+                        after = next(after);
+                    }
+                    if (after == limit || (flags[after] & (SOFT | HARD)) != 0) {
+                        return after;
+                    }
                 }
                 if (p == start) return unitEnd;
                 if (legal > start) return legal;
@@ -409,7 +568,7 @@ final class ParagraphLayout {
             p = unitEnd;
             // The last ellipsized row may retain a partial word, but never a partial grapheme.
             if ((flags[p] & (SOFT | JOIN)) == SOFT
-                    && ((flags[p] & HYPHEN) == 0 || pen + hyphen(p).width() <= constraints.maxInlineExtent())
+                    && ((flags[p] & HYPHEN) == 0 || pen + hyphen(p).width() <= maxMeasure)
                     && (constraints.overflow() != TextOverflow.ELLIPSIS
                     || rows.size() + 1 != constraints.maxLines())) legal = p;
         }
@@ -424,10 +583,23 @@ final class ParagraphLayout {
                 || cp == '\u205F' || cp == '\u3000';
     }
 
-    /// Re-shapes clipped runs, then rechecks fit because losing ligatures can increase width.
+    /// Dispatches to greedy, balanced, or Knuth-Plass-style pretty line breaking.
     private void wrap() {
+        var mode = constraints.paragraphFormat().wrapMode();
+        if (mode == TextWrapMode.BALANCE) {
+            wrapBalanced();
+        } else if (mode == TextWrapMode.PRETTY) {
+            wrapPretty();
+        } else {
+            wrapGreedy(constraints.maxInlineExtent());
+        }
+    }
+
+    /// Re-shapes clipped runs, then rechecks fit because losing ligatures can increase width.
+    private void wrapGreedy(float maxInline) {
         int p = 0;
         int reshapedEnd = 0;
+        boolean paragraphStart = true;
         while (p < text.length()) {
             // Restore widths polluted by tentative line-break shaping or changed run-start joining context.
             if (reshapedEnd > p || p > 0) {
@@ -444,9 +616,11 @@ final class ParagraphLayout {
                     reshapedEnd = 0;
                 }
             }
+            float indent = lineIndent(paragraphStart);
+            float avail = Math.max(0f, maxInline - indent);
             int limit = (int) Math.min(text.length(), p + (long) CHUNK * constraints.maxLineChunks());
             while (limit < text.length() && ((flags[limit] & STOP) == 0 || (flags[limit] & JOIN) != 0)) limit++;
-            int end = fit(p, limit);
+            int end = fit(p, limit, avail);
             while (end > p) {
                 int first = indexAt(p), last = indexAt(end - 1);
                 Item left = items.get(first), right = items.get(last);
@@ -459,27 +633,282 @@ final class ParagraphLayout {
                     measure(right, right.start, end);
                     reshapedEnd = Math.max(reshapedEnd, end);
                 }
-                int shorter = fit(p, end);
+                int shorter = fit(p, end, avail);
                 if (shorter == end) break;
                 end = shorter;
             }
             if (rows.size() + 1 == constraints.maxLines()) {
-                boolean oversized = p < end && widths[p] > constraints.maxInlineExtent();
+                boolean oversized = p < end && widths[p] > avail;
                 if (end < text.length() || oversized) {
                     truncated = true;
-                    if (constraints.overflow() == TextOverflow.ELLIPSIS) end = ellipsize(p, end);
-                    addRow(p, end);
+                    if (constraints.overflow() == TextOverflow.ELLIPSIS) end = ellipsize(p, end, avail);
+                    addRow(p, end, indent, avail);
                     return;
                 }
             }
-            addRow(p, end);
+            addRow(p, end, indent, avail);
             p = end;
+            paragraphStart = false;
             if (p < text.length() && (flags[p] & HARD) != 0) {
                 p = next(p);
-                if (p == text.length()) addRow(p, p);
+                paragraphStart = true;
+                if (p == text.length()) addRow(p, p, lineIndent(true), Math.max(0f, maxInline - lineIndent(true)));
             }
         }
-        if (text.isEmpty()) addRow(0, 0);
+        if (text.isEmpty()) addRow(0, 0, lineIndent(true), Math.max(0f, maxInline - lineIndent(true)));
+    }
+
+    /// Lightweight line-count probe over current measured widths for balanced binary search.
+    private int countGreedyLines(float maxInline) {
+        int count = 0;
+        int p = 0;
+        boolean paragraphStart = true;
+        while (p < text.length()) {
+            float avail = Math.max(0f, maxInline - lineIndent(paragraphStart));
+            int limit = (int) Math.min(text.length(), p + (long) CHUNK * constraints.maxLineChunks());
+            while (limit < text.length() && ((flags[limit] & STOP) == 0 || (flags[limit] & JOIN) != 0)) limit++;
+            int end = fit(p, limit, avail);
+            if (end <= p) end = next(p);
+            count++;
+            p = end;
+            paragraphStart = false;
+            if (p < text.length() && (flags[p] & HARD) != 0) {
+                p = next(p);
+                paragraphStart = true;
+                if (p == text.length()) count++;
+            }
+            if (count > 6) return count;
+        }
+        return count;
+    }
+
+    /// Binary-searches the tightest line measure that preserves the greedy line count (up to 6 lines).
+    private void wrapBalanced() {
+        float maxInline = constraints.maxInlineExtent();
+        wrapGreedy(maxInline);
+        int targetLines = rows.size();
+        if (targetLines <= 1 || targetLines > 6 || !Float.isFinite(maxInline)) {
+            return;
+        }
+        float totalWidth = 0f;
+        for (var row : rows) totalWidth += row.width() + row.indent();
+        // Re-measure full items cleanly before probing candidate widths.
+        for (var item : items) measure(item, item.start, item.end);
+        float low = totalWidth / targetLines;
+        float high = maxInline;
+        for (int iter = 0; iter < 12; iter++) {
+            float mid = (low + high) * 0.5f;
+            if (countGreedyLines(mid) <= targetLines) {
+                high = mid;
+            } else {
+                low = mid;
+            }
+        }
+        rows.clear();
+        inlineExtent = 0f;
+        blockExtent = 0f;
+        truncated = false;
+        marker = null;
+        wrapGreedy(high);
+    }
+
+    /// Bounded Knuth-Plass-style DP wrapping minimizing raggedness and discouraging orphan final words.
+    private void wrapPretty() {
+        float maxInline = constraints.maxInlineExtent();
+        if (text.isEmpty() || !Float.isFinite(maxInline)) {
+            wrapGreedy(maxInline);
+            return;
+        }
+        final int windowLimit = 128;
+        int paraStart = 0;
+        while (paraStart < text.length()) {
+            int paraEnd = paraStart;
+            while (paraEnd < text.length() && (flags[paraEnd] & HARD) == 0) {
+                paraEnd = next(paraEnd);
+            }
+            boolean isFirstParagraphLine = true;
+            int chunkStart = paraStart;
+            while (chunkStart < paraEnd) {
+                var breaks = new ArrayList<Integer>();
+                breaks.add(chunkStart);
+                for (int p = next(chunkStart); p < paraEnd; p = next(p)) {
+                    if ((flags[p] & (SOFT | JOIN)) == SOFT) {
+                        breaks.add(p);
+                        if (breaks.size() >= windowLimit) break;
+                    }
+                }
+                int chunkEnd = breaks.size() >= windowLimit ? breaks.getLast() : paraEnd;
+                if (breaks.getLast() != chunkEnd) breaks.add(chunkEnd);
+                boolean finalWindow = chunkEnd == paraEnd;
+
+                int[] chosen = solvePrettyWindow(breaks, maxInline, isFirstParagraphLine, finalWindow);
+                if (chosen == null) {
+                    // Fallback to greedy for pathological segments with oversized unbreakable tokens.
+                    float indent = lineIndent(isFirstParagraphLine);
+                    float avail = Math.max(0f, maxInline - indent);
+                    int p = chunkStart;
+                    while (p < chunkEnd) {
+                        int end = fit(p, chunkEnd, avail);
+                        if (end <= p) end = next(p);
+                        if (!emitPrettyRow(p, end, indent, avail)) return;
+                        p = end;
+                        isFirstParagraphLine = false;
+                        indent = lineIndent(false);
+                        avail = Math.max(0f, maxInline - indent);
+                    }
+                } else {
+                    for (int k = 0; k + 1 < chosen.length; k++) {
+                        float indent = lineIndent(isFirstParagraphLine);
+                        float avail = Math.max(0f, maxInline - indent);
+                        if (!emitPrettyRow(chosen[k], chosen[k + 1], indent, avail)) return;
+                        isFirstParagraphLine = false;
+                    }
+                }
+                chunkStart = chunkEnd;
+            }
+            if (paraStart == paraEnd) {
+                float indent = lineIndent(true);
+                if (!emitPrettyRow(paraStart, paraEnd, indent, Math.max(0f, maxInline - indent))) return;
+            }
+            paraStart = paraEnd;
+            if (paraStart < text.length() && (flags[paraStart] & HARD) != 0) {
+                paraStart = next(paraStart);
+                if (paraStart == text.length()) {
+                    float indent = lineIndent(true);
+                    addRow(paraStart, paraStart, indent, Math.max(0f, maxInline - indent));
+                }
+            }
+        }
+    }
+
+    /// Emits a single pretty-wrapped line, respecting {@code maxLines} and {@code ELLIPSIS}.
+    private boolean emitPrettyRow(int start, int end, float indent, float avail) {
+        if (start < end) {
+            int first = indexAt(start), last = indexAt(end - 1);
+            if (start != items.get(first).start || first == last && end != items.get(last).end) {
+                measure(items.get(first), start, Math.min(end, items.get(first).end));
+            }
+            if (last != first && end != items.get(last).end) {
+                measure(items.get(last), items.get(last).start, end);
+            }
+        }
+        if (rows.size() + 1 == constraints.maxLines() && end < text.length()) {
+            truncated = true;
+            if (constraints.overflow() == TextOverflow.ELLIPSIS) end = ellipsize(start, end, avail);
+            addRow(start, end, indent, avail);
+            return false;
+        }
+        addRow(start, end, indent, avail);
+        return true;
+    }
+
+    /// Measures exact trimmed inline width for {@code [start, end)} excluding trailing hanging spaces.
+    private float measureLineWidth(int start, int end) {
+        int measuredEnd = end;
+        while (measuredEnd > start) {
+            int prev = previous(measuredEnd);
+            if (!isHangingSpace(text.codePointAt(prev))) break;
+            measuredEnd = prev;
+        }
+        var format = constraints.paragraphFormat();
+        boolean fastDefault = format.spacingTrim() == TextSpacingTrim.NONE && format.tabStops() == null;
+        float w = 0f;
+        for (int p = start; p < measuredEnd; p = next(p)) {
+            w += fastDefault ? widths[p] : effectiveAdvance(p, start, measuredEnd, w);
+        }
+        if (measuredEnd > start && (flags[measuredEnd] & (HYPHEN | JOIN)) == HYPHEN) {
+            w += hyphen(measuredEnd).width();
+        }
+        return w;
+    }
+
+    /// Returns true if the trimmed content of {@code [start, end)} consists of a single short token.
+    private boolean isSingleWord(int start, int end) {
+        int measuredEnd = end;
+        while (measuredEnd > start) {
+            int prev = previous(measuredEnd);
+            if (!isHangingSpace(text.codePointAt(prev))) break;
+            measuredEnd = prev;
+        }
+        int trimmedStart = start;
+        while (trimmedStart < measuredEnd && isHangingSpace(text.codePointAt(trimmedStart))) {
+            trimmedStart = next(trimmedStart);
+        }
+        int count = 0;
+        for (int p = trimmedStart; p < measuredEnd; p = next(p)) {
+            if (isHangingSpace(text.codePointAt(p))) return false;
+            count++;
+        }
+        return count > 0;
+    }
+
+    /// Solves optimal break indices inside one bounded window using O(B * K) DP.
+    private int @Nullable [] solvePrettyWindow(
+            List<Integer> breaks,
+            float maxInline,
+            boolean firstLineIsParagraphStart,
+            boolean finalWindow
+    ) {
+        int m = breaks.size() - 1;
+        if (m <= 0) return null;
+        double[] dp = new double[m + 1];
+        int[] prev = new int[m + 1];
+        Arrays.fill(dp, Double.POSITIVE_INFINITY);
+        Arrays.fill(prev, -1);
+        dp[0] = 0.0;
+
+        float firstAvail = Math.max(0f, maxInline - lineIndent(firstLineIsParagraphStart));
+        float contAvail = Math.max(0f, maxInline - lineIndent(false));
+        double orphanPenalty = (double) contAvail * contAvail * 4.0;
+        double hyphenPenalty = (double) contAvail * contAvail * 0.0225;
+
+        for (int i = 0; i < m; i++) {
+            if (!Double.isFinite(dp[i])) continue;
+            int s = breaks.get(i);
+            float avail = i == 0 ? firstAvail : contAvail;
+            for (int j = i + 1; j <= m; j++) {
+                int e = breaks.get(j);
+                float w = measureLineWidth(s, e);
+                boolean hangOk = false;
+                if (w > avail && constraints.paragraphFormat().hangingPunctuation() && e > s) {
+                    int last = previous(e);
+                    while (last > s && isHangingSpace(text.codePointAt(last))) last = previous(last);
+                    if (CjkTypography.isHangingEnd(text.codePointAt(last))) {
+                        hangOk = w - widths[last] <= avail;
+                    }
+                }
+                if (w > avail && !hangOk) {
+                    break;
+                }
+                double cost;
+                if (finalWindow && j == m) {
+                    cost = (w < avail * 0.25f && isSingleWord(s, e) && i > 0) ? orphanPenalty : 0.0;
+                } else {
+                    double slack = Math.max(0.0, avail - w);
+                    cost = slack * slack;
+                }
+                if (e > s && (flags[e] & (HYPHEN | JOIN)) == HYPHEN) {
+                    cost += hyphenPenalty;
+                }
+                double candidate = dp[i] + cost;
+                if (candidate < dp[j]) {
+                    dp[j] = candidate;
+                    prev[j] = i;
+                }
+            }
+        }
+        if (!Double.isFinite(dp[m])) {
+            return null;
+        }
+        int count = 0;
+        for (int cur = m; cur > 0; cur = prev[cur]) count++;
+        int[] result = new int[count + 1];
+        int idx = count;
+        for (int cur = m; cur >= 0; cur = prev[cur]) {
+            result[idx--] = breaks.get(cur);
+            if (cur == 0) break;
+        }
+        return result;
     }
 
     /// Shapes the marker independently so mixed-direction content cannot reorder it.
@@ -490,7 +919,7 @@ final class ParagraphLayout {
     }
 
     /// Reserves measured marker width and reshapes the last retained run after a cut.
-    private int ellipsize(int start, int end) {
+    private int ellipsize(int start, int end, float avail) {
         var last = items.get(indexAt(Math.max(start, end - 1)));
         @Nullable var style = last.style() == null ? source.defaultStyle : last.style();
         if (style == null) return end;
@@ -503,7 +932,7 @@ final class ParagraphLayout {
         float reserved = 0;
         for (int i = 0; i < shaped.size; i++) reserved += shaped.advances[i];
         marker = new Marker(suffix, item, reserved);
-        float availableWidth = constraints.maxInlineExtent() - reserved;
+        float availableWidth = avail - reserved;
         while (end > start) {
             float width = 0;
             int cut = start;
@@ -530,15 +959,27 @@ final class ParagraphLayout {
     }
 
     /// Combines alphabetic metrics or central column metrics with object baselines.
-    private void addRow(int start, int end) {
+    private void addRow(int start, int end, float indent, float avail) {
         int measuredEnd = end;
         while (measuredEnd > start) {
             int prev = previous(measuredEnd);
             if (!isHangingSpace(text.codePointAt(prev))) break;
             measuredEnd = prev;
         }
+        var format = constraints.paragraphFormat();
+        boolean fastDefault = format.spacingTrim() == TextSpacingTrim.NONE
+                && format.tabStops() == null
+                && !format.hangingPunctuation();
         float before = 0, after = 0, width = 0;
-        for (int p = start; p < measuredEnd; p = next(p)) width += widths[p];
+        for (int p = start; p < measuredEnd; p = next(p)) {
+            width += fastDefault ? widths[p] : effectiveAdvance(p, start, measuredEnd, width);
+        }
+        if (format.hangingPunctuation() && width > avail && measuredEnd > start) {
+            int last = previous(measuredEnd);
+            if (CjkTypography.isHangingEnd(text.codePointAt(last))) {
+                width = Math.min(width, avail);
+            }
+        }
         int index = indexAt(start);
         if (index == items.size()) index--;
         do {
@@ -571,10 +1012,10 @@ final class ParagraphLayout {
         if (constraints.writingMode().isVertical()) before = after = Math.max(before, after);
         @Nullable var suffix = marker;
         if (suffix == null && end > start && !truncated && (flags[end] & (HYPHEN | JOIN)) == HYPHEN
-                && width + hyphen(end).width() <= constraints.maxInlineExtent()) suffix = hyphen(end);
+                && width + hyphen(end).width() <= avail) suffix = hyphen(end);
         if (suffix != null) width += suffix.width();
-        rows.add(new Row(start, end, width, before, after, suffix));
-        inlineExtent = Math.max(inlineExtent, width);
+        rows.add(new Row(start, end, width, before, after, suffix, indent));
+        inlineExtent = Math.max(inlineExtent, width + indent);
         blockExtent += before + after;
     }
 

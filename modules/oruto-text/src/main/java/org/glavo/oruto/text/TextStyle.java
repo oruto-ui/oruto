@@ -23,6 +23,8 @@ public final class TextStyle {
     private final float lineHeightMultiplier;
     /// Extra space after a shaped cluster.
     private final float letterSpacing;
+    /// Extra space added to ASCII space and NBSP clusters.
+    private final float wordSpacing;
     /// Optional OpenType language system.
     private final @Nullable TableTag language;
     /// Overrides in declaration order.
@@ -73,7 +75,7 @@ public final class TextStyle {
     Builder resized(float size) {
         return builder(fonts, size).color(color).styleTag(styleTag).features(features).language(language)
                 .textOrientation(orientation).combineDigits(digits)
-                .letterSpacing(letterSpacing).lineHeightMultiplier(lineHeightMultiplier).variations(variations)
+                .letterSpacing(letterSpacing).wordSpacing(wordSpacing).lineHeightMultiplier(lineHeightMultiplier).variations(variations)
                 .decoration(decoration);
     }
 
@@ -109,13 +111,16 @@ public final class TextStyle {
     /// Freezes all feature overrides.
     private TextStyle(Builder b) {
         if (!(b.fontSize > 0 && b.lineHeightMultiplier > 0)
-                || !Float.isFinite(b.fontSize * b.lineHeightMultiplier) || !Float.isFinite(b.letterSpacing)) {
+                || !Float.isFinite(b.fontSize * b.lineHeightMultiplier)
+                || !Float.isFinite(b.letterSpacing)
+                || !Float.isFinite(b.wordSpacing)) {
             throw new IllegalArgumentException("Invalid text metrics");
         }
         fonts = b.fonts;
         fontSize = b.fontSize;
         lineHeightMultiplier = b.lineHeightMultiplier;
         letterSpacing = b.letterSpacing;
+        wordSpacing = b.wordSpacing;
         language = b.language;
         features = List.copyOf(b.features);
         variations = b.variations;
@@ -152,6 +157,11 @@ public final class TextStyle {
         return letterSpacing;
     }
 
+    /// Extra space added to ASCII space and NBSP clusters.
+    public float wordSpacing() {
+        return wordSpacing;
+    }
+
     /// Optional OpenType language system.
     public @Nullable TableTag language() {
         return language;
@@ -183,6 +193,8 @@ public final class TextStyle {
         private float lineHeightMultiplier = 1.2f;
         /// Extra space after a shaped cluster.
         private float letterSpacing = 0;
+        /// Extra space added to ASCII space and NBSP clusters.
+        private float wordSpacing = 0;
         /// Optional OpenType language system.
         private @Nullable TableTag language = null;
         /// Overrides in declaration order.
@@ -244,6 +256,12 @@ public final class TextStyle {
         /// Extra space after a shaped cluster.
         public Builder letterSpacing(float value) {
             letterSpacing = value;
+            return this;
+        }
+
+        /// Extra space added to ASCII space and NBSP clusters.
+        public Builder wordSpacing(float value) {
+            wordSpacing = value;
             return this;
         }
 

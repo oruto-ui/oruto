@@ -31,7 +31,8 @@ public final class RichTextWidget extends TextBlock {
     private record Key(float width, WritingMode mode, TextDirection direction, Locale locale,
                        @Nullable FontManager manager, long fontRevision, @Nullable FontFallbackChain fallback,
                        FontSynthesis synthesis, boolean optical, Hyphens hyphens, TextSpan root,
-                       TextOrientation orientation, int digits, float textScale) {}
+                       TextOrientation orientation, int digits, float textScale, float wordSpacing,
+                       ParagraphFormat paragraphFormat) {}
 
     /// Cached immutable paragraph and its inline targets.
     @NotNullByDefault
@@ -58,6 +59,10 @@ public final class RichTextWidget extends TextBlock {
     private boolean selectable = true;
     /// Whether this paragraph scales font sizes by {@link Environment#TEXT_SCALE}.
     private boolean textScaleAware = true;
+    /// Extra spacing added to ASCII space and NBSP clusters.
+    private float wordSpacing;
+    /// Advanced paragraph formatting and CJK micro-typography.
+    private ParagraphFormat paragraphFormat = ParagraphFormat.DEFAULT;
     /// Last pressed link.
     private @Nullable Runnable pressed;
     /// Pointer that began the current press.
@@ -164,6 +169,56 @@ public final class RichTextWidget extends TextBlock {
         return this;
     }
 
+    /// Sets extra spacing added to ASCII spaces and non-breaking spaces in logical units.
+    public RichTextWidget wordSpacing(float value) {
+        checkMutation();
+        if (!Float.isFinite(value)) throw new IllegalArgumentException("Invalid word spacing");
+        wordSpacing = value;
+        return dirty();
+    }
+
+    /// Selects the soft line-wrapping mode.
+    public RichTextWidget wrapMode(TextWrapMode mode) {
+        checkMutation();
+        paragraphFormat = paragraphFormat.withWrapMode(Objects.requireNonNull(mode));
+        return dirty();
+    }
+
+    /// Controls automatic optical spacing between CJK ideographs and Latin/numeric runs.
+    public RichTextWidget autospace(TextAutospace mode) {
+        checkMutation();
+        paragraphFormat = paragraphFormat.withAutospace(Objects.requireNonNull(mode));
+        return dirty();
+    }
+
+    /// Controls full-width CJK punctuation compression.
+    public RichTextWidget spacingTrim(TextSpacingTrim mode) {
+        checkMutation();
+        paragraphFormat = paragraphFormat.withSpacingTrim(Objects.requireNonNull(mode));
+        return dirty();
+    }
+
+    /// Sets positive first-line indent or negative hanging indent in logical units.
+    public RichTextWidget firstLineIndent(float value) {
+        checkMutation();
+        paragraphFormat = paragraphFormat.withFirstLineIndent(value);
+        return dirty();
+    }
+
+    /// Controls whether trailing punctuation may hang past the line end without forcing a wrap.
+    public RichTextWidget hangingPunctuation(boolean enabled) {
+        checkMutation();
+        paragraphFormat = paragraphFormat.withHangingPunctuation(enabled);
+        return dirty();
+    }
+
+    /// Configures custom tab stops, or {@code null} for legacy behavior.
+    public RichTextWidget tabStops(@Nullable TabStops stops) {
+        checkMutation();
+        paragraphFormat = paragraphFormat.withTabStops(stops);
+        return dirty();
+    }
+
     /// Invalidates cached shaping after a local configuration change.
     private RichTextWidget dirty() {
         layout = null;
@@ -188,7 +243,7 @@ public final class RichTextWidget extends TextBlock {
                 var style = TextStyle.builder(chain, scaledSize).language(TextWidget.language(key.locale))
                         .textOrientation(key.orientation).combineDigits(key.digits)
                         .color(s.foreground()).decoration(mark).features(s.fontFeatures()).styleTag(tag).combineUpright(s.combineUpright())
-                        .letterSpacing(s.letterSpacing()).lineHeightMultiplier(height).build();
+                        .letterSpacing(s.letterSpacing()).wordSpacing(key.wordSpacing).lineHeightMultiplier(height).build();
                 var resolved = key.manager == null ? style.withWeight(s.fontWeight()) : style;
                 if (s.ruby() == null) out.append(s.text(), resolved);
                 else out.appendRuby(s.text(), resolved, s.ruby());
@@ -212,13 +267,14 @@ public final class RichTextWidget extends TextBlock {
                 env.get(Environment.LOCALE), manager, manager == null ? 0 : manager.revision(),
                 manager == null ? env.get(TextWidget.FONTS) : null,
                 presented(StyleKey.FONT_SYNTHESIS), presented(StyleKey.FONT_OPTICAL_SIZING), hyphens == null ? presented(StyleKey.HYPHENS) : hyphens, root,
-                presented(StyleKey.TEXT_ORIENTATION), presented(StyleKey.COMBINE_DIGITS), textScale);
+                presented(StyleKey.TEXT_ORIENTATION), presented(StyleKey.COMBINE_DIGITS), textScale,
+                wordSpacing, paragraphFormat);
         if (layout != null && layout.key.equals(key)) return layout;
         var out = TextParagraph.builder();
         var leaves = new ArrayList<TextSpan>();
         for (var span : spans) append(out, span, root, key, leaves);
         var result = runtime().textLayoutEngine().layout(out.build(), new TextLayoutConstraints(width, key.mode, key.direction, align,
-                revision, 64, limit, overflow, key.hyphens, null, key.locale));
+                revision, 64, limit, overflow, key.hyphens, null, key.locale, TextBaseline.AUTO, key.paragraphFormat));
         var highlights = new ArrayList<Highlight>();
         var links = new ArrayList<Link>();
         int start = 0;

@@ -22,12 +22,18 @@ import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.font.TableTag;
 import org.glavo.oruto.text.FontFallbackChain;
+import org.glavo.oruto.text.ParagraphFormat;
+import org.glavo.oruto.text.TabStops;
 import org.glavo.oruto.text.TextAlign;
+import org.glavo.oruto.text.TextAutospace;
+import org.glavo.oruto.text.TextBaseline;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.TextLayoutConstraints;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.TextParagraph;
+import org.glavo.oruto.text.TextSpacingTrim;
 import org.glavo.oruto.text.TextStyle;
+import org.glavo.oruto.text.TextWrapMode;
 import org.glavo.oruto.text.WritingMode;
 import java.util.Locale;
 import java.util.Objects;
@@ -60,9 +66,10 @@ public final class TextWidget extends TextBlock {
     @NotNullByDefault
     private record Input(String text, float minInline, float maxInline, WritingMode mode, TextDirection direction,
                          Locale locale, FontFallbackChain fonts, float size, float weight, Color ink,
-                         TextAlign align, float lineHeight, float spacing, int maxLines,
-                         TextOverflow overflow, Hyphens hyphens, TextDecoration decoration, boolean managed, @Unmodifiable List<FontFeature> features,
-                         TextOrientation orientation, int digits) {}
+                         TextAlign align, float lineHeight, float spacing, float wordSpacing, int maxLines,
+                         TextOverflow overflow, Hyphens hyphens, TextDecoration decoration, boolean managed,
+                         @Unmodifiable List<FontFeature> features, TextOrientation orientation, int digits,
+                         ParagraphFormat paragraphFormat) {}
 
     /// Optional live binding, evaluated only by the mount effect.
     private final @Nullable Supplier<String> supplier;
@@ -78,6 +85,10 @@ public final class TextWidget extends TextBlock {
     private float lineHeight = 1.2f;
     /// Logical spacing between letters.
     private float spacing;
+    /// Extra spacing added to ASCII space and NBSP clusters.
+    private float wordSpacing;
+    /// Advanced paragraph formatting and CJK micro-typography.
+    private ParagraphFormat paragraphFormat = ParagraphFormat.DEFAULT;
     /// Maximum visible lines.
     private int lines = Integer.MAX_VALUE;
     /// Key of the most recent final layout.
@@ -189,6 +200,63 @@ public final class TextWidget extends TextBlock {
         return this;
     }
 
+    /// Sets extra spacing added to ASCII spaces and non-breaking spaces in logical units.
+    public TextWidget wordSpacing(float value) {
+        checkMutation();
+        if (!Float.isFinite(value)) throw new IllegalArgumentException("Invalid word spacing");
+        wordSpacing = value;
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Selects the soft line-wrapping mode.
+    public TextWidget wrapMode(TextWrapMode mode) {
+        checkMutation();
+        paragraphFormat = paragraphFormat.withWrapMode(Objects.requireNonNull(mode));
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Controls automatic optical spacing between CJK ideographs and Latin/numeric runs.
+    public TextWidget autospace(TextAutospace mode) {
+        checkMutation();
+        paragraphFormat = paragraphFormat.withAutospace(Objects.requireNonNull(mode));
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Controls full-width CJK punctuation compression.
+    public TextWidget spacingTrim(TextSpacingTrim mode) {
+        checkMutation();
+        paragraphFormat = paragraphFormat.withSpacingTrim(Objects.requireNonNull(mode));
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Sets positive first-line indent or negative hanging indent in logical units.
+    public TextWidget firstLineIndent(float value) {
+        checkMutation();
+        paragraphFormat = paragraphFormat.withFirstLineIndent(value);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Controls whether trailing punctuation may hang past the line end without forcing a wrap.
+    public TextWidget hangingPunctuation(boolean enabled) {
+        checkMutation();
+        paragraphFormat = paragraphFormat.withHangingPunctuation(enabled);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Configures custom tab stops, or {@code null} for legacy behavior.
+    public TextWidget tabStops(@Nullable TabStops stops) {
+        checkMutation();
+        paragraphFormat = paragraphFormat.withTabStops(stops);
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
     /// Selects an ordered stack of named and generic families.
     public TextWidget fontFamily(String... names) { return fontFamilies(List.of(names)); }
 
@@ -277,10 +345,11 @@ public final class TextWidget extends TextBlock {
                 : fonts == null ? env.get(FONTS) : fonts;
         return new Input(text, minInline, maxInline, env.get(Environment.WRITING_MODE),
                 env.get(Environment.TEXT_DIRECTION), locale, chain, effectiveSize,
-                weight, presented(StyleKey.FOREGROUND), align, lineHeight, spacing, lines, overflow, hyphens == null ? presented(StyleKey.HYPHENS) : hyphens,
+                weight, presented(StyleKey.FOREGROUND), align, lineHeight, spacing, wordSpacing, lines, overflow,
+                hyphens == null ? presented(StyleKey.HYPHENS) : hyphens,
                 decoration == null ? presented(StyleKey.TEXT_DECORATION) : decoration, manager != null,
                 features == null ? presented(StyleKey.FONT_FEATURES) : features,
-                presented(StyleKey.TEXT_ORIENTATION), presented(StyleKey.COMBINE_DIGITS));
+                presented(StyleKey.TEXT_ORIENTATION), presented(StyleKey.COMBINE_DIGITS), paragraphFormat);
     }
 
     /// Intrinsic requests never replace the final renderable result.
@@ -288,12 +357,13 @@ public final class TextWidget extends TextBlock {
         if (in.equals(key)) return Objects.requireNonNull(result);
         var style = TextStyle.builder(in.fonts, in.size).color(in.ink).features(in.features).language(language(in.locale))
                 .textOrientation(in.orientation).combineDigits(in.digits)
-                .lineHeightMultiplier(in.lineHeight).letterSpacing(in.spacing).decoration(in.decoration).build();
+                .lineHeightMultiplier(in.lineHeight).letterSpacing(in.spacing).wordSpacing(in.wordSpacing)
+                .decoration(in.decoration).build();
         if (!in.managed && (in.weight != 400f || in.fonts.entries().getFirst().face().isVariable())) {
             style = style.withWeight(in.weight);
         }
         var limits = new TextLayoutConstraints(in.maxInline, in.mode, in.direction, in.align, revision, 64,
-                in.maxLines, in.overflow, in.hyphens, null, in.locale);
+                in.maxLines, in.overflow, in.hyphens, null, in.locale, TextBaseline.AUTO, in.paragraphFormat);
         var paragraph = TextParagraph.of(in.text, style);
         var layout = runtime().textLayoutEngine().layout(paragraph, limits);
         // Shrink loose inline boxes to the widest shaped line, then re-align inside that box when needed.
@@ -307,9 +377,11 @@ public final class TextWidget extends TextBlock {
                 if ((vertical ? b.y() : b.x()) != 0f) shifted = true;
             }
             float chosenInline = Math.clamp(contentInline, in.minInline, in.maxInline);
-            if (chosenInline < in.maxInline && shifted) {
+            if (chosenInline < in.maxInline && shifted && in.paragraphFormat.wrapMode() == TextWrapMode.GREEDY
+                    && in.paragraphFormat.firstLineIndent() == 0f) {
                 var alignedLimits = new TextLayoutConstraints(chosenInline, in.mode, in.direction, in.align,
-                        revision, 64, in.maxLines, in.overflow, in.hyphens, null, in.locale);
+                        revision, 64, in.maxLines, in.overflow, in.hyphens, null, in.locale, TextBaseline.AUTO,
+                        in.paragraphFormat);
                 layout = runtime().textLayoutEngine().layout(paragraph, alignedLimits);
             }
         }
