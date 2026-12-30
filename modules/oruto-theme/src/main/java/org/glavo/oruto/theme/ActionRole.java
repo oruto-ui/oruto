@@ -12,5 +12,11 @@ public enum ActionRole {
     /// Non-destructive dismissal or cancellation action.
     CANCEL,
     /// Irreversible or data-loss action styled with destructive emphasis.
-    DESTRUCTIVE
+    DESTRUCTIVE,
+    /// Alternative non-destructive action (for example, "Don't Save" or "Discard").
+    SECONDARY,
+    /// Commits changes without necessarily dismissing the dialog.
+    APPLY,
+    /// Contextual documentation or help action anchored on the leading edge.
+    HELP
 }

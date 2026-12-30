@@ -10,7 +10,10 @@ import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
 import org.glavo.oruto.theme.ActionRole;
 import org.glavo.oruto.widgets.Dialog;
+import org.glavo.oruto.widgets.DialogAction;
 import org.glavo.oruto.widgets.DialogController;
+import org.glavo.oruto.widgets.TypedDialogController;
+import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -84,6 +87,27 @@ public final class DialogSpec extends AbstractWidgetSpec<DialogSpec> {
                                         String title, WidgetSpec body) {
         return new DialogSpec(WidgetModifiers.EMPTY, null, visible, onVisibleChange,
                 title, body, null, null, null, null, null, null);
+    }
+
+    /// Creates an asynchronous typed multi-role dialog spec backed by {@code controller}.
+    public static <R extends @Nullable Object> TypedDialogSpec<R> typed(
+            TypedDialogController<R> controller,
+            String title,
+            WidgetSpec body,
+            List<DialogAction<R>> actions
+    ) {
+        return TypedDialogSpec.of(controller, title, body, actions);
+    }
+
+    /// Creates an asynchronous typed multi-role dialog spec backed by {@code controller}.
+    @SafeVarargs
+    public static <R extends @Nullable Object> TypedDialogSpec<R> typed(
+            TypedDialogController<R> controller,
+            String title,
+            WidgetSpec body,
+            DialogAction<R>... actions
+    ) {
+        return TypedDialogSpec.of(controller, title, body, List.of(actions));
     }
 
     @Override

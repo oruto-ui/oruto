@@ -138,12 +138,16 @@ public final class ActionButton extends FormControl<ActionButton> {
         if (!explicitVariant) {
             variant = switch (role) {
                 case PRIMARY -> ControlVariant.ACCENT;
-                case CANCEL, DEFAULT -> ControlVariant.SECONDARY;
+                case CANCEL, DEFAULT, SECONDARY, APPLY, HELP -> ControlVariant.SECONDARY;
                 case DESTRUCTIVE -> ControlVariant.NEGATIVE;
             };
         }
         if (!explicitStyle) {
-            treatment = role == ActionRole.CANCEL ? ControlStyle.OUTLINE : ControlStyle.FILL;
+            treatment = switch (role) {
+                case CANCEL -> ControlStyle.OUTLINE;
+                case HELP -> ControlStyle.QUIET;
+                case PRIMARY, DESTRUCTIVE, DEFAULT, SECONDARY, APPLY -> ControlStyle.FILL;
+            };
         }
         markDirty(DirtyDomain.PAINT);
         return this;
@@ -305,12 +309,16 @@ public final class ActionButton extends FormControl<ActionButton> {
                     if (!explicitVariant) {
                         variant = switch (role) {
                             case PRIMARY -> ControlVariant.ACCENT;
-                            case CANCEL, DEFAULT -> ControlVariant.SECONDARY;
+                            case CANCEL, DEFAULT, SECONDARY, APPLY, HELP -> ControlVariant.SECONDARY;
                             case DESTRUCTIVE -> ControlVariant.NEGATIVE;
                         };
                     }
                     if (!explicitStyle) {
-                        treatment = role == ActionRole.CANCEL ? ControlStyle.OUTLINE : ControlStyle.FILL;
+                        treatment = switch (role) {
+                            case CANCEL -> ControlStyle.OUTLINE;
+                            case HELP -> ControlStyle.QUIET;
+                            case PRIMARY, DESTRUCTIVE, DEFAULT, SECONDARY, APPLY -> ControlStyle.FILL;
+                        };
                     }
                 }
             });

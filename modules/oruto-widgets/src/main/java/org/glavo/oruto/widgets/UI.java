@@ -51,6 +51,7 @@ import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.spec.ActionButtonSpec;
 import org.glavo.oruto.widgets.spec.AvatarSpec;
 import org.glavo.oruto.widgets.spec.BadgeSpec;
+import org.glavo.oruto.widgets.spec.ButtonBarSpec;
 import org.glavo.oruto.widgets.spec.CheckboxSpec;
 import org.glavo.oruto.widgets.spec.ComboBoxSpec;
 import org.glavo.oruto.widgets.spec.DialogSpec;
@@ -72,6 +73,7 @@ import org.glavo.oruto.widgets.spec.TeachingTipSpec;
 import org.glavo.oruto.widgets.spec.TextFieldSpec;
 import org.glavo.oruto.widgets.spec.ToggleSwitchSpec;
 import org.glavo.oruto.widgets.spec.TooltipSpec;
+import org.glavo.oruto.widgets.spec.TypedDialogSpec;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -260,6 +262,37 @@ public final class UI {
     public static DialogSpec dialog(ReadableBooleanSignal visible, Consumer<Boolean> onVisibleChange,
                                     String title, WidgetSpec body) {
         return DialogSpec.controlled(visible, onVisibleChange, title, body);
+    }
+
+    /// Creates an asynchronous typed multi-role {@link TypedDialogSpec}.
+    public static <R extends @Nullable Object> TypedDialogSpec<R> dialog(
+            TypedDialogController<R> controller,
+            String title,
+            WidgetSpec body,
+            List<DialogAction<R>> actions
+    ) {
+        return TypedDialogSpec.of(controller, title, body, actions);
+    }
+
+    /// Creates an asynchronous typed multi-role {@link TypedDialogSpec}.
+    @SafeVarargs
+    public static <R extends @Nullable Object> TypedDialogSpec<R> dialog(
+            TypedDialogController<R> controller,
+            String title,
+            WidgetSpec body,
+            DialogAction<R>... actions
+    ) {
+        return TypedDialogSpec.of(controller, title, body, List.of(actions));
+    }
+
+    /// Creates a platform-aware multi-role {@link ButtonBarSpec}.
+    public static ButtonBarSpec buttonBar(List<ButtonBarItem> items) {
+        return ButtonBarSpec.of(items);
+    }
+
+    /// Creates a platform-aware multi-role {@link ButtonBarSpec}.
+    public static ButtonBarSpec buttonBar(ButtonBarItem... items) {
+        return ButtonBarSpec.of(items);
     }
 
     /// Creates a {@link PopoverSpec} bound to {@code controller}.

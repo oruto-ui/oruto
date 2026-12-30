@@ -28,16 +28,15 @@ import org.glavo.oruto.core.widgets.Stack;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.theme.ActionRole;
-import org.glavo.oruto.theme.ControlStyle;
-import org.glavo.oruto.theme.ControlVariant;
-import org.glavo.oruto.theme.PlatformEtiquette;
 import org.glavo.oruto.theme.Theme;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
 /// A modal viewport overlay. Mount as the last child of a bounded stack.
 @NotNullByDefault
@@ -88,6 +87,10 @@ public final class Dialog extends Component {
     private BooleanSupplier allowClose = () -> true;
     /// Accepted confirmation action.
     private Runnable confirm = () -> {};
+    /// Optional multi-role typed dialog actions rendered through {@link ButtonBar}.
+    private @Nullable @Unmodifiable List<DialogAction<?>> typedActions;
+    /// Optional callback invoked when a closing typed action succeeds after veto check.
+    private @Nullable Consumer<@Nullable Object> onTypedResult;
     /// Affirmative button label.
     private String accept = "OK";
     /// Dismissal button label.
@@ -138,6 +141,32 @@ public final class Dialog extends Component {
         checkMutation();
         allowClose = allow;
         return this;
+    }
+
+    /// Configures multi-role typed dialog actions rendered via {@link ButtonBar}.
+    public Dialog buttonBar(List<? extends DialogAction<?>> actions) {
+        checkBeforeMount();
+        Objects.requireNonNull(actions, "actions");
+        this.typedActions = List.copyOf(actions);
+        if (!explicitAutoFocusCancel) {
+            for (var action : this.typedActions) {
+                if (action.role() == ActionRole.DESTRUCTIVE) {
+                    preferCancel = true;
+                    break;
+                }
+            }
+        }
+        return this;
+    }
+
+    /// Registers the callback invoked when a closing typed result action is accepted.
+    void onTypedResult(Consumer<@Nullable Object> callback) {
+        this.onTypedResult = Objects.requireNonNull(callback, "callback");
+    }
+
+    /// Consults the dismissal veto callback without mutating visibility state.
+    boolean canClose() {
+        return isOpen() && allowClose.getAsBoolean();
     }
 
     /// Requests presentation.
@@ -212,28 +241,89 @@ public final class Dialog extends Component {
         previousVisible = false;
     }
 
-    /// Leaves Escape to a nested control when it has already handled the key.
-    private void escapeKey(org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.KeyEvent> event) {
-        if (event.event().physicalKey() == PhysicalKey.ESCAPE && event.event().action() == KeyAction.DOWN
-                && !event.isDefaultPrevented()) {
+    /// Leaves Escape to a nested control when it has already handled the key; handles Enter default action.
+    private void dialogKey(org.glavo.oruto.core.input.RoutedEventContext<org.glavo.oruto.core.input.KeyEvent> event) {
+        if (event.event().action() != KeyAction.DOWN || event.isDefaultPrevented()) {
+            return;
+        }
+        var key = event.event().physicalKey();
+        if (key == PhysicalKey.ESCAPE) {
             event.preventDefault();
             event.stopPropagation();
             close();
+        } else if (key == PhysicalKey.ENTER && typedActions != null) {
+            var focused = runtime().focusManager().currentFocus();
+            if (focused != null && focused.widget() instanceof ActionButton) {
+                return;
+            }
+            for (var action : typedActions) {
+                if (action.closesDialog() && action.role() == ActionRole.PRIMARY) {
+                    if (action.disabled() != null && action.disabled().peek()) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    triggerTypedAction(action);
+                    return;
+                }
+            }
         }
+    }
+
+    /// Executes a typed dialog action respecting non-closing flags and dismissal vetoes.
+    private void triggerTypedAction(DialogAction<?> action) {
+        if (!action.closesDialog()) {
+            if (action.onTrigger() != null) action.onTrigger().run();
+            return;
+        }
+        if (action.role() == ActionRole.CANCEL) {
+            if (close() && action.onTrigger() != null) {
+                action.onTrigger().run();
+            }
+            return;
+        }
+        if (canClose()) {
+            @Nullable Object result = action.resultSupplier().get();
+            if (onTypedResult != null) {
+                onTypedResult.accept(result);
+            } else {
+                change.accept(false);
+            }
+            if (action.onTrigger() != null) {
+                action.onTrigger().run();
+            }
+        }
+    }
+
+    /// Builds the footer {@link ButtonBar} for either legacy binary actions or typed N-button actions.
+    private ButtonBar buildFooter() {
+        var items = new ArrayList<ButtonBarItem>();
+        if (typedActions != null) {
+            for (var action : typedActions) {
+                items.add(new ButtonBarItem(
+                        action.id(),
+                        action.label(),
+                        action.role(),
+                        () -> triggerTypedAction(action),
+                        action.disabled(),
+                        null
+                ));
+            }
+        } else {
+            items.add(new ButtonBarItem(accept, accept, confirmRole, () -> {
+                if (close()) confirm.run();
+            }, null, null));
+            items.add(new ButtonBarItem(cancel, cancel, ActionRole.CANCEL, this::close, null, null));
+        }
+        var bar = ButtonBar.of(items).minButtonWidth(ButtonBar.DEFAULT_MIN_BUTTON_WIDTH).gap(10);
+        if (preferCancel) {
+            bar.autoFocusCancel(true);
+        }
+        return bar;
     }
 
     /// Provides a centered panel and a full-window modal barrier.
     private Widget panel() {
         var env = environment();
-        var primary = ActionButton.of(accept, () -> {
-            if (close()) confirm.run();
-        }).role(confirmRole);
-        var secondary = ActionButton.of(cancel, this::close)
-                .role(ActionRole.CANCEL);
-        if (preferCancel) secondary.focusScope(FocusScopeConfig.autoFocusScope());
-        var ordered = env.get(PlatformEtiquette.KEY).orderActions(List.of(primary, secondary), ActionButton::role);
-        var actions = Flex.create(FlexDirection.INLINE).gap(10).mainAxisAlignment(MainAxisAlignment.END)
-                .children(ordered.toArray(Widget[]::new));
+        var actions = buildFooter();
         Widget heading = env.containsLocal(TextWidget.FONTS)
                 ? TextWidget.of(title).style(s -> s.bind(StyleKey.FONT_SIZE,
                         () -> Theme.from(environment()).fontSize(org.glavo.oruto.theme.ControlSize.XL))
@@ -273,7 +363,7 @@ public final class Dialog extends Component {
                 .child(Stack.create().alignment(Alignment.CENTER).children(cardSlot));
         return scrim.semanticName(title).focusScope(new FocusScopeConfig(true, 0))
                 .hitTestPolicy(HitTestPolicy.MODAL_BARRIER)
-                .onKey(EventPhase.BUBBLING, this::escapeKey)
-                .onKey(EventPhase.AT_TARGET, this::escapeKey);
+                .onKey(EventPhase.BUBBLING, this::dialogKey)
+                .onKey(EventPhase.AT_TARGET, this::dialogKey);
     }
 }
