@@ -1,5 +1,7 @@
 package org.glavo.oruto.core.scroll;
 
+import org.glavo.oruto.core.animation.SpringSpec;
+import org.glavo.oruto.core.animation.SpringState;
 import org.glavo.oruto.core.DeadlineHandle;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
@@ -136,6 +138,18 @@ public final class ScrollDriver {
     private int pointer;
     /// Lazily registered for the lifetime of one mount.
     private @Nullable Motion motion;
+    /// Optional inertia modifiers intercepting natural ballistic resting targets per axis.
+    private @Nullable InertiaModifier inertiaX, inertiaY;
+
+    /// Installs or clears the horizontal inertia modifier.
+    public void inertiaModifierX(@Nullable InertiaModifier modifier) {
+        inertiaX = modifier;
+    }
+
+    /// Installs or clears the vertical inertia modifier.
+    public void inertiaModifierY(@Nullable InertiaModifier modifier) {
+        inertiaY = modifier;
+    }
 
     /// Installs one recognizer and routed wheel handling on a viewport with stable axes.
     public <V extends Widget & ScrollableViewport> ScrollDriver(V owner, DirtyDomain domain,
@@ -351,8 +365,29 @@ public final class ScrollDriver {
                 ? 0 : -event.velocityX();
         double vy = vertical == null || vertical.minScrollExtent() == vertical.maxScrollExtent()
                 ? 0 : -event.velocityY();
-        settle(landing(horizontal, snapX.get(), startX, overX, vx),
-                landing(vertical, snapY.get(), startY, overY, vy), Math.hypot(vx, vy));
+        double targetX = landing(horizontal, snapX.get(), startX, overX, vx);
+        double targetY = landing(vertical, snapY.get(), startY, overY, vy);
+        @Nullable SpringSpec springX = null;
+        @Nullable SpringSpec springY = null;
+        if (horizontal != null && inertiaX != null && overX == 0) {
+            @Nullable InertiaOutcome mod = inertiaX.modify(horizontal.metrics(), startX, targetX, vx);
+            if (mod != null) {
+                targetX = clamp(horizontal, mod.targetOffset());
+                springX = mod.spring();
+            }
+        }
+        if (vertical != null && inertiaY != null && overY == 0) {
+            @Nullable InertiaOutcome mod = inertiaY.modify(vertical.metrics(), startY, targetY, vy);
+            if (mod != null) {
+                targetY = clamp(vertical, mod.targetOffset());
+                springY = mod.spring();
+            }
+        }
+        if (springX != null || springY != null) {
+            settleWithSpring(targetX, targetY, vx, vy, springX, springY);
+        } else {
+            settle(targetX, targetY, Math.hypot(vx, vy));
+        }
     }
 
     /// Avoids a metrics snapshot on the ordinary continuous wheel path.
@@ -488,6 +523,26 @@ public final class ScrollDriver {
         move(x, y, Math.round(seconds * 1e9));
     }
 
+    /// Drives one or both axes with an analytical spring preserving release velocity.
+    private void settleWithSpring(double x, double y, double vx, double vy,
+                                  @Nullable SpringSpec sx, @Nullable SpringSpec sy) {
+        x = clamp(horizontal, x);
+        y = clamp(vertical, y);
+        if (!owner.isMounted() || owner.environment().get(Environment.REDUCED_MOTION)) {
+            if (motion != null) motion.active = false;
+            apply(x, y, 0, 0, false);
+            rest();
+            return;
+        }
+        if (motion == null) {
+            motion = new Motion();
+            owner.runtime().addTicker(owner.mountScope(), motion);
+        }
+        motion.startSpring(x, y, vx, vy, sx, sy);
+        activity(true);
+        owner.runtime().notifyTickerActive();
+    }
+
     /// Animates one axis while preserving the other coordinate.
     public void animateTo(ScrollAxis axis, double target, Duration duration) {
         Objects.requireNonNull(axis);
@@ -556,11 +611,16 @@ public final class ScrollDriver {
         private double fromX, fromY, toX, toY, stretchX, stretchY;
         /// Animation clock origin and length in nanoseconds.
         private long start, duration;
+        /// Optional per-axis analytical springs overriding easing when supplied by an InertiaModifier.
+        private @Nullable SpringState springX, springY;
+        /// Timestamp of the previous spring tick.
+        private long lastSpringNanos;
         /// Whether another sample is needed.
         private boolean active;
 
         /// Replaces any previous trajectory at the current visible position.
         void start(double x, double y, long nanos) {
+            springX = springY = null;
             fromX = offset(horizontal);
             fromY = offset(vertical);
             stretchX = overX;
@@ -572,11 +632,46 @@ public final class ScrollDriver {
             active = true;
         }
 
+        /// Replaces any previous trajectory with spring settling preserving initial velocities.
+        void startSpring(double x, double y, double vx, double vy,
+                         @Nullable SpringSpec sx, @Nullable SpringSpec sy) {
+            fromX = offset(horizontal);
+            fromY = offset(vertical);
+            stretchX = overX;
+            stretchY = overY;
+            toX = x;
+            toY = y;
+            springX = new SpringState(sx != null ? sx : SpringSpec.SMOOTH, (float) fromX, (float) vx, (float) x);
+            springY = new SpringState(sy != null ? sy : SpringSpec.SMOOTH, (float) fromY, (float) vy, (float) y);
+            lastSpringNanos = owner.runtime().frameTimeNanos();
+            active = !springX.isAtRest() || !springY.isAtRest();
+        }
+
         /// Requests frames only until the final sample.
         @Override public boolean isActive() { return active; }
 
         /// Rechecks live bounds and projects the new geometry in this commit.
         @Override public void tick(long now) {
+            if (springX != null && springY != null) {
+                float dt = Math.clamp((now - lastSpringNanos) / 1_000_000_000f, 0f, 0.05f);
+                lastSpringNanos = now;
+                if (owner.environment().get(Environment.REDUCED_MOTION)) {
+                    springX = springY = null;
+                    active = false;
+                    apply(clamp(horizontal, toX), clamp(vertical, toY), 0, 0, true);
+                    rest();
+                    return;
+                }
+                if (!springX.isAtRest()) springX.advance(dt);
+                if (!springY.isAtRest()) springY.advance(dt);
+                active = !springX.isAtRest() || !springY.isAtRest();
+                double nx = clamp(horizontal, active ? springX.position() : toX);
+                double ny = clamp(vertical, active ? springY.position() : toY);
+                if (!active) springX = springY = null;
+                apply(nx, ny, 0, 0, true);
+                if (!active) rest();
+                return;
+            }
             double t = Math.clamp((double) (now - start) / duration, 0d, 1d);
             active = t < 1 && !owner.environment().get(Environment.REDUCED_MOTION);
             if (!active) {

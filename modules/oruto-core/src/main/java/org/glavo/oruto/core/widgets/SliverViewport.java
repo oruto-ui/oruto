@@ -299,6 +299,14 @@ public final class SliverViewport extends ContainerWidget
         return this;
     }
 
+    /// Installs or clears an optional {@link InertiaModifier} on this viewport's active axis.
+    public SliverViewport inertiaModifier(@Nullable InertiaModifier modifier) {
+        checkMutation();
+        if (axis == ScrollAxis.HORIZONTAL) driver.inertiaModifierX(modifier);
+        else driver.inertiaModifierY(modifier);
+        return this;
+    }
+
     /// Scrolls along this viewport's axis to reveal a bubbling target and relays upward.
     @Override public void handleBringIntoView(BringIntoViewEvent event) {
         Rect rect = event.targetRect();

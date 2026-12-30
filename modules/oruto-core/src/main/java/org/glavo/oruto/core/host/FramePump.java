@@ -451,7 +451,7 @@ final class FramePump implements AutoCloseable {
     /// Presents a single sample and retires its lease independently of the commit version.
     private boolean render(Scene scene, long now, boolean tick) {
         if (!surfaceActive) return false;
-        var pose = scratch.sample(scene.compositionTracks(), now);
+        var pose = scratch.sample(scene, now);
         long interval = Math.max(1L, compositionIntervalNanos.getAsLong());
         nextTickNanos = now + interval;
         ticking = pose.hasActiveAnimations();

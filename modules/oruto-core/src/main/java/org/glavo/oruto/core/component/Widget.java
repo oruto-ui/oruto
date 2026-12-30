@@ -19,6 +19,10 @@ import org.glavo.oruto.scene.composition.OpacityTrack;
 import org.glavo.oruto.scene.composition.CompositionSlot;
 import org.glavo.oruto.scene.composition.MotionClipTrack;
 import org.glavo.oruto.scene.composition.ScalarMotion;
+import org.glavo.oruto.scene.composition.ScrollExpression;
+import org.glavo.oruto.scene.composition.ScrollOpacityTrack;
+import org.glavo.oruto.scene.composition.ScrollTransformTrack;
+import org.glavo.oruto.core.scroll.ScrollTransformSpec;
 import org.glavo.oruto.core.dnd.DragActivation;
 import org.glavo.oruto.core.dnd.DragSourceHandler;
 import org.glavo.oruto.core.dnd.WidgetDropHandler;
@@ -419,6 +423,52 @@ public abstract class Widget implements LayoutParticipant {
 
     /// Application-provided visual transitions.
     private static final PropertyKey<CompositionBinding> ANIMATION = new PropertyKey<>();
+    /// Declarative scroll-driven transform attachment.
+    private static final PropertyKey<ScrollTransformBinding> SCROLL_TRANSFORM = new PropertyKey<>();
+    /// Declarative scroll-driven opacity attachment.
+    private static final PropertyKey<ScrollOpacityBinding> SCROLL_OPACITY = new PropertyKey<>();
+
+    /// Stores a scroll-driven transform spec paired with its stable compositor slot.
+    @NotNullByDefault
+    private record ScrollTransformBinding(Widget source, ScrollTransformSpec spec, CompositionSlot slot) {}
+
+    /// Stores a scroll-driven opacity expression builder paired with its stable compositor slot.
+    @NotNullByDefault
+    private record ScrollOpacityBinding(Widget source, java.util.function.Function<ScrollExpression, ScrollExpression> builder,
+                                        CompositionSlot slot) {}
+
+    /// Attaches a zero-layout scroll-driven transform track referencing {@code source}'s scroll node.
+    public final Widget scrollDrivenTransform(ScrollableViewport source, @Nullable ScrollTransformSpec spec) {
+        checkMutation();
+        if (spec == null) {
+            store(SCROLL_TRANSFORM, null);
+        } else {
+            Objects.requireNonNull(source, "source");
+            if (!(source instanceof Widget widget)) {
+                throw new IllegalArgumentException("ScrollableViewport must be a Widget");
+            }
+            store(SCROLL_TRANSFORM, new ScrollTransformBinding(widget, spec, CompositionSlot.allocate()));
+        }
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
+
+    /// Attaches a zero-layout scroll-driven opacity track driven by {@code source}'s vertical scroll offset.
+    public final Widget scrollDrivenOpacity(ScrollableViewport source,
+                                            @Nullable java.util.function.Function<ScrollExpression, ScrollExpression> opacityExpr) {
+        checkMutation();
+        if (opacityExpr == null) {
+            store(SCROLL_OPACITY, null);
+        } else {
+            Objects.requireNonNull(source, "source");
+            if (!(source instanceof Widget widget)) {
+                throw new IllegalArgumentException("ScrollableViewport must be a Widget");
+            }
+            store(SCROLL_OPACITY, new ScrollOpacityBinding(widget, opacityExpr, CompositionSlot.allocate()));
+        }
+        markDirty(DirtyDomain.PAINT);
+        return this;
+    }
 
     /// Replaces the visual transform without affecting layout. Null removes it.
     public final void animateTransform(@Nullable CompositionTrack transform) {
@@ -464,9 +514,31 @@ public abstract class Widget implements LayoutParticipant {
         return null;
     }
 
-    /// Resolves application overrides and skin motion for projection.
+    /// Resolves application overrides, scroll-driven expressions, and skin motion for projection.
     public final @Nullable CompositionBinding projectedComposition(Rect bounds, long nowNanos) {
         @Nullable var result = compositionBinding(bounds, nowNanos);
+        @Nullable var scrollTransform = property(SCROLL_TRANSFORM);
+        @Nullable var scrollOpacity = property(SCROLL_OPACITY);
+        if ((scrollTransform != null || scrollOpacity != null)
+                && !environment.get(Environment.REDUCED_MOTION)) {
+            @Nullable CompositionTrack tx = null;
+            @Nullable CompositionTrack op = null;
+            if (scrollTransform != null) {
+                long id = scrollTransform.source().nodeId();
+                tx = scrollTransform.spec().build(
+                        scrollTransform.slot().id(),
+                        ScrollExpression.scrollOffsetX(id),
+                        ScrollExpression.scrollOffsetY(id),
+                        bounds);
+            }
+            if (scrollOpacity != null) {
+                long id = scrollOpacity.source().nodeId();
+                op = new ScrollOpacityTrack(
+                        scrollOpacity.slot().id(),
+                        scrollOpacity.builder().apply(ScrollExpression.scrollOffsetY(id)));
+            }
+            result = new CompositionBinding(tx, op, null).over(result);
+        }
         @Nullable var animation = property(ANIMATION);
         if (animation != null) result = animation.over(result);
         @Nullable var attachment = property(CompositionAttachment.KEY);

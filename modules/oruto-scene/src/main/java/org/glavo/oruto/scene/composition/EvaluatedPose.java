@@ -1,8 +1,16 @@
 package org.glavo.oruto.scene.composition;
 
+import org.glavo.oruto.scene.tree.ClipNode;
+import org.glavo.oruto.scene.tree.GroupNode;
+import org.glavo.oruto.scene.tree.LayerNode;
+import org.glavo.oruto.scene.tree.Scene;
+import org.glavo.oruto.scene.tree.SceneNode;
+import org.glavo.oruto.scene.tree.ScrollNode;
+import org.glavo.oruto.scene.tree.TransformNode;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
+import java.util.HashMap;
 
 /// Dense sample in ascending slot order. Workspace samples are borrowed until the next evaluation.
 @NotNullByDefault
@@ -72,14 +80,54 @@ public final class EvaluatedPose {
         return isEmpty() ? EMPTY : new EvaluatedPose(this);
     }
 
-    /// Independently retained snapshot.
+    /// Independently retained snapshot evaluated against an empty scroll lookup.
     public static EvaluatedPose sample(CompositionTrackTable table, long nowNanos) {
-        return table.isEmpty() ? EMPTY : new EvaluatedPose(table.size()).evaluate(table, nowNanos, false);
+        return table.isEmpty() ? EMPTY
+                : new EvaluatedPose(table.size()).evaluate(table, ScrollStateLookup.EMPTY, nowNanos, false);
+    }
+
+    /// Independently retained snapshot evaluating both timed and scroll-driven tracks against {@code scene}.
+    public static EvaluatedPose sample(Scene scene, long nowNanos) {
+        var table = scene.compositionTracks();
+        if (table.isEmpty()) return EMPTY;
+        var scroll = table.hasScrollTracks() ? collectScrollState(scene.root()) : ScrollStateLookup.EMPTY;
+        return new EvaluatedPose(table.size()).evaluate(table, scroll, nowNanos, false);
     }
 
     /// Settles finite motions at their targets and repeating motions at their origins.
     public static EvaluatedPose sampleEndpoints(CompositionTrackTable table) {
-        return table.isEmpty() ? EMPTY : new EvaluatedPose(table.size()).evaluate(table, 0, true);
+        return table.isEmpty() ? EMPTY
+                : new EvaluatedPose(table.size()).evaluate(table, ScrollStateLookup.EMPTY, 0, true);
+    }
+
+    /// Walks {@code root} once to index live {@link ScrollNode} offsets for scroll-driven tracks.
+    private static ScrollStateLookup collectScrollState(SceneNode root) {
+        var map = new HashMap<Long, double[]>();
+        collectScrollNodes(root, map);
+        if (map.isEmpty()) return ScrollStateLookup.EMPTY;
+        return (id, field) -> {
+            @Nullable double[] pair = map.get(id);
+            if (pair == null) return 0f;
+            return (float) (field == ScrollSourceField.OFFSET_X || field == ScrollSourceField.PROGRESS_X
+                    ? pair[0] : pair[1]);
+        };
+    }
+
+    /// Recursively visits scene nodes collecting {@link ScrollNode} translations.
+    private static void collectScrollNodes(SceneNode node, HashMap<Long, double[]> out) {
+        switch (node) {
+            case ScrollNode s -> {
+                out.put(s.nodeId(), new double[]{s.scrollX(), s.scrollY()});
+                collectScrollNodes(s.child(), out);
+            }
+            case GroupNode g -> {
+                for (var child : g.children()) collectScrollNodes(child, out);
+            }
+            case ClipNode c -> collectScrollNodes(c.child(), out);
+            case TransformNode t -> collectScrollNodes(t.child(), out);
+            case LayerNode l -> collectScrollNodes(l.child(), out);
+            default -> {}
+        }
     }
 
     /// Single-consumer storage for synchronous presentation.
@@ -95,12 +143,21 @@ public final class EvaluatedPose {
         public EvaluatedPose sample(CompositionTrackTable table, long nowNanos) {
             if (table.isEmpty()) return EMPTY;
             if (pose.size() != table.size()) pose = new EvaluatedPose(table.size());
-            return pose.evaluate(table, nowNanos, false);
+            return pose.evaluate(table, ScrollStateLookup.EMPTY, nowNanos, false);
+        }
+
+        /// Returns a borrowed sample evaluating both timed and scroll-driven tracks against {@code scene}.
+        public EvaluatedPose sample(Scene scene, long nowNanos) {
+            var table = scene.compositionTracks();
+            if (table.isEmpty()) return EMPTY;
+            if (pose.size() != table.size()) pose = new EvaluatedPose(table.size());
+            var scroll = table.hasScrollTracks() ? collectScrollState(scene.root()) : ScrollStateLookup.EMPTY;
+            return pose.evaluate(table, scroll, nowNanos, false);
         }
     }
 
     /// Samples without boxing or constructing geometry.
-    private EvaluatedPose evaluate(CompositionTrackTable table, long now, boolean endpoints) {
+    private EvaluatedPose evaluate(CompositionTrackTable table, ScrollStateLookup scroll, long now, boolean endpoints) {
         active = false;
         for (int i = 0; i < size(); i++) {
             var track = table.tracks().get(i);
@@ -128,6 +185,22 @@ public final class EvaluatedPose {
                     float c = (float) Math.cos(angle), s = (float) Math.sin(angle);
                     float a00 = c * sx, a01 = -s * sy, a10 = s * sx, a11 = c * sy;
                     float px = m.pivotX(), py = m.pivotY();
+                    matrix(i, a00, a01, tx + px - (a00 * px + a01 * py),
+                            a10, a11, ty + py - (a10 * px + a11 * py));
+                }
+                case ScrollOpacityTrack so -> {
+                    kind[i] = KIND_OPACITY;
+                    opacity[i] = Math.clamp(so.opacity().evaluate(scroll), 0f, 1f);
+                }
+                case ScrollTransformTrack st -> {
+                    float tx = st.translateX().evaluate(scroll);
+                    float ty = st.translateY().evaluate(scroll);
+                    float sx = st.scaleX().evaluate(scroll);
+                    float sy = st.scaleY().evaluate(scroll);
+                    float angle = st.rotationRadians().evaluate(scroll);
+                    float c = (float) Math.cos(angle), s = (float) Math.sin(angle);
+                    float a00 = c * sx, a01 = -s * sy, a10 = s * sx, a11 = c * sy;
+                    float px = st.pivotX(), py = st.pivotY();
                     matrix(i, a00, a01, tx + px - (a00 * px + a01 * py),
                             a10, a11, ty + py - (a10 * px + a11 * py));
                 }

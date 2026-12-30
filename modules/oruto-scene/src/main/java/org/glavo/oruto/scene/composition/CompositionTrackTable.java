@@ -15,10 +15,25 @@ public final class CompositionTrackTable {
 
     /// Dense slot order shared with the sampled pose.
     private final @Unmodifiable List<CompositionTrack> tracks;
+    /// Cached flag indicating whether any track evaluates live scroll-node offsets.
+    private final boolean scrollTracks;
 
     /// Snapshots sorted tracks.
     private CompositionTrackTable(List<CompositionTrack> tracks) {
         this.tracks = List.copyOf(tracks);
+        boolean hasScroll = false;
+        for (var track : this.tracks) {
+            if (track instanceof ScrollOpacityTrack || track instanceof ScrollTransformTrack) {
+                hasScroll = true;
+                break;
+            }
+        }
+        this.scrollTracks = hasScroll;
+    }
+
+    /// Reports whether this table contains any scroll-driven expression tracks.
+    public boolean hasScrollTracks() {
+        return scrollTracks;
     }
 
     /// All tracks in ascending slot order.

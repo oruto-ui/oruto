@@ -356,6 +356,20 @@ public final class ScrollView extends ContainerWidget implements ScrollableViewp
         return this;
     }
 
+    /// Installs or clears an optional horizontal {@link org.glavo.oruto.core.scroll.InertiaModifier}.
+    public ScrollView inertiaModifierX(@Nullable org.glavo.oruto.core.scroll.InertiaModifier modifier) {
+        checkMutation();
+        driver.inertiaModifierX(modifier);
+        return this;
+    }
+
+    /// Installs or clears an optional vertical {@link org.glavo.oruto.core.scroll.InertiaModifier}.
+    public ScrollView inertiaModifierY(@Nullable org.glavo.oruto.core.scroll.InertiaModifier modifier) {
+        checkMutation();
+        driver.inertiaModifierY(modifier);
+        return this;
+    }
+
     /// Applies vertical wheel input in the column progression direction.
     private double horizontalWheelSign() {
         if (!fitHeight) return 0;

@@ -6,13 +6,13 @@ import org.jetbrains.annotations.NotNullByDefault;
 /// have no shared timing and throw [UnsupportedOperationException] for single-timeline queries.
 @NotNullByDefault
 public sealed interface CompositionTrack permits RotationTrack, TranslationTrack, ScaleTrack, OpacityTrack,
-        MotionOpacityTrack, MotionTransformTrack, MotionClipTrack {
+        MotionOpacityTrack, MotionTransformTrack, MotionClipTrack, ScrollOpacityTrack, ScrollTransformTrack {
     /// Target decorator.
     long slotId();
 
     /// Whether this track supplies a layer's opacity.
     default boolean isOpacityTrack() {
-        return this instanceof OpacityTrack || this instanceof MotionOpacityTrack;
+        return this instanceof OpacityTrack || this instanceof MotionOpacityTrack || this instanceof ScrollOpacityTrack;
     }
 
     /// Whether this track supplies a local clipping shape.
