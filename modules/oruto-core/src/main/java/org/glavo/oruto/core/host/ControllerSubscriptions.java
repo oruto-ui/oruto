@@ -45,8 +45,7 @@ final class ControllerSubscriptions implements ControllerListener {
         synchronized (HOSTS) {
             var drivers = HOSTS.getOrDefault(key, new IdentityHashMap<>());
             group = drivers.computeIfAbsent(policy, choice -> {
-                @Nullable var provider = choice.replacement(nativeInput != null);
-                @Nullable var input = provider == null ? nativeInput : provider.create(host.eventLoop());
+                @Nullable var input = choice.resolveDrivers(nativeInput, host.eventLoop());
                 for (var existing : drivers.values()) {
                     if (existing.capability == input) return existing;
                 }

@@ -71,8 +71,9 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         rotaries.clear();
     }
 
-    /// Forwards discovery without changing prompts.
+    /// Forwards discovery without changing prompts and refreshes reactive observers.
     @Override public void onConnected(ControllerInfo info) {
+        session.syncConnectedControllers();
         if (observer != null) observer.onConnected(info);
     }
 
@@ -80,14 +81,16 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
     @Override public void onDisconnected(long id) {
         sticks.remove(id);
         rotaries.remove(id);
+        session.syncConnectedControllers();
         if (observer != null) observer.onDisconnected(id);
         if (session.inputModality() == InputModality.GAMEPAD && session.connectedControllers().isEmpty()) {
             session.modality(InputModality.MOUSE_KEYBOARD, null);
         }
     }
 
-    /// Forwards battery telemetry.
+    /// Forwards battery telemetry and refreshes reactive observers.
     @Override public void onBatteryChanged(long id, int percent, boolean charging) {
+        session.syncConnectedControllers();
         if (observer != null) observer.onBatteryChanged(id, percent, charging);
     }
 

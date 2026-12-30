@@ -7,6 +7,7 @@ import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.spi.controller.ControllerInfo;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.host.WindowModality;
 import org.glavo.oruto.spi.host.WindowRole;
@@ -130,6 +131,11 @@ public final class ManagedWindow implements AutoCloseable {
 
     /// Reactive signal reflecting whether this window holds OS keyboard focus.
     public ReadableBooleanSignal focused() { return focused; }
+
+    /// Reactive snapshot of connected local and mirror controllers observed by this window.
+    public ReadableSignal<@org.jetbrains.annotations.Unmodifiable List<ControllerInfo>> connectedControllersSignal() {
+        return session.connectedControllersSignal();
+    }
 
     /// Installs or replaces the close-request veto guard consulted by {@link #requestClose()}.
     public ManagedWindow onCloseRequest(BooleanSupplier allowClose) {

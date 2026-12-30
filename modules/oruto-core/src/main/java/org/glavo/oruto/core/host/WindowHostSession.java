@@ -6,6 +6,8 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.EffectScope;
+import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
 import org.glavo.oruto.core.*;
 import org.glavo.oruto.core.component.Widget;
@@ -77,6 +79,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private final ControllerSelectionPolicy controllerPolicy;
     /// Shared hardware subscription.
     private final ControllerSubscriptions pads;
+    /// Reactive snapshot of connected local and mirror controllers.
+    private final Signal<@Unmodifiable List<ControllerInfo>> connectedControllersSignal = Signal.of(List.of());
     /// Ticker lifetime survives root replacement.
     private final EffectScope controllerScope = new EffectScope();
     /// Live owned popup sessions.
@@ -196,6 +200,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             pads = ControllerSubscriptions.attach(host, router, controllerPolicy);
             mirrorCoordinator = new SessionMirrorCoordinator(surface, controllerPolicy, pads, popups,
                     this::input, imeCoordinator, () -> modalBlocked);
+            syncConnectedControllers();
         } catch (RuntimeException | Error ex) {
             envCoordinator.unsubscribeBack();
             envCoordinator.unsubscribeTopology();
@@ -845,6 +850,17 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     long controllerTime() { return host.nanoTime(); }
     /// Combined local and interactive mirror snapshot.
     public @Unmodifiable List<ControllerInfo> connectedControllers() { return mirrorCoordinator.connectedControllers(); }
+    /// Reactive snapshot of connected local and interactive mirror controllers.
+    public ReadableSignal<@Unmodifiable List<ControllerInfo>> connectedControllersSignal() {
+        return connectedControllersSignal;
+    }
+    /// Publishes the latest connected controller snapshot to reactive observers.
+    void syncConnectedControllers() {
+        var next = mirrorCoordinator.connectedControllers();
+        if (!connectedControllersSignal.peek().equals(next)) {
+            connectedControllersSignal.set(next);
+        }
+    }
     /// Selects the driver owning a feedback request.
     public @Nullable ControllerCapability driverFor(long id) { return mirrorCoordinator.driverFor(id); }
     /// Most recent input family.
@@ -876,9 +892,16 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         mirrorCoordinator.detachRemotePads(registration == null);
         controllerScope.close();
         pads.remove(router);
+        if (!connectedControllersSignal.peek().isEmpty()) {
+            connectedControllersSignal.set(List.of());
+        }
     }
     /// Popups borrow the owner's controller stream without owning a subscription.
-    void borrowControllers(@Nullable ControllerCapability capability) { router.reset(); mirrorCoordinator.borrowRemotePads(capability); }
+    void borrowControllers(@Nullable ControllerCapability capability) {
+        router.reset();
+        mirrorCoordinator.borrowRemotePads(capability);
+        syncConnectedControllers();
+    }
     /// Host for engine provider selection.
     public PlatformHost platformHost() { return host; }
     /// Optional native slot factory for this window.
