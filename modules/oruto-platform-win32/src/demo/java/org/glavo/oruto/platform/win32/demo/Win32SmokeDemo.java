@@ -136,7 +136,7 @@ public final class Win32SmokeDemo {
                 host.eventLoop().post(host.eventLoop()::requestExit);
                 host.eventLoop().runLoop();
                 session.commit();
-                if (d3d11 && !presenter.usingGpu()) throw new AssertionError("DXGI did not present");
+                if (d3d11 && !presenter.usingGPU()) throw new AssertionError("DXGI did not present");
                 if (clicks.get() != 1 || runtime.commitVersion() <= version || releases.get() != 0) {
                     throw new AssertionError("Mouse activation or resource lifetime failed");
                 }
@@ -148,7 +148,7 @@ public final class Win32SmokeDemo {
                         if (!presenter.switchBackend("cpu").switched()) throw new AssertionError("CPU switch failed");
                     });
                     session.commit();
-                    if (target.nativeHandle() == gpuTarget || presenter.usingGpu()) {
+                    if (target.nativeHandle() == gpuTarget || presenter.usingGPU()) {
                         throw new AssertionError("CPU retained the flip-model target");
                     }
                     checkPixels(window);

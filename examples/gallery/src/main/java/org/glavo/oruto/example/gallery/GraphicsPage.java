@@ -132,12 +132,12 @@ final class GraphicsPage {
 
     /// Adds the desktop image codec demo.
     static Widget build(GalleryState state, WindowHostSession session, DemoImageStore imageStore) {
-        return build(state, session, imageStore, GraphicsPage::blockUiThread, PDFExportOptions.DEFAULT,
+        return build(state, session, imageStore, GraphicsPage::blockUIThread, PDFExportOptions.DEFAULT,
                 imageCodecCard(state, imageStore, Signal.of(imageStore.pngAsset()), null));
     }
 
     /// Stalls only the JVM event loop during an explicit stress test.
-    private static void blockUiThread() {
+    private static void blockUIThread() {
         try {
             Thread.sleep(500);
         } catch (InterruptedException interrupted) {
@@ -179,7 +179,7 @@ final class GraphicsPage {
                         () -> wrapTab(state, GraphicsStudioTabs.studioTab(state, pdfOptions))),
                 TabItem.of(GalleryState.GRAPHICS_TAB_GLASS, m.grTabGlass(), () -> wrapTab(state,
                         Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                                .children(opticalGlassCard(state), wideGamutHdrCard(state, imageStore)))),
+                                .children(opticalGlassCard(state), wideGamutHDRCard(state, imageStore)))),
                 TabItem.of(GalleryState.GRAPHICS_TAB_CODECS, m.grTabCodecs(),
                         () -> wrapTab(state, GraphicsStudioTabs.codecsTab(state, codecCard)))),
                 state.graphicsTab, state.graphicsTab::set);
@@ -199,7 +199,7 @@ final class GraphicsPage {
     }
 
     /// Interactive showcase for Display P3 wide gamut, HDR luminance ramps, UltraHDR gain map, and output policy.
-    private static Widget wideGamutHdrCard(GalleryState state, DemoImageStore imageStore) {
+    private static Widget wideGamutHDRCard(GalleryState state, DemoImageStore imageStore) {
         var m = state.messages();
         var displaySpace = Signal.of(DisplayColorSpace.SRGB);
         var displayHeadroom = Signal.ofFloat(1.0f);
@@ -553,7 +553,7 @@ final class GraphicsPage {
                 double angle = x * 0.9 + y * 1.4;
                 xy[p * 2] = x * 80f + (x == 0 || x == cols - 1 ? 0f : (float) Math.sin(phase + angle) * 24f);
                 xy[p * 2 + 1] = y * 60f + (y == 0 || y == rows - 1 ? 0f : (float) Math.cos(phase - angle) * 16f);
-                rgba[p] = toMeshRgba(cosmosColor(u, v, phase));
+                rgba[p] = toMeshRGBA(cosmosColor(u, v, phase));
                 if (x == 0 || y == 0) continue;
                 indices[next++] = p - cols - 1;
                 indices[next++] = p - cols;
@@ -567,7 +567,7 @@ final class GraphicsPage {
     }
 
     /// Converts 0xAARRGGBB into TriangleMesh's low-byte-red 0xAABBGGRR format.
-    private static int toMeshRgba(int argb) {
+    private static int toMeshRGBA(int argb) {
         return (argb & 0xff00ff00) | ((argb & 0xff) << 16) | ((argb >>> 16) & 0xff);
     }
 
@@ -577,11 +577,11 @@ final class GraphicsPage {
         float dist = (float) Math.hypot((u - (0.50f + drift)) * 1.15f, (v - 0.52f) * 1.55f);
         float inner = Math.max(0f, 1f - dist / 0.72f);
         inner = inner * inner * (3f - 2f * inner);
-        return lerpArgb(0xff020308, 0xff050916, inner);
+        return lerpARGB(0xff020308, 0xff050916, inner);
     }
 
     /// Linearly blends two opaque packed ARGB colors channel by channel.
-    private static int lerpArgb(int a, int b, float t) {
+    private static int lerpARGB(int a, int b, float t) {
         float k = Math.clamp(t, 0f, 1f);
         int r = Math.round(((a >>> 16) & 255) + (((b >>> 16) & 255) - ((a >>> 16) & 255)) * k);
         int g = Math.round(((a >>> 8) & 255) + (((b >>> 8) & 255) - ((a >>> 8) & 255)) * k);

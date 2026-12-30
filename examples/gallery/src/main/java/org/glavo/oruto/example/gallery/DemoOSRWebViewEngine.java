@@ -19,17 +19,17 @@ import org.jetbrains.annotations.Nullable;
 
 /// Interactive telemetry surface. Only resizing replaces the backing stores.
 @NotNullByDefault
-final class DemoOsrWebViewEngine extends DocumentEngine implements OSRWebViewEngine {
+final class DemoOSRWebViewEngine extends DocumentEngine implements OSRWebViewEngine {
     /// One provider belongs to one workbench and follows viewport remounts.
     @NotNullByDefault
     static final class Provider implements WebViewEngineProvider {
-        private @Nullable DemoOsrWebViewEngine engine;
+        private @Nullable DemoOSRWebViewEngine engine;
         @Override public String id() { return "demo-osr"; }
         @Override public WebViewPresentationMode presentationMode() { return WebViewPresentationMode.EXTERNAL_SURFACE_OSR; }
         @Override public int priority() { return 0; }
         @Override public boolean isAvailable(PlatformHost host) { return true; }
         @Override public WebViewEngine create(WebViewConfig config, PlatformHost host, WebViewHostCallbacks callbacks) {
-            return engine = new DemoOsrWebViewEngine(callbacks);
+            return engine = new DemoOSRWebViewEngine(callbacks);
         }
 
         /// Drop the closed viewport, including its frame buffers, when switching modes.
@@ -52,7 +52,7 @@ final class DemoOsrWebViewEngine extends DocumentEngine implements OSRWebViewEng
     private boolean hovered;
     private int ripple = 34;
 
-    DemoOsrWebViewEngine(WebViewHostCallbacks host) { super(host); }
+    DemoOSRWebViewEngine(WebViewHostCallbacks host) { super(host); }
 
     @Override public void attach(ExternalSurfaceChannel channel) { this.channel = channel; }
     @Override protected void display(String url, @Nullable String html) { paint(phase); }

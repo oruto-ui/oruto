@@ -342,7 +342,7 @@ final class ScreenshotOverlay implements AutoCloseable {
     }
 
     /// Writes PNG bytes to clipboard if supported by the active platform host.
-    private boolean writeClipboardPng(byte[] png) {
+    private boolean writeClipboardPNG(byte[] png) {
         @Nullable var board = ctx.host().queryCapability(ClipboardCapability.class);
         if (board == null) return false;
         try {
@@ -354,7 +354,7 @@ final class ScreenshotOverlay implements AutoCloseable {
     }
 
     /// Saves composited PNG bytes using an asynchronous OS save dialog.
-    private void savePngWithDialog(WindowSurface owner, byte[] png, String defaultName, Runnable afterSave) {
+    private void savePNGWithDialog(WindowSurface owner, byte[] png, String defaultName, Runnable afterSave) {
         var root = owner.lifecycleState() == org.glavo.oruto.spi.surface.SurfaceLifecycleState.CLOSED
                 ? null : ctx.session().runtime().root();
         if (root == null) {
@@ -674,7 +674,7 @@ final class ScreenshotOverlay implements AutoCloseable {
         private void commitCopy() {
             if (selection.isEmpty()) return;
             var registered = renderResult();
-            boolean copied = writeClipboardPng(registered.pngBytes());
+            boolean copied = writeClipboardPNG(registered.pngBytes());
             ctx.images().release(registered.id());
             closeOverlay(false, restoreMain);
             var m = messages.get();
@@ -697,7 +697,7 @@ final class ScreenshotOverlay implements AutoCloseable {
             byte[] png = registered.pngBytes();
             ctx.images().release(registered.id());
             closeOverlay(false, restoreMain);
-            savePngWithDialog(ctx.window(), png, "oruto-screenshot.png", () -> {});
+            savePNGWithDialog(ctx.window(), png, "oruto-screenshot.png", () -> {});
         }
 
         /// Renders the frozen screen, selection scrim, live annotations, magnifier loupe, and floating toolbar.
@@ -1127,7 +1127,7 @@ final class ScreenshotOverlay implements AutoCloseable {
                 cx.preventDefault();
             } else if (e.action() == PointerAction.DOWN) {
                 if (copyRect.contains(e.x(), e.y())) {
-                    boolean ok = writeClipboardPng(png);
+                    boolean ok = writeClipboardPNG(png);
                     var m = messages.get();
                     onNotify.accept(ok ? m.toastPinCopied() : m.toastClipboardCopyUnavailable());
                     return;

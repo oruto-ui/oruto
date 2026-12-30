@@ -97,7 +97,7 @@ final class NoteFiles implements EditorPage.FileActions {
                 try {
                     if (save) {
                         Files.writeString(path, snapshot.fullText());
-                        postUi(ui, () -> {
+                        postUI(ui, () -> {
                             try {
                                 if (downloads != null) downloads.download(path);
                                 status.set(downloads == null
@@ -109,13 +109,13 @@ final class NoteFiles implements EditorPage.FileActions {
                         });
                     } else {
                         String text = Files.readString(path);
-                        postUi(ui, () -> {
+                        postUI(ui, () -> {
                             if (document.snapshot() != snapshot) status.set(StudioMessages::dkChanged);
                             else replace(text, m -> m.dkOpened(fileName(path)));
                         });
                     }
                 } catch (IOException | SecurityException ex) {
-                    postUi(ui, () -> status.set(m -> save
+                    postUI(ui, () -> status.set(m -> save
                             ? m.dkSaveFailed(fileName(path))
                             : m.dkOpenFailed(fileName(path))));
                 }
@@ -132,7 +132,7 @@ final class NoteFiles implements EditorPage.FileActions {
     }
 
     /// Posts a status callback while ignoring shutdown rejections.
-    private static void postUi(Executor ui, Runnable action) {
+    private static void postUI(Executor ui, Runnable action) {
         try {
             ui.execute(action);
         } catch (RejectedExecutionException ignored) {

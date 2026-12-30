@@ -63,7 +63,7 @@ public final class OrutoGalleryMain {
     }
 
     /// Applies a desktop library preference only after successful client initialization.
-    static MediaPage.Probe probeMpv(String path) {
+    static MediaPage.Probe probeMPV(String path) {
         try {
             @Nullable Path selected = path.isBlank() ? null : Path.of(path.strip());
             var result = org.glavo.oruto.media.mpv.MPVMediaBackendProvider.probe(selected);
@@ -234,7 +234,7 @@ public final class OrutoGalleryMain {
         if (HeadlessOutputRunner.run(args)) return;
         String platform = "auto", backend = "auto", webMode = "auto", xdgBackend = "auto";
         @Nullable Path preview = null;
-        @Nullable Path exportPdf = null;
+        @Nullable Path exportPDF = null;
         int previewPage = 0;
         int previewTab = 0;
         int previewWidth = 1240;
@@ -252,7 +252,7 @@ public final class OrutoGalleryMain {
             else if (arg.startsWith("--backend=")) backend = arg.substring(10);
             else if (arg.startsWith("--web-mode=")) webMode = arg.substring(11);
             else if (arg.startsWith("--preview=")) preview = Path.of(arg.substring(10));
-            else if (arg.startsWith("--export-pdf=")) exportPdf = Path.of(arg.substring(13));
+            else if (arg.startsWith("--export-pdf=")) exportPDF = Path.of(arg.substring(13));
             else if (arg.startsWith("--preview-page=")) previewPage = Integer.parseInt(arg.substring(15));
             else if (arg.startsWith("--preview-tab=")) previewTab = Integer.parseInt(arg.substring(14));
             else if (arg.startsWith("--preview-size=")) {
@@ -289,9 +289,9 @@ public final class OrutoGalleryMain {
             else if (arg.equals(LOCAL_TERMINAL)) enableLocalTerminal = true;
             else if (!arg.startsWith("--web-")) throw new IllegalArgumentException("Unknown option " + arg);
         }
-        if (platform.equals("headless") && (exportPdf != null || preview != null)) {
+        if (platform.equals("headless") && (exportPDF != null || preview != null)) {
             try (var host = new org.glavo.oruto.core.host.VirtualOutputHost()) {
-                OrutoShowcase.show(host, preview, exportPdf, previewPage, previewTab, previewWidth, previewHeight,
+                OrutoShowcase.show(host, preview, exportPDF, previewPage, previewTab, previewWidth, previewHeight,
                         previewTheme, previewFont, "cpu", webMode, false, false, null, false);
             }
             return;
@@ -314,7 +314,7 @@ public final class OrutoGalleryMain {
         }
         var provider = selectPlatform(platform, ServiceLoader.load(PlatformHostProvider.class).stream()
                 .map(ServiceLoader.Provider::get).toList());
-        if (mirror && (provider.kind() == PlatformHostKind.WEB || preview != null || exportPdf != null))
+        if (mirror && (provider.kind() == PlatformHostKind.WEB || preview != null || exportPDF != null))
             throw new IllegalArgumentException("Mirroring requires a native desktop window");
         @Nullable var mirrorConfig = mirror ? buildMirrorConfig(mirrorHost, mirrorPort, interactive,
                 mirrorAllowedOrigins, webMode) : null;
@@ -335,7 +335,7 @@ public final class OrutoGalleryMain {
                 if (endpoint.endpointURI() != null) System.out.println("Open " + endpoint.endpointURI());
                 else System.out.println("Unix socket: " + endpoint.unixSocketPath());
             }
-            OrutoShowcase.show(host, preview, exportPdf, previewPage, previewTab, previewWidth, previewHeight,
+            OrutoShowcase.show(host, preview, exportPDF, previewPage, previewTab, previewWidth, previewHeight,
                     previewTheme, previewFont, backend, webMode, smoke, devtools, mirrorConfig, enableLocalTerminal);
         }
         if (smoke) System.out.println("Oruto demo smoke OK (" + provider.id() + ", " + backend + ")");

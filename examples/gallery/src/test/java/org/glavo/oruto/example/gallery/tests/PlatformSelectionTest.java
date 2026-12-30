@@ -121,7 +121,7 @@ final class PlatformSelectionTest {
     }
 
     /// Supports explicit `--web-mode=webgl2` and exposes accurate WebGL2 and mixed labels.
-    @Test void webModeWebGl2OptionsAndLabels() {
+    @Test void webModeWebGL2OptionsAndLabels() {
         assertEquals(Map.of(
                         "web.host", "127.0.0.1",
                         "web.port", "0",
@@ -136,7 +136,7 @@ final class PlatformSelectionTest {
     }
 
     /// Remote WebGL2 device activates `webgl2` ID and label and toggles cleanly with `raster`.
-    @Test void presenterTracksRemoteWebGl2BackendIdAndLabel() {
+    @Test void presenterTracksRemoteWebGL2BackendIdAndLabel() {
         var caps = new GPUCapabilities(GPUBackendKind.GLES3, 4096, false, true, "Browser WebGL2");
         var queue = new QueueKey(1L, 0);
         var swapchain = new GPUSwapchain() {

@@ -166,6 +166,6 @@ public final class ExampleAppContext {
 
     /// Renders the latest committed scene to a PNG file using the CPU rasterizer.
     public void savePreview(Path path) throws IOException {
-        ExampleAppHost.writeScenePng(window, session, fonts, images, path);
+        ExampleAppHost.writeScenePNG(window, session, fonts, images, path);
     }
 }

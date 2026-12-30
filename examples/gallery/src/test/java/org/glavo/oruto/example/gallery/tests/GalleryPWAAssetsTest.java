@@ -19,12 +19,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /// Verifies generated gallery PWA icons, manifest metadata, and offline service worker fixtures.
 @NotNullByDefault
-final class GalleryPwaAssetsTest {
+final class GalleryPWAAssetsTest {
     /// Extracts the 12-character hex revision assigned to `CACHE_NAME`.
     private static final Pattern CACHE_REVISION = Pattern.compile("CACHE_PREFIX\\s*\\+\\s*\"([0-9a-f]{12})\"");
 
     /// All expected PNG icons exist with exact pixel dimensions and appropriate corner opacity.
-    @Test void generatedPwaIconsHaveExpectedDimensionsAndSafeZoneBackground() throws IOException {
+    @Test void generatedPWAIconsHaveExpectedDimensionsAndSafeZoneBackground() throws IOException {
         Path iconsDir = Path.of(System.getProperty("oruto.galleryIconsDir"));
         assertTrue(Files.isRegularFile(iconsDir.resolve("oruto-icon.rgba")));
         assertTrue(Files.isRegularFile(iconsDir.resolve("favicon.ico")));
@@ -36,7 +36,7 @@ final class GalleryPwaAssetsTest {
             try (var buffer = codecs.decode(MemorySegment.ofArray(Files.readAllBytes(pngPath)))) {
                 assertEquals(size, buffer.width(), pngPath.toString());
                 assertEquals(size, buffer.height(), pngPath.toString());
-                int[] corner = pixelRgba(buffer, 0, 0);
+                int[] corner = pixelRGBA(buffer, 0, 0);
                 assertEquals(0, corner[3], "Expected transparent corner in " + pngPath);
             }
         }
@@ -47,13 +47,13 @@ final class GalleryPwaAssetsTest {
             assertEquals(512, buffer.width());
             assertEquals(512, buffer.height());
             for (int[] point : new int[][]{{0, 0}, {511, 0}, {0, 511}, {511, 511}}) {
-                assertArrayEquals(new int[]{0x14, 0x20, 0x45, 0xFF}, pixelRgba(buffer, point[0], point[1]),
+                assertArrayEquals(new int[]{0x14, 0x20, 0x45, 0xFF}, pixelRGBA(buffer, point[0], point[1]),
                         "Expected opaque #142045 corner at " + point[0] + "," + point[1]);
             }
             boolean hasArtwork = false;
             for (int y = 82; y < 430 && !hasArtwork; y += 4) {
                 for (int x = 82; x < 430; x += 4) {
-                    int[] px = pixelRgba(buffer, x, y);
+                    int[] px = pixelRGBA(buffer, x, y);
                     if (px[0] != 0x14 || px[1] != 0x20 || px[2] != 0x45) {
                         hasArtwork = true;
                         break;
@@ -65,7 +65,7 @@ final class GalleryPwaAssetsTest {
     }
 
     /// Reads one pixel as straight 8-bit `[r, g, b, a]` from a decoded PNG buffer.
-    private static int[] pixelRgba(PixelBuffer buffer, int x, int y) {
+    private static int[] pixelRGBA(PixelBuffer buffer, int x, int y) {
         long offset = buffer.rowOffset(y) + (long) x * buffer.pixelFormat().bytesPerPixel();
         var seg = buffer.segment();
         int r = seg.get(ValueLayout.JAVA_BYTE, offset) & 0xFF;
@@ -78,7 +78,7 @@ final class GalleryPwaAssetsTest {
     }
 
     /// `GenerateWasmPwaTask` emits deterministic manifests, revisioned caches, and font-policy-scoped precache lists.
-    @Test void generatedPwaManifestAndServiceWorkerMatchFontPolicy() throws IOException {
+    @Test void generatedPWAManifestAndServiceWorkerMatchFontPolicy() throws IOException {
         Path systemDir = Path.of(System.getProperty("oruto.pwaFixtureDir"));
         Path bundledDir = Path.of(System.getProperty("oruto.pwaFixtureBundledDir"));
 
@@ -137,7 +137,7 @@ final class GalleryPwaAssetsTest {
     }
 
     /// The gallery HTML shell supports responsive mobile PWAs and captures early lifecycle events.
-    @Test void galleryIndexHtmlDeclaresPwaMetadataAndBootstrap() throws IOException {
+    @Test void galleryIndexHTMLDeclaresPWAMetadataAndBootstrap() throws IOException {
         String html = Files.readString(Path.of("src/wasm/web/index.html"), StandardCharsets.UTF_8);
         assertTrue(html.contains("viewport-fit=cover"));
         assertTrue(html.contains("rel=\"manifest\" href=\"manifest.webmanifest\""));

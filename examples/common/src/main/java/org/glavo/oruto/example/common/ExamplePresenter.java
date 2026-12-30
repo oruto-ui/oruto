@@ -40,7 +40,7 @@ public final class ExamplePresenter implements SurfacePresenter, AutoCloseable {
     }
 
     /// Returns true while presentation is actively using a GPU swapchain.
-    public boolean usingGpu() {
+    public boolean usingGPU() {
         return delegate.isUsingGPU();
     }
 

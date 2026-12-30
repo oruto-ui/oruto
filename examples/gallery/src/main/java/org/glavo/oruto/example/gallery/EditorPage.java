@@ -55,7 +55,7 @@ final class EditorPage {
         var editor = new TextEditor(state.document).showLineNumbers(true).highlighter((snapshot, index) -> {
             String line = snapshot.lineText(index);
             var palette = Theme.from(holder[0].environment()).palette();
-            return highlightJsonLine(line, palette);
+            return highlightJSONLine(line, palette);
         });
         holder[0] = editor;
         editor.monospace(fonts.editorChain(state.locale.peek(), state.editorFontFamily.peek()));
@@ -118,7 +118,7 @@ final class EditorPage {
     }
 
     /// Highlights one line of RFC 8259 JSON with ordered, non-overlapping spans.
-    private static List<HighlightSpan> highlightJsonLine(String line, ThemePalette p) {
+    private static List<HighlightSpan> highlightJSONLine(String line, ThemePalette p) {
         int len = line.length();
         if (len == 0) return List.of();
         var spans = new ArrayList<HighlightSpan>();
@@ -129,17 +129,17 @@ final class EditorPage {
                 i++;
                 continue;
             }
-            if (isJsonPunctuation(ch)) {
+            if (isJSONPunctuation(ch)) {
                 spans.add(new HighlightSpan(i, i + 1, p.textSecondary(), false, false));
                 i++;
                 continue;
             }
             if (ch == '"') {
-                i = scanJsonString(line, i, spans, p);
+                i = scanJSONString(line, i, spans, p);
                 continue;
             }
             if (ch == '-' || (ch >= '0' && ch <= '9')) {
-                i = scanJsonNumber(line, i, spans, p);
+                i = scanJSONNumber(line, i, spans, p);
                 continue;
             }
             if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_') {
@@ -160,7 +160,7 @@ final class EditorPage {
             i++;
             while (i < len) {
                 char next = line.charAt(i);
-                if (Character.isWhitespace(next) || next == '"' || isJsonPunctuation(next)) break;
+                if (Character.isWhitespace(next) || next == '"' || isJSONPunctuation(next)) break;
                 i++;
             }
             spans.add(new HighlightSpan(start, i, p.negative(), false, false));
@@ -169,7 +169,7 @@ final class EditorPage {
     }
 
     /// Scans a double-quoted JSON key or string literal and highlights valid or invalid escape sequences.
-    private static int scanJsonString(String line, int start, List<HighlightSpan> spans, ThemePalette p) {
+    private static int scanJSONString(String line, int start, List<HighlightSpan> spans, ThemePalette p) {
         int len = line.length();
         int close = -1;
         for (int j = start + 1; j < len; j++) {
@@ -221,7 +221,7 @@ final class EditorPage {
                 spans.add(new HighlightSpan(j, avail, validHex ? p.notice() : p.negative(), true, false));
                 j = avail;
                 segStart = avail;
-            } else if (isSimpleJsonEscape(esc)) {
+            } else if (isSimpleJSONEscape(esc)) {
                 spans.add(new HighlightSpan(j, j + 2, p.notice(), true, false));
                 j += 2;
                 segStart = j;
@@ -238,7 +238,7 @@ final class EditorPage {
     }
 
     /// Scans an RFC 8259 numeric literal and flags malformed tokens in negative color.
-    private static int scanJsonNumber(String line, int start, List<HighlightSpan> spans, ThemePalette p) {
+    private static int scanJSONNumber(String line, int start, List<HighlightSpan> spans, ThemePalette p) {
         int len = line.length();
         int j = start;
         boolean valid = true;
@@ -274,7 +274,7 @@ final class EditorPage {
         if (!valid) {
             while (j < len) {
                 char c = line.charAt(j);
-                if (Character.isWhitespace(c) || c == '"' || isJsonPunctuation(c)) break;
+                if (Character.isWhitespace(c) || c == '"' || isJSONPunctuation(c)) break;
                 j++;
             }
             spans.add(new HighlightSpan(start, j, p.negative(), false, false));
@@ -285,12 +285,12 @@ final class EditorPage {
     }
 
     /// Returns whether a character is RFC 8259 structural punctuation.
-    private static boolean isJsonPunctuation(char ch) {
+    private static boolean isJSONPunctuation(char ch) {
         return ch == '{' || ch == '}' || ch == '[' || ch == ']' || ch == ':' || ch == ',';
     }
 
     /// Returns whether a character following '\\\\' is a valid single-char JSON escape.
-    private static boolean isSimpleJsonEscape(char ch) {
+    private static boolean isSimpleJSONEscape(char ch) {
         return ch == '"' || ch == '\\' || ch == '/' || ch == 'b' || ch == 'f' || ch == 'n' || ch == 'r' || ch == 't';
     }
 

@@ -119,18 +119,18 @@ final class DemoSmokeHarness {
                         session.runtime().lastFailure());
             }
         }
-        boolean gpu = presenter.usingGpu();
+        boolean gpu = presenter.usingGPU();
         var lifecycle = Objects.requireNonNull(window.queryCapability(HibernationCapability.class));
         lifecycle.hibernate();
-        if (presenter.usingGpu()) throw new IllegalStateException("GPU retained during hibernation");
+        if (presenter.usingGPU()) throw new IllegalStateException("GPU retained during hibernation");
         lifecycle.resume();
         session.commit();
         if (browser) WebDemoProbe.awaitPresentation(session);
         if (session.presentedCommitVersion() != session.runtime().commitVersion()) {
             throw new IllegalStateException("Missing presentation after resume");
         }
-        if (gpu && !presenter.usingGpu()) throw new IllegalStateException("GPU did not resume");
-        if (hal != null && !backend.equals("auto") && !presenter.usingGpu()) {
+        if (gpu && !presenter.usingGPU()) throw new IllegalStateException("GPU did not resume");
+        if (hal != null && !backend.equals("auto") && !presenter.usingGPU()) {
             throw new IllegalStateException("Gallery fell back to CPU");
         }
         if (first == 0 || session.presentedCommitVersion() <= first || session.runtime().lastFailure() != null) {
@@ -161,7 +161,7 @@ final class DemoSmokeHarness {
         var focus = Objects.requireNonNull(ui.focusManager().currentFocus());
         double offset = scroll.scrollY();
         boolean nativeGpu = options.stream().anyMatch(o -> o.id().equals("d3d11"));
-        if (nativeGpu && !presenter.usingGpu()) throw new AssertionError("Missing initial D3D11 frame");
+        if (nativeGpu && !presenter.usingGPU()) throw new AssertionError("Missing initial D3D11 frame");
         var choices = new ArrayList<>(List.of("unknown", "cpu"));
         if (nativeGpu) {
             choices.add("d3d11");
@@ -185,7 +185,7 @@ final class DemoSmokeHarness {
                 throw new AssertionError(result);
             }
             session.commit();
-            if (session.presentedCommitVersion() <= version || presenter.usingGpu() != result.active().gpu()
+            if (session.presentedCommitVersion() <= version || presenter.usingGPU() != result.active().gpu()
                     || !state.typeHeadline.peek().equals("Edited sample") || !state.heroAnimating.peek()
                     || state.heroPhase.peek() == phase || state.page.peek() != GalleryState.PAGE_OVERVIEW
                     || !focus.equals(ui.focusManager().currentFocus()) || offset != scroll.scrollY()) {
@@ -328,7 +328,7 @@ final class DemoSmokeHarness {
         }
         long elapsed = System.nanoTime() - time;
         long allocated = bean.getCurrentThreadAllocatedBytes() - before;
-        if (!presenter.usingGpu() || state.heroPhase.peek() == initial || session.runtime().lastFailure() != null) {
+        if (!presenter.usingGPU() || state.heroPhase.peek() == initial || session.runtime().lastFailure() != null) {
             throw new IllegalStateException("Motion did not advance on GPU", session.runtime().lastFailure());
         }
         System.out.println("play " + pid + " " + allocated + " " + elapsed + " " + state.heroPhase.peek());

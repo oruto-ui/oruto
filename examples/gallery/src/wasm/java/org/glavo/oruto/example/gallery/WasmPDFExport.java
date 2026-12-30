@@ -22,7 +22,7 @@ import java.util.function.Consumer;
 
 /// Downloads single-page PDFs with the same resources used by the browser presenters.
 @NotNullByDefault
-final class WasmPdfExport {
+final class WasmPDFExport {
     /// Current messages and notification target.
     private final GalleryState state;
     /// Window owning the file transfer capability.
@@ -31,10 +31,10 @@ final class WasmPdfExport {
     private final PDFResources resources;
 
     /// Resolves resources from the current gallery window.
-    WasmPdfExport(GalleryState state, WindowHostSession session, DemoFonts fonts, DemoImageStore images) {
+    WasmPDFExport(GalleryState state, WindowHostSession session, DemoFonts fonts, DemoImageStore images) {
         this.state = state;
         this.session = session;
-        resources = PdfExporter.resources(fonts, images, null);
+        resources = PDFExporter.resources(fonts, images, null);
     }
 
     /// Exports a chart snapshot with selectable text.

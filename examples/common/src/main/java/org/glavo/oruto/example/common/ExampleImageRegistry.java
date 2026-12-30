@@ -136,7 +136,7 @@ public final class ExampleImageRegistry implements ImageResourceResolver, AutoCl
 
     /// Decodes an encoded image payload (PNG, QOI, or service-discovered format) and pins it.
     public RegisteredImage registerEncodedImage(byte[] encodedBytes) {
-        byte @Nullable [] png = isPng(encodedBytes) ? encodedBytes.clone() : null;
+        byte @Nullable [] png = isPNG(encodedBytes) ? encodedBytes.clone() : null;
         if (assets != null) {
             var id = assets.loadImage(encodedBytes);
             var view = Objects.requireNonNull(assets.resolveImage(id));
@@ -174,7 +174,7 @@ public final class ExampleImageRegistry implements ImageResourceResolver, AutoCl
     }
 
     /// Returns true if the buffer begins with the standard PNG signature.
-    private static boolean isPng(byte[] bytes) {
+    private static boolean isPNG(byte[] bytes) {
         if (bytes.length < PNG_MAGIC.length) return false;
         for (int i = 0; i < PNG_MAGIC.length; i++) {
             if (bytes[i] != PNG_MAGIC[i]) return false;

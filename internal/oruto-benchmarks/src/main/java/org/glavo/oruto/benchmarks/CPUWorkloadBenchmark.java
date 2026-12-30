@@ -33,7 +33,7 @@ import org.openjdk.jmh.annotations.*;
 @Measurement(iterations = 3, time = 2)
 @Fork(1)
 @NotNullByDefault
-public class CpuWorkloadBenchmark {
+public class CPUWorkloadBenchmark {
     /// Maximum rendering threads including the caller. Zero selects the default.
     @Param({"0"})
     public int parallelism;
@@ -355,7 +355,7 @@ public class CpuWorkloadBenchmark {
 
         /// Initializes the selected backdrop before timing the first partial update.
         @Setup
-        public void setup(CpuWorkloadBenchmark page) {
+        public void setup(CPUWorkloadBenchmark page) {
             var list = DisplayList.record(c -> c.drawOpticalGlass(RoundedRect.of(0, 0, 152, 64, 24),
                     OpticalGlassSpec.liquid(2, 12, 2, 0.6f, Color.TRANSPARENT)));
             var lens = new DisplayListNode(21, nearby ? new Point(1896, 1056) : new Point(60, 36), list);

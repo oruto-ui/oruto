@@ -125,19 +125,19 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
     }
 
     /// Registers the browser-decoded sample in straight RGBA order.
-    CodecAsset browserPng(byte[] pixels, int encodedBytes, long decodeMicros) {
-        return registerRgba(PNG_ARTWORK_ID, ImageFormat.PNG, encodedBytes, decodeMicros,
+    CodecAsset browserPNG(byte[] pixels, int encodedBytes, long decodeMicros) {
+        return registerRGBA(PNG_ARTWORK_ID, ImageFormat.PNG, encodedBytes, decodeMicros,
                 ARTWORK_WIDTH, ARTWORK_HEIGHT, pixels);
     }
 
     /// Replaces a local image only after a complete straight RGBA snapshot is available.
     void replaceImage(ImageFormat format, int encodedBytes, long micros, int width, int height, byte[] pixels) {
         var id = new ImageResourceId(nextImageId++);
-        setImported(registerRgba(id, format, encodedBytes, micros, width, height, pixels));
+        setImported(registerRGBA(id, format, encodedBytes, micros, width, height, pixels));
     }
 
     /// Pins an immutable browser snapshot at its native resolution.
-    private CodecAsset registerRgba(ImageResourceId id, ImageFormat format, int encodedBytes, long micros,
+    private CodecAsset registerRGBA(ImageResourceId id, ImageFormat format, int encodedBytes, long micros,
                                     int width, int height, byte[] pixels) {
         pin(id, new SceneImageView(MemorySegment.ofArray(pixels), width, height, width * 4,
                 ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB));

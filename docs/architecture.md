@@ -14,7 +14,7 @@
    - **Swing embedding** lives in the optional `oruto-platform-swing` bridge. Only this adapter exposes `java.desktop` and it has a separate `checksDesktopBridges()` guardrail.
    - **Native FFM backends**: May use FFM with canonical GraalVM `reachability-metadata.json`, while staying `java.desktop`-free and reflection-free.
 3. **Zero Idle Cost & Deep Hibernation**: Zero periodic wakeups when idle or occluded; native listeners and timers detach when unsubscribed; `HIBERNATED` mode releases swapchains, atlases, and GPU devices to **0 B** framework VRAM.
-4. **Pluggable Backends**: Primary targets are Java 25 JVM and GraalVM `native-image` AOT. `PlatformHost`, `GpuHal`, `MediaBackendProvider`, `TerminalPtyProvider`, `WebViewEngineProvider`, `SharedTextureOutputProvider`, `ControllerProvider`, and `ImageCodecRegistry` swap cleanly via explicit wiring or `ServiceLoader`.
+4. **Pluggable Backends**: Primary targets are Java 25 JVM and GraalVM `native-image` AOT. `PlatformHost`, `GPUBackend`, `MediaBackendProvider`, `TerminalPTYProvider`, `WebViewEngineProvider`, `SharedTextureOutputProvider`, `ControllerProvider`, and `ImageCodecRegistry` swap cleanly via explicit wiring or `ServiceLoader`.
 
 ### 1.2 Scope and Non-Goals
 
@@ -66,9 +66,9 @@ Core & Linker-Free (41 modules and the gallery Wasm source set guarded by :oruto
   shader           ──► base
   print            ──► base, font, scene, spi
   render-cpu       ──► scene                           (provides SoftwareRendererProvider)
-  render-gpu       ──► scene, spi                      (provides GpuSceneRendererProvider)
+  render-gpu       ──► scene, spi                      (provides GPUSceneRendererProvider)
   core             ──► base, font, text, image, scene
-  font-svg         ──► core, svg                       (provides SvgGlyphRendererProvider)
+  font-svg         ──► core, svg                       (provides SVGGlyphRendererProvider)
   theme            ──► core                            (design-system-neutral tokens, skins & adaptive policies)
   widgets          ──► core, theme
   widgets-svg      ──► widgets, svg
@@ -147,7 +147,7 @@ Supporting & Internal Projects:
 
 | Target Environment | Runtime Baseline | Backend Mechanism | Tier |
 | :--- | :--- | :--- | :--- |
-| **Windows (`x64`), Linux (`x64`/`AArch64`), macOS (`AArch64`)** | Java 25 JVM | Native FFM (`PlatformHost` × `GpuHal`) | **Tier 1** |
+| **Windows (`x64`), Linux (`x64`/`AArch64`), macOS (`AArch64`)** | Java 25 JVM | Native FFM (`PlatformHost` × `GPUBackend`) | **Tier 1** |
 | **Browser-Presented JVM (`platform-web`)** | Java 25 JVM | Pure-Java HTTP/WS (TCP/UDS; WebGPU / WebGL2 / Raster) | **Tier 1** |
 | **SDL3 desktop (`platform-sdl3`)** | Java 25 JVM on Haiku, Windows (including 32-bit JVMs with the default C ABI), Linux/BSD and macOS | SDL 3.2+ with CPU rendering | Optional native host |
 | **Linux/FreeBSD Console (`platform-kms`) & Terminals (`tui`)** | Java 25 JVM | DRM/KMS (`libdrm`/GBM/EGL) and ANSI/VT cell-diff (`tui-native`) | **Tier 1** |
@@ -194,7 +194,7 @@ For a one-, two- or three-pane layout, build a `ListDetailPane` inside the scaff
 ### 4.1 Fonts, Web Formats, and Subsetting (`oruto-font`, `oruto-core`)
 
 - **Zero-Copy Font Engine**: Lock-free readers over immutable `MemorySegment` views handle `TTF`/`OTF`/`TTC`/`OTC`, `glyf`, `CFF`/`CFF2`, variable fonts, color fonts (`COLRv0`/`COLRv1`, `CPAL`, `CBDT`/`CBLC`, `sbix`), and `OS/2.fsType` checks. `FontManager` maps files on demand, caches directory metadata, matches width/slant/weight (`FONT_STRETCH`, `FONT_OPTICAL_SIZING`, `FONT_SYNTHESIS`), and builds grapheme-cluster fallback chains with system font links.
-- **OpenType SVG artwork** uses a bounded `SVG ` range directory with optional gzip compression (16 MiB decoded limit per document). `FontManager` tries COLR, then the installed `SvgGlyphRenderer`, then a bitmap strike. `AppAssets`, `WasmApplication.createFontManager`, and `DemoFonts` discover `SvgGlyphRendererProvider` via `ServiceLoader` when the optional `:oruto-font-svg` module is present on the module path. Headless callers can also call `setSvgGlyphRenderer`. The renderer shares parsed XML across glyphs, selects `#glyphN` and resolves `var(--colorN, fallback)` against CPAL and `currentColor` against the foreground. Supplying the color resolver in `PdfResources` keeps SVG paths vector-based in PDF.
+- **OpenType SVG artwork** uses a bounded `SVG ` range directory with optional gzip compression (16 MiB decoded limit per document). `FontManager` tries COLR, then the installed `SVGGlyphRenderer`, then a bitmap strike. `AppAssets`, `WasmApplication.createFontManager`, and `DemoFonts` discover `SVGGlyphRendererProvider` via `ServiceLoader` when the optional `:oruto-font-svg` module is present on the module path. Headless callers can also call `setSVGGlyphRenderer`. The renderer shares parsed XML across glyphs, selects `#glyphN` and resolves `var(--colorN, fallback)` against CPAL and `currentColor` against the foreground. Supplying the color resolver in `PDFResources` keeps SVG paths vector-based in PDF.
 - **Baseline coordinates** come from horizontal and vertical OpenType `BASE` 1.0 or 1.1 script records, with `DFLT` fallback and instance-specific variation deltas. `FontFace` returns unhinted design units.
 - **Web Fonts (`WOFF`/`WOFF2`)**: Pure-Java `WOFF` and `WOFF2` decoding (internal RFC 7932 Brotli decoder adapted from Google Brotli Java 0.1.2, MIT; lazy dictionary load; 128 MiB decoded cap) supports CSS `unicode-range` lazy loading via `FontManager.registerWebFont`.
 - **Static Subsetting**: Produces `OS/2.fsType`-compliant subsets at default variation coordinates for PDF export (`oruto-print`) and remote streaming (dense or retained glyph IDs for TrueType; retained slots with `endchar` replacement for CFF1; rejects bitmap-only and no-subsetting fonts).
@@ -224,7 +224,7 @@ For a one-, two- or three-pane layout, build a `ListDetailPane` inside the scaff
 The graphics stack (`base`, `font`, `text`, `image`, `scene`, `svg`, `shader`, `print`, `render-*`, `3d`) is widget-free and usable headlessly:
 
 - **Two-Track 2D Pipeline**: Analytical SDF primitives (rounded boxes, borders, erf shadows, glyph runs, images, indexed `TriangleMesh`es, `OpticalGlassSpec`) handle typical UI; arbitrary paths flatten in pure Java into 4×4 Sparse Strips with 256-level analytical AA, shared by `oruto-render-cpu` (32×32 tiles, front-to-back culling, `SoftwareRegionSession` region streaming with `IntDamageRegion` coalescing) and `oruto-render-gpu` (1× framebuffer, no 4× MSAA). Hot paths use primitive SOA arrays for zero steady-state frame allocations, and `ResourceLifecycleTracker` coordinates `OWNED`/`BORROWED` leases and GPU fences.
-- **SVG, 3D, and PDF**: `oruto-svg` compiles SVG into `oruto-scene`; `oruto-3d` provides 3D math, meshes, picking, `Software3dRasterizer`, hardware Z-buffered `Gpu3dSceneRenderer` (`Gpu3dCapability`, `Oruto3dShaders`), and `Viewport3D`; `oruto-print` exports vector PDF 1.7 directly from immutable scenes.
+- **SVG, 3D, and PDF**: `oruto-svg` compiles SVG into `oruto-scene`; `oruto-3d` provides 3D math, meshes, picking, `Software3DRasterizer`, hardware Z-buffered `GPU3DSceneRenderer` (`GPU3DCapability`, `Oruto3DShaders`), and `Viewport3D`; `oruto-print` exports vector PDF 1.7 directly from immutable scenes.
 
 See [Software rasterizer performance](software-rasterizer-performance.md) for JMH suites, parallelism rules, cache limits, and precision invariants.
 
@@ -232,7 +232,7 @@ See [Software rasterizer performance](software-rasterizer-performance.md) for JM
 
 - **Pure-Java Shader IR**: Built-in 2D and 3D shaders are authored once in a strongly-typed pure-Java IR (structured control flow, static std140/binding validation, reflection, `.orutoshader` bundles) with zero external shader compiler binaries, emitting binary **SPIR-V 1.1/1.3**, **HLSL SM 5.0**, **MSL**, **WGSL**, and **GLSL 330 Core / ESSL 300**.
 - **Backend Selection & Fallbacks**: 64-bit Windows prefers D3D11 (flip-discard with sequential-flip, legacy DXGI, and WARP fallbacks), then Vulkan and OpenGL 3.3 Core; 32-bit Windows uses `render-cpu` or WGL OpenGL 3.3 Core. macOS probes Metal and falls back to `render-cpu` / `CALayer`. Linux/BSD support Vulkan, OpenGL 3.3 Core, and GLES 3.0 (including borrowed GBM/EGL displays for `platform-kms`). Backends support driver pipeline/binary caches.
-- **Adapter Selection**: `GpuAdapterInfo` exposes vendor and device IDs, device kind and driver metadata. Applications can select a physical adapter independently of renderer selection. `HostEnvironmentInfo`, programmable selectors and ordered fallback chains support host, GPU, controller, codec and media choices before launch.
+- **Adapter Selection**: `GPUAdapterInfo` exposes vendor and device IDs, device kind and driver metadata. Applications can select a physical adapter independently of renderer selection. `HostEnvironmentInfo`, programmable selectors and ordered fallback chains support host, GPU, controller, codec and media choices before launch.
 
 ### 5.3 Virtual Outputs, Shared Textures, and Color
 
@@ -272,14 +272,14 @@ The optional `oruto-platform-swing` adapter embeds an `OrutoPanel` in an existin
 ### 7.2 Direct Console and Terminal Hosts (`platform-kms`, `oruto-tui`, `oruto-tui-native`)
 
 - **Direct Console (`platform-kms`)**: Drives a single full-screen DRM/KMS output on little-endian 64-bit Linux and FreeBSD (`--platform=kms`, ranked below XDG in automatic discovery; overridable via `ORUTO_KMS_DEVICE`, `ORUTO_KMS_CONNECTOR`, and `ORUTO_KMS_SCALE`). Uses `libdrm`, `libinput`, optional `xkbcommon`, and `libseat` (when available) for VT handoff/restoration, presenting double-buffered `XRGB8888` dumb buffers or GBM/EGL surfaces and restoring the saved CRTC on teardown. Separate popup windows and live display reconfiguration are unsupported.
-- **Terminal UI (`oruto-tui`, `oruto-tui-native`)**: Renders scenes to terminal cell grids via ANSI/VT diffing (`TuiPlatformHostProvider`, `TuiSceneRenderer`, `VtInputParser`), backed by native POSIX termios and Win32 console VT transports that restore console state on exit or failure.
+- **Terminal UI (`oruto-tui`, `oruto-tui-native`)**: Renders scenes to terminal cell grids via ANSI/VT diffing (`TUIPlatformHostProvider`, `TUISceneRenderer`, `VtInputParser`), backed by native POSIX termios and Win32 console VT transports that restore console state on exit or failure.
 
 ### 7.3 Embedded Browsers (`oruto-webview`, `oruto-webview-system`)
 
 `oruto-webview` defines a `Linker`-free, `java.desktop`-free contract (`WebViewWidget`, `WebViewController`, in-memory `oruto://` `WebResourceHandler`, `evaluateJs`/`postMessage`, `WebViewEngineProvider`) with two composition paths:
 
 1. **`NativeViewHost` (Platform Child View)**: `:oruto-webview-system` provides Edge **WebView2** (probing Evergreen `EmbeddedBrowserWebView.dll` without bundling `WebView2Loader.dll`), macOS **`WKWebView`**, and Linux X11 **`WebKitGTK`**. Browser hosts (`platform-web`, `platform-wasm`) use the sandboxed `web-iframe` engine (supporting HTTP(S), `about:blank`, inline HTML, and `postMessage`; `evaluateJs` is rejected). `NativeViewWidget` syncs bounds, clips, and modal occlusion on `commit()`.
-2. **`ExternalSurface` OSR (Scene-Composited)**: Renders external frames as `Scene` nodes without airspace restrictions—supporting rounded clips, `OpticalGlassSpec`, modals, Live Web Mirroring, and Spout2—using zero-copy CPU dirty-rect buffers (with `PET_POPUP` overlays) or imported GPU shared textures, with `OsrWebViewHost` forwarding input and native IME.
+2. **`ExternalSurface` OSR (Scene-Composited)**: Renders external frames as `Scene` nodes without airspace restrictions—supporting rounded clips, `OpticalGlassSpec`, modals, Live Web Mirroring, and Spout2—using zero-copy CPU dirty-rect buffers (with `PET_POPUP` overlays) or imported GPU shared textures, with `OSRWebViewHost` forwarding input and native IME.
 
 On Windows, select `WebViewConfig.builder().preferredEngineId("webview2-osr")` for scene composition.
 The default `webview2` provider keeps its native child window. The offscreen provider captures the
@@ -309,7 +309,7 @@ In multi-session mode each authenticated browser connection receives a separate 
 
 `TerminalView` embeds a terminal emulator in an Oruto application. A `TerminalSession` parses streaming VT output from a `TerminalTransport` into primary and alternate screens with bounded scrollback. The view draws visible cells, sends keyboard, mouse and IME input, and keeps the cursor blink on the compositor. Reader notifications coalesce until the UI drains its snapshot. A one-shot deadline bounds synchronized output.
 
-The portable Gallery starts with `DemoTerminalShell`, which replies to input on the calling thread and works offline in Web Image. `AnsiLogTransport` accepts log streams and `InMemoryTerminalPipe` connects an in-process guest such as `oruto-tui`. A desktop application may opt into `TerminalPtyProvider` discovery. The `native-pty` service uses Windows ConPTY or a POSIX pseudo-terminal with `posix_spawn` and a controlling session. An owning view closes its session when unmounted. Desktop windows offer shell launch on demand. The JVM Web Gallery and mirrored windows enable the same action by default on authenticated loopback TCP. Other listeners require `--enable-local-terminal`. Mirror observers retain read-only access. Wasm keeps the offline guest.
+The portable Gallery starts with `DemoTerminalShell`, which replies to input on the calling thread and works offline in Web Image. `AnsiLogTransport` accepts log streams and `InMemoryTerminalPipe` connects an in-process guest such as `oruto-tui`. A desktop application may opt into `TerminalPTYProvider` discovery. The `native-pty` service uses Windows ConPTY or a POSIX pseudo-terminal with `posix_spawn` and a controlling session. An owning view closes its session when unmounted. Desktop windows offer shell launch on demand. The JVM Web Gallery and mirrored windows enable the same action by default on authenticated loopback TCP. Other listeners require `--enable-local-terminal`. Mirror observers retain read-only access. Wasm keeps the offline guest.
 
 ### 7.7 Android Native Host (`platform-android`, `android-entry`, `android/oruto-android-runtime`)
 

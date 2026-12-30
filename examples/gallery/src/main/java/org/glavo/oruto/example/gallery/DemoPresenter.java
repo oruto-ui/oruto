@@ -411,7 +411,7 @@ public final class DemoPresenter implements SurfacePresenter, AutoCloseable {
     }
 
     /// Smoke runs require real GPU presentation.
-    public boolean usingGpu() {
+    public boolean usingGPU() {
         return chain != null && (remote != null || fallback != null && !fallback.isDegraded());
     }
 

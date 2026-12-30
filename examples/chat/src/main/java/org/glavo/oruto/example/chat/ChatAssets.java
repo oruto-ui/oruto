@@ -241,7 +241,7 @@ public final class ChatAssets {
                         }
                     }
                 }
-                putRgba(buf, (y * s + x) * 4, r, g, b, alpha * 255f);
+                putRGBA(buf, (y * s + x) * 4, r, g, b, alpha * 255f);
             }
         }
         var registered = registry.registerPixels(s, s, s * 4,
@@ -305,7 +305,7 @@ public final class ChatAssets {
                         b = 148f;
                     }
                 }
-                putRgba(buf, (y * w + x) * 4, r, g, b, 255f);
+                putRGBA(buf, (y * w + x) * 4, r, g, b, 255f);
             }
         }
         return buf;
@@ -356,7 +356,7 @@ public final class ChatAssets {
                         b = lerp(b, 255f, 0.94f);
                     }
                 }
-                putRgba(buf, (y * w + x) * 4, r, g, b, 255f);
+                putRGBA(buf, (y * w + x) * 4, r, g, b, 255f);
             }
         }
         return buf;
@@ -422,7 +422,7 @@ public final class ChatAssets {
                     g = 26f;
                     b = 36f;
                 }
-                putRgba(buf, (y * width + x) * 4, r, g, b, 255f);
+                putRGBA(buf, (y * width + x) * 4, r, g, b, 255f);
             }
         }
         return buf;
@@ -450,7 +450,7 @@ public final class ChatAssets {
     }
 
     /// Writes clamped straight-alpha RGBA8 bytes into a buffer.
-    private static void putRgba(byte[] buf, int offset, float r, float g, float b, float a) {
+    private static void putRGBA(byte[] buf, int offset, float r, float g, float b, float a) {
         buf[offset] = (byte) Math.clamp(Math.round(r), 0, 255);
         buf[offset + 1] = (byte) Math.clamp(Math.round(g), 0, 255);
         buf[offset + 2] = (byte) Math.clamp(Math.round(b), 0, 255);

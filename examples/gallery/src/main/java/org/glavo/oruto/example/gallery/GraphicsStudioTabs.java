@@ -121,7 +121,7 @@ final class GraphicsStudioTabs {
     /// Builds the 3D & Vector studio tab containing Viewport3D, SVG Studio, and Bezier lab.
     static Widget studioTab(GalleryState state, PDFExportOptions pdfOptions) {
         return Flex.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                .children(viewport3dCard(state), svgStudioCard(state, pdfOptions), vectorLabCard(state));
+                .children(viewport3DCard(state), svgStudioCard(state, pdfOptions), vectorLabCard(state));
     }
 
     /// Builds the Codecs & Bench tab pairing image codec controls with the SDF stress benchmark.
@@ -136,7 +136,7 @@ final class GraphicsStudioTabs {
     }
 
     /// Card featuring an interactive hardware/software Z-buffered 3D viewport with intersecting geometry and picking.
-    private static Widget viewport3dCard(GalleryState state) {
+    private static Widget viewport3DCard(GalleryState state) {
         var m = state.messages();
         var controller = new OrbitCameraController(new Vec3(0f, 0.2f, 0f), 5.8f, 0.62f, 0.36f, 45f);
         var lit = Signal.ofBoolean(true);
@@ -201,7 +201,7 @@ final class GraphicsStudioTabs {
             }
         });
 
-        var spinner = new AutoRotate3dHost(autoRotate, spinAngle, viewport);
+        var spinner = new AutoRotate3DHost(autoRotate, spinAngle, viewport);
 
         var resetBtn = ActionButton.of(m.gr3dReset(), viewport::resetView)
                 .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY);
@@ -234,7 +234,7 @@ final class GraphicsStudioTabs {
 
     /// Zero-idle-wakeup wrapper advancing the 3D scene rotation only while auto-rotate is enabled.
     @NotNullByDefault
-    private static final class AutoRotate3dHost extends ContainerWidget implements FrameTicker {
+    private static final class AutoRotate3DHost extends ContainerWidget implements FrameTicker {
         /// Toggle enabling continuous spin.
         private final BooleanSignal active;
         /// Rotation angle in radians.
@@ -245,7 +245,7 @@ final class GraphicsStudioTabs {
         private long lastNanos = -1L;
 
         /// Wraps {@code viewport} with optional ticker-driven rotation.
-        AutoRotate3dHost(BooleanSignal active, org.glavo.oruto.base.reactive.FloatSignal angle, Viewport3D viewport) {
+        AutoRotate3DHost(BooleanSignal active, org.glavo.oruto.base.reactive.FloatSignal angle, Viewport3D viewport) {
             this.active = active;
             this.angle = angle;
             this.viewport = viewport;
@@ -797,7 +797,7 @@ final class GraphicsStudioTabs {
                 v -> String.format("%.2fx", v));
         var tintPicker = FormField.of(m.grSvgTint(), ColorPicker.controlled(tint, tint::set));
 
-        var preview = new SvgStudioPreview(docSignal, zoom, tint);
+        var preview = new SVGStudioPreview(docSignal, zoom, tint);
 
         var iconRow = Flex.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 IconButton.custom(SVGIcons.painter(sparkDoc), "Spark", () -> applySource.accept(SVG_ICON_SPARK)),
@@ -836,7 +836,7 @@ final class GraphicsStudioTabs {
 
     /// Zoomable vector preview surface for the SVG Vector Studio card.
     @NotNullByDefault
-    private static final class SvgStudioPreview extends Widget implements OverlayPainter {
+    private static final class SVGStudioPreview extends Widget implements OverlayPainter {
         /// Active parsed SVG document.
         private final Signal<SVGDocument> docSignal;
         /// Live zoom factor (`0.5` .. `8.0`).
@@ -845,7 +845,7 @@ final class GraphicsStudioTabs {
         private final Signal<Color> tint;
 
         /// Creates a preview bound to reactive SVG document, zoom, and tint signals.
-        SvgStudioPreview(Signal<SVGDocument> docSignal, Signal<Float> zoom, Signal<Color> tint) {
+        SVGStudioPreview(Signal<SVGDocument> docSignal, Signal<Float> zoom, Signal<Color> tint) {
             this.docSignal = docSignal;
             this.zoom = zoom;
             this.tint = tint;

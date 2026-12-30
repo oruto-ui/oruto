@@ -41,8 +41,8 @@ final class FauntletParityTest {
         var errors = new java.util.ArrayList<String>();
         try (var comparer = new FauntletComparer()) {
             for (var entry : List.of(
-                    new Named("hintedCff1", FauntletFixtures.hintedCff1(), false),
-                    new Named("variableCff2", FauntletFixtures.variableCff2(), false),
+                    new Named("hintedCff1", FauntletFixtures.hintedCFF1(), false),
+                    new Named("variableCff2", FauntletFixtures.variableCFF2(), false),
                     new Named("hintedTrueType", FauntletFixtures.hintedTrueType(false), true),
                     new Named("hintedTrueTypeForceInt", FauntletFixtures.hintedTrueType(true), true),
                     new Named("variableTrueType", FauntletFixtures.variableTrueType(), true),

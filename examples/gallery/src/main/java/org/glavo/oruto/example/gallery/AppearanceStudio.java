@@ -101,7 +101,7 @@ final class AppearanceStudio {
                 langTag(state, "mn-Mong", "MN", Locale.forLanguageTag("mn-Mong")));
 
         var fontTrigger = FontPicker.trigger(state, FontPicker.Mode.UI, state.uiFontFamily,
-                state::uiFontDisplayLabel, picker.active(), state::selectUiFont, picker.open());
+                state::uiFontDisplayLabel, picker.active(), state::selectUIFont, picker.open());
 
         var packOptions = Switch.of(state.themePack, pack -> {
             if (pack == GalleryState.ThemePack.MATERIAL3) {

@@ -94,7 +94,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
 
     /// Actions that need a native application window or a desktop file system.
     @NotNullByDefault
-    record DesktopActions(@Nullable DevToolsSession tools, Runnable quit, Runnable exportPdf,
+    record DesktopActions(@Nullable DevToolsSession tools, Runnable quit, Runnable exportPDF,
                           Consumer<Widget> summary, Function<String, MediaPage.Probe> probe,
                           @Nullable TerminalPage.Launcher terminal) {}
 
@@ -372,7 +372,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                         desktop == null ? null : () -> state.openSyncedInspector.run(),
                         desktop == null ? owner -> overlays.preview().open() : desktop.summary());
                 case GalleryState.PAGE_TYPOGRAPHY -> TypographyPage.build(state, state::selectLanguage,
-                        state::isAutomatic, state::selectUiFont, activeFontPicker, fontOpener,
+                        state::isAutomatic, state::selectUIFont, activeFontPicker, fontOpener,
                         () -> picker.load().accept(state.specimenFontFamily::set));
                 case GalleryState.PAGE_DATA -> CollectionsPage.build(state, files, fonts,
                         activeFontPicker, fontOpener, exportChart);
@@ -424,14 +424,14 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 languageItem("ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ", Locale.forLanguageTag("mn-Mong"), checks))));
         viewItems.add(MenuItem.submenu(m.menuFont(), List.of(
                 MenuItem.checkbox(m.fontSystemDefault(), "", checks.family().equals("system-ui"),
-                        () -> state.selectUiFont("system-ui")),
+                        () -> state.selectUIFont("system-ui")),
                 MenuItem.separator(),
                 MenuItem.checkbox(m.fontSans(), "", checks.family().equals("sans-serif"),
-                        () -> state.selectUiFont("sans-serif")),
+                        () -> state.selectUIFont("sans-serif")),
                 MenuItem.checkbox(m.fontSerif(), "", checks.family().equals("serif"),
-                        () -> state.selectUiFont("serif")),
+                        () -> state.selectUIFont("serif")),
                 MenuItem.checkbox(m.fontMono(), "", checks.family().equals("monospace"),
-                        () -> state.selectUiFont("monospace")),
+                        () -> state.selectUIFont("monospace")),
                 MenuItem.separator(),
                 MenuItem.of(m.fontLoadFile(), () -> picker.load().accept(primary -> {
                     state.specimenFontFamily.set(primary);
@@ -445,7 +445,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
         var fileItems = new ArrayList<MenuItem>();
         fileItems.add(MenuItem.of(m.menuOpenDoc(), () -> files.choose(false)));
         fileItems.add(MenuItem.of(m.menuSaveDoc(), () -> files.choose(true)));
-        if (desktop != null) fileItems.add(MenuItem.of(m.menuExportPdf(), desktop.exportPdf()));
+        if (desktop != null) fileItems.add(MenuItem.of(m.menuExportPdf(), desktop.exportPDF()));
         fileItems.add(MenuItem.separator());
         fileItems.add(MenuItem.of(m.menuResetState(), state::resetSettingsForm));
         if (desktop != null) {
@@ -786,7 +786,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             @Nullable var tools = desktop.tools();
             if (tools != null) commands.add(CommandItem.of("inspector", m.menuDevtools(), "F12", tools::toggle)
                     .withGroup(m.cmdTools()));
-            commands.add(CommandItem.of("export-pdf", m.menuExportPdf(), desktop.exportPdf()).withGroup(m.cmdTools()));
+            commands.add(CommandItem.of("export-pdf", m.menuExportPdf(), desktop.exportPDF()).withGroup(m.cmdTools()));
             commands.add(CommandItem.of("synced-inspector", m.mwOpen(), () -> state.openSyncedInspector.run())
                     .withGroup(m.cmdTools()));
         }

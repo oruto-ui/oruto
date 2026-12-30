@@ -25,7 +25,7 @@ final class WasmGraphics implements GraphicsPage.ImageActions {
     /// Image snapshots shared by all presenters.
     private final DemoImageStore images;
     /// Downloads the currently displayed sample.
-    private final WasmPdfExport pdf;
+    private final WasmPDFExport pdf;
     /// Browser PNG sample once decoded.
     private final Signal<DemoImageStore.@Nullable CodecAsset> png = Signal.of(null);
     /// Suppresses duplicate requests while the sample is being built.
@@ -35,7 +35,7 @@ final class WasmGraphics implements GraphicsPage.ImageActions {
     private int request;
 
     /// Binds the browser codecs to one gallery window.
-    WasmGraphics(GalleryState state, WindowHostSession session, DemoImageStore images, WasmPdfExport pdf) {
+    WasmGraphics(GalleryState state, WindowHostSession session, DemoImageStore images, WasmPDFExport pdf) {
         this.state = state;
         this.session = session;
         this.images = images;
@@ -53,16 +53,16 @@ final class WasmGraphics implements GraphicsPage.ImageActions {
                 WasmImages.decode(encoded, width * height, decoded -> {
                     pending = false;
                     if (session.runtime().isClosed()) return;
-                    session.runtime().runEventBatch(() -> png.set(images.browserPng(
+                    session.runtime().runEventBatch(() -> png.set(images.browserPNG(
                             decoded.pixels(), encoded.length, decoded.decodeMicros())));
                 }, this::failed);
             }, this::failed);
         }
-        return GraphicsPage.browser(state, session, this::blockUiThread, images, png, this);
+        return GraphicsPage.browser(state, session, this::blockUIThread, images, png, this);
     }
 
     /// Browsers cannot sleep on the event loop. Match the desktop stall on the browser clock.
-    private void blockUiThread() {
+    private void blockUIThread() {
         var host = session.platformHost();
         long start = host.nanoTime();
         while (host.nanoTime() - start < 500_000_000L) {

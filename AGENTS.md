@@ -12,6 +12,14 @@
 - Mark every nullable type use with `@Nullable`, including fields, parameters, return types, locals, array components, and type arguments.
 - Mark immutable arrays and collections with `@Unmodifiable` (for example, `String @Unmodifiable []`). Use `@UnmodifiableView` for read-only views whose backing data may change.
 
+## Naming and acronym casing
+
+- Write standard acronyms in uppercase in type names and mid/trailing identifier segments (for example, `SVG`, `GPU`, `CPU`, `PDF`, `PNG`, `HDR`, `SDR`, `SRGB`, `RGB`, `RGBA`, `3D`, `2D`, `UI`, `IME`, `TUI`, `PTY`, `KMS`, `GBM`, `XDG`, `XCB`, `XDND`, `SDL3`, `PWA`, `ABI`, `API`, `SPI`, `GL`, `GLES`, `WGL`, `EGL`, `VK`, `DXGI`, `GLSL`, `SPIRV`, `WGSL`, `MSL`, `HLSL`, `CFF`, `SFNT`, `WOFF2`, `COLR`, `XML`, `CSS`, `HTML`, `JSON`, `URI`, `URL`, `UTF`, `OSR`, `MPV`, `AVF`, `UIA`, `DPI`, `HID`, `DIB`, `COM`).
+- Preserve mixed-case brand, proper-noun, and numeronym forms: `Wasm`, `Id`, `MacOS`, `WebGPU`, `OpenGL`, `WebView`, `WebView2`, `OpenType`, `TrueType`, `FreeType`, `HarfBuzz`, `Wayland`, `Vulkan`, `Metal`, `Direct3D`, `Win32`, `ConPTY`, `A11y`, and `I18n`.
+- Keep the leading acronym all-lowercase in methods, fields, parameters, and locals (for example, `svg()`, `gpuBackend()`, `cpuRenderer()`, `uiRuntime()`, `dpiScale()`, `utf8Bytes()`, `uri()`, `url()`). Keep constants and enum constants in `UPPER_SNAKE_CASE`.
+- Avoid stacked multi-acronym walls by using clearer wording or package-scoped names (for example, `GPUBackend` instead of `GPUHAL`, `OpenGLBackend` instead of `GLGPUBackend`, and `XMLParser` / `CSSStylesheet` inside `org.glavo.oruto.svg`).
+- Keep JPMS module names, Java package names, Gradle module directories/artifact IDs, provider `id()` strings, CLI flags, and option keys all-lowercase.
+
 ## Documentation
 
 Document every class, field, and method with `///` Markdown Javadoc. Describe observable behavior and constraints concisely. Add short inline comments for non-obvious logic.

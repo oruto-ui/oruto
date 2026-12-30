@@ -23,7 +23,7 @@ import org.openjdk.jmh.annotations.*;
 @Measurement(iterations = 2, time = 3)
 @Fork(1)
 @NotNullByDefault
-public class Software3dBenchmark {
+public class Software3DBenchmark {
     /// Output dimensions shared by all workloads.
     private static final int WIDTH = 800, HEIGHT = 600;
     /// Camera looking along the negative Z axis.

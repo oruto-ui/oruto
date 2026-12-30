@@ -120,7 +120,7 @@ class ArchitectureGuardrailsTest {
 
     /// Core must remain free of a hard compile-time dependency on the CPU rasterizer.
     @Test
-    void coreDoesNotRequireCpuRenderer() throws IOException {
+    void coreDoesNotRequireCPURenderer() throws IOException {
         for (String directory : System.getProperty("oruto.classes").split(File.pathSeparator)) {
             var root = Path.of(directory);
             try (var input = Files.newInputStream(root.resolve("module-info.class"))) {
@@ -196,7 +196,7 @@ class ArchitectureGuardrailsTest {
 
     /// Calling-convention helpers may reference FFM Linker types but remain desktop-free and reflection-free.
     @Test
-    void checksAbiHelpers() throws IOException {
+    void checksABIHelpers() throws IOException {
         var modules = new HashSet<String>();
         for (String path : System.getProperty("oruto.abi").split(File.pathSeparator)) {
             var root = Path.of(path);
@@ -454,7 +454,7 @@ class ArchitectureGuardrailsTest {
                 String internalName = model.thisClass().asInternalName();
                 String pkg = packageOf(internalName);
                 if (!exportedPkgs.contains(pkg)) continue;
-                if (!isApiVisible(internalName, models, innerInfo)) continue;
+                if (!isAPIVisible(internalName, models, innerInfo)) continue;
 
                 var classRefs = new TreeSet<String>();
                 model.superclass().ifPresent(s -> classRefs.add(s.asInternalName()));
@@ -505,7 +505,7 @@ class ArchitectureGuardrailsTest {
     }
 
     /// Recursively checks whether a top-level or nested class is visible in the exported API.
-    private static boolean isApiVisible(String internalName, Map<String, ClassModel> models,
+    private static boolean isAPIVisible(String internalName, Map<String, ClassModel> models,
                                         Map<String, InnerClassInfo> innerInfo) {
         var model = models.get(internalName);
         if (model == null) return false;
@@ -516,7 +516,7 @@ class ArchitectureGuardrailsTest {
         if (info.innerName().isEmpty()) return false;
         if ((info.flagsMask() & (ClassFile.ACC_PUBLIC | ClassFile.ACC_PROTECTED)) == 0) return false;
         var outer = info.outerClass();
-        return outer.isEmpty() || isApiVisible(outer.get().asInternalName(), models, innerInfo);
+        return outer.isEmpty() || isAPIVisible(outer.get().asInternalName(), models, innerInfo);
     }
 
     /// Extracts all object internal names referenced inside a JVM field or method descriptor.

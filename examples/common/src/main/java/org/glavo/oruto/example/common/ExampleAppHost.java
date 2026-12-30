@@ -169,7 +169,7 @@ public final class ExampleAppHost {
                         if (session.runtime().lastFailure() != null) {
                             throw new IllegalStateException("Preview render failed", session.runtime().lastFailure());
                         }
-                        writeScenePng(window, session, fonts, images, options.preview());
+                        writeScenePNG(window, session, fonts, images, options.preview());
                         return;
                     }
 
@@ -202,7 +202,7 @@ public final class ExampleAppHost {
     }
 
     /// Writes the latest committed scene to disk as a PNG via {@link OrutoApp#writePreviewPNG}.
-    static void writeScenePng(WindowSurface window, WindowHostSession session, ExampleFonts fonts,
+    static void writeScenePNG(WindowSurface window, WindowHostSession session, ExampleFonts fonts,
                               ExampleImageRegistry images, Path path) throws IOException {
         OrutoApp.writePreviewPNG(window, session, fonts.assets(), path);
     }

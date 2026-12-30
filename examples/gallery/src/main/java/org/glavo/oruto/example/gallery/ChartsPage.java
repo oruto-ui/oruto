@@ -136,7 +136,7 @@ final class ChartsPage {
             case 3 -> liveTab(m, exportChartPdf);
             case 4 -> polarTab(m, exportChartPdf);
             case 5 -> flowTab(m, exportChartPdf);
-            case 6 -> scientific3dTab(m, exportChartPdf);
+            case 6 -> scientific3DTab(m, exportChartPdf);
             default -> telemetryTab(m, exportChartPdf);
         });
 
@@ -989,7 +989,7 @@ final class ChartsPage {
     // -------------------------------------------------------------------------
 
     /// Builds Tab 6 showcasing intersecting 3D surfaces, Lorenz attractor trajectory, and 3D cluster bubbles.
-    private static Widget scientific3dTab(StudioMessages m, Consumer<Scene> exportChartPdf) {
+    private static Widget scientific3DTab(StudioMessages m, Consumer<Scene> exportChartPdf) {
         var mode = Signal.of(0);
         var wireframe = Signal.ofBoolean(false);
         var floorProj = Signal.ofBoolean(true);

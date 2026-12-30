@@ -50,9 +50,9 @@ class AotMetadataGuardrailsTest {
     /// GraalVM 25 expects the C layout for a single byte, including inside structures.
     @Test
     void usesCharForByteLayouts() {
-        assertTrue(isValidAbiType("char"));
-        assertFalse(isValidAbiType("byte"));
-        assertFalse(isValidAbiType("struct(int,byte)"));
+        assertTrue(isValidABIType("char"));
+        assertFalse(isValidABIType("byte"));
+        assertFalse(isValidABIType("struct(int,byte)"));
     }
 
     /// Validates JSON syntax, canonical paths, ABI tokens, and duplicate-free foreign descriptors across all modules.
@@ -72,7 +72,7 @@ class AotMetadataGuardrailsTest {
             assertTrue(norm.endsWith(expectedSuffix), "Non-canonical metadata path: " + norm);
 
             String text = Files.readString(file, StandardCharsets.UTF_8);
-            Object parsed = new JsonParser(text).parseRoot();
+            Object parsed = new JSONParser(text).parseRoot();
             assertInstanceOf(Map.class, parsed, "Root must be a JSON object: " + norm);
             @SuppressWarnings("unchecked")
             Map<String, Object> obj = (Map<String, Object>) parsed;
@@ -117,7 +117,7 @@ class AotMetadataGuardrailsTest {
                     .resolve("reachability-metadata.json");
             assertTrue(Files.isRegularFile(meta), "Missing reachability-metadata.json for " + moduleName + " at " + meta);
             @SuppressWarnings("unchecked")
-            Map<String, Object> obj = (Map<String, Object>) new JsonParser(Files.readString(meta, StandardCharsets.UTF_8)).parseRoot();
+            Map<String, Object> obj = (Map<String, Object>) new JSONParser(Files.readString(meta, StandardCharsets.UTF_8)).parseRoot();
             assertTrue(obj.containsKey("foreign"), "Missing 'foreign' section in " + meta);
             @SuppressWarnings("unchecked")
             Map<String, Object> foreign = (Map<String, Object>) obj.get("foreign");
@@ -162,7 +162,7 @@ class AotMetadataGuardrailsTest {
             assertTrue(Files.isRegularFile(meta),
                     "Module " + moduleName + " loads resources " + runtimeFiles + " but lacks " + meta);
             @SuppressWarnings("unchecked")
-            Map<String, Object> obj = (Map<String, Object>) new JsonParser(Files.readString(meta, StandardCharsets.UTF_8)).parseRoot();
+            Map<String, Object> obj = (Map<String, Object>) new JSONParser(Files.readString(meta, StandardCharsets.UTF_8)).parseRoot();
             @SuppressWarnings("unchecked")
             List<Map<String, Object>> entries = (List<Map<String, Object>>) obj.get("resources");
             assertNotNull(entries, "Missing 'resources' section in " + meta);
@@ -254,12 +254,12 @@ class AotMetadataGuardrailsTest {
             assertInstanceOf(String.class, retObj, "Missing returnType in " + file);
             assertInstanceOf(List.class, paramsObj, "Missing parameterTypes in " + file);
             String ret = (String) retObj;
-            assertTrue(isValidAbiType(ret), "Invalid returnType '" + ret + "' in " + file);
+            assertTrue(isValidABIType(ret), "Invalid returnType '" + ret + "' in " + file);
             var params = new ArrayList<String>();
             for (Object p : (List<Object>) paramsObj) {
                 assertInstanceOf(String.class, p, "Parameter type must be string in " + file);
                 String pt = (String) p;
-                assertTrue(isValidAbiType(pt), "Invalid parameterType '" + pt + "' in " + file);
+                assertTrue(isValidABIType(pt), "Invalid parameterType '" + pt + "' in " + file);
                 params.add(pt);
             }
             String optionsKey = entry.containsKey("options") ? String.valueOf(entry.get("options")) : "";
@@ -269,7 +269,7 @@ class AotMetadataGuardrailsTest {
     }
 
     /// Accepts canonical C ABI scalars, pointers, and GraalVM 25 by-value {@code struct(...)} descriptors.
-    private static boolean isValidAbiType(String type) {
+    private static boolean isValidABIType(String type) {
         if (VALID_ABI_TYPES.contains(type)) return true;
         if (type.startsWith("struct(") && type.endsWith(")")) {
             String inner = type.substring("struct(".length(), type.length() - 1).trim();
@@ -281,7 +281,7 @@ class AotMetadataGuardrailsTest {
                 if (c == '(') depth++;
                 else if (c == ')') depth--;
                 else if (c == ',' && depth == 0) {
-                    if (!isValidAbiType(inner.substring(start, i).trim())) return false;
+                    if (!isValidABIType(inner.substring(start, i).trim())) return false;
                     start = i + 1;
                 }
             }
@@ -410,14 +410,14 @@ class AotMetadataGuardrailsTest {
 
     /// Minimal strict recursive-descent JSON parser for zero-dependency guardrail checks.
     @NotNullByDefault
-    private static final class JsonParser {
+    private static final class JSONParser {
         /// Source JSON text.
         private final String src;
         /// Current cursor offset.
         private int pos;
 
         /// Constructs a parser over {@code src}.
-        JsonParser(String src) {
+        JSONParser(String src) {
             this.src = src;
         }
 

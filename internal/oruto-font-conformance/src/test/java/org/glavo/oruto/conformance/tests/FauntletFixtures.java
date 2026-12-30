@@ -193,7 +193,7 @@ final class FauntletFixtures {
     }
 
     /// Creates a CFF1 hinted font with BlueValues, OtherBlues, StdHW, hintmask, subroutines, and a stemless glyph.
-    static byte[] hintedCff1() {
+    static byte[] hintedCFF1() {
         var nameIndex = cffIndex(false, bytes('F', 'a', 'u', 'n', 't', 'C', 'F', 'F'));
         var stringIndex = cffIndex(false);
         var globalSubrs = cffIndex(false, cat(cffShort(50), bytes(6, 11)));
@@ -257,7 +257,7 @@ final class FauntletFixtures {
     }
 
     /// Creates a 2-axis variable CFF2 font with FDArray, ItemVariationStore, blended Private DICT, and blended CharString.
-    static byte[] variableCff2() {
+    static byte[] variableCFF2() {
         var fvar = cat(words(1, 0, 16, 2, 2, 20, 0, 12),
                 ints(VariationAxis.WGHT.value(), 100 << 16, 400 << 16, 800 << 16), words(0, 256),
                 ints(VariationAxis.WDTH.value(), 75 << 16, 100 << 16, 125 << 16), words(0, 257));

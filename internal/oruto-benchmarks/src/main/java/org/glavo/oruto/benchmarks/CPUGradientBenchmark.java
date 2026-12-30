@@ -26,7 +26,7 @@ import org.openjdk.jmh.annotations.*;
 @Measurement(iterations = 3, time = 2)
 @Fork(1)
 @NotNullByDefault
-public class CpuGradientBenchmark {
+public class CPUGradientBenchmark {
     /// Interpolation space for all swatches.
     @Param({"SRGB", "LINEAR_SRGB", "OKLAB"})
     public GradientInterpolation interpolation = GradientInterpolation.SRGB;

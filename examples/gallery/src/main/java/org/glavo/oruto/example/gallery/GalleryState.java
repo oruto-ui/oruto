@@ -647,11 +647,11 @@ final class GalleryState {
                     "sampleEscape": "Line 1\\n\\t\\"Oruto UI\\" \\u2014 pure Java"
                   }
                 }
-                """.formatted(escapeJson(m.edSampleTitle()));
+                """.formatted(escapeJSON(m.edSampleTitle()));
     }
 
     /// Escapes a string value for embedding inside a JSON double-quoted literal.
-    private static String escapeJson(String value) {
+    private static String escapeJSON(String value) {
         var out = new StringBuilder(value.length());
         for (int i = 0; i < value.length(); i++) {
             char ch = value.charAt(i);
@@ -910,7 +910,7 @@ final class GalleryState {
     }
 
     /// Updates the global UI font family across text widgets, controls, and menus.
-    void selectUiFont(String family) {
+    void selectUIFont(String family) {
         String normalized = family.isBlank() ? "system-ui" : family;
         if (normalized.equals(uiFontFamily.peek())) return;
         uiFontFamily.set(normalized);

@@ -11,9 +11,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /// Smoke test verifying that exporting a live Oruto Gallery page produces a valid vector PDF 1.7 document.
 @NotNullByDefault
-class PdfExportSmokeTest {
+class PDFExportSmokeTest {
     /// Exports the Overview gallery page via the packaged CLI --export-pdf path and validates PDF structure.
-    @Test void exportsLiveGalleryPageToValidPdf(@TempDir Path dir) throws Exception {
+    @Test void exportsLiveGalleryPageToValidPDF(@TempDir Path dir) throws Exception {
         Path out = dir.resolve("gallery-overview.pdf");
         Path log = dir.resolve("export.log");
         var process = new ProcessBuilder(

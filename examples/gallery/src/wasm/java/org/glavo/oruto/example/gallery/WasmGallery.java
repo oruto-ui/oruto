@@ -63,7 +63,7 @@ public final class WasmGallery {
                     state.toasts.show(ToastRequest.warning(state.messages().switchFailed(option.label()))));
         });
         state.backendId.set(backendId(presenter));
-        var pdf = new WasmPdfExport(state, session, fonts, images);
+        var pdf = new WasmPDFExport(state, session, fonts, images);
         var graphics = new WasmGraphics(state, session, images, pdf);
         var notes = new WasmNoteFiles(state, session);
         presenter.canvas().setFileDropListener(WasmGraphics.MAX_IMAGE_BYTES, new WasmFileDropListener() {

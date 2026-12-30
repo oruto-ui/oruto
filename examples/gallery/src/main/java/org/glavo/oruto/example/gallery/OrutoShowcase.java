@@ -137,23 +137,23 @@ public final class OrutoShowcase {
     }
 
     /// Launches one gallery window with optional PNG preview, vector PDF export, page, theme, and UI font overrides.
-    static void show(PlatformHost host, @Nullable Path preview, @Nullable Path exportPdf, int previewPage,
+    static void show(PlatformHost host, @Nullable Path preview, @Nullable Path exportPDF, int previewPage,
                      @Nullable ThemeAppearance previewTheme, @Nullable String previewFont, String backend,
                      String webMode, boolean smoke, boolean devtools, @Nullable WebMirrorConfig mirrorConfig,
                      boolean enableLocalTerminal) throws IOException {
-        show(host, preview, exportPdf, previewPage, 0, 1240, 820, previewTheme, previewFont, backend,
+        show(host, preview, exportPDF, previewPage, 0, 1240, 820, previewTheme, previewFont, backend,
                 webMode, smoke, devtools, mirrorConfig, enableLocalTerminal);
     }
 
     /// Launches one gallery window with full preview room, sub-tab, and logical size overrides.
-    static void show(PlatformHost host, @Nullable Path preview, @Nullable Path exportPdf, int previewPage,
+    static void show(PlatformHost host, @Nullable Path preview, @Nullable Path exportPDF, int previewPage,
                      int previewTab, int previewWidth, int previewHeight,
                      @Nullable ThemeAppearance previewTheme, @Nullable String previewFont, String backend,
                      String webMode, boolean smoke, boolean devtools, @Nullable WebMirrorConfig mirrorConfig,
                      boolean enableLocalTerminal) throws IOException {
         var tracker = new ResourceLifecycleTracker();
         try (var fonts = new DemoFonts(tracker, host.queryCapability(SystemFontProvider.class))) {
-            showWindow(host, preview, exportPdf, previewPage, previewTab, previewWidth, previewHeight,
+            showWindow(host, preview, exportPDF, previewPage, previewTab, previewWidth, previewHeight,
                     previewTheme, previewFont, backend, webMode, smoke, devtools, mirrorConfig, tracker, fonts,
                     null, enableLocalTerminal);
         }
@@ -170,7 +170,7 @@ public final class OrutoShowcase {
     }
 
     /// Keeps mapped fonts alive until all asynchronous presenters and sessions have stopped.
-    private static void showWindow(PlatformHost host, @Nullable Path preview, @Nullable Path exportPdf, int previewPage,
+    private static void showWindow(PlatformHost host, @Nullable Path preview, @Nullable Path exportPDF, int previewPage,
                                    int previewTab, int previewWidth, int previewHeight,
                                    @Nullable ThemeAppearance previewTheme, @Nullable String previewFont,
                                    String backend, String webMode, boolean smoke, boolean devtools,
@@ -185,7 +185,7 @@ public final class OrutoShowcase {
         else window.setWindowIcon(GalleryIcons.windowIcon());
         @Nullable var frame = window.queryCapability(TitlebarCapability.class);
         if (frame != null) frame.setTitlebarMode(TitlebarMode.MERGED);
-        boolean headlessExport = preview != null || exportPdf != null;
+        boolean headlessExport = preview != null || exportPDF != null;
         @Nullable GPUBackend hal = OrutoGalleryMain.gpu(headlessExport ? "cpu" : backend,
                 window.queryCapability(NativeHandleCapability.class));
         @Nullable var endpoint = host.queryCapability(RemoteEndpointCapability.class);
@@ -345,9 +345,9 @@ public final class OrutoShowcase {
                     throw new IllegalStateException("Export did not render", session.runtime().lastFailure());
                 }
                 if (preview != null) savePreview(window, preview);
-                if (exportPdf != null) {
+                if (exportPDF != null) {
                     var scene = Objects.requireNonNull(session.runtime().lastScene());
-                    PdfExporter.exportFile(scene, exportPdf, app.state.messages().appTitle(), fonts, imageStore, session);
+                    PDFExporter.exportFile(scene, exportPDF, app.state.messages().appTitle(), fonts, imageStore, session);
                 }
                 return;
             }
@@ -449,8 +449,8 @@ public final class OrutoShowcase {
                 host.eventLoop().post(() -> showFontPopup(host, session, window, jobs, fonts, owner, mode, selected, onSelect)),
                 loaded -> chooseFontFile(window, session, jobs, fonts, loaded));
         var desktop = new GalleryShell.DesktopActions(tools, host.eventLoop()::requestExit,
-                () -> exportPdfAsync(window, session, jobs, fonts, imageStore),
-                owner -> host.eventLoop().post(() -> showSummaryPopup(host, session, owner)), OrutoGalleryMain::probeMpv,
+                () -> exportPDFAsync(window, session, jobs, fonts, imageStore),
+                owner -> host.eventLoop().post(() -> showSummaryPopup(host, session, owner)), OrutoGalleryMain::probeMPV,
                 terminal);
         var renderers = new GalleryShell.Renderers(this::effectiveOptions, option -> {
             var result = switchTo(session, option.id());
@@ -458,7 +458,7 @@ public final class OrutoShowcase {
         });
         return new GalleryShell(state, session, window, fonts, utility, files, picker, renderers, desktop,
                 () -> GraphicsPage.build(state, session, imageStore),
-                scene -> exportScenePdfAsync(scene, "oruto-chart-export.pdf", window, session, jobs, fonts, imageStore))
+                scene -> exportScenePDFAsync(scene, "oruto-chart-export.pdf", window, session, jobs, fonts, imageStore))
                 .view();
     }
 
@@ -505,7 +505,7 @@ public final class OrutoShowcase {
                 : Objects.requireNonNull(owner.layoutGeometry()).snappedLogicalBounds();
         var anchor = new PopupAnchor(bounds, new Point(0, 6), PopupFlipRule.FLIP_BOTH);
         Consumer<String> onLoaded = switch (mode) {
-            case UI -> state::selectUiFont;
+            case UI -> state::selectUIFont;
             case EDITOR -> state.editorFontFamily::set;
             case SPECIMEN -> primary -> {
                 state.specimenFontFamily.set(primary);
@@ -539,15 +539,15 @@ public final class OrutoShowcase {
     }
 
     /// Exports the latest immutable scene snapshot to a vector PDF off the UI thread.
-    private void exportPdfAsync(WindowSurface window, WindowHostSession session, ExecutorService jobs,
+    private void exportPDFAsync(WindowSurface window, WindowHostSession session, ExecutorService jobs,
                                 DemoFonts fonts, DemoImageStore imageStore) {
         @Nullable var scene = session.runtime().lastScene();
         if (scene == null) return;
-        exportScenePdfAsync(scene, "oruto-gallery-export.pdf", window, session, jobs, fonts, imageStore);
+        exportScenePDFAsync(scene, "oruto-gallery-export.pdf", window, session, jobs, fonts, imageStore);
     }
 
     /// Exports a specific immutable {@link Scene} snapshot (full window or isolated chart) to vector PDF.
-    private void exportScenePdfAsync(org.glavo.oruto.scene.tree.Scene scene, String defaultFileName,
+    private void exportScenePDFAsync(org.glavo.oruto.scene.tree.Scene scene, String defaultFileName,
                                      WindowSurface window, WindowHostSession session, ExecutorService jobs,
                                      DemoFonts fonts, DemoImageStore imageStore) {
         var root = Objects.requireNonNull(session.runtime().root());
@@ -561,7 +561,7 @@ public final class OrutoShowcase {
             try {
                 jobs.execute(() -> {
                     try {
-                        PdfExporter.exportFile(scene, target, m.appTitle(), fonts, imageStore, session);
+                        PDFExporter.exportFile(scene, target, m.appTitle(), fonts, imageStore, session);
                         ui.execute(() -> state.toasts.show(ToastRequest.success(m.pdfExported(displayName))));
                     } catch (IOException | RuntimeException ex) {
                         try {

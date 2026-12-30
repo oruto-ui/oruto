@@ -27,7 +27,7 @@ import org.openjdk.jmh.annotations.*;
 @Measurement(iterations = 2, time = 3)
 @Fork(1)
 @NotNullByDefault
-public class CpuRendererBenchmark {
+public class CPURendererBenchmark {
     /// Maximum rendering threads including the caller. Zero selects the default.
     @Param({"0"})
     public int parallelism;
@@ -122,7 +122,7 @@ public class CpuRendererBenchmark {
 
     /// Full heap-backed UI wall.
     @Benchmark
-    public CPURenderTarget renderUiCards1080p() {
+    public CPURenderTarget renderUICards1080p() {
         renderer.render(cards, heap);
         return heap;
     }
@@ -144,7 +144,7 @@ public class CpuRendererBenchmark {
 
     /// Identical UI wall with a caller-confined native arena.
     @Benchmark
-    public CPURenderTarget renderUiCards1080pOffHeap() {
+    public CPURenderTarget renderUICards1080pOffHeap() {
         renderer.render(cards, nativeTarget);
         return nativeTarget;
     }

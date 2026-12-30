@@ -46,7 +46,7 @@ final class WebViewPage {
     /// Browser that produces compositable frames, when available on this host.
     private final @Nullable WebViewEngineProvider offscreen;
     /// Deterministic surface for unsupported or noninteractive hosts.
-    private final DemoOsrWebViewEngine.Provider osr = new DemoOsrWebViewEngine.Provider();
+    private final DemoOSRWebViewEngine.Provider osr = new DemoOSRWebViewEngine.Provider();
     private final Signal<Boolean> nativeMode;
     private final BooleanSignal overlay = Signal.ofBoolean(false);
     private @Nullable MarkdownPreview preview;
@@ -87,7 +87,7 @@ final class WebViewPage {
         var viewport = Switch.of(nativeMode, nativeView -> {
             if (nativeView && provider != null) return preview = new MarkdownPreview(provider);
             preview = offscreen == null ? null : new MarkdownPreview(offscreen);
-            return framed(new OsrViewport(preview));
+            return framed(new OSRViewport(preview));
         });
         var split = SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
                 new SplitPaneItem(new MarkdownEditor(fonts), 240, Float.POSITIVE_INFINITY, .44f, false),
@@ -304,7 +304,7 @@ final class WebViewPage {
 
     /// Places ordinary scene widgets over the captured page or the fallback animation.
     @NotNullByDefault
-    private final class OsrViewport extends ContainerWidget implements FrameTicker {
+    private final class OSRViewport extends ContainerWidget implements FrameTicker {
         /// Only the synthetic fallback requires a separate controller and a ticker.
         private final @Nullable WebViewController fallback;
         /// Browser or fallback beneath the card.
@@ -313,7 +313,7 @@ final class WebViewPage {
         private final Widget card;
 
         /// Mounts one content source at a time.
-        OsrViewport(@Nullable MarkdownPreview browser) {
+        OSRViewport(@Nullable MarkdownPreview browser) {
             if (browser == null) {
                 fallback = new WebViewController(WebViewConfig.builder().initialHTML("<title>Telemetry</title>").build(), osr);
                 surface = new WebViewWidget(fallback);

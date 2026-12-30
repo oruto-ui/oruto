@@ -20,9 +20,9 @@ import org.jetbrains.annotations.Nullable;
 
 /// Adapts Oruto Gallery fonts, images, and external surfaces to {@link PDFResources} for vector PDF export.
 @NotNullByDefault
-final class PdfExporter {
+final class PDFExporter {
     /// Utility container only.
-    private PdfExporter() {}
+    private PDFExporter() {}
 
     /// Builds a {@link PDFResources} adapter backed by the active gallery font manager, image store, and session.
     static PDFResources resources(DemoFonts fonts, DemoImageStore imageStore, @Nullable WindowHostSession session) {
