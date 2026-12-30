@@ -228,8 +228,10 @@ const preferences = ["prefers-color-scheme: dark", "prefers-contrast: more", "fo
 
 function appearance() {
     const [dark, contrast, forced, reduced] = preferences;
+    const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const textScale = Math.max(0.5, Math.min(4.0, rootFontSize / 16));
     if (primary != null) send("appearance", {colorScheme: dark.matches ? "DARK" : "LIGHT",
-        highContrast: contrast.matches || forced.matches, reducedMotion: reduced.matches});
+        highContrast: contrast.matches || forced.matches, reducedMotion: reduced.matches, textScale});
 }
 for (const pref of preferences) pref.addEventListener("change", appearance);
 

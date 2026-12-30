@@ -5,6 +5,7 @@ import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.environment.ScaledMetric;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.scene.Brush;
@@ -97,18 +98,20 @@ public abstract class ThemedControl<C extends ThemedControl<C>> extends Control<
 
     /// Shapes an unwrapped label using inherited writing mode and weight, or returns null without fonts.
     public final @Nullable TextLayoutResult shapeText(String text, float fontSize) {
-        return shape(text, 0, environment().get(Environment.WRITING_MODE), fontSize);
+        return shape(text, 0, environment().get(Environment.WRITING_MODE),
+                ScaledMetric.scale(environment(), fontSize));
     }
 
     /// Shapes an unwrapped label with an explicit font weight and writing mode, or returns null without fonts.
     public final @Nullable TextLayoutResult shapeText(String text, int weight, WritingMode mode, float fontSize) {
-        return shape(text, 0, mode, fontSize, Float.POSITIVE_INFINITY, weight);
+        return shape(text, 0, mode, ScaledMetric.scale(environment(), fontSize), Float.POSITIVE_INFINITY, weight);
     }
 
     /// Shapes an unwrapped label with explicit weight, writing mode, line-height multiplier, and letter spacing.
     public final @Nullable TextLayoutResult shapeText(String text, int weight, WritingMode mode, float fontSize,
                                                       float lineHeightMultiplier, float letterSpacing) {
-        return shape(text, 0, mode, fontSize, Float.POSITIVE_INFINITY, weight, lineHeightMultiplier, letterSpacing);
+        return shape(text, 0, mode, ScaledMetric.scale(environment(), fontSize),
+                Float.POSITIVE_INFINITY, weight, lineHeightMultiplier, letterSpacing);
     }
 
     /// Draws the default keyboard focus indicator for a part or, with a null part, the entire control.

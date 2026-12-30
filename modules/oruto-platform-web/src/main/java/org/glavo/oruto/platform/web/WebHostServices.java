@@ -44,8 +44,9 @@ final class WebHostServices {
 
     /// Publishes changed snapshots on the host thread.
     private void appearance(Wire wire) {
+        float textScale = SystemAppearance.clampTextScale(wire.number("textScale", 1.0f).floatValue());
         var next = new SystemAppearance(ColorScheme.valueOf(wire.text("colorScheme", "LIGHT")),
-                wire.flag("highContrast"), wire.flag("reducedMotion"));
+                wire.flag("highContrast"), wire.flag("reducedMotion"), null, textScale);
         if (next.equals(appearance)) return;
         appearance = next;
         if (appearanceListener != null) appearanceListener.accept(next);

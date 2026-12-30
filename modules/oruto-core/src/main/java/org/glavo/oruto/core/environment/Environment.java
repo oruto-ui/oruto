@@ -81,6 +81,8 @@ public final class Environment {
     public static final EnvironmentKey<Rect> SAFE_INSETS = EnvironmentKey.of(() -> Rect.EMPTY);
     /// Device pixels per logical unit on the actual host.
     public static final EnvironmentKey<Float> RENDER_SCALE = EnvironmentKey.of(() -> 1f);
+    /// Dynamic accessibility text scale multiplier applied to text and scaled metrics.
+    public static final EnvironmentKey<Float> TEXT_SCALE = EnvironmentKey.of(() -> 1.0f);
     /// Empty snapshot shared across roots.
     private static final Environment EMPTY = new Environment(Map.of());
     /// Distinguishes an explicit null override from an absent binding in immutable maps.
@@ -102,6 +104,9 @@ public final class Environment {
     public <T> Environment with(EnvironmentKey<T> key, T value) {
         if (key == RENDER_SCALE && (!(value instanceof Float scale) || !(scale > 0) || !Float.isFinite(scale))) {
             throw new IllegalArgumentException("Invalid render scale");
+        }
+        if (key == TEXT_SCALE && (!(value instanceof Float scale) || !(scale > 0) || !Float.isFinite(scale))) {
+            throw new IllegalArgumentException("Invalid text scale");
         }
         Object stored = value == null ? NULL_SENTINEL : value;
         if (stored.equals(values.get(key))) return this;

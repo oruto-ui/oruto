@@ -18,7 +18,14 @@ public final class MacOSAppearanceParser {
     /// Includes the vibrant and high-contrast Aqua variants alongside an optional sRGB accent color.
     public static SystemAppearance parse(String name, boolean contrast, boolean reduced,
                                          @Nullable Color accentColor) {
+        return parse(name, contrast, reduced, accentColor, 1.0f);
+    }
+
+    /// Includes the vibrant and high-contrast Aqua variants, accent color, and dynamic text scale.
+    public static SystemAppearance parse(String name, boolean contrast, boolean reduced,
+                                         @Nullable Color accentColor, float textScale) {
         return new SystemAppearance(name.contains("Dark") ? ColorScheme.DARK : ColorScheme.LIGHT,
-                contrast || name.contains("HighContrast"), reduced, accentColor);
+                contrast || name.contains("HighContrast"), reduced, accentColor,
+                SystemAppearance.clampTextScale(textScale));
     }
 }

@@ -979,16 +979,17 @@ public final class TextInput extends Control<TextInput, ControlBehavior<TextInpu
         @Override
         public LayoutMetrics measure(TextInput c, LayoutContext cx, BoxConstraints limits) {
             var mode = c.environment().get(Environment.WRITING_MODE);
-            c.layout = c.shape(c.displayText(), c.revision, mode);
+            float effectiveSize = c.presented(StyleKey.FONT_SIZE) * c.environment().get(Environment.TEXT_SCALE);
+            c.layout = c.shape(c.displayText(), c.revision, mode, effectiveSize);
             c.hint = c.document.isEmpty() && !c.hasPreedit() && !c.placeholder.isEmpty()
-                    ? c.shape(c.placeholder, 0, mode) : null;
+                    ? c.shape(c.placeholder, 0, mode, effectiveSize) : null;
             if (c.environment().get(Environment.WRITING_MODE).isVertical()) {
-                float line = c.layout == null ? c.presented(StyleKey.FONT_SIZE) : c.layout.extent().width();
+                float line = c.layout == null ? effectiveSize : c.layout.extent().width();
                 var size = limits.constrain(new Size(c.chromeless ? line + 4 : Math.max(32, line + 12), 180));
                 c.ensureCaretVisible(size.height());
                 return LayoutMetrics.of(size.width(), size.height());
             }
-            float line = c.layout == null ? c.presented(StyleKey.FONT_SIZE) : c.layout.extent().height();
+            float line = c.layout == null ? effectiveSize : c.layout.extent().height();
             var size = limits.constrain(new Size(180, c.chromeless ? line + 4 : Math.max(32, line + 12)));
             c.ensureCaretVisible(size.width());
             float base = c.layout == null ? Float.NaN : c.layout.firstBaseline() + (size.height() - line) / 2;

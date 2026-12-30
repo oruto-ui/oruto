@@ -33,7 +33,17 @@ final class Win32Appearance implements SystemAppearanceCapability {
                     && (contrast.get(JAVA_INT, 4) & 1) != 0;
             boolean reduced = SystemParametersInfoW.number(0x1042, 0, value, 0) != 0 && value.get(JAVA_INT, 0) == 0;
             @Nullable Color accent = readAccentColor(arena);
-            return new SystemAppearance(dark ? ColorScheme.DARK : ColorScheme.LIGHT, high, reduced, accent);
+            float textScale = readTextScale(arena);
+            return new SystemAppearance(dark ? ColorScheme.DARK : ColorScheme.LIGHT, high, reduced, accent, textScale);
+        }
+    }
+
+    /// Reads the Windows Ease of Access text scale percentage (`100` = `1.0x`) without adding native symbols.
+    private static float readTextScale(Arena arena) {
+        try (@Nullable var access = Win32Registry.open(0x80000001, "Software\\Microsoft\\Accessibility", arena)) {
+            if (access == null) return 1.0f;
+            int percent = access.number("TextScaleFactor", 100, arena);
+            return SystemAppearance.clampTextScale(percent / 100.0f);
         }
     }
 

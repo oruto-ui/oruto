@@ -31,7 +31,7 @@ public final class RichTextWidget extends TextBlock {
     private record Key(float width, WritingMode mode, TextDirection direction, Locale locale,
                        @Nullable FontManager manager, long fontRevision, @Nullable FontFallbackChain fallback,
                        FontSynthesis synthesis, boolean optical, Hyphens hyphens, TextSpan root,
-                       TextOrientation orientation, int digits) {}
+                       TextOrientation orientation, int digits, float textScale) {}
 
     /// Cached immutable paragraph and its inline targets.
     @NotNullByDefault
@@ -56,6 +56,8 @@ public final class RichTextWidget extends TextBlock {
     private TextOverflow overflow = TextOverflow.CLIP;
     /// Participation in ancestor selections.
     private boolean selectable = true;
+    /// Whether this paragraph scales font sizes by {@link Environment#TEXT_SCALE}.
+    private boolean textScaleAware = true;
     /// Last pressed link.
     private @Nullable Runnable pressed;
     /// Pointer that began the current press.
@@ -149,6 +151,19 @@ public final class RichTextWidget extends TextBlock {
     /// Enables cross-paragraph selection.
     public RichTextWidget selectable(boolean value) { checkMutation(); selectable = value; return this; }
 
+    /// Reports whether this paragraph respects {@link Environment#TEXT_SCALE}.
+    public boolean isTextScaleAware() { return textScaleAware; }
+
+    /// Controls whether this paragraph scales font sizes with {@link Environment#TEXT_SCALE}.
+    public RichTextWidget textScaleAware(boolean enabled) {
+        checkMutation();
+        if (textScaleAware != enabled) {
+            textScaleAware = enabled;
+            dirty();
+        }
+        return this;
+    }
+
     /// Invalidates cached shaping after a local configuration change.
     private RichTextWidget dirty() {
         layout = null;
@@ -164,12 +179,13 @@ public final class RichTextWidget extends TextBlock {
             int tag = leaves.size();
             leaves.add(s);
             if (!s.text().isEmpty()) {
+                float scaledSize = s.fontSize() * key.textScale;
                 var chain = key.manager == null ? Objects.requireNonNull(key.fallback)
                         : key.manager.resolveChain(s.fontFamily(), s.fontWeight(), s.fontSlant(), key.synthesis,
-                                key.locale, s.fontStretch(), s.fontSize(), key.optical);
+                                key.locale, s.fontStretch(), scaledSize, key.optical);
                 var mark = Objects.requireNonNull(s.decoration());
                 if (mark.color() == null) mark = mark.withColor(s.foreground());
-                var style = TextStyle.builder(chain, s.fontSize()).language(TextWidget.language(key.locale))
+                var style = TextStyle.builder(chain, scaledSize).language(TextWidget.language(key.locale))
                         .textOrientation(key.orientation).combineDigits(key.digits)
                         .color(s.foreground()).decoration(mark).features(s.fontFeatures()).styleTag(tag).combineUpright(s.combineUpright())
                         .letterSpacing(s.letterSpacing()).lineHeightMultiplier(height).build();
@@ -191,11 +207,12 @@ public final class RichTextWidget extends TextBlock {
                 .foreground(presented(StyleKey.FOREGROUND)).decoration(presented(StyleKey.TEXT_DECORATION))
                 .letterSpacing(0).build();
         @Nullable var manager = env.get(Environment.FONT_MANAGER);
+        float textScale = textScaleAware ? env.get(Environment.TEXT_SCALE) : 1.0f;
         var key = new Key(width, env.get(Environment.WRITING_MODE), env.get(Environment.TEXT_DIRECTION),
                 env.get(Environment.LOCALE), manager, manager == null ? 0 : manager.revision(),
                 manager == null ? env.get(TextWidget.FONTS) : null,
                 presented(StyleKey.FONT_SYNTHESIS), presented(StyleKey.FONT_OPTICAL_SIZING), hyphens == null ? presented(StyleKey.HYPHENS) : hyphens, root,
-                presented(StyleKey.TEXT_ORIENTATION), presented(StyleKey.COMBINE_DIGITS));
+                presented(StyleKey.TEXT_ORIENTATION), presented(StyleKey.COMBINE_DIGITS), textScale);
         if (layout != null && layout.key.equals(key)) return layout;
         var out = TextParagraph.builder();
         var leaves = new ArrayList<TextSpan>();

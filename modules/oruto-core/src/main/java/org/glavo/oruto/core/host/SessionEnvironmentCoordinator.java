@@ -497,6 +497,9 @@ final class SessionEnvironmentCoordinator {
         if (!environment.containsLocal(Environment.SYSTEM_ACCENT_COLOR)) {
             result = result.with(Environment.SYSTEM_ACCENT_COLOR, value.accentColor());
         }
+        if (!environment.containsLocal(Environment.TEXT_SCALE)) {
+            result = result.with(Environment.TEXT_SCALE, value.textScale());
+        }
         return result;
     }
 

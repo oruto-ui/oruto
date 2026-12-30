@@ -323,9 +323,10 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
     /// Reports whether the trigger belongs to a menu bar.
     public boolean isMenuBarItem() { return false; }
 
-    /// Bar titles and their commands use the same desktop font size.
+    /// Bar titles and their commands use the same desktop font size scaled by {@link Environment#TEXT_SCALE}.
     final float menuFontSize() {
-        return isMenuBarItem() ? theme().fontSize(ControlSize.S) + 1f : theme().fontSize(ControlSize.M);
+        float base = isMenuBarItem() ? theme().fontSize(ControlSize.S) + 1f : theme().fontSize(ControlSize.M);
+        return org.glavo.oruto.core.environment.ScaledMetric.scale(environment(), base);
     }
 
     /// Shapes text in the current writing mode, reusing cached layouts while font and mode match.
@@ -367,7 +368,7 @@ public abstract sealed class PopupChoice<C extends PopupChoice<C>> extends Theme
     }
 
     final @Nullable TextLayoutResult hintLabel(String text) {
-        float size = theme().fontSize(ControlSize.S);
+        float size = org.glavo.oruto.core.environment.ScaledMetric.scale(environment(), theme().fontSize(ControlSize.S));
         var env = environment();
         if (env != labelEnv || Float.compare(hintFontSize, size) != 0) {
             labelEnv = env;

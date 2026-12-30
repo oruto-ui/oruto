@@ -52,6 +52,7 @@ public final class PortalAppearance implements SystemAppearanceCapability {
             read(bus, APPEARANCE, "contrast", "ReadOne");
             read(bus, APPEARANCE, "accent-color", "ReadOne");
             read(bus, GNOME, "enable-animations", "ReadOne");
+            read(bus, GNOME, "text-scaling-factor", "ReadOne");
         });
     }
 
@@ -95,6 +96,7 @@ public final class PortalAppearance implements SystemAppearanceCapability {
             boolean contrast = current.highContrast();
             boolean reduced = current.reducedMotion();
             @Nullable Color accent = current.accentColor();
+            float textScale = current.textScale();
             if (APPEARANCE.equals(group) && value.signature().equals("u")) {
                 boolean enabled = value.number().intValue() == 1;
                 if ("color-scheme".equals(key)) scheme = enabled ? ColorScheme.DARK : ColorScheme.LIGHT;
@@ -104,8 +106,10 @@ public final class PortalAppearance implements SystemAppearanceCapability {
                 accent = parseAccentColor(value);
             } else if (GNOME.equals(group) && "enable-animations".equals(key) && value.signature().equals("b")) {
                 reduced = !value.bool();
+            } else if (GNOME.equals(group) && "text-scaling-factor".equals(key) && value.signature().equals("d")) {
+                textScale = SystemAppearance.clampTextScale((float) value.number().doubleValue());
             } else return;
-            var next = new SystemAppearance(scheme, contrast, reduced, accent);
+            var next = new SystemAppearance(scheme, contrast, reduced, accent, textScale);
             if (next.equals(current)) return;
             current = next;
             if (listener != null) listener.accept(next);

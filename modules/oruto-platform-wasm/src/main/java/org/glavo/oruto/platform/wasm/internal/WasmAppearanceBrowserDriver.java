@@ -29,16 +29,22 @@ final class WasmAppearanceBrowserDriver implements WasmAppearanceBinding.Driver 
         boolean dark = Boolean.TRUE.equals(snapshot.get("dark", Boolean.class));
         boolean highContrast = Boolean.TRUE.equals(snapshot.get("highContrast", Boolean.class));
         boolean reducedMotion = Boolean.TRUE.equals(snapshot.get("reducedMotion", Boolean.class));
-        return new SystemAppearance(dark ? ColorScheme.DARK : ColorScheme.LIGHT, highContrast, reducedMotion);
+        Double rawScale = snapshot.get("textScale", Double.class);
+        float textScale = rawScale == null ? 1.0f : SystemAppearance.clampTextScale(rawScale.floatValue());
+        return new SystemAppearance(dark ? ColorScheme.DARK : ColorScheme.LIGHT, highContrast, reducedMotion, null, textScale);
     }
 
-    /// Samples current color-scheme, contrast, forced-colors, and reduced-motion queries.
+    /// Samples current color-scheme, contrast, forced-colors, reduced-motion, and root font-size scale.
     @JS("""
             const match = q => typeof matchMedia === "function" && matchMedia(q).matches;
+            const rootSize = typeof getComputedStyle === "function" && typeof document !== "undefined"
+                ? parseFloat(getComputedStyle(document.documentElement).fontSize) : 16;
+            const textScale = Number.isFinite(rootSize) && rootSize > 0 ? Math.max(0.5, Math.min(4.0, rootSize / 16)) : 1.0;
             return {
                 dark: match("(prefers-color-scheme: dark)"),
                 highContrast: match("(prefers-contrast: more)") || match("(forced-colors: active)"),
-                reducedMotion: match("(prefers-reduced-motion: reduce)")
+                reducedMotion: match("(prefers-reduced-motion: reduce)"),
+                textScale
             };
             """)
     private static native JSObject readMedia();
@@ -52,11 +58,17 @@ final class WasmAppearanceBrowserDriver implements WasmAppearanceBinding.Driver 
             const contrast = matchMedia("(prefers-contrast: more)");
             const forced = matchMedia("(forced-colors: active)");
             const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-            const emit = () => onChange({
-                dark: dark.matches,
-                highContrast: contrast.matches || forced.matches,
-                reducedMotion: reduced.matches
-            });
+            const emit = () => {
+                const rootSize = typeof getComputedStyle === "function" && typeof document !== "undefined"
+                    ? parseFloat(getComputedStyle(document.documentElement).fontSize) : 16;
+                const textScale = Number.isFinite(rootSize) && rootSize > 0 ? Math.max(0.5, Math.min(4.0, rootSize / 16)) : 1.0;
+                onChange({
+                    dark: dark.matches,
+                    highContrast: contrast.matches || forced.matches,
+                    reducedMotion: reduced.matches,
+                    textScale
+                });
+            };
             for (const query of [dark, contrast, forced, reduced]) {
                 query.addEventListener("change", emit, options);
             }

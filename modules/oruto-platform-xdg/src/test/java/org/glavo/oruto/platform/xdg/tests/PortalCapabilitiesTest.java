@@ -107,7 +107,7 @@ final class PortalCapabilitiesTest {
                 changes.add(snapshot);
             });
             assertEquals(SystemAppearance.DEFAULT, appearance.currentAppearance());
-            for (int index = 0; index < 5; index++) {
+            for (int index = 0; index < 6; index++) {
                 var read = bus.take();
                 if ("org.freedesktop.DBus".equals(read.iface()) && "GetNameOwner".equals(read.member())) {
                     bus.reply(read, s(":1.7"));
@@ -126,22 +126,23 @@ final class PortalCapabilitiesTest {
                         case "color-scheme" -> bus.reply(read, v(u(1)));
                         case "accent-color" -> bus.reply(read, v(struct(d(0.25), d(0.5), d(0.75))));
                         case "enable-animations" -> bus.reply(read, v(b(false)));
+                        case "text-scaling-factor" -> bus.reply(read, v(d(1.25)));
                         default -> fail(key);
                     }
                 }
             }
-            drain(tasks, 4);
+            drain(tasks, 5);
             var expectedAccent = org.glavo.oruto.base.color.Color.srgb(0.25f, 0.5f, 0.75f);
-            assertEquals(new SystemAppearance(ColorScheme.DARK, true, true, expectedAccent),
+            assertEquals(new SystemAppearance(ColorScheme.DARK, true, true, expectedAccent, 1.25f),
                     appearance.currentAppearance());
-            assertEquals(4, changes.size());
+            assertEquals(5, changes.size());
             changes.clear();
             for (int scheme : List.of(1, 2)) {
                 bus.signal(DESKTOP, "org.freedesktop.portal.Settings", "SettingChanged",
                         s("org.freedesktop.appearance"), s("color-scheme"), v(u(scheme)));
             }
             drain(tasks, 2);
-            assertEquals(List.of(new SystemAppearance(ColorScheme.LIGHT, true, true, expectedAccent)),
+            assertEquals(List.of(new SystemAppearance(ColorScheme.LIGHT, true, true, expectedAccent, 1.25f)),
                     List.copyOf(changes));
         }
     }

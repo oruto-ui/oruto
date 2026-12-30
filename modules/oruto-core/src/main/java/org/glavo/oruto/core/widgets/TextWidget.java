@@ -115,6 +115,24 @@ public final class TextWidget extends TextBlock {
 
     /// Whether ancestor selection regions may include this paragraph.
     private boolean selectable = true;
+    /// Whether this paragraph multiplies its font size by {@link Environment#TEXT_SCALE}.
+    private boolean textScaleAware = true;
+
+    /// Reports whether this paragraph respects {@link Environment#TEXT_SCALE}.
+    public boolean isTextScaleAware() {
+        return textScaleAware;
+    }
+
+    /// Controls whether this paragraph scales with {@link Environment#TEXT_SCALE}.
+    public TextWidget textScaleAware(boolean enabled) {
+        checkMutation();
+        if (textScaleAware != enabled) {
+            textScaleAware = enabled;
+            key = null;
+            markDirty(DirtyDomain.LAYOUT);
+        }
+        return this;
+    }
 
     /// Opts decorative paragraphs out of cross-widget selection.
     public TextWidget selectable(boolean enabled) {
@@ -249,14 +267,16 @@ public final class TextWidget extends TextBlock {
         @Nullable var manager = fonts == null ? env.get(Environment.FONT_MANAGER) : null;
         float weight = presented(StyleKey.FONT_WEIGHT);
         var locale = env.get(Environment.LOCALE);
+        float textScale = textScaleAware ? env.get(Environment.TEXT_SCALE) : 1.0f;
+        float effectiveSize = presented(StyleKey.FONT_SIZE) * textScale;
         var chain = manager != null ? manager.resolveChain(
                 families == null ? presented(StyleKey.FONT_FAMILY) : families, weight,
                 slant == null ? presented(StyleKey.FONT_SLANT) : slant,
                 synthesis == null ? presented(StyleKey.FONT_SYNTHESIS) : synthesis, locale, presented(StyleKey.FONT_STRETCH),
-                presented(StyleKey.FONT_SIZE), presented(StyleKey.FONT_OPTICAL_SIZING))
+                effectiveSize, presented(StyleKey.FONT_OPTICAL_SIZING))
                 : fonts == null ? env.get(FONTS) : fonts;
         return new Input(text, minInline, maxInline, env.get(Environment.WRITING_MODE),
-                env.get(Environment.TEXT_DIRECTION), locale, chain, presented(StyleKey.FONT_SIZE),
+                env.get(Environment.TEXT_DIRECTION), locale, chain, effectiveSize,
                 weight, presented(StyleKey.FOREGROUND), align, lineHeight, spacing, lines, overflow, hyphens == null ? presented(StyleKey.HYPHENS) : hyphens,
                 decoration == null ? presented(StyleKey.TEXT_DECORATION) : decoration, manager != null,
                 features == null ? presented(StyleKey.FONT_FEATURES) : features,
