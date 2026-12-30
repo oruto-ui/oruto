@@ -1,4 +1,4 @@
-package org.glavo.oruto.widgets.spec;
+package org.glavo.oruto.widgets;
 
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -9,16 +9,14 @@ import org.glavo.oruto.core.control.TextFormatter;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
 import org.glavo.oruto.theme.ControlSize;
-import org.glavo.oruto.widgets.FormattedTextController;
-import org.glavo.oruto.widgets.TextField;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Immutable declarative specification for a typed {@link TextFormatter}-backed {@link TextField}.
+/// Immutable declarative specification for a typed {@link TextFormatter}-backed {@link TextFieldWidget}.
 @NotNullByDefault
-public final class FormattedTextFieldSpec<T extends @Nullable Object>
-        extends AbstractWidgetSpec<FormattedTextFieldSpec<T>> {
+public final class FormattedTextField<T extends @Nullable Object>
+        extends AbstractWidgetSpec<FormattedTextField<T>> {
     /// Formatter defining conversion, filtering, validation, and commit policy.
     private final TextFormatter<T> formatter;
     /// Optional formal transactional controller.
@@ -43,7 +41,7 @@ public final class FormattedTextFieldSpec<T extends @Nullable Object>
     private final @Nullable Runnable onSubmit;
 
     /// Full immutable constructor.
-    private FormattedTextFieldSpec(
+    private FormattedTextField(
             WidgetModifiers modifiers,
             TextFormatter<T> formatter,
             @Nullable FormattedTextController<T> controller,
@@ -74,18 +72,18 @@ public final class FormattedTextFieldSpec<T extends @Nullable Object>
     }
 
     /// Creates a spec bound to {@code controller} and {@code formatter}.
-    public static <T extends @Nullable Object> FormattedTextFieldSpec<T> of(
+    public static <T extends @Nullable Object> FormattedTextField<T> of(
             FormattedTextController<T> controller,
             TextFormatter<T> formatter
     ) {
         Objects.requireNonNull(controller, "controller");
         Objects.requireNonNull(formatter, "formatter");
-        return new FormattedTextFieldSpec<>(WidgetModifiers.EMPTY, formatter, controller, null, null,
+        return new FormattedTextField<>(WidgetModifiers.EMPTY, formatter, controller, null, null,
                 null, null, null, null, null, null, null, null);
     }
 
     /// Creates a controlled spec synchronized with an external {@code value} signal.
-    public static <T extends @Nullable Object> FormattedTextFieldSpec<T> controlled(
+    public static <T extends @Nullable Object> FormattedTextField<T> controlled(
             TextFormatter<T> formatter,
             ReadableSignal<@Nullable T> value,
             Consumer<@Nullable T> onValueChange
@@ -93,61 +91,61 @@ public final class FormattedTextFieldSpec<T extends @Nullable Object>
         Objects.requireNonNull(formatter, "formatter");
         Objects.requireNonNull(value, "value");
         Objects.requireNonNull(onValueChange, "onValueChange");
-        return new FormattedTextFieldSpec<>(WidgetModifiers.EMPTY, formatter, null, value, onValueChange,
+        return new FormattedTextField<>(WidgetModifiers.EMPTY, formatter, null, value, onValueChange,
                 null, null, null, null, null, null, null, null);
     }
 
     @Override
-    protected FormattedTextFieldSpec<T> withModifiers(WidgetModifiers next) {
-        return new FormattedTextFieldSpec<>(next, formatter, controller, externalValue, onValueChange,
+    protected FormattedTextField<T> withModifiers(WidgetModifiers next) {
+        return new FormattedTextField<>(next, formatter, controller, externalValue, onValueChange,
                 placeholder, readOnly, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit);
     }
 
     /// Returns a copy with placeholder text.
-    public FormattedTextFieldSpec<T> placeholder(String text) {
-        return new FormattedTextFieldSpec<>(modifiers, formatter, controller, externalValue, onValueChange,
+    public FormattedTextField<T> placeholder(String text) {
+        return new FormattedTextField<>(modifiers, formatter, controller, externalValue, onValueChange,
                 Objects.requireNonNull(text, "text"), readOnly, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit);
     }
 
     /// Returns a copy setting read-only mode.
-    public FormattedTextFieldSpec<T> readOnly(boolean enabled) {
-        return new FormattedTextFieldSpec<>(modifiers, formatter, controller, externalValue, onValueChange,
+    public FormattedTextField<T> readOnly(boolean enabled) {
+        return new FormattedTextField<>(modifiers, formatter, controller, externalValue, onValueChange,
                 placeholder, enabled, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit);
     }
 
     /// Returns a copy binding reactive invalid state.
-    public FormattedTextFieldSpec<T> invalid(ReadableBooleanSignal signal) {
-        return new FormattedTextFieldSpec<>(modifiers, formatter, controller, externalValue, onValueChange,
+    public FormattedTextField<T> invalid(ReadableBooleanSignal signal) {
+        return new FormattedTextField<>(modifiers, formatter, controller, externalValue, onValueChange,
                 placeholder, readOnly, Objects.requireNonNull(signal, "signal"), size, leadingIcon, trailingIcon, clearable, onSubmit);
     }
 
     /// Returns a copy setting control size.
-    public FormattedTextFieldSpec<T> size(ControlSize size) {
-        return new FormattedTextFieldSpec<>(modifiers, formatter, controller, externalValue, onValueChange,
+    public FormattedTextField<T> size(ControlSize size) {
+        return new FormattedTextField<>(modifiers, formatter, controller, externalValue, onValueChange,
                 placeholder, readOnly, invalid, Objects.requireNonNull(size, "size"), leadingIcon, trailingIcon, clearable, onSubmit);
     }
 
     /// Returns a copy setting leading icon.
-    public FormattedTextFieldSpec<T> leadingIcon(@Nullable StandardIcon icon) {
-        return new FormattedTextFieldSpec<>(modifiers, formatter, controller, externalValue, onValueChange,
+    public FormattedTextField<T> leadingIcon(@Nullable StandardIcon icon) {
+        return new FormattedTextField<>(modifiers, formatter, controller, externalValue, onValueChange,
                 placeholder, readOnly, invalid, size, icon, trailingIcon, clearable, onSubmit);
     }
 
     /// Returns a copy setting trailing icon.
-    public FormattedTextFieldSpec<T> trailingIcon(@Nullable StandardIcon icon) {
-        return new FormattedTextFieldSpec<>(modifiers, formatter, controller, externalValue, onValueChange,
+    public FormattedTextField<T> trailingIcon(@Nullable StandardIcon icon) {
+        return new FormattedTextField<>(modifiers, formatter, controller, externalValue, onValueChange,
                 placeholder, readOnly, invalid, size, leadingIcon, icon, clearable, onSubmit);
     }
 
     /// Returns a copy toggling the clear button.
-    public FormattedTextFieldSpec<T> clearable(boolean enabled) {
-        return new FormattedTextFieldSpec<>(modifiers, formatter, controller, externalValue, onValueChange,
+    public FormattedTextField<T> clearable(boolean enabled) {
+        return new FormattedTextField<>(modifiers, formatter, controller, externalValue, onValueChange,
                 placeholder, readOnly, invalid, size, leadingIcon, trailingIcon, enabled, onSubmit);
     }
 
     /// Returns a copy registering a submit callback invoked after committing the draft.
-    public FormattedTextFieldSpec<T> onSubmit(Runnable action) {
-        return new FormattedTextFieldSpec<>(modifiers, formatter, controller, externalValue, onValueChange,
+    public FormattedTextField<T> onSubmit(Runnable action) {
+        return new FormattedTextField<>(modifiers, formatter, controller, externalValue, onValueChange,
                 placeholder, readOnly, invalid, size, leadingIcon, trailingIcon, clearable,
                 Objects.requireNonNull(action, "action"));
     }
@@ -157,7 +155,7 @@ public final class FormattedTextFieldSpec<T extends @Nullable Object>
         final FormattedTextController<T> activeController = controller != null
                 ? controller
                 : new FormattedTextController<>(formatter, Objects.requireNonNull(externalValue).peek());
-        final var field = TextField.controlled(activeController.draftTextSignal(), activeController::updateDraft);
+        final var field = TextFieldWidget.controlled(activeController.draftTextSignal(), activeController::updateDraft);
         if (formatter.editFilter() != null) field.editFilter(formatter.editFilter());
         if (formatter.validator() != null) field.validator(formatter.validator());
         if (placeholder != null) field.placeholder(placeholder);

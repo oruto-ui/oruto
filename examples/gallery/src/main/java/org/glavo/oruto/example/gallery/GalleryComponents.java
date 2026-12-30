@@ -43,8 +43,8 @@ import org.glavo.oruto.text.TextLayoutEngine;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.TextParagraph;
 import org.glavo.oruto.text.TextStyle;
-import org.glavo.oruto.widgets.Badge;
-import org.glavo.oruto.widgets.Divider;
+import org.glavo.oruto.widgets.BadgeWidget;
+import org.glavo.oruto.widgets.DividerWidget;
 import org.glavo.oruto.widgets.Tag;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.Theme;
@@ -218,14 +218,14 @@ final class GalleryComponents {
                 .children(GalleryComponents.fieldLabel(label), control);
     }
 
-    /// Creates a reactive pill badge delegating to standard {@link Badge}.
+    /// Creates a reactive pill badge delegating to standard {@link BadgeWidget}.
     static Widget badge(Supplier<String> content, Tone tone) {
-        return Badge.bind(content, widgetTone(tone));
+        return BadgeWidget.bind(content, widgetTone(tone));
     }
 
-    /// Creates a static pill badge delegating to standard {@link Badge}.
+    /// Creates a static pill badge delegating to standard {@link BadgeWidget}.
     static Widget staticBadge(String content, Tone tone) {
-        return Badge.of(content, widgetTone(tone));
+        return BadgeWidget.of(content, widgetTone(tone));
     }
 
     /// Creates a clean metric tile with secondary label and primary-ink readout.
@@ -239,9 +239,9 @@ final class GalleryComponents {
                         .children(caption, readout));
     }
 
-    /// Creates an explicit vertical or horizontal hairline divider using standard {@link Divider}.
+    /// Creates an explicit vertical or horizontal hairline divider using standard {@link DividerWidget}.
     static Widget divider(boolean verticalLine) {
-        return verticalLine ? Divider.vertical() : Divider.horizontal();
+        return verticalLine ? DividerWidget.vertical() : DividerWidget.horizontal();
     }
 
     /// Creates a selectable pill tag backed by standard {@link Tag}.

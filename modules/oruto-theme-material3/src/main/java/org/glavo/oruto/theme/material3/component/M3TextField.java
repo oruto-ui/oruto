@@ -37,7 +37,7 @@ import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.internal.M3SpringValue;
-import org.glavo.oruto.widgets.IconButton;
+import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.icon.VectorIcons;
 import org.glavo.oruto.theme.ControlStyle;
@@ -77,7 +77,7 @@ public final class M3TextField extends ContainerWidget implements UnderlayPainte
     /// Optional trailing glyph.
     private @Nullable StandardIcon trailing;
     /// Optional clear action in the trailing slot.
-    private @Nullable IconButton clear;
+    private @Nullable IconButtonWidget clear;
     /// Normal supporting line.
     private String support = "";
     /// Validation message, null when valid.
@@ -128,7 +128,7 @@ public final class M3TextField extends ContainerWidget implements UnderlayPainte
 
     /// Adds an accessible action that requests an empty value when text is present and enabled.
     public M3TextField clearable() {
-        clear = IconButton.of(StandardIcon.CLOSE, "Clear " + label, () -> input.requestText(""))
+        clear = IconButtonWidget.of(StandardIcon.CLOSE, "Clear " + label, () -> input.requestText(""))
                 .controlStyle(ControlStyle.QUIET);
         clear.focusable(false);
         children(input, clear);

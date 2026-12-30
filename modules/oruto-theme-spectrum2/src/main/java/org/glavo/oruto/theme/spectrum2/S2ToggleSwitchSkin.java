@@ -8,33 +8,33 @@ import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.widgets.IndependentCompositionSkin;
-import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.theme.ControlSize;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
-import static org.glavo.oruto.widgets.ToggleSwitch.*;
+import static org.glavo.oruto.widgets.ToggleSwitchWidget.*;
 
 /// Binary switch with a bordered off state and an animated round thumb.
 @NotNullByDefault
-final class S2ToggleSwitchSkin implements ControlSkin<ToggleSwitch>, IndependentCompositionSkin, ToggleSwitch.TrackGeometry {
+final class S2ToggleSwitchSkin implements ControlSkin<ToggleSwitchWidget>, IndependentCompositionSkin, ToggleSwitchWidget.TrackGeometry {
     /// Label retained until the next measure.
     private @Nullable TextLayoutResult caption;
 
     /// Exact thumb travel between unchecked and checked positions.
-    @Override public float thumbTravel(ToggleSwitch control) { return 16f; }
+    @Override public float thumbTravel(ToggleSwitchWidget control) { return 16f; }
 
     /// Reserves the entire track and focus halo before the caption.
-    @Override public LayoutMetrics measure(ToggleSwitch c, LayoutContext cx, BoxConstraints limits) {
+    @Override public LayoutMetrics measure(ToggleSwitchWidget c, LayoutContext cx, BoxConstraints limits) {
         caption = label(c, c.label(), ControlSize.M, 400);
         return measureBox(c, limits, c.label().isEmpty() ? 42 : 46 + advance(c, caption, c.label()),
                 Math.max(26, c.theme().height(ControlSize.M)));
     }
 
     /// Moves the thumb along the logical inline axis.
-    @Override public void paint(ToggleSwitch c, Canvas canvas, Rect box, float scale) {
+    @Override public void paint(ToggleSwitchWidget c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty()) return;
         var p = c.theme().palette();
         boolean disabled = c.isEffectivelyDisabled();
@@ -58,7 +58,7 @@ final class S2ToggleSwitchSkin implements ControlSkin<ToggleSwitch>, Independent
 
     /// Lifts the sliding, growing thumb onto an independent compositor transform layer.
     @Override public @Unmodifiable List<CompositionSubLayer> compositionSubLayers(
-            ToggleSwitch c, Rect bounds, float scale, long nowNanos) {
+            ToggleSwitchWidget c, Rect bounds, float scale, long nowNanos) {
         if (bounds.isEmpty() || !c.usesIndependentComposition()) return List.of();
         var p = c.theme().palette();
         boolean disabled = c.isEffectivelyDisabled();

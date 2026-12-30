@@ -11,19 +11,19 @@ import org.glavo.oruto.core.input.PointerAction;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.input.StylusTool;
-import org.glavo.oruto.widgets.NumberField;
+import org.glavo.oruto.widgets.NumberFieldWidget;
 import org.glavo.oruto.widgets.WheelFocusPolicy;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Tests {@link NumberField} {@link WheelFocusPolicy} and decimal-decade {@code adaptiveStep}.
+/// Tests {@link NumberFieldWidget} {@link WheelFocusPolicy} and decimal-decade {@code adaptiveStep}.
 @NotNullByDefault
 final class NumberFieldWheelAndAdaptiveStepTest {
     /// Unfocused STRONG_FOCUS ignores mouse wheel; focused field responds to wheel.
     @Test void strongFocusWheelGuard() {
-        var field = NumberField.of(10).step(1);
+        var field = NumberFieldWidget.of(10).step(1);
         assertEquals(WheelFocusPolicy.STRONG_FOCUS, field.wheelFocusPolicy());
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(200, 48), 1f, Color.WHITE);
@@ -51,7 +51,7 @@ final class NumberFieldWheelAndAdaptiveStepTest {
 
     /// Adaptive decimal stepping scales cleanly across powers of ten (50 -> 51, 100 -> 110, 100 -> 99).
     @Test void adaptiveDecimalStepping() {
-        var field = NumberField.of(50).step(1).adaptiveStep(true);
+        var field = NumberFieldWidget.of(50).step(1).adaptiveStep(true);
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(200, 48), 1f, Color.WHITE);
             ui.mount(field);
@@ -63,7 +63,7 @@ final class NumberFieldWheelAndAdaptiveStepTest {
             assertEquals(51.0, field.value());
         }
 
-        var hundred = NumberField.of(100).step(1).adaptiveStep(true);
+        var hundred = NumberFieldWidget.of(100).step(1).adaptiveStep(true);
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(200, 48), 1f, Color.WHITE);
             ui.mount(hundred);
@@ -74,7 +74,7 @@ final class NumberFieldWheelAndAdaptiveStepTest {
             ui.inputDispatcher().dispatchConsumed(new KeyEvent(KeyAction.DOWN, PhysicalKey.UP, null, 0, 0L));
             assertEquals(110.0, hundred.value());
 
-            var down = NumberField.of(100).step(1).adaptiveStep(true);
+            var down = NumberFieldWidget.of(100).step(1).adaptiveStep(true);
             ui.mount(down);
             ui.commitFrame(32_000_000L);
             ui.focusManager().requestFocus(new FocusTarget(down.input(), null), false);

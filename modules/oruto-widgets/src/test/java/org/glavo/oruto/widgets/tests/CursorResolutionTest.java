@@ -14,7 +14,7 @@ import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.spi.host.*;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.*;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.editor.PieceTableDocument;
 import org.glavo.oruto.widgets.editor.TextEditor;
 import java.util.ArrayList;
@@ -90,7 +90,7 @@ final class CursorResolutionTest {
         var ui = new UIRuntime();
         try (var session = new WindowHostSession(host, host, ui, (surface, scene, damage) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-            var button = ActionButton.of("Save");
+            var button = ActionButtonWidget.of("Save");
             session.mount(button);
             var id = button.mountId();
             ui.updateEnvironment(button.environment().with(Environment.HIGH_CONTRAST, true));
@@ -113,7 +113,7 @@ final class CursorResolutionTest {
         var ui = new UIRuntime();
         try (var session = new WindowHostSession(host, host, ui, (surface, scene, damage) -> true,
                 new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-            var button = ActionButton.of("Save");
+            var button = ActionButtonWidget.of("Save");
             button.style(s -> s.opacity(.9f));
             var field = new TextInput("");
             var slider = new RangeSlider(0, 100, 1, 25, 75);

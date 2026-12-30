@@ -89,7 +89,7 @@ final class WebViewPage {
             preview = offscreen == null ? null : new MarkdownPreview(offscreen);
             return framed(new OSRViewport(preview));
         });
-        var split = SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
+        var split = SplitPaneWidget.of(SplitOrientation.HORIZONTAL, List.of(
                 new SplitPaneItem(new MarkdownEditor(fonts), 240, Float.POSITIVE_INFINITY, .44f, false),
                 new SplitPaneItem(viewport, 280, Float.POSITIVE_INFINITY, .56f, false)));
         var horizontal = new EnvironmentProvider(Environment.empty()
@@ -118,8 +118,8 @@ final class WebViewPage {
         return box;
     }
 
-    private static ActionButton action(String label, Runnable run) {
-        return ActionButton.of(label, run).size(ControlSize.S).variant(ControlVariant.SECONDARY)
+    private static ActionButtonWidget action(String label, Runnable run) {
+        return ActionButtonWidget.of(label, run).size(ControlSize.S).variant(ControlVariant.SECONDARY)
                 .controlStyle(ControlStyle.OUTLINE);
     }
 
@@ -140,12 +140,12 @@ final class WebViewPage {
         var context = SwitchWidget.of(nativeMode, nativeView -> {
             var reload = action(m.wvReload(), () -> { if (preview != null) preview.reload(); });
             if (nativeView) return reload;
-            var card = ToggleSwitch.controlled(m.wvOsrOverlay(), overlay, overlay::set);
+            var card = ToggleSwitchWidget.controlled(m.wvOsrOverlay(), overlay, overlay::set);
             if (offscreen != null) return row().children(reload, card);
-            return row().children(ToggleSwitch.controlled(m.wvOsrAnimate(), state.webViewOsrAnimating,
+            return row().children(ToggleSwitchWidget.controlled(m.wvOsrAnimate(), state.webViewOsrAnimating,
                     state.webViewOsrAnimating::set), action(m.wvOsrStep(), osr::step), card);
         });
-        var lens = ToggleSwitch.controlled(m.wvSummonLens(), state.webViewLensVisible, on -> {
+        var lens = ToggleSwitchWidget.controlled(m.wvSummonLens(), state.webViewLensVisible, on -> {
             state.webViewLensVisible.set(on);
             if (on) lensHint();
             else state.statusMessage.set("");

@@ -74,10 +74,10 @@ public abstract class PartStyleChecks {
 
     /// Local overrides retain the control's default grab and drag cursors.
     @Test protected final void slider() {
-        var slider = Slider.of(0, 100, 1, 50).showValueBubble(true);
-        slider.style(s -> s.part(Slider.TRACK, p -> p.bg(RED))
-                .part(Slider.INDICATOR, p -> p.bg(GREEN)).part(Slider.THUMB, p -> p.bg(BLUE))
-                .part(Slider.VALUE_BUBBLE, p -> p.bg(PINK).foreground(CYAN)));
+        var slider = SliderWidget.of(0, 100, 1, 50).showValueBubble(true);
+        slider.style(s -> s.part(SliderWidget.TRACK, p -> p.bg(RED))
+                .part(SliderWidget.INDICATOR, p -> p.bg(GREEN)).part(SliderWidget.THUMB, p -> p.bg(BLUE))
+                .part(SliderWidget.VALUE_BUBBLE, p -> p.bg(PINK).foreground(CYAN)));
         try (var app = HeadlessTestPlatform.create(new Size(180, 120), 1, Color.WHITE)) {
             app.mount(slider, environment());
             assertEquals(CursorShape.GRAB, slider.cursorShape(false, false));
@@ -92,9 +92,9 @@ public abstract class PartStyleChecks {
     /// The controlled boolean drives checked rules both on mount and on a subsequent signal write.
     @Test protected final void toggleSwitch() {
         var value = Signal.ofBoolean(true);
-        var toggle = ToggleSwitch.controlled("X", value, ignored -> {});
-        toggle.style(s -> s.part(ToggleSwitch.TRACK, p -> p.bg(RED).pseudo(PseudoState.CHECKED, c -> c.bg(GREEN)))
-                .part(ToggleSwitch.THUMB, p -> p.bg(BLUE)).part(ToggleSwitch.LABEL, p -> p.foreground(PINK)));
+        var toggle = ToggleSwitchWidget.controlled("X", value, ignored -> {});
+        toggle.style(s -> s.part(ToggleSwitchWidget.TRACK, p -> p.bg(RED).pseudo(PseudoState.CHECKED, c -> c.bg(GREEN)))
+                .part(ToggleSwitchWidget.THUMB, p -> p.bg(BLUE)).part(ToggleSwitchWidget.LABEL, p -> p.foreground(PINK)));
         try (var app = HeadlessTestPlatform.create(new Size(180, 48), 1, Color.WHITE)) {
             app.mount(toggle, environment());
             assertColors(app, 0x00ff00, 0x0000ff, 0xff00ff);
@@ -107,9 +107,9 @@ public abstract class PartStyleChecks {
     /// Only the checked state enables the box override.
     @Test protected final void checkbox() {
         var value = Signal.of(CheckState.UNCHECKED);
-        var box = Checkbox.controlled("X", value, ignored -> {});
-        box.style(s -> s.part(Checkbox.BOX, p -> p.bg(RED).pseudo(PseudoState.CHECKED, c -> c.bg(GREEN)))
-                .part(Checkbox.CHECKMARK, p -> p.foreground(BLUE)).part(Checkbox.LABEL, p -> p.foreground(PINK)));
+        var box = CheckboxWidget.controlled("X", value, ignored -> {});
+        box.style(s -> s.part(CheckboxWidget.BOX, p -> p.bg(RED).pseudo(PseudoState.CHECKED, c -> c.bg(GREEN)))
+                .part(CheckboxWidget.CHECKMARK, p -> p.foreground(BLUE)).part(CheckboxWidget.LABEL, p -> p.foreground(PINK)));
         try (var app = HeadlessTestPlatform.create(new Size(180, 48), 1, Color.WHITE)) {
             app.mount(box, environment());
             assertColors(app, 0xff0000, 0xff00ff);
@@ -121,8 +121,8 @@ public abstract class PartStyleChecks {
 
     /// Both the filled and remaining portions show their independent brushes.
     @Test protected final void progressBar() {
-        var bar = ProgressBar.of(.5f);
-        bar.style(s -> s.part(ProgressBar.TRACK, p -> p.bg(RED)).part(ProgressBar.INDICATOR, p -> p.bg(GREEN)));
+        var bar = ProgressBarWidget.of(.5f);
+        bar.style(s -> s.part(ProgressBarWidget.TRACK, p -> p.bg(RED)).part(ProgressBarWidget.INDICATOR, p -> p.bg(GREEN)));
         try (var app = HeadlessTestPlatform.create(new Size(180, 32), 1, Color.WHITE)) {
             app.mount(bar, environment());
             assertColors(app, 0xff0000, 0x00ff00);

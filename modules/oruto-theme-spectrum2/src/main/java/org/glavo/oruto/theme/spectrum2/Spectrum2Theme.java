@@ -20,19 +20,19 @@ public final class Spectrum2Theme {
 
     /// Exact-type registrations shared across all appearance and accent changes.
     private static final SkinRegistry SKINS = SkinRegistry.EMPTY
-            .with(ActionButton.class, S2ActionButtonSkin::new)
-            .with(IconButton.class, S2IconButtonSkin::new)
-            .with(Checkbox.class, S2CheckboxSkin::new)
-            .with(Spectrum2Theme.<RadioGroup<Object>>typed(RadioGroup.class), S2RadioGroupSkin::new)
-            .with(ToggleSwitch.class, S2ToggleSwitchSkin::new)
-            .with(Slider.class, S2SliderSkin::new)
-            .with(ProgressBar.class, S2ProgressBarSkin::new)
-            .with(Spinner.class, S2SpinnerSkin::new)
+            .with(ActionButtonWidget.class, S2ActionButtonSkin::new)
+            .with(IconButtonWidget.class, S2IconButtonSkin::new)
+            .with(CheckboxWidget.class, S2CheckboxSkin::new)
+            .with(Spectrum2Theme.<RadioGroupWidget<Object>>typed(RadioGroupWidget.class), S2RadioGroupSkin::new)
+            .with(ToggleSwitchWidget.class, S2ToggleSwitchSkin::new)
+            .with(SliderWidget.class, S2SliderSkin::new)
+            .with(ProgressBarWidget.class, S2ProgressBarSkin::new)
+            .with(SpinnerWidget.class, S2SpinnerSkin::new)
             .with(Spectrum2Theme.<SegmentedControl<Object>>typed(SegmentedControl.class), S2SegmentedControlSkin::new)
-            .with(Spectrum2Theme.<Tabs.Bar<Object>>typed(Tabs.Bar.class), S2TabsBarSkin::new)
-            .with(Badge.class, S2BadgeSkin::new)
+            .with(Spectrum2Theme.<TabsWidget.Bar<Object>>typed(TabsWidget.Bar.class), S2TabsBarSkin::new)
+            .with(BadgeWidget.class, S2BadgeSkin::new)
             .with(Tag.class, S2TagSkin::new)
-            .with(Spectrum2Theme.<ComboBox<Object>>typed(ComboBox.class), S2PopupChoiceSkin::new)
+            .with(Spectrum2Theme.<ComboBoxWidget<Object>>typed(ComboBoxWidget.class), S2PopupChoiceSkin::new)
             .with(Menu.class, S2PopupChoiceSkin<Menu>::new)
             .with(ScrollBar.class, S2ScrollBarSkin::new);
 

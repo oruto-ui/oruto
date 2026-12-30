@@ -231,7 +231,7 @@ public final class InspectorPane extends ContainerWidget {
         }
         var content = SplitPaneItem.of(main);
         var properties = SplitPaneItem.of(panel).minExtent(min).maxExtent(max);
-        var split = SplitPane.of(SplitOrientation.HORIZONTAL,
+        var split = SplitPaneWidget.of(SplitOrientation.HORIZONTAL,
                 start ? List.of(properties, content) : List.of(content, properties));
         return start ? split.controlledRatio(ratio, ratio::set)
                 : split.controlledRatio(Signal.computed(() -> 1 - ratio.get()), value -> ratio.set(1 - value));

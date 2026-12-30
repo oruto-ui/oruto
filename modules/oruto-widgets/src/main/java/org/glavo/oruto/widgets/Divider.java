@@ -1,72 +1,47 @@
 package org.glavo.oruto.widgets;
 
-import org.glavo.oruto.base.geometry.*;
-import org.glavo.oruto.core.control.*;
-import org.glavo.oruto.core.input.*;
-import org.glavo.oruto.core.layout.*;
-import org.glavo.oruto.core.semantics.*;
-import org.glavo.oruto.scene.*;
-import org.glavo.oruto.text.*;
-import org.glavo.oruto.widgets.icon.*;
-import org.glavo.oruto.theme.*;
-import org.jetbrains.annotations.*;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
-/// A hairline separator along the inline axis or a fixed physical axis.
+/// Immutable declarative specification for {@link DividerWidget}.
 @NotNullByDefault
-public final class Divider extends ThemedControl<Divider> {
-    private final @Nullable Boolean vertical;
-    private @Nullable String label;
-    private float inset;
+public final class Divider extends AbstractWidgetSpec<Divider> {
+    /// Auto-oriented divider singleton.
+    public static final Divider AUTO = new Divider(WidgetModifiers.EMPTY, null);
+    /// Horizontal divider singleton.
+    public static final Divider HORIZONTAL = new Divider(WidgetModifiers.EMPTY, false);
+    /// Vertical divider singleton.
+    public static final Divider VERTICAL = new Divider(WidgetModifiers.EMPTY, true);
 
-    private Divider(@Nullable Boolean vertical) {
-        super(new ControlBehavior<>() {}, new Skin());
+    /// {@code null} for auto, {@code true} for vertical, {@code false} for horizontal.
+    private final @Nullable Boolean vertical;
+
+    /// Constructs a divider spec.
+    private Divider(WidgetModifiers modifiers, @Nullable Boolean vertical) {
+        super(modifiers);
         this.vertical = vertical;
-        focusable(false);
-        hitTestPolicy(HitTestPolicy.PASSTHROUGH);
     }
 
-    public static Divider auto() { return new Divider(null); }
-    public static Divider horizontal() { return new Divider(false); }
-    public static Divider vertical() { return new Divider(true); }
-    public Divider label(@Nullable String text) { label = text; return this; }
-    public Divider inset(float logicalPx) { inset = Math.max(0, logicalPx); return this; }
-    @Override public SemanticRole semanticRole() { return SemanticRole.SEPARATOR; }
-    @Override public @Nullable String semanticName() { return label; }
+    /// Returns an orientation-adaptive divider spec.
+    public static Divider auto() { return AUTO; }
 
-    @NotNullByDefault
-    private static final class Skin implements ControlSkin<Divider> {
-        private boolean v;
-        private @Nullable TextLayoutResult text;
-        private float gap;
+    /// Returns a horizontal divider spec.
+    public static Divider horizontal() { return HORIZONTAL; }
 
-        @Override public LayoutMetrics measure(Divider c, LayoutContext cx, BoxConstraints limits) {
-            v = c.vertical == null ? cx.writingMode().isVertical() : c.vertical;
-            var mode = v ? cx.writingMode().isVertical() ? cx.writingMode() : WritingMode.VERTICAL_LR
-                    : WritingMode.HORIZONTAL_TB;
-            boolean labeled = c.label != null && !c.label.isEmpty();
-            text = labeled ? c.shape(c.label, 0, mode, c.theme().fontSize(ControlSize.S)) : null;
-            gap = !labeled ? 0 : 16 + (text == null ? c.label.length() * 7f
-                    : v ? text.extent().height() : text.extent().width());
-            float span = limits.maxInline(mode);
-            if (!Float.isFinite(span)) span = gap + c.inset * 2 + 24;
-            float block = labeled ? c.theme().height(ControlSize.S) : 1;
-            var size = limits.constrain(v ? new Size(block, span) : new Size(span, block));
-            return LayoutMetrics.of(size.width(), size.height());
-        }
+    /// Returns a vertical divider spec.
+    public static Divider vertical() { return VERTICAL; }
 
-        @Override public void paint(Divider c, Canvas canvas, Rect box, float scale) {
-            var p = c.theme().palette();
-            var rule = Brush.solid(c.theme().appearance() == ThemeAppearance.HIGH_CONTRAST ? p.border() : p.borderSubtle());
-            float len = Math.max(0, ((v ? box.height() : box.width()) - gap) / 2 - c.inset);
-            float t = 1 / scale;
-            if (len > 0) for (int i = 0; i < 2; i++) {
-                float offset = c.inset + i * (len + gap);
-                canvas.fillRect(v ? new Rect(box.centerX() - t / 2, box.y() + offset, t, len)
-                        : new Rect(box.x() + offset, box.centerY() - t / 2, len, t), rule);
-            }
-            if (text != null) canvas.withClip(box, clip -> clip.drawGlyphRuns(text.glyphRuns(),
-                    box.centerX() - text.extent().width() / 2, box.centerY() - text.extent().height() / 2,
-                    Brush.solid(p.textSecondary())));
-        }
+    @Override
+    protected Divider withModifiers(WidgetModifiers next) {
+        return new Divider(next, vertical);
+    }
+
+    @Override
+    protected Widget createWidget() {
+        if (vertical == null) return DividerWidget.auto();
+        return vertical ? DividerWidget.vertical() : DividerWidget.horizontal();
     }
 }

@@ -12,10 +12,10 @@ import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.KeyboardAccelerator;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.theme.PlatformEtiquette;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.Menu;
 import org.glavo.oruto.widgets.MenuItem;
-import org.glavo.oruto.widgets.Tooltip;
+import org.glavo.oruto.widgets.TooltipWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -28,8 +28,8 @@ final class AcceleratorWidgetIntegrationTest {
     @Test void actionButtonTooltipAndMenuItem() {
         var clicks = new AtomicInteger();
         var acc = KeyboardAccelerator.primary(PhysicalKey.S);
-        var button = ActionButton.of("Save", clicks::incrementAndGet).accelerator(acc);
-        var tooltip = Tooltip.of(button, "Save document");
+        var button = ActionButtonWidget.of("Save", clicks::incrementAndGet).accelerator(acc);
+        var tooltip = TooltipWidget.of(button, "Save document");
         var env = Environment.empty()
                 .with(PlatformEtiquette.KEY, PlatformEtiquette.WINDOWS_LINUX)
                 .with(Environment.PRIMARY_MODIFIER_MASK, KeyEvent.CTRL);

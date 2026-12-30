@@ -17,7 +17,7 @@ import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.ContextMenu;
 import org.glavo.oruto.widgets.MenuItem;
-import org.glavo.oruto.widgets.TextField;
+import org.glavo.oruto.widgets.TextFieldWidget;
 import org.glavo.oruto.widgets.collection.*;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.Themes;
@@ -432,7 +432,7 @@ final class VirtualTableTest {
                         commits.incrementAndGet();
                         committed.put(ctx.rowKey().toString(), draft.peek());
                     });
-                    return TextField.controlled(draft, draft::set);
+                    return TextFieldWidget.controlled(draft, draft::set);
                 });
         var idCol = new TableColumn<Item>("id", "ID", 80, 60, 140, true,
                 Comparator.comparing(Item::id),
@@ -442,7 +442,7 @@ final class VirtualTableTest {
                 .withEditor(ctx -> {
                     var draft = Signal.of(ctx.rowValue().group());
                     ctx.onCommit(() -> committed.put(ctx.rowKey() + ":g", draft.peek()));
-                    return TextField.controlled(draft, draft::set);
+                    return TextFieldWidget.controlled(draft, draft::set);
                 });
         var table = new VirtualTable<>(rows, Item::id, List.of(idCol, groupCol, editorCol))
                 .sortBy(new SortSpec("note", SortDirection.ASCENDING));
@@ -503,7 +503,7 @@ final class VirtualTableTest {
                         (item, idx) -> TextWidget.bind(() -> item.get().id()).fonts(TestFonts.chain())),
                 new TableColumn<Item>("note", "Note", 160, 80, 240, true, null,
                         (item, idx) -> TextWidget.bind(() -> item.get().note()).fonts(TestFonts.chain()))
-                        .withEditor(ctx -> TextField.of(ctx.rowValue().note())));
+                        .withEditor(ctx -> TextFieldWidget.of(ctx.rowValue().note())));
         var table = new VirtualTable<>(rows, Item::id, columns)
                 .sortBy(new SortSpec("id", SortDirection.ASCENDING));
         try (var host = HeadlessTestPlatform.create(new Size(320, 160), 1f, Color.WHITE)) {
@@ -553,7 +553,7 @@ final class VirtualTableTest {
                         (item, idx) -> TextWidget.bind(() -> item.get().group()).fonts(TestFonts.chain())),
                 new TableColumn<Item>("note", "Note", 180, 80, 260, true, null,
                         (item, idx) -> TextWidget.bind(() -> item.get().note()).fonts(TestFonts.chain()))
-                        .withEditor(ctx -> TextField.of(ctx.rowValue().note())));
+                        .withEditor(ctx -> TextFieldWidget.of(ctx.rowValue().note())));
 
         for (Theme theme : new Theme[]{Themes.light(), Themes.dark(), Themes.highContrast()}) {
             var table = new VirtualTable<>(rows, Item::id, columns);

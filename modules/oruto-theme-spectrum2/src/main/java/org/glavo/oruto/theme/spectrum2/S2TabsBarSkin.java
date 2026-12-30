@@ -6,7 +6,7 @@ import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.Tabs;
+import org.glavo.oruto.widgets.TabsWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.icon.VectorIcons;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -14,9 +14,9 @@ import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
 
 /// Tab strip using the shared workspace scrolling and drag geometry.
 @NotNullByDefault
-final class S2TabsBarSkin<K> extends Tabs.Skin<K> {
+final class S2TabsBarSkin<K> extends TabsWidget.Skin<K> {
     /// Paints visible tab fragments without recentering partially scrolled labels.
-    @Override public void paint(Tabs.Bar<K> c, Canvas canvas, Rect box, float scale) {
+    @Override public void paint(TabsWidget.Bar<K> c, Canvas canvas, Rect box, float scale) {
         var p = c.theme().palette();
         var view = track(c, box);
         for (int i = 0; i < c.items().size(); i++) {
@@ -56,7 +56,7 @@ final class S2TabsBarSkin<K> extends Tabs.Skin<K> {
     }
 
     /// Places the active marker at block-end in every writing mode.
-    private Rect indicator(Tabs.Bar<K> c, Rect b) {
+    private Rect indicator(TabsWidget.Bar<K> c, Rect b) {
         var inner = b.inset(6, 6);
         if (!c.isVerticalWriting()) return new Rect(inner.x(), b.maxY() - 2.5f, inner.width(), 2.5f);
         boolean reverse = c.environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL;

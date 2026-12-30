@@ -5,7 +5,7 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.devtools.DevToolsClock;
 import org.glavo.oruto.devtools.DevToolsSession;
 import org.glavo.oruto.test.HeadlessTestPlatform;
@@ -22,7 +22,7 @@ class DevToolsSignalProvenanceAndSimulatorsTest {
     /// One style binding receives the new value and dirties its frame.
     @Test void provenance() {
         var opacity = Signal.of(1f, "clip.opacity");
-        var app = ActionButton.of("Clip").style(style -> style.opacity(opacity::get));
+        var app = ActionButtonWidget.of("Clip").style(style -> style.opacity(opacity::get));
         try (var test = HeadlessTestPlatform.create(new Size(900, 680), 1, Color.WHITE);
              var session = DevToolsSession.attach(test.runtime(), (surface, scene, damage) -> true, () -> app)) {
             test.mount(session.rootWidget());
@@ -51,7 +51,7 @@ class DevToolsSignalProvenanceAndSimulatorsTest {
 
     /// Clearing simulator values recovers the host's explicit settings.
     @Test void environmentOverrides() {
-        var app = ActionButton.of("Direction");
+        var app = ActionButtonWidget.of("Direction");
         var host = Environment.empty().with(Environment.TEXT_DIRECTION, TextDirection.LTR)
                 .with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB)
                 .with(Environment.HIGH_CONTRAST, false).with(Environment.REDUCED_MOTION, false);

@@ -38,8 +38,8 @@ import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.Gradient;
 import org.glavo.oruto.scene.OpticalGlassSpec;
 import org.glavo.oruto.spi.surface.CursorShape;
-import org.glavo.oruto.widgets.ActionButton;
-import org.glavo.oruto.widgets.ComboBox;
+import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.ComboBoxWidget;
 import org.glavo.oruto.widgets.SegmentOption;
 import org.glavo.oruto.widgets.SegmentedControl;
 import org.glavo.oruto.theme.ControlSize;
@@ -93,7 +93,7 @@ final class OverviewPage {
         var subtitle = TextWidget.of(m.ovSubtitle()).maxLines(2)
                 .style(s -> s.fontSize(13.5f).foreground(Color.argb8(0xdce8f1ff)));
 
-        var motionBtn = ActionButton.of(m.ovAnimate(), () -> {
+        var motionBtn = ActionButtonWidget.of(m.ovAnimate(), () -> {
             boolean next = !state.heroAnimating.peek();
             state.heroAnimating.set(next);
             state.statusMessage.set(next ? state.messages().ovAnimating() : state.messages().ovIdle());
@@ -101,10 +101,10 @@ final class OverviewPage {
                 .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL).size(ControlSize.M);
         motionBtn.testTag("gallery.motion");
 
-        var controlsBtn = ActionButton.of(m.ovExploreControls(), () -> state.page.set(GalleryState.PAGE_DESIGN))
+        var controlsBtn = ActionButtonWidget.of(m.ovExploreControls(), () -> state.page.set(GalleryState.PAGE_DESIGN))
                 .variant(ControlVariant.PRIMARY).controlStyle(ControlStyle.OUTLINE).size(ControlSize.M);
 
-        var graphicsBtn = ActionButton.of(m.ovOpenGraphics(), () -> state.page.set(GalleryState.PAGE_GRAPHICS))
+        var graphicsBtn = ActionButtonWidget.of(m.ovOpenGraphics(), () -> state.page.set(GalleryState.PAGE_GRAPHICS))
                 .variant(ControlVariant.PRIMARY).controlStyle(ControlStyle.QUIET).size(ControlSize.M);
 
         var heroTheme = Theme.dynamic(Signal.computed(() -> {
@@ -130,14 +130,14 @@ final class OverviewPage {
                                              ReadableSignal<@Nullable Widget> activeFontPicker,
                                              FontPicker.Opener openFontPicker) {
         var m = state.messages();
-        var languages = ComboBox.controlled(StudioMessages.supportedLocales(), GalleryState::languageLabel,
+        var languages = ComboBoxWidget.controlled(StudioMessages.supportedLocales(), GalleryState::languageLabel,
                 state.locale, selectLocale::accept);
         languages.semanticName(m.menuLanguage());
         languages.testTag("gallery.overview.language");
 
         var packs = BreakpointSwitchWidget.ofCompact(464f, compact -> {
             Widget selector = compact
-                    ? ComboBox.controlled(List.of(GalleryState.ThemePack.values()), pack -> pack.label(m),
+                    ? ComboBoxWidget.controlled(List.of(GalleryState.ThemePack.values()), pack -> pack.label(m),
                             state.themePack, state.themePack::set)
                     : SegmentedControl.controlled(List.of(
                             SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),

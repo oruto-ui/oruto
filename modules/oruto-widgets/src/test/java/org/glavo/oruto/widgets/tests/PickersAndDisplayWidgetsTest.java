@@ -341,18 +341,18 @@ final class PickersAndDisplayWidgetsTest {
 
     /// Verifies Avatar monogram extraction, status reactivity, shape options, and AvatarGroup overflow.
     @Test void avatarAndAvatarGroup() {
-        assertEquals("AC", Avatar.of("Alice Chen").initials());
-        assertEquals("OR", Avatar.of("Oruto").initials());
-        assertEquals("\u6797", Avatar.of("\u6797\u665a").initials());
-        assertEquals("?", Avatar.of("   ").initials());
+        assertEquals("AC", AvatarWidget.of("Alice Chen").initials());
+        assertEquals("OR", AvatarWidget.of("Oruto").initials());
+        assertEquals("\u6797", AvatarWidget.of("\u6797\u665a").initials());
+        assertEquals("?", AvatarWidget.of("   ").initials());
 
         try (var app = host()) {
             var status = Signal.of(AvatarStatus.ONLINE);
-            var rounded = Avatar.of("Devon Park").shape(AvatarShape.ROUNDED).status(status).size(ControlSize.L);
+            var rounded = AvatarWidget.of("Devon Park").shape(AvatarShape.ROUNDED).status(status).size(ControlSize.L);
             var group = AvatarGroup.of(
-                    Avatar.of("A One"), Avatar.of("B Two"), Avatar.of("C Three"),
-                    Avatar.of("D Four"), Avatar.of("E Five")).maxVisible(3).size(32f);
-            var exactGroup = AvatarGroup.of(Avatar.of("X"), Avatar.of("Y")).maxVisible(4);
+                    AvatarWidget.of("A One"), AvatarWidget.of("B Two"), AvatarWidget.of("C Three"),
+                    AvatarWidget.of("D Four"), AvatarWidget.of("E Five")).maxVisible(3).size(32f);
+            var exactGroup = AvatarGroup.of(AvatarWidget.of("X"), AvatarWidget.of("Y")).maxVisible(4);
             assertEquals(2, group.overflowCount());
             assertEquals(0, exactGroup.overflowCount());
 
@@ -377,7 +377,7 @@ final class PickersAndDisplayWidgetsTest {
             var stack = Skeleton.text(3);
             var empty = EmptyState.of("No results", "Try adjusting your filters.")
                     .icon(StandardIcon.SEARCH)
-                    .primaryAction(ActionButton.of("Reset", clicks::incrementAndGet))
+                    .primaryAction(ActionButtonWidget.of("Reset", clicks::incrementAndGet))
                     .compact(true);
             app.mount(ColumnWidget.create().gap(12).children(animated, stack, empty));
             assertEquals(0, app.runtime().activeTickers());
@@ -435,8 +435,8 @@ final class PickersAndDisplayWidgetsTest {
                                         DatePicker.of(LocalDate.of(2026, 12, 25)).clearable(true),
                                         DatePicker.range(new DateRange(
                                                 LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 25))),
-                                        AvatarGroup.of(Avatar.of("Alice Chen"), Avatar.of("Lin Wan"),
-                                                Avatar.of("Sora"), Avatar.of("Omar")).maxVisible(3),
+                                        AvatarGroup.of(AvatarWidget.of("Alice Chen"), AvatarWidget.of("Lin Wan"),
+                                                AvatarWidget.of("Sora"), AvatarWidget.of("Omar")).maxVisible(3),
                                         EmptyState.of("Empty", "Nothing here").icon(StandardIcon.INFO).compact(true),
                                         Skeleton.text(2, false)));
                         app.mount(root, Environment.empty()

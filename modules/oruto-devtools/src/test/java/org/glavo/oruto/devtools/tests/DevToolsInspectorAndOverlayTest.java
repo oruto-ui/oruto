@@ -17,7 +17,7 @@ import org.glavo.oruto.devtools.ui.DevToolsOverlayPainter;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.test.HeadlessTestPlatform;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -55,7 +55,7 @@ final class DevToolsInspectorAndOverlayTest {
     @Test void inspectApplication() {
         var opacity = Signal.of(1f, "button opacity");
         var clicks = new AtomicInteger();
-        var button = ActionButton.of("Apply", clicks::incrementAndGet)
+        var button = ActionButtonWidget.of("Apply", clicks::incrementAndGet)
                 .style(s -> s.opacity(opacity::get).paddingInline(4))
                 .fixedSize(130, 32).testTag("action").repaintBoundary(true);
         var editor = TextInput.of("Title").fixedSize(220, 36).testTag("editor");

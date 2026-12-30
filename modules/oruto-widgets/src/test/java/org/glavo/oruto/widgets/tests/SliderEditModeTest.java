@@ -1,6 +1,6 @@
 package org.glavo.oruto.widgets.tests;
 
-import org.glavo.oruto.widgets.Slider;
+import org.glavo.oruto.widgets.SliderWidget;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.UIRuntime;
@@ -24,7 +24,7 @@ final class SliderEditModeTest {
 
     /// The bubble follows editing independently of focus visibility.
     @Test void adjust() {
-        var slider = Slider.of(0, 10, 1, 4).showValueBubble(true);
+        var slider = SliderWidget.of(0, 10, 1, 4).showValueBubble(true);
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(216, 64), 1, Color.WHITE);
             ui.mount(slider);

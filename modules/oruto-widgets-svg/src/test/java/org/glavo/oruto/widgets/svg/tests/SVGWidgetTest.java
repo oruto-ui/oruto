@@ -25,7 +25,7 @@ import org.glavo.oruto.scene.Stroke;
 import org.glavo.oruto.scene.TriangleMesh;
 import org.glavo.oruto.svg.SVGDocument;
 import org.glavo.oruto.test.HeadlessTestPlatform;
-import org.glavo.oruto.widgets.IconButton;
+import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.svg.SVGIcons;
 import org.glavo.oruto.widgets.svg.SVGWidget;
 import org.glavo.oruto.theme.Theme;
@@ -59,7 +59,7 @@ final class SVGWidgetTest {
                 platform.mount(widget, env);
                 assertFalse(platform.runtime().hasPendingWork(), "Idle SvgWidget should not request extra frames");
             }
-            var button = IconButton.custom(SVGIcons.painter(doc), "SVG Icon", () -> {});
+            var button = IconButtonWidget.custom(SVGIcons.painter(doc), "SVG Icon", () -> {});
             try (var platform = HeadlessTestPlatform.create(new Size(48, 48), 1f, Color.WHITE)) {
                 platform.mount(button, env);
                 assertFalse(platform.runtime().hasPendingWork(), "Idle SVG IconButton should not request extra frames");

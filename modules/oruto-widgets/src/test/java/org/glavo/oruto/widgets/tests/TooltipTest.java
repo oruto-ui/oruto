@@ -49,8 +49,8 @@ final class TooltipTest {
     /// Checks warm transfer, dismissal and keyboard activation.
     @Test void hoverAndFocus() {
         try (var app = host()) {
-            var a = Tooltip.of(Button.of("One"), "First");
-            var b = Tooltip.of(Button.of("Two"), "Second");
+            var a = TooltipWidget.of(Button.of("One"), "First");
+            var b = TooltipWidget.of(Button.of("Two"), "Second");
             app.mount(ColumnWidget.create().children(a, b), Environment.empty().with(TextWidget.FONTS, TestFonts.chain()));
             var one = requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "One")).bounds();
             var two = requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Two")).bounds();
@@ -85,7 +85,7 @@ final class TooltipTest {
     /// Header tooltip elevates above an opaque banner immediately below it and registers in overlays().
     @Test void headerTooltipPaintsAboveOpaqueSiblingBanner() {
         try (var app = host()) {
-            var tip = Tooltip.of(Button.of("Theme"), "Appearance").placement(TooltipPlacement.BOTTOM).openDelayMillis(0);
+            var tip = TooltipWidget.of(Button.of("Theme"), "Appearance").placement(TooltipPlacement.BOTTOM).openDelayMillis(0);
             var header = BoxWidget.create().size(420, 40).child(tip);
             var banner = BoxWidget.create().size(420, 120).style(s -> s.bg(Color.srgb(0.3f, 0.3f, 0.8f)));
             app.mount(ColumnWidget.create().children(header, banner),
@@ -122,7 +122,7 @@ final class TooltipTest {
     /// Expanded ComboBox inside a focus-bordered card paints its dropdown cleanly above the card border.
     @Test void comboDropdownPaintsAboveFocusBorderedCard() {
         try (var app = host()) {
-            var combo = ComboBox.of(List.of("English", "Japanese", "Chinese"), "English");
+            var combo = ComboBoxWidget.of(List.of("English", "Japanese", "Chinese"), "English");
             var card = BoxWidget.create().style(s -> s.bg(Color.WHITE).paddingInline(12).paddingBlock(8).borderWidth(2)
                     .bind(StyleKey.BORDER_COLOR, () -> Color.srgb(0, 0, 1))
                     .pseudo(PseudoState.FOCUS_WITHIN, f -> f.borderColor(Color.srgb(0, 0, 1))))
@@ -142,9 +142,9 @@ final class TooltipTest {
     /// Tooltip and Popover inside a ScrollView flip and clamp to the ScrollView clip bounds.
     @Test void tooltipAndPopoverClampToScrollViewClip() {
         try (var app = host()) {
-            var tip = Tooltip.of(Button.of("Tip"), "Long hint").placement(TooltipPlacement.BOTTOM).openDelayMillis(0);
-            var anchor = ActionButton.of("Pop");
-            var pop = Popover.of(anchor, BoxWidget.create().size(120, 80)).placement(PopoverPlacement.BOTTOM_START);
+            var tip = TooltipWidget.of(Button.of("Tip"), "Long hint").placement(TooltipPlacement.BOTTOM).openDelayMillis(0);
+            var anchor = ActionButtonWidget.of("Pop");
+            var pop = PopoverWidget.of(anchor, BoxWidget.create().size(120, 80)).placement(PopoverPlacement.BOTTOM_START);
             anchor.onClick(pop::toggle);
             var scroll = ScrollViewWidget.of(ColumnWidget.create().gap(40).children(
                     BoxWidget.create().height(40), tip, pop)).fitWidth(true);
@@ -174,7 +174,7 @@ final class TooltipTest {
     /// Non-blocking Drawer registers in overlays() and dismisses on outside press.
     @Test void nonBlockingDrawerDismissesOnOutsidePress() {
         try (var app = host()) {
-            var outside = ActionButton.of("Outside");
+            var outside = ActionButtonWidget.of("Outside");
             var drawer = Drawer.of("Inspector", BoxWidget.create().size(120, 40)).modal(false).extent(140);
             app.mount(StackWidget.create().children(outside, drawer));
             app.runtime().runEventBatch(drawer::open);

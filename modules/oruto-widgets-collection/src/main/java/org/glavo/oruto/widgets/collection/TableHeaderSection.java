@@ -20,7 +20,7 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.Gradient;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.text.*;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.icon.VectorIcons;
 import org.glavo.oruto.theme.ControlStyle;
@@ -156,7 +156,7 @@ final class TableHeaderSection<T> {
     /// Builds a header cell slot whose clicks and drags are intercepted centrally by the table.
     VirtualTable.Slot createHeaderSlot(int colIdx) {
         var column = layout.column(colIdx);
-        var caption = ActionButton.of(column.title(), () -> cycle(colIdx, false))
+        var caption = ActionButtonWidget.of(column.title(), () -> cycle(colIdx, false))
                 .controlStyle(ControlStyle.QUIET).variant(ControlVariant.PRIMARY);
         caption.focusable(false);
         caption.touchSlopEnabled(false);

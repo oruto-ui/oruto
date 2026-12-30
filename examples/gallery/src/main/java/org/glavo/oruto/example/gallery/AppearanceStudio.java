@@ -17,13 +17,13 @@ import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Accent;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Theme;
-import org.glavo.oruto.widgets.IconButton;
-import org.glavo.oruto.widgets.Popover;
+import org.glavo.oruto.widgets.IconButtonWidget;
+import org.glavo.oruto.widgets.PopoverWidget;
 import org.glavo.oruto.widgets.PopoverPlacement;
 import org.glavo.oruto.widgets.SegmentOption;
 import org.glavo.oruto.widgets.SegmentedControl;
-import org.glavo.oruto.widgets.ToggleSwitch;
-import org.glavo.oruto.widgets.Tooltip;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
+import org.glavo.oruto.widgets.TooltipWidget;
 import org.glavo.oruto.widgets.TooltipPlacement;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.Density;
@@ -44,12 +44,12 @@ final class AppearanceStudio {
                         TooltipPlacement placement) {
         var m = state.messages();
         var open = Signal.ofBoolean(false);
-        var trigger = IconButton.custom((canvas, bounds, tint, stroke) ->
+        var trigger = IconButtonWidget.custom((canvas, bounds, tint, stroke) ->
                         GalleryIcons.paint(canvas, GalleryIcons.Icon.PALETTE, bounds, tint, stroke),
                 m.appearanceStudio(), open::toggle).size(ControlSize.S).selected(Signal.computed(open::get));
         trigger.testTag("gallery.appearanceStudio");
-        var wrappedTrigger = Tooltip.of(trigger, m.appearanceStudio()).placement(placement);
-        return Popover.controlled(wrappedTrigger, open, open::set,
+        var wrappedTrigger = TooltipWidget.of(trigger, m.appearanceStudio()).placement(placement);
+        return PopoverWidget.controlled(wrappedTrigger, open, open::set,
                 () -> content(state, followSystem, picker))
                 .placement(PopoverPlacement.BOTTOM_END)
                 .maxWidth(330f)
@@ -72,7 +72,7 @@ final class AppearanceStudio {
                         SegmentOption.of(Spectrum2Appearance.HIGH_CONTRAST, m.highContrast())),
                 state.appearance, state::selectAppearance).size(ControlSize.S).fullWidth(true);
 
-        var followToggle = ToggleSwitch.controlled(m.followSystem(),
+        var followToggle = ToggleSwitchWidget.controlled(m.followSystem(),
                 Signal.computedBoolean(state.followSystem::get), enabled -> {
             if (enabled) followSystem.run();
             else state.followSystem.set(false);
@@ -128,7 +128,7 @@ final class AppearanceStudio {
                         SegmentOption.of(1.0, m.m3High()));
                 var contrast = SegmentedControl.controlled(contrastOptions, state.m3Contrast, state.m3Contrast::set)
                         .size(ControlSize.S).fullWidth(true);
-                var motion = ToggleSwitch.controlled(m.m3Expressive(), state.m3Expressive, state.m3Expressive::set);
+                var motion = ToggleSwitchWidget.controlled(m.m3Expressive(), state.m3Expressive, state.m3Expressive::set);
                 return FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                         FlexWidget.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                                 .children(GalleryComponents.fieldLabel(m.m3Seed()), sysBtn),
@@ -154,7 +154,7 @@ final class AppearanceStudio {
         rows.add(GalleryComponents.fieldLabel(m.menuDensity()));
         rows.add(densities);
         if (state.isChinese()) {
-            rows.add(ToggleSwitch.controlled(m.menuChineseVertical(), state.chineseVertical,
+            rows.add(ToggleSwitchWidget.controlled(m.menuChineseVertical(), state.chineseVertical,
                     state::setChineseVertical));
         }
         rows.add(GalleryComponents.divider(false));
@@ -195,7 +195,7 @@ final class AppearanceStudio {
                 cx.stopPropagation();
             }
         });
-        return Tooltip.of(dot, label).placement(TooltipPlacement.BOTTOM);
+        return TooltipWidget.of(dot, label).placement(TooltipPlacement.BOTTOM);
     }
 
     /// Resolves the representative preview color for a Spectrum 2 accent.

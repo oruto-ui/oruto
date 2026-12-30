@@ -1,6 +1,5 @@
 package org.glavo.oruto.widgets.tests;
 
-import static org.glavo.oruto.widgets.UI.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
@@ -18,6 +17,10 @@ import org.glavo.oruto.core.focus.FocusOrigin;
 import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.semantics.SemanticRole;
+import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.Switch;
+import org.glavo.oruto.core.widgets.Text;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.theme.ActionRole;
@@ -25,6 +28,8 @@ import org.glavo.oruto.theme.PlatformEtiquette;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.Themes;
 import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.Dialog;
 import org.glavo.oruto.widgets.DialogAction;
 import org.glavo.oruto.widgets.TypedDialogController;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -46,11 +51,11 @@ final class TypedDialogTest {
     void saveDiscardCancelAndNonClosingHelpWorkflow() {
         var controller = new TypedDialogController<SaveChoice>();
         var helpClicks = new AtomicInteger();
-        var trigger = button("Trigger", () -> {}).materialize();
-        var spec = dialog(
+        var trigger = ActionButton.of("Trigger", () -> {}).materialize();
+        var spec = Dialog.typed(
                 controller,
                 "Unsaved changes",
-                text("Save your document before closing?"),
+                Text.of("Save your document before closing?"),
                 DialogAction.<SaveChoice>nonClosing("Help", ActionRole.HELP, helpClicks::incrementAndGet),
                 DialogAction.of("Don't Save", ActionRole.SECONDARY, SaveChoice.DISCARD),
                 DialogAction.cancel("Cancel"),
@@ -58,7 +63,7 @@ final class TypedDialogTest {
         );
 
         var ui = HeadlessTestPlatform.create(new Size(640, 480), 1f, Color.WHITE);
-        var root = stack(box().size(10, 10), spec).materialize();
+        var root = Stack.of(Box.empty().size(10, 10), spec).materialize();
         // Mount trigger separately inside stack for focus restoration verification.
         var host = org.glavo.oruto.core.widgets.StackWidget.create().children(trigger, spec.materialize());
         ui.mount(host, env(PlatformEtiquette.WINDOWS_LINUX));
@@ -114,10 +119,10 @@ final class TypedDialogTest {
         var allowClose = new AtomicBoolean(false);
         var locale = Signal.of("en");
 
-        var tree = branch(locale, lang -> dialog(
+        var tree = Switch.of(locale, lang -> Dialog.typed(
                 controller,
                 "Delete (" + lang + ")",
-                text("Permanent action"),
+                Text.of("Permanent action"),
                 DialogAction.cancel("Cancel"),
                 DialogAction.of("Delete", ActionRole.DESTRUCTIVE, true)
         ).onCloseRequest(allowClose::get));
@@ -134,7 +139,7 @@ final class TypedDialogTest {
         // Destructive dialog auto-focuses Cancel by default.
         var focused = ui.runtime().focusManager().currentFocus();
         assertNotNull(focused);
-        assertEquals(ActionRole.CANCEL, assertInstanceOf(ActionButton.class, focused.widget()).role());
+        assertEquals(ActionRole.CANCEL, assertInstanceOf(ActionButtonWidget.class, focused.widget()).role());
 
         // Veto blocks cancel and leaves future pending.
         assertFalse(controller.cancel());

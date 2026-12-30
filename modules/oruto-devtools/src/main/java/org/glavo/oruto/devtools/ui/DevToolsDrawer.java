@@ -23,7 +23,7 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
@@ -47,11 +47,11 @@ public final class DevToolsDrawer extends ContainerWidget implements OverlayPain
     /// Index of the currently mounted page.
     private int page = -1;
     /// Toolbar toggle buttons updated in place.
-    private @Nullable ActionButton pickButton;
+    private @Nullable ActionButtonWidget pickButton;
     /// Dirty-flash toolbar toggle button.
-    private @Nullable ActionButton flashButton;
+    private @Nullable ActionButtonWidget flashButton;
     /// Performance-HUD toolbar toggle button.
-    private @Nullable ActionButton hudButton;
+    private @Nullable ActionButtonWidget hudButton;
 
     /// Creates the panel in its own environment, independent of app simulation.
     public DevToolsDrawer(DevToolsSession session) {
@@ -70,11 +70,11 @@ public final class DevToolsDrawer extends ContainerWidget implements OverlayPain
     }
 
     /// Pairs simulator buttons with live predicates for active-state styling.
-    private final ArrayList<Map.Entry<ActionButton, java.util.function.BooleanSupplier>> simButtons = new ArrayList<>();
+    private final ArrayList<Map.Entry<ActionButtonWidget, java.util.function.BooleanSupplier>> simButtons = new ArrayList<>();
 
     /// Creates a simulator toggle button whose fill reflects the live application environment.
-    private ActionButton simButton(String label, Runnable action, java.util.function.BooleanSupplier active) {
-        var btn = ActionButton.of(label, () -> {
+    private ActionButtonWidget simButton(String label, Runnable action, java.util.function.BooleanSupplier active) {
+        var btn = ActionButtonWidget.of(label, () -> {
             action.run();
             syncSimulators();
         }).size(ControlSize.S).controlStyle(ControlStyle.QUIET);
@@ -89,7 +89,7 @@ public final class DevToolsDrawer extends ContainerWidget implements OverlayPain
     }
 
     /// Switches a button between quiet and filled accent appearance.
-    private static void applyToggle(@Nullable ActionButton button, boolean active) {
+    private static void applyToggle(@Nullable ActionButtonWidget button, boolean active) {
         if (button == null) return;
         button.variant(active ? ControlVariant.ACCENT : ControlVariant.PRIMARY)
                 .controlStyle(active ? ControlStyle.FILL : ControlStyle.QUIET);
@@ -137,12 +137,12 @@ public final class DevToolsDrawer extends ContainerWidget implements OverlayPain
     }
 
     /// Compact command with an accessible label.
-    private static ActionButton button(String label, Runnable action) {
-        return ActionButton.of(label, action).size(ControlSize.S).controlStyle(ControlStyle.QUIET);
+    private static ActionButtonWidget button(String label, Runnable action) {
+        return ActionButtonWidget.of(label, action).size(ControlSize.S).controlStyle(ControlStyle.QUIET);
     }
 
     /// Distinguishes the active page from navigation commands.
-    private ActionButton tab(int index, String label) {
+    private ActionButtonWidget tab(int index, String label) {
         var button = button(label, () -> {
             session.setActiveTab(index);
             refresh();

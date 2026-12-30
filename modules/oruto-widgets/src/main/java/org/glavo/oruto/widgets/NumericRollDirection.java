@@ -2,7 +2,7 @@ package org.glavo.oruto.widgets;
 
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Vertical rolling direction used by {@link NumericText} when digits change.
+/// Vertical rolling direction used by {@link NumericTextWidget} when digits change.
 @NotNullByDefault
 public enum NumericRollDirection {
     /// Infers upward roll when the numeric value increases and downward roll when it decreases.

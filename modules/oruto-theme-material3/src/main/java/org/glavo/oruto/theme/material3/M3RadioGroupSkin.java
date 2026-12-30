@@ -14,7 +14,7 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.RadioGroup;
+import org.glavo.oruto.widgets.RadioGroupWidget;
 import org.glavo.oruto.theme.Density;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -24,13 +24,13 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 
 /// Material Design 3 radio group (`20x20dp` outer ring + `10dp` inner dot inside a `40x40dp` halo).
 @NotNullByDefault
-final class M3RadioGroupSkin<T> extends M3InteractiveSkin<RadioGroup<T>> {
+final class M3RadioGroupSkin<T> extends M3InteractiveSkin<RadioGroupWidget<T>> {
     /// Cached option captions aligned with `c.options()`.
     private final List<@Nullable TextLayoutResult> captions = new ArrayList<>();
 
     /// Lays out equal option cells along the inline axis or stacked vertically using `bodyLarge`.
     @Override
-    public LayoutMetrics measure(RadioGroup<T> c, LayoutContext cx, BoxConstraints limits) {
+    public LayoutMetrics measure(RadioGroupWidget<T> c, LayoutContext cx, BoxConstraints limits) {
         captions.clear();
         var role = tokens(c).typography().bodyLarge();
         float longest = 0f;
@@ -48,7 +48,7 @@ final class M3RadioGroupSkin<T> extends M3InteractiveSkin<RadioGroup<T>> {
     }
 
     /// Computes physical bounds for option `i` respecting RTL and vertical writing modes.
-    private Rect cell(RadioGroup<T> c, Rect box, int i) {
+    private Rect cell(RadioGroupWidget<T> c, Rect box, int i) {
         int count = Math.max(1, c.options().size());
         boolean reverse = c.isRtlHorizontal()
                 || c.environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL;
@@ -58,7 +58,7 @@ final class M3RadioGroupSkin<T> extends M3InteractiveSkin<RadioGroup<T>> {
 
     /// Exposes one accessible radio `SubPart` per option.
     @Override
-    public @Unmodifiable List<SubPart> subParts(RadioGroup<T> c, Rect box) {
+    public @Unmodifiable List<SubPart> subParts(RadioGroupWidget<T> c, Rect box) {
         var parts = new ArrayList<SubPart>(c.options().size());
         for (int i = 0; i < c.options().size(); i++) {
             var item = c.options().get(i);
@@ -70,7 +70,7 @@ final class M3RadioGroupSkin<T> extends M3InteractiveSkin<RadioGroup<T>> {
 
     /// Paints MD3 radio halos, outer rings, inner dots, captions, and per-option focus rings.
     @Override
-    public void paint(RadioGroup<T> c, Canvas canvas, Rect box, float scale) {
+    public void paint(RadioGroupWidget<T> c, Canvas canvas, Rect box, float scale) {
         var tokens = tokens(c);
         var colors = tokens.colors();
         for (int i = 0; i < captions.size(); i++) {

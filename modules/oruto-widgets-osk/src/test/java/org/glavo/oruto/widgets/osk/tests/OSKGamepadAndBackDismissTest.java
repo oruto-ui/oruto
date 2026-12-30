@@ -28,7 +28,7 @@ import org.glavo.oruto.spi.surface.Surface;
 import org.glavo.oruto.spi.surface.SurfaceLifecycleState;
 import org.glavo.oruto.spi.surface.SurfaceMetrics;
 import org.glavo.oruto.spi.surface.WindowSurface;
-import org.glavo.oruto.widgets.TextField;
+import org.glavo.oruto.widgets.TextFieldWidget;
 import org.glavo.oruto.widgets.osk.OSKHost;
 import org.glavo.oruto.widgets.osk.OSKTriggerPolicy;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -55,7 +55,7 @@ final class OSKGamepadAndBackDismissTest {
         };
 
         try (var session = new WindowHostSession(host, window, runtime, presenter, tracker, RenderThreadingMode.INLINE)) {
-            var field = TextField.of("");
+            var field = TextFieldWidget.of("");
             var oskHost = OSKHost.of(field).triggerPolicy(OSKTriggerPolicy.AUTO_WHEN_NO_NATIVE_IME);
             session.mount(oskHost, Environment.empty().with(TextWidget.FONTS, TestFonts.chain()));
 

@@ -35,7 +35,7 @@ import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.Material3TypeScale;
 import org.glavo.oruto.theme.material3.internal.M3SpringValue;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -248,11 +248,11 @@ public final class M3Dialog extends Component {
                             .colors().onSurfaceVariant()));
 
             var actions = RowWidget.create().gap(8f).mainAxisAlignment(MainAxisAlignment.END);
-            var accept = ActionButton.of(confirmLabel, confirm)
+            var accept = ActionButtonWidget.of(confirmLabel, confirm)
                     .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.QUIET);
             if (cancelLabel != null && !cancelLabel.isEmpty()) {
                 actions.children(
-                        ActionButton.of(cancelLabel, cancel)
+                        ActionButtonWidget.of(cancelLabel, cancel)
                                 .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.QUIET),
                         accept);
             } else {

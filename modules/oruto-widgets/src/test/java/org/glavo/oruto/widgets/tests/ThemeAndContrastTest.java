@@ -17,9 +17,9 @@ import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.test.HeadlessTestPlatform;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.editor.TextArea;
-import org.glavo.oruto.widgets.TextField;
+import org.glavo.oruto.widgets.TextFieldWidget;
 import org.glavo.oruto.theme.*;
 import java.util.Arrays;
 import java.util.List;
@@ -80,7 +80,7 @@ final class ThemeAndContrastTest {
 
     /// Host accessibility overrides and snapshot copies retain a custom palette family.
     @Test void customPaletteFamily() {
-        var skins = SkinRegistry.EMPTY.with(ActionButton.class, Block::new);
+        var skins = SkinRegistry.EMPTY.with(ActionButtonWidget.class, Block::new);
         var custom = Themes.light().withPaletteResolver(appearance -> switch (appearance) {
             case LIGHT -> Themes.dark().palette();
             case DARK -> Themes.highContrast().palette();
@@ -110,7 +110,7 @@ final class ThemeAndContrastTest {
                 m.focusRingWidth(), m.focusRingOffset(), m.elevationSm(), m.elevationMd(), m.elevationLg(),
                 m.fontSm(), m.fontMd(), m.fontLg(), m.fontXl());
         var next = new Theme(base.appearance(), base.palette(), base.density(), custom, base.motion(), base.skins());
-        var field = TextField.of("Draft");
+        var field = TextFieldWidget.of("Draft");
         var area = TextArea.create();
         try (var app = HeadlessTestPlatform.create(new Size(300, 180), 1, Color.WHITE)) {
             app.mount(ColumnWidget.create().children(field, area), Environment.empty().with(Theme.KEY, Theme.dynamic(theme)));
@@ -150,8 +150,8 @@ final class ThemeAndContrastTest {
     void localTheme() {
         var signal = Signal.of(Themes.light());
         var clicks = new AtomicInteger();
-        var outer = ActionButton.of("Outside", () -> {});
-        var inner = ActionButton.of("Inside", clicks::incrementAndGet);
+        var outer = ActionButtonWidget.of("Outside", () -> {});
+        var inner = ActionButtonWidget.of("Inside", clicks::incrementAndGet);
         inner.testTag("inside");
         var local = new EnvironmentProvider(Environment.empty().with(Theme.KEY, Theme.dynamic(signal)), inner);
         try (var app = HeadlessTestPlatform.create(new Size(300, 150), 1, Color.WHITE)) {
@@ -165,7 +165,7 @@ final class ThemeAndContrastTest {
             assertEquals(ThemeAppearance.DARK, inner.theme().appearance());
             assertEquals(40, app.requireByTestTag("inside").bounds().height());
             assertFalse(Arrays.equals(initial, app.renderPNG(SceneRenderResources.EMPTY)));
-            var skins = SkinRegistry.EMPTY.with(ActionButton.class, Block::new);
+            var skins = SkinRegistry.EMPTY.with(ActionButtonWidget.class, Block::new);
             app.runtime().runEventBatch(() -> signal.set(Themes.light().withSkins(skins)));
             app.commit();
             assertInstanceOf(Block.class, inner.skin());
@@ -179,15 +179,15 @@ final class ThemeAndContrastTest {
 
     /// An intentionally plain application-defined visual treatment.
     @NotNullByDefault
-    private static final class Block implements ControlSkin<ActionButton> {
+    private static final class Block implements ControlSkin<ActionButtonWidget> {
         /// Uses fixed dimensions within host limits.
-        @Override public LayoutMetrics measure(ActionButton control, LayoutContext cx, BoxConstraints limits) {
+        @Override public LayoutMetrics measure(ActionButtonWidget control, LayoutContext cx, BoxConstraints limits) {
             var size = limits.constrain(new Size(56, 30));
             return LayoutMetrics.of(size.width(), size.height());
         }
 
         /// Paints a colored block without changing the button's interaction logic.
-        @Override public void paint(ActionButton control, Canvas canvas, Rect bounds, float scale) {
+        @Override public void paint(ActionButtonWidget control, Canvas canvas, Rect bounds, float scale) {
             canvas.fillRect(bounds, Brush.solid(Color.BLACK));
         }
     }
@@ -226,9 +226,9 @@ final class ThemeAndContrastTest {
         var theme = Signal.of(Themes.light());
         var sliderVal = Signal.of(25d);
         var checkVal = Signal.of(org.glavo.oruto.widgets.CheckState.UNCHECKED);
-        var slider = org.glavo.oruto.widgets.Slider.controlled(0, 100, 1, sliderVal, sliderVal::set);
-        var checkbox = org.glavo.oruto.widgets.Checkbox.controlled("Agree", checkVal, checkVal::set);
-        var button = ActionButton.of("Go");
+        var slider = org.glavo.oruto.widgets.SliderWidget.controlled(0, 100, 1, sliderVal, sliderVal::set);
+        var checkbox = org.glavo.oruto.widgets.CheckboxWidget.controlled("Agree", checkVal, checkVal::set);
+        var button = ActionButtonWidget.of("Go");
         var root = new EnvironmentProvider(
                 Environment.empty().with(Theme.KEY, Theme.dynamic(theme)),
                 ColumnWidget.create().children(button, slider, checkbox));

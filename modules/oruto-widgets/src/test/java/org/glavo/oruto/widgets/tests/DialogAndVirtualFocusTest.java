@@ -9,7 +9,7 @@ import org.glavo.oruto.core.control.TextInput;
 import org.glavo.oruto.core.focus.*;
 import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
-import org.glavo.oruto.widgets.Dialog;
+import org.glavo.oruto.widgets.DialogWidget;
 import org.glavo.oruto.widgets.collection.*;
 import java.util.HashMap;
 import java.util.List;
@@ -25,7 +25,7 @@ final class DialogAndVirtualFocusTest {
     @Test void dialog() {
         var field = TextInput.of("edit");
         field.focusScope(FocusScopeConfig.autoFocusScope());
-        var dialog = Dialog.of("Edit", field);
+        var dialog = DialogWidget.of("Edit", field);
         var trigger = Button.of("Open");
         try (var host = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
             host.mount(StackWidget.create().children(trigger, dialog));

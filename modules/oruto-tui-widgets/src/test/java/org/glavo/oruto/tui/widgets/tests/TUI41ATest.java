@@ -43,12 +43,12 @@ import org.glavo.oruto.tui.TUISurfacePresenter;
 import org.glavo.oruto.tui.VtInputParser;
 import org.glavo.oruto.tui.spi.TerminalColorProfile;
 import org.glavo.oruto.tui.theme.TUIThemes;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.CheckState;
-import org.glavo.oruto.widgets.Checkbox;
-import org.glavo.oruto.widgets.ProgressBar;
-import org.glavo.oruto.widgets.TextField;
-import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.CheckboxWidget;
+import org.glavo.oruto.widgets.ProgressBarWidget;
+import org.glavo.oruto.widgets.TextFieldWidget;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -271,12 +271,12 @@ public class TUI41ATest {
                 var theme = TUIThemes.dark();
                 session.setBackgroundColor(theme.palette().canvas());
 
-                var button = ActionButton.of("Submit", clicked::incrementAndGet);
-                var checkbox = Checkbox.of("Accept", CheckState.UNCHECKED)
+                var button = ActionButtonWidget.of("Submit", clicked::incrementAndGet);
+                var checkbox = CheckboxWidget.of("Accept", CheckState.UNCHECKED)
                         .onChange(state -> checked.set(state == CheckState.CHECKED));
-                var toggle = ToggleSwitch.of("Sync", true);
-                var progress = ProgressBar.of(0.5f);
-                var field = TextField.of("hello");
+                var toggle = ToggleSwitchWidget.of("Sync", true);
+                var progress = ProgressBarWidget.of(0.5f);
+                var field = TextFieldWidget.of("hello");
                 var list = FlexItemWidget.grow(1).applyTo(VirtualListWidget.of(
                         items, s -> s, (item, idx) -> TextWidget.bind(item::get), TUIMetrics.CELL_HEIGHT_PX));
 

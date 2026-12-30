@@ -47,7 +47,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Popover-backed date and date-range picker sharing chrome and validation semantics with {@link TextField}.
+/// Popover-backed date and date-range picker sharing chrome and validation semantics with {@link TextFieldWidget}.
 @NotNullByDefault
 public final class DatePicker extends Component {
     /// Part identifier for the optional clear icon button inside the trigger.
@@ -88,7 +88,7 @@ public final class DatePicker extends Component {
     /// Live trigger widget reference for focus restoration.
     private @Nullable Trigger trigger;
     /// Live popover wrapper reference.
-    private @Nullable Popover popover;
+    private @Nullable PopoverWidget popover;
 
     /// Initializes shared state for single-date and range pickers.
     private DatePicker(boolean rangeMode,
@@ -283,7 +283,7 @@ public final class DatePicker extends Component {
     @Override protected Widget build(BuildContext cx) {
         var btn = new Trigger(this);
         trigger = btn;
-        var pop = Popover.controlled(btn, open, next -> {
+        var pop = PopoverWidget.controlled(btn, open, next -> {
             if (next && isEffectivelyDisabled()) return;
             open.set(next);
         }, this::buildCalendar).placement(PopoverPlacement.BOTTOM_START).padding(12f, 12f);

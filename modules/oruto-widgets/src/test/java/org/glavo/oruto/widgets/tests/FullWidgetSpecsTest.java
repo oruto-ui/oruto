@@ -1,6 +1,5 @@
 package org.glavo.oruto.widgets.tests;
 
-import static org.glavo.oruto.widgets.UI.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
@@ -9,13 +8,27 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.Text;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.widgets.CheckState;
+import org.glavo.oruto.widgets.Checkbox;
+import org.glavo.oruto.widgets.ComboBox;
+import org.glavo.oruto.widgets.Disclosure;
 import org.glavo.oruto.widgets.DisclosureController;
+import org.glavo.oruto.widgets.NumberField;
+import org.glavo.oruto.widgets.NumericText;
+import org.glavo.oruto.widgets.RadioGroup;
 import org.glavo.oruto.widgets.RadioOption;
+import org.glavo.oruto.widgets.Slider;
+import org.glavo.oruto.widgets.SplitPane;
 import org.glavo.oruto.widgets.TabItem;
+import org.glavo.oruto.widgets.Tabs;
+import org.glavo.oruto.widgets.TeachingTip;
 import org.glavo.oruto.widgets.TeachingTipController;
+import org.glavo.oruto.widgets.TextField;
 import org.glavo.oruto.widgets.TextInputController;
+import org.glavo.oruto.widgets.ToggleSwitch;
 import org.junit.jupiter.api.Test;
 
 /// Tests Slice 106D full desktop WidgetSpec suite and repeated materialization.
@@ -38,23 +51,23 @@ final class FullWidgetSpecsTest {
         var tipCtrl = new TeachingTipController();
         var numeric = Signal.of("42.0");
 
-        var form = column(
-                textField(textCtrl).placeholder("Name").clearable(true),
-                numberField(number, number::set).range(0, 100).adaptiveStep(true).evaluateExpressions(true),
-                checkbox("Agree", check, check::set),
-                toggleSwitch("Enabled", toggle, toggle::set),
-                slider(0, 1, 0.1, sliderVal, sliderVal::set),
-                comboBox(List.of("A", "B"), s -> s, comboVal, comboVal::set),
-                radioGroup(List.of(new RadioOption<>("one", "One"), new RadioOption<>("two", "Two")),
+        var form = Flex.column(
+                TextField.of(textCtrl).placeholder("Name").clearable(true),
+                NumberField.controlled(number, number::set).range(0, 100).adaptiveStep(true).evaluateExpressions(true),
+                Checkbox.controlled("Agree", check, check::set),
+                ToggleSwitch.controlled("Enabled", toggle, toggle::set),
+                Slider.controlled(0, 1, 0.1, sliderVal, sliderVal::set),
+                ComboBox.controlled(List.of("A", "B"), s -> s, comboVal, comboVal::set),
+                RadioGroup.controlled(List.of(new RadioOption<>("one", "One"), new RadioOption<>("two", "Two")),
                         radioVal, radioVal::set),
-                tabs(List.of(
-                        TabItem.of("t1", "Tab 1", () -> text("First").materialize()),
-                        TabItem.of("t2", "Tab 2", () -> text("Second").materialize())
+                Tabs.controlled(List.of(
+                        TabItem.of("t1", "Tab 1", () -> Text.of("First").materialize()),
+                        TabItem.of("t2", "Tab 2", () -> Text.of("Second").materialize())
                 ), tabKey, tabKey::set),
-                disclosure(disclosureCtrl, "Details", () -> text("Hidden")),
-                numericText(numeric),
-                splitHorizontal(text("Left"), text("Right")),
-                teachingTip(tipCtrl, "Tip", "Helpful callout")
+                Disclosure.of(disclosureCtrl, "Details", () -> Text.of("Hidden")),
+                NumericText.of(numeric),
+                SplitPane.horizontal(Text.of("Left"), Text.of("Right")),
+                TeachingTip.of(tipCtrl, "Tip", "Helpful callout")
         ).gap(8);
 
         try (var runtime = new UIRuntime()) {
@@ -80,14 +93,14 @@ final class FullWidgetSpecsTest {
         }
 
         // Stateless subset can be materialized repeatedly into sibling branches without conflict.
-        var reusable = row(
-                numberField(10).range(0, 50),
-                checkbox("Option", CheckState.CHECKED),
-                toggleSwitch("Flag", false),
-                slider(0, 10, 1, 5),
-                numericText("123")
+        var reusable = Flex.row(
+                NumberField.of(10).range(0, 50),
+                Checkbox.of("Option", CheckState.CHECKED),
+                ToggleSwitch.of("Flag", false),
+                Slider.of(0, 10, 1, 5),
+                NumericText.of("123")
         );
-        var pair = column(reusable, reusable).materialize();
+        var pair = Flex.column(reusable, reusable).materialize();
         try (var runtime = new UIRuntime()) {
             runtime.configureViewport(new Size(800, 400), 1f, Color.WHITE);
             runtime.mount(pair, env());

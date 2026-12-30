@@ -117,10 +117,10 @@ public final class CommandBar extends ContainerWidget {
     /// Constructs the widget representing one primary command or separator.
     private Widget createWidget(CommandBarItem item) {
         if (item.isSeparator()) {
-            return Divider.vertical();
+            return DividerWidget.vertical();
         }
         String text = labelPosition == CommandBarLabelPosition.COLLAPSED && item.icon() != null ? "" : item.label();
-        var btn = ActionButton.of(text, Objects.requireNonNullElse(item.action(), () -> {}))
+        var btn = ActionButtonWidget.of(text, Objects.requireNonNullElse(item.action(), () -> {}))
                 .controlStyle(ControlStyle.QUIET)
                 .size(ControlSize.S)
                 .leadingIcon(item.icon())
@@ -129,7 +129,7 @@ public final class CommandBar extends ContainerWidget {
         if (item.disabled()) btn.disabled(true);
         if (item.accelerator() != null) btn.accelerator(item.accelerator());
         if (labelPosition == CommandBarLabelPosition.COLLAPSED && !item.label().isEmpty()) {
-            return Tooltip.of(btn, item.label());
+            return TooltipWidget.of(btn, item.label());
         }
         return btn;
     }

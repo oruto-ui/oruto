@@ -12,7 +12,7 @@ import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.surface.WindowSurface;
 import org.glavo.oruto.widgets.TabItem;
-import org.glavo.oruto.widgets.Tabs;
+import org.glavo.oruto.widgets.TabsWidget;
 import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -49,7 +49,7 @@ final class PlatformWorkspacePage {
             state.platformTab.set(GalleryState.PLATFORM_TAB_WEBVIEW);
         }
 
-        var tabs = Tabs.controlled(List.copyOf(items), state.platformTab, state.platformTab::set);
+        var tabs = TabsWidget.controlled(List.copyOf(items), state.platformTab, state.platformTab::set);
         tabs.bar().testTag("gallery.platform.tabs");
 
         return BoxWidget.create().style(s -> s.paddingInline(22f).paddingBlock(16f)).child(

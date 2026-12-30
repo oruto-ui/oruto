@@ -23,10 +23,10 @@ import org.glavo.oruto.core.component.SwitchWidget;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.theme.Theme;
-import org.glavo.oruto.widgets.SplitPane;
+import org.glavo.oruto.widgets.SplitPaneWidget;
 import org.glavo.oruto.widgets.SplitPaneItem;
 import org.glavo.oruto.widgets.TabItem;
-import org.glavo.oruto.widgets.Tabs;
+import org.glavo.oruto.widgets.TabsWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -132,7 +132,7 @@ public final class DockWorkspace extends Component implements OverlayPainter {
                         ? TabItem.closable(pid, title, builder)
                         : TabItem.of(pid, title, builder));
             }
-            return Tabs.of(tabs, group.activePanelId())
+            return TabsWidget.of(tabs, group.activePanelId())
                     .onClose(controller::closePanel);
         }
         var split = (DockNode.DockSplitNode) node;
@@ -141,7 +141,7 @@ public final class DockWorkspace extends Component implements OverlayPainter {
             items.add(new SplitPaneItem(buildNode(split.children().get(i)),
                     0f, Float.POSITIVE_INFINITY, split.weights().get(i), false));
         }
-        return SplitPane.of(split.orientation(), items);
+        return SplitPaneWidget.of(split.orientation(), items);
     }
 
     /// Lightweight container that safely claims or atomically moves a live {@link MovableContent} slot.

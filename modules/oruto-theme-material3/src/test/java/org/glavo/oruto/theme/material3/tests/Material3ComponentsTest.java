@@ -404,7 +404,7 @@ final class Material3ComponentsTest {
             var iconBounds = Objects.requireNonNull(dialogIcon.layoutGeometry()).logicalBounds();
             assertEquals(240f, iconBounds.centerX(), 2f);
             assertTrue(bodyBounds.x() < iconBounds.x());
-            var buttons = new java.util.ArrayList<org.glavo.oruto.widgets.ActionButton>();
+            var buttons = new java.util.ArrayList<org.glavo.oruto.widgets.ActionButtonWidget>();
             collectActionButtons(dialog, buttons);
             assertEquals(2, buttons.size());
             for (var btn : buttons) {
@@ -429,7 +429,7 @@ final class Material3ComponentsTest {
         try (var platform = HeadlessTestPlatform.create(new Size(360, 80), 1f, Color.WHITE)) {
             platform.mount(rtlText, env().with(Environment.TEXT_DIRECTION, org.glavo.oruto.text.TextDirection.RTL));
             var sbBounds = Objects.requireNonNull(rtlText.layoutGeometry()).logicalBounds();
-            var closeBtns = new java.util.ArrayList<org.glavo.oruto.widgets.IconButton>();
+            var closeBtns = new java.util.ArrayList<org.glavo.oruto.widgets.IconButtonWidget>();
             collectIconButtons(rtlText, closeBtns);
             assertEquals(1, closeBtns.size());
             assertEquals(sbBounds.x() + 4f,
@@ -439,7 +439,7 @@ final class Material3ComponentsTest {
         var rtlField = M3TextField.of(M3TextField.Variant.OUTLINED, "Name").clearable();
         try (var platform = HeadlessTestPlatform.create(new Size(280, 86), 1f, Color.TRANSPARENT)) {
             platform.mount(rtlField, env().with(Environment.TEXT_DIRECTION, org.glavo.oruto.text.TextDirection.RTL));
-            var clears = new java.util.ArrayList<org.glavo.oruto.widgets.IconButton>();
+            var clears = new java.util.ArrayList<org.glavo.oruto.widgets.IconButtonWidget>();
             collectIconButtons(rtlField, clears);
             assertEquals(1, clears.size());
             assertEquals(0f, Objects.requireNonNull(clears.getFirst().layoutGeometry()).logicalBounds().width());
@@ -471,15 +471,15 @@ final class Material3ComponentsTest {
 
     /// Recursively collects mounted `ActionButton` instances under [root].
     private static void collectActionButtons(org.glavo.oruto.core.component.Widget root,
-                                             java.util.List<org.glavo.oruto.widgets.ActionButton> out) {
-        if (root instanceof org.glavo.oruto.widgets.ActionButton btn) out.add(btn);
+                                             java.util.List<org.glavo.oruto.widgets.ActionButtonWidget> out) {
+        if (root instanceof org.glavo.oruto.widgets.ActionButtonWidget btn) out.add(btn);
         for (var child : root.children()) collectActionButtons(child, out);
     }
 
     /// Recursively collects mounted `IconButton` instances under [root].
     private static void collectIconButtons(org.glavo.oruto.core.component.Widget root,
-                                           java.util.List<org.glavo.oruto.widgets.IconButton> out) {
-        if (root instanceof org.glavo.oruto.widgets.IconButton btn) out.add(btn);
+                                           java.util.List<org.glavo.oruto.widgets.IconButtonWidget> out) {
+        if (root instanceof org.glavo.oruto.widgets.IconButtonWidget btn) out.add(btn);
         for (var child : root.children()) collectIconButtons(child, out);
     }
 

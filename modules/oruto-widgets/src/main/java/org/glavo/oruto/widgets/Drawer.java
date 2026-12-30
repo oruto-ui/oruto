@@ -98,14 +98,14 @@ public final class Drawer extends Component {
             heading.style(s -> s.fontWeight(600).fontSize(15));
             var row = FlexWidget.create(FlexDirection.ROW).crossAxisAlignment(CrossAxisAlignment.CENTER)
                     .children(FlexItemWidget.grow(1).applyTo(heading),
-                            IconButton.of(StandardIcon.CLOSE, "Close", this::close).size(ControlSize.S));
+                            IconButtonWidget.of(StandardIcon.CLOSE, "Close", this::close).size(ControlSize.S));
             children.add(BoxWidget.create().style(s -> s.paddingInline(12).paddingBlock(8)).child(row));
-            children.add(Divider.horizontal());
+            children.add(DividerWidget.horizontal());
         }
         var body = BoxWidget.create().style(s -> s.paddingInline(16).paddingBlock(16)).child(new ContentSlot(content.get()));
         children.add(FlexItemWidget.grow(1).applyTo(ScrollViewWidget.of(body).fitWidth(true)));
         if (footer != null) {
-            children.add(Divider.horizontal());
+            children.add(DividerWidget.horizontal());
             children.add(BoxWidget.create().style(s -> s.paddingInline(12).paddingBlock(10)).child(new ContentSlot(footer)));
         }
         var column = FlexWidget.create(FlexDirection.COLUMN).crossAxisAlignment(CrossAxisAlignment.STRETCH)

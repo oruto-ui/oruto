@@ -82,7 +82,7 @@ public final class ColorPicker extends Component {
     /// Live trigger control in popover mode.
     private @Nullable Trigger trigger;
     /// Live popover wrapper in trigger mode.
-    private @Nullable Popover popover;
+    private @Nullable PopoverWidget popover;
 
     /// Initializes shared state for trigger and inline panel modes.
     private ColorPicker(boolean inlinePanel, Color initial, @Nullable ReadableSignal<Color> external,
@@ -286,7 +286,7 @@ public final class ColorPicker extends Component {
         if (inlinePanel) return buildPanel();
         var btn = new Trigger(this);
         trigger = btn;
-        var pop = Popover.controlled(btn, open, next -> {
+        var pop = PopoverWidget.controlled(btn, open, next -> {
             if (next && isEffectivelyDisabled()) return;
             open.set(next);
         }, this::buildPanel).placement(PopoverPlacement.BOTTOM_START).padding(12f, 12f);
@@ -307,7 +307,7 @@ public final class ColorPicker extends Component {
                     syncTextDraft();
                 }).size(ControlSize.S).fullWidth(true);
 
-        var input = TextField.controlled(textDraft, draft -> {
+        var input = TextFieldWidget.controlled(textDraft, draft -> {
             if (syncingText) return;
             textDraft.set(draft);
             @Nullable Color parsed = parseColor(draft, format.peek(), showAlpha, alpha);

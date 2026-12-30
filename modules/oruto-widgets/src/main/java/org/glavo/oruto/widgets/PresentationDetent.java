@@ -3,7 +3,7 @@ package org.glavo.oruto.widgets;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Resting height stop for a bottom {@link Sheet}.
+/// Resting height stop for a bottom {@link SheetWidget}.
 @NotNullByDefault
 public sealed interface PresentationDetent
         permits PresentationDetent.Fraction, PresentationDetent.Height, PresentationDetent.FitContent {

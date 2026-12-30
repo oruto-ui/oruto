@@ -11,7 +11,7 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
@@ -22,13 +22,13 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 
 /// Material Design 3 button skin supporting Filled, Filled Tonal, Elevated, Outlined, Text, and Error emphases.
 @NotNullByDefault
-final class M3ActionButtonSkin extends M3InteractiveSkin<ActionButton> {
+final class M3ActionButtonSkin extends M3InteractiveSkin<ActionButtonWidget> {
     /// Cached label layout for the latest measure pass.
     private @Nullable TextLayoutResult caption;
 
     /// Reserves MD3 pill horizontal padding around label and icons using fixed type-scale sizing.
     @Override
-    public LayoutMetrics measure(ActionButton c, LayoutContext cx, BoxConstraints limits) {
+    public LayoutMetrics measure(ActionButtonWidget c, LayoutContext cx, BoxConstraints limits) {
         var tokens = tokens(c);
         boolean expressive = tokens.motion().expressive();
         caption = label(c, c.label(), tokens.typography().labelLarge());
@@ -61,7 +61,7 @@ final class M3ActionButtonSkin extends M3InteractiveSkin<ActionButton> {
 
     /// Paints container elevation, Expressive press corner morphing, state layer, content, and focus ring.
     @Override
-    public void paint(ActionButton c, Canvas canvas, Rect box, float scale) {
+    public void paint(ActionButtonWidget c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty()) return;
         var tokens = tokens(c);
         var colors = tokens.colors();

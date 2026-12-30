@@ -274,7 +274,7 @@ public final class AdaptiveScaffold extends ContainerWidget {
 
     /// Combines a keyboard-accessible menu command with the configured heading.
     private Widget headerBar() {
-        var menu = IconButton.custom((canvas, rect, tint, stroke) -> {
+        var menu = IconButtonWidget.custom((canvas, rect, tint, stroke) -> {
             for (int i = 1; i <= 3; i++) {
                 canvas.fillRect(new Rect(rect.x(), rect.y() + rect.height() * i / 4 - stroke / 2,
                         rect.width(), stroke), Brush.solid(tint));
@@ -319,12 +319,12 @@ public final class AdaptiveScaffold extends ContainerWidget {
             var checked = Signal.computed(() -> item.id().equals(selected.get()));
             Widget row;
             if (rail && item.icon() != null) {
-                var button = IconButton.of(item.icon(), name, activate).selected(checked).controlStyle(ControlStyle.QUIET);
+                var button = IconButtonWidget.of(item.icon(), name, activate).selected(checked).controlStyle(ControlStyle.QUIET);
                 button.disabled(!item.enabled());
                 row = ColumnWidget.create().crossAxisAlignment(CrossAxisAlignment.CENTER)
                         .children(button, FormField.caption(environment(), () -> name));
             } else {
-                row = ActionButton.of(name, activate).leadingIcon(item.icon()).variant(ControlVariant.SECONDARY)
+                row = ActionButtonWidget.of(name, activate).leadingIcon(item.icon()).variant(ControlVariant.SECONDARY)
                         .controlStyle(ControlStyle.QUIET).disabled(!item.enabled());
             }
             var cell = BoxWidget.create().style(s -> s.bind(StyleKey.BACKGROUND, () -> Brush.solid(

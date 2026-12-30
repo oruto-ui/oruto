@@ -13,19 +13,19 @@ import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.theme.ActionRole;
 import org.glavo.oruto.theme.PlatformEtiquette;
 import org.glavo.oruto.widgets.PopoverPlacement;
-import org.glavo.oruto.widgets.TeachingTip;
+import org.glavo.oruto.widgets.TeachingTipWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Tests {@link TeachingTip} edge flipping, light-dismiss modes, and platform action ordering.
+/// Tests {@link TeachingTipWidget} edge flipping, light-dismiss modes, and platform action ordering.
 @NotNullByDefault
 final class TeachingTipTest {
     /// Bottom-edge target flips to TOP placement; lightDismiss=false keeps tip open on outside press.
     @Test void flipsPlacementAndRespectsLightDismiss() {
         var anchor = BoxWidget.create().fixedSize(80f, 30f);
-        var tip = new TeachingTip()
+        var tip = new TeachingTipWidget()
                 .title("New shortcut")
                 .subtitle("Press Ctrl+K to jump anywhere.")
                 .target(anchor)
@@ -66,7 +66,7 @@ final class TeachingTipTest {
     /// macOS etiquette orders CANCEL before PRIMARY on TeachingTip buttons.
     @Test void macOsOrdersCancelFirst() {
         var clicks = new AtomicInteger();
-        var tip = new TeachingTip()
+        var tip = new TeachingTipWidget()
                 .title("Tip")
                 .actionButton("Try it", clicks::incrementAndGet)
                 .closeButton("Later");

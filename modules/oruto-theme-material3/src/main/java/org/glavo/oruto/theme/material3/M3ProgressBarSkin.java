@@ -16,25 +16,25 @@ import org.glavo.oruto.scene.composition.CompositionSlot;
 import org.glavo.oruto.scene.composition.MotionClipTrack;
 import org.glavo.oruto.scene.composition.ScalarMotion;
 import org.glavo.oruto.widgets.IndependentCompositionSkin;
-import org.glavo.oruto.widgets.ProgressBar;
+import org.glavo.oruto.widgets.ProgressBarWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
 import static org.glavo.oruto.theme.material3.M3Drawing.*;
-import static org.glavo.oruto.widgets.ProgressBar.*;
+import static org.glavo.oruto.widgets.ProgressBarWidget.*;
 
 /// Material Design 3 linear progress indicator (`4dp` track, `4dp` gap, stop dot, compositor indeterminate sweep).
 @NotNullByDefault
-final class M3ProgressBarSkin implements ControlSkin<ProgressBar>, IndependentCompositionSkin {
+final class M3ProgressBarSkin implements ControlSkin<ProgressBarWidget>, IndependentCompositionSkin {
     /// Reserves the canonical `4dp` linear progress indicator track thickness.
     @Override
-    public LayoutMetrics measure(ProgressBar c, LayoutContext cx, BoxConstraints limits) {
+    public LayoutMetrics measure(ProgressBarWidget c, LayoutContext cx, BoxConstraints limits) {
         return measureBox(c, limits, 160f, 4f);
     }
 
     /// Paints the active bar, `4dp` gap, inactive track, and end stop indicator dot.
     @Override
-    public void paint(ProgressBar c, Canvas canvas, Rect box, float scale) {
+    public void paint(ProgressBarWidget c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty()) return;
         var tokens = tokens(c);
         var colors = tokens.colors();
@@ -114,7 +114,7 @@ final class M3ProgressBarSkin implements ControlSkin<ProgressBar>, IndependentCo
 
     /// Drives both strokes and the transparent gaps entirely on the compositor.
     @Override public @Unmodifiable List<CompositionSubLayer> compositionSubLayers(
-            ProgressBar c, Rect bounds, float scale, long nowNanos) {
+            ProgressBarWidget c, Rect bounds, float scale, long nowNanos) {
         if (bounds.isEmpty() || !c.usesIndependentIndicator()) {
             epoch = Long.MIN_VALUE;
             return List.of();
@@ -142,7 +142,7 @@ final class M3ProgressBarSkin implements ControlSkin<ProgressBar>, IndependentCo
     }
 
     /// Clips a full-width drawing between independently timed rounded ends.
-    private CompositionSubLayer strip(ProgressBar c, int index, Rect track, Rect local, Brush ink,
+    private CompositionSubLayer strip(ProgressBarWidget c, int index, Rect track, Rect local, Brush ink,
                                       ScalarMotion start, ScalarMotion end) {
         boolean v = c.isVerticalWriting();
         float r = thickness(c, track) / 2f;

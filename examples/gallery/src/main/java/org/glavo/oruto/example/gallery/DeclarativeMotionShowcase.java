@@ -30,7 +30,7 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.FillRule;
 import org.glavo.oruto.scene.Gradient;
 import org.glavo.oruto.scene.Path;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.theme.ControlVariant;
 import org.glavo.oruto.theme.Theme;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -56,13 +56,13 @@ final class DeclarativeMotionShowcase {
     /// Current arrangement.
     private boolean vertical;
     /// Adds a fresh mount.
-    private final ActionButton add;
+    private final ActionButtonWidget add;
     /// Removes the last card.
-    private final ActionButton remove;
+    private final ActionButtonWidget remove;
     /// Changes between independently built thumbnail and detail trees.
     private final StackWidget stage = StackWidget.create().alignment(Alignment.CENTER);
     /// Stays outside the shared element so it can reverse an in-flight transition.
-    private final ActionButton back;
+    private final ActionButtonWidget back;
 
     /// Initializes the four cards and thumbnail route.
     DeclarativeMotionShowcase(GalleryState gallery) {
@@ -117,8 +117,8 @@ final class DeclarativeMotionShowcase {
     }
 
     /// Adds a consistent, keyboard-accessible command.
-    private static ActionButton command(String title, String tag, Runnable action) {
-        var button = ActionButton.of(title, action).variant(ControlVariant.SECONDARY);
+    private static ActionButtonWidget command(String title, String tag, Runnable action) {
+        var button = ActionButtonWidget.of(title, action).variant(ControlVariant.SECONDARY);
         button.testTag(tag);
         return button;
     }

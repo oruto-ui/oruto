@@ -7,7 +7,7 @@ import org.glavo.oruto.theme.ControlVariant;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Immutable action descriptor rendered inside a multi-role {@link ButtonBar}.
+/// Immutable action descriptor rendered inside a multi-role {@link ButtonBarWidget}.
 @NotNullByDefault
 public record ButtonBarItem(
         String id,

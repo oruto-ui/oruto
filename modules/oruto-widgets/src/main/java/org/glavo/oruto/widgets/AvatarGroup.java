@@ -26,11 +26,11 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Overlapping horizontal (or vertical-axis) stack of {@link Avatar} instances with a trailing `+N` overflow chip.
+/// Overlapping horizontal (or vertical-axis) stack of {@link AvatarWidget} instances with a trailing `+N` overflow chip.
 @NotNullByDefault
 public final class AvatarGroup extends ContainerWidget {
     /// Source avatars in logical display order.
-    private final @Unmodifiable List<Avatar> avatars;
+    private final @Unmodifiable List<AvatarWidget> avatars;
     /// Maximum number of individual avatars displayed before summarizing remaining entries.
     private int maxVisible = 5;
     /// Uniform diameter propagated to every displayed avatar and overflow chip.
@@ -41,18 +41,18 @@ public final class AvatarGroup extends ContainerWidget {
     private @Nullable Supplier<Color> ringColor;
 
     /// Initializes the group with immutable avatar references.
-    private AvatarGroup(List<Avatar> avatars) {
+    private AvatarGroup(List<AvatarWidget> avatars) {
         this.avatars = List.copyOf(Objects.requireNonNull(avatars));
         rebuildChildren();
     }
 
     /// Creates an avatar group from a list.
-    public static AvatarGroup of(List<Avatar> avatars) {
+    public static AvatarGroup of(List<AvatarWidget> avatars) {
         return new AvatarGroup(avatars);
     }
 
     /// Creates an avatar group from varargs.
-    public static AvatarGroup of(Avatar... avatars) {
+    public static AvatarGroup of(AvatarWidget... avatars) {
         return new AvatarGroup(List.of(avatars));
     }
 

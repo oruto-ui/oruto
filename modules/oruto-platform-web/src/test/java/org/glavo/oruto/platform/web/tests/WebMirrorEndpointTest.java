@@ -12,7 +12,7 @@ import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.*;
 import org.glavo.oruto.test.HeadlessTestPlatform;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import java.net.URI;
 import java.net.http.*;
 import java.nio.ByteBuffer;
@@ -110,7 +110,7 @@ final class WebMirrorEndpointTest {
              var session = new WindowHostSession(host, window, ui.runtime(), presenter, tracker, RenderThreadingMode.INLINE)) {
             owner.set(session);
             endpoint.setViewerListener(presenter::requestMirrorRefresh);
-            var button = ActionButton.of("Test", () -> {
+            var button = ActionButtonWidget.of("Test", () -> {
                 clicks.incrementAndGet();
                 session.setBackgroundColor(Color.BLACK);
             });
@@ -210,7 +210,7 @@ final class WebMirrorEndpointTest {
                          presenter, tracker, RenderThreadingMode.INLINE)) {
                 endpoint.setViewerListener(presenter::requestMirrorRefresh);
                 cap.setRemoteGPUStateListener(presenter::requestMirrorRefresh);
-                session.mount(ActionButton.of("Test", () -> {}));
+                session.mount(ActionButtonWidget.of("Test", () -> {}));
                 run(host, () -> {
                     try (var tab = new WebProbe(endpoint.observeURI(), null)) {
                         tab.await("hello");

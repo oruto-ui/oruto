@@ -17,8 +17,8 @@ import org.glavo.oruto.spi.surface.NonClientHitRegion;
 import org.glavo.oruto.spi.surface.TitlebarCapability;
 import org.glavo.oruto.spi.surface.TitlebarMode;
 import org.glavo.oruto.test.HeadlessTestPlatform;
-import org.glavo.oruto.widgets.ActionButton;
-import org.glavo.oruto.widgets.Dialog;
+import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.DialogWidget;
 import org.glavo.oruto.widgets.Titlebar;
 import org.glavo.oruto.theme.PlatformEtiquette;
 import java.util.ArrayList;
@@ -70,7 +70,7 @@ class DialogAndTitlebarTest {
         for (var platform : List.of(PlatformEtiquette.WINDOWS_LINUX, PlatformEtiquette.MACOS)) {
             var adapter = new Caption();
             try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1.25f, Color.WHITE)) {
-                var bar = Titlebar.of("Test").bind(adapter).leading(ActionButton.of("Tools"));
+                var bar = Titlebar.of("Test").bind(adapter).leading(ActionButtonWidget.of("Tools"));
                 h.mount(ColumnWidget.create().children(bar), Environment.empty().with(PlatformEtiquette.KEY, platform));
                 assertEquals(TitlebarMode.MERGED, adapter.mode);
                 var handler = requireNonNull(adapter.handler);
@@ -107,8 +107,8 @@ class DialogAndTitlebarTest {
         for (var platform : List.of(PlatformEtiquette.WINDOWS_LINUX, PlatformEtiquette.MACOS)) {
             var allowed = new AtomicBoolean(false);
             var clicks = new AtomicInteger();
-            var dialog = Dialog.of("Delete", BoxWidget.create().size(100, 24)).onCloseRequest(allowed::get);
-            var trigger = ActionButton.of("Launch", () -> {
+            var dialog = DialogWidget.of("Delete", BoxWidget.create().size(100, 24)).onCloseRequest(allowed::get);
+            var trigger = ActionButtonWidget.of("Launch", () -> {
                 clicks.incrementAndGet();
                 dialog.open();
             });
@@ -147,7 +147,7 @@ class DialogAndTitlebarTest {
 
     /// Dialog buttons align to the trailing edge of the card and titlebar window buttons use neutral primary ink.
     @Test void dialogAlignmentAndTitlebarNeutralVariant() {
-        var dialog = Dialog.of("Confirm", BoxWidget.create().size(200, 20));
+        var dialog = DialogWidget.of("Confirm", BoxWidget.create().size(200, 20));
         try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
             h.mount(StackWidget.create().children(dialog));
             h.runtime().runEventBatch(dialog::open);
@@ -169,8 +169,8 @@ class DialogAndTitlebarTest {
     }
 
     /// Locates the mounted close ActionButton inside a titlebar for variant verification.
-    private static ActionButton findCloseButton(org.glavo.oruto.core.component.Widget root) {
-        if (root instanceof ActionButton button && "Close".equals(button.semanticName())) return button;
+    private static ActionButtonWidget findCloseButton(org.glavo.oruto.core.component.Widget root) {
+        if (root instanceof ActionButtonWidget button && "Close".equals(button.semanticName())) return button;
         for (var child : root.children()) {
             try {
                 return findCloseButton(child);
@@ -183,7 +183,7 @@ class DialogAndTitlebarTest {
 
     /// Clicking non-focusable dialog body content keeps Escape working, and Titlebar.maximized updates live.
     @Test void clickingDialogBodyKeepsEscapeWorkingAndTitlebarMaximizedLive() {
-        var dialog = Dialog.of("Inspect", BoxWidget.create().size(180, 40));
+        var dialog = DialogWidget.of("Inspect", BoxWidget.create().size(180, 40));
         try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
             h.mount(StackWidget.create().children(dialog));
             h.runtime().runEventBatch(dialog::open);
@@ -221,10 +221,10 @@ class DialogAndTitlebarTest {
             assertEquals(org.glavo.oruto.scene.Brush.solid(Color.BLACK),
                     barRoot.presented(org.glavo.oruto.core.style.StyleKey.BACKGROUND));
         }
-        var radios = org.glavo.oruto.widgets.RadioGroup.of(List.of(
+        var radios = org.glavo.oruto.widgets.RadioGroupWidget.of(List.of(
                 new org.glavo.oruto.widgets.RadioOption<>("a", "Alpha", false),
                 new org.glavo.oruto.widgets.RadioOption<>("b", "Beta", false)), "a");
-        var dialog = Dialog.of("Alert", BoxWidget.create().size(120, 20));
+        var dialog = DialogWidget.of("Alert", BoxWidget.create().size(120, 20));
         try (var h = HeadlessTestPlatform.create(new Size(640, 360), 1, Color.WHITE)) {
             h.mount(StackWidget.create().children(radios, dialog));
             h.pressKey(PhysicalKey.TAB, 0, null);

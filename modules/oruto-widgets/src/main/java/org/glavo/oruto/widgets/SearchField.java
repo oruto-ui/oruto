@@ -11,7 +11,7 @@ import java.util.function.Consumer;
 
 /// Search input that clears on Escape outside composition.
 @NotNullByDefault
-public final class SearchField extends TextField {
+public final class SearchField extends TextFieldWidget {
     private SearchField(String initial, @Nullable ReadableSignal<String> source, Consumer<String> change) {
         super(initial, source, change);
         leadingIcon(StandardIcon.SEARCH).clearable(true).inputMode(IMEInputMode.SEARCH);

@@ -1,0 +1,269 @@
+package org.glavo.oruto.widgets;
+
+import org.glavo.oruto.base.reactive.*;
+import org.glavo.oruto.core.component.*;
+import org.glavo.oruto.core.control.*;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.input.*;
+import org.glavo.oruto.core.style.*;
+import org.glavo.oruto.core.widgets.*;
+import org.glavo.oruto.spi.ime.IMEInputMode;
+import org.glavo.oruto.widgets.icon.*;
+import org.glavo.oruto.theme.*;
+import org.jetbrains.annotations.*;
+
+import java.util.function.*;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.text.DecimalFormatSymbols;
+import java.text.NumberFormat;
+
+/// Locale-aware numeric editor. Drafts are committed on Enter, stepping or focus loss.
+@NotNullByDefault
+public final class NumberFieldWidget extends Component {
+    private final ReadableSignal<Double> source;
+    private final @Nullable Signal<Double> local;
+    private final Signal<@Nullable String> draft = Signal.of(null);
+    private Consumer<Double> change;
+    private double min = -Double.MAX_VALUE;
+    private double max = Double.MAX_VALUE;
+    private double step = 1;
+    private int minDigits;
+    private int maxDigits = -1;
+    private String unit = "";
+    private ControlSize size = ControlSize.M;
+    private final Signal<Boolean> locked = Signal.of(false);
+    private ReadableSignal<Boolean> invalid = Signal.of(false);
+    private boolean evaluateExpressions = true;
+    /// Controls whether mouse-wheel events modify this field while unfocused.
+    private WheelFocusPolicy wheelFocusPolicy = WheelFocusPolicy.STRONG_FOCUS;
+    /// Enables decimal-decade adaptive stepping matching Qt's `AdaptiveDecimalStepType`.
+    private boolean adaptiveStep;
+    private @Nullable TextFieldWidget field;
+
+    private NumberFieldWidget(double initial, @Nullable ReadableSignal<Double> external, Consumer<Double> listener) {
+        if (!Double.isFinite(initial)) throw new IllegalArgumentException("Non-finite value");
+        local = external == null ? Signal.of(initial) : null;
+        source = external == null ? java.util.Objects.requireNonNull(local) : external;
+        change = listener;
+        onKey(EventPhase.CAPTURING, this::key);
+        onPointer(EventPhase.CAPTURING, this::wheel);
+        onFocusOut(event -> {
+            var next = event.relatedTarget();
+            for (@Nullable Widget w = next == null ? null : next.widget(); w != null; w = w.parent()) {
+                if (w == this) return;
+            }
+            if (isMounted()) commit(0);
+        });
+    }
+
+    public static NumberFieldWidget of(double initial) { return new NumberFieldWidget(initial, null, ignored -> {}); }
+    public static NumberFieldWidget controlled(ReadableSignal<Double> source, Consumer<Double> change) {
+        return new NumberFieldWidget(source.peek(), source, change);
+    }
+
+    public NumberFieldWidget min(double value) { return range(value, max); }
+    public NumberFieldWidget max(double value) { return range(min, value); }
+    public NumberFieldWidget range(double lower, double upper) {
+        checkMutation();
+        if (!Double.isFinite(lower) || !Double.isFinite(upper) || lower > upper)
+            throw new IllegalArgumentException("Invalid bounds");
+        min = lower;
+        max = upper;
+        return this;
+    }
+    public NumberFieldWidget step(double value) {
+        checkMutation();
+        if (!Double.isFinite(value) || value <= 0) throw new IllegalArgumentException("Invalid step");
+        step = value;
+        return this;
+    }
+    public NumberFieldWidget fractionDigits(int lower, int upper) {
+        checkMutation();
+        if (lower < 0 || upper < lower || upper > 340) throw new IllegalArgumentException("Invalid precision");
+        minDigits = lower;
+        maxDigits = upper;
+        return this;
+    }
+    public NumberFieldWidget suffix(String value) { checkBeforeMount(); unit = value; return this; }
+    public NumberFieldWidget size(ControlSize value) { checkBeforeMount(); size = value; return this; }
+    public NumberFieldWidget readOnly(boolean value) {
+        locked.set(value);
+        if (field != null) field.readOnly(value);
+        return this;
+    }
+    public NumberFieldWidget invalid(boolean value) { return invalid(Signal.of(value)); }
+    public NumberFieldWidget invalid(ReadableSignal<Boolean> signal) {
+        invalid = signal;
+        if (field != null) field.invalid(signal);
+        return this;
+    }
+    /// Enables or disables safe arithmetic expression evaluation (`+ - * / ( )`) on commit.
+    public NumberFieldWidget evaluateExpressions(boolean enabled) {
+        checkMutation();
+        evaluateExpressions = enabled;
+        return this;
+    }
+
+    /// Reports whether safe arithmetic expression evaluation is enabled.
+    public boolean evaluatesExpressions() {
+        return evaluateExpressions;
+    }
+
+    /// Configures whether mouse-wheel events adjust this field while unfocused (default {@link WheelFocusPolicy#STRONG_FOCUS}).
+    public NumberFieldWidget wheelFocusPolicy(WheelFocusPolicy policy) {
+        checkMutation();
+        wheelFocusPolicy = java.util.Objects.requireNonNull(policy, "policy");
+        return this;
+    }
+
+    /// Returns the active mouse-wheel focus policy.
+    public WheelFocusPolicy wheelFocusPolicy() {
+        return wheelFocusPolicy;
+    }
+
+    /// Enables or disables decimal-decade adaptive step sizing (Qt `AdaptiveDecimalStepType`).
+    public NumberFieldWidget adaptiveStep(boolean enabled) {
+        checkMutation();
+        adaptiveStep = enabled;
+        return this;
+    }
+
+    /// Reports whether decimal-decade adaptive step sizing is enabled.
+    public boolean isAdaptiveStep() {
+        return adaptiveStep;
+    }
+
+    /// Computes the effective step magnitude for {@code currentValue} when stepping by {@code steps}.
+    private BigDecimal effectiveStep(double currentValue, int steps) {
+        if (!adaptiveStep || steps == 0) return BigDecimal.valueOf(step);
+        double absVal = Math.abs(currentValue);
+        if (absVal == 0.0) return BigDecimal.valueOf(step);
+        boolean movingAway = (currentValue >= 0.0 && steps > 0) || (currentValue <= 0.0 && steps < 0);
+        double eps = 1e-12;
+        double probe = movingAway ? (absVal + eps) : Math.max(absVal - eps, eps);
+        int exponent = (int) Math.floor(Math.log10(probe)) - 1;
+        double decadeStep = Math.pow(10.0, exponent);
+        return BigDecimal.valueOf(Math.max(step, decadeStep));
+    }
+
+    /// Handles mouse-wheel stepping according to {@link #wheelFocusPolicy}.
+    private void wheel(RoutedEventContext<PointerEvent> cx) {
+        var event = cx.event();
+        if (event.action() != PointerAction.SCROLL || event.scrollDeltaY() == 0f) return;
+        if (locked.peek() || isDisabled()) return;
+        if (wheelFocusPolicy == WheelFocusPolicy.STRONG_FOCUS
+                && (pseudoStateMask() & PseudoState.FOCUS_WITHIN.mask()) == 0) {
+            return;
+        }
+        int direction = event.scrollDeltaY() > 0f ? 1 : -1;
+        commit(direction);
+        cx.preventDefault();
+        cx.stopPropagation();
+    }
+
+    public NumberFieldWidget onChange(Consumer<Double> listener) { change = listener; return this; }
+    public double value() { return Math.clamp(source.peek(), min, max); }
+
+    /// Returns the editor while mounted.
+    public TextInput input() { return java.util.Objects.requireNonNull(field).input(); }
+
+    private int precision() {
+        return maxDigits >= 0 ? maxDigits : Math.max(0, BigDecimal.valueOf(step).stripTrailingZeros().scale());
+    }
+
+    private String display() {
+        var editing = draft.get();
+        if (editing != null) return editing;
+        var format = NumberFormat.getNumberInstance(environment().get(Environment.LOCALE));
+        format.setGroupingUsed(false);
+        format.setMinimumFractionDigits(minDigits);
+        format.setMaximumFractionDigits(precision());
+        return format.format(Math.clamp(source.get(), min, max));
+    }
+
+    private void commit(int steps) {
+        var editing = draft.peek();
+        if (editing == null && steps == 0 || locked.peek() || isDisabled()) return;
+        var number = BigDecimal.valueOf(value());
+        if (editing != null) {
+            var symbols = DecimalFormatSymbols.getInstance(environment().get(Environment.LOCALE));
+            String raw = editing.replace("\u061c", "").replace("\u200e", "").strip();
+            if (!unit.isEmpty() && raw.endsWith(unit)) raw = raw.substring(0, raw.length() - unit.length()).strip();
+            raw = raw.replace(symbols.getDecimalSeparator(), '.').replace(symbols.getMinusSign(), '-').replace('−', '-');
+            try {
+                if (raw.indexOf('e') >= 0 || raw.indexOf('E') >= 0) throw new NumberFormatException();
+                if (evaluateExpressions && ArithmeticExpressionParser.looksLikeExpression(raw)) {
+                    @Nullable BigDecimal evaluated = ArithmeticExpressionParser.evaluate(raw);
+                    if (evaluated == null) throw new NumberFormatException();
+                    number = evaluated;
+                } else {
+                    number = new BigDecimal(raw);
+                }
+            } catch (NumberFormatException ignored) {
+                if (evaluateExpressions) {
+                    @Nullable BigDecimal evaluated = ArithmeticExpressionParser.evaluate(raw);
+                    if (evaluated != null) {
+                        number = evaluated;
+                    } else {
+                        draft.set(null);
+                        if (steps == 0) return;
+                    }
+                } else {
+                    draft.set(null);
+                    if (steps == 0) return;
+                }
+            }
+        }
+        var stepAmount = effectiveStep(number.doubleValue(), steps);
+        double result = number.add(stepAmount.multiply(BigDecimal.valueOf(steps)))
+                .setScale(Math.max(precision(), stepAmount.stripTrailingZeros().scale()), RoundingMode.HALF_UP)
+                .doubleValue();
+        double next = Math.clamp(result, min, max);
+        if (next != source.peek()) {
+            if (local != null) local.set(next);
+            change.accept(next);
+        }
+        draft.set(null);
+    }
+
+    private void key(RoutedEventContext<KeyEvent> cx) {
+        var event = cx.event();
+        if (cx.target() != input() || input().hasPreedit() || !input().acceptsEdits()
+                || event.action() == KeyAction.UP) return;
+        int jump = (event.modifiersMask() & KeyEvent.SHIFT) != 0 ? 10 : 1;
+        int steps = switch (event.physicalKey()) {
+            case UP -> jump;
+            case DOWN -> -jump;
+            case PAGE_UP -> 10;
+            case PAGE_DOWN -> -10;
+            default -> 0;
+        };
+        if (steps != 0) {
+            commit(steps);
+            cx.preventDefault();
+            cx.stopPropagation();
+        }
+    }
+
+    private Widget stepper(TextFieldWidget editor, int direction) {
+        boolean up = direction > 0;
+        return SwitchWidget.of(Signal.computed(() -> locked.get() || (up ? source.get() >= max : source.get() <= min)),
+                disabled -> editor.button(up ? StandardIcon.PLUS : StandardIcon.MINUS,
+                        up ? "Increment" : "Decrement", () -> commit(direction)).disabled(disabled));
+    }
+
+    @Override protected Widget build(BuildContext cx) {
+        var editor = TextFieldWidget.controlled(Signal.computed(this::display), draft::set)
+                .inputMode(IMEInputMode.NUMERIC).size(size).invalid(invalid).readOnly(locked.peek())
+                .onSubmit(() -> commit(0));
+        field = editor;
+        if (semanticName() != null) editor.input().semanticName(semanticName());
+        var suffix = FormField.caption(environment(), () -> unit);
+        suffix.style(s -> s.fontSize(12).bind(StyleKey.FOREGROUND,
+                () -> Theme.from(environment()).palette().textSecondary()));
+        editor.accessory(FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER)
+                .children(suffix, stepper(editor, -1), stepper(editor, 1)));
+        return editor;
+    }
+}

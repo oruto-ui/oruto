@@ -1,6 +1,5 @@
 package org.glavo.oruto.widgets.tests;
 
-import static org.glavo.oruto.widgets.UI.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -11,12 +10,26 @@ import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.scroll.ScrollController;
+import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.ScrollView;
+import org.glavo.oruto.core.widgets.Stack;
+import org.glavo.oruto.core.widgets.Switch;
+import org.glavo.oruto.core.widgets.Text;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.theme.ActionRole;
+import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.Avatar;
+import org.glavo.oruto.widgets.Badge;
+import org.glavo.oruto.widgets.Dialog;
 import org.glavo.oruto.widgets.DialogController;
+import org.glavo.oruto.widgets.Divider;
+import org.glavo.oruto.widgets.Popover;
 import org.glavo.oruto.widgets.PopoverController;
 import org.glavo.oruto.widgets.PresentationDetent;
+import org.glavo.oruto.widgets.ProgressBar;
+import org.glavo.oruto.widgets.Sheet;
 import org.glavo.oruto.widgets.SheetController;
+import org.glavo.oruto.widgets.Spinner;
 import org.junit.jupiter.api.Test;
 
 /// Tests Slice 106C formal controllers, vertical pilot specs, and unified UI.* entry point.
@@ -35,9 +48,9 @@ final class WidgetControllersAndPilotSpecsTest {
         controller.open();
         assertTrue(controller.isOpen(), "Pre-mount open() records desired state");
 
-        var root = branch(locale, loc -> stack(
-                text(loc),
-                dialog(controller, "Title " + loc, text("Body"))
+        var root = Switch.of(locale, loc -> Stack.of(
+                Text.of(loc),
+                Dialog.of(controller, "Title " + loc, Text.of("Body"))
                         .actions("Confirm", "Cancel")
                         .confirmRole(ActionRole.DESTRUCTIVE)
                         .onCloseRequest(allowClose::get)
@@ -75,9 +88,9 @@ final class WidgetControllersAndPilotSpecsTest {
     @Test
     void duplicateDialogControllerInSameStackThrows() {
         var controller = new DialogController();
-        var root = stack(
-                dialog(controller, "A", text("Body A")),
-                dialog(controller, "B", text("Body B"))
+        var root = Stack.of(
+                Dialog.of(controller, "A", Text.of("Body A")),
+                Dialog.of(controller, "B", Text.of("Body B"))
         );
         try (var runtime = new UIRuntime()) {
             runtime.configureViewport(new Size(640, 480), 1f, Color.WHITE);
@@ -98,9 +111,9 @@ final class WidgetControllersAndPilotSpecsTest {
         assertTrue(popoverCtrl.isOpen());
         assertEquals(PresentationDetent.LARGE, sheetCtrl.activeDetent());
 
-        var root = branch(branchKey, k -> stack(
-                popover(popoverCtrl, button("Open", popoverCtrl::toggle), () -> text("Popover " + k)),
-                sheet(sheetCtrl, text("Sheet " + k))
+        var root = Switch.of(branchKey, k -> Stack.of(
+                Popover.of(popoverCtrl, ActionButton.of("Open", popoverCtrl::toggle), () -> Text.of("Popover " + k)),
+                Sheet.of(sheetCtrl, Text.of("Sheet " + k))
                         .detents(PresentationDetent.MEDIUM, PresentationDetent.LARGE)
                         .onCloseRequest(allowSheetClose::get)
         ));
@@ -136,17 +149,17 @@ final class WidgetControllersAndPilotSpecsTest {
         var scroll = new ScrollController();
         var confirmDelete = new DialogController();
 
-        var page = stack(
-                scrollView(scroll, column(
-                        text(username),
-                        progressBar(progress),
-                        badge("Pro"),
-                        divider(),
-                        avatar("Alice"),
-                        spinner(),
-                        button("Delete", confirmDelete::open).role(ActionRole.DESTRUCTIVE)
+        var page = Stack.of(
+                ScrollView.vertical(scroll, Flex.column(
+                        Text.of(username),
+                        ProgressBar.of(progress),
+                        Badge.of("Pro"),
+                        Divider.auto(),
+                        Avatar.of("Alice"),
+                        Spinner.create(),
+                        ActionButton.of("Delete", confirmDelete::open).role(ActionRole.DESTRUCTIVE)
                 ).gap(8)),
-                dialog(confirmDelete, "Delete account?", text("This cannot be undone."))
+                Dialog.of(confirmDelete, "Delete account?", Text.of("This cannot be undone."))
                         .actions("Delete", "Cancel")
                         .confirmRole(ActionRole.DESTRUCTIVE)
         );

@@ -8,19 +8,19 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.FlexWidget;
 import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.core.widgets.ScrollViewWidget;
-import org.glavo.oruto.widgets.Disclosure;
+import org.glavo.oruto.widgets.DisclosureWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Verifies {@link Disclosure} expands and reveals descendants on bubbling bring-into-view.
+/// Verifies {@link DisclosureWidget} expands and reveals descendants on bubbling bring-into-view.
 @NotNullByDefault
 final class DisclosureBringIntoViewTest {
     /// Calling bringIntoView on a child inside a collapsed retained Disclosure expands it and scrolls into view.
     @Test void expandsCollapsedDisclosureAndScrolls() {
         var child = BoxWidget.create().fixedSize(100f, 60f);
-        var disclosure = Disclosure.of("Details", child).keepMounted(true);
+        var disclosure = DisclosureWidget.of("Details", child).keepMounted(true);
         var scroll = new ScrollViewWidget(FlexWidget.create(FlexDirection.BLOCK).children(
                 BoxWidget.create().fixedSize(200f, 400f),
                 disclosure));

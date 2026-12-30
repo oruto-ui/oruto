@@ -118,7 +118,7 @@ class AdaptivePolicyAndScaffoldTest {
         var shell = AdaptiveScaffold.controlled(ITEMS, selected, selected::set, BoxWidget::create)
                 .contextModeResolver(_ -> mode.get()).navigationBuilder(nav -> {
                     slot.set(nav);
-                    return ActionButton.of("Custom", () -> nav.onSelect().accept("search"));
+                    return ActionButtonWidget.of("Custom", () -> nav.onSelect().accept("search"));
                 });
         try (var app = HeadlessTestPlatform.create(new Size(600, 800), 1, Color.WHITE)) {
             app.mount(shell, Environment.empty());

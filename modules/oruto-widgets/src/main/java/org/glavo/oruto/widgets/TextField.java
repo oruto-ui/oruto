@@ -1,234 +1,250 @@
 package org.glavo.oruto.widgets;
 
-import org.glavo.oruto.base.geometry.CornerRadii;
-import org.glavo.oruto.base.reactive.*;
-import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.component.*;
-import org.glavo.oruto.core.control.*;
-import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.focus.*;
-import org.glavo.oruto.core.input.*;
-import org.glavo.oruto.core.layout.*;
-import org.glavo.oruto.core.style.*;
-import org.glavo.oruto.core.widgets.*;
-import org.glavo.oruto.scene.Brush;
-import org.glavo.oruto.spi.ime.IMEInputMode;
-import org.glavo.oruto.widgets.icon.*;
-import org.glavo.oruto.theme.*;
-import org.jetbrains.annotations.*;
+import java.util.Objects;
+import java.util.function.Consumer;
+import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
+import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.control.InputMap;
+import org.glavo.oruto.core.control.InputMask;
+import org.glavo.oruto.core.control.TextEditFilter;
+import org.glavo.oruto.core.control.TextFormatter;
+import org.glavo.oruto.core.control.TextInput;
+import org.glavo.oruto.core.control.TextValidator;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
+import org.glavo.oruto.theme.ControlSize;
+import org.glavo.oruto.widgets.icon.StandardIcon;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.function.*;
-
-/// Single-line editor with shared field chrome and inline accessories.
+/// Immutable declarative specification for {@link TextFieldWidget}.
 @NotNullByDefault
-public sealed class TextField extends Component implements FormInputContainer permits SearchField, PasswordField {
-    private final TextInput input;
+public final class TextField extends AbstractWidgetSpec<TextField> {
+    /// Optional formal controller.
+    private final @Nullable TextInputController controller;
+    /// Authoritative text source.
     private final ReadableSignal<String> source;
-    private Consumer<String> listener = ignored -> {};
-    private ControlSize size = ControlSize.M;
-    private @Nullable StandardIcon leading;
-    private @Nullable StandardIcon trailing;
-    /// Optional wrapped selections above the editor.
-    private @Nullable Widget tokens;
-    /// Clear button behavior, independent of draft edits.
-    private Runnable clearAction;
-    private @Nullable Widget accessory;
-    private final Signal<Boolean> clear = Signal.of(false);
-    private final Signal<Boolean> locked = Signal.of(false);
-    private ReadableSignal<Boolean> invalid = Signal.of(false);
+    /// Change callback.
+    private final Consumer<String> onChange;
+    /// Optional placeholder text.
+    private final @Nullable String placeholder;
+    /// Optional validator.
+    private final @Nullable TextValidator validator;
+    /// Optional committed-edit filter.
+    private final @Nullable TextEditFilter editFilter;
+    /// Optional fixed input mask.
+    private final @Nullable InputMask inputMask;
+    /// Optional read-only flag.
+    private final @Nullable Boolean readOnly;
+    /// Optional reactive invalid flag.
+    private final @Nullable ReadableBooleanSignal invalid;
+    /// Optional size.
+    private final @Nullable ControlSize size;
+    /// Optional leading/trailing icons.
+    private final @Nullable StandardIcon leadingIcon, trailingIcon;
+    /// Optional clear button flag.
+    private final @Nullable Boolean clearable;
+    /// Optional submit action.
+    private final @Nullable Runnable onSubmit;
+    /// Optional highest-priority input map override for the inner {@link TextInput}.
+    private final @Nullable InputMap<TextInput> inputMapOverride;
 
-    TextField(String initial, @Nullable ReadableSignal<String> external, Consumer<String> change) {
-        var local = Signal.of(initial);
-        source = external == null ? local : external;
-        input = TextInput.controlled(source, value -> {
-            if (external == null) local.set(value);
-            change.accept(value);
-            listener.accept(value);
-        }).chromeless(true);
-        clearAction = () -> input.requestText("");
-        input.style(s -> s.bind(StyleKey.FONT_SIZE, () -> theme().fontSize(size)));
-        style(s -> s.borderWidth(1)
-                .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(theme().metrics().fieldRadius()))
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(locked.get() || isDisabled()
-                        ? palette().surfaceSubtle() : palette().surface()))
-                .bind(StyleKey.FOREGROUND, () -> isDisabled() ? palette().textDisabled() : palette().textPrimary())
-                .bind(StyleKey.BORDER_COLOR, () -> invalid.get() ? palette().negative() : palette().border())
-                .pseudo(PseudoState.HOVERED, h -> h.bind(StyleKey.BORDER_COLOR,
-                        () -> invalid.get() ? palette().negative() : palette().borderStrong()))
-                .pseudo(PseudoState.FOCUS_WITHIN, f -> f.borderWidth(2).bind(StyleKey.BORDER_COLOR,
-                        () -> invalid.get() ? palette().negative() : palette().accent()))
-                .pseudo(PseudoState.DISABLED, d -> d.borderWidth(1).bind(StyleKey.BORDER_COLOR,
-                        () -> palette().borderSubtle())));
-        onPointer(EventPhase.AT_TARGET, this::focusPadding);
+    /// Full immutable constructor.
+    private TextField(
+            WidgetModifiers modifiers,
+            @Nullable TextInputController controller,
+            ReadableSignal<String> source,
+            Consumer<String> onChange,
+            @Nullable String placeholder,
+            @Nullable TextValidator validator,
+            @Nullable TextEditFilter editFilter,
+            @Nullable InputMask inputMask,
+            @Nullable Boolean readOnly,
+            @Nullable ReadableBooleanSignal invalid,
+            @Nullable ControlSize size,
+            @Nullable StandardIcon leadingIcon,
+            @Nullable StandardIcon trailingIcon,
+            @Nullable Boolean clearable,
+            @Nullable Runnable onSubmit
+    ) {
+        this(modifiers, controller, source, onChange, placeholder, validator, editFilter,
+                inputMask, readOnly, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit, null);
     }
 
-    /// Paints the themed field surface without changing the editor's layout or focus target.
-    @Override public boolean paintsDecoration() { return theme().metrics().framedFields(); }
+    /// Full immutable constructor including input map override.
+    private TextField(
+            WidgetModifiers modifiers,
+            @Nullable TextInputController controller,
+            ReadableSignal<String> source,
+            Consumer<String> onChange,
+            @Nullable String placeholder,
+            @Nullable TextValidator validator,
+            @Nullable TextEditFilter editFilter,
+            @Nullable InputMask inputMask,
+            @Nullable Boolean readOnly,
+            @Nullable ReadableBooleanSignal invalid,
+            @Nullable ControlSize size,
+            @Nullable StandardIcon leadingIcon,
+            @Nullable StandardIcon trailingIcon,
+            @Nullable Boolean clearable,
+            @Nullable Runnable onSubmit,
+            @Nullable InputMap<TextInput> inputMapOverride
+    ) {
+        super(modifiers);
+        this.controller = controller;
+        this.source = Objects.requireNonNull(source, "source");
+        this.onChange = Objects.requireNonNull(onChange, "onChange");
+        this.placeholder = placeholder;
+        this.validator = validator;
+        this.editFilter = editFilter;
+        this.inputMask = inputMask;
+        this.readOnly = readOnly;
+        this.invalid = invalid;
+        this.size = size;
+        this.leadingIcon = leadingIcon;
+        this.trailingIcon = trailingIcon;
+        this.clearable = clearable;
+        this.onSubmit = onSubmit;
+        this.inputMapOverride = inputMapOverride;
+    }
 
-    private Theme theme() { return Theme.from(environment()); }
-    private ThemePalette palette() { return theme().palette(); }
+    /// Creates a text field spec bound to {@code controller}.
+    public static TextField of(TextInputController controller) {
+        Objects.requireNonNull(controller, "controller");
+        return new TextField(WidgetModifiers.EMPTY, controller, controller.textSignal(),
+                controller::setText, null, null, null, null, null, null, null, null, null, null, null);
+    }
 
-    public static TextField create() { return of(""); }
-    public static TextField of(String initial) { return new TextField(initial, null, ignored -> {}); }
+    /// Creates a controlled text field spec.
     public static TextField controlled(ReadableSignal<String> source, Consumer<String> onChange) {
-        return new TextField(source.peek(), source, onChange);
+        return new TextField(WidgetModifiers.EMPTY, null, source, onChange,
+                null, null, null, null, null, null, null, null, null, null, null);
     }
 
-    public TextInput input() { return input; }
-    /// Exposes the inner text input for semantic labeling inside {@link FormField}.
-    @Override public Widget formInputTarget() { return input; }
-    public String text() { return source.peek(); }
-    public TextField placeholder(String text) { input.placeholder(text); return this; }
-    public TextField size(ControlSize value) { size = value; markDirty(DirtyDomain.LAYOUT); return this; }
-    public TextField leadingIcon(@Nullable StandardIcon icon) { leading = icon; return this; }
-    public TextField trailingIcon(@Nullable StandardIcon icon) { trailing = icon; return this; }
-    public TextField clearable(boolean enabled) {
-        clear.set(enabled);
-        return this;
-    }
-    public TextField readOnly(boolean enabled) {
-        input.readOnly(enabled);
-        locked.set(enabled);
-        return this;
-    }
-    public TextField invalid(boolean value) { return invalid(Signal.of(value)); }
-    public TextField invalid(ReadableSignal<Boolean> signal) {
-        invalid = signal;
-        markDirty(DirtyDomain.STYLE);
-        return this;
+    /// Creates a formatted text field spec bound to {@code controller}.
+    public static <T> FormattedTextField<T> formatted(FormattedTextController<T> controller,
+                                                      TextFormatter<T> formatter) {
+        return FormattedTextField.of(controller, formatter);
     }
 
-    /// Installs or clears a three-state {@link TextValidator} on the inner {@link TextInput}.
-    public TextField validator(@Nullable TextValidator validator) {
-        input.validator(validator);
-        return this;
+    /// Creates a controlled formatted text field spec bound to an external typed signal.
+    public static <T> FormattedTextField<T> formatted(TextFormatter<T> formatter,
+                                                      ReadableSignal<@Nullable T> value,
+                                                      Consumer<@Nullable T> onValueChange) {
+        return FormattedTextField.controlled(formatter, value, onValueChange);
     }
 
-    /// Installs or clears a {@link TextEditFilter} applied strictly to committed edits (never IME preedit).
-    public TextField editFilter(@Nullable TextEditFilter filter) {
-        input.editFilter(filter);
-        return this;
+    @Override
+    protected TextField withModifiers(WidgetModifiers next) {
+        return new TextField(next, controller, source, onChange, placeholder, validator, editFilter,
+                inputMask, readOnly, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit, inputMapOverride);
     }
 
-    /// Registers a focus-loss callback on the inner {@link TextInput}.
-    public TextField onBlur(@Nullable Runnable listener) {
-        input.onBlur(listener);
-        return this;
-    }
-
-    /// Installs or clears a fixed-template {@link InputMask} on the inner {@link TextInput}.
-    public TextField inputMask(@Nullable InputMask mask) {
-        input.inputMask(mask);
-        return this;
-    }
-
-    /// Installs or clears a highest-priority {@link InputMap} override on the inner {@link TextInput}.
+    /// Returns a copy installing a highest-priority {@link InputMap} override.
     public TextField inputMapOverride(@Nullable InputMap<TextInput> override) {
-        input.inputMapOverride(override);
-        return this;
+        return new TextField(modifiers, controller, source, onChange, placeholder, validator, editFilter,
+                inputMask, readOnly, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit, override);
     }
 
-    /// Observable three-state validation outcome from the inner {@link TextInput}.
-    public ReadableSignal<ValidationState> validationStateSignal() {
-        return input.validationStateSignal();
+    /// Returns a copy with placeholder text.
+    public TextField placeholder(String text) {
+        return new TextField(modifiers, controller, source, onChange,
+                Objects.requireNonNull(text, "text"), validator, editFilter, inputMask, readOnly, invalid, size,
+                leadingIcon, trailingIcon, clearable, onSubmit);
     }
-    public TextField inputMode(IMEInputMode mode) { input.inputMode(mode); return this; }
-    public TextField selectAllOnKeyboardFocus(boolean enabled) { input.selectAllOnKeyboardFocus(enabled); return this; }
-    public TextField onChange(Consumer<String> change) { listener = change; return this; }
-    public TextField onSubmit(Runnable action) { input.onSubmit(action); return this; }
 
-    /// Places removable selections inside the same focus border.
-    void tokens(Widget value) { tokens = value; }
+    /// Returns a copy with a {@link TextValidator}.
+    public TextField validator(@Nullable TextValidator validator) {
+        return new TextField(modifiers, controller, source, onChange, placeholder, validator, editFilter,
+                inputMask, readOnly, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit);
+    }
 
-    /// Allows pickers to clear the selection explicitly.
-    void onClear(Runnable action) { clearAction = action; }
+    /// Returns a copy with a {@link TextEditFilter}.
+    public TextField editFilter(@Nullable TextEditFilter filter) {
+        return new TextField(modifiers, controller, source, onChange, placeholder, validator, filter,
+                inputMask, readOnly, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit);
+    }
 
-    void accessory(Widget widget) { accessory = widget; }
+    /// Returns a copy with an {@link InputMask}.
+    public TextField inputMask(@Nullable InputMask mask) {
+        return new TextField(modifiers, controller, source, onChange, placeholder, validator, editFilter,
+                mask, readOnly, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit);
+    }
 
-    private void focusPadding(RoutedEventContext<PointerEvent> cx) {
-        if (cx.event().action() == PointerAction.DOWN && cx.event().button() <= 1 && !isDisabled()) {
-            focusEditor();
-            cx.preventDefault();
+    /// Returns a copy setting read-only mode.
+    public TextField readOnly(boolean enabled) {
+        return new TextField(modifiers, controller, source, onChange, placeholder, validator, editFilter,
+                inputMask, enabled, invalid, size, leadingIcon, trailingIcon, clearable, onSubmit);
+    }
+
+    /// Returns a copy binding reactive invalid state.
+    public TextField invalid(ReadableBooleanSignal signal) {
+        return new TextField(modifiers, controller, source, onChange, placeholder, validator, editFilter,
+                inputMask, readOnly, Objects.requireNonNull(signal, "signal"), size,
+                leadingIcon, trailingIcon, clearable, onSubmit);
+    }
+
+    /// Returns a copy setting control size.
+    public TextField size(ControlSize size) {
+        return new TextField(modifiers, controller, source, onChange, placeholder, validator, editFilter,
+                inputMask, readOnly, invalid, Objects.requireNonNull(size, "size"),
+                leadingIcon, trailingIcon, clearable, onSubmit);
+    }
+
+    /// Returns a copy setting leading icon.
+    public TextField leadingIcon(@Nullable StandardIcon icon) {
+        return new TextField(modifiers, controller, source, onChange, placeholder, validator, editFilter,
+                inputMask, readOnly, invalid, size, icon, trailingIcon, clearable, onSubmit);
+    }
+
+    /// Returns a copy setting trailing icon.
+    public TextField trailingIcon(@Nullable StandardIcon icon) {
+        return new TextField(modifiers, controller, source, onChange, placeholder, validator, editFilter,
+                inputMask, readOnly, invalid, size, leadingIcon, icon, clearable, onSubmit);
+    }
+
+    /// Returns a copy enabling or disabling the clear button.
+    public TextField clearable(boolean enabled) {
+        return new TextField(modifiers, controller, source, onChange, placeholder, validator, editFilter,
+                inputMask, readOnly, invalid, size, leadingIcon, trailingIcon, enabled, onSubmit);
+    }
+
+    /// Returns a copy registering a submit action.
+    public TextField onSubmit(Runnable action) {
+        return new TextField(modifiers, controller, source, onChange, placeholder, validator, editFilter,
+                inputMask, readOnly, invalid, size, leadingIcon, trailingIcon, clearable,
+                Objects.requireNonNull(action, "action"));
+    }
+
+    @Override
+    protected Widget createWidget() {
+        var field = TextFieldWidget.controlled(source, onChange);
+        if (placeholder != null) field.placeholder(placeholder);
+        if (validator != null) field.validator(validator);
+        if (editFilter != null) field.editFilter(editFilter);
+        if (inputMask != null) field.inputMask(inputMask);
+        if (readOnly != null) field.readOnly(readOnly);
+        if (invalid != null) {
+            var inv = invalid;
+            field.invalid(new ReadableSignal<>() {
+                @Override public Boolean get() { return inv.get(); }
+                @Override public Boolean peek() { return inv.peek(); }
+            });
         }
-    }
-
-    private void focusEditor() {
-        runtime().focusManager().requestFocus(new FocusTarget(input), FocusOrigin.POINTER);
-    }
-
-    ActionButton button(StandardIcon icon, String name, Runnable action) {
-        var button = ActionButton.of("", () -> {
-            action.run();
-            focusEditor();
-        }).controlStyle(ControlStyle.QUIET).size(ControlSize.S).leadingIcon(icon);
-        button.semanticName(name);
-        return button;
-    }
-
-    private Widget decoration(StandardIcon icon) {
-        var image = IconWidget.of(icon).size(14);
-        image.focusable(false);
-        return image;
-    }
-
-    @Override protected void onMount() {
-        watchLayout(this::theme);
-    }
-
-    @Override protected Widget build(BuildContext cx) {
-        var items = new ArrayList<Widget>();
-        if (leading != null) items.add(decoration(leading));
-        items.add(FlexItemWidget.grow(1).applyTo(new ContentSlot(input)));
-        if (trailing != null) items.add(decoration(trailing));
-        items.add(SwitchWidget.of(Signal.computed(() -> clear.get() && !locked.get() && !source.get().isEmpty()),
-                show -> show ? button(StandardIcon.CLOSE, "Clear", clearAction) : BoxWidget.create()));
-        if (accessory != null) items.add(new ContentSlot(accessory));
-        var row = FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(items.toArray(Widget[]::new));
-        row.onPointer(EventPhase.AT_TARGET, this::focusPadding);
-        if (tokens == null) return row;
-        return new TokenRows(new ContentSlot(tokens), row);
-    }
-
-    /// Keeps the editing row at control height as wrapped selections grow.
-    @NotNullByDefault
-    private final class TokenRows extends ContainerWidget {
-        /// Mounts both rows once to preserve editor focus.
-        TokenRows(Widget tags, Widget row) { children(tags, row); }
-
-        /// Places the tags at block start in either writing direction.
-        @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            var mode = cx.writingMode();
-            float span = limits.maxInline(mode);
-            float line = Math.min(theme().height(size), limits.maxBlock(mode));
-            var tags = children().getFirst();
-            var row = children().getLast();
-            float extra = cx.layout(tags, BoxConstraints.fromLogical(mode, span, span, 0,
-                    limits.maxBlock(mode) - line)).blockSize(mode);
-            float total = Math.max(limits.minBlock(mode), extra + line);
-            cx.layout(row, BoxConstraints.fromLogical(mode, span, span, line, line));
-            boolean reverse = mode == org.glavo.oruto.text.WritingMode.VERTICAL_RL;
-            cx.place(tags, reverse ? total - extra : 0, 0);
-            cx.place(row, mode.isVertical() && !reverse ? extra : 0, mode.isVertical() ? 0 : extra);
-            return mode.isVertical() ? LayoutMetrics.of(total, span) : LayoutMetrics.of(span, total);
+        if (size != null) field.size(size);
+        if (leadingIcon != null) field.leadingIcon(leadingIcon);
+        if (trailingIcon != null) field.trailingIcon(trailingIcon);
+        if (clearable != null) field.clearable(clearable);
+        if (onSubmit != null) field.onSubmit(onSubmit);
+        if (inputMapOverride != null) field.inputMapOverride(inputMapOverride);
+        if (controller != null) {
+            var ctrl = controller;
+            field.attachMountEffect(scope -> {
+                var mountId = ctrl.attach(field, field.input());
+                scope.onDispose(() -> ctrl.detach(field, mountId));
+            });
         }
-    }
-
-    @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-        var mode = environment().get(Environment.WRITING_MODE);
-        float block = Math.clamp(theme().height(size), limits.minBlock(mode), limits.maxBlock(mode));
-        float inline = Math.clamp(180f, limits.minInline(mode), limits.maxInline(mode));
-        var row = children().getFirst();
-        float inset = Math.min(4, inline / 2);
-        float span = inline - 2 * inset;
-        if (tokens == null) {
-            cx.layout(row, BoxConstraints.fromLogical(mode, span, span, block, block));
-        } else {
-            block = cx.layout(row, BoxConstraints.fromLogical(mode, span, span, block, limits.maxBlock(mode)))
-                    .blockSize(mode);
-        }
-        cx.place(row, mode.isVertical() ? 0 : inset, mode.isVertical() ? inset : 0);
-        return mode.isVertical() ? LayoutMetrics.of(block, inline) : LayoutMetrics.of(inline, block);
+        return field;
     }
 }

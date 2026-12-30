@@ -29,7 +29,7 @@ import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Accent;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Theme;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.SegmentedControl;
 import org.glavo.oruto.theme.Density;
 import org.glavo.oruto.theme.Theme;
@@ -511,7 +511,7 @@ final class DemoSmokeHarness {
     private static void clickMotionButton(PlatformHost host, WindowHostSession session) {
         var ui = session.runtime();
         var button = Objects.requireNonNull(ui.lastHitTestSnapshot()).entries().stream()
-                .filter(e -> e.widget() instanceof ActionButton b && "gallery.motion".equals(b.testTag()))
+                .filter(e -> e.widget() instanceof ActionButtonWidget b && "gallery.motion".equals(b.testTag()))
                 .findFirst().orElseThrow();
         var bounds = button.worldBounds();
         for (var action : List.of(HostPointerAction.DOWN, HostPointerAction.UP)) {
@@ -529,7 +529,7 @@ final class DemoSmokeHarness {
     /// Checks visible mounted TextWidget and Badge strings recursively.
     private static boolean containsText(Widget widget, String value) {
         if (widget instanceof TextWidget text && text.text().contains(value)) return true;
-        if (widget instanceof org.glavo.oruto.widgets.Badge badge && badge.label().contains(value)) return true;
+        if (widget instanceof org.glavo.oruto.widgets.BadgeWidget badge && badge.label().contains(value)) return true;
         for (var child : widget.children()) {
             if (containsText(child, value)) return true;
         }

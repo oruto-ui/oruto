@@ -21,7 +21,7 @@ public final class InlineAlert extends Component {
     private final String title;
     private final String message;
     private @Nullable StandardIcon icon;
-    private @Nullable ActionButton action;
+    private @Nullable ActionButtonWidget action;
     private @Nullable Runnable dismiss;
 
     private InlineAlert(Tone tone, String title, String message) {
@@ -36,7 +36,7 @@ public final class InlineAlert extends Component {
     public static InlineAlert of(Tone tone, String title, String message) { return new InlineAlert(tone, title, message); }
     public InlineAlert icon(@Nullable StandardIcon value) { icon = value; return this; }
     public InlineAlert action(String label, Runnable onClick) {
-        action = ActionButton.of(label, onClick).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE);
+        action = ActionButtonWidget.of(label, onClick).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE);
         return this;
     }
     public InlineAlert dismissible(Runnable onDismiss) { dismiss = onDismiss; return this; }
@@ -62,7 +62,7 @@ public final class InlineAlert extends Component {
         }
         items.add(FlexItemWidget.grow(1).applyTo(copy));
         if (action != null) items.add(new ContentSlot(action));
-        if (dismiss != null) items.add(ActionButton.of("", dismiss).size(ControlSize.S)
+        if (dismiss != null) items.add(ActionButtonWidget.of("", dismiss).size(ControlSize.S)
                 .controlStyle(ControlStyle.QUIET).leadingIcon(StandardIcon.CLOSE).semanticName("Dismiss"));
         var row = FlexWidget.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(items.toArray(Widget[]::new));

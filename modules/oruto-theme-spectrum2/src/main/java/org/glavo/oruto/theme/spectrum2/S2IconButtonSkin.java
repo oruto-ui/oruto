@@ -6,7 +6,7 @@ import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.IconButton;
+import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.IconButtonShape;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -14,15 +14,15 @@ import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
 
 /// Square or circular icon action with a trailing notification.
 @NotNullByDefault
-final class S2IconButtonSkin implements ControlSkin<IconButton> {
+final class S2IconButtonSkin implements ControlSkin<IconButtonWidget> {
     /// Keeps the target square at the requested density.
-    @Override public LayoutMetrics measure(IconButton c, LayoutContext cx, BoxConstraints limits) {
+    @Override public LayoutMetrics measure(IconButtonWidget c, LayoutContext cx, BoxConstraints limits) {
         float side = c.theme().height(c.size());
         return measureBox(c, limits, side, side);
     }
 
     /// Centers the supplied painter and caps notification counts at 99+.
-    @Override public void paint(IconButton c, Canvas canvas, Rect box, float scale) {
+    @Override public void paint(IconButtonWidget c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty()) return;
         float side = Math.min(box.width(), box.height());
         var square = box.inset((box.width() - side) / 2, (box.height() - side) / 2);

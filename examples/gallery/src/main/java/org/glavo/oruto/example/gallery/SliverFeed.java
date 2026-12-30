@@ -16,7 +16,7 @@ import org.glavo.oruto.core.widgets.*;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.Theme;
@@ -73,7 +73,7 @@ final class SliverFeed {
 
     /// Keeps the control row at full height while the subtitle fades and clips away.
     private Widget controls() {
-        var physics = ActionButton.of(messages.coSliverClamp(), () -> {
+        var physics = ActionButtonWidget.of(messages.coSliverClamp(), () -> {
             bouncing.set(!bouncing.peek());
             view.physics(bouncing.peek() ? ScrollPhysics.bouncing() : ScrollPhysics.clamping());
         }).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE)
@@ -99,13 +99,13 @@ final class SliverFeed {
 
     /// Leaves the collapsed toolbar visible above a section jump.
     private Widget jump(String key, String label) {
-        return ActionButton.of(label, () -> view.scrollToSection(key, view.pinnedHeaderExtent()))
+        return ActionButtonWidget.of(label, () -> view.scrollToSection(key, view.pinnedHeaderExtent()))
                 .size(ControlSize.S).controlStyle(ControlStyle.QUIET).testTag("sliver-jump-" + key);
     }
 
     /// Changes the same banner from either the toolbar or its own card.
     private Widget resize(String tag) {
-        return ActionButton.of(messages.coSliverExpand(), () -> {
+        return ActionButtonWidget.of(messages.coSliverExpand(), () -> {
             expanded.set(!expanded.peek());
             banner.height(expanded.peek() ? 180 : 72);
         }).bindLabel(() -> expanded.get() ? messages.coSliverCollapse() : messages.coSliverExpand())
@@ -145,7 +145,7 @@ final class SliverFeed {
         } else {
             copy.children(title, module);
         }
-        var star = ActionButton.of(messages.coStar(), () -> state.toggleStar(entry.id()))
+        var star = ActionButtonWidget.of(messages.coStar(), () -> state.toggleStar(entry.id()))
                 .bindLabel(() -> state.starredIds.get().contains(entry.id()) ? messages.coStarred() : messages.coStar())
                 .size(ControlSize.S).controlStyle(ControlStyle.QUIET);
         star.testTag("sliver-star-" + entry.id());
@@ -168,7 +168,7 @@ final class SliverFeed {
 
     /// Returns through both groups using the normal animation clock.
     private Widget footer() {
-        var back = ActionButton.of(messages.coSliverTop(),
+        var back = ActionButtonWidget.of(messages.coSliverTop(),
                 () -> controller.animateTo(0, java.time.Duration.ofMillis(300))).size(ControlSize.S);
         back.testTag("sliver-top");
         return BoxWidget.create().height(72).style(s -> s.paddingInline(16)).child(

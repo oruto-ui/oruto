@@ -164,7 +164,7 @@ public final class CommandPalette extends Component {
             footer.style(s -> s.fontSize(11).bind(StyleKey.FOREGROUND,
                     () -> Theme.from(environment()).palette().textSecondary()));
             var column = FlexWidget.create(FlexDirection.COLUMN).gap(6).crossAxisAlignment(CrossAxisAlignment.STRETCH)
-                    .children(search, Divider.horizontal(), list, Divider.horizontal(), footer);
+                    .children(search, DividerWidget.horizontal(), list, DividerWidget.horizontal(), footer);
             return BoxWidget.create().width(width).style(s -> {
                 s.rounded(12).paddingInline(10).paddingBlock(10).borderWidth(1)
                         .bind(StyleKey.SHADOW, () -> Theme.from(environment()).metrics().elevationLg())

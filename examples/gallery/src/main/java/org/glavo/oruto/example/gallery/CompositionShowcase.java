@@ -28,8 +28,8 @@ import org.glavo.oruto.scene.composition.CompositionSlot;
 import org.glavo.oruto.scene.composition.CompositionSpring;
 import org.glavo.oruto.scene.composition.MotionTransformTrack;
 import org.glavo.oruto.scene.composition.ScalarMotion;
-import org.glavo.oruto.widgets.ActionButton;
-import org.glavo.oruto.widgets.Spinner;
+import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.SpinnerWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlVariant;
 import org.glavo.oruto.theme.Theme;
@@ -90,7 +90,7 @@ final class CompositionShowcase extends Component {
         }, 12, 500, true).maxLines(1);
         return GalleryComponents.surfaceCard(FlexWidget.create(FlexDirection.BLOCK).gap(14)
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
-                        GalleryComponents.sectionHeader(m.grCompTitle(), m.grCompHelp(), Spinner.create()),
+                        GalleryComponents.sectionHeader(m.grCompTitle(), m.grCompHelp(), SpinnerWidget.create()),
                         row(stage(reveal), stage(moving)), row(reverse, block), row(counts, capability)));
     }
 
@@ -109,7 +109,7 @@ final class CompositionShowcase extends Component {
     /// Lifts on hover and compresses on press without a UI animation ticker.
     private static Widget command(String text, String tag, Runnable action) {
         var spring = new SpringTransition(SpringSpec.SNAPPY);
-        var button = ActionButton.of(text, action).size(ControlSize.L).variant(ControlVariant.SECONDARY);
+        var button = ActionButtonWidget.of(text, action).size(ControlSize.L).variant(ControlVariant.SECONDARY);
         button.testTag(tag);
         button.style(s -> s.transition(StyleKey.SCALE_X, spring).transition(StyleKey.SCALE_Y, spring)
                 .transition(StyleKey.TRANSLATE_Y, spring)
@@ -133,7 +133,7 @@ final class CompositionShowcase extends Component {
     /// Samples the same physical spring in both directions with a short dwell for clicking.
     private Widget movingButton(long start) {
         var hits = Signal.ofInt(0);
-        var button = ActionButton.of("", hits::inc).bindLabel(() -> gallery.messages().grCompHits(hits.get()));
+        var button = ActionButtonWidget.of("", hits::inc).bindLabel(() -> gallery.messages().grCompHits(hits.get()));
         button.testTag("composition-moving");
         var stops = new ArrayList<ScalarMotion.Keyframe>();
         var linear = new CompositionCurve.Linear();

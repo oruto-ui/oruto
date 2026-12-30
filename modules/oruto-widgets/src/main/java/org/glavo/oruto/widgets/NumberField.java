@@ -1,269 +1,168 @@
 package org.glavo.oruto.widgets;
 
-import org.glavo.oruto.base.reactive.*;
-import org.glavo.oruto.core.component.*;
-import org.glavo.oruto.core.control.*;
-import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.input.*;
-import org.glavo.oruto.core.style.*;
-import org.glavo.oruto.core.widgets.*;
-import org.glavo.oruto.spi.ime.IMEInputMode;
-import org.glavo.oruto.widgets.icon.*;
-import org.glavo.oruto.theme.*;
-import org.jetbrains.annotations.*;
+import java.util.Objects;
+import java.util.function.Consumer;
+import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
+import org.glavo.oruto.theme.ControlSize;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
-import java.util.function.*;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.text.DecimalFormatSymbols;
-import java.text.NumberFormat;
-
-/// Locale-aware numeric editor. Drafts are committed on Enter, stepping or focus loss.
+/// Immutable declarative specification for {@link NumberFieldWidget}.
 @NotNullByDefault
-public final class NumberField extends Component {
-    private final ReadableSignal<Double> source;
-    private final @Nullable Signal<Double> local;
-    private final Signal<@Nullable String> draft = Signal.of(null);
-    private Consumer<Double> change;
-    private double min = -Double.MAX_VALUE;
-    private double max = Double.MAX_VALUE;
-    private double step = 1;
-    private int minDigits;
-    private int maxDigits = -1;
-    private String unit = "";
-    private ControlSize size = ControlSize.M;
-    private final Signal<Boolean> locked = Signal.of(false);
-    private ReadableSignal<Boolean> invalid = Signal.of(false);
-    private boolean evaluateExpressions = true;
-    /// Controls whether mouse-wheel events modify this field while unfocused.
-    private WheelFocusPolicy wheelFocusPolicy = WheelFocusPolicy.STRONG_FOCUS;
-    /// Enables decimal-decade adaptive stepping matching Qt's `AdaptiveDecimalStepType`.
-    private boolean adaptiveStep;
-    private @Nullable TextField field;
+public final class NumberField extends AbstractWidgetSpec<NumberField> {
+    /// Initial value for uncontrolled fields.
+    private final double initial;
+    /// Optional external reactive value source.
+    private final @Nullable ReadableSignal<Double> source;
+    /// Change callback.
+    private final @Nullable Consumer<Double> onChange;
+    /// Optional bounds.
+    private final @Nullable Double min, max;
+    /// Optional step.
+    private final @Nullable Double step;
+    /// Optional adaptive step flag.
+    private final @Nullable Boolean adaptiveStep;
+    /// Optional expression evaluation flag.
+    private final @Nullable Boolean evaluateExpressions;
+    /// Optional fraction digit bounds.
+    private final @Nullable Integer minDigits, maxDigits;
+    /// Optional unit suffix.
+    private final @Nullable String suffix;
+    /// Optional size.
+    private final @Nullable ControlSize size;
+    /// Optional read-only flag.
+    private final @Nullable Boolean readOnly;
+    /// Optional wheel focus policy.
+    private final @Nullable WheelFocusPolicy wheelFocusPolicy;
 
-    private NumberField(double initial, @Nullable ReadableSignal<Double> external, Consumer<Double> listener) {
-        if (!Double.isFinite(initial)) throw new IllegalArgumentException("Non-finite value");
-        local = external == null ? Signal.of(initial) : null;
-        source = external == null ? java.util.Objects.requireNonNull(local) : external;
-        change = listener;
-        onKey(EventPhase.CAPTURING, this::key);
-        onPointer(EventPhase.CAPTURING, this::wheel);
-        onFocusOut(event -> {
-            var next = event.relatedTarget();
-            for (@Nullable Widget w = next == null ? null : next.widget(); w != null; w = w.parent()) {
-                if (w == this) return;
-            }
-            if (isMounted()) commit(0);
-        });
-    }
-
-    public static NumberField of(double initial) { return new NumberField(initial, null, ignored -> {}); }
-    public static NumberField controlled(ReadableSignal<Double> source, Consumer<Double> change) {
-        return new NumberField(source.peek(), source, change);
-    }
-
-    public NumberField min(double value) { return range(value, max); }
-    public NumberField max(double value) { return range(min, value); }
-    public NumberField range(double lower, double upper) {
-        checkMutation();
-        if (!Double.isFinite(lower) || !Double.isFinite(upper) || lower > upper)
-            throw new IllegalArgumentException("Invalid bounds");
-        min = lower;
-        max = upper;
-        return this;
-    }
-    public NumberField step(double value) {
-        checkMutation();
-        if (!Double.isFinite(value) || value <= 0) throw new IllegalArgumentException("Invalid step");
-        step = value;
-        return this;
-    }
-    public NumberField fractionDigits(int lower, int upper) {
-        checkMutation();
-        if (lower < 0 || upper < lower || upper > 340) throw new IllegalArgumentException("Invalid precision");
-        minDigits = lower;
-        maxDigits = upper;
-        return this;
-    }
-    public NumberField suffix(String value) { checkBeforeMount(); unit = value; return this; }
-    public NumberField size(ControlSize value) { checkBeforeMount(); size = value; return this; }
-    public NumberField readOnly(boolean value) {
-        locked.set(value);
-        if (field != null) field.readOnly(value);
-        return this;
-    }
-    public NumberField invalid(boolean value) { return invalid(Signal.of(value)); }
-    public NumberField invalid(ReadableSignal<Boolean> signal) {
-        invalid = signal;
-        if (field != null) field.invalid(signal);
-        return this;
-    }
-    /// Enables or disables safe arithmetic expression evaluation (`+ - * / ( )`) on commit.
-    public NumberField evaluateExpressions(boolean enabled) {
-        checkMutation();
-        evaluateExpressions = enabled;
-        return this;
+    /// Full immutable constructor.
+    private NumberField(
+            WidgetModifiers modifiers,
+            double initial,
+            @Nullable ReadableSignal<Double> source,
+            @Nullable Consumer<Double> onChange,
+            @Nullable Double min,
+            @Nullable Double max,
+            @Nullable Double step,
+            @Nullable Boolean adaptiveStep,
+            @Nullable Boolean evaluateExpressions,
+            @Nullable Integer minDigits,
+            @Nullable Integer maxDigits,
+            @Nullable String suffix,
+            @Nullable ControlSize size,
+            @Nullable Boolean readOnly,
+            @Nullable WheelFocusPolicy wheelFocusPolicy
+    ) {
+        super(modifiers);
+        this.initial = initial;
+        this.source = source;
+        this.onChange = onChange;
+        this.min = min;
+        this.max = max;
+        this.step = step;
+        this.adaptiveStep = adaptiveStep;
+        this.evaluateExpressions = evaluateExpressions;
+        this.minDigits = minDigits;
+        this.maxDigits = maxDigits;
+        this.suffix = suffix;
+        this.size = size;
+        this.readOnly = readOnly;
+        this.wheelFocusPolicy = wheelFocusPolicy;
     }
 
-    /// Reports whether safe arithmetic expression evaluation is enabled.
-    public boolean evaluatesExpressions() {
-        return evaluateExpressions;
+    /// Creates an uncontrolled number field spec.
+    public static NumberField of(double initial) {
+        return new NumberField(WidgetModifiers.EMPTY, initial, null, null,
+                null, null, null, null, null, null, null, null, null, null, null);
     }
 
-    /// Configures whether mouse-wheel events adjust this field while unfocused (default {@link WheelFocusPolicy#STRONG_FOCUS}).
-    public NumberField wheelFocusPolicy(WheelFocusPolicy policy) {
-        checkMutation();
-        wheelFocusPolicy = java.util.Objects.requireNonNull(policy, "policy");
-        return this;
+    /// Creates a controlled number field spec.
+    public static NumberField controlled(ReadableSignal<Double> source, Consumer<Double> onChange) {
+        return new NumberField(WidgetModifiers.EMPTY, 0, Objects.requireNonNull(source, "source"),
+                Objects.requireNonNull(onChange, "onChange"), null, null, null, null, null, null, null,
+                null, null, null, null);
     }
 
-    /// Returns the active mouse-wheel focus policy.
-    public WheelFocusPolicy wheelFocusPolicy() {
-        return wheelFocusPolicy;
+    @Override
+    protected NumberField withModifiers(WidgetModifiers next) {
+        return new NumberField(next, initial, source, onChange, min, max, step, adaptiveStep,
+                evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly, wheelFocusPolicy);
     }
 
-    /// Enables or disables decimal-decade adaptive step sizing (Qt `AdaptiveDecimalStepType`).
+    /// Returns a copy restricting values to {@code [min, max]}.
+    public NumberField range(double min, double max) {
+        return new NumberField(modifiers, initial, source, onChange, min, max, step, adaptiveStep,
+                evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly, wheelFocusPolicy);
+    }
+
+    /// Returns a copy setting the step increment.
+    public NumberField step(double step) {
+        return new NumberField(modifiers, initial, source, onChange, min, max, step, adaptiveStep,
+                evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly, wheelFocusPolicy);
+    }
+
+    /// Returns a copy enabling or disabling adaptive decimal stepping.
     public NumberField adaptiveStep(boolean enabled) {
-        checkMutation();
-        adaptiveStep = enabled;
-        return this;
+        return new NumberField(modifiers, initial, source, onChange, min, max, step, enabled,
+                evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly, wheelFocusPolicy);
     }
 
-    /// Reports whether decimal-decade adaptive step sizing is enabled.
-    public boolean isAdaptiveStep() {
-        return adaptiveStep;
+    /// Returns a copy enabling or disabling safe arithmetic expression evaluation.
+    public NumberField evaluateExpressions(boolean enabled) {
+        return new NumberField(modifiers, initial, source, onChange, min, max, step, adaptiveStep,
+                enabled, minDigits, maxDigits, suffix, size, readOnly, wheelFocusPolicy);
     }
 
-    /// Computes the effective step magnitude for {@code currentValue} when stepping by {@code steps}.
-    private BigDecimal effectiveStep(double currentValue, int steps) {
-        if (!adaptiveStep || steps == 0) return BigDecimal.valueOf(step);
-        double absVal = Math.abs(currentValue);
-        if (absVal == 0.0) return BigDecimal.valueOf(step);
-        boolean movingAway = (currentValue >= 0.0 && steps > 0) || (currentValue <= 0.0 && steps < 0);
-        double eps = 1e-12;
-        double probe = movingAway ? (absVal + eps) : Math.max(absVal - eps, eps);
-        int exponent = (int) Math.floor(Math.log10(probe)) - 1;
-        double decadeStep = Math.pow(10.0, exponent);
-        return BigDecimal.valueOf(Math.max(step, decadeStep));
+    /// Returns a copy setting fraction digit bounds.
+    public NumberField fractionDigits(int minDigits, int maxDigits) {
+        return new NumberField(modifiers, initial, source, onChange, min, max, step, adaptiveStep,
+                evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly, wheelFocusPolicy);
     }
 
-    /// Handles mouse-wheel stepping according to {@link #wheelFocusPolicy}.
-    private void wheel(RoutedEventContext<PointerEvent> cx) {
-        var event = cx.event();
-        if (event.action() != PointerAction.SCROLL || event.scrollDeltaY() == 0f) return;
-        if (locked.peek() || isDisabled()) return;
-        if (wheelFocusPolicy == WheelFocusPolicy.STRONG_FOCUS
-                && (pseudoStateMask() & PseudoState.FOCUS_WITHIN.mask()) == 0) {
-            return;
-        }
-        int direction = event.scrollDeltaY() > 0f ? 1 : -1;
-        commit(direction);
-        cx.preventDefault();
-        cx.stopPropagation();
+    /// Returns a copy setting the unit suffix.
+    public NumberField suffix(String suffix) {
+        return new NumberField(modifiers, initial, source, onChange, min, max, step, adaptiveStep,
+                evaluateExpressions, minDigits, maxDigits, Objects.requireNonNull(suffix, "suffix"),
+                size, readOnly, wheelFocusPolicy);
     }
 
-    public NumberField onChange(Consumer<Double> listener) { change = listener; return this; }
-    public double value() { return Math.clamp(source.peek(), min, max); }
-
-    /// Returns the editor while mounted.
-    public TextInput input() { return java.util.Objects.requireNonNull(field).input(); }
-
-    private int precision() {
-        return maxDigits >= 0 ? maxDigits : Math.max(0, BigDecimal.valueOf(step).stripTrailingZeros().scale());
+    /// Returns a copy setting control size.
+    public NumberField size(ControlSize size) {
+        return new NumberField(modifiers, initial, source, onChange, min, max, step, adaptiveStep,
+                evaluateExpressions, minDigits, maxDigits, suffix, Objects.requireNonNull(size, "size"),
+                readOnly, wheelFocusPolicy);
     }
 
-    private String display() {
-        var editing = draft.get();
-        if (editing != null) return editing;
-        var format = NumberFormat.getNumberInstance(environment().get(Environment.LOCALE));
-        format.setGroupingUsed(false);
-        format.setMinimumFractionDigits(minDigits);
-        format.setMaximumFractionDigits(precision());
-        return format.format(Math.clamp(source.get(), min, max));
+    /// Returns a copy toggling read-only mode.
+    public NumberField readOnly(boolean enabled) {
+        return new NumberField(modifiers, initial, source, onChange, min, max, step, adaptiveStep,
+                evaluateExpressions, minDigits, maxDigits, suffix, size, enabled, wheelFocusPolicy);
     }
 
-    private void commit(int steps) {
-        var editing = draft.peek();
-        if (editing == null && steps == 0 || locked.peek() || isDisabled()) return;
-        var number = BigDecimal.valueOf(value());
-        if (editing != null) {
-            var symbols = DecimalFormatSymbols.getInstance(environment().get(Environment.LOCALE));
-            String raw = editing.replace("\u061c", "").replace("\u200e", "").strip();
-            if (!unit.isEmpty() && raw.endsWith(unit)) raw = raw.substring(0, raw.length() - unit.length()).strip();
-            raw = raw.replace(symbols.getDecimalSeparator(), '.').replace(symbols.getMinusSign(), '-').replace('−', '-');
-            try {
-                if (raw.indexOf('e') >= 0 || raw.indexOf('E') >= 0) throw new NumberFormatException();
-                if (evaluateExpressions && ArithmeticExpressionParser.looksLikeExpression(raw)) {
-                    @Nullable BigDecimal evaluated = ArithmeticExpressionParser.evaluate(raw);
-                    if (evaluated == null) throw new NumberFormatException();
-                    number = evaluated;
-                } else {
-                    number = new BigDecimal(raw);
-                }
-            } catch (NumberFormatException ignored) {
-                if (evaluateExpressions) {
-                    @Nullable BigDecimal evaluated = ArithmeticExpressionParser.evaluate(raw);
-                    if (evaluated != null) {
-                        number = evaluated;
-                    } else {
-                        draft.set(null);
-                        if (steps == 0) return;
-                    }
-                } else {
-                    draft.set(null);
-                    if (steps == 0) return;
-                }
-            }
-        }
-        var stepAmount = effectiveStep(number.doubleValue(), steps);
-        double result = number.add(stepAmount.multiply(BigDecimal.valueOf(steps)))
-                .setScale(Math.max(precision(), stepAmount.stripTrailingZeros().scale()), RoundingMode.HALF_UP)
-                .doubleValue();
-        double next = Math.clamp(result, min, max);
-        if (next != source.peek()) {
-            if (local != null) local.set(next);
-            change.accept(next);
-        }
-        draft.set(null);
+    /// Returns a copy setting mouse-wheel focus policy.
+    public NumberField wheelFocusPolicy(WheelFocusPolicy policy) {
+        return new NumberField(modifiers, initial, source, onChange, min, max, step, adaptiveStep,
+                evaluateExpressions, minDigits, maxDigits, suffix, size, readOnly,
+                Objects.requireNonNull(policy, "policy"));
     }
 
-    private void key(RoutedEventContext<KeyEvent> cx) {
-        var event = cx.event();
-        if (cx.target() != input() || input().hasPreedit() || !input().acceptsEdits()
-                || event.action() == KeyAction.UP) return;
-        int jump = (event.modifiersMask() & KeyEvent.SHIFT) != 0 ? 10 : 1;
-        int steps = switch (event.physicalKey()) {
-            case UP -> jump;
-            case DOWN -> -jump;
-            case PAGE_UP -> 10;
-            case PAGE_DOWN -> -10;
-            default -> 0;
-        };
-        if (steps != 0) {
-            commit(steps);
-            cx.preventDefault();
-            cx.stopPropagation();
-        }
-    }
-
-    private Widget stepper(TextField editor, int direction) {
-        boolean up = direction > 0;
-        return SwitchWidget.of(Signal.computed(() -> locked.get() || (up ? source.get() >= max : source.get() <= min)),
-                disabled -> editor.button(up ? StandardIcon.PLUS : StandardIcon.MINUS,
-                        up ? "Increment" : "Decrement", () -> commit(direction)).disabled(disabled));
-    }
-
-    @Override protected Widget build(BuildContext cx) {
-        var editor = TextField.controlled(Signal.computed(this::display), draft::set)
-                .inputMode(IMEInputMode.NUMERIC).size(size).invalid(invalid).readOnly(locked.peek())
-                .onSubmit(() -> commit(0));
-        field = editor;
-        if (semanticName() != null) editor.input().semanticName(semanticName());
-        var suffix = FormField.caption(environment(), () -> unit);
-        suffix.style(s -> s.fontSize(12).bind(StyleKey.FOREGROUND,
-                () -> Theme.from(environment()).palette().textSecondary()));
-        editor.accessory(FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(suffix, stepper(editor, -1), stepper(editor, 1)));
-        return editor;
+    @Override
+    protected Widget createWidget() {
+        var field = source != null
+                ? NumberFieldWidget.controlled(source, Objects.requireNonNull(onChange))
+                : NumberFieldWidget.of(initial);
+        if (min != null && max != null) field.range(min, max);
+        if (step != null) field.step(step);
+        if (adaptiveStep != null) field.adaptiveStep(adaptiveStep);
+        if (evaluateExpressions != null) field.evaluateExpressions(evaluateExpressions);
+        if (minDigits != null && maxDigits != null) field.fractionDigits(minDigits, maxDigits);
+        if (suffix != null) field.suffix(suffix);
+        if (size != null) field.size(size);
+        if (readOnly != null) field.readOnly(readOnly);
+        if (wheelFocusPolicy != null) field.wheelFocusPolicy(wheelFocusPolicy);
+        return field;
     }
 }

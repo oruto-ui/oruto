@@ -80,17 +80,17 @@ import org.glavo.oruto.spi.gpu.GPUCullMode;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.ColorPicker;
-import org.glavo.oruto.widgets.IconButton;
+import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.SegmentedControl;
 import org.glavo.oruto.widgets.SegmentOption;
-import org.glavo.oruto.widgets.Slider;
+import org.glavo.oruto.widgets.SliderWidget;
 import org.glavo.oruto.widgets.svg.SVGIcons;
 import org.glavo.oruto.widgets.editor.TextArea;
 import org.glavo.oruto.widgets.FormField;
-import org.glavo.oruto.widgets.ComboBox;
-import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.ComboBoxWidget;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.print.PDFDocument;
 import org.glavo.oruto.print.PDFExportOptions;
 import org.glavo.oruto.print.PDFMetadata;
@@ -203,14 +203,14 @@ final class GraphicsStudioTabs {
 
         var spinner = new AutoRotate3DHost(autoRotate, spinAngle, viewport);
 
-        var resetBtn = ActionButton.of(m.gr3dReset(), viewport::resetView)
+        var resetBtn = ActionButtonWidget.of(m.gr3dReset(), viewport::resetView)
                 .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY);
-        var litToggle = ToggleSwitch.controlled(m.gr3dLit(), lit, lit::set);
-        var rotateToggle = ToggleSwitch.controlled(m.gr3dAutorotate(), autoRotate, on -> {
+        var litToggle = ToggleSwitchWidget.controlled(m.gr3dLit(), lit, lit::set);
+        var rotateToggle = ToggleSwitchWidget.controlled(m.gr3dAutorotate(), autoRotate, on -> {
             autoRotate.set(on);
             spinner.markDirty(DirtyDomain.PAINT);
         });
-        var gpuToggle = ToggleSwitch.controlled(m.gr3dHw(), useGpu3d, on -> {
+        var gpuToggle = ToggleSwitchWidget.controlled(m.gr3dHw(), useGpu3d, on -> {
             useGpu3d.set(on);
             viewport.preferHardwareGPU(on);
         });
@@ -313,11 +313,11 @@ final class GraphicsStudioTabs {
         var canvas = new InteractiveVectorCanvas(dashed, blend);
 
         var controls = FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ToggleSwitch.controlled(m.grDashed(), dashed, dashed::set),
-                FlexItemWidget.grow(1).applyTo(ComboBox.controlled(
+                ToggleSwitchWidget.controlled(m.grDashed(), dashed, dashed::set),
+                FlexItemWidget.grow(1).applyTo(ComboBoxWidget.controlled(
                         List.of(BlendMode.SRC_OVER, BlendMode.MULTIPLY, BlendMode.SCREEN, BlendMode.OVERLAY),
                         BlendMode::name, blend, blend::set)),
-                ActionButton.of(m.grResetCurve(), canvas::resetCurve)
+                ActionButtonWidget.of(m.grResetCurve(), canvas::resetCurve)
                         .size(ControlSize.S).controlStyle(ControlStyle.QUIET));
 
         return GalleryComponents.surfaceCard(
@@ -334,7 +334,7 @@ final class GraphicsStudioTabs {
         var fpsText = Signal.of(m.grBenchStats(0, 0f));
         var canvas = new StressBenchmarkCanvas(state, fpsText);
 
-        var runBtn = ActionButton.of(m.grBenchRun(), () -> {
+        var runBtn = ActionButtonWidget.of(m.grBenchRun(), () -> {
             boolean next = !state.benchRunning.peek();
             state.benchRunning.set(next);
             canvas.markDirty(DirtyDomain.PAINT);
@@ -800,14 +800,14 @@ final class GraphicsStudioTabs {
         var preview = new SVGStudioPreview(docSignal, zoom, tint);
 
         var iconRow = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                IconButton.custom(SVGIcons.painter(sparkDoc), "Spark", () -> applySource.accept(SVG_ICON_SPARK)),
-                IconButton.custom(SVGIcons.painter(layersDoc), "Layers", () -> applySource.accept(SVG_ICON_LAYERS)),
-                IconButton.custom(SVGIcons.painter(compassDoc), "Compass", () -> applySource.accept(SVG_ICON_COMPASS)),
-                IconButton.custom(SVGIcons.painter(penDoc), "Pen", () -> applySource.accept(SVG_ICON_PEN)));
+                IconButtonWidget.custom(SVGIcons.painter(sparkDoc), "Spark", () -> applySource.accept(SVG_ICON_SPARK)),
+                IconButtonWidget.custom(SVGIcons.painter(layersDoc), "Layers", () -> applySource.accept(SVG_ICON_LAYERS)),
+                IconButtonWidget.custom(SVGIcons.painter(compassDoc), "Compass", () -> applySource.accept(SVG_ICON_COMPASS)),
+                IconButtonWidget.custom(SVGIcons.painter(penDoc), "Pen", () -> applySource.accept(SVG_ICON_PEN)));
 
         var editor = TextArea.controlled(source, applySource::accept).rows(8);
 
-        var exportButton = ActionButton.of(m.grSvgExportPdf(), () -> {
+        var exportButton = ActionButtonWidget.of(m.grSvgExportPdf(), () -> {
             var doc = docSignal.peek();
             var scene = doc.toScene(doc.intrinsicSize(), Color.WHITE,
                     SVGRenderOptions.DEFAULT.withCurrentColor(tint.peek()).withFit(SVGAspectFit.CONTAIN));

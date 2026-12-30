@@ -56,7 +56,7 @@ import org.glavo.oruto.spi.surface.SurfaceLifecycleState;
 import org.glavo.oruto.spi.surface.TitlebarCapability;
 import org.glavo.oruto.spi.surface.TitlebarMode;
 import org.glavo.oruto.spi.surface.WindowSurface;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.ToastHost;
 import org.glavo.oruto.core.toast.ToastRequest;
 import org.glavo.oruto.theme.ControlStyle;
@@ -480,7 +480,7 @@ public final class OrutoShowcase {
                 : Objects.requireNonNull(owner.layoutGeometry()).snappedLogicalBounds();
         var anchor = new PopupAnchor(bounds, new Point(0, 6), PopupFlipRule.FLIP_BOTH);
         var m = state.messages();
-        var close = ActionButton.of(m.done(), () -> host.eventLoop().post(this::dismiss))
+        var close = ActionButtonWidget.of(m.done(), () -> host.eventLoop().post(this::dismiss))
                 .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
         var content = FlexWidget.create(FlexDirection.BLOCK).gap(10f).children(
                 GalleryComponents.text(m.ctSummary(), 16f, 600, false),

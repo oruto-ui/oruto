@@ -96,7 +96,7 @@ class InspectorPaneTest {
             var open = Signal.ofBoolean(false);
             var primary = BoxWidget.create();
             var pane = InspectorPane.controlled(open, open::set, () -> primary,
-                    () -> ActionButton.of("Apply", () -> {}))
+                    () -> ActionButtonWidget.of("Apply", () -> {}))
                     .title("Properties").compactPresentation(presentation).compactSheetHeight(220);
             try (var app = HeadlessTestPlatform.create(new Size(600, 800), 1, Color.WHITE)) {
                 app.mount(pane, Environment.empty());

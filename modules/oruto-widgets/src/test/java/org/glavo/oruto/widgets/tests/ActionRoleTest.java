@@ -16,8 +16,8 @@ import org.glavo.oruto.theme.ControlVariant;
 import org.glavo.oruto.theme.PlatformEtiquette;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.Themes;
-import org.glavo.oruto.widgets.ActionButton;
-import org.glavo.oruto.widgets.Dialog;
+import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.DialogWidget;
 import org.glavo.oruto.widgets.Menu;
 import org.glavo.oruto.widgets.MenuItem;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -31,33 +31,33 @@ final class ActionRoleTest {
     /// Checks confirmation ordering under Windows/Linux and macOS etiquette.
     @Test void etiquetteOrdersActions() {
         var actions = List.of(
-                ActionButton.of("More").role(ActionRole.DEFAULT),
-                ActionButton.of("Cancel").role(ActionRole.CANCEL),
-                ActionButton.of("Delete").role(ActionRole.DESTRUCTIVE)
+                ActionButtonWidget.of("More").role(ActionRole.DEFAULT),
+                ActionButtonWidget.of("Cancel").role(ActionRole.CANCEL),
+                ActionButtonWidget.of("Delete").role(ActionRole.DESTRUCTIVE)
         );
-        var win = PlatformEtiquette.WINDOWS_LINUX.orderActions(actions, ActionButton::role);
-        assertEquals(List.of("More", "Delete", "Cancel"), win.stream().map(ActionButton::label).toList());
+        var win = PlatformEtiquette.WINDOWS_LINUX.orderActions(actions, ActionButtonWidget::role);
+        assertEquals(List.of("More", "Delete", "Cancel"), win.stream().map(ActionButtonWidget::label).toList());
 
-        var mac = PlatformEtiquette.MACOS.orderActions(actions, ActionButton::role);
-        assertEquals(List.of("More", "Cancel", "Delete"), mac.stream().map(ActionButton::label).toList());
+        var mac = PlatformEtiquette.MACOS.orderActions(actions, ActionButtonWidget::role);
+        assertEquals(List.of("More", "Cancel", "Delete"), mac.stream().map(ActionButtonWidget::label).toList());
     }
 
     /// Role applies defaults without overwriting explicit variant or style choices.
     @Test void actionButtonRoleAndOverrides() {
-        var untouched = ActionButton.of("Default");
+        var untouched = ActionButtonWidget.of("Default");
         assertEquals(ControlVariant.ACCENT, untouched.variant());
         assertEquals(ControlStyle.FILL, untouched.controlStyle());
         assertEquals(ActionRole.DEFAULT, untouched.role());
 
-        var destructive = ActionButton.of("Erase").role(ActionRole.DESTRUCTIVE);
+        var destructive = ActionButtonWidget.of("Erase").role(ActionRole.DESTRUCTIVE);
         assertEquals(ControlVariant.NEGATIVE, destructive.variant());
         assertEquals(ControlStyle.FILL, destructive.controlStyle());
 
-        var cancel = ActionButton.of("Cancel").role(ActionRole.CANCEL);
+        var cancel = ActionButtonWidget.of("Cancel").role(ActionRole.CANCEL);
         assertEquals(ControlVariant.SECONDARY, cancel.variant());
         assertEquals(ControlStyle.OUTLINE, cancel.controlStyle());
 
-        var overridden = ActionButton.of("Custom")
+        var overridden = ActionButtonWidget.of("Custom")
                 .variant(ControlVariant.PRIMARY)
                 .controlStyle(ControlStyle.QUIET)
                 .role(ActionRole.DESTRUCTIVE);
@@ -91,7 +91,7 @@ final class ActionRoleTest {
     /// Destructive dialog styles confirm button negative and auto-focuses Cancel by default.
     @Test void destructiveDialogAutoFocusesCancel() {
         var confirmed = new AtomicBoolean();
-        var dialog = Dialog.of("Delete file?", BoxWidget.create().fixedSize(100, 24))
+        var dialog = DialogWidget.of("Delete file?", BoxWidget.create().fixedSize(100, 24))
                 .actions("Delete", "Cancel")
                 .confirmRole(ActionRole.DESTRUCTIVE)
                 .onConfirm(() -> confirmed.set(true));
@@ -109,7 +109,7 @@ final class ActionRoleTest {
 
         var focused = ui.runtime().focusManager().currentFocus();
         assertNotNull(focused);
-        var focusedButton = assertInstanceOf(ActionButton.class, focused.widget());
+        var focusedButton = assertInstanceOf(ActionButtonWidget.class, focused.widget());
         assertEquals("Cancel", focusedButton.label());
         assertEquals(ActionRole.CANCEL, focusedButton.role());
         assertFalse(confirmed.get());

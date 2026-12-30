@@ -9,17 +9,17 @@ import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.widgets.CheckState;
-import org.glavo.oruto.widgets.Checkbox;
+import org.glavo.oruto.widgets.CheckboxWidget;
 import org.glavo.oruto.theme.Density;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 import static org.glavo.oruto.theme.material3.M3Drawing.*;
-import static org.glavo.oruto.widgets.Checkbox.*;
+import static org.glavo.oruto.widgets.CheckboxWidget.*;
 
 /// Material Design 3 checkbox (`18x18dp` indicator inside a `40x40dp` circular state-layer halo).
 @NotNullByDefault
-final class M3CheckboxSkin extends M3InteractiveSkin<Checkbox> {
+final class M3CheckboxSkin extends M3InteractiveSkin<CheckboxWidget> {
     /// Cached label layout for the latest measure pass.
     private @Nullable TextLayoutResult caption;
     /// Retains the most recent non-empty mark so unchecking from indeterminate does not flash a checkmark.
@@ -27,7 +27,7 @@ final class M3CheckboxSkin extends M3InteractiveSkin<Checkbox> {
 
     /// Reserves the `48dp` (`40dp` compact) touch target and `bodyLarge` inline caption.
     @Override
-    public LayoutMetrics measure(Checkbox c, LayoutContext cx, BoxConstraints limits) {
+    public LayoutMetrics measure(CheckboxWidget c, LayoutContext cx, BoxConstraints limits) {
         caption = label(c, c.label(), tokens(c).typography().bodyLarge());
         float target = c.theme().density() == Density.COMPACT ? 40f : 48f;
         return measureBox(c, limits, c.label().isEmpty() ? target : target + 4f + advance(c, caption, c.label()), target);
@@ -35,7 +35,7 @@ final class M3CheckboxSkin extends M3InteractiveSkin<Checkbox> {
 
     /// Paints the circular state halo, `18x18dp` box with part overrides, vector mark, label, and focus ring.
     @Override
-    public void paint(Checkbox c, Canvas canvas, Rect box, float scale) {
+    public void paint(CheckboxWidget c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty()) return;
         var tokens = tokens(c);
         var colors = tokens.colors();

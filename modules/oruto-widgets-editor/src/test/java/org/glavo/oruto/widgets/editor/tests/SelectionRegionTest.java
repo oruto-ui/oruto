@@ -15,7 +15,7 @@ import org.glavo.oruto.spi.clipboard.DataTransfer;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.text.CaretAffinity;
 import org.glavo.oruto.text.TextPosition;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.editor.SelectionRegion;
 import org.glavo.oruto.theme.PlatformEtiquette;
 import java.util.Objects;
@@ -58,7 +58,7 @@ final class SelectionRegionTest {
         try (var host = HeadlessTestPlatform.create(new Size(360, 240), 1, Color.WHITE)) {
             var first = TextWidget.of("abcdef");
             var last = TextWidget.of("uvwxyz");
-            var region = new SelectionRegion(ColumnWidget.create().gap(4).children(first, ActionButton.of("Skip"),
+            var region = new SelectionRegion(ColumnWidget.create().gap(4).children(first, ActionButtonWidget.of("Skip"),
                     TextWidget.of("badge").selectable(false), TextWidget.of("middle"), last));
             host.mount(region, env);
             var a = at(first, 2);

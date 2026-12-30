@@ -15,7 +15,7 @@ import org.glavo.oruto.spi.nativeview.*;
 import org.glavo.oruto.spi.surface.*;
 import org.glavo.oruto.webview.*;
 import org.glavo.oruto.webview.spi.*;
-import org.glavo.oruto.widgets.Dialog;
+import org.glavo.oruto.widgets.DialogWidget;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
@@ -160,7 +160,7 @@ public class WebViewCoreTest {
             var surface = host.createWindow(new WindowDescriptor("Test", new Size(320,180), true,true));
             surface.setNativeViewHost(slot);
             try (var session = session(host, surface)) {
-                var dialog = Dialog.of("Modal", BoxWidget.create());
+                var dialog = DialogWidget.of("Modal", BoxWidget.create());
                 var view = new NativeViewWidget(new NativeViewSlotConfig("Slot", false));
                 session.mount(org.glavo.oruto.core.widgets.StackWidget.create().children(view, dialog));
                 assertEquals(new IntRect(0,0,640,360), slot.placement.physicalBounds());

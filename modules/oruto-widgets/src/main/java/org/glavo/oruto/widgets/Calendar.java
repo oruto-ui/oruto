@@ -410,10 +410,10 @@ public final class Calendar extends Component {
     /// Builds the calendar header, switchable day/month grid, and optional Today shortcut.
     @Override protected Widget build(BuildContext cx) {
         boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
-        var prevBtn = IconButton.of(rtl ? StandardIcon.CHEVRON_RIGHT : StandardIcon.CHEVRON_LEFT,
+        var prevBtn = IconButtonWidget.of(rtl ? StandardIcon.CHEVRON_RIGHT : StandardIcon.CHEVRON_LEFT,
                 "Previous", () -> stepHeader(-1))
                 .size(ControlSize.S).controlStyle(ControlStyle.QUIET);
-        var nextBtn = IconButton.of(rtl ? StandardIcon.CHEVRON_LEFT : StandardIcon.CHEVRON_RIGHT,
+        var nextBtn = IconButtonWidget.of(rtl ? StandardIcon.CHEVRON_LEFT : StandardIcon.CHEVRON_RIGHT,
                 "Next", () -> stepHeader(1))
                 .size(ControlSize.S).controlStyle(ControlStyle.QUIET);
         var titleBtn = new HeaderToggleButton(this);
@@ -436,7 +436,7 @@ public final class Calendar extends Component {
         children.add(header);
         children.add(body);
         if (showTodayButton) {
-            var todayBtn = ActionButton.of(todayLabel(), () -> {
+            var todayBtn = ActionButtonWidget.of(todayLabel(), () -> {
                 LocalDate today = LocalDate.now();
                 displayedMonth.set(YearMonth.from(today));
                 monthPickerOpen.set(false);

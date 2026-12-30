@@ -1,6 +1,5 @@
 package org.glavo.oruto.widgets.tests;
 
-import static org.glavo.oruto.widgets.UI.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
@@ -14,13 +13,14 @@ import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.theme.PlatformEtiquette;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.Themes;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.ButtonBar;
+import org.glavo.oruto.widgets.ButtonBarWidget;
 import org.glavo.oruto.widgets.ButtonBarItem;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
-/// Verifies {@link ButtonBar} layout ordering, spacer separation, min width, and reactive disabled state.
+/// Verifies {@link ButtonBarWidget} layout ordering, spacer separation, min width, and reactive disabled state.
 @NotNullByDefault
 final class ButtonBarSpecTest {
     private static Environment env(PlatformEtiquette etiquette) {
@@ -33,7 +33,7 @@ final class ButtonBarSpecTest {
     @Test
     void ordersButtonsAndSeparatesLeadingGroupPerPlatform() {
         var saveDisabled = Signal.ofBoolean(true);
-        var spec = buttonBar(
+        var spec = ButtonBar.of(
                 ButtonBarItem.help("Help", () -> {}),
                 ButtonBarItem.secondary("Discard", () -> {}),
                 ButtonBarItem.cancel("Cancel", () -> {}),
@@ -42,12 +42,12 @@ final class ButtonBarSpecTest {
 
         // Windows / Linux: [Help] <---spacer---> [OK, Discard, Cancel]
         var winUi = HeadlessTestPlatform.create(new Size(640, 80), 1f, Color.WHITE);
-        var winBar = (ButtonBar) spec.materialize();
+        var winBar = (ButtonBarWidget) spec.materialize();
         winUi.mount(winBar, env(PlatformEtiquette.WINDOWS_LINUX));
 
         var winButtons = winBar.orderedButtons();
         assertEquals(List.of("Help", "OK", "Discard", "Cancel"),
-                winButtons.stream().map(ActionButton::label).toList());
+                winButtons.stream().map(ActionButtonWidget::label).toList());
         assertTrue(winButtons.get(1).isDisabled(), "Reactive disabled signal must disable OK initially");
         // Verify flexible spacer separates leading Help from trailing OK.
         var helpNode = winUi.findByRoleAndName(SemanticRole.BUTTON, "Help");
@@ -70,13 +70,13 @@ final class ButtonBarSpecTest {
 
         // macOS: [Help, Discard] <---spacer---> [Cancel, OK]
         var macUi = HeadlessTestPlatform.create(new Size(640, 80), 1f, Color.WHITE);
-        var macBar = (ButtonBar) spec.materialize();
+        var macBar = (ButtonBarWidget) spec.materialize();
         macUi.mount(macBar, env(PlatformEtiquette.MACOS));
 
         assertNotSame(winBar, macBar);
         var macButtons = macBar.orderedButtons();
         assertEquals(List.of("Help", "Discard", "Cancel", "OK"),
-                macButtons.stream().map(ActionButton::label).toList());
+                macButtons.stream().map(ActionButtonWidget::label).toList());
         var discardNode = macUi.findByRoleAndName(SemanticRole.BUTTON, "Discard");
         var cancelNode = macUi.findByRoleAndName(SemanticRole.BUTTON, "Cancel");
         assertNotNull(discardNode);

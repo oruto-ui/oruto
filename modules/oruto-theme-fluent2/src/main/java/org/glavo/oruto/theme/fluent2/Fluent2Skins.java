@@ -18,12 +18,12 @@ import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
 import org.glavo.oruto.theme.SkinRegistry;
 import org.glavo.oruto.theme.ThemeAppearance;
-import org.glavo.oruto.widgets.ActionButton;
-import org.glavo.oruto.widgets.IconButton;
-import org.glavo.oruto.widgets.ProgressBar;
+import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.IconButtonWidget;
+import org.glavo.oruto.widgets.ProgressBarWidget;
 import org.glavo.oruto.widgets.ScrollBar;
-import org.glavo.oruto.widgets.Slider;
-import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.SliderWidget;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Lookless Microsoft Fluent 2 control skins with 1px top-light gradient borders and pill indicators.
@@ -31,11 +31,11 @@ import org.jetbrains.annotations.NotNullByDefault;
 final class Fluent2Skins {
     /// Immutable skin registry shared across all Fluent 2 theme presets.
     static final SkinRegistry REGISTRY = SkinRegistry.EMPTY
-            .with(ActionButton.class, Fluent2ActionButtonSkin::new)
-            .with(IconButton.class, Fluent2IconButtonSkin::new)
-            .with(ToggleSwitch.class, Fluent2ToggleSwitchSkin::new)
-            .with(Slider.class, Fluent2SliderSkin::new)
-            .with(ProgressBar.class, Fluent2ProgressBarSkin::new)
+            .with(ActionButtonWidget.class, Fluent2ActionButtonSkin::new)
+            .with(IconButtonWidget.class, Fluent2IconButtonSkin::new)
+            .with(ToggleSwitchWidget.class, Fluent2ToggleSwitchSkin::new)
+            .with(SliderWidget.class, Fluent2SliderSkin::new)
+            .with(ProgressBarWidget.class, Fluent2ProgressBarSkin::new)
             .with(ScrollBar.class, Fluent2ScrollBarSkin::new);
 
     /// Static registry holder only.
@@ -43,8 +43,8 @@ final class Fluent2Skins {
 
     /// Fluent 2 `4dp` button with 1px top-light gradient elevation border.
     @NotNullByDefault
-    private static final class Fluent2ActionButtonSkin implements ControlSkin<ActionButton> {
-        @Override public LayoutMetrics measure(ActionButton c, LayoutContext cx, BoxConstraints limits) {
+    private static final class Fluent2ActionButtonSkin implements ControlSkin<ActionButtonWidget> {
+        @Override public LayoutMetrics measure(ActionButtonWidget c, LayoutContext cx, BoxConstraints limits) {
             var theme = c.theme();
             float h = theme.height(c.size());
             var text = c.shapeText(c.label(), theme.fontSize(c.size()));
@@ -56,7 +56,7 @@ final class Fluent2Skins {
             return LayoutMetrics.of(size.width(), size.height());
         }
 
-        @Override public void paint(ActionButton c, Canvas canvas, Rect box, float scale) {
+        @Override public void paint(ActionButtonWidget c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
             var theme = c.theme();
             var p = theme.palette();
@@ -95,14 +95,14 @@ final class Fluent2Skins {
 
     /// Fluent 2 compact square icon button with gradient border on hover/fill.
     @NotNullByDefault
-    private static final class Fluent2IconButtonSkin implements ControlSkin<IconButton> {
-        @Override public LayoutMetrics measure(IconButton c, LayoutContext cx, BoxConstraints limits) {
+    private static final class Fluent2IconButtonSkin implements ControlSkin<IconButtonWidget> {
+        @Override public LayoutMetrics measure(IconButtonWidget c, LayoutContext cx, BoxConstraints limits) {
             float side = c.theme().height(ControlSize.M);
             var size = limits.constrain(new org.glavo.oruto.base.geometry.Size(side, side));
             return LayoutMetrics.of(size.width(), size.height());
         }
 
-        @Override public void paint(IconButton c, Canvas canvas, Rect box, float scale) {
+        @Override public void paint(IconButtonWidget c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
             var theme = c.theme();
             var p = theme.palette();
@@ -121,8 +121,8 @@ final class Fluent2Skins {
 
     /// Fluent 2 pill ToggleSwitch with outlined thumb when off, filled accent thumb when on, and part-style parity.
     @NotNullByDefault
-    private static final class Fluent2ToggleSwitchSkin implements ControlSkin<ToggleSwitch> {
-        @Override public LayoutMetrics measure(ToggleSwitch c, LayoutContext cx, BoxConstraints limits) {
+    private static final class Fluent2ToggleSwitchSkin implements ControlSkin<ToggleSwitchWidget> {
+        @Override public LayoutMetrics measure(ToggleSwitchWidget c, LayoutContext cx, BoxConstraints limits) {
             float labelW = 0f;
             if (!c.label().isEmpty()) {
                 var text = c.shapeText(c.label(), c.theme().fontSize(ControlSize.M));
@@ -132,25 +132,25 @@ final class Fluent2Skins {
             return LayoutMetrics.of(size.width(), size.height());
         }
 
-        @Override public void paint(ToggleSwitch c, Canvas canvas, Rect box, float scale) {
+        @Override public void paint(ToggleSwitchWidget c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
             var p = c.theme().palette();
             boolean disabled = c.isEffectivelyDisabled();
             boolean on = c.visualChecked();
             boolean hovered = !disabled && c.hasPseudoState(PseudoState.HOVERED);
             var trackRect = new Rect(box.x(), box.centerY() - 10f, 40f, 20f);
-            var track = c.partShape(ToggleSwitch.TRACK, RoundedRect.of(trackRect, CornerRadii.all(10f)));
-            canvas.fillRoundedRect(track, c.partBrush(ToggleSwitch.TRACK, on ? p.accent() : p.surface()));
-            c.paintPartBorder(ToggleSwitch.TRACK, canvas, track, on ? 0f : 1f, p.borderStrong());
+            var track = c.partShape(ToggleSwitchWidget.TRACK, RoundedRect.of(trackRect, CornerRadii.all(10f)));
+            canvas.fillRoundedRect(track, c.partBrush(ToggleSwitchWidget.TRACK, on ? p.accent() : p.surface()));
+            c.paintPartBorder(ToggleSwitchWidget.TRACK, canvas, track, on ? 0f : 1f, p.borderStrong());
             float thumbR = hovered ? 6.5f : 5.5f;
             float cx = on ? trackRect.maxX() - 10f : trackRect.x() + 10f;
             var thumbRect = new Rect(cx - thumbR, trackRect.centerY() - thumbR, thumbR * 2f, thumbR * 2f);
-            c.paintPartCircle(ToggleSwitch.THUMB, canvas, thumbRect,
+            c.paintPartCircle(ToggleSwitchWidget.THUMB, canvas, thumbRect,
                     on ? p.onAccent() : p.textSecondary(), 0f, p.border(), null);
             if (!c.label().isEmpty()) {
                 var text = c.shapeText(c.label(), c.theme().fontSize(ControlSize.M));
                 if (text != null) {
-                    Color ink = c.partInk(ToggleSwitch.LABEL, disabled ? p.textDisabled() : p.textPrimary());
+                    Color ink = c.partInk(ToggleSwitchWidget.LABEL, disabled ? p.textDisabled() : p.textPrimary());
                     canvas.drawGlyphRuns(text.glyphRuns(), trackRect.maxX() + 8f,
                             box.centerY() - text.extent().height() * 0.5f, Brush.solid(ink));
                 }
@@ -161,18 +161,18 @@ final class Fluent2Skins {
 
     /// Fluent 2 Slider with thin rounded track, concentric circular thumb, optional value bubble, and part-style parity.
     @NotNullByDefault
-    private static final class Fluent2SliderSkin implements ControlSkin<Slider> {
+    private static final class Fluent2SliderSkin implements ControlSkin<SliderWidget> {
         /// Space reserved above the track when the value bubble is visible.
-        private static float bubbleSpace(Slider c) {
+        private static float bubbleSpace(SliderWidget c) {
             return c.showValueBubble() ? c.theme().fontSize(ControlSize.S) * 1.5f + 12f : 0f;
         }
 
-        @Override public LayoutMetrics measure(Slider c, LayoutContext cx, BoxConstraints limits) {
+        @Override public LayoutMetrics measure(SliderWidget c, LayoutContext cx, BoxConstraints limits) {
             var size = limits.constrain(new Size(160f, 24f + bubbleSpace(c)));
             return LayoutMetrics.of(size.width(), size.height());
         }
 
-        @Override public void paint(Slider c, Canvas canvas, Rect box, float scale) {
+        @Override public void paint(SliderWidget c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
             var p = c.theme().palette();
             float reserve = box.height() >= 24f + bubbleSpace(c) ? bubbleSpace(c) : 0f;
@@ -184,21 +184,21 @@ final class Fluent2Skins {
             fraction = Math.clamp(fraction, 0f, 1f);
             float thumbX = startX + fraction * span;
             var trackRect = new Rect(startX, trackY, span, 4f);
-            var rail = c.partShape(Slider.TRACK, RoundedRect.of(trackRect, CornerRadii.all(2f)));
-            canvas.fillRoundedRect(rail, c.partBrush(Slider.TRACK, p.border()));
-            c.paintPartBorder(Slider.TRACK, canvas, rail, 0f, p.border());
+            var rail = c.partShape(SliderWidget.TRACK, RoundedRect.of(trackRect, CornerRadii.all(2f)));
+            canvas.fillRoundedRect(rail, c.partBrush(SliderWidget.TRACK, p.border()));
+            c.paintPartBorder(SliderWidget.TRACK, canvas, rail, 0f, p.border());
             float fillW = Math.max(0f, thumbX - startX);
             if (fillW > 0f) {
                 var fillRect = new Rect(startX, trackY, fillW, 4f);
-                canvas.fillRoundedRect(c.partShape(Slider.INDICATOR, RoundedRect.of(fillRect, CornerRadii.all(2f))),
-                        c.partBrush(Slider.INDICATOR, p.accent()));
+                canvas.fillRoundedRect(c.partShape(SliderWidget.INDICATOR, RoundedRect.of(fillRect, CornerRadii.all(2f))),
+                        c.partBrush(SliderWidget.INDICATOR, p.accent()));
             }
             var thumbRect = new Rect(thumbX - 9f, body.centerY() - 9f, 18f, 18f);
-            if (c.hasPartStyle(Slider.THUMB, StyleKey.BACKGROUND)
-                    || c.hasPartStyle(Slider.THUMB, StyleKey.BORDER_COLOR)
-                    || c.hasPartStyle(Slider.THUMB, StyleKey.BORDER_WIDTH)
-                    || c.hasPartStyle(Slider.THUMB, StyleKey.SHADOW)) {
-                c.paintPartCircle(Slider.THUMB, canvas, thumbRect, p.surface(), 1f, p.border(), null);
+            if (c.hasPartStyle(SliderWidget.THUMB, StyleKey.BACKGROUND)
+                    || c.hasPartStyle(SliderWidget.THUMB, StyleKey.BORDER_COLOR)
+                    || c.hasPartStyle(SliderWidget.THUMB, StyleKey.BORDER_WIDTH)
+                    || c.hasPartStyle(SliderWidget.THUMB, StyleKey.SHADOW)) {
+                c.paintPartCircle(SliderWidget.THUMB, canvas, thumbRect, p.surface(), 1f, p.border(), null);
             } else {
                 canvas.fillCircle(thumbX, body.centerY(), 9f, Brush.solid(p.surface()));
                 canvas.strokeRoundedRect(RoundedRect.of(thumbRect, CornerRadii.all(9f)), 1f, Brush.solid(p.border()));
@@ -214,9 +214,9 @@ final class Fluent2Skins {
             float pillX = Math.clamp(thumbX - pillW * 0.5f, box.x(), box.maxX() - pillW);
             float pillY = body.y() - pillH - 2f;
             var pillRect = new Rect(pillX, pillY, pillW, pillH);
-            var bubbleShape = c.partShape(Slider.VALUE_BUBBLE, RoundedRect.of(pillRect, CornerRadii.all(pillH * 0.5f)));
-            canvas.fillRoundedRect(bubbleShape, c.partBrush(Slider.VALUE_BUBBLE, p.accent()));
-            Color ink = c.partInk(Slider.VALUE_BUBBLE, p.onAccent());
+            var bubbleShape = c.partShape(SliderWidget.VALUE_BUBBLE, RoundedRect.of(pillRect, CornerRadii.all(pillH * 0.5f)));
+            canvas.fillRoundedRect(bubbleShape, c.partBrush(SliderWidget.VALUE_BUBBLE, p.accent()));
+            Color ink = c.partInk(SliderWidget.VALUE_BUBBLE, p.onAccent());
             canvas.drawGlyphRuns(text.glyphRuns(),
                     pillRect.centerX() - text.extent().width() * 0.5f,
                     pillRect.centerY() - text.extent().height() * 0.5f,
@@ -226,26 +226,26 @@ final class Fluent2Skins {
 
     /// Fluent 2 thin `3dp` rounded ProgressBar with part-style parity.
     @NotNullByDefault
-    private static final class Fluent2ProgressBarSkin implements ControlSkin<ProgressBar> {
-        @Override public LayoutMetrics measure(ProgressBar c, LayoutContext cx, BoxConstraints limits) {
+    private static final class Fluent2ProgressBarSkin implements ControlSkin<ProgressBarWidget> {
+        @Override public LayoutMetrics measure(ProgressBarWidget c, LayoutContext cx, BoxConstraints limits) {
             var size = limits.constrain(new Size(160f, 4f));
             return LayoutMetrics.of(size.width(), size.height());
         }
 
-        @Override public void paint(ProgressBar c, Canvas canvas, Rect box, float scale) {
+        @Override public void paint(ProgressBarWidget c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
             var p = c.theme().palette();
             var trackRect = new Rect(box.x(), box.centerY() - 1.5f, box.width(), 3f);
-            var rail = c.partShape(ProgressBar.TRACK, RoundedRect.of(trackRect, CornerRadii.all(1.5f)));
-            canvas.fillRoundedRect(rail, c.partBrush(ProgressBar.TRACK, p.borderSubtle()));
-            c.paintPartBorder(ProgressBar.TRACK, canvas, rail, 0f, p.border());
+            var rail = c.partShape(ProgressBarWidget.TRACK, RoundedRect.of(trackRect, CornerRadii.all(1.5f)));
+            canvas.fillRoundedRect(rail, c.partBrush(ProgressBarWidget.TRACK, p.borderSubtle()));
+            c.paintPartBorder(ProgressBarWidget.TRACK, canvas, rail, 0f, p.border());
             double ratio = Math.clamp(c.value(), 0d, 1d);
             float w = (float) (box.width() * ratio);
             if (w > 0f) {
                 var indRect = new Rect(box.x(), box.centerY() - 1.5f, w, 3f);
-                var ind = c.partShape(ProgressBar.INDICATOR, RoundedRect.of(indRect, CornerRadii.all(1.5f)));
+                var ind = c.partShape(ProgressBarWidget.INDICATOR, RoundedRect.of(indRect, CornerRadii.all(1.5f)));
                 canvas.withClip(rail, clip -> clip.fillRoundedRect(ind,
-                        c.partBrush(ProgressBar.INDICATOR, c.isEffectivelyDisabled() ? p.textDisabled() : p.accent())));
+                        c.partBrush(ProgressBarWidget.INDICATOR, c.isEffectivelyDisabled() ? p.textDisabled() : p.accent())));
             }
         }
     }

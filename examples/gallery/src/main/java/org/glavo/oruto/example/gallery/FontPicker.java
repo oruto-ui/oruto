@@ -57,7 +57,7 @@ import org.glavo.oruto.theme.material3.M3Ripple;
 import org.glavo.oruto.theme.material3.M3StateLayer;
 import org.glavo.oruto.theme.material3.Material3Theme;
 import org.glavo.oruto.theme.material3.Material3Tokens;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.icon.VectorIcons;
 import org.glavo.oruto.theme.ControlSize;
@@ -204,12 +204,12 @@ final class FontPicker {
         });
 
         var footer = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ActionButton.of(m.fontLoadFile(), () -> {
+                ActionButtonWidget.of(m.fontLoadFile(), () -> {
                     dismiss.run();
                     onLoadFontFile.run();
                 }).size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.QUIET),
                 FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
-                ActionButton.of(m.fontReset(), () -> {
+                ActionButtonWidget.of(m.fontReset(), () -> {
                     onSelect.accept(defaultValue(mode));
                     dismiss.run();
                 }).size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.QUIET));

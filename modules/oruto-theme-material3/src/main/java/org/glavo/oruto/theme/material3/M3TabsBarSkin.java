@@ -16,7 +16,7 @@ import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.Tabs;
+import org.glavo.oruto.widgets.TabsWidget;
 import org.glavo.oruto.widgets.icon.VectorIcons;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -25,23 +25,23 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 
 /// Material Design 3 tab strip with surface background, bottom divider, and rounded-top active indicator pill.
 @NotNullByDefault
-final class M3TabsBarSkin<K> extends Tabs.Skin<K> {
+final class M3TabsBarSkin<K> extends TabsWidget.Skin<K> {
     /// Contact and transition state for this presentation.
     private final M3Feedback feedback = new M3Feedback();
     /// Cached `titleSmall` shaped labels aligned with `c.items()`.
     private final List<@Nullable TextLayoutResult> captions = new ArrayList<>();
 
     /// Observes pointer input independently of selection.
-    @Override public void onPointer(Tabs.Bar<K> c, RoutedEventContext<PointerEvent> cx) {
+    @Override public void onPointer(TabsWidget.Bar<K> c, RoutedEventContext<PointerEvent> cx) {
         feedback.pointer(c, cx);
     }
 
     /// Releases unfinished transitions on replacement.
-    @Override public void uninstall(Tabs.Bar<K> c) { feedback.detach(); }
+    @Override public void uninstall(TabsWidget.Bar<K> c) { feedback.detach(); }
 
     /// Measures tabs at MD3 `64dp` when icons are stacked above labels, or `48dp` for text-only tabs.
     @Override
-    public LayoutMetrics measure(Tabs.Bar<K> c, LayoutContext cx, BoxConstraints limits) {
+    public LayoutMetrics measure(TabsWidget.Bar<K> c, LayoutContext cx, BoxConstraints limits) {
         captions.clear();
         var role = tokens(c).typography().titleSmall();
         boolean hasIcon = false;
@@ -58,7 +58,7 @@ final class M3TabsBarSkin<K> extends Tabs.Skin<K> {
 
     /// Paints tabs with MD3 state-layer hover/press feedback and active primary indicator bar.
     @Override
-    public void paint(Tabs.Bar<K> c, Canvas canvas, Rect box, float scale) {
+    public void paint(TabsWidget.Bar<K> c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty()) return;
         var tokens = tokens(c);
         var colors = tokens.colors();
@@ -136,7 +136,7 @@ final class M3TabsBarSkin<K> extends Tabs.Skin<K> {
     }
 
     /// Places the `3dp`-tall MD3 active indicator pill centered along the tab's block-end edge.
-    private Rect indicator(Tabs.Bar<K> c, Rect tab, float contentSpan) {
+    private Rect indicator(TabsWidget.Bar<K> c, Rect tab, float contentSpan) {
         var spec = tokens(c).motion().defaultSpatial();
         float center = feedback.spring("center").animateTo(c, c.isVerticalWriting() ? tab.centerY() : tab.centerX(), spec);
         float tabSpan = c.isVerticalWriting() ? tab.height() : tab.width();

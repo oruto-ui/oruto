@@ -1,255 +1,57 @@
 package org.glavo.oruto.widgets;
 
-import org.glavo.oruto.base.geometry.*;
-import org.glavo.oruto.base.reactive.*;
-import org.glavo.oruto.core.control.*;
-import org.glavo.oruto.core.environment.Environment;
-import org.glavo.oruto.core.focus.FocusEditable;
-import org.glavo.oruto.core.focus.FocusTarget;
-import org.glavo.oruto.core.input.*;
-import org.glavo.oruto.core.layout.*;
-import org.glavo.oruto.core.semantics.*;
-import org.glavo.oruto.core.style.*;
-import org.glavo.oruto.scene.*;
-import org.glavo.oruto.spi.surface.CursorShape;
-import org.glavo.oruto.text.*;
-import org.glavo.oruto.theme.*;
-import org.jetbrains.annotations.*;
+import java.util.Objects;
+import java.util.function.Consumer;
+import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.util.function.*;
-
-/// Single-value slider. A zero step enables continuous motion.
+/// Immutable declarative specification for {@link SliderWidget}.
 @NotNullByDefault
-public final class Slider extends ThemedControl<Slider> implements FocusEditable {
-    /// Track supports BACKGROUND, BORDER_COLOR, BORDER_WIDTH and CORNER_RADII.
-    public static final PartId TRACK = PartId.of("Track");
-    /// Indicator supports BACKGROUND and CORNER_RADII.
-    public static final PartId INDICATOR = PartId.of("Indicator");
-    /// Thumb supports BACKGROUND, BORDER_COLOR, BORDER_WIDTH, FOREGROUND and SHADOW.
-    public static final PartId THUMB = PartId.of("Thumb");
-    /// Value bubble supports BACKGROUND, FOREGROUND and CORNER_RADII.
-    public static final PartId VALUE_BUBBLE = PartId.of("ValueBubble");
+public final class Slider extends AbstractWidgetSpec<Slider> {
+    /// Range bounds and step.
+    private final double min, max, step, initial;
+    /// Optional external reactive value signal.
+    private final @Nullable ReadableSignal<Double> source;
+    /// Optional change listener.
+    private final @Nullable Consumer<Double> onChange;
 
-    /// Keeps the drag cursor when an application supplies a local sheet.
-    private static final StyleSheet DEFAULT_STYLE = new StyleBuilder().cursor(CursorShape.GRAB)
-            .pseudo(PseudoState.PRESSED, p -> p.cursor(CursorShape.GRABBING)).build();
-
-    /// Supplies the default grab and drag cursors.
-    @Override protected StyleSheet defaultStyle() { return DEFAULT_STYLE; }
-
-    /// The enabled slider edits as a single stop.
-    @Override public boolean supportsEditMode(@Nullable PartId part) {
-        return part == null && !isEffectivelyDisabled();
-    }
-
-    /// Applies steps using the configured keyboard increment.
-    @Override public boolean handleEditStep(@Nullable PartId part, int delta) {
-        if (!supportsEditMode(part)) return false;
-        move(delta);
-        return true;
-    }
-
-    private final double min, max, step;
-    private final ReadableSignal<Double> source;
-    private final @Nullable Signal<Double> local;
-    private Consumer<Double> change;
-    private boolean ticks, bubble, wheel;
-    private int pointer = -1;
-    private DoubleFunction<String> format = v -> BigDecimal.valueOf(v).setScale(2, RoundingMode.HALF_UP)
-            .stripTrailingZeros().toPlainString();
-
-    private Slider(double min, double max, double step, double initial,
-                   @Nullable ReadableSignal<Double> external, Consumer<Double> listener) {
-        super(new Behavior(), new Skin());
-        if (!(max > min) || !Double.isFinite(max - min) || !Double.isFinite(step)
-                || step < 0 || !Double.isFinite(initial)) throw new IllegalArgumentException("Invalid slider range");
+    /// Constructs a slider spec.
+    private Slider(WidgetModifiers modifiers, double min, double max, double step, double initial,
+                       @Nullable ReadableSignal<Double> source, @Nullable Consumer<Double> onChange) {
+        super(modifiers);
         this.min = min;
         this.max = max;
         this.step = step;
-        local = external == null ? Signal.of(snap(initial)) : null;
-        source = external == null ? java.util.Objects.requireNonNull(local) : external;
-        change = listener;
+        this.initial = initial;
+        this.source = source;
+        this.onChange = onChange;
     }
 
+    /// Creates an uncontrolled slider spec.
     public static Slider of(double min, double max, double step, double initial) {
-        return new Slider(min, max, step, initial, null, ignored -> {});
+        return new Slider(WidgetModifiers.EMPTY, min, max, step, initial, null, null);
     }
+
+    /// Creates a controlled slider spec.
     public static Slider controlled(double min, double max, double step,
-                                    ReadableSignal<Double> source, Consumer<Double> listener) {
-        return new Slider(min, max, step, source.peek(), source, listener);
+                                        ReadableSignal<Double> source, Consumer<Double> onChange) {
+        return new Slider(WidgetModifiers.EMPTY, min, max, step, 0,
+                Objects.requireNonNull(source, "source"), Objects.requireNonNull(onChange, "onChange"));
     }
 
-    public Slider onChange(Consumer<Double> listener) { change = listener; return this; }
-    public Slider showTicks(boolean enabled) { ticks = enabled; return this; }
-    public Slider showValueBubble(boolean enabled) { bubble = enabled; return this; }
-    public Slider formatValue(DoubleFunction<String> formatter) { format = formatter; return this; }
-    public Slider wheelEnabled(boolean enabled) { wheel = enabled; return this; }
-    public double value() { return Math.clamp(source.peek(), min, max); }
-
-    /// Inclusive lower endpoint.
-    public double min() { return min; }
-
-    /// Inclusive upper endpoint.
-    public double max() { return max; }
-
-    /// Snap interval, or zero for continuous values.
-    public double step() { return step; }
-
-    /// Whether tick marks are requested.
-    public boolean showTicks() { return ticks; }
-
-    /// Whether the value bubble is enabled.
-    public boolean showValueBubble() { return bubble; }
-
-    /// Current value formatted for display.
-    public String formattedValue() { return format.apply(value()); }
-
-    /// Whether a pointer is adjusting the value.
-    public boolean isDragging() { return pointer >= 0; }
-
-    @Override protected void onMount() {
-        super.onMount();
-        watchPaint(source::get);
-    }
-    @Override public boolean hasDynamicHitGeometry() { return false; }
-    @Override protected void onUnmount() { pointer = -1; super.onUnmount(); }
-    @Override public SemanticRole semanticRole() { return SemanticRole.SLIDER; }
-    @Override public Double semanticValueMin() { return min; }
-    @Override public Double semanticValueMax() { return max; }
-    @Override public Double semanticValueNow() { return value(); }
-    @Override public boolean isOverlay() {
-        return bubble && (pointer >= 0 || (pseudoStateMask() & (PseudoState.FOCUS_VISIBLE.mask() | PseudoState.EDITED.mask())) != 0);
+    @Override
+    protected Slider withModifiers(WidgetModifiers next) {
+        return new Slider(next, min, max, step, initial, source, onChange);
     }
 
-    private boolean vertical() { return environment().get(Environment.WRITING_MODE).isVertical(); }
-    private boolean rtl() { return !vertical() && environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL; }
-    private double snap(double raw) {
-        if (raw <= min || raw >= max || step == 0) return Math.clamp(raw, min, max);
-        var start = BigDecimal.valueOf(min);
-        var increment = BigDecimal.valueOf(step);
-        var count = BigDecimal.valueOf(raw).subtract(start).divide(increment, 0, RoundingMode.HALF_UP);
-        return Math.min(max, start.add(increment.multiply(count)).doubleValue());
-    }
-    private void update(double raw) {
-        double next = snap(raw);
-        if (next == value()) return;
-        if (local != null) local.set(next);
-        change.accept(next);
-    }
-    private void move(int count) {
-        update(value() + count * (step == 0 ? (max - min) / 100 : step));
-    }
-    /// Projects a captured press onto the untransformed track.
-    private void track(RoutedEventContext<PointerEvent> cx) {
-        var b = hitEntry().worldBounds();
-        float offset = vertical() ? b.height() - cx.localY() : rtl() ? b.width() - cx.localX() : cx.localX();
-        double fraction = (offset - 10) / Math.max(1d, (vertical() ? b.height() : b.width()) - 20);
-        update(min + fraction * (max - min));
-    }
-
-    @NotNullByDefault
-    private static final class Behavior implements ControlBehavior<Slider> {
-        @Override public void pointer(Slider c, RoutedEventContext<PointerEvent> cx) {
-            var e = cx.event();
-            var dispatcher = c.runtime().inputDispatcher();
-            if (e.action() == PointerAction.SCROLL && c.wheel && e.scrollDeltaY() != 0) {
-                c.move(e.scrollDeltaY() < 0 ? 1 : -1);
-            } else if (e.action() == PointerAction.DOWN && e.button() <= 1 && c.pointer < 0) {
-                c.runtime().focusManager().requestFocus(new FocusTarget(c), false);
-                c.pointer = e.pointerId();
-                dispatcher.setPointerCapture(c.pointer, c, null);
-                c.setPseudoState(PseudoState.PRESSED, true);
-                c.track(cx);
-            } else if (e.pointerId() == c.pointer && e.action() == PointerAction.MOVE) {
-                c.track(cx);
-            } else if (e.pointerId() == c.pointer && (e.action() == PointerAction.UP || e.action() == PointerAction.CANCEL)) {
-                dispatcher.releasePointerCapture(c.pointer);
-                c.pointer = -1;
-                c.setPseudoState(PseudoState.PRESSED, false);
-            } else return;
-            cx.preventDefault();
-            cx.stopPropagation();
-        }
-
-        @Override public void key(Slider c, RoutedEventContext<KeyEvent> cx) {
-            if (cx.event().action() == KeyAction.UP) return;
-            switch (cx.event().physicalKey()) {
-                case HOME -> c.update(c.min);
-                case END -> c.update(c.max);
-                case PAGE_UP -> c.move(10);
-                case PAGE_DOWN -> c.move(-10);
-                case UP -> c.move(1);
-                case DOWN -> c.move(-1);
-                case RIGHT -> c.move(c.rtl() ? -1 : 1);
-                case LEFT -> c.move(c.rtl() ? 1 : -1);
-                default -> { return; }
-            }
-            cx.preventDefault();
-        }
-
-        @Override public boolean perform(Slider c, @Nullable PartId part, SemanticAction action, @Nullable Object arg) {
-            switch (action) {
-                case INCREMENT -> c.move(1);
-                case DECREMENT -> c.move(-1);
-                case SET_VALUE -> {
-                    if (!(arg instanceof Number n) || !Double.isFinite(n.doubleValue())) return false;
-                    c.update(n.doubleValue());
-                }
-                default -> { return false; }
-            }
-            return true;
-        }
-    }
-
-    @NotNullByDefault
-    private static final class Skin implements ControlSkin<Slider> {
-        @Override public LayoutMetrics measure(Slider c, LayoutContext cx, BoxConstraints limits) {
-            float block = c.theme().height(ControlSize.S);
-            var size = limits.constrain(c.vertical() ? new Size(block, 180) : new Size(180, block));
-            return LayoutMetrics.of(size.width(), size.height());
-        }
-
-        @Override public void paint(Slider c, Canvas canvas, Rect box, float scale) {
-            boolean v = c.vertical(), reverse = v || c.rtl();
-            var theme = c.theme();
-            var p = theme.palette();
-            float length = Math.max(0, (v ? box.height() : box.width()) - 20);
-            float t = (float) ((c.value() - c.min) / (c.max - c.min));
-            float pos = (reverse ? 1 - t : t) * length;
-            float x = v ? box.centerX() : box.x() + 10 + pos;
-            float y = v ? box.y() + 10 + pos : box.centerY();
-            var accent = Brush.solid(c.isEffectivelyDisabled() ? p.textDisabled() : p.accent());
-            var track = c.partShape(TRACK, v ? RoundedRect.of(x - 2, box.y() + 10, 4, length, 2)
-                    : RoundedRect.of(box.x() + 10, y - 2, length, 4, 2));
-            canvas.fillRoundedRect(track, c.partBrush(TRACK,
-                    theme.appearance() == ThemeAppearance.HIGH_CONTRAST ? p.border() : p.surfaceActive()));
-            canvas.fillRoundedRect(c.partShape(INDICATOR, v ? RoundedRect.of(x - 2, y, 4, length * t, 2)
-                    : RoundedRect.of(reverse ? x : box.x() + 10, y - 2, length * t, 4, 2)),
-                    c.partPresented(INDICATOR, StyleKey.BACKGROUND, accent));
-            c.paintPartBorder(TRACK, canvas, track, 0, p.border());
-            double count = (c.max - c.min) / c.step;
-            if (c.ticks && count > 0 && count <= 24) {
-                for (int i = 0; i <= count; i++) {
-                    float d = (float) (length * (reverse ? 1 - i / count : i / count));
-                    canvas.fillCircle(v ? x : box.x() + 10 + d, v ? box.y() + 10 + d : y, 1,
-                            Brush.solid(i / count <= t ? p.onAccent() : p.borderStrong()));
-                }
-            }
-            float r = (c.pseudoStateMask() & (PseudoState.HOVERED.mask() | PseudoState.PRESSED.mask())) != 0 ? 9 : 8;
-            var thumb = new Rect(x - r, y - r, 2 * r, 2 * r);
-            c.paintPartCircle(THUMB, canvas, thumb, p.surfaceElevated(), 2,
-                    c.isEffectivelyDisabled() ? p.textDisabled() : p.accent(), theme.metrics().elevationSm());
-            c.ring(canvas, thumb, r, null, c.partInk(THUMB, p.focusRing()));
-            if (!c.isOverlay()) return;
-            var label = c.shape(c.format.apply(c.value()), 0, WritingMode.HORIZONTAL_TB, theme.fontSize(ControlSize.S));
-            if (label == null) return;
-            float w = label.extent().width(), h = label.extent().height();
-            float left = v ? x + 20 : x - w / 2, top = v ? y - h / 2 : y - 18 - h;
-            canvas.fillRoundedRect(c.partShape(VALUE_BUBBLE, RoundedRect.of(left - 6, top - 3, w + 12, h + 6, 6)),
-                    c.partPresented(VALUE_BUBBLE, StyleKey.BACKGROUND, accent));
-            canvas.drawGlyphRuns(label.glyphRuns(), left, top, Brush.solid(c.partInk(VALUE_BUBBLE, p.onAccent())));
-        }
+    @Override
+    protected Widget createWidget() {
+        return source != null
+                ? SliderWidget.controlled(min, max, step, source, Objects.requireNonNull(onChange))
+                : SliderWidget.of(min, max, step, initial);
     }
 }

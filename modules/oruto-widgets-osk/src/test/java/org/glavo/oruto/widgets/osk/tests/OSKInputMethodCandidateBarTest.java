@@ -9,7 +9,7 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
-import org.glavo.oruto.widgets.TextField;
+import org.glavo.oruto.widgets.TextFieldWidget;
 import org.glavo.oruto.widgets.osk.OSKHost;
 import org.glavo.oruto.widgets.osk.OSKInputMethodEngine;
 import org.glavo.oruto.widgets.osk.OSKInputState;
@@ -76,7 +76,7 @@ final class OSKInputMethodCandidateBarTest {
     /// Typing `"n"`, `"i"` displays candidates and clicking `"\u4f60"` commits it cleanly.
     @Test void preeditAndCandidateSelection() {
         try (var host = HeadlessTestPlatform.create(new Size(800, 600), 1f, Color.WHITE)) {
-            var field = TextField.of("");
+            var field = TextFieldWidget.of("");
             var oskHost = OSKHost.of(field)
                     .triggerPolicy(OSKTriggerPolicy.ALWAYS)
                     .inputMethods(List.of(new MockPinyinEngine()));

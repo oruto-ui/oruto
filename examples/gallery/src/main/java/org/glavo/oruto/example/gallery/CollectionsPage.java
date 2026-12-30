@@ -28,28 +28,28 @@ import org.glavo.oruto.core.widgets.VirtualListWidget;
 import org.glavo.oruto.i18n.LocaleFormatter;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.ActionButton;
-import org.glavo.oruto.widgets.Badge;
+import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.BadgeWidget;
 import org.glavo.oruto.widgets.BadgeVariant;
 import org.glavo.oruto.widgets.CheckState;
-import org.glavo.oruto.widgets.Checkbox;
+import org.glavo.oruto.widgets.CheckboxWidget;
 import org.glavo.oruto.widgets.ContextMenu;
 import org.glavo.oruto.widgets.Draggable;
 import org.glavo.oruto.widgets.DropIndicator;
 import org.glavo.oruto.widgets.DropZone;
 import org.glavo.oruto.widgets.MenuItem;
-import org.glavo.oruto.widgets.Popover;
+import org.glavo.oruto.widgets.PopoverWidget;
 import org.glavo.oruto.widgets.PopoverPlacement;
 import org.glavo.oruto.widgets.SearchField;
 import org.glavo.oruto.widgets.SegmentOption;
 import org.glavo.oruto.widgets.SegmentedControl;
 import org.glavo.oruto.widgets.SplitOrientation;
-import org.glavo.oruto.widgets.SplitPane;
+import org.glavo.oruto.widgets.SplitPaneWidget;
 import org.glavo.oruto.widgets.SplitPaneItem;
 import org.glavo.oruto.widgets.TabItem;
-import org.glavo.oruto.widgets.Tabs;
-import org.glavo.oruto.widgets.TextField;
-import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.TabsWidget;
+import org.glavo.oruto.widgets.TextFieldWidget;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.widgets.collection.ColumnPin;
 import org.glavo.oruto.widgets.collection.TableColumn;
 import org.glavo.oruto.widgets.collection.TreeDataSource;
@@ -97,7 +97,7 @@ final class CollectionsPage {
         }, 12f, 500, true).maxLines(1);
 
         var header = GalleryComponents.pageHeader(m.navData(), null, statusBadge);
-        var tabs = Tabs.controlled(List.of(
+        var tabs = TabsWidget.controlled(List.of(
                 TabItem.of(GalleryState.DATA_TAB_EXPLORER, m.coTabExplorer(), () -> explorerTab(state)),
                 TabItem.of(GalleryState.DATA_TAB_SLIVERS, m.coTabSlivers(), () -> borderedSurface(SliverFeed.build(state))),
                 TabItem.of(GalleryState.DATA_TAB_WORKSPACE, m.coTabWorkspace(), () -> workspaceTab(state)),
@@ -146,12 +146,12 @@ final class CollectionsPage {
                 state.catalogGridView, state.catalogGridView::set).size(ControlSize.S);
         viewSwitch.semanticName(m.coTabExplorer());
 
-        var starBtn = ActionButton.of(m.coStar(), () -> {
+        var starBtn = ActionButtonWidget.of(m.coStar(), () -> {
             @Nullable var entry = selectedEntry(state);
             if (entry != null) state.toggleStar(entry.id());
         }).size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE);
 
-        var clearBtn = ActionButton.of(m.clear(), () -> {
+        var clearBtn = ActionButtonWidget.of(m.clear(), () -> {
             state.gridSelection.clear();
             state.tableSelection.clear();
         }).size(ControlSize.S).controlStyle(ControlStyle.QUIET);
@@ -179,7 +179,7 @@ final class CollectionsPage {
                         .withEditor(ctx -> {
                             var draft = Signal.of(state.ownerOf(ctx.rowValue()));
                             ctx.onCommit(() -> state.setOwner(ctx.rowValue().id(), draft.peek()));
-                            return TextField.controlled(draft, draft::set).size(ControlSize.S);
+                            return TextFieldWidget.controlled(draft, draft::set).size(ControlSize.S);
                         }),
                 new TableColumn<>("footprint", m.coColFootprint(), 96, 68, 160, true,
                         Comparator.comparingInt(GalleryState.CatalogEntry::footprintKb),
@@ -194,8 +194,8 @@ final class CollectionsPage {
                 32, state.tableSelection);
 
         var columnsMenuOpen = Signal.ofBoolean(false);
-        var columnsBtn = Popover.controlled(
-                ActionButton.of(m.coColumns(), columnsMenuOpen::toggle)
+        var columnsBtn = PopoverWidget.controlled(
+                ActionButtonWidget.of(m.coColumns(), columnsMenuOpen::toggle)
                         .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
                 columnsMenuOpen,
                 columnsMenuOpen::set,
@@ -231,7 +231,7 @@ final class CollectionsPage {
         });
         var inspector = inspectorPane(state);
 
-        var split = SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
+        var split = SplitPaneWidget.of(SplitOrientation.HORIZONTAL, List.of(
                 new SplitPaneItem(GalleryComponents.subtlePanel(treePane), 204f, Float.POSITIVE_INFINITY, 0.24f, false),
                 new SplitPaneItem(borderedSurface(centerPane), 320f, Float.POSITIVE_INFINITY, 0.54f, false),
                 new SplitPaneItem(inspector, 192f, Float.POSITIVE_INFINITY, 0.22f, true)));
@@ -260,11 +260,11 @@ final class CollectionsPage {
         for (var meta : metas) {
             var visible = Signal.of(table.isColumnVisible(meta.id()) ? CheckState.CHECKED : CheckState.UNCHECKED);
             var pin = Signal.of(table.columnPin(meta.id()));
-            var check = Checkbox.controlled(meta.label(), visible, next -> {
+            var check = CheckboxWidget.controlled(meta.label(), visible, next -> {
                 visible.set(next);
                 table.setColumnVisible(meta.id(), next == CheckState.CHECKED);
             });
-            var pinBtn = SwitchWidget.of(pin, p -> ActionButton.of(switch (p) {
+            var pinBtn = SwitchWidget.of(pin, p -> ActionButtonWidget.of(switch (p) {
                 case LEFT -> m.coPinLeft();
                 case RIGHT -> m.coPinRight();
                 case NONE -> m.coPinNone();
@@ -280,7 +280,7 @@ final class CollectionsPage {
             rows.add(FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                     .children(FlexItemWidget.grow(1).applyTo(check), pinBtn));
         }
-        rows.add(ActionButton.of(m.coColumnsReset(), () -> {
+        rows.add(ActionButtonWidget.of(m.coColumnsReset(), () -> {
             int centerIdx = 0;
             for (var meta : metas) {
                 table.setColumnVisible(meta.id(), true);
@@ -304,7 +304,7 @@ final class CollectionsPage {
         var m = state.messages();
         var toolbar = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.coBoardHint(), 12.5f, 400, true).maxLines(2)),
-                ActionButton.of(m.coBoardReset(), state::resetKanban)
+                ActionButtonWidget.of(m.coBoardReset(), state::resetKanban)
                         .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE));
 
         var columns = FlexWidget.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
@@ -365,7 +365,7 @@ final class CollectionsPage {
         var content = BoxWidget.create().child(
                 FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.START).children(
                         GalleryComponents.text(card.title(), 12.5f, 600, false).maxLines(2),
-                        Badge.of(card.tag()).variant(BadgeVariant.SOFT)));
+                        BadgeWidget.of(card.tag()).variant(BadgeVariant.SOFT)));
         content.style(s -> s.paddingInline(12f).paddingBlock(10f).rounded(8f).borderWidth(1f)
                 .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(content.environment()).palette().surface()))
                 .bind(StyleKey.BORDER_COLOR, () -> Theme.from(content.environment()).palette().borderSubtle()));
@@ -407,16 +407,16 @@ final class CollectionsPage {
 
         var autoTicker = new StreamAutoTicker(state);
         var toolbar = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ActionButton.of(m.coStreamAdd1(), () -> state.appendStreamEvents(1))
+                ActionButtonWidget.of(m.coStreamAdd1(), () -> state.appendStreamEvents(1))
                         .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL),
-                ActionButton.of(m.coStreamAdd50(), () -> state.appendStreamEvents(50))
+                ActionButtonWidget.of(m.coStreamAdd50(), () -> state.appendStreamEvents(50))
                         .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
-                ToggleSwitch.controlled(m.coStreamAuto(), state.streamAuto, state.streamAuto::set),
-                ActionButton.of(m.coStreamTop(), () -> list.scrollTo(0))
+                ToggleSwitchWidget.controlled(m.coStreamAuto(), state.streamAuto, state.streamAuto::set),
+                ActionButtonWidget.of(m.coStreamTop(), () -> list.scrollTo(0))
                         .size(ControlSize.S).controlStyle(ControlStyle.QUIET),
-                ActionButton.of(m.coStreamBottom(), () -> list.scrollTo(Double.MAX_VALUE / 4))
+                ActionButtonWidget.of(m.coStreamBottom(), () -> list.scrollTo(Double.MAX_VALUE / 4))
                         .size(ControlSize.S).controlStyle(ControlStyle.QUIET),
-                ActionButton.of(m.clear(), state::clearStream)
+                ActionButtonWidget.of(m.clear(), state::clearStream)
                         .size(ControlSize.S).variant(ControlVariant.NEGATIVE).controlStyle(ControlStyle.QUIET),
                 FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
                 GalleryComponents.badge(() -> m.coStreamTotal(state.streamEvents.get().size()),
@@ -463,10 +463,10 @@ final class CollectionsPage {
                     detailRow(m.coColFootprint(), LocaleFormatter.formatInteger(m.locale(), entry.footprintKb()) + " KiB"),
                     detailRow(m.coColLatency(), String.format(m.locale(), "%.2f ms", entry.latencyMs())),
                     GalleryComponents.divider(false),
-                    ActionButton.of(m.coStar(), () -> state.toggleStar(entry.id()))
+                    ActionButtonWidget.of(m.coStar(), () -> state.toggleStar(entry.id()))
                             .bindLabel(() -> state.starredIds.get().contains(entry.id()) ? m.coStarred() : m.coStar())
                             .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.OUTLINE),
-                    ActionButton.of(m.ctCtxCopy(), () -> state.notifyUser(m.coCopiedMsg(entry.name())))
+                    ActionButtonWidget.of(m.ctCtxCopy(), () -> state.notifyUser(m.coCopiedMsg(entry.name())))
                             .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.QUIET));
         });
         return GalleryComponents.subtlePanel(

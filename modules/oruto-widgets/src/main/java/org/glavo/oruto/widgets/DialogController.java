@@ -10,7 +10,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Formal imperative controller for a single mounted {@link Dialog}.
+/// Formal imperative controller for a single mounted {@link DialogWidget}.
 ///
 /// Safe to call {@link #open()} or {@link #close()} before mount or after unmount; supports
 /// transactional handoff across {@code Switch} / locale rebuilds via {@link ControllerAttachment}.

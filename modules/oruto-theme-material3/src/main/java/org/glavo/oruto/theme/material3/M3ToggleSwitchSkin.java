@@ -13,18 +13,18 @@ import org.glavo.oruto.scene.composition.CompositionSlot;
 import org.glavo.oruto.scene.composition.MotionTransformTrack;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.widgets.IndependentCompositionSkin;
-import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.theme.Density;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
 import static org.glavo.oruto.theme.material3.M3Drawing.*;
-import static org.glavo.oruto.widgets.ToggleSwitch.*;
+import static org.glavo.oruto.widgets.ToggleSwitchWidget.*;
 
 /// Material Design 3 `52x32dp` switch with compositor-offloaded thumb slide and checked vector icon.
 @NotNullByDefault
-final class M3ToggleSwitchSkin extends M3InteractiveSkin<ToggleSwitch> implements IndependentCompositionSkin, ToggleSwitch.TrackGeometry {
+final class M3ToggleSwitchSkin extends M3InteractiveSkin<ToggleSwitchWidget> implements IndependentCompositionSkin, ToggleSwitchWidget.TrackGeometry {
     /// The halo follows thumb translation without inheriting its scale.
     private final CompositionSlot haloSlot = CompositionSlot.allocate();
 
@@ -33,11 +33,11 @@ final class M3ToggleSwitchSkin extends M3InteractiveSkin<ToggleSwitch> implement
 
     /// Exact thumb travel between unchecked and checked positions.
     @Override
-    public float thumbTravel(ToggleSwitch control) { return 20f; }
+    public float thumbTravel(ToggleSwitchWidget control) { return 20f; }
 
     /// Reserves the `52x32dp` track, touch halo padding, and optional `bodyLarge` label.
     @Override
-    public LayoutMetrics measure(ToggleSwitch c, LayoutContext cx, BoxConstraints limits) {
+    public LayoutMetrics measure(ToggleSwitchWidget c, LayoutContext cx, BoxConstraints limits) {
         caption = label(c, c.label(), tokens(c).typography().bodyLarge());
         float inline = c.label().isEmpty() ? 60f : 68f + advance(c, caption, c.label());
         float block = c.theme().density() == Density.COMPACT ? 40f : 48f;
@@ -46,7 +46,7 @@ final class M3ToggleSwitchSkin extends M3InteractiveSkin<ToggleSwitch> implement
 
     /// Paints the MD3 pill track, optional fallback thumb, caption, and focus ring.
     @Override
-    public void paint(ToggleSwitch c, Canvas canvas, Rect box, float scale) {
+    public void paint(ToggleSwitchWidget c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty()) return;
         var tokens = tokens(c);
         var colors = tokens.colors();
@@ -79,7 +79,7 @@ final class M3ToggleSwitchSkin extends M3InteractiveSkin<ToggleSwitch> implement
     }
 
     /// Centers the circular state layer on the handle, extending beyond the track.
-    private void paintHalo(ToggleSwitch c, Canvas canvas, Rect thumb) {
+    private void paintHalo(ToggleSwitchWidget c, Canvas canvas, Rect thumb) {
         if (c.isEffectivelyDisabled()) return;
         var colors = tokens(c).colors();
         var halo = new Rect(thumb.centerX() - 20f, thumb.centerY() - 20f, 40f, 40f);
@@ -89,7 +89,7 @@ final class M3ToggleSwitchSkin extends M3InteractiveSkin<ToggleSwitch> implement
     }
 
     /// Uses the same interactive handle and checkmark colors in both rendering paths.
-    private static void paintThumb(ToggleSwitch c, Canvas canvas, Rect thumb) {
+    private static void paintThumb(ToggleSwitchWidget c, Canvas canvas, Rect thumb) {
         var colors = tokens(c).colors();
         boolean disabled = c.isEffectivelyDisabled();
         boolean on = c.visualChecked();
@@ -110,7 +110,7 @@ final class M3ToggleSwitchSkin extends M3InteractiveSkin<ToggleSwitch> implement
     /// Lifts the sliding, growing MD3 thumb onto an independent compositor transform layer.
     @Override
     public @Unmodifiable List<CompositionSubLayer> compositionSubLayers(
-            ToggleSwitch c, Rect bounds, float scale, long nowNanos) {
+            ToggleSwitchWidget c, Rect bounds, float scale, long nowNanos) {
         if (bounds.isEmpty() || !c.usesIndependentComposition()) return List.of();
         boolean pressed = !c.isEffectivelyDisabled() && c.hasPseudoState(PseudoState.PRESSED);
         var local = new Rect(0f, 0f, bounds.width(), bounds.height());

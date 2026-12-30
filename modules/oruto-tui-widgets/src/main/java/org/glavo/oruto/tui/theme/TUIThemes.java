@@ -25,13 +25,13 @@ import org.glavo.oruto.text.TextStyle;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.tui.TerminalCharWidth;
 import org.glavo.oruto.tui.TUIMetrics;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.CheckState;
-import org.glavo.oruto.widgets.Checkbox;
-import org.glavo.oruto.widgets.ProgressBar;
-import org.glavo.oruto.widgets.Slider;
-import org.glavo.oruto.widgets.Spinner;
-import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.CheckboxWidget;
+import org.glavo.oruto.widgets.ProgressBarWidget;
+import org.glavo.oruto.widgets.SliderWidget;
+import org.glavo.oruto.widgets.SpinnerWidget;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.theme.ControlVariant;
 import org.glavo.oruto.theme.Density;
 import org.glavo.oruto.theme.SkinRegistry;
@@ -60,12 +60,12 @@ public final class TUIThemes {
 
     /// Shared immutable registry installing terminal skins for core interactive controls.
     private static final SkinRegistry SKINS = SkinRegistry.EMPTY
-            .with(ActionButton.class, ButtonSkin::new)
-            .with(Checkbox.class, CheckboxSkin::new)
-            .with(ToggleSwitch.class, ToggleSwitchSkin::new)
-            .with(ProgressBar.class, ProgressBarSkin::new)
-            .with(Slider.class, SliderSkin::new)
-            .with(Spinner.class, SpinnerSkin::new);
+            .with(ActionButtonWidget.class, ButtonSkin::new)
+            .with(CheckboxWidget.class, CheckboxSkin::new)
+            .with(ToggleSwitchWidget.class, ToggleSwitchSkin::new)
+            .with(ProgressBarWidget.class, ProgressBarSkin::new)
+            .with(SliderWidget.class, SliderSkin::new)
+            .with(SpinnerWidget.class, SpinnerSkin::new);
 
     /// Braille spinner frames animated across one cycle when motion is enabled.
     private static final String @Unmodifiable [] SPINNER_FRAMES = {
@@ -125,18 +125,18 @@ public final class TUIThemes {
         return control.isDisabled() || (control.pseudoStateMask() & PseudoState.DISABLED.mask()) != 0;
     }
 
-    /// Renders an {@link ActionButton} as `[ Label ]` with solid highlight on focus/press/hover.
+    /// Renders an {@link ActionButtonWidget} as `[ Label ]` with solid highlight on focus/press/hover.
     @NotNullByDefault
-    private static final class ButtonSkin implements ControlSkin<ActionButton> {
+    private static final class ButtonSkin implements ControlSkin<ActionButtonWidget> {
         @Override
-        public LayoutMetrics measure(ActionButton c, LayoutContext cx, BoxConstraints limits) {
+        public LayoutMetrics measure(ActionButtonWidget c, LayoutContext cx, BoxConstraints limits) {
             int cols = cellColumns(c.label()) + 4; // "[ " + label + " ]"
             Size size = limits.constrain(new Size(cols * TUIMetrics.CELL_WIDTH_PX, TUIMetrics.CELL_HEIGHT_PX));
             return LayoutMetrics.of(size.width(), size.height());
         }
 
         @Override
-        public void paint(ActionButton c, Canvas canvas, Rect box, float scale) {
+        public void paint(ActionButtonWidget c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
             var p = c.theme().palette();
             boolean disabled = disabled(c);
@@ -153,18 +153,18 @@ public final class TUIThemes {
         }
     }
 
-    /// Renders a {@link Checkbox} as `[x] Label`, `[ ] Label`, or `[-] Label`.
+    /// Renders a {@link CheckboxWidget} as `[x] Label`, `[ ] Label`, or `[-] Label`.
     @NotNullByDefault
-    private static final class CheckboxSkin implements ControlSkin<Checkbox> {
+    private static final class CheckboxSkin implements ControlSkin<CheckboxWidget> {
         @Override
-        public LayoutMetrics measure(Checkbox c, LayoutContext cx, BoxConstraints limits) {
+        public LayoutMetrics measure(CheckboxWidget c, LayoutContext cx, BoxConstraints limits) {
             int cols = 3 + (c.label().isEmpty() ? 0 : 1 + cellColumns(c.label()));
             Size size = limits.constrain(new Size(cols * TUIMetrics.CELL_WIDTH_PX, TUIMetrics.CELL_HEIGHT_PX));
             return LayoutMetrics.of(size.width(), size.height());
         }
 
         @Override
-        public void paint(Checkbox c, Canvas canvas, Rect box, float scale) {
+        public void paint(CheckboxWidget c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
             var p = c.theme().palette();
             boolean disabled = disabled(c);
@@ -183,18 +183,18 @@ public final class TUIThemes {
         }
     }
 
-    /// Renders a {@link ToggleSwitch} as `[ON ] Label` or `[OFF] Label`.
+    /// Renders a {@link ToggleSwitchWidget} as `[ON ] Label` or `[OFF] Label`.
     @NotNullByDefault
-    private static final class ToggleSwitchSkin implements ControlSkin<ToggleSwitch> {
+    private static final class ToggleSwitchSkin implements ControlSkin<ToggleSwitchWidget> {
         @Override
-        public LayoutMetrics measure(ToggleSwitch c, LayoutContext cx, BoxConstraints limits) {
+        public LayoutMetrics measure(ToggleSwitchWidget c, LayoutContext cx, BoxConstraints limits) {
             int cols = 5 + (c.label().isEmpty() ? 0 : 1 + cellColumns(c.label()));
             Size size = limits.constrain(new Size(cols * TUIMetrics.CELL_WIDTH_PX, TUIMetrics.CELL_HEIGHT_PX));
             return LayoutMetrics.of(size.width(), size.height());
         }
 
         @Override
-        public void paint(ToggleSwitch c, Canvas canvas, Rect box, float scale) {
+        public void paint(ToggleSwitchWidget c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
             var p = c.theme().palette();
             boolean disabled = disabled(c);
@@ -211,17 +211,17 @@ public final class TUIThemes {
         }
     }
 
-    /// Renders a {@link ProgressBar} as block characters `███████░░░ 70%`.
+    /// Renders a {@link ProgressBarWidget} as block characters `███████░░░ 70%`.
     @NotNullByDefault
-    private static final class ProgressBarSkin implements ControlSkin<ProgressBar> {
+    private static final class ProgressBarSkin implements ControlSkin<ProgressBarWidget> {
         @Override
-        public LayoutMetrics measure(ProgressBar c, LayoutContext cx, BoxConstraints limits) {
+        public LayoutMetrics measure(ProgressBarWidget c, LayoutContext cx, BoxConstraints limits) {
             Size size = limits.constrain(new Size(20 * TUIMetrics.CELL_WIDTH_PX, TUIMetrics.CELL_HEIGHT_PX));
             return LayoutMetrics.of(size.width(), size.height());
         }
 
         @Override
-        public void paint(ProgressBar c, Canvas canvas, Rect box, float scale) {
+        public void paint(ProgressBarWidget c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
             var p = c.theme().palette();
             int totalCols = Math.max(4, Math.round(box.width() / TUIMetrics.CELL_WIDTH_PX));
@@ -249,17 +249,17 @@ public final class TUIThemes {
         }
     }
 
-    /// Renders a {@link Slider} as `───●──────`.
+    /// Renders a {@link SliderWidget} as `───●──────`.
     @NotNullByDefault
-    private static final class SliderSkin implements ControlSkin<Slider> {
+    private static final class SliderSkin implements ControlSkin<SliderWidget> {
         @Override
-        public LayoutMetrics measure(Slider c, LayoutContext cx, BoxConstraints limits) {
+        public LayoutMetrics measure(SliderWidget c, LayoutContext cx, BoxConstraints limits) {
             Size size = limits.constrain(new Size(16 * TUIMetrics.CELL_WIDTH_PX, TUIMetrics.CELL_HEIGHT_PX));
             return LayoutMetrics.of(size.width(), size.height());
         }
 
         @Override
-        public void paint(Slider c, Canvas canvas, Rect box, float scale) {
+        public void paint(SliderWidget c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
             var p = c.theme().palette();
             int cols = Math.max(3, Math.round(box.width() / TUIMetrics.CELL_WIDTH_PX));
@@ -276,17 +276,17 @@ public final class TUIThemes {
         }
     }
 
-    /// Renders a {@link Spinner} using Braille frames (static `⠿` when reduced motion is enabled).
+    /// Renders a {@link SpinnerWidget} using Braille frames (static `⠿` when reduced motion is enabled).
     @NotNullByDefault
-    private static final class SpinnerSkin implements ControlSkin<Spinner> {
+    private static final class SpinnerSkin implements ControlSkin<SpinnerWidget> {
         @Override
-        public LayoutMetrics measure(Spinner c, LayoutContext cx, BoxConstraints limits) {
+        public LayoutMetrics measure(SpinnerWidget c, LayoutContext cx, BoxConstraints limits) {
             Size size = limits.constrain(new Size(TUIMetrics.CELL_WIDTH_PX, TUIMetrics.CELL_HEIGHT_PX));
             return LayoutMetrics.of(size.width(), size.height());
         }
 
         @Override
-        public void paint(Spinner c, Canvas canvas, Rect box, float scale) {
+        public void paint(SpinnerWidget c, Canvas canvas, Rect box, float scale) {
             if (box.isEmpty()) return;
             var p = c.theme().palette();
             boolean reduced = c.environment().get(Environment.REDUCED_MOTION)

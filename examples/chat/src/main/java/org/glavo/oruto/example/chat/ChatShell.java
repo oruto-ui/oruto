@@ -72,23 +72,24 @@ import org.glavo.oruto.text.TextOverflow;
 import org.glavo.oruto.text.TextParagraph;
 import org.glavo.oruto.text.TextStyle;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.ActionButton;
-import org.glavo.oruto.widgets.Avatar;
+import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.AvatarWidget;
 import org.glavo.oruto.widgets.AvatarStatus;
 import org.glavo.oruto.widgets.ContextMenu;
 import org.glavo.oruto.widgets.DialogController;
-import org.glavo.oruto.widgets.UI;
+import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.widgets.Dialog;
 import org.glavo.oruto.widgets.MenuItem;
 import org.glavo.oruto.widgets.SearchField;
 import org.glavo.oruto.widgets.SplitOrientation;
-import org.glavo.oruto.widgets.SplitPane;
+import org.glavo.oruto.widgets.SplitPaneWidget;
 import org.glavo.oruto.widgets.SplitPaneItem;
 import org.glavo.oruto.widgets.TabItem;
-import org.glavo.oruto.widgets.Tabs;
-import org.glavo.oruto.widgets.TextField;
+import org.glavo.oruto.widgets.TabsWidget;
+import org.glavo.oruto.widgets.TextFieldWidget;
 import org.glavo.oruto.widgets.Titlebar;
 import org.glavo.oruto.widgets.ToastHost;
-import org.glavo.oruto.widgets.Tooltip;
+import org.glavo.oruto.widgets.TooltipWidget;
 import org.glavo.oruto.widgets.TooltipPlacement;
 import org.glavo.oruto.widgets.editor.PieceTableDocument;
 import org.glavo.oruto.widgets.editor.TextEditor;
@@ -206,10 +207,10 @@ final class ChatShell implements AutoCloseable {
     /// Builds the complete localized shell choosing horizontal (LTR/RTL) or vertical (Mongolian `VERTICAL_LR`) chrome.
     private Widget buildLocalizedShell(ChatMessages m, Locale locale) {
         boolean vertical = ExampleLocales.isVertical(locale);
-        var dialog = UI.dialog(
+        var dialog = Dialog.of(
                         announcementDialog,
                         m.dialogAnnouncementTitle(),
-                        UI.box(UI.component(() -> TextField.controlled(announcementDraft, announcementDraft::set)
+                        org.glavo.oruto.core.widgets.Box.of(WidgetSpec.fromFactory(() -> TextFieldWidget.controlled(announcementDraft, announcementDraft::set)
                                 .placeholder(m.dialogAnnouncementPlaceholder())))
                                 .width(vertical ? 340f : 400f))
                 .actions(m.btnSave(), m.btnCancel())
@@ -250,7 +251,7 @@ final class ChatShell implements AutoCloseable {
         var body = FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                 buildNavRail(m, false),
                 divider(true),
-                FlexItemWidget.grow(1).applyTo(SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
+                FlexItemWidget.grow(1).applyTo(SplitPaneWidget.of(SplitOrientation.HORIZONTAL, List.of(
                         SplitPaneItem.of(buildConversationSidebar(m)).minExtent(228f).maxExtent(320f),
                         SplitPaneItem.of(buildWorkspaceAndDrawer(m)).minExtent(480f))).ratio(0.23f)));
 
@@ -308,13 +309,13 @@ final class ChatShell implements AutoCloseable {
         var selfAvatar = chatAvatar(36f, ChatStore.SELF_INITIALS,
                 Color.argb8(0xff2a7fff), Color.argb8(0xff5b5eff), PresenceStatus.ONLINE, true);
 
-        var allBtn = Tooltip.of(new BadgedIconButton(ChatIcons.Icon.MESSAGES,
+        var allBtn = TooltipWidget.of(new BadgedIconButton(ChatIcons.Icon.MESSAGES,
                 () -> store.navFilter().get() == NavFilter.ALL,
                 store.totalUnreadCount(), m.navAll(), () -> store.navFilter().set(NavFilter.ALL)),
                 m::navAll).placement(tipPlacement);
-        var groupsBtn = Tooltip.of(railFilterButton(NavFilter.GROUPS, ChatIcons.Icon.GROUPS, m.navGroups()),
+        var groupsBtn = TooltipWidget.of(railFilterButton(NavFilter.GROUPS, ChatIcons.Icon.GROUPS, m.navGroups()),
                 m::navGroups).placement(tipPlacement);
-        var directBtn = Tooltip.of(railFilterButton(NavFilter.DIRECT, ChatIcons.Icon.CONTACTS, m.navDirect()),
+        var directBtn = TooltipWidget.of(railFilterButton(NavFilter.DIRECT, ChatIcons.Icon.CONTACTS, m.navDirect()),
                 m::navDirect).placement(tipPlacement);
 
         var langHolder = new Widget[1];
@@ -326,9 +327,9 @@ final class ChatShell implements AutoCloseable {
                     if (langHolder[0] != null) toggleLanguagePopover(langHolder[0], m);
                 });
         langHolder[0] = langIcon;
-        var langBtn = Tooltip.of(langIcon, m::tooltipLanguage).placement(tipPlacement);
+        var langBtn = TooltipWidget.of(langIcon, m::tooltipLanguage).placement(tipPlacement);
 
-        var themeBtn = Tooltip.of(new IconButton(() -> ctx.theme().get().appearance() == ThemeAppearance.DARK
+        var themeBtn = TooltipWidget.of(new IconButton(() -> ctx.theme().get().appearance() == ThemeAppearance.DARK
                 ? ChatIcons.Icon.SUN : ChatIcons.Icon.MOON,
                 () -> false, m.tooltipToggleTheme(), ctx::toggleTheme),
                 m::tooltipToggleTheme).placement(tipPlacement);
@@ -621,10 +622,10 @@ final class ChatShell implements AutoCloseable {
                             .children(dot, status);
                 }));
 
-        var searchToggle = Tooltip.of(new IconButton(() -> ChatIcons.Icon.SEARCH,
+        var searchToggle = TooltipWidget.of(new IconButton(() -> ChatIcons.Icon.SEARCH,
                 () -> store.messageSearchOpen().get(), m.tooltipSearchMessages(), this::toggleMessageSearch),
                 m::tooltipSearchMessages).placement(TooltipPlacement.BOTTOM);
-        var drawerToggle = Tooltip.of(new IconButton(() -> ChatIcons.Icon.PANEL,
+        var drawerToggle = TooltipWidget.of(new IconButton(() -> ChatIcons.Icon.PANEL,
                 () -> store.rightPanelOpen().get(), m.tooltipToggleDrawer(),
                 () -> store.rightPanelOpen().set(!store.rightPanelOpen().peek())),
                 m::tooltipToggleDrawer).placement(TooltipPlacement.BOTTOM);
@@ -886,7 +887,7 @@ final class ChatShell implements AutoCloseable {
         var toolbar = buildComposerToolbar(m, false);
         var editorBox = BoxWidget.create().height(76f).child(buildComposerEditor());
         var sendBtn = BoxWidget.create().width(76f).child(
-                ActionButton.of(m.btnSend(), this::submitComposer)
+                ActionButtonWidget.of(m.btnSend(), this::submitComposer)
                         .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL));
         var footer = FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 FlexItemWidget.grow(1).applyTo(BoxWidget.create()), sendBtn);
@@ -928,9 +929,9 @@ final class ChatShell implements AutoCloseable {
                 () -> chooseImageFile(m));
 
         var strip = FlexWidget.create(FlexDirection.INLINE).gap(4f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                Tooltip.of(emojiIcon, m::btnEmoji).placement(placement),
-                Tooltip.of(splitShot, m::btnScreenshot).placement(placement),
-                Tooltip.of(imageIcon, m::btnImage).placement(placement));
+                TooltipWidget.of(emojiIcon, m::btnEmoji).placement(placement),
+                TooltipWidget.of(splitShot, m::btnScreenshot).placement(placement),
+                TooltipWidget.of(imageIcon, m::btnImage).placement(placement));
         return vertical ? strip : BoxWidget.create().height(34f).child(strip);
     }
 
@@ -1056,7 +1057,7 @@ final class ChatShell implements AutoCloseable {
                     FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                             text(m.sectionAnnouncement(), 12f, 600, false),
                             FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
-                            ActionButton.of(m.btnEdit(), this::openAnnouncementDialog)
+                            ActionButtonWidget.of(m.btnEdit(), this::openAnnouncementDialog)
                                     .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.QUIET)),
                     body,
                     meta);
@@ -1284,7 +1285,7 @@ final class ChatShell implements AutoCloseable {
         var toolbar = BoxWidget.create().width(34f).child(
                 ScrollViewWidget.of(buildComposerToolbar(m, true)).fitWidth(true));
         var editorBox = BoxWidget.create().width(56f).child(buildComposerEditor());
-        var sendBtn = ActionButton.of(m.btnSend(), this::submitComposer)
+        var sendBtn = ActionButtonWidget.of(m.btnSend(), this::submitComposer)
                 .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
         var footer = BoxWidget.create().width(34f).child(
                 FlexWidget.create(FlexDirection.INLINE).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
@@ -1314,7 +1315,7 @@ final class ChatShell implements AutoCloseable {
                                 FlexWidget.create(FlexDirection.INLINE).gap(6f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                                         text(m.sectionAnnouncement(), 11.5f, 600, false).maxLines(1),
                                         FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
-                                        ActionButton.of(m.btnEdit(), this::openAnnouncementDialog)
+                                        ActionButtonWidget.of(m.btnEdit(), this::openAnnouncementDialog)
                                                 .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.QUIET)),
                                 boundText(() -> {
                                     @Nullable var a = store.activeConversation().get().announcement();
@@ -1372,15 +1373,15 @@ final class ChatShell implements AutoCloseable {
             var header = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                     text(img.label(), 13f, 600, false),
                     FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
-                    ActionButton.of(m.btnCopy(), () -> copyImage(img.imageId(), m))
+                    ActionButtonWidget.of(m.btnCopy(), () -> copyImage(img.imageId(), m))
                             .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
-                    ActionButton.of(m.btnPin(), () -> {
+                    ActionButtonWidget.of(m.btnPin(), () -> {
                         screenshot.pinImage(img.imageId(), img.width(), img.height(), img.label());
                         store.closeLightbox();
                     }).size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
-                    ActionButton.of(m.btnSavePng(), () -> saveLightboxImage(img, m))
+                    ActionButtonWidget.of(m.btnSavePng(), () -> saveLightboxImage(img, m))
                             .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
-                    ActionButton.of(m.btnClose(), store::closeLightbox)
+                    ActionButtonWidget.of(m.btnClose(), store::closeLightbox)
                             .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL));
             var card = BoxWidget.create().style(s -> s.rounded(14f).paddingInline(16f).paddingBlock(14f)
                     .set(StyleKey.SHADOW, Shadow.outer(0f, 16f, 40f, -4f, Color.argb8(0x66000000)))
@@ -1401,7 +1402,7 @@ final class ChatShell implements AutoCloseable {
 
     /// Builds the tabbed Emoji & Stickers popover card creating fresh grids on every tab activation.
     private Widget buildEmojiPopoverCard(ChatMessages m) {
-        var tabs = Tabs.of(List.of(
+        var tabs = TabsWidget.of(List.of(
                 TabItem.of("emoji", m.tabEmoji(), () -> buildEmojiGrid()),
                 TabItem.of("stickers", m.tabStickers(), () -> buildStickerGrid(m))), "emoji");
         var popupCard = BoxWidget.create().size(312f, 286f).clipContent(true)
@@ -2437,10 +2438,10 @@ final class ChatShell implements AutoCloseable {
         };
     }
 
-    /// Creates a static gradient avatar reusing `org.glavo.oruto.widgets.Avatar`.
-    private static Avatar chatAvatar(float size, String initials, Color start, Color end,
+    /// Creates a static gradient avatar reusing `org.glavo.oruto.widgets.AvatarWidget`.
+    private static AvatarWidget chatAvatar(float size, String initials, Color start, Color end,
                                      @Nullable PresenceStatus status, boolean subtleBg) {
-        var avatar = Avatar.gradient(initials, start, end).initials(initials).size(size)
+        var avatar = AvatarWidget.gradient(initials, start, end).initials(initials).size(size)
                 .status(toAvatarStatus(status));
         avatar.statusRingColor(() -> {
             var p = Theme.from(avatar.environment()).palette();
@@ -2450,8 +2451,8 @@ final class ChatShell implements AutoCloseable {
     }
 
     /// Creates a reactive avatar bound directly to a conversation signal.
-    private static Avatar conversationAvatar(ReadableSignal<Conversation> source, float size) {
-        var avatar = Avatar.reactive(
+    private static AvatarWidget conversationAvatar(ReadableSignal<Conversation> source, float size) {
+        var avatar = AvatarWidget.reactive(
                 Signal.computed(() -> source.get().title()),
                 Signal.computed(() -> source.get().avatarStart()),
                 Signal.computed(() -> source.get().avatarEnd()))
@@ -2466,8 +2467,8 @@ final class ChatShell implements AutoCloseable {
     }
 
     /// Creates a reactive avatar bound directly to a message signal.
-    private static Avatar messageAvatar(ReadableSignal<ChatMessage> source, float size) {
-        return Avatar.reactive(
+    private static AvatarWidget messageAvatar(ReadableSignal<ChatMessage> source, float size) {
+        return AvatarWidget.reactive(
                 Signal.computed(() -> source.get().senderName()),
                 Signal.computed(() -> source.get().senderColorStart()),
                 Signal.computed(() -> source.get().senderColorEnd()))
@@ -2476,8 +2477,8 @@ final class ChatShell implements AutoCloseable {
     }
 
     /// Creates a reactive avatar bound directly to a member signal.
-    private static Avatar memberAvatar(ReadableSignal<Member> source, float size) {
-        var avatar = Avatar.reactive(
+    private static AvatarWidget memberAvatar(ReadableSignal<Member> source, float size) {
+        var avatar = AvatarWidget.reactive(
                 Signal.computed(() -> source.get().name()),
                 Signal.computed(() -> source.get().avatarStart()),
                 Signal.computed(() -> source.get().avatarEnd()))

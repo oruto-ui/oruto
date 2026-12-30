@@ -99,9 +99,9 @@ final class DesktopProductivityWidgetsTest {
     @Test void commands() {
         try (var app = host()) {
             var selected = Signal.of(false);
-            var first = IconButton.of(StandardIcon.CHECK, "Pin", () -> selected.set(!selected.peek()))
+            var first = IconButtonWidget.of(StandardIcon.CHECK, "Pin", () -> selected.set(!selected.peek()))
                     .selected(selected).badgeDot(selected, Tone.ACCENT);
-            var second = IconButton.custom((canvas, box, ink, stroke) ->
+            var second = IconButtonWidget.custom((canvas, box, ink, stroke) ->
                     canvas.fillCircle(box.centerX(), box.centerY(), 3, org.glavo.oruto.scene.Brush.solid(ink)),
                     "Messages", () -> {}).badgeCount(Signal.ofInt(151), Tone.POSITIVE);
             app.mount(RowWidget.create().children(first, second));
@@ -114,9 +114,9 @@ final class DesktopProductivityWidgetsTest {
     /// Backdrop and Escape restore focus while inner presses and vetoes preserve the dialog.
     @Test void modal() {
         try (var app = host()) {
-            var inner = ActionButton.of("Inside");
+            var inner = ActionButtonWidget.of("Inside");
             var modal = Modal.of(inner);
-            var trigger = ActionButton.of("Open", modal::open);
+            var trigger = ActionButtonWidget.of("Open", modal::open);
             app.mount(StackWidget.create().children(trigger, modal));
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Open")));
             app.commit();
@@ -160,9 +160,9 @@ final class DesktopProductivityWidgetsTest {
     /// Mirrors the end edge and passes outside presses through a nonmodal surface.
     @Test void drawers() {
         for (var dir : List.of(TextDirection.LTR, TextDirection.RTL)) try (var app = host()) {
-            var body = ActionButton.of("Edit");
+            var body = ActionButtonWidget.of("Edit");
             var drawer = Drawer.of("Settings", body).extent(200);
-            var trigger = ActionButton.of("Open", drawer::open);
+            var trigger = ActionButtonWidget.of("Open", drawer::open);
             app.mount(StackWidget.create().children(trigger, drawer), Environment.empty().with(Environment.TEXT_DIRECTION, dir));
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Open")));
             app.commit();
@@ -179,7 +179,7 @@ final class DesktopProductivityWidgetsTest {
         try (var app = host()) {
             var clicks = new AtomicInteger();
             var drawer = Drawer.of("Settings", BoxWidget.create()).modal(false).extent(180);
-            var button = ActionButton.of("Outside", clicks::incrementAndGet);
+            var button = ActionButtonWidget.of("Outside", clicks::incrementAndGet);
             app.mount(StackWidget.create().children(button, drawer));
             drawer.open();
             app.commit();

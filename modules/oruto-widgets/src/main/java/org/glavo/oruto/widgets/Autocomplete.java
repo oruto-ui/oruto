@@ -28,7 +28,7 @@ public final class Autocomplete<T> extends Component {
     /// Visibility independent of keyboard focus.
     private final BooleanSignal open = Signal.ofBoolean(false);
     /// Stable editing target.
-    private final TextField field;
+    private final TextFieldWidget field;
     /// Results for the current filter.
     private @Nullable PickerResults<AutocompleteOption<T>> results;
     /// Optional filtering override.
@@ -49,7 +49,7 @@ public final class Autocomplete<T> extends Component {
         this.selection = selection;
         this.change = change;
         this.multiple = multiple;
-        field = TextField.controlled(Signal.computed(this::display), this::edit).clearable(!multiple);
+        field = TextFieldWidget.controlled(Signal.computed(this::display), this::edit).clearable(!multiple);
         field.onClear(() -> {
             if (!locked()) {
                 change.accept(List.of());
@@ -248,7 +248,7 @@ public final class Autocomplete<T> extends Component {
             }).toList()), TagGroup::of);
             field.tokens(tags);
         }
-        return Popover.controlled(field, open, show -> { if (show) open.set(true); else dismiss(); }, this::popup)
+        return PopoverWidget.controlled(field, open, show -> { if (show) open.set(true); else dismiss(); }, this::popup)
                 .padding(4, 4).maxHeight(height).autoFocus(false).restoreFocusOnClose(false).dismissOnEscape(false);
     }
 }

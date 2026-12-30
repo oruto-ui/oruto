@@ -54,7 +54,7 @@ final class EssentialFormWidgetsTest {
 
     @Test void editors() {
         try (var app = host()) {
-            var text = TextField.create().clearable(true).invalid(true);
+            var text = TextFieldWidget.create().clearable(true).invalid(true);
             var password = PasswordField.of("secret");
             var search = SearchField.create();
             var escapes = new AtomicInteger();
@@ -93,7 +93,7 @@ final class EssentialFormWidgetsTest {
 
     @Test void numberDraftAndSteps() {
         try (var app = host()) {
-            var number = NumberField.of(0).range(0, 2).step(0.1).suffix("px");
+            var number = NumberFieldWidget.of(0).range(0, 2).step(0.1).suffix("px");
             app.mount(ColumnWidget.create().children(number), Environment.empty().with(Environment.LOCALE, Locale.GERMANY));
             var focus = app.runtime().focusManager();
             var input = number.input();
@@ -124,7 +124,7 @@ final class EssentialFormWidgetsTest {
 
     @Test void sliderActionsAndDrag() {
         try (var app = host()) {
-            var slider = Slider.of(0, 20, 1, 0).showTicks(true).showValueBubble(true);
+            var slider = SliderWidget.of(0, 20, 1, 0).showTicks(true).showValueBubble(true);
             app.mount(slider.testTag("level"));
             var node = app.requireByTestTag("level");
             assertEquals(SemanticRole.SLIDER, node.role());
@@ -153,7 +153,7 @@ final class EssentialFormWidgetsTest {
             try (var app = host()) {
                 var segments = SegmentedControl.of(List.of(SegmentOption.of(1, "One"),
                         new SegmentOption<>(2, "Two", null, true), SegmentOption.of(3, "Three")), 1);
-                var slider = Slider.of(0, 10, 1, 5);
+                var slider = SliderWidget.of(0, 10, 1, 5);
                 app.mount(ColumnWidget.create().children(segments, slider), Environment.empty()
                         .with(Environment.TEXT_DIRECTION, TextDirection.RTL).with(Environment.WRITING_MODE, mode));
                 app.pressKey(TAB, 0, null);
@@ -173,7 +173,7 @@ final class EssentialFormWidgetsTest {
     @Test void feedback() {
         try (var app = host()) {
             Signal<@Nullable String> error = Signal.of(null);
-            app.mount(FormField.of("Name", TextField.create()).required(true).description("Hint").error(error));
+            app.mount(FormField.of("Name", TextFieldWidget.create()).required(true).description("Hint").error(error));
             assertNotNull(app.findByRoleAndName(SemanticRole.TEXT, "Hint"));
             assertNotNull(app.findByRoleAndName(SemanticRole.TEXT, "*"));
             error.set("Required");

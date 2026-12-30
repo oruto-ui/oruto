@@ -16,21 +16,21 @@ import org.glavo.oruto.scene.Shadow;
 import org.glavo.oruto.theme.material3.color.DynamicSchemeResolver;
 import org.glavo.oruto.theme.material3.color.ImageSeedExtractor;
 import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
-import org.glavo.oruto.widgets.ActionButton;
-import org.glavo.oruto.widgets.Badge;
-import org.glavo.oruto.widgets.Checkbox;
-import org.glavo.oruto.widgets.ComboBox;
-import org.glavo.oruto.widgets.IconButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.BadgeWidget;
+import org.glavo.oruto.widgets.CheckboxWidget;
+import org.glavo.oruto.widgets.ComboBoxWidget;
+import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.Menu;
-import org.glavo.oruto.widgets.ProgressBar;
-import org.glavo.oruto.widgets.RadioGroup;
+import org.glavo.oruto.widgets.ProgressBarWidget;
+import org.glavo.oruto.widgets.RadioGroupWidget;
 import org.glavo.oruto.widgets.ScrollBar;
 import org.glavo.oruto.widgets.SegmentedControl;
-import org.glavo.oruto.widgets.Slider;
-import org.glavo.oruto.widgets.Spinner;
-import org.glavo.oruto.widgets.Tabs;
+import org.glavo.oruto.widgets.SliderWidget;
+import org.glavo.oruto.widgets.SpinnerWidget;
+import org.glavo.oruto.widgets.TabsWidget;
 import org.glavo.oruto.widgets.Tag;
-import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.widgets.MultilineEditorControl;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.Density;
@@ -59,23 +59,23 @@ public final class Material3Theme {
 
     /// Shared control skin registry containing all 18 Material Design 3 control skins.
     private static final SkinRegistry SKINS = SkinRegistry.EMPTY
-            .with(ActionButton.class, M3ActionButtonSkin::new)
-            .with(IconButton.class, M3IconButtonSkin::new)
+            .with(ActionButtonWidget.class, M3ActionButtonSkin::new)
+            .with(IconButtonWidget.class, M3IconButtonSkin::new)
             .with(Button.class, M3CoreButtonSkin::new)
-            .with(Checkbox.class, M3CheckboxSkin::new)
-            .with(Material3Theme.<RadioGroup<Object>>typed(RadioGroup.class), M3RadioGroupSkin::new)
-            .with(ToggleSwitch.class, M3ToggleSwitchSkin::new)
+            .with(CheckboxWidget.class, M3CheckboxSkin::new)
+            .with(Material3Theme.<RadioGroupWidget<Object>>typed(RadioGroupWidget.class), M3RadioGroupSkin::new)
+            .with(ToggleSwitchWidget.class, M3ToggleSwitchSkin::new)
             .with(Material3Theme.<SegmentedControl<Object>>typed(SegmentedControl.class), M3SegmentedButtonSkin::new)
-            .with(Slider.class, M3SliderSkin::new)
+            .with(SliderWidget.class, M3SliderSkin::new)
             .with(RangeSlider.class, M3RangeSliderSkin::new)
-            .with(ProgressBar.class, M3ProgressBarSkin::new)
-            .with(Spinner.class, M3SpinnerSkin::new)
+            .with(ProgressBarWidget.class, M3ProgressBarSkin::new)
+            .with(SpinnerWidget.class, M3SpinnerSkin::new)
             .with(TextInput.class, M3TextFieldSkin::new)
             .withBase(MultilineEditorControl.class, M3TextEditorSkin::new)
-            .with(Material3Theme.<Tabs.Bar<Object>>typed(Tabs.Bar.class), M3TabsBarSkin::new)
-            .with(Badge.class, M3BadgeSkin::new)
+            .with(Material3Theme.<TabsWidget.Bar<Object>>typed(TabsWidget.Bar.class), M3TabsBarSkin::new)
+            .with(BadgeWidget.class, M3BadgeSkin::new)
             .with(Tag.class, M3ChipSkin::new)
-            .with(Material3Theme.<ComboBox<Object>>typed(ComboBox.class), M3PopupChoiceSkin::new)
+            .with(Material3Theme.<ComboBoxWidget<Object>>typed(ComboBoxWidget.class), M3PopupChoiceSkin::new)
             .with(Menu.class, M3PopupChoiceSkin<Menu>::new)
             .with(ScrollBar.class, M3ScrollBarSkin::new);
 

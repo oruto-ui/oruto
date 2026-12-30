@@ -9,7 +9,7 @@ import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
-import org.glavo.oruto.widgets.Badge;
+import org.glavo.oruto.widgets.BadgeWidget;
 import org.glavo.oruto.widgets.BadgeVariant;
 import org.glavo.oruto.widgets.Tone;
 import org.glavo.oruto.theme.ThemeAppearance;
@@ -20,13 +20,13 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 
 /// Material Design 3 badge rendering a `6dp` notification dot or a `16dp`-tall pill.
 @NotNullByDefault
-final class M3BadgeSkin implements ControlSkin<Badge> {
+final class M3BadgeSkin implements ControlSkin<BadgeWidget> {
     /// Cached label layout for the current badge content.
     private @Nullable TextLayoutResult caption;
 
     /// Sizes empty dot badges to `6x6dp` and label badges to fixed `16dp`-tall pills (`4dp` inline padding).
     @Override
-    public LayoutMetrics measure(Badge c, LayoutContext cx, BoxConstraints limits) {
+    public LayoutMetrics measure(BadgeWidget c, LayoutContext cx, BoxConstraints limits) {
         if (c.isDot()) return measureBox(c, limits, 6f, 6f);
         if (c.semanticRole() == null) return measureBox(c, limits, 0f, 0f);
         caption = label(c, c.label(), tokens(c).typography().labelSmall());
@@ -37,7 +37,7 @@ final class M3BadgeSkin implements ControlSkin<Badge> {
 
     /// Paints MD3 solid, subtle, or outlined pill badges with explicit `on*` pairing without disabling.
     @Override
-    public void paint(Badge c, Canvas canvas, Rect box, float scale) {
+    public void paint(BadgeWidget c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty() || c.semanticRole() == null) return;
         var tokens = tokens(c);
         var colors = tokens.colors();

@@ -12,7 +12,7 @@ import org.glavo.oruto.spi.dialog.FileDialogRequest;
 import org.glavo.oruto.spi.dialog.FileFilter;
 import org.glavo.oruto.spi.host.PlatformHost;
 import org.glavo.oruto.spi.surface.WindowSurface;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
@@ -135,8 +135,8 @@ final class MediaPage extends Component {
         };
         var fields = new java.util.ArrayList<Widget>();
         fields.add(FlexItemWidget.grow(1).applyTo(url.onSubmit(open)));
-        fields.add(ActionButton.of(m.mediaOpen(), open));
-        if (probe != null) fields.add(ActionButton.of(m.mediaFile(), () -> {
+        fields.add(ActionButtonWidget.of(m.mediaOpen(), open));
+        if (probe != null) fields.add(ActionButtonWidget.of(m.mediaFile(), () -> {
             @Nullable var dialogs = environment().get(Environment.FILE_DIALOG);
             if (dialogs == null) {
                 state.notifyUser(m.dkNoPicker());
@@ -151,7 +151,7 @@ final class MediaPage extends Component {
         }));
         var inputs = row().children(fields.toArray(Widget[]::new));
         var content = ColumnWidget.create().gap(12).crossAxisAlignment(CrossAxisAlignment.STRETCH);
-        var header = pageHeader(m.navMedia(), "640 × 360  ·  30 fps  ·  00:30", ActionButton.of(m.mediaPreview(), reset));
+        var header = pageHeader(m.navMedia(), "640 × 360  ·  30 fps  ·  00:30", ActionButtonWidget.of(m.mediaPreview(), reset));
         var panel = surfaceCard(ColumnWidget.create().gap(10).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                 .children(backends, boundText(() -> {
                     var caps = player.capabilitiesSignal().get();
@@ -198,7 +198,7 @@ final class MediaPage extends Component {
     private Widget diagnostics(StudioMessages m, Function<String, Probe> action) {
         var path = styledInput(TextInput.create().placeholder(m.mediaPath()));
         var status = Signal.of(new Probe(true, ""));
-        var apply = ActionButton.of(m.mediaProbe(), () -> {
+        var apply = ActionButtonWidget.of(m.mediaProbe(), () -> {
             var result = action.apply(path.text());
             status.set(result);
             if (result.ok()) revision.set(revision.peek() + 1);
@@ -207,7 +207,7 @@ final class MediaPage extends Component {
                 .children(row().children(FlexItemWidget.grow(1).applyTo(path), apply),
                         SwitchWidget.of(status, result -> result.message().isEmpty() ? BoxWidget.create()
                                 : staticBadge(result.message(), result.ok() ? Tone.POSITIVE : Tone.NEGATIVE)));
-        return surfaceCard(org.glavo.oruto.widgets.Disclosure.of("libmpv · " + m.mediaProbe(), body)
+        return surfaceCard(org.glavo.oruto.widgets.DisclosureWidget.of("libmpv · " + m.mediaProbe(), body)
                 .keepMounted(true).initiallyExpanded(false));
     }
 }

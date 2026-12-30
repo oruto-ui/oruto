@@ -13,12 +13,12 @@ import org.glavo.oruto.core.widgets.FlexItemWidget;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.core.widgets.ScrollViewWidget;
 import org.glavo.oruto.scene.Brush;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.ColorPicker;
 import org.glavo.oruto.widgets.FormField;
 import org.glavo.oruto.widgets.SegmentOption;
 import org.glavo.oruto.widgets.SegmentedControl;
-import org.glavo.oruto.widgets.TextField;
+import org.glavo.oruto.widgets.TextFieldWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
@@ -89,7 +89,7 @@ final class SyncedInspectorWindow {
                 String label = names.get(i);
                 pair.add(FlexItemWidget.grow(1).applyTo(SwitchWidget.of(
                         Signal.computed(() -> state.page.get() == target),
-                        active -> ActionButton.of(label, () -> state.page.set(target))
+                        active -> ActionButtonWidget.of(label, () -> state.page.set(target))
                                 .size(ControlSize.S)
                                 .variant(active ? ControlVariant.ACCENT : ControlVariant.SECONDARY)
                                 .controlStyle(active ? ControlStyle.FILL : ControlStyle.OUTLINE))));
@@ -126,7 +126,7 @@ final class SyncedInspectorWindow {
 
     /// Builds the live project name input bound to {@link GalleryState#projectName}.
     private static Widget projectCard(GalleryState state, StudioMessages m) {
-        var input = TextField.controlled(state.projectName, state.projectName::set).clearable(true);
+        var input = TextFieldWidget.controlled(state.projectName, state.projectName::set).clearable(true);
         return GalleryComponents.surfaceCard(FormField.of(m.ctProjectName(), input));
     }
 
@@ -170,7 +170,7 @@ final class SyncedInspectorWindow {
     private static Widget footer(ManagedWindow self, StudioMessages m) {
         return RowWidget.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
-                ActionButton.of(m.mwClose(), self::close)
+                ActionButtonWidget.of(m.mwClose(), self::close)
                         .size(ControlSize.S)
                         .variant(ControlVariant.SECONDARY)
                         .controlStyle(ControlStyle.OUTLINE));

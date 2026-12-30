@@ -19,7 +19,7 @@ import org.jetbrains.annotations.*;
 @NotNullByDefault
 public final class Accordion extends Component {
     private final @Unmodifiable List<AccordionItem> items;
-    private final List<ActionButton> headers = new ArrayList<>();
+    private final List<ActionButtonWidget> headers = new ArrayList<>();
     private final Signal<@Unmodifiable Set<String>> local = Signal.of(Set.of());
     private ReadableSignal<@Unmodifiable Set<String>> expanded = local;
     private Consumer<@Unmodifiable Set<String>> change = local::set;
@@ -91,10 +91,10 @@ public final class Accordion extends Component {
         var nodes = new ArrayList<Widget>();
         boolean rtl = environment().get(Environment.TEXT_DIRECTION) == TextDirection.RTL;
         for (var item : items) {
-            if (!nodes.isEmpty()) nodes.add(Divider.auto());
+            if (!nodes.isEmpty()) nodes.add(DividerWidget.auto());
             var open = Signal.computed(() -> expanded.get().contains(item.id()));
             int index = headers.size();
-            var button = ActionButton.of(item.title(), () -> toggle(item.id()))
+            var button = ActionButtonWidget.of(item.title(), () -> toggle(item.id()))
                     .controlStyle(ControlStyle.QUIET).variant(ControlVariant.PRIMARY).expansion(open::get)
                     .leadingIcon(rtl ? StandardIcon.CHEVRON_LEFT : StandardIcon.CHEVRON_RIGHT);
             button.disabled(item.disabled());
@@ -103,7 +103,7 @@ public final class Accordion extends Component {
             nodes.add(item.trailing() == null ? button : FlexWidget.create(FlexDirection.INLINE).gap(8)
                     .crossAxisAlignment(CrossAxisAlignment.CENTER)
                     .children(FlexItemWidget.grow(1).applyTo(button), new ContentSlot(item.trailing())));
-            nodes.add(keep ? BoxWidget.create().clipContent(true).child(new Disclosure.Retained(item.content().get(), open, () -> {
+            nodes.add(keep ? BoxWidget.create().clipContent(true).child(new DisclosureWidget.Retained(item.content().get(), open, () -> {
                         if (!expanded.peek().contains(item.id())) toggle(item.id());
                     }))
                     : ShowWidget.when(open::get, item.content()));

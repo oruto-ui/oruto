@@ -28,7 +28,7 @@ final class DisclosureTest {
     @Test void activation() {
         for (boolean keep : List.of(true, false)) try (var app = host()) {
             var body = BoxWidget.create().size(40, 20);
-            var section = Disclosure.of("Advanced", body).keepMounted(keep);
+            var section = DisclosureWidget.of("Advanced", body).keepMounted(keep);
             app.mount(ColumnWidget.create().children(section));
             assertEquals(keep, body.isMounted());
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.BUTTON, "Advanced")));

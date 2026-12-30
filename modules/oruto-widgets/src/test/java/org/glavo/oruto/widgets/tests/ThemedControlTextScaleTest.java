@@ -8,7 +8,7 @@ import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -20,7 +20,7 @@ final class ThemedControlTextScaleTest {
     /// ActionButton preferred width grows when TEXT_SCALE increases.
     @Test void actionButtonScalesWithTextScale() {
         var baseEnv = Environment.empty().with(TextWidget.FONTS, TestFonts.chain());
-        var button = ActionButton.of("Save changes");
+        var button = ActionButtonWidget.of("Save changes");
         var provider = new EnvironmentProvider(baseEnv, ColumnWidget.create().children(button));
         var ui = HeadlessTestPlatform.create(new Size(480, 240), 1f, Color.WHITE);
         ui.runtime().mount(provider, baseEnv);

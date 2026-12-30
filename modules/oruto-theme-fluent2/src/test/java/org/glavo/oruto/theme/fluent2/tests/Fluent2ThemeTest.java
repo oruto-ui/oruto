@@ -24,10 +24,10 @@ import org.glavo.oruto.theme.fluent2.Fluent2Acrylic;
 import org.glavo.oruto.theme.fluent2.Fluent2ElevationBorder;
 import org.glavo.oruto.theme.fluent2.Fluent2Themes;
 import org.glavo.oruto.theme.fluent2.Fluent2Tokens;
-import org.glavo.oruto.widgets.ActionButton;
-import org.glavo.oruto.widgets.ProgressBar;
-import org.glavo.oruto.widgets.Slider;
-import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.ProgressBarWidget;
+import org.glavo.oruto.widgets.SliderWidget;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -119,10 +119,10 @@ final class Fluent2ThemeTest {
         var card = BoxWidget.create();
         Fluent2Acrylic.apply(card, Fluent2Acrylic.AcrylicKind.DEFAULT, env);
         card.child(FlexWidget.create(FlexDirection.BLOCK).gap(8).children(
-                ActionButton.of("Apply", () -> {}),
-                ToggleSwitch.of("Enable", true),
-                Slider.of(0.0, 1.0, 0.1, 0.5),
-                ProgressBar.of(0.6f)));
+                ActionButtonWidget.of("Apply", () -> {}),
+                ToggleSwitchWidget.of("Enable", true),
+                SliderWidget.of(0.0, 1.0, 0.1, 0.5),
+                ProgressBarWidget.of(0.6f)));
         try (var app = HeadlessTestPlatform.create(new Size(240f, 160f), 1f, theme.palette().canvas())) {
             app.mount(card, env);
             app.commit();

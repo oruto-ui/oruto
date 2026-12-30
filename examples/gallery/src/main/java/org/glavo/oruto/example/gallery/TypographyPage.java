@@ -34,13 +34,13 @@ import org.glavo.oruto.text.TextDecoration;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.TextOverflow;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.FormField;
 import org.glavo.oruto.widgets.SegmentOption;
 import org.glavo.oruto.widgets.SegmentedControl;
-import org.glavo.oruto.widgets.Slider;
-import org.glavo.oruto.widgets.TextField;
-import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.SliderWidget;
+import org.glavo.oruto.widgets.TextFieldWidget;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
@@ -63,7 +63,7 @@ final class TypographyPage {
     /// Builds a labeled standard slider bound to a float signal with a live formatted readout.
     private static Widget sliderField(String label, Signal<Float> value, float min, float max, float step,
                                       Function<Float, String> format) {
-        var slider = Slider.controlled(min, max, step, Signal.computed(() -> value.get().doubleValue()),
+        var slider = SliderWidget.controlled(min, max, step, Signal.computed(() -> value.get().doubleValue()),
                 next -> value.set(next.floatValue())).showValueBubble(true).formatValue(v -> format.apply((float) v));
         return FormField.of(label, slider)
                 .trailing(GalleryComponents.boundText(() -> format.apply(value.get()), 12, 600, true));
@@ -86,7 +86,7 @@ final class TypographyPage {
     private static Widget variableFontCard(GalleryState state, ReadableSignal<@Nullable Widget> activeFontPicker,
                                            FontPicker.Opener openFontPicker, Runnable onLoadFontFile) {
         var m = state.messages();
-        var field = TextField.controlled(state.typeHeadline, state.typeHeadline::set).clearable(true);
+        var field = TextFieldWidget.controlled(state.typeHeadline, state.typeHeadline::set).clearable(true);
         field.input().testTag("typography.headline");
 
         var specimenPicker = FontPicker.trigger(state, FontPicker.Mode.SPECIMEN, state.specimenFontFamily,
@@ -94,9 +94,9 @@ final class TypographyPage {
         var headerTrailing = FlexWidget.create(FlexDirection.INLINE).gap(8f)
                 .crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                         state.vertical() ? specimenPicker : BoxWidget.create().width(210f).child(specimenPicker),
-                        ActionButton.of(m.fontLoadFile(), onLoadFontFile)
+                        ActionButtonWidget.of(m.fontLoadFile(), onLoadFontFile)
                                 .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.OUTLINE),
-                        ActionButton.of(m.reset(), () -> state.specimenFontFamily.set(""))
+                        ActionButtonWidget.of(m.reset(), () -> state.specimenFontFamily.set(""))
                                 .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.QUIET));
 
         var specimen = TextWidget.bind(() -> state.typeHeadline.get().isBlank() ? m.tyDefaultHeadline() : state.typeHeadline.get())
@@ -123,9 +123,9 @@ final class TypographyPage {
                         v -> Math.round(v) + "%"))).gap(16f).uniformRowHeight(false);
 
         var toggles = FlexWidget.create(FlexDirection.INLINE).gap(18f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ToggleSwitch.controlled(m.tyItalic(), state.typeItalic, state.typeItalic::set),
-                ToggleSwitch.controlled(m.tyOpsz(), state.typeOpticalSizing, state.typeOpticalSizing::set),
-                ToggleSwitch.controlled(m.tyLcd(), state.lcd, value -> {
+                ToggleSwitchWidget.controlled(m.tyItalic(), state.typeItalic, state.typeItalic::set),
+                ToggleSwitchWidget.controlled(m.tyOpsz(), state.typeOpticalSizing, state.typeOpticalSizing::set),
+                ToggleSwitchWidget.controlled(m.tyLcd(), state.lcd, value -> {
                     state.lcd.set(value);
                     state.refreshText.run();
                 }));
@@ -170,9 +170,9 @@ final class TypographyPage {
     private static Widget richTextCard(GalleryState state) {
         var m = state.messages();
         var switches = FlexWidget.create(FlexDirection.INLINE).gap(18f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ToggleSwitch.controlled("calt", state.otCalt, state.otCalt::set),
-                ToggleSwitch.controlled("liga", state.otLiga, state.otLiga::set),
-                ToggleSwitch.controlled("tnum", state.otTnum, state.otTnum::set));
+                ToggleSwitchWidget.controlled("calt", state.otCalt, state.otCalt::set),
+                ToggleSwitchWidget.controlled("liga", state.otLiga, state.otLiga::set),
+                ToggleSwitchWidget.controlled("tnum", state.otTnum, state.otTnum::set));
 
         var rich = RichTextWidget.bind(() -> List.of(
                 TextSpan.builder(m.tyRichLead() + "   ").fontSize(20f).fontWeight(700).build(),

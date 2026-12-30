@@ -44,8 +44,8 @@ import org.glavo.oruto.theme.material3.component.M3Fab;
 import org.glavo.oruto.theme.material3.component.M3ListItem;
 import org.glavo.oruto.theme.material3.component.M3NavigationItem;
 import org.glavo.oruto.theme.material3.component.M3TopAppBar;
-import org.glavo.oruto.widgets.ActionButton;
-import org.glavo.oruto.widgets.Badge;
+import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.BadgeWidget;
 import org.glavo.oruto.widgets.Tone;
 import org.glavo.oruto.widgets.editor.TextEditor;
 import org.glavo.oruto.theme.ThemeAppearance;
@@ -243,14 +243,14 @@ public final class AndroidDemoApp {
 
         /// Builds the modal bottom sheet content for quick theme toggles and seed inspection.
         private Widget buildQuickSheetContent() {
-            var togglePolarity = ActionButton.of("Toggle Light / Dark", () -> {
+            var togglePolarity = ActionButtonWidget.of("Toggle Light / Dark", () -> {
                 var current = app.theme().peek();
                 var next = current.appearance() == ThemeAppearance.DARK
                         ? ThemeAppearance.LIGHT
                         : ThemeAppearance.DARK;
                 app.theme().set(current.withAppearance(next));
             });
-            var closeBtn = ActionButton.of("Close", () -> sheetDetent.set(M3BottomSheet.Detent.HIDDEN));
+            var closeBtn = ActionButtonWidget.of("Close", () -> sheetDetent.set(M3BottomSheet.Detent.HIDDEN));
             return ColumnWidget.create().gap(10f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
                     TextWidget.of("Material You Quick Actions")
                             .style(s -> s.fontSize(18f).fontWeight(500)
@@ -303,7 +303,7 @@ public final class AndroidDemoApp {
                     .children(TextWidget.bind(() -> springExpanded.get()
                             ? "Expanded (Spring BOUNCY)" : "Compact (Tap to expand)"));
             var springCard = M3Card.elevated(springBox);
-            var toggle = ActionButton.of("Toggle Spring Card", () -> app.withAnimation(SpringSpec.BOUNCY, () -> {
+            var toggle = ActionButtonWidget.of("Toggle Spring Card", () -> app.withAnimation(SpringSpec.BOUNCY, () -> {
                 boolean next = !springExpanded.peek();
                 springExpanded.set(next);
                 springBox.height(next ? 180f : 100f);
@@ -333,7 +333,7 @@ public final class AndroidDemoApp {
 
         /// Tab 4: live renderer backend, resolution, safe insets, surface generation, and active MD3 seed.
         private Widget buildDiagnosticsTab() {
-            var backendBadge = Badge.bind(() -> app.activeBackendLabel().get(), Tone.POSITIVE);
+            var backendBadge = BadgeWidget.bind(() -> app.activeBackendLabel().get(), Tone.POSITIVE);
             var surfaceInfo = TextWidget.bind(() -> {
                 var surface = app.primaryWindow().surface();
                 var metrics = surface.metrics();

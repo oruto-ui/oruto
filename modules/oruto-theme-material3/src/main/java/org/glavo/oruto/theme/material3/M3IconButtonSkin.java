@@ -10,7 +10,7 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.IconButton;
+import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.IconButtonShape;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
@@ -22,17 +22,17 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 
 /// Material Design 3 icon button supporting Standard, Filled, Filled Tonal, and Outlined styles.
 @NotNullByDefault
-final class M3IconButtonSkin extends M3InteractiveSkin<IconButton> {
+final class M3IconButtonSkin extends M3InteractiveSkin<IconButtonWidget> {
     /// Reserves a square interactive target sized to MD3 density rules.
     @Override
-    public LayoutMetrics measure(IconButton c, LayoutContext cx, BoxConstraints limits) {
+    public LayoutMetrics measure(IconButtonWidget c, LayoutContext cx, BoxConstraints limits) {
         float side = height(c.theme(), c.size());
         return measureBox(c, limits, side, side);
     }
 
     /// Paints the icon button container, Expressive morph, state layer, icon glyph, and optional badge.
     @Override
-    public void paint(IconButton c, Canvas canvas, Rect box, float scale) {
+    public void paint(IconButtonWidget c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty()) return;
         var tokens = tokens(c);
         var colors = tokens.colors();

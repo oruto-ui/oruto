@@ -1,82 +1,63 @@
 package org.glavo.oruto.widgets;
 
-import org.glavo.oruto.base.reactive.ReadableSignal;
-import org.glavo.oruto.base.reactive.Signal;
-import java.util.*;
+import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Read-only choices with type-ahead and a non-modal inline popup.
+/// Immutable declarative specification for {@link ComboBoxWidget}.
 @NotNullByDefault
-public final class ComboBox<T> extends PopupChoice<ComboBox<T>> {
-    /// Immutable logical values.
-    private final @Unmodifiable List<T> options;
-    /// Internal selection for uncontrolled hosts.
-    private final Signal<T> local;
-    /// Authoritative selection.
-    private final ReadableSignal<T> selected;
-    /// Selection request sink.
-    private Consumer<T> listener;
+public final class ComboBox<T> extends AbstractWidgetSpec<ComboBox<T>> {
+    /// Immutable item snapshot.
+    private final @Unmodifiable List<T> items;
+    /// Label formatter.
+    private final Function<T, String> label;
+    /// Initial value for uncontrolled combo boxes.
+    private final @Nullable T initial;
+    /// Optional external reactive selection source.
+    private final @Nullable ReadableSignal<T> source;
+    /// Optional change callback.
+    private final @Nullable Consumer<T> onChange;
 
-    /// Captures a copy of the options.
-    private ComboBox(List<T> items, Function<T, String> label, T initial, @Nullable ReadableSignal<T> source,
-                     Consumer<T> listener) {
-        super(items.stream().map(label).toList(), true);
-        options = List.copyOf(items);
-        if (!options.contains(initial) || new HashSet<>(options).size() != items.size())
-            throw new IllegalArgumentException("Invalid selection or duplicate option");
-        local = Signal.of(initial);
-        selected = source == null ? local : source;
-        this.listener = listener;
-        semanticName("Choices");
+    /// Constructs a combo box spec.
+    private ComboBox(WidgetModifiers modifiers, @Unmodifiable List<T> items, Function<T, String> label,
+                         @Nullable T initial, @Nullable ReadableSignal<T> source, @Nullable Consumer<T> onChange) {
+        super(modifiers);
+        this.items = items;
+        this.label = Objects.requireNonNull(label, "label");
+        this.initial = initial;
+        this.source = source;
+        this.onChange = onChange;
     }
 
-    /// Uses each value's string representation.
-    public static <T> ComboBox<T> of(List<T> items, T initial) {
-        return of(items, Object::toString, initial);
-    }
-
-    /// Creates locally managed choices with custom labels.
+    /// Creates an uncontrolled combo box spec.
     public static <T> ComboBox<T> of(List<T> items, Function<T, String> label, T initial) {
-        return new ComboBox<>(items, label, initial, null, value -> {});
+        return new ComboBox<>(WidgetModifiers.EMPTY, List.copyOf(items), label, initial, null, null);
     }
 
-    /// Proposes changes to the owner without writing back to the source.
-    public static <T> ComboBox<T> controlled(List<T> items, Function<T, String> label, ReadableSignal<T> source,
-                                              Consumer<T> listener) {
-        return new ComboBox<>(items, label, source.peek(), source, listener);
+    /// Creates a controlled combo box spec.
+    public static <T> ComboBox<T> controlled(List<T> items, Function<T, String> label,
+                                                 ReadableSignal<T> source, Consumer<T> onChange) {
+        return new ComboBox<>(WidgetModifiers.EMPTY, List.copyOf(items), label, null,
+                Objects.requireNonNull(source, "source"), Objects.requireNonNull(onChange, "onChange"));
     }
 
-    /// Replaces the current selection listener.
-    public ComboBox<T> onChange(Consumer<T> listener) {
-        checkMutation();
-        this.listener = Objects.requireNonNull(listener);
-        return this;
+    @Override
+    protected ComboBox<T> withModifiers(WidgetModifiers next) {
+        return new ComboBox<>(next, items, label, initial, source, onChange);
     }
 
-    /// Reads the committed choice.
-    public T value() { return selected.peek(); }
-
-    /// Refreshes the trigger when an owner accepts a selection without relayout.
-    @Override protected void onMount() {
-        super.onMount();
-        watchPaint(selected::get);
-    }
-
-    /// Index of the accepted option.
-    @Override int selectedIndex() { return options.indexOf(value()); }
-
-    /// Label for the trigger.
-    @Override String caption() { return selectedIndex() < 0 ? "" : labels.get(selectedIndex()); }
-
-    /// Commits only changed values.
-    @Override void choose(int i) {
-        T next = options.get(i);
-        if (next.equals(value())) return;
-        if (selected == local) local.set(next);
-        listener.accept(next);
+    @Override
+    protected Widget createWidget() {
+        return source != null
+                ? ComboBoxWidget.controlled(items, label, source, Objects.requireNonNull(onChange))
+                : ComboBoxWidget.of(items, label, Objects.requireNonNull(initial));
     }
 }

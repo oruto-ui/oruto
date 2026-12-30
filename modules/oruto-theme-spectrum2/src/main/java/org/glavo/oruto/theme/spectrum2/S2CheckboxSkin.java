@@ -7,30 +7,30 @@ import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.widgets.CheckState;
-import org.glavo.oruto.widgets.Checkbox;
+import org.glavo.oruto.widgets.CheckboxWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.icon.VectorIcons;
 import org.glavo.oruto.theme.ControlSize;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
-import static org.glavo.oruto.widgets.Checkbox.*;
+import static org.glavo.oruto.widgets.CheckboxWidget.*;
 
 /// Tri-state choice with a two-unit stroke and rounded tick.
 @NotNullByDefault
-final class S2CheckboxSkin implements ControlSkin<Checkbox> {
+final class S2CheckboxSkin implements ControlSkin<CheckboxWidget> {
     /// Measured label for the current font chain.
     private @Nullable TextLayoutResult caption;
 
     /// Allows a four-unit focus halo around the indicator.
-    @Override public LayoutMetrics measure(Checkbox c, LayoutContext cx, BoxConstraints limits) {
+    @Override public LayoutMetrics measure(CheckboxWidget c, LayoutContext cx, BoxConstraints limits) {
         caption = label(c, c.label(), ControlSize.M, 400);
         return measureBox(c, limits, c.label().isEmpty() ? 24 : 28 + advance(c, caption, c.label()),
                 Math.max(24, c.theme().height(ControlSize.M)));
     }
 
     /// Displays the selection state separately from the caption.
-    @Override public void paint(Checkbox c, Canvas canvas, Rect box, float scale) {
+    @Override public void paint(CheckboxWidget c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty()) return;
         var p = c.theme().palette();
         boolean disabled = c.isEffectivelyDisabled();

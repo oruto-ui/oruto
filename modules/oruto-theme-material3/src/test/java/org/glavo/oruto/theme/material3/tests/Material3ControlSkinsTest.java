@@ -26,26 +26,26 @@ import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.glavo.oruto.theme.material3.Material3Theme;
 import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
-import org.glavo.oruto.widgets.ActionButton;
-import org.glavo.oruto.widgets.Badge;
+import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.BadgeWidget;
 import org.glavo.oruto.widgets.CheckState;
-import org.glavo.oruto.widgets.Checkbox;
-import org.glavo.oruto.widgets.ComboBox;
-import org.glavo.oruto.widgets.IconButton;
+import org.glavo.oruto.widgets.CheckboxWidget;
+import org.glavo.oruto.widgets.ComboBoxWidget;
+import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.Menu;
 import org.glavo.oruto.widgets.MenuItem;
-import org.glavo.oruto.widgets.ProgressBar;
-import org.glavo.oruto.widgets.RadioGroup;
+import org.glavo.oruto.widgets.ProgressBarWidget;
+import org.glavo.oruto.widgets.RadioGroupWidget;
 import org.glavo.oruto.widgets.RadioOption;
 import org.glavo.oruto.widgets.ScrollBar;
 import org.glavo.oruto.widgets.SegmentOption;
 import org.glavo.oruto.widgets.SegmentedControl;
-import org.glavo.oruto.widgets.Slider;
-import org.glavo.oruto.widgets.Spinner;
+import org.glavo.oruto.widgets.SliderWidget;
+import org.glavo.oruto.widgets.SpinnerWidget;
 import org.glavo.oruto.widgets.TabItem;
-import org.glavo.oruto.widgets.Tabs;
+import org.glavo.oruto.widgets.TabsWidget;
 import org.glavo.oruto.widgets.Tag;
-import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.widgets.Tone;
 import org.glavo.oruto.widgets.editor.TextEditor;
 import org.glavo.oruto.widgets.icon.StandardIcon;
@@ -95,29 +95,29 @@ final class Material3ControlSkinsTest {
     /// Mounts all 18 skinned controls together and verifies clean layout, painting, and zero idle tickers.
     private static void mountAndRenderAll(Theme theme, WritingMode mode, TextDirection dir) {
         var coreBtn = Button.of("Core");
-        var filledBtn = ActionButton.of("Filled", () -> {}).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
-        var tonalBtn = ActionButton.of("Tonal", () -> {}).variant(ControlVariant.PRIMARY).controlStyle(ControlStyle.FILL);
-        var elevatedBtn = ActionButton.of("Elev", () -> {}).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.FILL);
-        var outlinedBtn = ActionButton.of("Out", () -> {}).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.OUTLINE);
-        var textBtn = ActionButton.of("Text", () -> {}).controlStyle(ControlStyle.QUIET);
-        var iconBtn = IconButton.of(StandardIcon.CHECK, "Ok", () -> {}).badgeCount(Signal.ofInt(5), Tone.NEGATIVE);
-        var checkbox = Checkbox.controlled("Check", Signal.of(CheckState.CHECKED), ignored -> {});
-        var radios = RadioGroup.controlled(List.of(new RadioOption<>("a", "A"), new RadioOption<>("b", "B")),
+        var filledBtn = ActionButtonWidget.of("Filled", () -> {}).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
+        var tonalBtn = ActionButtonWidget.of("Tonal", () -> {}).variant(ControlVariant.PRIMARY).controlStyle(ControlStyle.FILL);
+        var elevatedBtn = ActionButtonWidget.of("Elev", () -> {}).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.FILL);
+        var outlinedBtn = ActionButtonWidget.of("Out", () -> {}).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.OUTLINE);
+        var textBtn = ActionButtonWidget.of("Text", () -> {}).controlStyle(ControlStyle.QUIET);
+        var iconBtn = IconButtonWidget.of(StandardIcon.CHECK, "Ok", () -> {}).badgeCount(Signal.ofInt(5), Tone.NEGATIVE);
+        var checkbox = CheckboxWidget.controlled("Check", Signal.of(CheckState.CHECKED), ignored -> {});
+        var radios = RadioGroupWidget.controlled(List.of(new RadioOption<>("a", "A"), new RadioOption<>("b", "B")),
                 Signal.of("a"), ignored -> {});
-        var toggle = ToggleSwitch.controlled("Switch", Signal.ofBoolean(true), ignored -> {});
+        var toggle = ToggleSwitchWidget.controlled("Switch", Signal.ofBoolean(true), ignored -> {});
         var segmented = SegmentedControl.controlled(List.of(SegmentOption.of("1", "One"), SegmentOption.of("2", "Two")),
                 Signal.of("1"), ignored -> {});
-        var slider = Slider.of(0, 100, 10, 40).showTicks(true).showValueBubble(true);
+        var slider = SliderWidget.of(0, 100, 10, 40).showTicks(true).showValueBubble(true);
         var range = RangeSlider.of(0, 100, 5, 20, 80);
-        var progress = ProgressBar.of(0.6f);
-        var spinner = Spinner.create();
+        var progress = ProgressBarWidget.of(0.6f);
+        var spinner = SpinnerWidget.create();
         var input = TextInput.of("Hello");
         var editor = TextEditor.of("Line 1\nLine 2");
-        var tabs = Tabs.controlled(List.of(TabItem.of(0, "Tab A", ColumnWidget::create), TabItem.of(1, "Tab B", ColumnWidget::create)),
+        var tabs = TabsWidget.controlled(List.of(TabItem.of(0, "Tab A", ColumnWidget::create), TabItem.of(1, "Tab B", ColumnWidget::create)),
                 Signal.of(0), ignored -> {});
-        var badge = Badge.of("New", Tone.POSITIVE);
+        var badge = BadgeWidget.of("New", Tone.POSITIVE);
         var chip = Tag.of("Filter").selectable(Signal.of(true), ignored -> {}).removable(() -> {});
-        var combo = ComboBox.controlled(List.of("One", "Two"), s -> s, Signal.of("One"), ignored -> {});
+        var combo = ComboBoxWidget.controlled(List.of("One", "Two"), s -> s, Signal.of("One"), ignored -> {});
         var menu = Menu.of("Menu", List.of(new MenuItem("Item", "", false, () -> {})));
         var scrollBar = ScrollBar.vertical(300, 100, Signal.of(50.0), ignored -> {});
 
@@ -150,9 +150,9 @@ final class Material3ControlSkinsTest {
     /// Confirms `Spinner`, indeterminate `ProgressBar`, and `ToggleSwitch` offload animation to compositor tracks.
     @Test
     void compositionOffloadReportsZeroUITickers() {
-        var toggle = ToggleSwitch.controlled("Anim", Signal.ofBoolean(false), ignored -> {});
-        var progress = ProgressBar.indeterminate();
-        var spinner = Spinner.create();
+        var toggle = ToggleSwitchWidget.controlled("Anim", Signal.ofBoolean(false), ignored -> {});
+        var progress = ProgressBarWidget.indeterminate();
+        var spinner = SpinnerWidget.create();
         var root = ColumnWidget.create().gap(8f).children(toggle, progress, spinner);
         try (var platform = HeadlessTestPlatform.create(new Size(320, 180), 1f, Color.WHITE)) {
             platform.mount(root, Material3Theme.light().environment());
@@ -165,13 +165,13 @@ final class Material3ControlSkinsTest {
 
     /// Contacts start feedback immediately, even before behavior-driven style changes are committed.
     @Test void pointerFeedbackSettles() {
-        for (Widget widget : List.of(ActionButton.of("Save", () -> {}),
-                IconButton.of(StandardIcon.CHECK, "Done", () -> {}), Checkbox.of("Pin"),
+        for (Widget widget : List.of(ActionButtonWidget.of("Save", () -> {}),
+                IconButtonWidget.of(StandardIcon.CHECK, "Done", () -> {}), CheckboxWidget.of("Pin"),
                 SegmentedControl.of(List.of(SegmentOption.of(0, "One"), SegmentOption.of(1, "Two")), 0),
-                Tag.of("Filter").selectable(false, ignored -> {}), ComboBox.of(List.of("One", "Two"), "One"),
-                Tabs.of(List.of(TabItem.of(0, "One", ColumnWidget::create), TabItem.of(1, "Two", ColumnWidget::create)), 0),
-                RadioGroup.of(List.of(new RadioOption<>(0, "One"), new RadioOption<>(1, "Two")), 0),
-                ToggleSwitch.of("Sync", false), Button.of("Apply"))) {
+                Tag.of("Filter").selectable(false, ignored -> {}), ComboBoxWidget.of(List.of("One", "Two"), "One"),
+                TabsWidget.of(List.of(TabItem.of(0, "One", ColumnWidget::create), TabItem.of(1, "Two", ColumnWidget::create)), 0),
+                RadioGroupWidget.of(List.of(new RadioOption<>(0, "One"), new RadioOption<>(1, "Two")), 0),
+                ToggleSwitchWidget.of("Sync", false), Button.of("Apply"))) {
             try (var platform = HeadlessTestPlatform.create(new Size(200, 100), 1f, Color.WHITE)) {
                 platform.mount(widget, Material3Theme.light().environment());
                 var ui = platform.runtime();
@@ -179,11 +179,11 @@ final class Material3ControlSkinsTest {
                 for (var action : List.of(PointerAction.DOWN, PointerAction.UP)) {
                     ui.inputDispatcher().dispatch(new PointerEvent(1, PointerKind.MOUSE, action, 16, 16,
                             1, ui.surfaceGeneration(), ui.commitVersion()));
-                    if (action == PointerAction.DOWN && !(widget instanceof ComboBox<?>)) {
+                    if (action == PointerAction.DOWN && !(widget instanceof ComboBoxWidget<?>)) {
                         assertTrue(ui.activeTickers() > 0, widget.toString());
                     }
                     platform.commit();
-                    if (action == PointerAction.DOWN && widget instanceof ComboBox<?>) {
+                    if (action == PointerAction.DOWN && widget instanceof ComboBoxWidget<?>) {
                         assertTrue(ui.activeTickers() > 0, widget.toString());
                     }
                 }
@@ -234,7 +234,7 @@ final class Material3ControlSkinsTest {
 
     /// Switch feedback follows the handle and extends four pixels beyond the track on both sides.
     @Test void switchHaloFollowsThumb() {
-        var toggle = ToggleSwitch.of("", false);
+        var toggle = ToggleSwitchWidget.of("", false);
         try (var platform = HeadlessTestPlatform.create(new Size(60, 40), 1f, Color.TRANSPARENT)) {
             platform.mount(toggle, Material3Theme.light().environment());
             assertTrue(toggle.usesIndependentComposition());
@@ -256,8 +256,8 @@ final class Material3ControlSkinsTest {
 
     /// Pressing the label produces ink at the indicator before the expansion reaches the label.
     @Test void selectionInkStartsAtTheIndicator() {
-        for (Widget widget : List.of(Checkbox.of("Remember"),
-                RadioGroup.of(List.of(new RadioOption<>(0, "Remember")), 0))) {
+        for (Widget widget : List.of(CheckboxWidget.of("Remember"),
+                RadioGroupWidget.of(List.of(new RadioOption<>(0, "Remember")), 0))) {
             try (var platform = HeadlessTestPlatform.create(new Size(200, 40), 1f, Color.TRANSPARENT)) {
                 platform.mount(widget, Material3Theme.light().environment());
                 var ui = platform.runtime();
@@ -284,7 +284,7 @@ final class Material3ControlSkinsTest {
     /// Filled and tonal buttons lift only while hovering and drop back during a held press.
     @Test void filledButtonsRestDuringPress() {
         for (var variant : List.of(ControlVariant.ACCENT, ControlVariant.PRIMARY, ControlVariant.NEGATIVE)) {
-            var button = ActionButton.of("Save", () -> {}).controlStyle(ControlStyle.FILL).variant(variant);
+            var button = ActionButtonWidget.of("Save", () -> {}).controlStyle(ControlStyle.FILL).variant(variant);
             try (var platform = HeadlessTestPlatform.create(new Size(180, 80), 1f, Color.TRANSPARENT)) {
                 platform.mount(ColumnWidget.create().children(button), Material3Theme.light().environment());
                 var bounds = Objects.requireNonNull(button.layoutGeometry()).logicalBounds();
@@ -306,7 +306,7 @@ final class Material3ControlSkinsTest {
     /// The four logical pixels following a half-full bar reveal the original backdrop.
     @Test void determinateGapIsTransparent() {
         try (var platform = HeadlessTestPlatform.create(new Size(200, 20), 1f, Color.TRANSPARENT)) {
-            platform.mount(ProgressBar.of(.5f), Material3Theme.light().environment());
+            platform.mount(ProgressBarWidget.of(.5f), Material3Theme.light().environment());
             assertTrue(alpha(platform, 98, 10) > 0);
             for (int x = 100; x < 104; x++) assertEquals(0, alpha(platform, x, 10));
             assertTrue(alpha(platform, 106, 10) > 0);
@@ -315,7 +315,7 @@ final class Material3ControlSkinsTest {
 
     /// Tick positions adjacent to the thumb remain transparent and no bubble height is reserved.
     @Test void compactSliderSkipsTicksInHandleGap() {
-        var slider = Slider.of(0, 20, 1, 10).showTicks(true).showValueBubble(true);
+        var slider = SliderWidget.of(0, 20, 1, 10).showTicks(true).showValueBubble(true);
         try (var platform = HeadlessTestPlatform.create(new Size(120, 120), 1f, Color.TRANSPARENT)) {
             platform.mount(ColumnWidget.create().children(slider), Material3Theme.light().environment());
             assertEquals(44f, Objects.requireNonNull(slider.layoutGeometry()).logicalBounds().height());
@@ -327,7 +327,7 @@ final class Material3ControlSkinsTest {
 
     /// Reduced motion keeps pointer, selection and keyboard state changes synchronous.
     @Test void reducedMotionSnapsFeedback() {
-        var check = Checkbox.of("Pin");
+        var check = CheckboxWidget.of("Pin");
         try (var platform = HeadlessTestPlatform.create(new Size(160, 44), 1f, Color.WHITE)) {
             platform.mount(check, Material3Theme.light().environment().with(Environment.REDUCED_MOTION, true));
             platform.click(20, 20);
@@ -340,11 +340,11 @@ final class Material3ControlSkinsTest {
     /// Confirms MD3 Spinner (40dp), ProgressBar (4dp), Checkbox invalid state, TextInput no-ripple 3dp focus,
     /// and PopupChoice menu row heights and width bounds.
     @Test void selectionProgressTextAndMenuMetricsMatchSpec() {
-        var invalidCheck = Checkbox.of("Accept").invalid(true);
-        var spinner = Spinner.create();
-        var progress = ProgressBar.of(0.5f);
+        var invalidCheck = CheckboxWidget.of("Accept").invalid(true);
+        var spinner = SpinnerWidget.create();
+        var progress = ProgressBarWidget.of(0.5f);
         var input = TextInput.of("Hello");
-        var combo = ComboBox.controlled(List.of("A", "B"), s -> s, Signal.of("A"), ignored -> {});
+        var combo = ComboBoxWidget.controlled(List.of("A", "B"), s -> s, Signal.of("A"), ignored -> {});
         var root = ColumnWidget.create().gap(8f).children(invalidCheck, spinner, progress, input, combo);
         try (var platform = HeadlessTestPlatform.create(new Size(320, 320), 1f, Color.WHITE)) {
             platform.mount(root, Material3Theme.light().environment());

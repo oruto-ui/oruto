@@ -171,7 +171,7 @@ public final class ListDetailPane extends ContainerWidget {
         var second = slot.apply(empty);
         if (!resizable) return AdaptivePairWidget.of(0, first, second)
                 .fixedFirstWidth(Math.clamp(width, min, max)).stretchCrossAxis(true);
-        return SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
+        return SplitPaneWidget.of(SplitOrientation.HORIZONTAL, List.of(
                 SplitPaneItem.of(first).minExtent(min).maxExtent(max), SplitPaneItem.of(second)))
                 .controlledRatio(ratio, ratio::set);
     }

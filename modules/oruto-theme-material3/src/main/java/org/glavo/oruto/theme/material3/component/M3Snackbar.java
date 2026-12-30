@@ -25,8 +25,8 @@ import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.theme.material3.Material3Elevation;
 import org.glavo.oruto.theme.material3.Material3Tokens;
 import org.glavo.oruto.theme.material3.Material3TypeScale;
-import org.glavo.oruto.widgets.ActionButton;
-import org.glavo.oruto.widgets.IconButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
@@ -141,7 +141,7 @@ public final class M3Snackbar extends Component implements UnderlayPainter {
 
         @Nullable Widget actionBtn = null;
         if (actionLabel != null && actionHandler != null) {
-            actionBtn = ActionButton.of(actionLabel, () -> {
+            actionBtn = ActionButtonWidget.of(actionLabel, () -> {
                 actionHandler.run();
                 if (onDismiss != null) onDismiss.run();
             }).controlStyle(ControlStyle.QUIET).size(ControlSize.M);
@@ -150,7 +150,7 @@ public final class M3Snackbar extends Component implements UnderlayPainter {
         }
         @Nullable Widget closeBtn = null;
         if (dismissible) {
-            closeBtn = IconButton.of(StandardIcon.CLOSE, "Dismiss", () -> {
+            closeBtn = IconButtonWidget.of(StandardIcon.CLOSE, "Dismiss", () -> {
                 if (onDismiss != null) onDismiss.run();
             }).size(ControlSize.M).controlStyle(ControlStyle.QUIET);
             closeBtn.style(s -> s.bind(StyleKey.FOREGROUND,

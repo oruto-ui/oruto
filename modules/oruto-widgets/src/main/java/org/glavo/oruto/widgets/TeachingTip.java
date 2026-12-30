@@ -1,291 +1,131 @@
 package org.glavo.oruto.widgets;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
-import org.glavo.oruto.base.geometry.CornerRadii;
-import org.glavo.oruto.base.geometry.Rect;
-import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.base.reactive.BooleanSignal;
-import org.glavo.oruto.base.reactive.Signal;
-import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.Widget;
-import org.glavo.oruto.core.input.HitTestPolicy;
-import org.glavo.oruto.core.layout.BoxConstraints;
-import org.glavo.oruto.core.layout.LayoutContext;
-import org.glavo.oruto.core.layout.LayoutMetrics;
-import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.widgets.BoxWidget;
-import org.glavo.oruto.core.widgets.FlexWidget;
-import org.glavo.oruto.core.widgets.FlexDirection;
-import org.glavo.oruto.core.widgets.TextWidget;
-import org.glavo.oruto.scene.Brush;
-import org.glavo.oruto.theme.ActionRole;
-import org.glavo.oruto.theme.ControlStyle;
-import org.glavo.oruto.theme.PlatformEtiquette;
-import org.glavo.oruto.theme.Theme;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.BooleanProp;
+import org.glavo.oruto.core.spec.WidgetModifiers;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
-import org.jetbrains.annotations.Unmodifiable;
 
-/// Non-blocking onboarding callout with viewport-edge placement flipping and platform-ordered actions.
+/// Immutable declarative specification for {@link TeachingTipWidget}.
 @NotNullByDefault
-public final class TeachingTip extends ContainerWidget {
-    /// Visibility state of the tip.
-    private final BooleanSignal open = Signal.ofBoolean(false);
+public final class TeachingTip extends AbstractWidgetSpec<TeachingTip> {
+    /// Optional formal controller.
+    private final @Nullable TeachingTipController controller;
     /// Heading label.
-    private String title = "";
+    private final String title;
     /// Supporting descriptive text.
-    private String subtitle = "";
-    /// Optional hero header widget.
-    private @Nullable Widget heroContent;
-    /// Optional icon displayed beside the title.
-    private @Nullable StandardIcon icon;
-    /// Optional anchor widget; when null the tip docks in a viewport corner.
-    private @Nullable Widget target;
-    /// Caller's preferred side relative to {@link #target}.
-    private PopoverPlacement preferredPlacement = PopoverPlacement.BOTTOM_START;
-    /// Effective placement after viewport-edge flipping.
-    private PopoverPlacement resolvedPlacement = PopoverPlacement.BOTTOM_START;
-    /// Whether outside presses dismiss the tip automatically.
-    private boolean lightDismiss;
-    /// Optional primary action button label and callback.
-    private @Nullable String actionLabel;
-    private @Nullable Runnable actionCallback;
+    private final String subtitle;
+    /// Optional icon.
+    private final @Nullable StandardIcon icon;
+    /// Optional preferred placement.
+    private final @Nullable PopoverPlacement placement;
+    /// Optional light-dismiss flag.
+    private final @Nullable Boolean lightDismiss;
+    /// Optional action button label and callback.
+    private final @Nullable String actionLabel;
+    private final @Nullable Runnable actionCallback;
     /// Optional close button label.
-    private @Nullable String closeLabel;
-    /// Built card widget containing hero, title, subtitle, and ordered action buttons.
-    private @Nullable BoxWidget card;
-    /// Ordered action buttons from the latest build for inspection/tests.
-    private @Unmodifiable List<ActionButton> orderedButtons = List.of();
+    private final @Nullable String closeLabel;
 
-    /// Creates a closed teaching tip.
-    public TeachingTip() {
-        hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+    /// Full immutable constructor.
+    private TeachingTip(
+            WidgetModifiers modifiers,
+            @Nullable TeachingTipController controller,
+            String title,
+            String subtitle,
+            @Nullable StandardIcon icon,
+            @Nullable PopoverPlacement placement,
+            @Nullable Boolean lightDismiss,
+            @Nullable String actionLabel,
+            @Nullable Runnable actionCallback,
+            @Nullable String closeLabel
+    ) {
+        super(modifiers);
+        this.controller = controller;
+        this.title = Objects.requireNonNull(title, "title");
+        this.subtitle = Objects.requireNonNull(subtitle, "subtitle");
+        this.icon = icon;
+        this.placement = placement;
+        this.lightDismiss = lightDismiss;
+        this.actionLabel = actionLabel;
+        this.actionCallback = actionCallback;
+        this.closeLabel = closeLabel;
     }
 
-    /// Sets the heading label.
-    public TeachingTip title(String value) {
-        title = Objects.requireNonNull(value, "title");
-        rebuildCard();
-        return this;
+    /// Creates a teaching tip spec bound to {@code controller}.
+    public static TeachingTip of(TeachingTipController controller, String title, String subtitle) {
+        return new TeachingTip(WidgetModifiers.EMPTY, Objects.requireNonNull(controller, "controller"),
+                title, subtitle, null, null, null, null, null, null);
     }
 
-    /// Sets the descriptive body text.
-    public TeachingTip subtitle(String value) {
-        subtitle = Objects.requireNonNull(value, "subtitle");
-        rebuildCard();
-        return this;
+    @Override
+    protected TeachingTip withModifiers(WidgetModifiers next) {
+        return new TeachingTip(next, controller, title, subtitle, icon, placement, lightDismiss,
+                actionLabel, actionCallback, closeLabel);
     }
 
-    /// Installs or clears an optional hero header widget.
-    public TeachingTip heroContent(@Nullable Widget content) {
-        heroContent = content;
-        rebuildCard();
-        return this;
+    /// Returns a copy with an icon.
+    public TeachingTip icon(@Nullable StandardIcon icon) {
+        return new TeachingTip(modifiers, controller, title, subtitle, icon, placement, lightDismiss,
+                actionLabel, actionCallback, closeLabel);
     }
 
-    /// Installs or clears an optional icon.
-    public TeachingTip icon(@Nullable StandardIcon value) {
-        icon = value;
-        rebuildCard();
-        return this;
-    }
-
-    /// Sets or clears the target widget this tip anchors to.
-    public TeachingTip target(@Nullable Widget widget) {
-        target = widget;
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
-    }
-
-    /// Sets the preferred placement relative to {@link #target}.
+    /// Returns a copy with preferred placement.
     public TeachingTip preferredPlacement(PopoverPlacement placement) {
-        preferredPlacement = Objects.requireNonNull(placement, "placement");
-        markDirty(DirtyDomain.LAYOUT);
-        return this;
+        return new TeachingTip(modifiers, controller, title, subtitle, icon,
+                Objects.requireNonNull(placement, "placement"), lightDismiss,
+                actionLabel, actionCallback, closeLabel);
     }
 
-    /// Returns the effective placement chosen during the latest layout pass after edge flipping.
-    public PopoverPlacement resolvedPlacement() {
-        return resolvedPlacement;
-    }
-
-    /// Controls whether clicking outside dismisses this tip (default {@code false}).
+    /// Returns a copy configuring light dismissal.
     public TeachingTip lightDismiss(boolean enabled) {
-        lightDismiss = enabled;
-        return this;
+        return new TeachingTip(modifiers, controller, title, subtitle, icon, placement, enabled,
+                actionLabel, actionCallback, closeLabel);
     }
 
-    /// Configures an optional primary action button.
-    public TeachingTip actionButton(String label, Runnable action) {
-        actionLabel = Objects.requireNonNull(label, "label");
-        actionCallback = Objects.requireNonNull(action, "action");
-        rebuildCard();
-        return this;
+    /// Returns a copy configuring a primary action button.
+    public TeachingTip actionButton(String label, Runnable callback) {
+        return new TeachingTip(modifiers, controller, title, subtitle, icon, placement, lightDismiss,
+                Objects.requireNonNull(label, "label"), Objects.requireNonNull(callback, "callback"), closeLabel);
     }
 
-    /// Configures an optional close/cancel button.
+    /// Returns a copy configuring a close button label.
     public TeachingTip closeButton(String label) {
-        closeLabel = Objects.requireNonNull(label, "label");
-        rebuildCard();
-        return this;
+        return new TeachingTip(modifiers, controller, title, subtitle, icon, placement, lightDismiss,
+                actionLabel, actionCallback, Objects.requireNonNull(label, "label"));
     }
 
-    /// Returns the ordered action buttons generated using {@link PlatformEtiquette}.
-    public @Unmodifiable List<ActionButton> orderedButtons() {
-        return orderedButtons;
-    }
-
-    /// Displays the tip.
-    public void open() {
-        checkMutation();
-        if (!open.peek()) {
-            rebuildCard();
-            open.set(true);
-            markDirty(DirtyDomain.LAYOUT);
-            markDirty(DirtyDomain.PAINT);
-        }
-    }
-
-    /// Dismisses the tip.
-    public void close() {
-        checkMutation();
-        if (open.peek()) {
-            open.set(false);
-            markDirty(DirtyDomain.LAYOUT);
-            markDirty(DirtyDomain.PAINT);
-        }
-    }
-
-    /// Reports whether the tip is currently open.
-    public boolean isOpen() {
-        return open.peek();
-    }
-
-    /// Elevates the tip above normal content when open.
     @Override
-    public boolean isOverlay() {
-        return isOpen();
-    }
-
-    /// Dismisses only when {@link #lightDismiss} is enabled.
-    @Override
-    public void onOutsidePress() {
-        if (lightDismiss) close();
-    }
-
-    /// Only participates in paint, hit testing, and focus while open.
-    @Override
-    public @Unmodifiable List<Widget> activeChildren() {
-        return isOpen() ? children() : List.of();
-    }
-
-    /// Constructs the callout card with platform-ordered primary/cancel buttons.
-    private void rebuildCard() {
-        var rows = new ArrayList<Widget>();
-        if (heroContent != null) rows.add(heroContent);
-        if (!title.isEmpty()) {
-            rows.add(TextWidget.of(title));
+    protected Widget createWidget() {
+        var tip = new TeachingTipWidget().title(title).subtitle(subtitle);
+        if (icon != null) tip.icon(icon);
+        if (placement != null) tip.preferredPlacement(placement);
+        if (lightDismiss != null) tip.lightDismiss(lightDismiss);
+        if (actionLabel != null && actionCallback != null) tip.actionButton(actionLabel, actionCallback);
+        if (closeLabel != null) tip.closeButton(closeLabel);
+        if (controller != null) {
+            var ctrl = controller;
+            BooleanProp.bind(ctrl.isOpenSignal()).apply(tip, want -> {
+                if (!tip.isMounted()) {
+                    if (want && !tip.isOpen()) tip.open();
+                    else if (!want && tip.isOpen()) tip.close();
+                    return;
+                }
+                var guard = tip.mountGuard();
+                tip.runtime().scheduleAfterCommit(() -> {
+                    if (!guard.isAlive()) return;
+                    if (want && !tip.isOpen()) tip.open();
+                    else if (!want && tip.isOpen()) tip.close();
+                });
+            });
+            tip.attachMountEffect(scope -> {
+                var mountId = ctrl.attach(tip);
+                scope.onDispose(() -> ctrl.detach(tip, mountId));
+            });
         }
-        if (!subtitle.isEmpty()) {
-            rows.add(TextWidget.of(subtitle));
-        }
-        var rawButtons = new ArrayList<ActionButton>(2);
-        if (actionLabel != null && actionCallback != null) {
-            rawButtons.add(ActionButton.of(actionLabel, actionCallback).role(ActionRole.PRIMARY));
-        }
-        if (closeLabel != null) {
-            rawButtons.add(ActionButton.of(closeLabel, this::close)
-                    .controlStyle(ControlStyle.OUTLINE)
-                    .role(ActionRole.CANCEL));
-        }
-        var etiquette = environment().get(PlatformEtiquette.KEY);
-        orderedButtons = etiquette.orderActions(rawButtons, ActionButton::role);
-        if (!orderedButtons.isEmpty()) {
-            rows.add(FlexWidget.create(FlexDirection.INLINE).gap(8)
-                    .children(orderedButtons.toArray(Widget[]::new)));
-        }
-        var content = FlexWidget.create(FlexDirection.BLOCK).gap(8)
-                .children(rows.toArray(Widget[]::new));
-        card = BoxWidget.create().child(content);
-        card.hitTestPolicy(HitTestPolicy.OPAQUE);
-        card.style(s -> s.paddingInline(16).paddingBlock(12).borderWidth(1)
-                .bind(StyleKey.CORNER_RADII, () -> CornerRadii.all(Theme.from(environment()).metrics().popoverRadius()))
-                .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().surfaceElevated()))
-                .bind(StyleKey.BORDER_COLOR, () -> Theme.from(environment()).palette().borderSubtle())
-                .bind(StyleKey.SHADOW, () -> Theme.from(environment()).metrics().elevationMd()));
-        children(card);
-    }
-
-    /// Resolves edge-flipped placement and positions the card inside viewport bounds.
-    @Override
-    public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
-        if (!isOpen() || card == null) {
-            return LayoutMetrics.of(constraints.minWidth(), constraints.minHeight());
-        }
-        float vw = Float.isFinite(constraints.maxWidth()) ? constraints.maxWidth() : 800f;
-        float vh = Float.isFinite(constraints.maxHeight()) ? constraints.maxHeight() : 600f;
-        var m = cx.layout(card, BoxConstraints.loose(new Size(Math.min(360f, vw), vh)), false);
-        float gap = 10f;
-        @Nullable var hits = isMounted() ? runtime().lastHitTestSnapshot() : null;
-        @Nullable var anchorHit = (target == null || hits == null) ? null : hits.entry(target, null);
-        if (anchorHit == null) {
-            resolvedPlacement = preferredPlacement;
-            cx.place(card, Math.max(0f, vw - m.width() - 16f), Math.max(0f, vh - m.height() - 16f));
-            return LayoutMetrics.of(constraints.minWidth(), constraints.minHeight());
-        }
-        Rect a = anchorHit.worldBounds();
-        PopoverPlacement placement = preferredPlacement;
-        if (isBottom(placement) && a.maxY() + gap + m.height() > vh && a.y() - gap - m.height() >= 0f) {
-            placement = flipVertical(placement);
-        } else if (isTop(placement) && a.y() - gap - m.height() < 0f && a.maxY() + gap + m.height() <= vh) {
-            placement = flipVertical(placement);
-        } else if (placement == PopoverPlacement.END && a.maxX() + gap + m.width() > vw && a.x() - gap - m.width() >= 0f) {
-            placement = PopoverPlacement.START;
-        } else if (placement == PopoverPlacement.START && a.x() - gap - m.width() < 0f && a.maxX() + gap + m.width() <= vw) {
-            placement = PopoverPlacement.END;
-        }
-        resolvedPlacement = placement;
-        float x = switch (placement) {
-            case START -> a.x() - gap - m.width();
-            case END -> a.maxX() + gap;
-            case TOP, BOTTOM -> a.centerX() - m.width() * 0.5f;
-            case TOP_END, BOTTOM_END -> a.maxX() - m.width();
-            case TOP_START, BOTTOM_START -> a.x();
-        };
-        float y = switch (placement) {
-            case TOP, TOP_START, TOP_END -> a.y() - gap - m.height();
-            case BOTTOM, BOTTOM_START, BOTTOM_END -> a.maxY() + gap;
-            case START, END -> a.centerY() - m.height() * 0.5f;
-        };
-        cx.place(card, Math.clamp(x, 0f, Math.max(0f, vw - m.width())),
-                Math.clamp(y, 0f, Math.max(0f, vh - m.height())));
-        return LayoutMetrics.of(constraints.minWidth(), constraints.minHeight());
-    }
-
-    /// Reports whether placement sits below the anchor.
-    private static boolean isBottom(PopoverPlacement p) {
-        return p == PopoverPlacement.BOTTOM || p == PopoverPlacement.BOTTOM_START || p == PopoverPlacement.BOTTOM_END;
-    }
-
-    /// Reports whether placement sits above the anchor.
-    private static boolean isTop(PopoverPlacement p) {
-        return p == PopoverPlacement.TOP || p == PopoverPlacement.TOP_START || p == PopoverPlacement.TOP_END;
-    }
-
-    /// Flips a vertical placement to the opposite side of the anchor.
-    private static PopoverPlacement flipVertical(PopoverPlacement p) {
-        return switch (p) {
-            case BOTTOM -> PopoverPlacement.TOP;
-            case BOTTOM_START -> PopoverPlacement.TOP_START;
-            case BOTTOM_END -> PopoverPlacement.TOP_END;
-            case TOP -> PopoverPlacement.BOTTOM;
-            case TOP_START -> PopoverPlacement.BOTTOM_START;
-            case TOP_END -> PopoverPlacement.BOTTOM_END;
-            default -> p;
-        };
+        return tip;
     }
 }

@@ -7,7 +7,7 @@ import org.glavo.oruto.theme.ActionRole;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Immutable action descriptor for an asynchronous typed {@link Dialog}.
+/// Immutable action descriptor for an asynchronous typed {@link DialogWidget}.
 @NotNullByDefault
 public record DialogAction<R extends @Nullable Object>(
         String id,

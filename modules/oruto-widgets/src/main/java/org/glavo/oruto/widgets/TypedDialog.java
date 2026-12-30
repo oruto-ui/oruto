@@ -1,4 +1,4 @@
-package org.glavo.oruto.widgets.spec;
+package org.glavo.oruto.widgets;
 
 import java.util.List;
 import java.util.Objects;
@@ -7,17 +7,14 @@ import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.spec.AbstractWidgetSpec;
 import org.glavo.oruto.core.spec.WidgetModifiers;
-import org.glavo.oruto.widgets.Dialog;
-import org.glavo.oruto.widgets.DialogAction;
-import org.glavo.oruto.widgets.TypedDialogController;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Immutable declarative specification for an asynchronous typed multi-role {@link Dialog}.
+/// Immutable declarative specification for an asynchronous typed multi-role {@link DialogWidget}.
 @NotNullByDefault
-public final class TypedDialogSpec<R extends @Nullable Object>
-        extends AbstractWidgetSpec<TypedDialogSpec<R>> {
+public final class TypedDialog<R extends @Nullable Object>
+        extends AbstractWidgetSpec<TypedDialog<R>> {
     /// Formal async transactional controller.
     private final TypedDialogController<R> controller;
     /// Dialog heading text.
@@ -32,7 +29,7 @@ public final class TypedDialogSpec<R extends @Nullable Object>
     private final @Nullable BooleanSupplier onCloseRequest;
 
     /// Full immutable constructor.
-    private TypedDialogSpec(
+    private TypedDialog(
             WidgetModifiers modifiers,
             TypedDialogController<R> controller,
             String title,
@@ -51,47 +48,56 @@ public final class TypedDialogSpec<R extends @Nullable Object>
     }
 
     /// Creates a typed dialog spec bound to {@code controller}.
-    public static <R extends @Nullable Object> TypedDialogSpec<R> of(
+    public static <R extends @Nullable Object> TypedDialog<R> of(
             TypedDialogController<R> controller,
             String title,
             WidgetSpec body,
             List<DialogAction<R>> actions
     ) {
-        return new TypedDialogSpec<>(WidgetModifiers.EMPTY, controller, title, body, actions, null, null);
+        return new TypedDialog<>(WidgetModifiers.EMPTY, controller, title, body, actions, null, null);
     }
 
     /// Creates a typed dialog spec bound to {@code controller} with varargs actions.
     @SafeVarargs
-    public static <R extends @Nullable Object> TypedDialogSpec<R> of(
+    public static <R extends @Nullable Object> TypedDialog<R> of(
             TypedDialogController<R> controller,
             String title,
             WidgetSpec body,
             DialogAction<R>... actions
     ) {
-        return new TypedDialogSpec<>(WidgetModifiers.EMPTY, controller, title, body,
+        return new TypedDialog<>(WidgetModifiers.EMPTY, controller, title, body,
                 List.of(actions), null, null);
     }
 
     @Override
-    protected TypedDialogSpec<R> withModifiers(WidgetModifiers next) {
-        return new TypedDialogSpec<>(next, controller, title, body, actions, autoFocusCancel, onCloseRequest);
+    protected TypedDialog<R> withModifiers(WidgetModifiers next) {
+        return new TypedDialog<>(next, controller, title, body, actions, autoFocusCancel, onCloseRequest);
     }
 
     /// Returns a copy overriding initial focus on the cancel button.
-    public TypedDialogSpec<R> autoFocusCancel(boolean enabled) {
-        return new TypedDialogSpec<>(modifiers, controller, title, body, actions, enabled, onCloseRequest);
+    public TypedDialog<R> autoFocusCancel(boolean enabled) {
+        return new TypedDialog<>(modifiers, controller, title, body, actions, enabled, onCloseRequest);
     }
 
     /// Returns a copy registering the dismissal veto callback.
-    public TypedDialogSpec<R> onCloseRequest(BooleanSupplier allow) {
-        return new TypedDialogSpec<>(modifiers, controller, title, body, actions,
+    public TypedDialog<R> onCloseRequest(BooleanSupplier allow) {
+        return new TypedDialog<>(modifiers, controller, title, body, actions,
                 autoFocusCancel, Objects.requireNonNull(allow, "allow"));
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     protected Widget createWidget() {
-        // Expose package-private bridge methods through TypedDialogBridge in org.glavo.oruto.widgets.
-        return org.glavo.oruto.widgets.TypedDialogBridge.create(
-                controller, title, body.materialize(), actions, autoFocusCancel, onCloseRequest);
+        var dialog = DialogWidget.controlled(title, body.materialize(), controller.isOpenSignal(),
+                        controller::setOpenFromDialog)
+                .buttonBar(actions);
+        dialog.onTypedResult(result -> controller.completeFromAction((R) result));
+        if (autoFocusCancel != null) dialog.autoFocusCancel(autoFocusCancel);
+        if (onCloseRequest != null) dialog.onCloseRequest(onCloseRequest);
+        dialog.attachMountEffect(scope -> {
+            var mountId = controller.attach(dialog, dialog::canClose);
+            scope.onDispose(() -> controller.detach(dialog, mountId));
+        });
+        return dialog;
     }
 }

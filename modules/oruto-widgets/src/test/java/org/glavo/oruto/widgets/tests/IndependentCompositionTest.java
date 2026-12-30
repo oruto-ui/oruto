@@ -15,10 +15,10 @@ import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.*;
-import org.glavo.oruto.widgets.ProgressBar;
+import org.glavo.oruto.widgets.ProgressBarWidget;
 import org.glavo.oruto.widgets.Skeleton;
-import org.glavo.oruto.widgets.Spinner;
-import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.SpinnerWidget;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 import java.lang.foreign.ValueLayout;
@@ -62,7 +62,7 @@ final class IndependentCompositionTest {
             var ui = new UIRuntime();
             try (var session = new WindowHostSession(host, surface, ui, cpu(), new ResourceLifecycleTracker(),
                     RenderThreadingMode.DEDICATED_RENDER_THREAD)) {
-                session.mount(RowWidget.create().children(Spinner.create(), Spinner.create(), Spinner.create(), Spinner.create()));
+                session.mount(RowWidget.create().children(SpinnerWidget.create(), SpinnerWidget.create(), SpinnerWidget.create(), SpinnerWidget.create()));
                 assertEquals(PresentationCapabilities.FULLY_INDEPENDENT, session.presentationCapabilities());
                 var tracks = Objects.requireNonNull(ui.lastScene()).compositionTracks().tracks();
                 assertEquals(4, tracks.size());
@@ -110,7 +110,7 @@ final class IndependentCompositionTest {
             var tracker = new ResourceLifecycleTracker();
             try (var session = new WindowHostSession(host, surface, ui, cpu(), tracker, RenderThreadingMode.INLINE)) {
                 var value = Signal.of("A");
-                var spinner = Spinner.create();
+                var spinner = SpinnerWidget.create();
                 var row = RowWidget.create().children(spinner, TextWidget.bind(value::get));
                 tracker.registerOwned(org.glavo.oruto.spi.resource.ResourceKey.of(
                         new org.glavo.oruto.base.resource.FontResourceId(1)), () -> {});
@@ -148,7 +148,7 @@ final class IndependentCompositionTest {
             var ui = new UIRuntime();
             try (var session = new WindowHostSession(host, surface, ui, cpu(), new ResourceLifecycleTracker(),
                     RenderThreadingMode.INLINE)) {
-                var spinner = Spinner.create();
+                var spinner = SpinnerWidget.create();
                 session.mount(spinner);
                 spinner.disabled(true);
                 session.commit();
@@ -179,16 +179,16 @@ final class IndependentCompositionTest {
             var ui = new UIRuntime();
             try (var session = new WindowHostSession(host, host.createWindow(WINDOW), ui, cpu(),
                     new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-                var spinner = Spinner.create();
+                var spinner = SpinnerWidget.create();
                 var original = spinner.skin();
                 spinner.skin(new ControlSkin<>() {
                     /// Reuses the default geometry.
-                    @Override public LayoutMetrics measure(Spinner c, LayoutContext cx, BoxConstraints limits) {
+                    @Override public LayoutMetrics measure(SpinnerWidget c, LayoutContext cx, BoxConstraints limits) {
                         return original.measure(c, cx, limits);
                     }
 
                     /// Consumes UI phase explicitly.
-                    @Override public void paint(Spinner c, Canvas canvas, Rect box, float scale) {
+                    @Override public void paint(SpinnerWidget c, Canvas canvas, Rect box, float scale) {
                         original.paint(c, canvas, box, scale);
                     }
                 });
@@ -213,8 +213,8 @@ final class IndependentCompositionTest {
             try (var session = new WindowHostSession(host, surface, ui, cpu(), new ResourceLifecycleTracker(),
                     RenderThreadingMode.INLINE)) {
                 var checked = Signal.ofBoolean(false);
-                var toggle = ToggleSwitch.controlled("Sync", checked, checked::set);
-                var progress = ProgressBar.indeterminate();
+                var toggle = ToggleSwitchWidget.controlled("Sync", checked, checked::set);
+                var progress = ProgressBarWidget.indeterminate();
                 var skeleton = Skeleton.rounded(120f, 16f, 6f);
                 session.mount(ColumnWidget.create().gap(8).children(toggle, progress, skeleton));
                 checked.set(true);
@@ -256,23 +256,23 @@ final class IndependentCompositionTest {
             try (var session = new WindowHostSession(host, host.createWindow(new WindowDescriptor("Fallback", new Size(360, 120), false, false)),
                     ui, cpu(), new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
                 var checked = Signal.ofBoolean(false);
-                var toggle = ToggleSwitch.controlled("Sync", checked, checked::set);
+                var toggle = ToggleSwitchWidget.controlled("Sync", checked, checked::set);
                 var toggleBase = toggle.skin();
                 toggle.skin(new ControlSkin<>() {
-                    @Override public LayoutMetrics measure(ToggleSwitch c, LayoutContext cx, BoxConstraints limits) {
+                    @Override public LayoutMetrics measure(ToggleSwitchWidget c, LayoutContext cx, BoxConstraints limits) {
                         return toggleBase.measure(c, cx, limits);
                     }
-                    @Override public void paint(ToggleSwitch c, Canvas canvas, Rect box, float scale) {
+                    @Override public void paint(ToggleSwitchWidget c, Canvas canvas, Rect box, float scale) {
                         toggleBase.paint(c, canvas, box, scale);
                     }
                 });
-                var progress = ProgressBar.indeterminate();
+                var progress = ProgressBarWidget.indeterminate();
                 var progressBase = progress.skin();
                 progress.skin(new ControlSkin<>() {
-                    @Override public LayoutMetrics measure(ProgressBar c, LayoutContext cx, BoxConstraints limits) {
+                    @Override public LayoutMetrics measure(ProgressBarWidget c, LayoutContext cx, BoxConstraints limits) {
                         return progressBase.measure(c, cx, limits);
                     }
-                    @Override public void paint(ProgressBar c, Canvas canvas, Rect box, float scale) {
+                    @Override public void paint(ProgressBarWidget c, Canvas canvas, Rect box, float scale) {
                         progressBase.paint(c, canvas, box, scale);
                     }
                 });
@@ -318,7 +318,7 @@ final class IndependentCompositionTest {
             var ui = new UIRuntime();
             try (var mirror = new MirroringSurfacePresenter(primary, cpu(), destination, cpu(), tracker, viewers::get);
                  var session = new WindowHostSession(host, primary, ui, mirror, tracker, RenderThreadingMode.INLINE)) {
-                session.mount(Spinner.create());
+                session.mount(SpinnerWidget.create());
                 long version = ui.commitVersion();
                 var a = samples.poll(5, TimeUnit.SECONDS);
                 var b = samples.poll(5, TimeUnit.SECONDS);

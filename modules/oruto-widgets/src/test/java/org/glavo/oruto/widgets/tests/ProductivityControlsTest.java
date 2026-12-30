@@ -125,7 +125,7 @@ final class ProductivityControlsTest {
             var palette = CommandPalette.of(List.of(
                     CommandItem.of("long", "Other great things", () -> result.set(2)),
                     CommandItem.of("open", "Open Graphics", () -> result.set(1))));
-            var prior = ActionButton.of("Launch", palette::open);
+            var prior = ActionButtonWidget.of("Launch", palette::open);
             var root = StackWidget.create().children(prior, palette);
             palette.registerShortcut(root);
             app.mount(root);
@@ -159,7 +159,7 @@ final class ProductivityControlsTest {
         for (var mode : WritingMode.values()) try (var app = host()) {
             var closed = new AtomicInteger(-1);
             var target = new AtomicInteger(-1);
-            var tabs = Tabs.of(List.of(tab(0), tab(1), tab(2)), 0).onClose(closed::set)
+            var tabs = TabsWidget.of(List.of(tab(0), tab(1), tab(2)), 0).onClose(closed::set)
                     .onReorder((from, to) -> { assertEquals(0, from); target.set(to); });
             app.mount(tabs, Environment.empty().with(Environment.WRITING_MODE, mode)
                     .with(Environment.TEXT_DIRECTION, mode.isVertical() ? TextDirection.LTR : TextDirection.RTL));
@@ -181,7 +181,7 @@ final class ProductivityControlsTest {
     }
 
     /// Gets the current header bounds.
-    private static Rect segment(HeadlessTestPlatform app, Tabs<Integer> tabs, int i) {
+    private static Rect segment(HeadlessTestPlatform app, TabsWidget<Integer> tabs, int i) {
         return requireNonNull(requireNonNull(app.runtime().lastHitTestSnapshot())
                 .entry(tabs.bar(), tabs.bar().part(i))).worldBounds();
     }
@@ -193,7 +193,7 @@ final class ProductivityControlsTest {
             var selected = Signal.of(0);
             var closed = new AtomicInteger(-1);
             var moves = new ArrayList<Integer>();
-            var tabs = Tabs.dynamic(list, selected, selected::set).onClose(closed::set)
+            var tabs = TabsWidget.dynamic(list, selected, selected::set).onClose(closed::set)
                     .onAdd(() -> list.set(List.of(tab(0), tab(1), tab(2), tab(3))))
                     .onReorder((a, b) -> { moves.add(a); moves.add(b); });
             app.mount(tabs);
@@ -224,7 +224,7 @@ final class ProductivityControlsTest {
     @Test void overflow() {
         try (var app = host()) {
             var selected = Signal.of(0);
-            var tabs = Tabs.controlled(java.util.stream.IntStream.range(0, 12)
+            var tabs = TabsWidget.controlled(java.util.stream.IntStream.range(0, 12)
                     .mapToObj(ProductivityControlsTest::tab).toList(), selected, selected::set).scrollable(true);
             app.mount(tabs);
             app.click(requireNonNull(app.findByRoleAndName(SemanticRole.MENU, "All tabs")));

@@ -12,7 +12,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Formal asynchronous transactional controller for a typed {@link Dialog}.
+/// Formal asynchronous transactional controller for a typed {@link DialogWidget}.
 ///
 /// Opens the modal without nested event loops and resolves a {@link CompletableFuture} of
 /// {@link Optional} on the UI thread when dismissed, confirmed, or permanently unmounted.

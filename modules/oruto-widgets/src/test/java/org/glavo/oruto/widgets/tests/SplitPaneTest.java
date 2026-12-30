@@ -28,7 +28,7 @@ final class SplitPaneTest {
     /// Keeps drag and keyboard values within the same constraints.
     @Test void dragAndClamp() {
         try (var app = host()) {
-            var pane = SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
+            var pane = SplitPaneWidget.of(SplitOrientation.HORIZONTAL, List.of(
                     SplitPaneItem.of(BoxWidget.create()).minExtent(80).maxExtent(300),
                     SplitPaneItem.of(BoxWidget.create()).minExtent(60)));
             app.mount(pane);
@@ -47,7 +47,7 @@ final class SplitPaneTest {
     /// Verifies RTL traversal after a double click.
     @Test void collapseAndRestore() {
         try (var app = host()) {
-            var pane = SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
+            var pane = SplitPaneWidget.of(SplitOrientation.HORIZONTAL, List.of(
                     SplitPaneItem.of(BoxWidget.create()).collapsible(true), SplitPaneItem.of(BoxWidget.create())));
             app.mount(pane, Environment.empty().with(Environment.TEXT_DIRECTION, org.glavo.oruto.text.TextDirection.RTL));
             app.click(210, 100);
@@ -65,7 +65,7 @@ final class SplitPaneTest {
         try (var app = host()) {
             var value = org.glavo.oruto.base.reactive.Signal.of(.25f);
             var upper = BoxWidget.create();
-            var pane = SplitPane.vertical(upper, BoxWidget.create()).controlledRatio(value, value::set);
+            var pane = SplitPaneWidget.vertical(upper, BoxWidget.create()).controlledRatio(value, value::set);
             app.mount(pane);
             assertEquals(78, requireNonNull(upper.layoutGeometry()).snappedLogicalBounds().height());
             app.runtime().configureViewport(new Size(420, 408), 1, Color.WHITE);
@@ -82,10 +82,10 @@ final class SplitPaneTest {
     @Test void controlledCollapsedPaneStartsInert() {
         try (var app = host()) {
             var ratio = org.glavo.oruto.base.reactive.Signal.of(0f);
-            var inner = ActionButton.of("Hidden");
-            var pane = SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
+            var inner = ActionButtonWidget.of("Hidden");
+            var pane = SplitPaneWidget.of(SplitOrientation.HORIZONTAL, List.of(
                     SplitPaneItem.of(inner).collapsible(true),
-                    SplitPaneItem.of(ActionButton.of("Visible"))))
+                    SplitPaneItem.of(ActionButtonWidget.of("Visible"))))
                     .controlledRatio(ratio, ratio::set);
             app.mount(pane);
             app.commit();

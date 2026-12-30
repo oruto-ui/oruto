@@ -154,11 +154,11 @@ public final class ToastHost extends ContainerWidget {
                             .style(s -> s.bind(StyleKey.FOREGROUND, () -> Theme.from(environment()).palette().textPrimary()));
                 }
             });
-            if (request.onAction() != null) parts.add(ActionButton.of(Objects.requireNonNull(request.actionLabel()), () -> {
+            if (request.onAction() != null) parts.add(ActionButtonWidget.of(Objects.requireNonNull(request.actionLabel()), () -> {
                 controller.dismiss(entry.id());
                 Objects.requireNonNull(request.onAction()).run();
             }));
-            if (request.dismissible()) parts.add(ActionButton.of("×", () -> controller.dismiss(entry.id())).controlStyle(ControlStyle.QUIET));
+            if (request.dismissible()) parts.add(ActionButtonWidget.of("×", () -> controller.dismiss(entry.id())).controlStyle(ControlStyle.QUIET));
             children(BoxWidget.create().child(FlexWidget.create(FlexDirection.INLINE).gap(8).crossAxisAlignment(CrossAxisAlignment.CENTER).children(parts.toArray(Widget[]::new)))
                     .style(s -> s.rounded(8).paddingInline(6).paddingBlock(4)
                             .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().surfaceElevated()))));

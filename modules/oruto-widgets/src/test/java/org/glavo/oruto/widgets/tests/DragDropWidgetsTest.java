@@ -122,13 +122,13 @@ final class DragDropWidgetsTest {
         var widgets = java.util.List.<Widget>of(
                 Draggable.of(BoxWidget.create().fixedSize(40, 24), CARD, "d"),
                 DropZone.of(BoxWidget.create().fixedSize(40, 24), CARD),
-                org.glavo.oruto.widgets.TextField.of("hello").clearable(true),
+                org.glavo.oruto.widgets.TextFieldWidget.of("hello").clearable(true),
                 org.glavo.oruto.widgets.FormField.of("Name", BoxWidget.create().fixedSize(40, 20)),
-                org.glavo.oruto.widgets.Disclosure.of("More", BoxWidget.create().fixedSize(40, 20)),
+                org.glavo.oruto.widgets.DisclosureWidget.of("More", BoxWidget.create().fixedSize(40, 20)),
                 org.glavo.oruto.widgets.Accordion.of(java.util.List.of(
                         org.glavo.oruto.widgets.AccordionItem.of("a", "One", BoxWidget.create().fixedSize(40, 20)))),
                 org.glavo.oruto.widgets.EmptyState.of("Empty", "None")
-                        .primaryAction(org.glavo.oruto.widgets.ActionButton.of("Retry")),
+                        .primaryAction(org.glavo.oruto.widgets.ActionButtonWidget.of("Retry")),
                 org.glavo.oruto.widgets.InlineAlert.of(org.glavo.oruto.widgets.Tone.INFORMATIVE, "Notice")
                         .action("Fix", () -> {}));
         for (var widget : widgets) {

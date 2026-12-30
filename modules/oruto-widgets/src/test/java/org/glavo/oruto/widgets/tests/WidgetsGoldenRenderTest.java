@@ -37,17 +37,17 @@ final class WidgetsGoldenRenderTest {
     /// Renders a deterministic snapshot with motion held at its accessible static state.
     private static double render(Theme theme) {
         var icons = Arrays.stream(StandardIcon.values()).map(IconWidget::of).toArray(Widget[]::new);
-        var dialog = Dialog.of("Save", Checkbox.of("Remember", CheckState.CHECKED));
+        var dialog = DialogWidget.of("Save", CheckboxWidget.of("Remember", CheckState.CHECKED));
         var controls = ColumnWidget.create().gap(14).children(
                 Titlebar.of("Gallery").fixedSize(580, 40),
                 RowWidget.create().gap(8).children(icons),
-                RowWidget.create().gap(16).children(ActionButton.of("Save", dialog::open).leadingIcon(StandardIcon.CHECK),
-                        Checkbox.of("Sync", CheckState.INDETERMINATE), ToggleSwitch.of("Online", true),
-                        RadioGroup.of(List.of(new RadioOption<>(0, "A", false), new RadioOption<>(1, "B", false)), 1)),
-                RowWidget.create().gap(14).children(ProgressBar.of(.6f), Spinner.create()),
-                Tabs.of(List.of(TabItem.of(0, "First", () -> ProgressBar.of(.3f)),
-                        TabItem.of(1, "Second", Spinner::create)), 0),
-                RowWidget.create().gap(16).children(ComboBox.of(List.of("A", "B"), "A"),
+                RowWidget.create().gap(16).children(ActionButtonWidget.of("Save", dialog::open).leadingIcon(StandardIcon.CHECK),
+                        CheckboxWidget.of("Sync", CheckState.INDETERMINATE), ToggleSwitchWidget.of("Online", true),
+                        RadioGroupWidget.of(List.of(new RadioOption<>(0, "A", false), new RadioOption<>(1, "B", false)), 1)),
+                RowWidget.create().gap(14).children(ProgressBarWidget.of(.6f), SpinnerWidget.create()),
+                TabsWidget.of(List.of(TabItem.of(0, "First", () -> ProgressBarWidget.of(.3f)),
+                        TabItem.of(1, "Second", SpinnerWidget::create)), 0),
+                RowWidget.create().gap(16).children(ComboBoxWidget.of(List.of("A", "B"), "A"),
                         Menu.of("Edit", List.of(MenuItem.of("Save", dialog::open)))));
         var background = BoxWidget.create().size(640, 440).child(controls)
                 .style(s -> s.bg(theme.palette().canvas()).paddingBlock(20).paddingInline(20));

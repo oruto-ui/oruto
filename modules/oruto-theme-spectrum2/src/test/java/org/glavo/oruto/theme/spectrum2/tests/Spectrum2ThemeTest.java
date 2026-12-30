@@ -108,30 +108,30 @@ final class Spectrum2ThemeTest {
     /// Checks input, interaction state, layout and paint throughout a live theme sequence.
     private static void exercise(WritingMode mode, TextDirection direction) {
         var theme = Signal.of(Themes.light());
-        var action = ActionButton.of("Save").leadingIcon(StandardIcon.CHECK);
-        var icon = IconButton.of(StandardIcon.CLOSE, "Close", () -> {}).selected(true)
+        var action = ActionButtonWidget.of("Save").leadingIcon(StandardIcon.CHECK);
+        var icon = IconButtonWidget.of(StandardIcon.CLOSE, "Close", () -> {}).selected(true)
                 .badgeDot(Signal.of(true), Tone.ACCENT);
-        var check = Checkbox.of("Sync");
-        var radio = RadioGroup.of(List.of(new RadioOption<>(0, "A", false), new RadioOption<>(1, "B", false)), 1);
-        var toggle = ToggleSwitch.of("Live", true);
-        var slider = Slider.of(0, 10, 1, 4).showTicks(true).showValueBubble(true);
-        var progress = ProgressBar.of(.6f);
-        var spinner = Spinner.create();
+        var check = CheckboxWidget.of("Sync");
+        var radio = RadioGroupWidget.of(List.of(new RadioOption<>(0, "A", false), new RadioOption<>(1, "B", false)), 1);
+        var toggle = ToggleSwitchWidget.of("Live", true);
+        var slider = SliderWidget.of(0, 10, 1, 4).showTicks(true).showValueBubble(true);
+        var progress = ProgressBarWidget.of(.6f);
+        var spinner = SpinnerWidget.create();
         var segments = SegmentedControl.of(List.of(SegmentOption.of(1, "One"), SegmentOption.of(2, "Two")), 1);
-        var tabs = Tabs.of(List.of(TabItem.of(1, "First", () -> Badge.of("Page")),
-                TabItem.of(2, "Next", Spinner::create)), 1);
-        var combo = ComboBox.of(List.of("One", "Two"), "Two");
+        var tabs = TabsWidget.of(List.of(TabItem.of(1, "First", () -> BadgeWidget.of("Page")),
+                TabItem.of(2, "Next", SpinnerWidget::create)), 1);
+        var combo = ComboBoxWidget.of(List.of("One", "Two"), "Two");
         var menu = Menu.of("Edit", List.of(MenuItem.of("Save", () -> {})));
-        var badge = Badge.of("Ready", Tone.POSITIVE).icon(StandardIcon.CHECK);
+        var badge = BadgeWidget.of("Ready", Tone.POSITIVE).icon(StandardIcon.CHECK);
         var tag = Tag.of("Draft").removable(() -> {});
         var offset = Signal.of(40d);
         var scroll = ScrollBar.horizontal(500, 100, offset, offset::set);
-        var field = TextField.create();
-        var anchor = ActionButton.of("Details");
-        var content = Checkbox.of("Pinned", CheckState.INDETERMINATE);
-        var popover = Popover.of(anchor, content).autoFocus(false);
+        var field = TextFieldWidget.create();
+        var anchor = ActionButtonWidget.of("Details");
+        var content = CheckboxWidget.of("Pinned", CheckState.INDETERMINATE);
+        var popover = PopoverWidget.of(anchor, content).autoFocus(false);
         var root = FlexWidget.create(FlexDirection.BLOCK).gap(10).children(
-                row(action, icon, check, radio, toggle), row(slider, progress, spinner, ProgressBar.indeterminate()),
+                row(action, icon, check, radio, toggle), row(slider, progress, spinner, ProgressBarWidget.indeterminate()),
                 row(segments, combo, menu, badge, tag), field, scroll, popover, tabs);
         var env = Environment.empty().with(Theme.KEY, Theme.dynamic(theme))
                 .with(Environment.WRITING_MODE, mode).with(Environment.TEXT_DIRECTION, direction);
@@ -188,7 +188,7 @@ final class Spectrum2ThemeTest {
 
     /// Field decoration appears behind the editor, with a rounded border and no change to default pixels.
     @Test void editorSurfacesFollowThePack() {
-        for (var editor : List.<Widget>of(TextField.create(), TextArea.create())) {
+        for (var editor : List.<Widget>of(TextFieldWidget.create(), TextArea.create())) {
             var theme = Signal.of(Themes.light());
             try (var app = HeadlessTestPlatform.create(new Size(160, 48), 1, Color.TRANSPARENT)) {
                 app.mount(editor, Environment.empty().with(Theme.KEY, Theme.dynamic(theme)));
@@ -215,7 +215,7 @@ final class Spectrum2ThemeTest {
     /// The center proves the accent token and the transparent corner proves the pill silhouette.
     @Test void accentPillChangesPixels() {
         var theme = Signal.of(Themes.light());
-        var button = ActionButton.of("").variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
+        var button = ActionButtonWidget.of("").variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL);
         try (var app = HeadlessTestPlatform.create(new Size(120, 40), 1, Color.TRANSPARENT)) {
             app.mount(button, Environment.empty().with(Theme.KEY, Theme.dynamic(theme)));
             try (var before = app.renderPixels(SceneRenderResources.EMPTY)) {
@@ -239,8 +239,8 @@ final class Spectrum2ThemeTest {
 
     /// Spectrum 2 switch and indeterminate progress skins emit independent composition layers with zero active tickers.
     @Test void spectrum2CompositionOffload() {
-        var toggle = ToggleSwitch.of("Live");
-        var progress = ProgressBar.indeterminate();
+        var toggle = ToggleSwitchWidget.of("Live");
+        var progress = ProgressBarWidget.indeterminate();
         try (var app = HeadlessTestPlatform.create(new Size(240, 80), 1, Color.TRANSPARENT)) {
             app.mount(ColumnWidget.create().gap(8).children(toggle.testTag("s2-toggle"), progress),
                     Environment.empty().with(Theme.KEY, Spectrum2Theme.light()));

@@ -10,7 +10,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Formal imperative controller for a single mounted {@link Popover}.
+/// Formal imperative controller for a single mounted {@link PopoverWidget}.
 @NotNullByDefault
 public final class PopoverController {
     /// Mounted popover handle invoked for dismissal.

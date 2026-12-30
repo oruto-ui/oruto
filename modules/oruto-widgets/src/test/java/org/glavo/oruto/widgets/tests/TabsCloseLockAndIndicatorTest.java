@@ -13,13 +13,13 @@ import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.PointerKind;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.widgets.TabItem;
-import org.glavo.oruto.widgets.Tabs;
+import org.glavo.oruto.widgets.TabsWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Tests {@link Tabs} anti-misclick close-button width locking and sliding pill indicator motion.
+/// Tests {@link TabsWidget} anti-misclick close-button width locking and sliding pill indicator motion.
 @NotNullByDefault
 final class TabsCloseLockAndIndicatorTest {
     /// Pointer close engages width lock; pointer exit releases it cleanly with zero idle wakeups.
@@ -30,7 +30,7 @@ final class TabsCloseLockAndIndicatorTest {
                 TabItem.closable("c", "Three", () -> BoxWidget.create()),
                 TabItem.closable("d", "Four", () -> BoxWidget.create())));
         var selected = Signal.of("a");
-        var tabs = Tabs.dynamic(list, selected, selected::set)
+        var tabs = TabsWidget.dynamic(list, selected, selected::set)
                 .onClose(key -> {
                     var next = new ArrayList<>(list.peek());
                     next.removeIf(item -> item.key().equals(key));
@@ -68,7 +68,7 @@ final class TabsCloseLockAndIndicatorTest {
     /// Selection switch snaps indicator cleanly under REDUCED_MOTION and animates otherwise.
     @Test void slidingIndicatorFollowsSelection() {
         var selected = Signal.of("a");
-        var tabs = Tabs.controlled(List.of(
+        var tabs = TabsWidget.controlled(List.of(
                 TabItem.of("a", "First", () -> BoxWidget.create()),
                 TabItem.of("b", "Second", () -> BoxWidget.create())), selected, selected::set);
 

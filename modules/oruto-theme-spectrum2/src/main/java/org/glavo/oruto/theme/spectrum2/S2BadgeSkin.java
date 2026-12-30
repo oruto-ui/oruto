@@ -6,7 +6,7 @@ import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.TextLayoutResult;
-import org.glavo.oruto.widgets.Badge;
+import org.glavo.oruto.widgets.BadgeWidget;
 import org.glavo.oruto.widgets.BadgeVariant;
 import org.glavo.oruto.theme.ThemeAppearance;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -15,12 +15,12 @@ import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
 
 /// Status lozenge with a compact notification-dot alternative.
 @NotNullByDefault
-final class S2BadgeSkin implements ControlSkin<Badge> {
+final class S2BadgeSkin implements ControlSkin<BadgeWidget> {
     /// Shaped status text for the current value.
     private @Nullable TextLayoutResult caption;
 
     /// Collapses empty counts while retaining space for icon-only badges.
-    @Override public LayoutMetrics measure(Badge c, LayoutContext cx, BoxConstraints limits) {
+    @Override public LayoutMetrics measure(BadgeWidget c, LayoutContext cx, BoxConstraints limits) {
         if (c.isDot()) return measureBox(c, limits, 8, 8);
         if (c.semanticRole() == null) return measureBox(c, limits, 0, 0);
         caption = label(c, c.label(), c.size(), 600);
@@ -30,7 +30,7 @@ final class S2BadgeSkin implements ControlSkin<Badge> {
     }
 
     /// Uses a pill for counts and six-unit corners for text badges.
-    @Override public void paint(Badge c, Canvas canvas, Rect box, float scale) {
+    @Override public void paint(BadgeWidget c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty() || c.semanticRole() == null) return;
         var p = c.theme().palette();
         var tint = c.isEffectivelyDisabled() ? p.textDisabled() : tone(c.tone(), p);

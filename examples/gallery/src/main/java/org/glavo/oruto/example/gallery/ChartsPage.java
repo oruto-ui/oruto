@@ -74,12 +74,12 @@ import org.glavo.oruto.core.widgets.FlexDirection;
 import org.glavo.oruto.core.widgets.FlexItemWidget;
 import org.glavo.oruto.core.widgets.RowWidget;
 import org.glavo.oruto.scene.tree.Scene;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.SegmentOption;
 import org.glavo.oruto.widgets.SegmentedControl;
 import org.glavo.oruto.widgets.TabItem;
-import org.glavo.oruto.widgets.Tabs;
-import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.TabsWidget;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
@@ -294,7 +294,7 @@ final class ChartsPage {
                 SegmentOption.of("cividis", "Cividis"),
                 SegmentOption.of("rdbu", "RdBu")),
                 scaleChoice, scaleChoice::set).size(ControlSize.S);
-        var logToggle = ToggleSwitch.controlled(m.chLogScale(), useLog, useLog::set);
+        var logToggle = ToggleSwitchWidget.controlled(m.chLogScale(), useLog, useLog::set);
 
         var header = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chBubbleTitle(), 15f, 600, false)),
@@ -396,7 +396,7 @@ final class ChartsPage {
                 SegmentOption.of("plasma", "Plasma"),
                 SegmentOption.of("rdbu", "RdBu")),
                 heatScale, heatScale::set).size(ControlSize.S);
-        var valToggle = ToggleSwitch.controlled(m.chShowValues(), showValues, showValues::set);
+        var valToggle = ToggleSwitchWidget.controlled(m.chShowValues(), showValues, showValues::set);
 
         var heatHeader = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chHeatmapTitle(), 15f, 600, false)),
@@ -531,9 +531,9 @@ final class ChartsPage {
 
             var chart = CartesianChart.controlled(model).onExportPDF(exportChartPdf);
             var toggleBtn = SwitchWidget.of(running, active ->
-                    ActionButton.of(active ? m.chStreamPause() : m.chStreamStart(), () -> running.set(!running.peek()))
+                    ActionButtonWidget.of(active ? m.chStreamPause() : m.chStreamStart(), () -> running.set(!running.peek()))
                             .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL));
-            var clearBtn = ActionButton.of(m.clear(), () -> {
+            var clearBtn = ActionButtonWidget.of(m.clear(), () -> {
                 series.clear();
                 cursor[0] = 0.0;
             }).size(ControlSize.S).controlStyle(ControlStyle.OUTLINE);
@@ -591,7 +591,7 @@ final class ChartsPage {
                     : String.format(Locale.ROOT, "%d pts · avg (%.1f, %.1f)", count, sx / count, sy / count);
         }, GalleryComponents.Tone.ACCENT);
 
-        var clearBtn = ActionButton.of(m.clear(), chart::clearSelection)
+        var clearBtn = ActionButtonWidget.of(m.clear(), chart::clearSelection)
                 .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE);
 
         var header = FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
@@ -630,7 +630,7 @@ final class ChartsPage {
                 .children(
                         FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                                 FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chPieTitle(), 15f, 600, false)),
-                                ToggleSwitch.controlled(m.chPieDonut(), isDonut, isDonut::set)),
+                                ToggleSwitchWidget.controlled(m.chPieDonut(), isDonut, isDonut::set)),
                         BoxWidget.create().height(290f).child(pieChart)));
 
         var polarCats = CategoryColumn.of("Throughput", "Memory", "Latency", "Portability", "Vector AA", "Startup");
@@ -652,7 +652,7 @@ final class ChartsPage {
                 .children(
                         FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                                 FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chPolarTitle(), 15f, 600, false)),
-                                ToggleSwitch.controlled(m.chPolarCircle(), circleGrid, circleGrid::set)),
+                                ToggleSwitchWidget.controlled(m.chPolarCircle(), circleGrid, circleGrid::set)),
                         BoxWidget.create().height(290f).child(polarChart)));
 
         var topPair = RowWidget.create().gap(12f).crossAxisAlignment(CrossAxisAlignment.STRETCH).children(
@@ -701,7 +701,7 @@ final class ChartsPage {
         var contourChart = CartesianChart.controlled(contourModel).onExportPDF(exportChartPdf);
         var contourControls = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                 FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chContourTitle(), 15f, 600, false)),
-                ToggleSwitch.controlled(m.chContourFilled(), filledContour, filledContour::set),
+                ToggleSwitchWidget.controlled(m.chContourFilled(), filledContour, filledContour::set),
                 SegmentedControl.controlled(List.of(
                         SegmentOption.of("viridis", "Viridis"),
                         SegmentOption.of("plasma", "Plasma"),
@@ -752,7 +752,7 @@ final class ChartsPage {
                 .children(
                         FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
                                 FlexItemWidget.grow(1).applyTo(GalleryComponents.text(m.chTreemapTitle(), 15f, 600, false)),
-                                ActionButton.of(m.chTreemapReset(), treemap::resetDrillDown)
+                                ActionButtonWidget.of(m.chTreemapReset(), treemap::resetDrillDown)
                                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE)),
                         BoxWidget.create().height(320f).child(treemap)));
 
@@ -1041,8 +1041,8 @@ final class ChartsPage {
         scaleChips.children(chipList.toArray(Widget[]::new));
 
         var toggles = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ToggleSwitch.controlled(m.ch3dWireframe(), wireframe, wireframe::set),
-                ToggleSwitch.controlled(m.ch3dFloor(), floorProj, floorProj::set),
+                ToggleSwitchWidget.controlled(m.ch3dWireframe(), wireframe, wireframe::set),
+                ToggleSwitchWidget.controlled(m.ch3dFloor(), floorProj, floorProj::set),
                 scaleChips);
 
         var toolbar = FlexWidget.create(FlexDirection.INLINE).gap(14f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(

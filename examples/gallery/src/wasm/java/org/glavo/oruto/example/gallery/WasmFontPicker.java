@@ -9,7 +9,7 @@ import org.glavo.oruto.core.host.WindowHostSession;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.spi.font.SystemFontCatalog;
 import org.glavo.oruto.text.unicode.UnicodeProperties;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.Modal;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlVariant;
@@ -204,7 +204,7 @@ final class WasmFontPicker {
             state.fontCatalogRevision.get();
             if (!catalog.canRequestAccess()) return "";
             return retry.get() ? state.messages().fontAccessRetry() : state.messages().fontAccess();
-        }), label -> label.isEmpty() ? BoxWidget.create() : ActionButton.of(label, this::requestAccess)
+        }), label -> label.isEmpty() ? BoxWidget.create() : ActionButtonWidget.of(label, this::requestAccess)
                 .size(ControlSize.S).variant(ControlVariant.ACCENT));
     }
 

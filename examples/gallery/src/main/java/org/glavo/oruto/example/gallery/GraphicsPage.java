@@ -82,19 +82,19 @@ import org.glavo.oruto.spi.gpu.GPUCullMode;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
 import org.glavo.oruto.spi.surface.CursorShape;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.ColorPicker;
-import org.glavo.oruto.widgets.IconButton;
+import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.SegmentedControl;
 import org.glavo.oruto.widgets.SegmentOption;
-import org.glavo.oruto.widgets.Slider;
+import org.glavo.oruto.widgets.SliderWidget;
 import org.glavo.oruto.widgets.svg.SVGIcons;
 import org.glavo.oruto.widgets.TabItem;
-import org.glavo.oruto.widgets.Tabs;
+import org.glavo.oruto.widgets.TabsWidget;
 import org.glavo.oruto.widgets.editor.TextArea;
 import org.glavo.oruto.widgets.FormField;
-import org.glavo.oruto.widgets.ComboBox;
-import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.ComboBoxWidget;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.print.PDFDocument;
 import org.glavo.oruto.print.PDFExportOptions;
 import org.glavo.oruto.print.PDFMetadata;
@@ -124,7 +124,7 @@ final class GraphicsPage {
 
     static Widget sliderField(String label, Signal<Float> value, float min, float max, float step,
                               java.util.function.Function<Float, String> format) {
-        var slider = Slider.controlled(min, max, step, Signal.computed(() -> value.get().doubleValue()),
+        var slider = SliderWidget.controlled(min, max, step, Signal.computed(() -> value.get().doubleValue()),
                 next -> value.set(next.floatValue())).showValueBubble(true).formatValue(v -> format.apply((float) v));
         return FormField.of(label, slider)
                 .trailing(GalleryComponents.boundText(() -> format.apply(value.get()), 12, 600, true));
@@ -169,7 +169,7 @@ final class GraphicsPage {
     private static Widget build(GalleryState state, WindowHostSession session, DemoImageStore imageStore,
                                 Runnable blockUiThread, PDFExportOptions pdfOptions, Widget codecCard) {
         var m = state.messages();
-        var tabs = Tabs.controlled(List.of(
+        var tabs = TabsWidget.controlled(List.of(
                 TabItem.of(GalleryState.GRAPHICS_TAB_MOTION, m.grTabMotion(), () -> wrapTab(state,
                         FlexWidget.create(FlexDirection.BLOCK).gap(14f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                                 .children(new CompositionShowcase(state, session, blockUiThread),
@@ -377,7 +377,7 @@ final class GraphicsPage {
                                 .style(s -> s.fontSize(42f).fontWeight(700).foreground(Color.argb8(0xebffffff))),
                                 lensBody)));
 
-        var animate = ToggleSwitch.controlled(m.grAnimate(), state.meshAnimated, enabled -> {
+        var animate = ToggleSwitchWidget.controlled(m.grAnimate(), state.meshAnimated, enabled -> {
             state.meshAnimated.set(enabled);
             mesh.markDirty(DirtyDomain.PAINT);
             state.statusMessage.set(enabled ? m.grRunning() : m.grPaused());
@@ -415,8 +415,8 @@ final class GraphicsPage {
     }
 
     /// Creates a compact optical glass preset button.
-    private static ActionButton glassPreset(String label, Runnable action) {
-        return ActionButton.of(label, action)
+    private static ActionButtonWidget glassPreset(String label, Runnable action) {
+        return ActionButtonWidget.of(label, action)
                 .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE);
     }
 
@@ -461,13 +461,13 @@ final class GraphicsPage {
                 }));
 
         var buttons = FlexWidget.create(FlexDirection.INLINE).gap(8f).children(
-                ActionButton.of(m.grMotBouncy(), () -> state.motionPreset.set(0))
+                ActionButtonWidget.of(m.grMotBouncy(), () -> state.motionPreset.set(0))
                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
-                ActionButton.of(m.grMotSmooth(), () -> state.motionPreset.set(1))
+                ActionButtonWidget.of(m.grMotSmooth(), () -> state.motionPreset.set(1))
                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
-                ActionButton.of(m.grMotSnappy(), () -> state.motionPreset.set(2))
+                ActionButtonWidget.of(m.grMotSnappy(), () -> state.motionPreset.set(2))
                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
-                ActionButton.of(m.grMotFade(), () -> state.motionPreset.set(3))
+                ActionButtonWidget.of(m.grMotFade(), () -> state.motionPreset.set(3))
                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY));
 
         return GalleryComponents.surfaceCard(
@@ -517,12 +517,12 @@ final class GraphicsPage {
                         "QOI", () -> showSample.accept(ImageFormat.QOI)));
 
         var formats = actions == null ? samples : FlexWidget.create(FlexDirection.INLINE).gap(8f).children(
-                samples, ActionButton.of(m.edOpen(), actions::open).size(ControlSize.S).variant(ControlVariant.SECONDARY),
-                ActionButton.of(m.pdfExportDlg(), () -> actions.export(selected.peek()))
+                samples, ActionButtonWidget.of(m.edOpen(), actions::open).size(ControlSize.S).variant(ControlVariant.SECONDARY),
+                ActionButtonWidget.of(m.pdfExportDlg(), () -> actions.export(selected.peek()))
                         .size(ControlSize.S).variant(ControlVariant.SECONDARY));
 
-        var fitSelect = ComboBox.controlled(List.of(ImageFit.values()), ImageFit::name, state.imageFit, state.imageFit::set);
-        var nearest = ToggleSwitch.controlled(m.grImgNearest(),
+        var fitSelect = ComboBoxWidget.controlled(List.of(ImageFit.values()), ImageFit::name, state.imageFit, state.imageFit::set);
+        var nearest = ToggleSwitchWidget.controlled(m.grImgNearest(),
                 Signal.computedBoolean(() -> state.imageSampling.get() == ImageSampling.NEAREST),
                 on -> state.imageSampling.set(on ? ImageSampling.NEAREST : ImageSampling.LINEAR));
 

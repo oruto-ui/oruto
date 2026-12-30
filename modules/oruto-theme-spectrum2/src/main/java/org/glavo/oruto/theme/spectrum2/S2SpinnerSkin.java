@@ -6,7 +6,7 @@ import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.base.geometry.Affine;
 import org.glavo.oruto.scene.*;
-import org.glavo.oruto.widgets.Spinner;
+import org.glavo.oruto.widgets.SpinnerWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ThemeAppearance;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -14,7 +14,7 @@ import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
 
 /// Circular progress track with a rotating round-capped arc.
 @NotNullByDefault
-final class S2SpinnerSkin implements ControlSkin<Spinner>, WholeControlRotationSkin {
+final class S2SpinnerSkin implements ControlSkin<SpinnerWidget>, WholeControlRotationSkin {
     /// Normalized arc shared by every frame and density.
     private static final Path ARC = arc();
 
@@ -30,13 +30,13 @@ final class S2SpinnerSkin implements ControlSkin<Spinner>, WholeControlRotationS
     }
 
     /// Matches the standard square target.
-    @Override public LayoutMetrics measure(Spinner c, LayoutContext cx, BoxConstraints limits) {
+    @Override public LayoutMetrics measure(SpinnerWidget c, LayoutContext cx, BoxConstraints limits) {
         float side = c.theme().height(ControlSize.M);
         return measureBox(c, limits, side, side);
     }
 
     /// Maintains a constant stroke width while rotating the arc.
-    @Override public void paint(Spinner c, Canvas canvas, Rect box, float scale) {
+    @Override public void paint(SpinnerWidget c, Canvas canvas, Rect box, float scale) {
         float radius = Math.min(box.width(), box.height()) / 2 - 2;
         if (radius <= 0) return;
         var p = c.theme().palette();

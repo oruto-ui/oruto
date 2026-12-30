@@ -34,12 +34,12 @@ final class FormControlsTest {
     @Test void commands() {
         try (var host = platform()) {
             var clicks = new AtomicInteger();
-            var first = ActionButton.of("Send", clicks::incrementAndGet)
+            var first = ActionButtonWidget.of("Send", clicks::incrementAndGet)
                     .leadingIcon(StandardIcon.CHECK).trailingIcon(StandardIcon.CHEVRON_DOWN);
             var buttons = new ArrayList<Widget>();
             buttons.add(first.testTag("send"));
             for (var variant : ControlVariant.values()) {
-                for (var style : ControlStyle.values()) buttons.add(ActionButton.of("Choice")
+                for (var style : ControlStyle.values()) buttons.add(ActionButtonWidget.of("Choice")
                         .variant(variant).controlStyle(style));
             }
             host.mount(ColumnWidget.create().children(buttons.toArray(Widget[]::new)));
@@ -59,7 +59,7 @@ final class FormControlsTest {
     /// Mixed selection transitions to checked, then unchecked.
     @Test void triState() {
         try (var host = platform()) {
-            var box = Checkbox.of("All", CheckState.INDETERMINATE);
+            var box = CheckboxWidget.of("All", CheckState.INDETERMINATE);
             host.mount(box.testTag("all"));
             var mixed = host.requireByTestTag("all");
             assertEquals(SemanticRole.CHECKBOX, mixed.role());
@@ -78,7 +78,7 @@ final class FormControlsTest {
         try (var host = platform()) {
             var source = Signal.ofBoolean(false);
             var requests = new AtomicInteger();
-            var toggle = ToggleSwitch.controlled("Autosave", source, ignored -> requests.incrementAndGet());
+            var toggle = ToggleSwitchWidget.controlled("Autosave", source, ignored -> requests.incrementAndGet());
             host.mount(toggle.testTag("toggle"));
             host.click(host.requireByTestTag("toggle"));
             assertFalse(toggle.checked());
@@ -98,8 +98,8 @@ final class FormControlsTest {
     /// Reduced motion removes both transitions and indefinite activity.
     @Test void reducedMotion() {
         try (var host = platform()) {
-            var toggle = ToggleSwitch.of("Sync");
-            host.mount(ColumnWidget.create().children(toggle.testTag("sync"), Spinner.create(), ProgressBar.indeterminate()),
+            var toggle = ToggleSwitchWidget.of("Sync");
+            host.mount(ColumnWidget.create().children(toggle.testTag("sync"), SpinnerWidget.create(), ProgressBarWidget.indeterminate()),
                     Environment.empty().with(Environment.REDUCED_MOTION, true));
             host.click(host.requireByTestTag("sync"));
             assertEquals(1, toggle.thumbPosition());
@@ -110,10 +110,10 @@ final class FormControlsTest {
     /// A radio group occupies one tab stop in both directions.
     @Test void radio() {
         try (var host = platform()) {
-            var choices = RadioGroup.of(List.of(new RadioOption<>(1, "A"), new RadioOption<>(2, "B", true),
+            var choices = RadioGroupWidget.of(List.of(new RadioOption<>(1, "A"), new RadioOption<>(2, "B", true),
                     new RadioOption<>(3, "C")), null);
-            var before = ActionButton.of("Before");
-            var after = ActionButton.of("After");
+            var before = ActionButtonWidget.of("Before");
+            var after = ActionButtonWidget.of("After");
             host.mount(ColumnWidget.create().children(before, choices, after));
             var focus = host.runtime().focusManager();
             host.pressKey(TAB, 0, null);
@@ -140,8 +140,8 @@ final class FormControlsTest {
     /// Waiting for one publication never waits for animation quiescence.
     @Test void progress() {
         try (var host = platform()) {
-            var bar = ProgressBar.of(.25f);
-            host.mount(ColumnWidget.create().children(bar.testTag("bar"), Spinner.create(), ProgressBar.indeterminate()));
+            var bar = ProgressBarWidget.of(.25f);
+            host.mount(ColumnWidget.create().children(bar.testTag("bar"), SpinnerWidget.create(), ProgressBarWidget.indeterminate()));
             var node = host.requireByTestTag("bar");
             assertEquals(SemanticRole.PROGRESS_BAR, node.role());
             assertEquals(.25, node.valueNow());

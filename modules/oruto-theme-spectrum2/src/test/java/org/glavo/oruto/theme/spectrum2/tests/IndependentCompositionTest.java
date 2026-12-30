@@ -8,7 +8,7 @@ import org.glavo.oruto.render.cpu.CPUSurfacePresenter;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Theme;
-import org.glavo.oruto.widgets.Spinner;
+import org.glavo.oruto.widgets.SpinnerWidget;
 import org.glavo.oruto.theme.Theme;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -30,7 +30,7 @@ final class IndependentCompositionTest {
                 var ui = new UIRuntime();
                 try (var session = new WindowHostSession(host, surface, ui, SurfacePresenter.of(new CPUSurfacePresenter()),
                         new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
-                    var spinner = Spinner.create();
+                    var spinner = SpinnerWidget.create();
                     session.mount(spinner, env);
                     long version = ui.commitVersion();
                     assertEquals(0, ui.activeTickers());

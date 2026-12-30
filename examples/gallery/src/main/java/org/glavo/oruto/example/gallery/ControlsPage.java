@@ -22,54 +22,54 @@ import org.glavo.oruto.theme.spectrum2.Spectrum2Accent;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
 import org.glavo.oruto.widgets.Accordion;
 import org.glavo.oruto.widgets.AccordionItem;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.Autocomplete;
 import org.glavo.oruto.widgets.AutocompleteOption;
-import org.glavo.oruto.widgets.Avatar;
+import org.glavo.oruto.widgets.AvatarWidget;
 import org.glavo.oruto.widgets.AvatarGroup;
 import org.glavo.oruto.widgets.AvatarShape;
 import org.glavo.oruto.widgets.AvatarStatus;
-import org.glavo.oruto.widgets.Badge;
+import org.glavo.oruto.widgets.BadgeWidget;
 import org.glavo.oruto.widgets.BadgeVariant;
 import org.glavo.oruto.widgets.Breadcrumb;
 import org.glavo.oruto.widgets.BreadcrumbItem;
 import org.glavo.oruto.widgets.CheckState;
-import org.glavo.oruto.widgets.Checkbox;
+import org.glavo.oruto.widgets.CheckboxWidget;
 import org.glavo.oruto.widgets.ColorPicker;
-import org.glavo.oruto.widgets.ComboBox;
+import org.glavo.oruto.widgets.ComboBoxWidget;
 import org.glavo.oruto.widgets.ContextMenu;
 import org.glavo.oruto.widgets.DatePicker;
-import org.glavo.oruto.widgets.Dialog;
-import org.glavo.oruto.widgets.Disclosure;
+import org.glavo.oruto.widgets.DialogWidget;
+import org.glavo.oruto.widgets.DisclosureWidget;
 import org.glavo.oruto.widgets.Drawer;
 import org.glavo.oruto.widgets.EmptyState;
 import org.glavo.oruto.widgets.FormField;
-import org.glavo.oruto.widgets.IconButton;
+import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.IconButtonShape;
 import org.glavo.oruto.widgets.InlineAlert;
 import org.glavo.oruto.widgets.Menu;
 import org.glavo.oruto.widgets.MenuItem;
 import org.glavo.oruto.widgets.Modal;
-import org.glavo.oruto.widgets.NumberField;
+import org.glavo.oruto.widgets.NumberFieldWidget;
 import org.glavo.oruto.widgets.PasswordField;
-import org.glavo.oruto.widgets.Popover;
-import org.glavo.oruto.widgets.ProgressBar;
+import org.glavo.oruto.widgets.PopoverWidget;
+import org.glavo.oruto.widgets.ProgressBarWidget;
 import org.glavo.oruto.widgets.SearchField;
 import org.glavo.oruto.widgets.SegmentOption;
 import org.glavo.oruto.widgets.SegmentedControl;
 import org.glavo.oruto.widgets.Skeleton;
-import org.glavo.oruto.widgets.Slider;
-import org.glavo.oruto.widgets.Spinner;
+import org.glavo.oruto.widgets.SliderWidget;
+import org.glavo.oruto.widgets.SpinnerWidget;
 import org.glavo.oruto.widgets.TabItem;
-import org.glavo.oruto.widgets.Tabs;
+import org.glavo.oruto.widgets.TabsWidget;
 import org.glavo.oruto.widgets.Tag;
 import org.glavo.oruto.widgets.TagGroup;
 import org.glavo.oruto.widgets.editor.TextArea;
-import org.glavo.oruto.widgets.TextField;
+import org.glavo.oruto.widgets.TextFieldWidget;
 import org.glavo.oruto.core.toast.ToastRequest;
-import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.widgets.Tone;
-import org.glavo.oruto.widgets.Tooltip;
+import org.glavo.oruto.widgets.TooltipWidget;
 import org.glavo.oruto.widgets.icon.IconWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.theme.ControlSize;
@@ -92,21 +92,21 @@ final class ControlsPage {
 
     /// Controls shared by the page and its containing stack.
     @NotNullByDefault
-    record Overlays(Dialog reset, Dialog apply, Drawer drawer, Modal preview) {}
+    record Overlays(DialogWidget reset, DialogWidget apply, Drawer drawer, Modal preview) {}
 
     /// Creates the form dialogs, notes drawer and project preview.
     static Overlays overlays(GalleryState state) {
         var m = state.messages();
-        var resetDialog = Dialog.of(m.ctResetTitle(), TextWidget.of(m.ctResetBody()))
+        var resetDialog = DialogWidget.of(m.ctResetTitle(), TextWidget.of(m.ctResetBody()))
                 .actions(m.reset(), m.cancel()).autoFocusCancel(true)
                 .onConfirm(state::resetSettingsForm);
 
-        var applyDialog = Dialog.of(m.ctApplyTitle(), TextWidget.of(m.ctApplyBody()))
+        var applyDialog = DialogWidget.of(m.ctApplyTitle(), TextWidget.of(m.ctApplyBody()))
                 .actions(m.apply(), m.cancel())
                 .onConfirm(() -> state.toasts.show(ToastRequest.success(m.ctApplied())));
 
         var drawer = Drawer.of(m.ctDrawer(), () -> notes(state));
-        drawer.footer(ActionButton.of(m.close(), drawer::close));
+        drawer.footer(ActionButtonWidget.of(m.close(), drawer::close));
         var preview = Modal.of(() -> FlexWidget.create(FlexDirection.BLOCK).gap(12).children(
                 GalleryComponents.text(state.projectName.peek(), 18, 600, false),
                 GalleryComponents.text(state.projectNotes.peek().isBlank() ? m.ctNotesHint() : state.projectNotes.peek(),
@@ -123,7 +123,7 @@ final class ControlsPage {
                 : GalleryComponents.badge(() -> state.lastControlEvent.get(), GalleryComponents.Tone.INFORMATIVE));
         Widget headerTrailing = liveBadge;
         if (openInspector != null) {
-            var popOutBtn = ActionButton.of(m.mwOpen(), openInspector)
+            var popOutBtn = ActionButtonWidget.of(m.mwOpen(), openInspector)
                     .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY);
             headerTrailing = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                     .children(liveBadge, popOutBtn);
@@ -132,7 +132,7 @@ final class ControlsPage {
         var header = GalleryComponents.pageHeader(m.ctTitle(), m.ctSubtitle(), headerTrailing);
         // Keep the live theme pack selector mounted above Tabs so projectName stays mounted during pack switches.
         var themeBar = themeStudioBar(state);
-        var tabs = Tabs.controlled(List.of(
+        var tabs = TabsWidget.controlled(List.of(
                 TabItem.of(GalleryState.DESIGN_TAB_FORM, m.ctTabForm(),
                         () -> BoxWidget.create().style(s -> s.paddingBlock(12f)).child(
                                 settingsFormCard(state, overlays.reset()::open, overlays.apply()::open, openSummaryPopup))),
@@ -180,20 +180,20 @@ final class ControlsPage {
                                         state.effectiveAppearance.get(), m), GalleryComponents.Tone.NEUTRAL));
             }
             if (pack == GalleryState.ThemePack.MATERIAL3) {
-                var variant = ComboBox.controlled(List.of(Material3SchemeVariant.values()),
+                var variant = ComboBoxWidget.controlled(List.of(Material3SchemeVariant.values()),
                         Enum::name, state.m3Variant, state.m3Variant::set);
-                var contrast = ComboBox.controlled(List.of(0.0, 0.5, 1.0),
+                var contrast = ComboBoxWidget.controlled(List.of(0.0, 0.5, 1.0),
                         v -> v >= 0.99 ? m.m3High() : v >= 0.49 ? m.m3Medium() : m.m3Standard(),
                         state.m3Contrast, state.m3Contrast::set);
-                var motion = ToggleSwitch.controlled(m.m3Expressive(), state.m3Expressive, state.m3Expressive::set);
+                var motion = ToggleSwitchWidget.controlled(m.m3Expressive(), state.m3Expressive, state.m3Expressive::set);
                 return FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                         .children(FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
                                 GalleryComponents.fieldLabel(m.m3Variant()), variant,
                                 GalleryComponents.fieldLabel(m.m3Contrast()), contrast, motion);
             }
-            var appearance = ComboBox.controlled(List.of(Spectrum2Appearance.values()),
+            var appearance = ComboBoxWidget.controlled(List.of(Spectrum2Appearance.values()),
                     value -> GalleryState.appearanceLabel(value, m), state.appearance, state::selectAppearance);
-            var accent = ComboBox.controlled(List.of(Spectrum2Accent.values()),
+            var accent = ComboBoxWidget.controlled(List.of(Spectrum2Accent.values()),
                     value -> GalleryState.accentLabel(value, m), state.s2Accent, state::selectAccent);
             appearance.semanticName(m.menuTheme());
             accent.semanticName(m.ctColorPicker());
@@ -230,15 +230,15 @@ final class ControlsPage {
         var m = state.messages();
         var blank = Signal.computed(() -> state.projectName.get().isBlank());
         var shortKey = Signal.computed(() -> !state.accessKey.get().isEmpty() && state.accessKey.get().length() < 8);
-        var projectInput = TextField.controlled(state.projectName, state.projectName::set)
+        var projectInput = TextFieldWidget.controlled(state.projectName, state.projectName::set)
                 .clearable(true).invalid(blank).onSubmit(openApplyDialog);
         projectInput.input().testTag("gallery.projectName");
         var keyInput = PasswordField.controlled(state.accessKey, state.accessKey::set).invalid(shortKey);
-        var keyStrength = ProgressBar.controlled(Signal.computedFloat(() -> {
+        var keyStrength = ProgressBarWidget.controlled(Signal.computedFloat(() -> {
             int len = state.accessKey.get().length();
             return len == 0 ? 0.08f : Math.min(1f, 0.2f + len * 0.1f);
         }));
-        var envSelect = ComboBox.controlled(List.of("prod", "staging", "local"), key -> switch (key) {
+        var envSelect = ComboBoxWidget.controlled(List.of("prod", "staging", "local"), key -> switch (key) {
             case "staging" -> m.ctEnvStaging();
             case "local" -> m.ctEnvLocal();
             default -> m.ctEnvProd();
@@ -259,17 +259,17 @@ final class ControlsPage {
                 notes(state),
                 FormField.of(m.ctEnv(), envSelect),
                 FormField.of(m.ctTier(), tiers));
-        var parentCheck = Checkbox.controlled(m.ctFeatAll(), state.allFeaturesState, requested -> {
+        var parentCheck = CheckboxWidget.controlled(m.ctFeatAll(), state.allFeaturesState, requested -> {
             boolean enable = requested == CheckState.CHECKED || state.allFeaturesState.peek() != CheckState.CHECKED;
             state.featTelemetry.set(enable);
             state.featCaching.set(enable);
         });
         var childChecks = BoxWidget.create().style(s -> s.paddingInline(18f)).child(
                 FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.START).children(
-                        Checkbox.controlled(m.ctFeatTelemetry(),
+                        CheckboxWidget.controlled(m.ctFeatTelemetry(),
                                 Signal.computed(() -> state.featTelemetry.get() ? CheckState.CHECKED : CheckState.UNCHECKED),
                                 v -> state.featTelemetry.set(v == CheckState.CHECKED)),
-                        Checkbox.controlled(m.ctFeatCaching(),
+                        CheckboxWidget.controlled(m.ctFeatCaching(),
                                 Signal.computed(() -> state.featCaching.get() ? CheckState.CHECKED : CheckState.UNCHECKED),
                                 v -> state.featCaching.set(v == CheckState.CHECKED))));
 
@@ -287,13 +287,13 @@ final class ControlsPage {
                 GalleryComponents.fieldLabel(m.ctFeatures()),
                 parentCheck, childChecks,
                 GalleryComponents.divider(state.vertical()),
-                ToggleSwitch.controlled(m.ctLiveSync(), state.liveSync, state.liveSync::set),
-                ToggleSwitch.controlled(m.ctStrictMode(), state.strictMode, state.strictMode::set),
-                FormField.of(m.ctWorkers(), NumberField.controlled(state.workers, state.workers::set)
+                ToggleSwitchWidget.controlled(m.ctLiveSync(), state.liveSync, state.liveSync::set),
+                ToggleSwitchWidget.controlled(m.ctStrictMode(), state.strictMode, state.strictMode::set),
+                FormField.of(m.ctWorkers(), NumberFieldWidget.controlled(state.workers, state.workers::set)
                         .range(1, 64).suffix(m.ctThreads())),
                 FormField.of(m.ctSearch(), SearchField.controlled(state.filter, state.filter::set)
                         .placeholder(m.ctSearch())),
-                FormField.of(m.ctThreshold(), Slider.controlled(10, 100, 1,
+                FormField.of(m.ctThreshold(), SliderWidget.controlled(10, 100, 1,
                         Signal.computed(() -> state.alertThreshold.get().doubleValue()),
                         v -> state.alertThreshold.set(v.floatValue())).showValueBubble(true)
                         .formatValue(v -> Math.round(v) + "%"))
@@ -304,14 +304,14 @@ final class ControlsPage {
                         budgetReadout),
                 state.vertical() ? BoxWidget.create().width(100f).child(budgetSlider) : budgetSlider);
 
-        var summaryBtn = ActionButton.of(m.ctSummary(), () -> {})
+        var summaryBtn = ActionButtonWidget.of(m.ctSummary(), () -> {})
                 .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE).size(ControlSize.S)
                 .leadingIcon(StandardIcon.INFO);
         summaryBtn.onClick(() -> openSummaryPopup.accept(summaryBtn));
 
-        var resetBtn = ActionButton.of(m.reset(), openResetDialog)
+        var resetBtn = ActionButtonWidget.of(m.reset(), openResetDialog)
                 .variant(ControlVariant.NEGATIVE).controlStyle(ControlStyle.QUIET).size(ControlSize.S);
-        var applyBtn = ActionButton.of(m.apply(), openApplyDialog)
+        var applyBtn = ActionButtonWidget.of(m.apply(), openApplyDialog)
                 .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL).size(ControlSize.S)
                 .leadingIcon(StandardIcon.CHECK);
 
@@ -330,37 +330,37 @@ final class ControlsPage {
     private static Widget buttonsCard(GalleryState state) {
         var m = state.messages();
         var fills = WrapWidget.create().gap(8f).children(
-                ActionButton.of(m.ctAccent(), () -> report(state, m.ctAccent()))
+                ActionButtonWidget.of(m.ctAccent(), () -> report(state, m.ctAccent()))
                         .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL),
-                ActionButton.of(m.ctPrimary(), () -> report(state, m.ctPrimary()))
+                ActionButtonWidget.of(m.ctPrimary(), () -> report(state, m.ctPrimary()))
                         .variant(ControlVariant.PRIMARY).controlStyle(ControlStyle.FILL),
-                ActionButton.of(m.ctDanger(), () -> report(state, m.ctDanger()))
+                ActionButtonWidget.of(m.ctDanger(), () -> report(state, m.ctDanger()))
                         .variant(ControlVariant.NEGATIVE).controlStyle(ControlStyle.FILL),
-                ActionButton.of(m.ctDisabled(), () -> {}).disabled(true));
+                ActionButtonWidget.of(m.ctDisabled(), () -> {}).disabled(true));
 
         var outlines = WrapWidget.create().gap(8f).children(
-                ActionButton.of(m.ctOutline(), () -> report(state, m.ctOutline()))
+                ActionButtonWidget.of(m.ctOutline(), () -> report(state, m.ctOutline()))
                         .variant(ControlVariant.ACCENT).controlStyle(ControlStyle.OUTLINE),
-                ActionButton.of(m.ctSecondary(), () -> report(state, m.ctSecondary()))
+                ActionButtonWidget.of(m.ctSecondary(), () -> report(state, m.ctSecondary()))
                         .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
-                ActionButton.of(m.ctQuiet(), () -> report(state, m.ctQuiet()))
+                ActionButtonWidget.of(m.ctQuiet(), () -> report(state, m.ctQuiet()))
                         .variant(ControlVariant.PRIMARY).controlStyle(ControlStyle.QUIET));
 
         var sizes = WrapWidget.create().gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ActionButton.of(m.ctSmall(), () -> report(state, m.ctSmall())).size(ControlSize.S),
-                ActionButton.of(m.ctMedium(), () -> report(state, m.ctMedium())).size(ControlSize.M)
+                ActionButtonWidget.of(m.ctSmall(), () -> report(state, m.ctSmall())).size(ControlSize.S),
+                ActionButtonWidget.of(m.ctMedium(), () -> report(state, m.ctMedium())).size(ControlSize.M)
                         .leadingIcon(StandardIcon.SEARCH),
-                ActionButton.of(m.ctLarge(), () -> report(state, m.ctLarge())).size(ControlSize.L)
+                ActionButtonWidget.of(m.ctLarge(), () -> report(state, m.ctLarge())).size(ControlSize.L)
                         .trailingIcon(StandardIcon.CHEVRON_RIGHT));
 
         var pinned = Signal.of(false);
         var live = Signal.computed(state.liveSync::get);
         var actions = WrapWidget.create().gap(8).children(
-                IconButton.of(StandardIcon.CHECK, m.ctLiveSync(), () -> state.liveSync.set(!state.liveSync.peek()))
+                IconButtonWidget.of(StandardIcon.CHECK, m.ctLiveSync(), () -> state.liveSync.set(!state.liveSync.peek()))
                         .selected(live).badgeDot(live, Tone.POSITIVE),
-                IconButton.of(StandardIcon.INFO, m.ctSummary(), () -> report(state, m.ctSummary()))
+                IconButtonWidget.of(StandardIcon.INFO, m.ctSummary(), () -> report(state, m.ctSummary()))
                         .controlStyle(ControlStyle.OUTLINE).badgeCount(Signal.ofInt(12), Tone.INFORMATIVE),
-                IconButton.custom((canvas, bounds, ink, stroke) ->
+                IconButtonWidget.custom((canvas, bounds, ink, stroke) ->
                                 GalleryIcons.paint(canvas, GalleryIcons.Icon.INSPECTOR, bounds, ink, stroke),
                         m.ctCtxInspect(), () -> pinned.set(!pinned.peek())).selected(pinned)
                         .controlStyle(ControlStyle.FILL).shape(IconButtonShape.CIRCLE));
@@ -398,16 +398,16 @@ final class ControlsPage {
                 new MenuItem(m.ctMenuExport(), "Ctrl+E", false, () -> report(state, m.ctMenuExport()))));
 
         var open = Signal.ofBoolean(false);
-        var trigger = ActionButton.of(m.ctQuickSettings(), () -> open.set(!open.peek()))
+        var trigger = ActionButtonWidget.of(m.ctQuickSettings(), () -> open.set(!open.peek()))
                 .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE);
-        var quick = Popover.controlled(trigger, open, open::set, () ->
+        var quick = PopoverWidget.controlled(trigger, open, open::set, () ->
                 FlexWidget.create(FlexDirection.BLOCK).gap(8).children(
-                        Badge.bind(state.projectName::get, Tone.ACCENT),
-                        ToggleSwitch.controlled(m.ctLiveSync(), state.liveSync, state.liveSync::set),
-                        ToggleSwitch.controlled(m.ctStrictMode(), state.strictMode, state.strictMode::set)))
+                        BadgeWidget.bind(state.projectName::get, Tone.ACCENT),
+                        ToggleSwitchWidget.controlled(m.ctLiveSync(), state.liveSync, state.liveSync::set),
+                        ToggleSwitchWidget.controlled(m.ctStrictMode(), state.strictMode, state.strictMode::set)))
                 .maxWidth(360);
-        var tipBtn = Tooltip.of(
-                ActionButton.of("?", () -> report(state, m.ctTooltipHint()))
+        var tipBtn = TooltipWidget.of(
+                ActionButtonWidget.of("?", () -> report(state, m.ctTooltipHint()))
                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
                 m.ctTooltipHint()).shortcut("F1");
 
@@ -418,28 +418,28 @@ final class ControlsPage {
                 MenuItem.separator(),
                 new MenuItem(m.ctCtxReset(), "", false, () -> state.lastControlEvent.set(""))));
 
-        var disclosure = Disclosure.of(m.ctDisclosure(),
+        var disclosure = DisclosureWidget.of(m.ctDisclosure(),
                 GalleryComponents.subtlePanel(GalleryComponents.text(m.ctDisclosureBody(), 12f, 400, true).maxLines(3)))
                 .keepMounted(true).initiallyExpanded(false);
 
-        var bar = ProgressBar.controlled(progress);
+        var bar = ProgressBarWidget.controlled(progress);
         var progressRow = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ActionButton.of("−15%", () -> progress.set(Math.max(0f, progress.peek() - 0.15f)))
+                ActionButtonWidget.of("−15%", () -> progress.set(Math.max(0f, progress.peek() - 0.15f)))
                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
-                ActionButton.of("+15%", () -> progress.set(Math.min(1f, progress.peek() + 0.15f)))
+                ActionButtonWidget.of("+15%", () -> progress.set(Math.min(1f, progress.peek() + 0.15f)))
                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
                 FlexItemWidget.grow(1).applyTo(GalleryComponents.boundText(
                         () -> Math.round(progress.get() * 100f) + "%", 12.5f, 600, true)),
-                Spinner.create().fixedSize(20f, 20f));
+                SpinnerWidget.create().fixedSize(20f, 20f));
 
         var toasts = WrapWidget.create().gap(6f).children(
-                ActionButton.of(m.ctToastInfo(), () -> state.toasts.show(ToastRequest.info(m.ctToastSample(m.ctToastInfo()))))
+                ActionButtonWidget.of(m.ctToastInfo(), () -> state.toasts.show(ToastRequest.info(m.ctToastSample(m.ctToastInfo()))))
                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
-                ActionButton.of(m.ctToastOk(), () -> state.toasts.show(ToastRequest.success(m.ctToastSample(m.ctToastOk()))))
+                ActionButtonWidget.of(m.ctToastOk(), () -> state.toasts.show(ToastRequest.success(m.ctToastSample(m.ctToastOk()))))
                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
-                ActionButton.of(m.ctToastWarn(), () -> state.toasts.show(ToastRequest.warning(m.ctToastSample(m.ctToastWarn()))))
+                ActionButtonWidget.of(m.ctToastWarn(), () -> state.toasts.show(ToastRequest.warning(m.ctToastSample(m.ctToastWarn()))))
                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.SECONDARY),
-                ActionButton.of(m.ctToastErr(), () -> state.toasts.show(ToastRequest.error(m.ctToastSample(m.ctToastErr()))))
+                ActionButtonWidget.of(m.ctToastErr(), () -> state.toasts.show(ToastRequest.error(m.ctToastSample(m.ctToastErr()))))
                         .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE).variant(ControlVariant.NEGATIVE));
 
         return GalleryComponents.surfaceCard(
@@ -448,8 +448,8 @@ final class ControlsPage {
                         FlexWidget.create(FlexDirection.INLINE).gap(10f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                                 .children(menu, quick, tipBtn),
                         FlexWidget.create(FlexDirection.INLINE).gap(8).children(
-                                ActionButton.of(m.ctDrawer(), openDrawer).size(ControlSize.S),
-                                ActionButton.of(m.ctModal(), openModal).size(ControlSize.S)),
+                                ActionButtonWidget.of(m.ctDrawer(), openDrawer).size(ControlSize.S),
+                                ActionButtonWidget.of(m.ctModal(), openModal).size(ControlSize.S)),
                         ctxMenu,
                         disclosure,
                         GalleryComponents.fieldLabel(m.ctProgressLabel()),
@@ -466,27 +466,27 @@ final class ControlsPage {
                 BreadcrumbItem.of(m.ctEnv(), () -> report(state, m.ctEnv())),
                 BreadcrumbItem.current(m.ctFeatures())).maxVisible(3);
         var badges = WrapWidget.create().gap(6).crossAxisAlignment(CrossAxisAlignment.CENTER)
-                .children(Badge.dot(Tone.POSITIVE), Badge.of(m.ctEnvProd(), Tone.POSITIVE).icon(StandardIcon.SUCCESS),
-                        Badge.of(m.ctTierPerf(), Tone.ACCENT).variant(BadgeVariant.SOLID),
-                        Badge.of(m.ctEnvStaging(), Tone.WARNING).variant(BadgeVariant.OUTLINE), Badge.count(128));
+                .children(BadgeWidget.dot(Tone.POSITIVE), BadgeWidget.of(m.ctEnvProd(), Tone.POSITIVE).icon(StandardIcon.SUCCESS),
+                        BadgeWidget.of(m.ctTierPerf(), Tone.ACCENT).variant(BadgeVariant.SOLID),
+                        BadgeWidget.of(m.ctEnvStaging(), Tone.WARNING).variant(BadgeVariant.OUTLINE), BadgeWidget.count(128));
         var notice = SwitchWidget.of(state.showNotice, show -> show
                 ? InlineAlert.of(Tone.INFORMATIVE, m.ctPreviewTitle(), m.ctPreviewBody())
                         .action(m.ctSummary(), () -> state.toasts.show(ToastRequest.info(state.projectName.peek())))
                         .dismissible(() -> state.showNotice.set(false))
-                : ActionButton.of(m.ctRestoreNotice(), () -> state.showNotice.set(true)).controlStyle(ControlStyle.QUIET));
+                : ActionButtonWidget.of(m.ctRestoreNotice(), () -> state.showNotice.set(true)).controlStyle(ControlStyle.QUIET));
         var tags = SwitchWidget.of(state.showEdgeTag, show -> {
             var telemetry = Tag.of(m.ctFeatTelemetry()).selectable(state.featTelemetry, state.featTelemetry::set);
             var caching = Tag.of(m.ctFeatCaching()).selectable(state.featCaching, state.featCaching::set);
             return show ? TagGroup.of(telemetry, caching,
                     Tag.of(m.ctTierEdge(), Tone.INFORMATIVE).removable(() -> state.showEdgeTag.set(false)))
                     : FlexWidget.create(FlexDirection.BLOCK).gap(4).children(TagGroup.of(telemetry, caching),
-                            ActionButton.of(m.ctRestoreTag(), () -> state.showEdgeTag.set(true))
+                            ActionButtonWidget.of(m.ctRestoreTag(), () -> state.showEdgeTag.set(true))
                                     .size(ControlSize.S).controlStyle(ControlStyle.QUIET));
         });
         var sections = Accordion.of(List.of(
                 AccordionItem.of("modules", m.ctFeatures(), tags),
                 AccordionItem.of("settings", m.ctFormTitle(), () -> GalleryComponents.text(m.ctFormHelp(), 13, 400, true)),
-                AccordionItem.of("advanced", m.ctDisclosure(), () -> ToggleSwitch.controlled(
+                AccordionItem.of("advanced", m.ctDisclosure(), () -> ToggleSwitchWidget.controlled(
                         m.ctStrictMode(), state.strictMode, state.strictMode::set)))).initiallyExpanded("modules");
         return GalleryComponents.surfaceCard(FlexWidget.create(FlexDirection.BLOCK).gap(10)
                 .crossAxisAlignment(CrossAxisAlignment.STRETCH)
@@ -547,7 +547,7 @@ final class ControlsPage {
                 () -> GalleryComponents.text(m.ctTabHelp(), 13, 400, true));
         var items = Signal.of(List.of(tab.apply(1), tab.apply(2), tab.apply(3)));
         var selected = Signal.of(1);
-        var tabs = Tabs.dynamic(items, selected, selected::set).onAdd(() -> {
+        var tabs = TabsWidget.dynamic(items, selected, selected::set).onAdd(() -> {
             next.inc();
             var copy = new ArrayList<>(items.peek());
             copy.add(tab.apply(next.peek()));
@@ -583,19 +583,19 @@ final class ControlsPage {
                 FormField.of(m.ctDateRange(), rangeDate))).gap(16f).uniformRowHeight(false);
 
         var avatars = FlexWidget.create(FlexDirection.INLINE).gap(12f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                Avatar.of("Alice Chen").size(ControlSize.M).status(AvatarStatus.ONLINE),
-                Avatar.of("Devon Park").size(ControlSize.M).shape(AvatarShape.ROUNDED).status(AvatarStatus.AWAY),
-                Avatar.of("Maya Patel").size(ControlSize.M).status(AvatarStatus.BUSY),
+                AvatarWidget.of("Alice Chen").size(ControlSize.M).status(AvatarStatus.ONLINE),
+                AvatarWidget.of("Devon Park").size(ControlSize.M).shape(AvatarShape.ROUNDED).status(AvatarStatus.AWAY),
+                AvatarWidget.of("Maya Patel").size(ControlSize.M).status(AvatarStatus.BUSY),
                 GalleryComponents.divider(true),
                 AvatarGroup.of(
-                        Avatar.of("Lin Wan"),
-                        Avatar.of("Noah Kim"),
-                        Avatar.of("Sora Sato"),
-                        Avatar.of("Tariq Ali"),
-                        Avatar.of("Elena Ro"),
-                        Avatar.of("Omar Z")).maxVisible(4).size(32f));
+                        AvatarWidget.of("Lin Wan"),
+                        AvatarWidget.of("Noah Kim"),
+                        AvatarWidget.of("Sora Sato"),
+                        AvatarWidget.of("Tariq Ali"),
+                        AvatarWidget.of("Elena Ro"),
+                        AvatarWidget.of("Omar Z")).maxVisible(4).size(32f));
 
-        var toggle = ToggleSwitch.controlled(m.ctSkeletonToggle(), state.loadingPreview, state.loadingPreview::set);
+        var toggle = ToggleSwitchWidget.controlled(m.ctSkeletonToggle(), state.loadingPreview, state.loadingPreview::set);
         var previewSlot = SwitchWidget.of(Signal.computed(state.loadingPreview::get), loading -> loading
                 ? GalleryComponents.subtlePanel(FlexWidget.create(FlexDirection.INLINE).gap(12f)
                         .crossAxisAlignment(CrossAxisAlignment.CENTER)
@@ -603,7 +603,7 @@ final class ControlsPage {
                 : GalleryComponents.subtlePanel(EmptyState.of(m.ctEmptyTitle(), m.ctEmptyBody())
                         .icon(StandardIcon.SEARCH)
                         .compact(true)
-                        .primaryAction(ActionButton.of(m.ctSkeletonToggle(),
+                        .primaryAction(ActionButtonWidget.of(m.ctSkeletonToggle(),
                                 () -> state.loadingPreview.set(true))
                                 .size(ControlSize.S).controlStyle(ControlStyle.OUTLINE))));
 

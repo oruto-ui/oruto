@@ -9,10 +9,10 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.scene.composition.*;
 import org.glavo.oruto.test.HeadlessTestPlatform;
-import org.glavo.oruto.widgets.ActionButton;
-import org.glavo.oruto.widgets.Slider;
+import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.SliderWidget;
 import org.glavo.oruto.widgets.TabItem;
-import org.glavo.oruto.widgets.Tabs;
+import org.glavo.oruto.widgets.TabsWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -70,7 +70,7 @@ final class GestureInteropTest {
     @Test void transformedPress() {
         try (var host = HeadlessTestPlatform.create(new Size(320, 80), 1, Color.WHITE)) {
             var clicks = new AtomicInteger();
-            var button = ActionButton.of("Send", clicks::incrementAndGet);
+            var button = ActionButtonWidget.of("Send", clicks::incrementAndGet);
             button.fixedSize(80, 40);
             button.animateTransform(new TranslationTrack(CompositionSlot.allocate().id(), 0, 0, 200, 0,
                     0, 1_000_000_000, new CompositionCurve.Linear(), CompositionRepeat.ONCE));
@@ -90,7 +90,7 @@ final class GestureInteropTest {
     /// Listeners share viewport input while a translated, scaled slider edits in track coordinates.
     @Test void transformedSlider() {
         try (var host = HeadlessTestPlatform.create(new Size(320, 80), 1, Color.WHITE)) {
-            var slider = Slider.of(0, 100, 1, 0);
+            var slider = SliderWidget.of(0, 100, 1, 0);
             slider.fixedSize(180, 40);
             var tx = new ScalarMotion.Tween(0, 200, 0, 1_000_000_000, new CompositionCurve.Linear(),
                     CompositionRepeat.ONCE);
@@ -122,7 +122,7 @@ final class GestureInteropTest {
             var competitor = new Competitor();
             var clicks = new AtomicInteger();
             var cancels = new AtomicInteger();
-            var button = ActionButton.of("Send", clicks::incrementAndGet);
+            var button = ActionButtonWidget.of("Send", clicks::incrementAndGet);
             button.onPointer(EventPhase.AT_TARGET, cx -> {
                 if (cx.event().action() == PointerAction.CANCEL) cancels.incrementAndGet();
             });
@@ -144,7 +144,7 @@ final class GestureInteropTest {
         try (var host = HeadlessTestPlatform.create(new Size(360, 160), 1, Color.WHITE)) {
             var competitor = new Competitor();
             var destination = new AtomicInteger(-1);
-            var tabs = Tabs.of(List.of(TabItem.of(0, "First", BoxWidget::create), TabItem.of(1, "Second", BoxWidget::create)), 0)
+            var tabs = TabsWidget.of(List.of(TabItem.of(0, "First", BoxWidget::create), TabItem.of(1, "Second", BoxWidget::create)), 0)
                     .onReorder((from, to) -> destination.set(to));
             tabs.addGestureRecognizer(competitor);
             host.mount(tabs);
@@ -165,7 +165,7 @@ final class GestureInteropTest {
     @Test void slider() {
         try (var host = HeadlessTestPlatform.create(new Size(200, 100), 1, Color.WHITE)) {
             var competitor = new Competitor();
-            var slider = Slider.of(0, 100, 1, 20);
+            var slider = SliderWidget.of(0, 100, 1, 20);
             host.mount(StackWidget.create().children(slider).addGestureRecognizer(competitor));
             var ui = host.runtime();
             var input = ui.inputDispatcher();

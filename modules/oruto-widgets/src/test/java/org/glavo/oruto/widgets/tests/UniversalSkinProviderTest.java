@@ -10,7 +10,7 @@ import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.test.HeadlessTestPlatform;
-import org.glavo.oruto.widgets.Slider;
+import org.glavo.oruto.widgets.SliderWidget;
 import org.glavo.oruto.widgets.editor.TextEditor;
 import org.glavo.oruto.theme.*;
 import java.util.List;
@@ -40,7 +40,7 @@ final class UniversalSkinProviderTest {
                 .with(Button.class, () -> new Sample<>(height))
                 .with(TextInput.class, () -> new Sample<>(height))
                 .with(TextEditor.class, () -> new Sample<>(height))
-                .with(Slider.class, () -> new Sample<>(height)));
+                .with(SliderWidget.class, () -> new Sample<>(height)));
     }
 
     /// A live registry change preserves mounts and explicit overrides.
@@ -50,7 +50,7 @@ final class UniversalSkinProviderTest {
         var button = Button.of("Test", () -> {});
         var input = TextInput.create();
         var editor = TextEditor.of("");
-        var slider = Slider.of(0, 10, 1, 5);
+        var slider = SliderWidget.of(0, 10, 1, 5);
         var local = new Sample<Button>(15);
         var fixed = Button.of("Fixed", () -> {}).skin(local);
         var controls = List.<Control<?, ?>>of(range, button, input, editor, slider);

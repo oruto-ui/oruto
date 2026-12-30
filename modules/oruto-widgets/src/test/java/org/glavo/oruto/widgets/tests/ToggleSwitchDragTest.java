@@ -17,14 +17,14 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Tests continuous dragging, threshold flipping, controlled rejection, and spring-back for {@link ToggleSwitch}.
+/// Tests continuous dragging, threshold flipping, controlled rejection, and spring-back for {@link ToggleSwitchWidget}.
 @NotNullByDefault
 final class ToggleSwitchDragTest {
     /// Creates a fixed logical viewport.
@@ -48,7 +48,7 @@ final class ToggleSwitchDragTest {
     void dragPartwayOffSpringsBack() {
         try (var host = platform()) {
             var changes = new AtomicInteger();
-            var toggle = ToggleSwitch.of("Sync", false).onChange(ignored -> changes.incrementAndGet());
+            var toggle = ToggleSwitchWidget.of("Sync", false).onChange(ignored -> changes.incrementAndGet());
             host.mount(toggle.testTag("sw"));
             var b = host.requireByTestTag("sw").bounds();
             float startX = b.x() + 9f;
@@ -83,7 +83,7 @@ final class ToggleSwitchDragTest {
     void dragPartwayOnSpringsBack() {
         try (var host = platform()) {
             var changes = new AtomicInteger();
-            var toggle = ToggleSwitch.of("Sync", true).onChange(ignored -> changes.incrementAndGet());
+            var toggle = ToggleSwitchWidget.of("Sync", true).onChange(ignored -> changes.incrementAndGet());
             host.mount(toggle.testTag("sw"));
             var b = host.requireByTestTag("sw").bounds();
             float startX = b.x() + 23f;
@@ -115,7 +115,7 @@ final class ToggleSwitchDragTest {
     @Test
     void dragPastMidpointCommitsBothWays() {
         try (var host = platform()) {
-            var toggle = ToggleSwitch.of("Power", false);
+            var toggle = ToggleSwitchWidget.of("Power", false);
             host.mount(toggle.testTag("sw"));
             var b = host.requireByTestTag("sw").bounds();
             float y = b.centerY();
@@ -166,7 +166,7 @@ final class ToggleSwitchDragTest {
         try (var host = platform()) {
             var source = Signal.ofBoolean(false);
             var requests = new AtomicInteger();
-            var toggle = ToggleSwitch.controlled("Lock", source, ignored -> requests.incrementAndGet());
+            var toggle = ToggleSwitchWidget.controlled("Lock", source, ignored -> requests.incrementAndGet());
             host.mount(toggle.testTag("sw"));
             var b = host.requireByTestTag("sw").bounds();
             float y = b.centerY();
@@ -196,7 +196,7 @@ final class ToggleSwitchDragTest {
     @Test
     void dragHonorsRtlAndVerticalModes() {
         try (var host = platform()) {
-            var toggle = ToggleSwitch.of("RTL", false);
+            var toggle = ToggleSwitchWidget.of("RTL", false);
             host.mount(toggle.testTag("sw"), Environment.empty().with(Environment.TEXT_DIRECTION, TextDirection.RTL));
             var b = host.requireByTestTag("sw").bounds();
             pointer(host, PointerAction.DOWN, b.centerX(), b.centerY());
@@ -207,7 +207,7 @@ final class ToggleSwitchDragTest {
             assertTrue(toggle.checked());
         }
         try (var host = platform()) {
-            var toggle = ToggleSwitch.of("Vert", false);
+            var toggle = ToggleSwitchWidget.of("Vert", false);
             host.mount(toggle.testTag("sw"), Environment.empty().with(Environment.WRITING_MODE, WritingMode.VERTICAL_LR));
             var b = host.requireByTestTag("sw").bounds();
             pointer(host, PointerAction.DOWN, b.centerX(), b.centerY());
@@ -223,7 +223,7 @@ final class ToggleSwitchDragTest {
     @Test
     void reducedMotionSnapsAndCustomSkinSpringsViaTicker() {
         try (var host = platform()) {
-            var toggle = ToggleSwitch.of("Still", false);
+            var toggle = ToggleSwitchWidget.of("Still", false);
             host.mount(toggle.testTag("sw"), Environment.empty().with(Environment.REDUCED_MOTION, true));
             var b = host.requireByTestTag("sw").bounds();
             pointer(host, PointerAction.DOWN, b.x() + 9f, b.centerY());
@@ -233,13 +233,13 @@ final class ToggleSwitchDragTest {
             assertEquals(0, host.runtime().activeTickers());
         }
         try (var host = platform()) {
-            var toggle = ToggleSwitch.of("Custom", false);
+            var toggle = ToggleSwitchWidget.of("Custom", false);
             var base = toggle.skin();
             toggle.skin(new ControlSkin<>() {
-                @Override public LayoutMetrics measure(ToggleSwitch c, LayoutContext cx, BoxConstraints limits) {
+                @Override public LayoutMetrics measure(ToggleSwitchWidget c, LayoutContext cx, BoxConstraints limits) {
                     return base.measure(c, cx, limits);
                 }
-                @Override public void paint(ToggleSwitch c, Canvas canvas, Rect box, float scale) {
+                @Override public void paint(ToggleSwitchWidget c, Canvas canvas, Rect box, float scale) {
                     base.paint(c, canvas, box, scale);
                 }
             });
@@ -260,7 +260,7 @@ final class ToggleSwitchDragTest {
     @Test
     void shortPressStillToggles() {
         try (var host = platform()) {
-            var toggle = ToggleSwitch.of("Tap", false);
+            var toggle = ToggleSwitchWidget.of("Tap", false);
             host.mount(toggle.testTag("sw"));
             var b = host.requireByTestTag("sw").bounds();
             pointer(host, PointerAction.DOWN, b.x() + 9f, b.centerY());

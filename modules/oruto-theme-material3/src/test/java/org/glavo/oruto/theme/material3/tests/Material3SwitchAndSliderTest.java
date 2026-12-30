@@ -20,8 +20,8 @@ import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.theme.material3.Material3Theme;
-import org.glavo.oruto.widgets.Slider;
-import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.SliderWidget;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -45,7 +45,7 @@ final class Material3SwitchAndSliderTest {
     @Test
     void toggleSwitchChangesPixelsAcrossStates() {
         var checked = Signal.ofBoolean(false);
-        var sw = ToggleSwitch.controlled("Power", checked, ignored -> {});
+        var sw = ToggleSwitchWidget.controlled("Power", checked, ignored -> {});
         try (var platform = HeadlessTestPlatform.create(new Size(160, 60), 1f, Color.WHITE)) {
             platform.mount(sw, Material3Theme.light().environment());
             byte[] offPixels = capture(platform);
@@ -65,7 +65,7 @@ final class Material3SwitchAndSliderTest {
     /// Dragging an MD3 `ToggleSwitch` updates pixels live, previews `visualChecked()`, and springs back below 50%.
     @Test
     void toggleSwitchDragUpdatesPixelsAndSpringsBack() {
-        var sw = ToggleSwitch.of("Sync", false);
+        var sw = ToggleSwitchWidget.of("Sync", false);
         try (var platform = HeadlessTestPlatform.create(new Size(160, 60), 1f, Color.WHITE)) {
             platform.mount(sw, Material3Theme.light().environment());
             byte[] rest = captureComposed(platform);
@@ -145,7 +145,7 @@ final class Material3SwitchAndSliderTest {
     /// MD3 `Slider` renders cleanly with stop indicator dot and pressed narrower pill handle.
     @Test
     void sliderRendersDistinctRestAndPressedStates() {
-        var slider = Slider.of(0, 100, 10, 50).showTicks(true);
+        var slider = SliderWidget.of(0, 100, 10, 50).showTicks(true);
         try (var platform = HeadlessTestPlatform.create(new Size(240, 64), 1f, Color.WHITE)) {
             platform.mount(slider, Material3Theme.light().environment());
             byte[] rest = capture(platform);

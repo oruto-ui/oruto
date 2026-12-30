@@ -41,7 +41,7 @@ final class NavigationAndOverlayControlsTest {
         for (var mode : List.of(WritingMode.HORIZONTAL_TB, WritingMode.VERTICAL_LR, WritingMode.VERTICAL_RL)) {
             try (var app = host()) {
                 var retained = BoxWidget.create();
-                var tabs = Tabs.of(List.of(TabItem.of(1, "One", () -> retained),
+                var tabs = TabsWidget.of(List.of(TabItem.of(1, "One", () -> retained),
                         new TabItem<>(2, "Disabled", null, true, BoxWidget::create),
                         TabItem.of(3, "Three", BoxWidget::create)), 1);
                 app.mount(tabs, Environment.empty().with(Environment.WRITING_MODE, mode));
@@ -67,7 +67,7 @@ final class NavigationAndOverlayControlsTest {
     /// A popup obscures the covered sibling while retaining its own option identities.
     @Test void options() {
         try (var app = host()) {
-            var box = ComboBox.of(List.of("Alpha", "Bravo", "Brook", "Charlie"), "Alpha");
+            var box = ComboBoxWidget.of(List.of("Alpha", "Bravo", "Brook", "Charlie"), "Alpha");
             app.mount(ColumnWidget.create().children(box.testTag("choice"), Button.of("Behind")));
             app.pressKey(TAB, 0, null);
             app.pressKey(DOWN, KeyEvent.ALT, null);
@@ -138,7 +138,7 @@ final class NavigationAndOverlayControlsTest {
     /// Overflowing ComboBox scrolls via wheel without recentering on hover, and ignores right-click activation.
     @Test void comboWheelScrollAndRightClickIgnored() {
         var items = java.util.stream.IntStream.rangeClosed(1, 20).mapToObj(i -> "Item " + i).toList();
-        var combo = ComboBox.of(items, "Item 1");
+        var combo = ComboBoxWidget.of(items, "Item 1");
         try (var app = host()) {
             app.mount(ColumnWidget.create().children(combo.testTag("combo")));
             var trigger = app.requireByTestTag("combo").bounds();
@@ -170,7 +170,7 @@ final class NavigationAndOverlayControlsTest {
 
     /// Tabs body remains bounded to its parent container height without overflowing.
     @Test void tabsBoundedHeight() {
-        var tabs = Tabs.of(List.of(TabItem.of(0, "One", () -> BoxWidget.create().size(200, 100))), 0);
+        var tabs = TabsWidget.of(List.of(TabItem.of(0, "One", () -> BoxWidget.create().size(200, 100))), 0);
         try (var app = host()) {
             // Wrap in Column so the root's tight viewport constraint does not override the 180px box.
             app.mount(ColumnWidget.create().children(BoxWidget.create().size(300, 180).child(tabs)));
@@ -183,7 +183,7 @@ final class NavigationAndOverlayControlsTest {
 
     /// A ComboBox inside nested containers opens its dropdown directly below the trigger without double-counting offsets.
     @Test void comboPopupAlignedUnderNestedTrigger() {
-        var combo = ComboBox.of(List.of("Follow OS", "Light", "Dark"), "Follow OS").testTag("nested");
+        var combo = ComboBoxWidget.of(List.of("Follow OS", "Light", "Dark"), "Follow OS").testTag("nested");
         try (var app = host()) {
             app.mount(ColumnWidget.create().children(BoxWidget.create().child(
                     RowWidget.create().children(BoxWidget.create().width(180), combo))));
@@ -290,13 +290,13 @@ final class NavigationAndOverlayControlsTest {
             var env = Environment.empty().with(Environment.WRITING_MODE, mode)
                     .with(org.glavo.oruto.core.widgets.TextWidget.FONTS, TestFonts.chain());
             try (var app = host()) {
-                var radios = RadioGroup.of(List.of(new RadioOption<>(1, "First", false),
+                var radios = RadioGroupWidget.of(List.of(new RadioOption<>(1, "First", false),
                         new RadioOption<>(2, "Next", false)), 1);
                 var queue = new ToastController();
-                var button = ActionButton.of("Action", () -> {});
-                var body = RowWidget.create().children(Tooltip.of(button, "Hint").openDelayMillis(0),
-                        Checkbox.of("Check"), ToggleSwitch.of("Switch"), radios,
-                        Disclosure.of("Open", BoxWidget.create()));
+                var button = ActionButtonWidget.of("Action", () -> {});
+                var body = RowWidget.create().children(TooltipWidget.of(button, "Hint").openDelayMillis(0),
+                        CheckboxWidget.of("Check"), ToggleSwitchWidget.of("Switch"), radios,
+                        DisclosureWidget.of("Open", BoxWidget.create()));
                 app.mount(ToastHost.of(queue, body), env);
                 var a = requireNonNull(app.findByRoleAndName(SemanticRole.RADIO, "First")).bounds();
                 var b = requireNonNull(app.findByRoleAndName(SemanticRole.RADIO, "Next")).bounds();

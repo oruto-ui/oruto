@@ -15,8 +15,8 @@ import org.glavo.oruto.terminal.TerminalColorScheme;
 import org.glavo.oruto.terminal.TerminalProgress;
 import org.glavo.oruto.terminal.TerminalSession;
 import org.glavo.oruto.terminal.TerminalView;
-import org.glavo.oruto.widgets.ActionButton;
-import org.glavo.oruto.widgets.ProgressBar;
+import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.ProgressBarWidget;
 import org.glavo.oruto.theme.ControlVariant;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -140,7 +140,7 @@ final class TerminalPage extends Component {
     private static Widget progress(TerminalProgress progress) {
         if (progress.state() == TerminalProgress.State.HIDDEN) return BoxWidget.create().height(0);
         var bar = progress.state() == TerminalProgress.State.INDETERMINATE
-                ? ProgressBar.indeterminate() : ProgressBar.of(progress.percent() / 100f);
+                ? ProgressBarWidget.indeterminate() : ProgressBarWidget.of(progress.percent() / 100f);
         bar.testTag("terminal-progress-bar");
         return bar;
     }
@@ -167,8 +167,8 @@ final class TerminalPage extends Component {
     }
 
     /// Keyboard-accessible toolbar command.
-    private static ActionButton command(String label, String id, Runnable action) {
-        var button = ActionButton.of(label, action).variant(ControlVariant.SECONDARY);
+    private static ActionButtonWidget command(String label, String id, Runnable action) {
+        var button = ActionButtonWidget.of(label, action).variant(ControlVariant.SECONDARY);
         button.testTag("terminal-" + id);
         return button;
     }

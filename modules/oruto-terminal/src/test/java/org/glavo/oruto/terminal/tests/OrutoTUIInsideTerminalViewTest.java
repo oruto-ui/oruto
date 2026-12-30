@@ -19,7 +19,7 @@ import org.glavo.oruto.text.FontFallbackChain;
 import org.glavo.oruto.tui.*;
 import org.glavo.oruto.tui.spi.*;
 import org.glavo.oruto.tui.theme.TUIThemes;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import java.io.IOException;
@@ -74,7 +74,7 @@ final class OrutoTUIInsideTerminalViewTest {
                     tracker, RenderThreadingMode.INLINE)) {
                 var theme = TUIThemes.dark();
                 var root = ColumnWidget.create().style(s -> s.fontSize(TUIMetrics.CELL_HEIGHT_PX))
-                        .children(ActionButton.of("Submit", clicks::incrementAndGet));
+                        .children(ActionButtonWidget.of("Submit", clicks::incrementAndGet));
                 nested.mount(root, theme.environment().with(TextWidget.FONTS, fonts));
                 long limit = System.nanoTime() + 3_000_000_000L;
                 while (!view.snapshot().text().contains("Submit") && System.nanoTime() < limit) {

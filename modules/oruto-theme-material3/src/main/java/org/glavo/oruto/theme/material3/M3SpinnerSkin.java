@@ -20,7 +20,7 @@ import org.glavo.oruto.scene.composition.CompositionRepeat;
 import org.glavo.oruto.scene.composition.CompositionSlot;
 import org.glavo.oruto.scene.composition.MotionTransformTrack;
 import org.glavo.oruto.scene.composition.ScalarMotion;
-import org.glavo.oruto.widgets.Spinner;
+import org.glavo.oruto.widgets.SpinnerWidget;
 import org.glavo.oruto.widgets.WholeControlRotationSkin;
 import org.glavo.oruto.theme.ThemeMotion;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -30,7 +30,7 @@ import static org.glavo.oruto.theme.material3.M3Drawing.*;
 
 /// Material Design 3 circular progress indicator offloaded via `WholeControlRotationSkin`.
 @NotNullByDefault
-final class M3SpinnerSkin implements ControlSkin<Spinner>, WholeControlRotationSkin {
+final class M3SpinnerSkin implements ControlSkin<SpinnerWidget>, WholeControlRotationSkin {
     /// Overlapping round-ended sections cover an 18 to 270 degree sweep.
     private static final Path SECTION = buildArc(0, Math.PI / 10, 6);
     /// Stationary reduced-motion active arc (`270deg`).
@@ -58,13 +58,13 @@ final class M3SpinnerSkin implements ControlSkin<Spinner>, WholeControlRotationS
 
     /// Uses the canonical `40x40dp` MD3 circular progress indicator size.
     @Override
-    public LayoutMetrics measure(Spinner c, LayoutContext cx, BoxConstraints limits) {
+    public LayoutMetrics measure(SpinnerWidget c, LayoutContext cx, BoxConstraints limits) {
         return measureBox(c, limits, 40f, 40f);
     }
 
     /// Paints a `4dp` round-capped active arc and subtle `secondaryContainer` track.
     @Override
-    public void paint(Spinner c, Canvas canvas, Rect box, float scale) {
+    public void paint(SpinnerWidget c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty()) return;
         float radius = Math.min(box.width(), box.height()) / 2f - 2f;
         if (radius <= 0f) return;
@@ -82,7 +82,7 @@ final class M3SpinnerSkin implements ControlSkin<Spinner>, WholeControlRotationS
     }
 
     /// Matches the widget's rotation policy including `ThemeMotion.REDUCED`.
-    private boolean moving(Spinner c) {
+    private boolean moving(SpinnerWidget c) {
         return !c.isEffectivelyDisabled()
                 && !c.environment().get(Environment.REDUCED_MOTION)
                 && c.theme().motion() != ThemeMotion.REDUCED
@@ -90,7 +90,7 @@ final class M3SpinnerSkin implements ControlSkin<Spinner>, WholeControlRotationS
     }
 
     /// Paints one round-ended section in control-local coordinates with exact `40dp` outer diameter.
-    private void drawArc(Spinner c, Canvas canvas, Rect box, Path arc, Brush ink, float radius) {
+    private void drawArc(SpinnerWidget c, Canvas canvas, Rect box, Path arc, Brush ink, float radius) {
         if (radius <= 0f) return;
         var transform = Affine.translate(box.centerX(), box.centerY()).multiply(Affine.scale(radius, radius));
         canvas.withTransform(transform, layer -> layer.strokePath(arc, Stroke.width(4f / radius).capRound(), ink));
@@ -99,7 +99,7 @@ final class M3SpinnerSkin implements ControlSkin<Spinner>, WholeControlRotationS
     /// Fans sections out from a common tail and gathers them at the head while the parent rotates.
     /// Combined with `Spinner`'s base rotation, the `2667ms` sweep cycle keeps motion smooth and balanced.
     @Override public @Unmodifiable List<CompositionSubLayer> compositionSubLayers(
-            Spinner c, Rect bounds, float scale, long nowNanos) {
+            SpinnerWidget c, Rect bounds, float scale, long nowNanos) {
         if (!moving(c) || bounds.isEmpty()) {
             epoch = Long.MIN_VALUE;
             return List.of();

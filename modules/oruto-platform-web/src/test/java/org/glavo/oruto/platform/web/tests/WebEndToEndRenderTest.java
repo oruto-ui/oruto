@@ -112,9 +112,9 @@ final class WebEndToEndRenderTest {
              var session = new WindowHostSession(host, window, new UIRuntime(), new CPUSurfacePresenter()::present,
                      new ResourceLifecycleTracker(), RenderThreadingMode.INLINE)) {
             var clicks = new AtomicInteger();
-            var button = ActionButton.of("Run", clicks::incrementAndGet);
-            session.mount(ColumnWidget.create().children(button, Checkbox.of("Enabled"),
-                    ComboBox.of(List.of("One", "Two"), "One"), TextInput.of("")));
+            var button = ActionButtonWidget.of("Run", clicks::incrementAndGet);
+            session.mount(ColumnWidget.create().children(button, CheckboxWidget.of("Enabled"),
+                    ComboBoxWidget.of(List.of("One", "Two"), "One"), TextInput.of("")));
             Rect bounds = Objects.requireNonNull(button.layoutGeometry()).logicalBounds();
             long version = session.runtime().commitVersion();
             run(host, () -> {
@@ -137,7 +137,7 @@ final class WebEndToEndRenderTest {
                     update.ack(tab);
                     var popup = call(host, () -> session.openPopup(
                             new PopupAnchor(bounds, new Point(0, 0), PopupFlipRule.NONE),
-                            new Size(120, 80), ActionButton.of("Child")));
+                            new Size(120, 80), ActionButtonWidget.of("Child")));
                     tab.await("popup_open");
                     Tile child = read(tab);
                     if (child.surface == first.surface) {

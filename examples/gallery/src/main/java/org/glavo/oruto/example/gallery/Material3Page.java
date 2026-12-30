@@ -53,20 +53,20 @@ import org.glavo.oruto.theme.material3.component.M3Snackbar;
 import org.glavo.oruto.theme.material3.component.M3TextField;
 import org.glavo.oruto.theme.material3.component.M3TopAppBar;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
-import org.glavo.oruto.widgets.ActionButton;
-import org.glavo.oruto.widgets.Badge;
-import org.glavo.oruto.widgets.Checkbox;
-import org.glavo.oruto.widgets.ComboBox;
-import org.glavo.oruto.widgets.IconButton;
-import org.glavo.oruto.widgets.ProgressBar;
-import org.glavo.oruto.widgets.RadioGroup;
+import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.BadgeWidget;
+import org.glavo.oruto.widgets.CheckboxWidget;
+import org.glavo.oruto.widgets.ComboBoxWidget;
+import org.glavo.oruto.widgets.IconButtonWidget;
+import org.glavo.oruto.widgets.ProgressBarWidget;
+import org.glavo.oruto.widgets.RadioGroupWidget;
 import org.glavo.oruto.widgets.RadioOption;
 import org.glavo.oruto.widgets.SegmentOption;
 import org.glavo.oruto.widgets.SegmentedControl;
-import org.glavo.oruto.widgets.Slider;
-import org.glavo.oruto.widgets.Spinner;
+import org.glavo.oruto.widgets.SliderWidget;
+import org.glavo.oruto.widgets.SpinnerWidget;
 import org.glavo.oruto.widgets.Tag;
-import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.widgets.Tone;
 import org.glavo.oruto.widgets.icon.IconWidget;
 import org.glavo.oruto.widgets.icon.StandardIcon;
@@ -140,19 +140,19 @@ final class Material3Page {
     static Widget build(GalleryState state) {
         var m = state.messages();
         var activate = SwitchWidget.of(state.themePack, pack -> pack == GalleryState.ThemePack.MATERIAL3
-                ? Badge.of("Active", Tone.ACCENT)
-                : ActionButton.of("Activate Material 3", () -> state.themePack.set(GalleryState.ThemePack.MATERIAL3))
+                ? BadgeWidget.of("Active", Tone.ACCENT)
+                : ActionButtonWidget.of("Activate Material 3", () -> state.themePack.set(GalleryState.ThemePack.MATERIAL3))
                         .variant(ControlVariant.ACCENT));
-        var variant = ComboBox.controlled(List.of(Material3SchemeVariant.values()),
+        var variant = ComboBoxWidget.controlled(List.of(Material3SchemeVariant.values()),
                 Enum::name, state.m3Variant, value -> {
                     state.m3Variant.set(value);
                     state.themePack.set(GalleryState.ThemePack.MATERIAL3);
                 });
-        var expressive = ToggleSwitch.controlled(m.m3Expressive(), state.m3Expressive, value -> {
+        var expressive = ToggleSwitchWidget.controlled(m.m3Expressive(), state.m3Expressive, value -> {
             state.m3Expressive.set(value);
             state.themePack.set(GalleryState.ThemePack.MATERIAL3);
         });
-        var dark = ToggleSwitch.controlled("Dark", Signal.computedBoolean(
+        var dark = ToggleSwitchWidget.controlled("Dark", Signal.computedBoolean(
                 () -> state.effectiveAppearance.get() == Spectrum2Appearance.DARK), value -> {
             state.selectAppearance(value ? Spectrum2Appearance.DARK : Spectrum2Appearance.LIGHT);
             state.themePack.set(GalleryState.ThemePack.MATERIAL3);
@@ -160,7 +160,7 @@ final class Material3Page {
         var colors = new java.util.ArrayList<Widget>();
         for (int rgb : List.of(0x6750A4, 0x006A6A, 0xA33A51, 0x7C5800, 0x275CB3)) {
             var seed = Color.argb8(0xff000000 | rgb);
-            colors.add(IconButton.custom((canvas, rect, ink, width) -> {
+            colors.add(IconButtonWidget.custom((canvas, rect, ink, width) -> {
                 canvas.fillCircle(rect.centerX(), rect.centerY(), rect.width() / 2f, Brush.solid(seed));
                 if (state.m3Seed.peek().equals(seed)) {
                     canvas.strokeCircle(rect.centerX(), rect.centerY(), rect.width() / 2f + 3f, 2f, Brush.solid(ink));
@@ -235,7 +235,7 @@ final class Material3Page {
     /// Generates a synthetic gradient artwork buffer, extracts vibrant seeds on click, and re-themes Gallery.
     private static Widget artworkButton(String label, Color a, Color b,
                                         GalleryState state, Signal<@Unmodifiable List<Color>> extracted) {
-        return column().children(artwork(a, b), ActionButton.of(label, () -> {
+        return column().children(artwork(a, b), ActionButtonWidget.of(label, () -> {
             try (PixelBuffer img = syntheticArtwork(a, b)) {
                 @Unmodifiable List<Color> seeds = ImageSeedExtractor.extractSeeds(img, 3, a);
                 extracted.set(seeds);
@@ -274,15 +274,15 @@ final class Material3Page {
         var notice = state.m3SnackbarMessage;
         var invalid = Signal.ofBoolean(false);
         var buttons = ResponsiveGridWidget.of(124f, List.of(
-                ActionButton.of("Filled", () -> notice.set("Changes saved")).variant(ControlVariant.ACCENT),
-                ActionButton.of("Tonal", () -> notice.set("Added to collection")).variant(ControlVariant.PRIMARY),
-                ActionButton.of("Elevated", () -> notice.set("Draft created")).variant(ControlVariant.SECONDARY),
-                ActionButton.of("Outlined", () -> notice.set("Link copied")).controlStyle(ControlStyle.OUTLINE),
-                ActionButton.of("Text", () -> notice.set("Details opened")).controlStyle(ControlStyle.QUIET),
-                ActionButton.of("Error", () -> invalid.set(true)).variant(ControlVariant.NEGATIVE),
-                row().children(IconButton.of(StandardIcon.CHECK, "Accept", () -> invalid.set(false))
+                ActionButtonWidget.of("Filled", () -> notice.set("Changes saved")).variant(ControlVariant.ACCENT),
+                ActionButtonWidget.of("Tonal", () -> notice.set("Added to collection")).variant(ControlVariant.PRIMARY),
+                ActionButtonWidget.of("Elevated", () -> notice.set("Draft created")).variant(ControlVariant.SECONDARY),
+                ActionButtonWidget.of("Outlined", () -> notice.set("Link copied")).controlStyle(ControlStyle.OUTLINE),
+                ActionButtonWidget.of("Text", () -> notice.set("Details opened")).controlStyle(ControlStyle.QUIET),
+                ActionButtonWidget.of("Error", () -> invalid.set(true)).variant(ControlVariant.NEGATIVE),
+                row().children(IconButtonWidget.of(StandardIcon.CHECK, "Accept", () -> invalid.set(false))
                                 .controlStyle(ControlStyle.FILL).variant(ControlVariant.ACCENT),
-                        IconButton.of(StandardIcon.INFO, "Info", () -> notice.set("Three new updates"))
+                        IconButtonWidget.of(StandardIcon.INFO, "Info", () -> notice.set("Three new updates"))
                                 .controlStyle(ControlStyle.OUTLINE).badgeCount(Signal.ofInt(3), Tone.NEGATIVE)))).gap(10f).uniformRowHeight(false);
         var fields = AdaptivePairWidget.of(560f,
                 M3TextField.of(M3TextField.Variant.OUTLINED, "Collection name")
@@ -295,33 +295,33 @@ final class Material3Page {
         var removed = Signal.of(false);
         var chips = row().children(Tag.of("Filter").selectable(filter, filter::set),
                 Tag.of("Assist").leadingIcon(StandardIcon.PLUS).selectable(false, ignored -> notice.set("Suggestion added")),
-                SwitchWidget.of(removed, hidden -> hidden ? ActionButton.of("Restore", () -> removed.set(false))
+                SwitchWidget.of(removed, hidden -> hidden ? ActionButtonWidget.of("Restore", () -> removed.set(false))
                         .controlStyle(ControlStyle.QUIET) : Tag.of("Input").removable(() -> removed.set(true))));
         var unit = Signal.of("Week");
         var segments = SegmentedControl.controlled(List.of(SegmentOption.of("Day", "Day"),
                 SegmentOption.of("Week", "Week"), SegmentOption.of("Month", "Month")), unit, unit::set);
         var options = AdaptivePairWidget.of(620f,
-                column().children(chips, row().children(Checkbox.of("Pin"), ToggleSwitch.of("Sync", true))),
+                column().children(chips, row().children(CheckboxWidget.of("Pin"), ToggleSwitchWidget.of("Sync", true))),
                 column().children(segments, row().children(
-                        RadioGroup.of(List.of(new RadioOption<>(1, "List"), new RadioOption<>(2, "Grid")), 1),
-                        ComboBox.of(List.of("Recent", "Popular", "Saved"), "Recent")))).gap(12f);
+                        RadioGroupWidget.of(List.of(new RadioOption<>(1, "List"), new RadioOption<>(2, "Grid")), 1),
+                        ComboBoxWidget.of(List.of("Recent", "Popular", "Saved"), "Recent")))).gap(12f);
         var progress = Signal.ofFloat(.6f);
         var sliders = AdaptivePairWidget.of(540f,
-                column().children(Slider.of(0, 100, 5, 60).showTicks(true).showValueBubble(true)
+                column().children(SliderWidget.of(0, 100, 5, 60).showTicks(true).showValueBubble(true)
                                 .onChange(value -> progress.set(value.floatValue() / 100f)),
-                        ProgressBar.controlled(progress)),
+                        ProgressBarWidget.controlled(progress)),
                 column().children(RangeSlider.of(0, 100, 5, 20, 75),
-                        row().children(FlexItemWidget.grow(1).applyTo(ProgressBar.indeterminate()), Spinner.create()))).gap(16f);
+                        row().children(FlexItemWidget.grow(1).applyTo(ProgressBarWidget.indeterminate()), SpinnerWidget.create()))).gap(16f);
         return GalleryComponents.surfaceCard(column().children(
                 title("Controls and feedback", Material3TypeScale::titleLarge), buttons, fields,
-                ToggleSwitch.controlled("Simulate validation error", invalid, invalid::set), options, sliders));
+                ToggleSwitchWidget.controlled("Simulate validation error", invalid, invalid::set), options, sliders));
     }
 
     /// A media card with a persistent action.
     private static Widget note(GalleryState state, M3Card.Variant variant, String title, String summary, int rgb) {
         var content = column().children(artwork(Color.argb8(0xff000000 | rgb), state.m3Seed.peek()),
                 title(title, Material3TypeScale::titleMedium), GalleryComponents.text(summary, 14f, 400, true),
-                ActionButton.of("Save", () -> state.m3SnackbarMessage.set(title + " saved")).controlStyle(ControlStyle.QUIET));
+                ActionButtonWidget.of("Save", () -> state.m3SnackbarMessage.set(title + " saved")).controlStyle(ControlStyle.QUIET));
         return new M3Card(variant, content).cornerRadius(16f);
     }
 
@@ -335,9 +335,9 @@ final class Material3Page {
         var sync = Signal.ofBoolean(true);
         var list = column().gap(0f).children(
                 M3ListItem.of("Offline access").supporting("Keep saved guides on this device")
-                        .leading(IconWidget.of(StandardIcon.CHECK)).trailing(ToggleSwitch.controlled("", sync, sync::set))
+                        .leading(IconWidget.of(StandardIcon.CHECK)).trailing(ToggleSwitchWidget.controlled("", sync, sync::set))
                         .onClick(() -> sync.set(!sync.peek())),
-                M3ListItem.of("Shared collections").overline("LIBRARY").trailing(Badge.of("3", Tone.NEGATIVE))
+                M3ListItem.of("Shared collections").overline("LIBRARY").trailing(BadgeWidget.of("3", Tone.NEGATIVE))
                         .onClick(() -> state.m3SheetDetent.set(M3BottomSheet.Detent.PARTIAL)),
                 M3ListItem.of("Manage storage").trailing(IconWidget.of(StandardIcon.CHEVRON_RIGHT))
                         .onClick(() -> state.m3DialogOpen.set(true)));
@@ -346,9 +346,9 @@ final class Material3Page {
                         new M3ExtendedFab(IconWidget.of(StandardIcon.CHECK), "Compose", expanded,
                                 () -> expanded.set(!expanded.peek()))),
                 ResponsiveGridWidget.of(116f, List.of(
-                        ActionButton.of("Dialog", () -> state.m3DialogOpen.set(true)),
-                        ActionButton.of("Sheet", () -> state.m3SheetDetent.set(M3BottomSheet.Detent.PARTIAL)),
-                        ActionButton.of("Snackbar", () -> state.m3SnackbarMessage.set("Guide added to your library")))).gap(8f).uniformRowHeight(false)).gap(16f).weights(1f, 1.6f);
+                        ActionButtonWidget.of("Dialog", () -> state.m3DialogOpen.set(true)),
+                        ActionButtonWidget.of("Sheet", () -> state.m3SheetDetent.set(M3BottomSheet.Detent.PARTIAL)),
+                        ActionButtonWidget.of("Snackbar", () -> state.m3SnackbarMessage.set("Guide added to your library")))).gap(8f).uniformRowHeight(false)).gap(16f).weights(1f, 1.6f);
         return GalleryComponents.surfaceCard(column().children(
                 title("Library", Material3TypeScale::titleLarge), cards, list, actions));
     }
@@ -365,10 +365,10 @@ final class Material3Page {
     static Widget sheet(GalleryState state) {
         return M3BottomSheet.modal(column().children(GalleryComponents.text("Shared collections", 24f, 400, false),
                 GalleryComponents.text("Choose a collection to add to your library.", 14f, 400, true),
-                ActionButton.of("Add coastal paths", () -> {
+                ActionButtonWidget.of("Add coastal paths", () -> {
                     state.m3SheetDetent.set(M3BottomSheet.Detent.HIDDEN);
                     state.m3SnackbarMessage.set("Coastal paths added");
-                }), ActionButton.of("Close", () -> state.m3SheetDetent.set(M3BottomSheet.Detent.HIDDEN))
+                }), ActionButtonWidget.of("Close", () -> state.m3SheetDetent.set(M3BottomSheet.Detent.HIDDEN))
                         .controlStyle(ControlStyle.QUIET)), state.m3SheetDetent, state.m3SheetDetent::set);
     }
 
@@ -439,7 +439,7 @@ final class Material3Page {
     private static Widget colorRolesCard() {
         var open = Signal.of(false);
         return GalleryComponents.surfaceCard(column().children(
-                ActionButton.of("46 color roles", () -> open.set(!open.peek())).controlStyle(ControlStyle.QUIET),
+                ActionButtonWidget.of("46 color roles", () -> open.set(!open.peek())).controlStyle(ControlStyle.QUIET),
                 SwitchWidget.of(open, show -> show ? column().children(group("Primary", 0, 9), group("Secondary", 9, 17),
                         group("Tertiary", 17, 25), group("Error", 25, 29), group("Surface ladder", 29, 40),
                         group("Outline and inverse", 40, ROLES.size())) : BoxWidget.create())));

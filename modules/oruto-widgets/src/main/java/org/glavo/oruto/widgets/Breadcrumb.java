@@ -45,7 +45,7 @@ public final class Breadcrumb extends Component {
             }
             var item = items.get(i);
             if (item.action() != null && i != items.size() - 1) {
-                parts.add(ActionButton.of(item.label(), item.action()).leadingIcon(item.icon()).size(ControlSize.S)
+                parts.add(ActionButtonWidget.of(item.label(), item.action()).leadingIcon(item.icon()).size(ControlSize.S)
                         .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.QUIET));
             } else {
                 if (item.icon() != null) parts.add(IconWidget.of(item.icon()).size(14));

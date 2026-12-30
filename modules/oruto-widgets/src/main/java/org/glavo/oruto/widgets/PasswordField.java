@@ -11,7 +11,7 @@ import java.util.function.Consumer;
 
 /// Masked input with an optional reveal button.
 @NotNullByDefault
-public final class PasswordField extends TextField {
+public final class PasswordField extends TextFieldWidget {
     private final Signal<Boolean> revealable = Signal.of(true);
     private final Signal<Boolean> revealed = Signal.of(false);
 

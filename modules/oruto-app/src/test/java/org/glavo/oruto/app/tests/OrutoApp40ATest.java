@@ -26,7 +26,7 @@ import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.svg.SVGDocument;
 import org.glavo.oruto.text.TextDirection;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.theme.ThemeAppearance;
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
@@ -62,7 +62,7 @@ class OrutoApp40ATest {
         OrutoApp.runHeadless(config, ctx -> {
             var label = TextWidget.of("Hello Oruto");
             widgetRef.set(label);
-            return ColumnWidget.create().children(label, ActionButton.of("Go", () -> {}));
+            return ColumnWidget.create().children(label, ActionButtonWidget.of("Go", () -> {}));
         }, ctx -> {
             captured.set(ctx);
             assertSame(ctx, widgetRef.get().environment().get(AppContext.CURRENT));
@@ -242,7 +242,7 @@ class OrutoApp40ATest {
                 .build();
 
         OrutoApp.runHeadless(config, ctx -> ColumnWidget.create()
-                .children(TextWidget.of("Preview Frame"), ActionButton.of("OK", () -> {})), ctx -> {});
+                .children(TextWidget.of("Preview Frame"), ActionButtonWidget.of("OK", () -> {})), ctx -> {});
 
         assertTrue(Files.isRegularFile(png));
         byte[] bytes = Files.readAllBytes(png);

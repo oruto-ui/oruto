@@ -1,6 +1,5 @@
 package org.glavo.oruto.widgets.tests;
 
-import static org.glavo.oruto.widgets.UI.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.LocalDate;
@@ -14,11 +13,14 @@ import org.glavo.oruto.core.control.FormatterCommitPolicy;
 import org.glavo.oruto.core.control.TextFormatter;
 import org.glavo.oruto.core.control.ValidationState;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.Switch;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.Themes;
 import org.glavo.oruto.widgets.FormattedTextController;
 import org.glavo.oruto.widgets.TextField;
+import org.glavo.oruto.widgets.TextFieldWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -36,17 +38,17 @@ final class FormattedTextFieldSpecTest {
     void formattedTextFieldSpecMaterializesIndependently() {
         var fmt = TextFormatter.integerRange(0, 100);
         Signal<@Nullable Integer> value = Signal.of(42);
-        var spec = formattedTextField(fmt, value, value::set);
+        var spec = TextField.formatted(fmt, value, value::set);
 
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(400f, 200f), 1f, Color.WHITE);
-            var root = column(spec, spec).materialize();
+            var root = Flex.column(spec, spec).materialize();
             ui.mount(root, testEnv());
             ui.commitFrame(0);
             assertEquals(2, root.children().size());
             assertNotSame(root.children().get(0), root.children().get(1));
-            assertEquals("42", ((TextField) root.children().get(0)).text());
-            assertEquals("42", ((TextField) root.children().get(1)).text());
+            assertEquals("42", ((TextFieldWidget) root.children().get(0)).text());
+            assertEquals("42", ((TextFieldWidget) root.children().get(1)).text());
         }
     }
 
@@ -57,7 +59,7 @@ final class FormattedTextFieldSpecTest {
         var controller = new FormattedTextController<>(fmt, 10);
         var branch = Signal.of("A");
 
-        var tree = branch(branch, k -> formattedTextField(controller, fmt).placeholder(k));
+        var tree = Switch.of(branch, k -> TextField.formatted(controller, fmt).placeholder(k));
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(320f, 120f), 1f, Color.WHITE);
             var root = tree.materialize();
@@ -99,14 +101,14 @@ final class FormattedTextFieldSpecTest {
         Signal<@Nullable LocalDate> date = Signal.of(LocalDate.of(2026, 1, 15));
         var callbacks = new ArrayList<@Nullable LocalDate>();
 
-        var spec = formattedTextField(fmt, date, d -> {
+        var spec = TextField.formatted(fmt, date, d -> {
             callbacks.add(d);
             date.set(d);
         });
 
         try (var ui = new UIRuntime()) {
             ui.configureViewport(new Size(300f, 80f), 1f, Color.WHITE);
-            var field = (TextField) spec.materialize();
+            var field = (TextFieldWidget) spec.materialize();
             ui.mount(field, testEnv());
             ui.commitFrame(0);
             assertEquals("2026-01-15", field.text());

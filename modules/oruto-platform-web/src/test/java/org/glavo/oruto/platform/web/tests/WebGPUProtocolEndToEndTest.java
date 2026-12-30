@@ -18,7 +18,7 @@ import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.host.WindowDescriptor;
 import org.glavo.oruto.spi.resource.ResourceLifecycleTracker;
 import org.glavo.oruto.spi.surface.*;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import java.net.http.*;
 import java.nio.ByteBuffer;
 import java.util.*;
@@ -131,7 +131,7 @@ final class WebGPUProtocolEndToEndTest {
                     window.requestWakeup();
                 });
                 var clicks = new AtomicInteger();
-                var button = ActionButton.of("Run", clicks::incrementAndGet);
+                var button = ActionButtonWidget.of("Run", clicks::incrementAndGet);
                 // Include a real corner overlap so mask uploads remain part of the wire fixture.
                 session.mount(ColumnWidget.create().children(button,
                         BoxWidget.create().size(32, 32).clipContent(true).style(s -> s.rounded(6))

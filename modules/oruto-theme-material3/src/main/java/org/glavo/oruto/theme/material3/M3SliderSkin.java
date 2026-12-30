@@ -12,25 +12,25 @@ import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.Slider;
+import org.glavo.oruto.widgets.SliderWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 import static org.glavo.oruto.theme.material3.M3Drawing.*;
-import static org.glavo.oruto.widgets.Slider.*;
+import static org.glavo.oruto.widgets.SliderWidget.*;
 
 /// Modern 2024/2025 Material Design 3 slider with `16dp` outer-rounded track, `6dp` gap, vertical pill handle, and stop dot.
 @NotNullByDefault
-final class M3SliderSkin extends M3InteractiveSkin<Slider> {
+final class M3SliderSkin extends M3InteractiveSkin<SliderWidget> {
     /// The value overlay never changes the resting track height.
     @Override
-    public LayoutMetrics measure(Slider c, LayoutContext cx, BoxConstraints limits) {
+    public LayoutMetrics measure(SliderWidget c, LayoutContext cx, BoxConstraints limits) {
         return measureBox(c, limits, 200f, 44f);
     }
 
     /// Paints the gapped active/inactive track segments, end stop dot, vertical pill handle, and value pill.
     @Override
-    public void paint(Slider c, Canvas canvas, Rect bounds, float scale) {
+    public void paint(SliderWidget c, Canvas canvas, Rect bounds, float scale) {
         if (bounds.isEmpty()) return;
         var tokens = tokens(c);
         var colors = tokens.colors();

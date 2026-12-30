@@ -12,7 +12,7 @@ import org.glavo.oruto.core.focus.FocusTarget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Formal imperative controller for a single mounted {@link TextInput} / {@link TextField}.
+/// Formal imperative controller for a single mounted {@link TextInput} / {@link TextFieldWidget}.
 @NotNullByDefault
 public final class TextInputController {
     /// Authoritative draft text value.

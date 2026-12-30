@@ -6,25 +6,25 @@ import org.glavo.oruto.core.control.ControlSkin;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.widgets.IndependentCompositionSkin;
-import org.glavo.oruto.widgets.ProgressBar;
+import org.glavo.oruto.widgets.ProgressBarWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ThemeAppearance;
 import java.util.List;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
-import static org.glavo.oruto.widgets.ProgressBar.*;
+import static org.glavo.oruto.widgets.ProgressBarWidget.*;
 
 /// Slim pill track with a moving indeterminate segment.
 @NotNullByDefault
-final class S2ProgressBarSkin implements ControlSkin<ProgressBar>, IndependentCompositionSkin {
+final class S2ProgressBarSkin implements ControlSkin<ProgressBarWidget>, IndependentCompositionSkin {
     /// Leaves block-axis padding for adjacent controls.
-    @Override public LayoutMetrics measure(ProgressBar c, LayoutContext cx, BoxConstraints limits) {
+    @Override public LayoutMetrics measure(ProgressBarWidget c, LayoutContext cx, BoxConstraints limits) {
         return measureBox(c, limits, 160, c.theme().height(ControlSize.M) / 2);
     }
 
     /// Moves the segment smoothly between the inline edges.
-    @Override public void paint(ProgressBar c, Canvas canvas, Rect box, float scale) {
+    @Override public void paint(ProgressBarWidget c, Canvas canvas, Rect box, float scale) {
         if (box.isEmpty()) return;
         var p = c.theme().palette();
         float width = length(c, box);
@@ -44,7 +44,7 @@ final class S2ProgressBarSkin implements ControlSkin<ProgressBar>, IndependentCo
 
     /// Lifts the indeterminate indicator segment onto a track-clipped compositor layer.
     @Override public @Unmodifiable List<CompositionSubLayer> compositionSubLayers(
-            ProgressBar c, Rect bounds, float scale, long nowNanos) {
+            ProgressBarWidget c, Rect bounds, float scale, long nowNanos) {
         if (bounds.isEmpty() || !c.isIndeterminate() || !c.usesIndependentIndicator()) return List.of();
         var p = c.theme().palette();
         var local = new Rect(0, 0, bounds.width(), bounds.height());

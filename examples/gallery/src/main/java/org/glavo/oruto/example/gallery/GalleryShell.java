@@ -41,18 +41,18 @@ import org.glavo.oruto.text.TextOrientation;
 import org.glavo.oruto.text.WritingMode;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Accent;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
-import org.glavo.oruto.widgets.ComboBox;
+import org.glavo.oruto.widgets.ComboBoxWidget;
 import org.glavo.oruto.widgets.CommandItem;
 import org.glavo.oruto.widgets.CommandPalette;
 import org.glavo.oruto.widgets.Drawer;
 import org.glavo.oruto.widgets.DrawerSide;
-import org.glavo.oruto.widgets.IconButton;
+import org.glavo.oruto.widgets.IconButtonWidget;
 import org.glavo.oruto.widgets.MenuBar;
 import org.glavo.oruto.widgets.MenuBarMenu;
 import org.glavo.oruto.widgets.MenuItem;
 import org.glavo.oruto.widgets.Titlebar;
 import org.glavo.oruto.widgets.ToastHost;
-import org.glavo.oruto.widgets.Tooltip;
+import org.glavo.oruto.widgets.TooltipWidget;
 import org.glavo.oruto.widgets.TooltipPlacement;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.theme.ControlSize;
@@ -225,7 +225,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             return choices.getLast();
         });
         var previous = new AtomicReference<@Nullable FocusTarget>();
-        var control = ComboBox.controlled(choices, state::backendLabel, selected, option -> {
+        var control = ComboBoxWidget.controlled(choices, state::backendLabel, selected, option -> {
             var focus = session.runtime().focusManager();
             var trigger = focus.currentFocus();
             var restore = previous.getAndSet(null);
@@ -403,7 +403,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     }
 
     /// Builds the compact navigation drawer toggle button.
-    private IconButton navToggle(StudioMessages m) {
+    private IconButtonWidget navToggle(StudioMessages m) {
         var button = headerButton(() -> GalleryIcons.Icon.MENU, m.navDrawerOpen(),
                 () -> state.navDrawerOpen.set(!state.navDrawerOpen.peek()));
         button.testTag("gallery.navToggle");
@@ -488,7 +488,7 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
         });
         appearance.testTag("gallery.theme");
         var items = new ArrayList<Widget>();
-        items.add(Tooltip.of(IconButton.of(StandardIcon.SEARCH, m.cmdPalette(), launcher::open)
+        items.add(TooltipWidget.of(IconButtonWidget.of(StandardIcon.SEARCH, m.cmdPalette(), launcher::open)
                 .size(ControlSize.S), m.cmdPalette()).shortcut("Ctrl+K").placement(placement));
         if (state.isChinese()) {
             Supplier<String> writing = () -> m.writingMode() + " · "
@@ -496,10 +496,10 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             var toggle = headerButton(() -> state.verticalRl()
                     ? GalleryIcons.Icon.WRITING_VERTICAL : GalleryIcons.Icon.WRITING_HORIZONTAL,
                     writing.get(), () -> state.setChineseVertical(!state.verticalRl())).selected(state.verticalRl());
-            items.add(Tooltip.of(toggle, writing).placement(placement));
+            items.add(TooltipWidget.of(toggle, writing).placement(placement));
         }
         items.add(AppearanceStudio.build(state, this::followSystem, picker, placement));
-        items.add(Tooltip.of(appearance, () -> {
+        items.add(TooltipWidget.of(appearance, () -> {
             String mode = GalleryState.appearanceLabel(state.effectiveAppearance.get(), m);
             String detail = state.followSystem.get() ? m.followSystem() + " (" + mode + ")" : mode;
             return m.menuTheme() + " · " + detail;
@@ -521,13 +521,13 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 state.statusMessage.set(m.menuDensity() + " · " + densityLabel(next, m));
             });
             density.testTag("gallery.density");
-            items.add(Tooltip.of(density, () -> m.menuDensity() + " · " + densityLabel(state.density.get(), m))
+            items.add(TooltipWidget.of(density, () -> m.menuDensity() + " · " + densityLabel(state.density.get(), m))
                     .placement(placement));
         }
         if (tools != null) {
             var inspector = headerButton(() -> GalleryIcons.Icon.INSPECTOR, m.inspector(), tools::toggle)
                     .selected(tools.state().open());
-            items.add(Tooltip.of(inspector, m.inspector()).shortcut("F12").placement(placement));
+            items.add(TooltipWidget.of(inspector, m.inspector()).shortcut("F12").placement(placement));
         }
         return FlexWidget.create(FlexDirection.INLINE).gap(2f).crossAxisAlignment(CrossAxisAlignment.CENTER)
                 .children(items.toArray(Widget[]::new));
@@ -698,8 +698,8 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
     }
 
     /// Matches the small menu targets using Gallery's custom vector artwork.
-    private static IconButton headerButton(Supplier<GalleryIcons.Icon> icon, String name, Runnable action) {
-        return IconButton.custom((canvas, bounds, tint, stroke) ->
+    private static IconButtonWidget headerButton(Supplier<GalleryIcons.Icon> icon, String name, Runnable action) {
+        return IconButtonWidget.custom((canvas, bounds, tint, stroke) ->
                 GalleryIcons.paint(canvas, icon.get(), bounds, tint, stroke), name, action).size(ControlSize.S);
     }
 

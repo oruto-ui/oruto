@@ -67,7 +67,7 @@ import org.glavo.oruto.spi.tray.TrayIconImage;
 import org.glavo.oruto.spi.tray.TrayIconSpec;
 import org.glavo.oruto.spi.tray.TrayMenuItem;
 import org.glavo.oruto.text.TextDirection;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.core.toast.ToastController;
 import org.glavo.oruto.core.toast.ToastRequest;
 import java.lang.foreign.MemorySegment;
@@ -491,7 +491,7 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
             session.setBackgroundColor(Color.WHITE);
             session.mount(ColumnWidget.create().gap(6).children(
                     new Picture(shot.id(), marked.peek()),
-                    ActionButton.of(m.close(), () -> host.eventLoop().post(this::closePin))),
+                    ActionButtonWidget.of(m.close(), () -> host.eventLoop().post(this::closePin))),
                     Environment.empty().with(TextWidget.FONTS, chain)
                             .with(Environment.LOCALE, m.locale())
                             .with(Environment.TEXT_DIRECTION, m.isRightToLeft() ? TextDirection.RTL : TextDirection.LTR));

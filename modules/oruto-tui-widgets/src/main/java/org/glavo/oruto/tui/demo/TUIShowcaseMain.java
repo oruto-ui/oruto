@@ -37,15 +37,15 @@ import org.glavo.oruto.tui.TUIPlatformHost;
 import org.glavo.oruto.tui.TUISurfacePresenter;
 import org.glavo.oruto.tui.spi.TerminalSize;
 import org.glavo.oruto.tui.theme.TUIThemes;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.CheckState;
-import org.glavo.oruto.widgets.Checkbox;
-import org.glavo.oruto.widgets.ProgressBar;
-import org.glavo.oruto.widgets.Slider;
+import org.glavo.oruto.widgets.CheckboxWidget;
+import org.glavo.oruto.widgets.ProgressBarWidget;
+import org.glavo.oruto.widgets.SliderWidget;
 import org.glavo.oruto.widgets.TabItem;
-import org.glavo.oruto.widgets.Tabs;
-import org.glavo.oruto.widgets.TextField;
-import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.TabsWidget;
+import org.glavo.oruto.widgets.TextFieldWidget;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.theme.Theme;
 import java.util.ArrayList;
 import java.util.List;
@@ -113,38 +113,38 @@ public final class TUIShowcaseMain {
                         TextWidget.bind(() -> "Hello, " + nameInput.get() + " | Clicks: " + clicks.get()),
                         TextWidget.of("Braille Sparkline (Path -> 2x4 Sub-Cell Grid):"),
                         new SparklineControl(theme),
-                        ProgressBar.controlled(progress),
+                        ProgressBarWidget.controlled(progress),
                         TextWidget.bind(status::get));
 
         Widget controls = ColumnWidget.create()
                 .style(s -> s.paddingInline(8).paddingBlock(8).gap(8))
                 .children(
                         RowWidget.create().style(s -> s.gap(16)).children(
-                                ActionButton.of("Trigger", () -> {
+                                ActionButtonWidget.of("Trigger", () -> {
                                     clicks.set(clicks.peek() + 1);
                                     status.set("Triggered action #" + clicks.peek());
                                     appendLog.run();
                                 }),
-                                ActionButton.of("Reset", () -> {
+                                ActionButtonWidget.of("Reset", () -> {
                                     clicks.set(0);
                                     sliderVal.set(50.0);
                                     progress.set(0.5f);
                                     status.set("Counters reset");
                                 })),
-                        Checkbox.controlled("Enable telemetry", featureFlag, next -> {
+                        CheckboxWidget.controlled("Enable telemetry", featureFlag, next -> {
                             featureFlag.set(next);
                             status.set("Telemetry: " + next);
                         }),
-                        ToggleSwitch.controlled("Live mode", darkAccent, next -> {
+                        ToggleSwitchWidget.controlled("Live mode", darkAccent, next -> {
                             darkAccent.set(next);
                             status.set("Live mode: " + (next ? "ON" : "OFF"));
                         }),
-                        Slider.controlled(0, 100, 5, sliderVal, next -> {
+                        SliderWidget.controlled(0, 100, 5, sliderVal, next -> {
                             sliderVal.set(next);
                             progress.set((float) (next / 100.0));
                             status.set("Level: " + Math.round(next) + "%");
                         }),
-                        TextField.controlled(nameInput, val -> nameInput.set(val)).placeholder("Enter name"));
+                        TextFieldWidget.controlled(nameInput, val -> nameInput.set(val)).placeholder("Enter name"));
 
         Widget logPane = ColumnWidget.create()
                 .style(s -> s.paddingInline(8).paddingBlock(8).gap(4))
@@ -156,7 +156,7 @@ public final class TUIShowcaseMain {
                                 (item, idx) -> TextWidget.bind(item::get),
                                 TUIMetrics.CELL_HEIGHT_PX)));
 
-        var tabs = Tabs.of(List.of(
+        var tabs = TabsWidget.of(List.of(
                 TabItem.of("overview", "Overview", () -> overview),
                 TabItem.of("controls", "Controls", () -> controls),
                 TabItem.of("logs", "Logs", () -> logPane)), "overview");

@@ -12,7 +12,7 @@ import org.glavo.oruto.core.input.PhysicalKey;
 import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.spi.host.AppMenuRole;
 import org.glavo.oruto.theme.PlatformEtiquette;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.CheckState;
 import org.glavo.oruto.widgets.CommandBar;
 import org.glavo.oruto.widgets.CommandBarItem;
@@ -36,7 +36,7 @@ final class UIActionTest {
                 .checkable(true)
                 .tooltip("Save document");
 
-        var button = ActionButton.of(action);
+        var button = ActionButtonWidget.of(action);
         var bar = new CommandBar().primaryCommands(List.of(CommandBarItem.of(action)));
         var menu = Menu.ofActions("File", List.of(action));
         var paletteItem = CommandItem.of(action, PlatformEtiquette.WINDOWS_LINUX);

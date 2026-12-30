@@ -9,19 +9,19 @@ import org.glavo.oruto.core.component.ControllerAttachment;
 import org.glavo.oruto.core.component.Widget;
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Formal imperative controller for a single mounted {@link TeachingTip}.
+/// Formal imperative controller for a single mounted {@link TeachingTipWidget}.
 @NotNullByDefault
 public final class TeachingTipController {
     /// Authoritative open state.
     private final BooleanSignal open = Signal.ofBoolean(false);
     /// Transactional single-owner attachment manager.
-    private final ControllerAttachment<TeachingTip> attachment = new ControllerAttachment<>("TeachingTipController");
+    private final ControllerAttachment<TeachingTipWidget> attachment = new ControllerAttachment<>("TeachingTipController");
 
     /// Creates a closed teaching tip controller.
     public TeachingTipController() {}
 
     /// Attaches a mounted teaching tip and returns its mount generation.
-    public MountId attach(TeachingTip owner) {
+    public MountId attach(TeachingTipWidget owner) {
         attachment.attach(Objects.requireNonNull(owner, "owner"), owner);
         return owner.mountId();
     }

@@ -43,7 +43,7 @@ import org.glavo.oruto.core.widgets.ColumnWidget;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.TabItem;
-import org.glavo.oruto.widgets.Tabs;
+import org.glavo.oruto.widgets.TabsWidget;
 import org.glavo.oruto.theme.Themes;
 import java.util.List;
 import java.util.Locale;
@@ -280,7 +280,7 @@ final class Charts36BTest {
             }
         }
         try (var app = host()) {
-            var tabs = Tabs.controlled(List.of(
+            var tabs = TabsWidget.controlled(List.of(
                     TabItem.of(0, "Overview", BoxWidget::create),
                     TabItem.of(1, "Live", StreamingTabCard::new)), selectedTab, selectedTab::set);
             // Disable tab indicator spring motion so activeTickers() tracks only the lazy streaming tab.

@@ -13,9 +13,9 @@ import org.glavo.oruto.core.widgets.FlexItemWidget;
 import org.glavo.oruto.core.widgets.TextWidget;
 import org.glavo.oruto.i18n.LocaleFormatter;
 import org.glavo.oruto.scene.Brush;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.SplitOrientation;
-import org.glavo.oruto.widgets.SplitPane;
+import org.glavo.oruto.widgets.SplitPaneWidget;
 import org.glavo.oruto.widgets.SplitPaneItem;
 import org.glavo.oruto.widgets.editor.HighlightSpan;
 import org.glavo.oruto.widgets.editor.SelectionRegion;
@@ -61,12 +61,12 @@ final class EditorPage {
         editor.monospace(fonts.editorChain(state.locale.peek(), state.editorFontFamily.peek()));
 
         var toolbar = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ActionButton.of(m.edOpen(), () -> files.choose(false)).size(ControlSize.S)
+                ActionButtonWidget.of(m.edOpen(), () -> files.choose(false)).size(ControlSize.S)
                         .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
-                ActionButton.of(m.edSave(), () -> files.choose(true)).size(ControlSize.S)
+                ActionButtonWidget.of(m.edSave(), () -> files.choose(true)).size(ControlSize.S)
                         .variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE),
-                ActionButton.of(m.edUndo(), editor::undo).size(ControlSize.S).controlStyle(ControlStyle.QUIET),
-                ActionButton.of(m.edRedo(), editor::redo).size(ControlSize.S).controlStyle(ControlStyle.QUIET),
+                ActionButtonWidget.of(m.edUndo(), editor::undo).size(ControlSize.S).controlStyle(ControlStyle.QUIET),
+                ActionButtonWidget.of(m.edRedo(), editor::redo).size(ControlSize.S).controlStyle(ControlStyle.QUIET),
                 FlexItemWidget.grow(1).applyTo(GalleryComponents.boundText(files::status, 12f, 400, true).maxLines(1)));
 
         var editorBox = BoxWidget.create().clipContent(true).child(editor);
@@ -108,7 +108,7 @@ final class EditorPage {
                         GalleryComponents.divider(state.vertical()),
                         GalleryComponents.subtlePanel(stats)));
 
-        var split = SplitPane.of(SplitOrientation.HORIZONTAL, List.of(
+        var split = SplitPaneWidget.of(SplitOrientation.HORIZONTAL, List.of(
                 new SplitPaneItem(editorSurface, state.vertical() ? 320f : 360f, Float.POSITIVE_INFINITY, 0.70f, false),
                 new SplitPaneItem(inspector, 220f, Float.POSITIVE_INFINITY, 0.30f, true)));
 

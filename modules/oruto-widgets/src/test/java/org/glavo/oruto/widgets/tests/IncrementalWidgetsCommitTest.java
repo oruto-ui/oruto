@@ -6,7 +6,7 @@ import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.widgets.StackWidget;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.theme.Theme;
 import org.glavo.oruto.theme.Themes;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -23,7 +23,7 @@ final class IncrementalWidgetsCommitTest {
             var rows = new Widget[32];
             for (int i = 0; i < rows.length; i++) {
                 var row = new Widget[32];
-                for (int j = 0; j < row.length; j++) row[j] = ActionButton.of("Save");
+                for (int j = 0; j < row.length; j++) row[j] = ActionButtonWidget.of("Save");
                 rows[i] = StackWidget.create().children(row);
             }
             ui.configureViewport(new Size(1280, 720), 1, Color.WHITE);

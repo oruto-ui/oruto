@@ -1,114 +1,107 @@
 package org.glavo.oruto.widgets;
 
-import org.jetbrains.annotations.*;
-import org.glavo.oruto.base.reactive.*;
-import org.glavo.oruto.core.component.*;
-import org.glavo.oruto.core.layout.*;
-import org.glavo.oruto.core.widgets.*;
-import org.glavo.oruto.theme.*;
-import java.util.function.*;
+import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.WidgetModifiers;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
-/// Expandable section with optional retained content.
+/// Immutable declarative specification for {@link DisclosureWidget}.
 @NotNullByDefault
-public final class Disclosure extends Component {
-    /// Accessible label of the toggle.
+public final class Disclosure extends AbstractWidgetSpec<Disclosure> {
+    /// Optional formal controller.
+    private final @Nullable DisclosureController controller;
+    /// Section header title.
     private final String title;
-    /// Lazy section content.
-    private final Supplier<Widget> content;
-    /// Uncontrolled state.
-    private final Signal<Boolean> local = Signal.of(false);
-    /// Effective expansion source.
-    private ReadableSignal<Boolean> expanded = local;
-    /// Receives requested state changes.
-    private Consumer<Boolean> change = local::set;
-    /// Whether collapsed content retains its mount.
-    private boolean keep;
-    /// Adds an accessory after the header button.
-    private @Nullable Widget trailing;
+    /// Lazy content spec builder.
+    private final Supplier<? extends WidgetSpec> content;
+    /// Optional external expanded signal.
+    private final @Nullable ReadableSignal<Boolean> expanded;
+    /// Optional toggle callback.
+    private final @Nullable Consumer<Boolean> onToggle;
+    /// Optional keep-mounted flag.
+    private final @Nullable Boolean keepMounted;
+    /// Optional trailing accessory spec.
+    private final @Nullable WidgetSpec trailing;
 
-    /// Creates a collapsed section.
-    private Disclosure(String title, Supplier<Widget> content) { this.title = title; this.content = content; }
-    /// Creates a section whose body mounts on expansion.
-    public static Disclosure of(String title, Widget content) { return of(title, () -> content); }
-    /// Creates a section whose body mounts on expansion.
-    public static Disclosure of(String title, Supplier<Widget> content) { return new Disclosure(title, content); }
-    /// Delegates expansion decisions to the caller.
-    public static Disclosure controlled(String title, ReadableSignal<Boolean> expanded, Consumer<Boolean> onToggle,
-                                        Supplier<Widget> content) {
-        var section = of(title, content);
-        section.expanded = expanded;
-        section.change = onToggle;
-        return section;
-    }
-    /// Configures the initial uncontrolled state before mounting.
-    public Disclosure initiallyExpanded(boolean value) {
-        if (expanded == local && !isMounted()) {
-            local.set(value);
-        }
-        return this;
-    }
-    /// Preserves the body across collapse when enabled.
-    public Disclosure keepMounted(boolean value) { checkBeforeMount(); keep = value; return this; }
-    /// Adds an accessory after the header button.
-    public Disclosure trailing(@Nullable Widget widget) { checkBeforeMount(); trailing = widget; return this; }
-    /// Reads the current state without subscribing.
-    public boolean isExpanded() { return expanded.peek(); }
-
-    @Override protected Widget build(BuildContext cx) {
-        var button = ActionButton.of(title, () -> change.accept(!expanded.peek()))
-                .controlStyle(ControlStyle.QUIET).expansion(expanded::get);
-        var header = trailing == null ? button
-                : FlexWidget.create(FlexDirection.INLINE).gap(8).children(button, new ContentSlot(trailing));
-        Widget body = keep ? BoxWidget.create().clipContent(true).child(new Retained(content.get(), expanded, () -> change.accept(true)))
-                : ShowWidget.when(expanded::get, content);
-        return FlexWidget.create(FlexDirection.BLOCK).children(header, body);
+    /// Full immutable constructor.
+    private Disclosure(
+            WidgetModifiers modifiers,
+            @Nullable DisclosureController controller,
+            String title,
+            Supplier<? extends WidgetSpec> content,
+            @Nullable ReadableSignal<Boolean> expanded,
+            @Nullable Consumer<Boolean> onToggle,
+            @Nullable Boolean keepMounted,
+            @Nullable WidgetSpec trailing
+    ) {
+        super(modifiers);
+        this.controller = controller;
+        this.title = Objects.requireNonNull(title, "title");
+        this.content = Objects.requireNonNull(content, "content");
+        this.expanded = expanded;
+        this.onToggle = onToggle;
+        this.keepMounted = keepMounted;
+        this.trailing = trailing;
     }
 
-    @NotNullByDefault
-    static final class Retained extends ContainerWidget {
-        /// Retained subtree, excluded from traversal while hidden.
-        private final Widget child;
-        /// Keeps local state without exposing collapsed controls to keyboard focus.
-        private final ReadableSignal<Boolean> expanded;
+    /// Creates a disclosure spec bound to {@code controller}.
+    public static Disclosure of(DisclosureController controller, String title,
+                                    Supplier<? extends WidgetSpec> content) {
+        Objects.requireNonNull(controller, "controller");
+        var open = controller.isOpenSignal();
+        ReadableSignal<Boolean> bridged = new ReadableSignal<>() {
+            @Override public Boolean get() { return open.get(); }
+            @Override public Boolean peek() { return open.peek(); }
+        };
+        return new Disclosure(WidgetModifiers.EMPTY, controller, title, content,
+                bridged, controller::setOpen, null, null);
+    }
 
-        Retained(Widget child, ReadableSignal<Boolean> expanded, @Nullable Runnable onExpand) {
-            this.expanded = expanded;
-            this.child = new ContentSlot(child);
-            children(this.child);
-            focusScope(org.glavo.oruto.core.focus.FocusScopeConfig.DEFAULT.withInert(!expanded.peek()));
-            if (onExpand != null) {
-                onBringIntoView(event -> {
-                    if (!expanded.peek()) {
-                        onExpand.run();
-                        event.markRevealed();
-                        event.markHandled();
-                        var source = event.originalSource();
-                        var opts = event.options();
-                        var guard = source.mountGuard();
-                        runtime().scheduleAfterCommit(() -> {
-                            if (guard.isAlive() && expanded.peek()) {
-                                source.bringIntoView(opts);
-                            }
-                        });
-                    }
-                });
-            }
-        }
-        @Override protected void onMount() {
-            watchLayout(() -> {
-                boolean inert = !expanded.get();
-                if (focusScope().inert() != inert) {
-                    var guard = mountGuard();
-                    runtime().scheduleAfterCommit(() -> {
-                        if (guard.isAlive()) focusScope(focusScope().withInert(!expanded.peek()));
-                    });
-                }
+    /// Creates a controlled disclosure spec.
+    public static Disclosure controlled(String title, ReadableSignal<Boolean> expanded,
+                                            Consumer<Boolean> onToggle,
+                                            Supplier<? extends WidgetSpec> content) {
+        return new Disclosure(WidgetModifiers.EMPTY, null, title, content,
+                Objects.requireNonNull(expanded, "expanded"), Objects.requireNonNull(onToggle, "onToggle"),
+                null, null);
+    }
+
+    @Override
+    protected Disclosure withModifiers(WidgetModifiers next) {
+        return new Disclosure(next, controller, title, content, expanded, onToggle, keepMounted, trailing);
+    }
+
+    /// Returns a copy controlling whether collapsed content stays mounted.
+    public Disclosure keepMounted(boolean enabled) {
+        return new Disclosure(modifiers, controller, title, content, expanded, onToggle, enabled, trailing);
+    }
+
+    /// Returns a copy attaching a trailing header accessory.
+    public Disclosure trailing(@Nullable WidgetSpec trailing) {
+        return new Disclosure(modifiers, controller, title, content, expanded, onToggle, keepMounted, trailing);
+    }
+
+    @Override
+    protected Widget createWidget() {
+        var disclosure = expanded != null
+                ? DisclosureWidget.controlled(title, expanded, Objects.requireNonNull(onToggle),
+                        () -> content.get().materialize())
+                : DisclosureWidget.of(title, () -> content.get().materialize());
+        if (keepMounted != null) disclosure.keepMounted(keepMounted);
+        if (trailing != null) disclosure.trailing(trailing.materialize());
+        if (controller != null) {
+            var ctrl = controller;
+            disclosure.attachMountEffect(scope -> {
+                var mountId = ctrl.attach(disclosure);
+                scope.onDispose(() -> ctrl.detach(disclosure, mountId));
             });
         }
-        @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            var result = cx.layout(child, expanded.peek() ? limits : BoxConstraints.tightFor(0, 0), false);
-            cx.place(child, 0, 0);
-            return expanded.peek() ? result : LayoutMetrics.of(limits.minWidth(), limits.minHeight());
-        }
+        return disclosure;
     }
 }

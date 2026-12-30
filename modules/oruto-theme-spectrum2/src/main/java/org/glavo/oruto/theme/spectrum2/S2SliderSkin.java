@@ -9,29 +9,29 @@ import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.Slider;
+import org.glavo.oruto.widgets.SliderWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ThemeAppearance;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import static org.glavo.oruto.theme.spectrum2.S2Drawing.*;
-import static org.glavo.oruto.widgets.Slider.*;
+import static org.glavo.oruto.widgets.SliderWidget.*;
 
 /// Slider with a hollow handle and optional tick marks and value pill.
 @NotNullByDefault
-final class S2SliderSkin implements ControlSkin<Slider> {
+final class S2SliderSkin implements ControlSkin<SliderWidget> {
     /// Reserves a line at block-start for the value pill when requested.
-    @Override public LayoutMetrics measure(Slider c, LayoutContext cx, BoxConstraints limits) {
+    @Override public LayoutMetrics measure(SliderWidget c, LayoutContext cx, BoxConstraints limits) {
         return measureBox(c, limits, 180, Math.max(26, c.theme().height(ControlSize.S)) + bubbleSpace(c));
     }
 
     /// Includes text leading, padding and separation from the handle.
-    private float bubbleSpace(Slider c) {
+    private float bubbleSpace(SliderWidget c) {
         return c.showValueBubble() ? c.theme().fontSize(ControlSize.S) * 1.5f + 12 : 0;
     }
 
     /// Mirrors the behavior's ten-unit end stops and bottom-to-top vertical range.
-    @Override public void paint(Slider c, Canvas canvas, Rect bounds, float scale) {
+    @Override public void paint(SliderWidget c, Canvas canvas, Rect bounds, float scale) {
         if (bounds.isEmpty()) return;
         var p = c.theme().palette();
         boolean vertical = c.isVerticalWriting();

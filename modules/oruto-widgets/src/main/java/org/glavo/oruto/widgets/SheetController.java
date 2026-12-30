@@ -9,7 +9,7 @@ import org.glavo.oruto.core.component.Widget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// Formal imperative controller for a single mounted {@link Sheet}.
+/// Formal imperative controller for a single mounted {@link SheetWidget}.
 @NotNullByDefault
 public final class SheetController {
     /// Mounted sheet handle for detent transitions and vetoed dismissal.

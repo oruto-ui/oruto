@@ -145,7 +145,7 @@ public final class Titlebar extends Component {
 
     /// Makes the native button independently keyboard accessible with neutral theme ink.
     private static Widget button(StandardIcon icon, String name, Runnable action, float width, float height) {
-        return ActionButton.of("", action).leadingIcon(icon)
+        return ActionButtonWidget.of("", action).leadingIcon(icon)
                 .variant(org.glavo.oruto.theme.ControlVariant.PRIMARY)
                 .controlStyle(ControlStyle.QUIET)
                 .size(org.glavo.oruto.theme.ControlSize.S)

@@ -1,362 +1,170 @@
 package org.glavo.oruto.widgets;
 
-import org.glavo.oruto.base.geometry.*;
-import org.glavo.oruto.core.DirtyDomain;
-import org.glavo.oruto.core.control.*;
-import org.glavo.oruto.core.input.KeyboardAccelerator;
-import org.glavo.oruto.core.layout.*;
-import org.glavo.oruto.core.semantics.*;
-import org.glavo.oruto.core.style.PseudoState;
-import org.glavo.oruto.scene.*;
-import org.glavo.oruto.text.TextLayoutResult;
-import org.glavo.oruto.widgets.icon.*;
-import org.glavo.oruto.theme.*;
 import java.util.Objects;
+import org.glavo.oruto.base.reactive.ReadableSignal;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.input.KeyboardAccelerator;
+import org.glavo.oruto.core.spec.AbstractWidgetSpec;
+import org.glavo.oruto.core.spec.Prop;
+import org.glavo.oruto.core.spec.WidgetModifiers;
+import org.glavo.oruto.theme.ActionRole;
+import org.glavo.oruto.theme.ControlSize;
+import org.glavo.oruto.theme.ControlStyle;
+import org.glavo.oruto.theme.ControlVariant;
+import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
-/// A command with optional leading and trailing icons.
+/// Immutable declarative specification for {@link ActionButtonWidget}.
 @NotNullByDefault
-public final class ActionButton extends FormControl<ActionButton> {
-    /// Accessible command label.
-    private String label;
-    /// Command invoked by all activation paths.
-    private Runnable click = () -> {};
-    /// Color intent.
-    private ControlVariant variant = ControlVariant.ACCENT;
-    /// Background treatment.
-    private ControlStyle treatment = ControlStyle.FILL;
-    /// Semantic action role.
-    private ActionRole role = ActionRole.DEFAULT;
-    /// Tracks whether the caller explicitly selected a color variant.
-    private boolean explicitVariant;
-    /// Tracks whether the caller explicitly selected a background treatment.
-    private boolean explicitStyle;
-    /// Density-relative scale.
-    private ControlSize size = ControlSize.M;
-    /// Icon before the label.
-    private @Nullable StandardIcon leading;
-    /// Icon after the label.
-    private @Nullable StandardIcon trailing;
+public final class ActionButton extends AbstractWidgetSpec<ActionButton> {
+    /// Static or reactive label slot.
+    private final @Nullable Prop<String> label;
+    /// Optional click handler.
+    private final @Nullable Runnable onClick;
+    /// Optional unified {@link UIAction} source.
+    private final @Nullable UIAction action;
+    /// Optional variant slot.
+    private final @Nullable Prop<ControlVariant> variant;
+    /// Optional control style.
+    private final @Nullable ControlStyle controlStyle;
+    /// Optional control size.
+    private final @Nullable ControlSize size;
+    /// Optional semantic role.
+    private final @Nullable ActionRole role;
+    /// Optional leading icon.
+    private final @Nullable StandardIcon leadingIcon;
+    /// Optional trailing icon.
+    private final @Nullable StandardIcon trailingIcon;
+    /// Optional keyboard accelerator.
+    private final @Nullable KeyboardAccelerator accelerator;
 
-    /// Creates a labeled button.
-    public ActionButton(String label) {
-        super(new Skin());
-        this.label = Objects.requireNonNull(label);
-        semanticName(label);
+    /// Full immutable constructor.
+    private ActionButton(
+            WidgetModifiers modifiers,
+            @Nullable Prop<String> label,
+            @Nullable Runnable onClick,
+            @Nullable UIAction action,
+            @Nullable Prop<ControlVariant> variant,
+            @Nullable ControlStyle controlStyle,
+            @Nullable ControlSize size,
+            @Nullable ActionRole role,
+            @Nullable StandardIcon leadingIcon,
+            @Nullable StandardIcon trailingIcon,
+            @Nullable KeyboardAccelerator accelerator
+    ) {
+        super(modifiers);
+        this.label = label;
+        this.onClick = onClick;
+        this.action = action;
+        this.variant = variant;
+        this.controlStyle = controlStyle;
+        this.size = size;
+        this.role = role;
+        this.leadingIcon = leadingIcon;
+        this.trailingIcon = trailingIcon;
+        this.accelerator = accelerator;
     }
 
-    /// Creates an unbound command.
-    public static ActionButton of(String label) {
-        return new ActionButton(label);
+    /// Creates a button spec with a static label and click handler.
+    public static ActionButton of(String label, Runnable onClick) {
+        return new ActionButton(WidgetModifiers.EMPTY, Prop.of(Objects.requireNonNull(label, "label")),
+                Objects.requireNonNull(onClick, "onClick"), null, null, null, null, null, null, null, null);
     }
 
-    /// Creates a command with a listener.
-    public static ActionButton of(String label, Runnable action) {
-        return of(label).onClick(action);
+    /// Creates a button spec with a reactive label signal and click handler.
+    public static ActionButton of(ReadableSignal<String> label, Runnable onClick) {
+        return new ActionButton(WidgetModifiers.EMPTY, Prop.bind(label),
+                Objects.requireNonNull(onClick, "onClick"), null, null, null, null, null, null, null, null);
     }
 
-    /// Creates a command reactively bound to a first-class observable {@link UIAction}.
+    /// Creates a button spec driven by a unified {@link UIAction}.
     public static ActionButton of(UIAction action) {
-        Objects.requireNonNull(action, "action");
-        var button = new ActionButton(action.label().peek());
-        button.boundAction = action;
-        button.leading = action.icon().peek();
-        button.role(action.role().peek());
-        button.disabled(!action.enabled().peek());
-        button.onClick(action::trigger);
-        var acc = action.accelerator().peek();
-        if (acc != null) {
-            button.accelerator(acc, action::isEnabled, action::trigger);
+        return new ActionButton(WidgetModifiers.EMPTY, null, null, Objects.requireNonNull(action, "action"),
+                null, null, null, null, null, null, null);
+    }
+
+    @Override
+    protected ActionButton withModifiers(WidgetModifiers next) {
+        return new ActionButton(next, label, onClick, action, variant, controlStyle, size,
+                role, leadingIcon, trailingIcon, accelerator);
+    }
+
+    /// Returns a copy with static control variant.
+    public ActionButton variant(ControlVariant variant) {
+        return new ActionButton(modifiers, label, onClick, action,
+                Prop.of(Objects.requireNonNull(variant, "variant")), controlStyle, size,
+                role, leadingIcon, trailingIcon, accelerator);
+    }
+
+    /// Returns a copy binding reactive control variant.
+    public ActionButton variant(ReadableSignal<ControlVariant> signal) {
+        return new ActionButton(modifiers, label, onClick, action, Prop.bind(signal),
+                controlStyle, size, role, leadingIcon, trailingIcon, accelerator);
+    }
+
+    /// Returns a copy with control style.
+    public ActionButton controlStyle(ControlStyle style) {
+        return new ActionButton(modifiers, label, onClick, action, variant,
+                Objects.requireNonNull(style, "style"), size, role, leadingIcon, trailingIcon, accelerator);
+    }
+
+    /// Returns a copy with control size.
+    public ActionButton size(ControlSize size) {
+        return new ActionButton(modifiers, label, onClick, action, variant, controlStyle,
+                Objects.requireNonNull(size, "size"), role, leadingIcon, trailingIcon, accelerator);
+    }
+
+    /// Returns a copy with semantic action role.
+    public ActionButton role(ActionRole role) {
+        return new ActionButton(modifiers, label, onClick, action, variant, controlStyle,
+                size, Objects.requireNonNull(role, "role"), leadingIcon, trailingIcon, accelerator);
+    }
+
+    /// Returns a copy with optional leading icon.
+    public ActionButton leadingIcon(@Nullable StandardIcon icon) {
+        return new ActionButton(modifiers, label, onClick, action, variant, controlStyle,
+                size, role, icon, trailingIcon, accelerator);
+    }
+
+    /// Returns a copy with optional trailing icon.
+    public ActionButton trailingIcon(@Nullable StandardIcon icon) {
+        return new ActionButton(modifiers, label, onClick, action, variant, controlStyle,
+                size, role, leadingIcon, icon, accelerator);
+    }
+
+    /// Returns a copy binding a keyboard accelerator.
+    public ActionButton accelerator(KeyboardAccelerator accelerator) {
+        return new ActionButton(modifiers, label, onClick, action, variant, controlStyle,
+                size, role, leadingIcon, trailingIcon, Objects.requireNonNull(accelerator, "accelerator"));
+    }
+
+    @Override
+    protected Widget createWidget() {
+        ActionButtonWidget button;
+        if (action != null) {
+            button = ActionButtonWidget.of(action);
+        } else {
+            var lbl = Objects.requireNonNull(label);
+            button = lbl.isDynamic()
+                    ? ActionButtonWidget.of(Objects.requireNonNullElse(lbl.peek(), ""), Objects.requireNonNull(onClick))
+                            .bindLabel(() -> Objects.requireNonNullElse(lbl.peek(), ""))
+                    : ActionButtonWidget.of(Objects.requireNonNullElse(lbl.peek(), ""), Objects.requireNonNull(onClick));
+            if (lbl.isDynamic()) {
+                lbl.apply(button, next -> button.bindLabel(() -> Objects.requireNonNullElse(next, "")));
+            }
         }
+        if (variant != null) {
+            variant.apply(button, v -> {
+                if (v != null) button.variant(v);
+            });
+        }
+        if (controlStyle != null) button.controlStyle(controlStyle);
+        if (size != null) button.size(size);
+        if (role != null) button.role(role);
+        if (leadingIcon != null) button.leadingIcon(leadingIcon);
+        if (trailingIcon != null) button.trailingIcon(trailingIcon);
+        if (accelerator != null) button.accelerator(accelerator);
         return button;
     }
-
-    /// Optional bound observable command synchronized while mounted.
-    private @Nullable UIAction boundAction;
-
-    /// Visible command text.
-    public String label() {
-        return label;
-    }
-
-    /// Replaces the activation listener.
-    public ActionButton onClick(Runnable listener) {
-        checkMutation();
-        click = Objects.requireNonNull(listener);
-        return this;
-    }
-
-    /// Attaches a single-source {@link KeyboardAccelerator} that invokes this button when enabled.
-    public ActionButton accelerator(KeyboardAccelerator value) {
-        super.accelerator(Objects.requireNonNull(value, "accelerator"), () -> !isEffectivelyDisabled(), () -> click.run());
-        return this;
-    }
-
-    /// Invokes this button's click action when activated by an access-key mnemonic.
-    @Override public void invokeAccessKey() {
-        if (!isEffectivelyDisabled()) click.run();
-    }
-
-    /// Color intent for this command.
-    public ControlVariant variant() {
-        return variant;
-    }
-
-    /// Changes the color intent.
-    public ActionButton variant(ControlVariant value) {
-        checkMutation();
-        variant = Objects.requireNonNull(value);
-        explicitVariant = true;
-        markDirty(DirtyDomain.PAINT);
-        return this;
-    }
-
-    /// Background treatment for this command.
-    public ControlStyle controlStyle() {
-        return treatment;
-    }
-
-    /// Changes the background treatment.
-    public ActionButton controlStyle(ControlStyle value) {
-        checkMutation();
-        treatment = Objects.requireNonNull(value);
-        explicitStyle = true;
-        markDirty(DirtyDomain.PAINT);
-        return this;
-    }
-
-    /// Semantic action role for this command.
-    public ActionRole role() {
-        return role;
-    }
-
-    /// Assigns a semantic action role and applies role-derived styling unless explicitly overridden.
-    public ActionButton role(ActionRole value) {
-        checkMutation();
-        role = Objects.requireNonNull(value, "role");
-        if (!explicitVariant) {
-            variant = switch (role) {
-                case PRIMARY -> ControlVariant.ACCENT;
-                case CANCEL, DEFAULT, SECONDARY, APPLY, HELP -> ControlVariant.SECONDARY;
-                case DESTRUCTIVE -> ControlVariant.NEGATIVE;
-            };
-        }
-        if (!explicitStyle) {
-            treatment = switch (role) {
-                case CANCEL -> ControlStyle.OUTLINE;
-                case HELP -> ControlStyle.QUIET;
-                case PRIMARY, DESTRUCTIVE, DEFAULT, SECONDARY, APPLY -> ControlStyle.FILL;
-            };
-        }
-        markDirty(DirtyDomain.PAINT);
-        return this;
-    }
-
-    /// Density scale for this command.
-    public ControlSize size() {
-        return size;
-    }
-
-    /// Changes the density scale.
-    public ActionButton size(ControlSize value) {
-        checkMutation();
-        size = Objects.requireNonNull(value);
-        markDirty(DirtyDomain.LAYOUT);
-        markDirty(DirtyDomain.PAINT);
-        return this;
-    }
-
-    /// Leading icon for this command.
-    public @Nullable StandardIcon leadingIcon() {
-        return leading;
-    }
-
-    /// Changes the leading icon.
-    public ActionButton leadingIcon(@Nullable StandardIcon value) {
-        checkMutation();
-        leading = value;
-        markDirty(DirtyDomain.LAYOUT);
-        markDirty(DirtyDomain.PAINT);
-        return this;
-    }
-
-    /// Trailing icon for this command.
-    public @Nullable StandardIcon trailingIcon() {
-        return trailing;
-    }
-
-    /// Changes the trailing icon.
-    public ActionButton trailingIcon(@Nullable StandardIcon value) {
-        checkMutation();
-        trailing = value;
-        markDirty(DirtyDomain.LAYOUT);
-        markDirty(DirtyDomain.PAINT);
-        return this;
-    }
-
-    /// Publishes an invokable command.
-    @Override public SemanticRole semanticRole() {
-        return SemanticRole.BUTTON;
-    }
-
-    /// Fires once for each completed press.
-    @Override void activate(@Nullable PartId part) {
-        click.run();
-    }
-
-    /// Rounded command surface with centered inline content.
-    @NotNullByDefault
-    private static final class Skin implements ControlSkin<ActionButton> {
-        /// Measured label.
-        private @Nullable TextLayoutResult text;
-        /// Label and icon span.
-        private float span;
-
-        /// Reserves symmetric padding around icons and text.
-        @Override public LayoutMetrics measure(ActionButton c, LayoutContext cx, BoxConstraints limits) {
-            var theme = c.theme();
-            text = c.labelLayout(c.label, c.size);
-            float iconSize = iconSize(c.size);
-            float iconGap = Math.round(iconSize * 0.375f);
-            int count = (c.leading == null ? 0 : 1) + (c.trailing == null ? 0 : 1);
-            span = c.advance(text) + count * iconSize + Math.max(0, count - (c.label.isEmpty() ? 1 : 0)) * iconGap;
-            float height = theme.height(c.size);
-            return c.preferred(limits, c.label.isEmpty() && count == 1 ? height
-                    : Math.max(height, span + 2 * theme.padding(c.size)), height);
-        }
-
-        /// Scales vector icon edge slightly with control size.
-        private static float iconSize(ControlSize size) {
-            return switch (size) {
-                case S -> 14f;
-                case M -> 15f;
-                case L -> 17f;
-                case XL -> 18f;
-            };
-        }
-
-        /// Resolves semantic colors without changing the behavior.
-        @Override public void paint(ActionButton c, Canvas canvas, Rect box, float scale) {
-            if (box.isEmpty()) return;
-            var theme = c.theme();
-            var p = theme.palette();
-            boolean disabled = c.isEffectivelyDisabled();
-            boolean pressed = !disabled && c.state(PseudoState.PRESSED);
-            boolean hover = !disabled && c.state(PseudoState.HOVERED);
-            boolean fill = c.treatment == ControlStyle.FILL;
-            var tone = switch (c.variant) {
-                case ACCENT -> pressed ? p.accentActive() : hover ? p.accentHover() : p.accent();
-                case NEGATIVE -> pressed || hover ? p.negativeHover() : p.negative();
-                case PRIMARY -> p.textPrimary();
-                case SECONDARY -> p.textSecondary();
-            };
-            var ink = disabled ? p.textDisabled() : !fill ? tone : switch (c.variant) {
-                case ACCENT -> p.onAccent();
-                case NEGATIVE -> p.onNegative();
-                default -> p.surface();
-            };
-            float radius = theme.metrics().radiusMd();
-            var r = RoundedRect.of(box.x(), box.y(), box.width(), box.height(), radius);
-            if (fill || hover || pressed) {
-                var bg = disabled ? p.surfaceSubtle()
-                        : fill ? tone : pressed ? p.surfaceActive() : p.surfaceHover();
-                canvas.fillRoundedRect(r, Brush.solid(bg));
-                if (fill && !disabled && (c.variant == ControlVariant.PRIMARY || c.variant == ControlVariant.SECONDARY)
-                        && (hover || pressed)) {
-                    var tint = p.surface();
-                    canvas.fillRoundedRect(r, Brush.solid(org.glavo.oruto.base.color.Color.of(
-                            tint.space(), tint.c0(), tint.c1(), tint.c2(), pressed ? 0.22f : 0.12f)));
-                } else if (fill && !disabled && c.variant == ControlVariant.NEGATIVE && pressed) {
-                    canvas.fillRoundedRect(r, Brush.solid(org.glavo.oruto.base.color.Color.srgb(0, 0, 0, 0.16f)));
-                }
-            }
-            if (c.treatment == ControlStyle.OUTLINE
-                    || (fill && disabled && theme.appearance() == ThemeAppearance.HIGH_CONTRAST)) {
-                var inset = box.inset(0.5f, 0.5f);
-                var outline = RoundedRect.of(inset, org.glavo.oruto.base.geometry.CornerRadii.all(Math.max(0, radius - 0.5f)));
-                canvas.strokeRoundedRect(outline, 1f, Brush.solid(disabled ? p.textDisabled()
-                        : c.variant == ControlVariant.SECONDARY ? p.borderStrong() : ink));
-            }
-            float iconSize = iconSize(c.size);
-            float iconGap = Math.round(iconSize * 0.375f);
-            float stroke = c.size == ControlSize.S ? 1.4f : 1.55f;
-            canvas.withClip(r, clip -> {
-                float start = (c.length(box) - span) / 2;
-                if (c.leading != null) VectorIcons.paint(clip, c.expansion != null && c.expansion.getAsBoolean() ? StandardIcon.CHEVRON_DOWN : c.leading, c.slot(box, start, iconSize, iconSize), ink, stroke);
-                c.text(clip, box, start + (c.leading == null ? 0 : iconSize + iconGap), text, ink);
-                if (c.trailing != null) VectorIcons.paint(clip, c.trailing, c.slot(box, start + span - iconSize, iconSize, iconSize), ink, stroke);
-            });
-            c.ring(canvas, box, radius, null);
-        }
-    }
-
-    /// Optional disclosure state for the leading chevron and accessibility tree.
-    private java.util.function.@Nullable BooleanSupplier expansion;
-
-    @Override protected void onMount() {
-        super.onMount();
-        if (localized != null) watchLayout(() -> label = Objects.requireNonNull(localized).get());
-        if (expansion != null) watchPaint(expansion::getAsBoolean);
-        if (boundAction != null) {
-            var action = boundAction;
-            watchLayout(() -> {
-                label = action.label().get();
-                leading = action.icon().get();
-                var nextRole = action.role().get();
-                if (nextRole != role) {
-                    role = nextRole;
-                    if (!explicitVariant) {
-                        variant = switch (role) {
-                            case PRIMARY -> ControlVariant.ACCENT;
-                            case CANCEL, DEFAULT, SECONDARY, APPLY, HELP -> ControlVariant.SECONDARY;
-                            case DESTRUCTIVE -> ControlVariant.NEGATIVE;
-                        };
-                    }
-                    if (!explicitStyle) {
-                        treatment = switch (role) {
-                            case CANCEL -> ControlStyle.OUTLINE;
-                            case HELP -> ControlStyle.QUIET;
-                            case PRIMARY, DESTRUCTIVE, DEFAULT, SECONDARY, APPLY -> ControlStyle.FILL;
-                        };
-                    }
-                }
-            });
-            watchPaint(() -> {
-                boolean enabled = action.enabled().get();
-                if (isDisabled() == enabled) {
-                    runtime().scheduleAfterCommit(() -> {
-                        if (isMounted() && isDisabled() == enabled) disabled(!enabled);
-                    });
-                }
-            });
-        }
-    }
-
-    ActionButton expansion(java.util.function.BooleanSupplier state) {
-        expansion = state;
-        return leadingIcon(StandardIcon.CHEVRON_RIGHT);
-    }
-
-    @Override public int semanticFlags(@Nullable PartId part) {
-        return super.semanticFlags(part) | (expansion != null && expansion.getAsBoolean() ? SemanticFlag.EXPANDED.mask() : 0);
-    }
-
-
-    /// Optional label source for language changes without replacing a focused button.
-    private java.util.function.@Nullable Supplier<String> localized;
-
-    /// Binds the visible label and accessible name before mounting.
-    public ActionButton bindLabel(java.util.function.Supplier<String> source) {
-        if (isMounted()) throw new IllegalStateException("Bind the label before mounting");
-        localized = Objects.requireNonNull(source);
-        return this;
-    }
-
-    @Override public @Nullable String semanticName() {
-        return localized == null && boundAction == null ? super.semanticName() : label;
-    }
-
-    @Override public boolean hasDynamicHitGeometry() { return false; }
-
 }

@@ -9,7 +9,7 @@ import org.glavo.oruto.core.component.ControllerAttachment;
 import org.glavo.oruto.core.component.Widget;
 import org.jetbrains.annotations.NotNullByDefault;
 
-/// Formal imperative controller for a single mounted {@link Disclosure}.
+/// Formal imperative controller for a single mounted {@link DisclosureWidget}.
 @NotNullByDefault
 public final class DisclosureController {
     /// Authoritative expansion state.

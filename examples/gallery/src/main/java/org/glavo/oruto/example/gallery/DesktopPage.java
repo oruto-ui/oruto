@@ -32,9 +32,9 @@ import org.glavo.oruto.spi.surface.WindowBackdrop;
 import org.glavo.oruto.spi.surface.WindowBackdropCapability;
 import org.glavo.oruto.spi.surface.WindowSurface;
 import org.glavo.oruto.text.WritingMode;
-import org.glavo.oruto.widgets.ActionButton;
-import org.glavo.oruto.widgets.ComboBox;
-import org.glavo.oruto.widgets.ToggleSwitch;
+import org.glavo.oruto.widgets.ActionButtonWidget;
+import org.glavo.oruto.widgets.ComboBoxWidget;
+import org.glavo.oruto.widgets.ToggleSwitchWidget;
 import org.glavo.oruto.theme.ControlSize;
 import org.glavo.oruto.theme.ControlStyle;
 import org.glavo.oruto.theme.ControlVariant;
@@ -82,7 +82,7 @@ final class DesktopPage {
             case ACRYLIC -> m.dkAcrylic();
             case LIQUID_GLASS -> m.dkLiquidGlass();
         };
-        var selector = ComboBox.controlled(List.of(WindowBackdrop.values()), label, selected, value -> {
+        var selector = ComboBoxWidget.controlled(List.of(WindowBackdrop.values()), label, selected, value -> {
             if (backdrop != null && backdrop.setBackdrop(value)) {
                 selected.set(value);
                 status.set(m.dkActiveBackdrop(label.apply(value)));
@@ -109,15 +109,15 @@ final class DesktopPage {
                 }))).gap(10f).uniformRowHeight(false);
 
         var actions = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ActionButton.of(m.dkDocs(), utility::openDocs)
+                ActionButtonWidget.of(m.dkDocs(), utility::openDocs)
                         .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
                         .disabled(!utility.supportsLaunch()),
-                ActionButton.of(m.dkReveal(), utility::revealWorkingDir)
+                ActionButtonWidget.of(m.dkReveal(), utility::revealWorkingDir)
                         .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
                         .disabled(!utility.supportsLaunch()),
                 SwitchWidget.of(utility.controllers(), devices -> {
                     var pad = devices.stream().filter(ControllerInfo::hasRumble).findFirst();
-                    return ActionButton.of(m.dkRumble(), () -> pad.ifPresent(utility::testRumble))
+                    return ActionButtonWidget.of(m.dkRumble(), () -> pad.ifPresent(utility::testRumble))
                             .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.OUTLINE)
                             .disabled(pad.isEmpty());
                 }));
@@ -159,13 +159,13 @@ final class DesktopPage {
         });
 
         var actions = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ActionButton.of(m.dkCaptureBtn(), utility::capture)
+                ActionButtonWidget.of(m.dkCaptureBtn(), utility::capture)
                         .size(ControlSize.S).variant(ControlVariant.ACCENT).controlStyle(ControlStyle.FILL)
                         .disabled(!utility.supportsCapture()),
-                ActionButton.of(m.dkCopyPng(), utility::copy)
+                ActionButtonWidget.of(m.dkCopyPng(), utility::copy)
                         .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
                         .disabled(!utility.supportsCapture()),
-                ActionButton.of(m.dkPin(), utility::pin)
+                ActionButtonWidget.of(m.dkPin(), utility::pin)
                         .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
                         .disabled(!utility.supportsCapture()));
 
@@ -174,7 +174,7 @@ final class DesktopPage {
                         GalleryComponents.sectionHeader(m.dkCaptureTitle(), null, badge),
                         new EnvironmentProvider(Environment.empty().with(Environment.WRITING_MODE, WritingMode.HORIZONTAL_TB),
                                 preview),
-                        ToggleSwitch.controlled(m.dkHighlight(), utility.marked(), utility.marked()::set)
+                        ToggleSwitchWidget.controlled(m.dkHighlight(), utility.marked(), utility.marked()::set)
                                 .disabled(!utility.supportsCapture()),
                         actions,
                         GalleryComponents.boundText(utility.supportsCapture() ? utility::status : m::dkNoCapture, 12f, 400, true).maxLines(2)));
@@ -185,10 +185,10 @@ final class DesktopPage {
         var m = state.messages();
         var canvas = new MonitorTopologyCanvas(utility);
         var actions = FlexWidget.create(FlexDirection.INLINE).gap(8f).crossAxisAlignment(CrossAxisAlignment.CENTER).children(
-                ActionButton.of(m.dkHideTray(), utility::hideToTray)
+                ActionButtonWidget.of(m.dkHideTray(), utility::hideToTray)
                         .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
                         .disabled(!utility.supportsTray()),
-                ActionButton.of(m.dkToggleHotkey(), utility::toggleShortcut)
+                ActionButtonWidget.of(m.dkToggleHotkey(), utility::toggleShortcut)
                         .size(ControlSize.S).variant(ControlVariant.SECONDARY).controlStyle(ControlStyle.OUTLINE)
                         .disabled(!utility.supportsShortcuts()));
 

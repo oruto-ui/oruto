@@ -17,13 +17,13 @@ import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.core.widgets.StackWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
 import org.glavo.oruto.widgets.PresentationDetent;
-import org.glavo.oruto.widgets.Sheet;
+import org.glavo.oruto.widgets.SheetWidget;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/// Tests {@link PresentationDetent} resolution and {@link Sheet} pass-through, veto, and reduced motion.
+/// Tests {@link PresentationDetent} resolution and {@link SheetWidget} pass-through, veto, and reduced motion.
 @NotNullByDefault
 final class SheetTest {
     /// Verifies Fraction, Height, and FitContent resolution and clamping.
@@ -46,7 +46,7 @@ final class SheetTest {
             if (cx.event().action() == PointerAction.DOWN) bgClicks.incrementAndGet();
         });
         var canClose = new AtomicBoolean(true);
-        var sheet = Sheet.of(BoxWidget.create().fixedSize(320, 120))
+        var sheet = SheetWidget.of(BoxWidget.create().fixedSize(320, 120))
                 .detents(PresentationDetent.MEDIUM, PresentationDetent.LARGE)
                 .largestUndimmedDetent(PresentationDetent.MEDIUM)
                 .onCloseRequest(canClose::get);

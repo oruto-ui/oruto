@@ -37,10 +37,10 @@ final class FeedbackAndOverlayWidgetsTest {
     @Test void popoverDismissalAndFocus() {
         try (var app = host()) {
             var calls = new AtomicInteger();
-            var anchor = ActionButton.of("Open");
-            var outside = ActionButton.of("Elsewhere");
-            var inner = ActionButton.of("Apply", calls::incrementAndGet);
-            var popup = Popover.of(anchor, inner);
+            var anchor = ActionButtonWidget.of("Open");
+            var outside = ActionButtonWidget.of("Elsewhere");
+            var inner = ActionButtonWidget.of("Apply", calls::incrementAndGet);
+            var popup = PopoverWidget.of(anchor, inner);
             anchor.onClick(popup::toggle);
             app.mount(RowWidget.create().gap(175).children(popup, outside));
             app.click(button(app, "Open"));
@@ -65,8 +65,8 @@ final class FeedbackAndOverlayWidgetsTest {
 
     @Test void initiallyOpenAndNestedChoice() {
         try (var app = host()) {
-            var choice = ComboBox.of(List.of("Red", "Green"), "Red");
-            var popup = Popover.of(ActionButton.of("Open"), choice);
+            var choice = ComboBoxWidget.of(List.of("Red", "Green"), "Red");
+            var popup = PopoverWidget.of(ActionButtonWidget.of("Open"), choice);
             popup.open();
             app.mount(ColumnWidget.create().children(popup));
             app.commit();
@@ -85,10 +85,10 @@ final class FeedbackAndOverlayWidgetsTest {
         for (var mode : WritingMode.values()) try (var app = host()) {
             var open = Signal.ofBoolean(false);
             var calls = new AtomicInteger();
-            var popup = Popover.controlled(ActionButton.of("Open"), open, value -> {
+            var popup = PopoverWidget.controlled(ActionButtonWidget.of("Open"), open, value -> {
                 calls.incrementAndGet();
                 open.set(value);
-            }, () -> ActionButton.of("Inside")).padding(12, 12);
+            }, () -> ActionButtonWidget.of("Inside")).padding(12, 12);
             app.mount(ColumnWidget.create().mainAxisAlignment(MainAxisAlignment.END)
                     .crossAxisAlignment(CrossAxisAlignment.END).children(popup),
                     Environment.empty().with(Environment.WRITING_MODE, mode).with(Environment.TEXT_DIRECTION, TextDirection.RTL));
@@ -107,8 +107,8 @@ final class FeedbackAndOverlayWidgetsTest {
     @Test void badgeAndDivider() {
         for (var mode : WritingMode.values()) try (var app = host()) {
             var count = Signal.ofInt(120);
-            var badge = Badge.count(count, 99);
-            var divider = Divider.auto().label("Group").inset(4);
+            var badge = BadgeWidget.count(count, 99);
+            var divider = DividerWidget.auto().label("Group").inset(4);
             app.mount(FlexWidget.create(FlexDirection.BLOCK).children(divider, badge),
                     Environment.empty().with(Environment.WRITING_MODE, mode));
             var rect = requireNonNull(app.findByRoleAndName(SemanticRole.SEPARATOR, "Group")).bounds();
@@ -187,9 +187,9 @@ final class FeedbackAndOverlayWidgetsTest {
     }
 
     private static List<AccordionItem> items() {
-        return List.of(AccordionItem.of("a", "Alpha", () -> ActionButton.of("First")),
+        return List.of(AccordionItem.of("a", "Alpha", () -> ActionButtonWidget.of("First")),
                 AccordionItem.of("b", "Beta", BoxWidget.create()).disabled(true),
-                AccordionItem.of("c", "Gamma", () -> ActionButton.of("Last")));
+                AccordionItem.of("c", "Gamma", () -> ActionButtonWidget.of("Last")));
     }
 
     @Test void accordionNavigation() {
@@ -231,8 +231,8 @@ final class FeedbackAndOverlayWidgetsTest {
         for (var theme : List.of(Themes.dark(), Themes.light(), Themes.highContrast())) {
             for (var mode : WritingMode.values()) try (var app = host()) {
                 app.mount(FlexWidget.create(FlexDirection.BLOCK).gap(6).children(
-                        Badge.dot(Tone.POSITIVE), Badge.of("Ready", Tone.ACCENT).variant(BadgeVariant.SOLID),
-                        Badge.of("Info").variant(BadgeVariant.OUTLINE), Divider.auto(),
+                        BadgeWidget.dot(Tone.POSITIVE), BadgeWidget.of("Ready", Tone.ACCENT).variant(BadgeVariant.SOLID),
+                        BadgeWidget.of("Info").variant(BadgeVariant.OUTLINE), DividerWidget.auto(),
                         TagGroup.of(Tag.of("Mode").selectable(true, ignored -> {}), Tag.of("Filter")),
                         InlineAlert.of(Tone.WARNING, "Alert"), Accordion.of(items())),
                         Environment.empty().with(Theme.KEY, theme).with(Environment.WRITING_MODE, mode));

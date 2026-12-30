@@ -13,7 +13,7 @@ import org.glavo.oruto.core.undo.UndoCommand;
 import org.glavo.oruto.core.undo.UndoGroup;
 import org.glavo.oruto.core.undo.UndoStack;
 import org.glavo.oruto.core.widgets.ColumnWidget;
-import org.glavo.oruto.widgets.ActionButton;
+import org.glavo.oruto.widgets.ActionButtonWidget;
 import org.glavo.oruto.widgets.UndoActions;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -31,8 +31,8 @@ final class UndoActionsTest {
         var scope = new EffectScope();
         var undoAction = UndoActions.undoAction(scope, group);
         var redoAction = UndoActions.redoAction(scope, group);
-        var undoBtn = ActionButton.of(undoAction);
-        var redoBtn = ActionButton.of(redoAction);
+        var undoBtn = ActionButtonWidget.of(undoAction);
+        var redoBtn = ActionButtonWidget.of(redoAction);
         int[] value = {0};
 
         var env = Environment.empty().with(Environment.PRIMARY_MODIFIER_MASK, KeyEvent.CTRL);
