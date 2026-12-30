@@ -66,16 +66,16 @@ public final class Popover extends ContainerWidget {
         return result;
     }
 
-    public Popover placement(PopoverPlacement value) { placement = value; return this; }
-    public Popover offset(float logicalPx) { gap = logicalPx; return this; }
-    public Popover maxWidth(float px) { maxWidth = px; return this; }
-    public Popover maxHeight(float px) { maxHeight = px; return this; }
-    public Popover padding(float inline, float block) { this.inline = inline; this.block = block; return this; }
-    public Popover dismissOnOutsidePress(boolean enabled) { outside = enabled; return this; }
-    public Popover dismissOnEscape(boolean enabled) { escape = enabled; return this; }
-    public Popover autoFocus(boolean enabled) { autoFocus = enabled; return this; }
-    public Popover restoreFocusOnClose(boolean enabled) { restore = enabled; return this; }
-    public Popover opticalGlass(@Nullable OpticalGlassSpec spec) { glass = spec; return this; }
+    public Popover placement(PopoverPlacement value) { checkBeforeMount(); placement = value; return this; }
+    public Popover offset(float logicalPx) { checkBeforeMount(); gap = logicalPx; return this; }
+    public Popover maxWidth(float px) { checkBeforeMount(); maxWidth = px; return this; }
+    public Popover maxHeight(float px) { checkBeforeMount(); maxHeight = px; return this; }
+    public Popover padding(float inline, float block) { checkBeforeMount(); this.inline = inline; this.block = block; return this; }
+    public Popover dismissOnOutsidePress(boolean enabled) { checkMutation(); outside = enabled; return this; }
+    public Popover dismissOnEscape(boolean enabled) { checkMutation(); escape = enabled; return this; }
+    public Popover autoFocus(boolean enabled) { checkMutation(); autoFocus = enabled; return this; }
+    public Popover restoreFocusOnClose(boolean enabled) { checkMutation(); restore = enabled; return this; }
+    public Popover opticalGlass(@Nullable OpticalGlassSpec spec) { checkBeforeMount(); glass = spec; return this; }
 
     public void open() { if (!isOpen()) change.accept(true); }
     public void close() { dismiss(true); }

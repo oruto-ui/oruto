@@ -48,9 +48,9 @@ public final class Disclosure extends Component {
         return this;
     }
     /// Preserves the body across collapse when enabled.
-    public Disclosure keepMounted(boolean value) { keep = value; return this; }
+    public Disclosure keepMounted(boolean value) { checkBeforeMount(); keep = value; return this; }
     /// Adds an accessory after the header button.
-    public Disclosure trailing(@Nullable Widget widget) { trailing = widget; return this; }
+    public Disclosure trailing(@Nullable Widget widget) { checkBeforeMount(); trailing = widget; return this; }
     /// Reads the current state without subscribing.
     public boolean isExpanded() { return expanded.peek(); }
 

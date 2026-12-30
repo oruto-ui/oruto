@@ -51,6 +51,7 @@ public final class Dialog extends Component {
 
     /// Requests initial focus on the cancel action.
     public Dialog autoFocusCancel(boolean enabled) {
+        checkBeforeMount();
         preferCancel = enabled;
         explicitAutoFocusCancel = true;
         return this;
@@ -58,6 +59,7 @@ public final class Dialog extends Component {
 
     /// Sets the confirmation button's semantic role, defaulting destructive dialogs to focus cancel.
     public Dialog confirmRole(ActionRole role) {
+        checkBeforeMount();
         Objects.requireNonNull(role, "role");
         if (role == ActionRole.CANCEL) {
             throw new IllegalArgumentException("Confirmation role cannot be CANCEL");
@@ -118,6 +120,7 @@ public final class Dialog extends Component {
 
     /// Sets labels for subsequent openings.
     public Dialog actions(String confirm, String cancel) {
+        checkBeforeMount();
         this.accept = confirm;
         this.cancel = cancel;
         return this;
@@ -125,12 +128,14 @@ public final class Dialog extends Component {
 
     /// Registers an action for accepted confirmation.
     public Dialog onConfirm(Runnable action) {
+        checkMutation();
         confirm = action;
         return this;
     }
 
     /// Allows dismissal to be vetoed.
     public Dialog onCloseRequest(BooleanSupplier allow) {
+        checkMutation();
         allowClose = allow;
         return this;
     }

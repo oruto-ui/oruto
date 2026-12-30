@@ -247,7 +247,22 @@ public final class NumericText extends ContainerWidget implements OverlayPainter
             lastNumber = parseNumericFallback(nextText);
         }
         text = nextText;
-        semanticName(nextText);
+        if (!isMounted()) {
+            semanticName(nextText);
+        } else {
+            var phase = runtime().currentPhase();
+            if (phase == org.glavo.oruto.core.CommitPhase.IDLE
+                    || phase == org.glavo.oruto.core.CommitPhase.EVENT_BATCH
+                    || phase == org.glavo.oruto.core.CommitPhase.POST_COMMIT_EFFECTS) {
+                semanticName(nextText);
+            } else {
+                var guard = mountGuard();
+                String label = nextText;
+                runtime().scheduleAfterCommit(() -> {
+                    if (guard.isAlive() && text.equals(label)) semanticName(label);
+                });
+            }
+        }
 
         boolean reduced = !isMounted() || environment().get(Environment.REDUCED_MOTION);
         int oldLen = oldText.length();
@@ -319,9 +334,14 @@ public final class NumericText extends ContainerWidget implements OverlayPainter
             if (isAnimating()) {
                 runtime().notifyTickerActive();
             }
-            markDirty(DirtyDomain.LAYOUT);
-            markDirty(DirtyDomain.PAINT);
-            markDirty(DirtyDomain.SEMANTICS);
+            var phase = runtime().currentPhase();
+            if (phase == org.glavo.oruto.core.CommitPhase.IDLE
+                    || phase == org.glavo.oruto.core.CommitPhase.EVENT_BATCH
+                    || phase == org.glavo.oruto.core.CommitPhase.POST_COMMIT_EFFECTS) {
+                markDirty(DirtyDomain.LAYOUT);
+                markDirty(DirtyDomain.PAINT);
+                markDirty(DirtyDomain.SEMANTICS);
+            }
         }
     }
 
@@ -385,13 +405,13 @@ public final class NumericText extends ContainerWidget implements OverlayPainter
         if (numberSupplier != null && formatter != null) {
             Number initial = Objects.requireNonNull(numberSupplier.get(), "number");
             applyUpdate(Objects.requireNonNull(formatter.apply(initial), "formatted"), initial.doubleValue());
-            mountScope().effect(() -> {
+            watchLayout(() -> {
                 Number next = Objects.requireNonNull(numberSupplier.get(), "number");
                 applyUpdate(Objects.requireNonNull(formatter.apply(next), "formatted"), next.doubleValue());
             });
         } else if (textSupplier != null) {
             applyUpdate(Objects.requireNonNull(textSupplier.get(), "text"), null);
-            mountScope().effect(() -> applyUpdate(Objects.requireNonNull(textSupplier.get(), "text"), null));
+            watchLayout(() -> applyUpdate(Objects.requireNonNull(textSupplier.get(), "text"), null));
         }
     }
 
@@ -440,7 +460,11 @@ public final class NumericText extends ContainerWidget implements OverlayPainter
         if (!anyActive) {
             lastTickNanos = Long.MIN_VALUE;
         }
-        markDirty(DirtyDomain.PAINT);
+        if (runtime().currentPhase() == org.glavo.oruto.core.CommitPhase.REACTIVE_PROPAGATION) {
+            runtime().invalidateTickerOwner(this, DirtyDomain.PAINT);
+        } else {
+            markDirty(DirtyDomain.PAINT);
+        }
     }
 
     /// Resolves effective logical font size scaled by {@link Environment#TEXT_SCALE}.

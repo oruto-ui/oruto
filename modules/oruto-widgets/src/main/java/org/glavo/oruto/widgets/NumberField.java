@@ -65,6 +65,7 @@ public final class NumberField extends Component {
     public NumberField min(double value) { return range(value, max); }
     public NumberField max(double value) { return range(min, value); }
     public NumberField range(double lower, double upper) {
+        checkMutation();
         if (!Double.isFinite(lower) || !Double.isFinite(upper) || lower > upper)
             throw new IllegalArgumentException("Invalid bounds");
         min = lower;
@@ -72,18 +73,20 @@ public final class NumberField extends Component {
         return this;
     }
     public NumberField step(double value) {
+        checkMutation();
         if (!Double.isFinite(value) || value <= 0) throw new IllegalArgumentException("Invalid step");
         step = value;
         return this;
     }
     public NumberField fractionDigits(int lower, int upper) {
+        checkMutation();
         if (lower < 0 || upper < lower || upper > 340) throw new IllegalArgumentException("Invalid precision");
         minDigits = lower;
         maxDigits = upper;
         return this;
     }
-    public NumberField suffix(String value) { unit = value; return this; }
-    public NumberField size(ControlSize value) { size = value; return this; }
+    public NumberField suffix(String value) { checkBeforeMount(); unit = value; return this; }
+    public NumberField size(ControlSize value) { checkBeforeMount(); size = value; return this; }
     public NumberField readOnly(boolean value) {
         locked.set(value);
         if (field != null) field.readOnly(value);
@@ -97,6 +100,7 @@ public final class NumberField extends Component {
     }
     /// Enables or disables safe arithmetic expression evaluation (`+ - * / ( )`) on commit.
     public NumberField evaluateExpressions(boolean enabled) {
+        checkMutation();
         evaluateExpressions = enabled;
         return this;
     }
@@ -108,6 +112,7 @@ public final class NumberField extends Component {
 
     /// Configures whether mouse-wheel events adjust this field while unfocused (default {@link WheelFocusPolicy#STRONG_FOCUS}).
     public NumberField wheelFocusPolicy(WheelFocusPolicy policy) {
+        checkMutation();
         wheelFocusPolicy = java.util.Objects.requireNonNull(policy, "policy");
         return this;
     }
@@ -119,6 +124,7 @@ public final class NumberField extends Component {
 
     /// Enables or disables decimal-decade adaptive step sizing (Qt `AdaptiveDecimalStepType`).
     public NumberField adaptiveStep(boolean enabled) {
+        checkMutation();
         adaptiveStep = enabled;
         return this;
     }

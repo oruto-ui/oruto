@@ -94,19 +94,19 @@ public final class Modal extends Component {
     /// Sets the accessible title.
     public Modal title(String value) { title = value; semanticName(value); return this; }
     /// Enables the themed frame and padding.
-    public Modal framed(boolean value) { framed = value; return this; }
+    public Modal framed(boolean value) { checkBeforeMount(); framed = value; return this; }
     /// Limits card width.
-    public Modal maxWidth(float value) { width = Math.max(0, value); return this; }
+    public Modal maxWidth(float value) { checkBeforeMount(); width = Math.max(0, value); return this; }
     /// Limits card height.
-    public Modal maxHeight(float value) { height = Math.max(0, value); return this; }
+    public Modal maxHeight(float value) { checkBeforeMount(); height = Math.max(0, value); return this; }
     /// Enables dismissal on a scrim press.
-    public Modal dismissOnBackdropClick(boolean value) { backdrop = value; return this; }
+    public Modal dismissOnBackdropClick(boolean value) { checkMutation(); backdrop = value; return this; }
     /// Enables dismissal on unhandled Escape.
-    public Modal dismissOnEscape(boolean value) { escape = value; return this; }
+    public Modal dismissOnEscape(boolean value) { checkMutation(); escape = value; return this; }
     /// Overrides the inherited scrim.
-    public Modal scrimColor(@Nullable Color value) { scrim = value; return this; }
+    public Modal scrimColor(@Nullable Color value) { checkBeforeMount(); scrim = value; return this; }
     /// Supplies a close guard.
-    public Modal onCloseRequest(BooleanSupplier value) { allowClose = value; return this; }
+    public Modal onCloseRequest(BooleanSupplier value) { checkMutation(); allowClose = value; return this; }
     /// Shares presentation and focus management with edge sheets.
     void dock(DrawerSide side, float size, boolean modal) {
         edge = side;

@@ -40,9 +40,9 @@ public final class Accordion extends Component {
         result.change = onChange;
         return result;
     }
-    public Accordion allowMultiple(boolean value) { multiple = value; return this; }
-    public Accordion allowCollapseAll(boolean value) { collapseAll = value; return this; }
-    public Accordion keepMounted(boolean value) { keep = value; return this; }
+    public Accordion allowMultiple(boolean value) { checkBeforeMount(); multiple = value; return this; }
+    public Accordion allowCollapseAll(boolean value) { checkBeforeMount(); collapseAll = value; return this; }
+    public Accordion keepMounted(boolean value) { checkBeforeMount(); keep = value; return this; }
     public Accordion initiallyExpanded(String... ids) {
         if (!isMounted() && expanded == local) {
             local.set(Set.of(ids));

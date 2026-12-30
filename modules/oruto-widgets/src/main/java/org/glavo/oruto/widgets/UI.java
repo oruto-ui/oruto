@@ -42,13 +42,25 @@ import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.glavo.oruto.widgets.spec.ActionButtonSpec;
 import org.glavo.oruto.widgets.spec.AvatarSpec;
 import org.glavo.oruto.widgets.spec.BadgeSpec;
+import org.glavo.oruto.widgets.spec.CheckboxSpec;
+import org.glavo.oruto.widgets.spec.ComboBoxSpec;
 import org.glavo.oruto.widgets.spec.DialogSpec;
+import org.glavo.oruto.widgets.spec.DisclosureSpec;
 import org.glavo.oruto.widgets.spec.DividerSpec;
 import org.glavo.oruto.widgets.spec.IconButtonSpec;
+import org.glavo.oruto.widgets.spec.NumberFieldSpec;
+import org.glavo.oruto.widgets.spec.NumericTextSpec;
 import org.glavo.oruto.widgets.spec.PopoverSpec;
 import org.glavo.oruto.widgets.spec.ProgressBarSpec;
+import org.glavo.oruto.widgets.spec.RadioGroupSpec;
 import org.glavo.oruto.widgets.spec.SheetSpec;
+import org.glavo.oruto.widgets.spec.SliderSpec;
 import org.glavo.oruto.widgets.spec.SpinnerSpec;
+import org.glavo.oruto.widgets.spec.SplitPaneSpec;
+import org.glavo.oruto.widgets.spec.TabsSpec;
+import org.glavo.oruto.widgets.spec.TeachingTipSpec;
+import org.glavo.oruto.widgets.spec.TextFieldSpec;
+import org.glavo.oruto.widgets.spec.ToggleSwitchSpec;
 import org.glavo.oruto.widgets.spec.TooltipSpec;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -273,4 +285,130 @@ public final class UI {
 
     /// Returns an indeterminate {@link ProgressBarSpec}.
     public static ProgressBarSpec indeterminateProgress() { return ProgressBarSpec.indeterminate(); }
+
+    // --- Form, input, navigation & layout controls ---
+
+    /// Creates a {@link TextFieldSpec} bound to {@code controller}.
+    public static TextFieldSpec textField(TextInputController controller) {
+        return TextFieldSpec.of(controller);
+    }
+
+    /// Creates a controlled {@link TextFieldSpec}.
+    public static TextFieldSpec textField(ReadableSignal<String> source, Consumer<String> onChange) {
+        return TextFieldSpec.controlled(source, onChange);
+    }
+
+    /// Creates an uncontrolled {@link NumberFieldSpec}.
+    public static NumberFieldSpec numberField(double initial) {
+        return NumberFieldSpec.of(initial);
+    }
+
+    /// Creates a controlled {@link NumberFieldSpec}.
+    public static NumberFieldSpec numberField(ReadableSignal<Double> source, Consumer<Double> onChange) {
+        return NumberFieldSpec.controlled(source, onChange);
+    }
+
+    /// Creates an uncontrolled {@link CheckboxSpec}.
+    public static CheckboxSpec checkbox(String label, CheckState initial) {
+        return CheckboxSpec.of(label, initial);
+    }
+
+    /// Creates a controlled {@link CheckboxSpec}.
+    public static CheckboxSpec checkbox(String label, ReadableSignal<CheckState> source,
+                                        Consumer<CheckState> onChange) {
+        return CheckboxSpec.controlled(label, source, onChange);
+    }
+
+    /// Creates an uncontrolled {@link ToggleSwitchSpec}.
+    public static ToggleSwitchSpec toggleSwitch(String label, boolean initial) {
+        return ToggleSwitchSpec.of(label, initial);
+    }
+
+    /// Creates a controlled {@link ToggleSwitchSpec}.
+    public static ToggleSwitchSpec toggleSwitch(String label, ReadableBooleanSignal source,
+                                                Consumer<Boolean> onChange) {
+        return ToggleSwitchSpec.controlled(label, source, onChange);
+    }
+
+    /// Creates an uncontrolled {@link SliderSpec}.
+    public static SliderSpec slider(double min, double max, double step, double initial) {
+        return SliderSpec.of(min, max, step, initial);
+    }
+
+    /// Creates a controlled {@link SliderSpec}.
+    public static SliderSpec slider(double min, double max, double step,
+                                    ReadableSignal<Double> source, Consumer<Double> onChange) {
+        return SliderSpec.controlled(min, max, step, source, onChange);
+    }
+
+    /// Creates an uncontrolled {@link ComboBoxSpec}.
+    public static <T> ComboBoxSpec<T> comboBox(List<T> items, Function<T, String> label, T initial) {
+        return ComboBoxSpec.of(items, label, initial);
+    }
+
+    /// Creates a controlled {@link ComboBoxSpec}.
+    public static <T> ComboBoxSpec<T> comboBox(List<T> items, Function<T, String> label,
+                                               ReadableSignal<T> source, Consumer<T> onChange) {
+        return ComboBoxSpec.controlled(items, label, source, onChange);
+    }
+
+    /// Creates an uncontrolled {@link RadioGroupSpec}.
+    public static <T> RadioGroupSpec<T> radioGroup(List<RadioOption<T>> options, @Nullable T initial) {
+        return RadioGroupSpec.of(options, initial);
+    }
+
+    /// Creates a controlled {@link RadioGroupSpec}.
+    public static <T> RadioGroupSpec<T> radioGroup(List<RadioOption<T>> options,
+                                                   ReadableSignal<@Nullable T> source,
+                                                   Consumer<T> onChange) {
+        return RadioGroupSpec.controlled(options, source, onChange);
+    }
+
+    /// Creates an uncontrolled {@link TabsSpec}.
+    public static <K> TabsSpec<K> tabs(List<TabItem<K>> items, K initial) {
+        return TabsSpec.of(items, initial);
+    }
+
+    /// Creates a controlled {@link TabsSpec}.
+    public static <K> TabsSpec<K> tabs(List<TabItem<K>> items, ReadableSignal<K> selected, Consumer<K> onChange) {
+        return TabsSpec.controlled(items, selected, onChange);
+    }
+
+    /// Creates a {@link DisclosureSpec} bound to {@code controller}.
+    public static DisclosureSpec disclosure(DisclosureController controller, String title,
+                                            Supplier<? extends WidgetSpec> content) {
+        return DisclosureSpec.of(controller, title, content);
+    }
+
+    /// Creates a controlled {@link DisclosureSpec}.
+    public static DisclosureSpec disclosure(String title, ReadableSignal<Boolean> expanded,
+                                            Consumer<Boolean> onToggle,
+                                            Supplier<? extends WidgetSpec> content) {
+        return DisclosureSpec.controlled(title, expanded, onToggle, content);
+    }
+
+    /// Creates a {@link TeachingTipSpec} bound to {@code controller}.
+    public static TeachingTipSpec teachingTip(TeachingTipController controller, String title, String subtitle) {
+        return TeachingTipSpec.of(controller, title, subtitle);
+    }
+
+    /// Creates a horizontal {@link SplitPaneSpec}.
+    public static SplitPaneSpec splitHorizontal(WidgetSpec first, WidgetSpec second) {
+        return SplitPaneSpec.horizontal(first, second);
+    }
+
+    /// Creates a vertical {@link SplitPaneSpec}.
+    public static SplitPaneSpec splitVertical(WidgetSpec first, WidgetSpec second) {
+        return SplitPaneSpec.vertical(first, second);
+    }
+
+    /// Creates a static {@link NumericTextSpec}.
+    public static NumericTextSpec numericText(String text) {
+        return NumericTextSpec.of(text);
+    }
+
+    /// Creates a reactive {@link NumericTextSpec}.
+    public static NumericTextSpec numericText(ReadableSignal<String> signal) {
+        return NumericTextSpec.of(signal);
+    }
 }

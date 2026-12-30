@@ -349,7 +349,19 @@ Android API 26+ compiles Oruto apps into a GraalVM 25 Native Image shared librar
   ```
   returning unused heap when idle while leaving the maximum heap elastic.
 
-### 8.3 Planned and Exploratory Work
+### 8.3 Oruto 1.0 Declarative Programming Model
+
+Oruto 1.0 organizes UI authoring around five clear pillars:
+
+> **Declare with Specs. React with Signals. Command with Controllers. Retain with Widgets. Render with Snapshots.**
+
+- **`WidgetSource` / `WidgetSpec` / `View` (`oruto-core`)**: `WidgetSource` is a `sealed interface` permitting retained single-use `Widget`s and reusable immutable `WidgetSpec` descriptions. Java 25 `record` components implement `View extends WidgetSpec`, building lazily once per mount via `build(BuildContext)` while remaining freely shareable across sibling branches.
+- **Zero-Boxing Reactive Props (`org.glavo.oruto.core.spec`)**: `Prop<T>`, `BooleanProp`, `IntProp`, `FloatProp`, and `DoubleProp` accept either static constants (zero `EffectScope` subscriptions) or `oruto-base` signals. Style properties merge into a single `StyleBuilder` using `set` (static) or `bind` (dynamic); non-style reactive properties synchronize during `REACTIVE_PROPAGATION` through `CoreInternalAccess.applyReactiveProp(...)`.
+- **Unified Entry Points & Module Isolation**: Minimal core apps import `org.glavo.oruto.core.spec.CoreUI.*`; desktop apps import `org.glavo.oruto.widgets.UI.*` (which delegates to `CoreUI` and only references `oruto-core` + `oruto-widgets`). Optional modules stay isolated behind `CollectionUI`, `EditorUI`, `SVGUI`, `DockingUI`, and `CanvasUI`, preserving `ModuleShrinkabilityGuardrailsTest`.
+- **Transactional Controllers (`ControllerAttachment<T>`)**: Single-target imperative handles (`ScrollController`, `DialogController`, `PopoverController`, `SheetController`, `DisclosureController`, `TeachingTipController`, `TextInputController`) support safe pre-mount calls, capture `MountId` at attach time for generation-safe detach, reject concurrent dual-mount in the same active tree, enforce UI thread ownership, and hand off seamlessly across `WidgetHost.replace()` (rolling back automatically if a sibling attach fails).
+- **Retained-Widget Mutability Contract**: Public setters on retained `Widget` and `Component` subclasses never silently drop post-mount calls. Live-mutable setters invoke `checkMutation()` and propagate state/invalidation immediately; build-once setters invoke `checkBeforeMount()` and fail fast with `IllegalStateException` after attachment.
+
+### 8.4 Planned and Exploratory Work
 
 - **Optional Modules**: `:oruto-webview-jcef` (JVM-only JBR/`jcefmaven` OSR bridge, quarantined outside the AOT/desktop-free guardrail set) and `:oruto-remote-codec` (portable `SceneDelta` wire codec).
 - **Typography**: Apple AAT, broader language dictionaries, and further shaping and raster parity work.

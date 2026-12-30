@@ -60,21 +60,22 @@ public final class Drawer extends Component {
     /// Authoritative visibility.
     public boolean isOpen() { return surface.isOpen(); }
     /// Chooses the docking edge.
-    public Drawer side(DrawerSide value) { edge = value; return this; }
+    public Drawer side(DrawerSide value) { checkBeforeMount(); edge = value; return this; }
     /// Requests a positive size, capped at 90 percent of the viewport.
     public Drawer extent(float value) {
+        checkBeforeMount();
         if (!(value > 0) || !Float.isFinite(value)) throw new IllegalArgumentException("Invalid drawer extent");
         extent = value;
         return this;
     }
     /// Enables a scrim and trapped focus.
-    public Drawer modal(boolean value) { blocking = value; return this; }
+    public Drawer modal(boolean value) { checkBeforeMount(); blocking = value; return this; }
     /// Enables the title and close action.
-    public Drawer showHeader(boolean value) { header = value; return this; }
+    public Drawer showHeader(boolean value) { checkBeforeMount(); header = value; return this; }
     /// Pins actions after the scrolling body.
-    public Drawer footer(@Nullable Widget value) { footer = value; return this; }
+    public Drawer footer(@Nullable Widget value) { checkBeforeMount(); footer = value; return this; }
     /// Replaces the opaque surface with glass.
-    public Drawer opticalGlass(@Nullable OpticalGlassSpec value) { glass = value; return this; }
+    public Drawer opticalGlass(@Nullable OpticalGlassSpec value) { checkBeforeMount(); glass = value; return this; }
     /// Enables dismissal outside the sheet.
     public Drawer dismissOnBackdropClick(boolean value) { surface.dismissOnBackdropClick(value); return this; }
     /// Enables unhandled Escape dismissal.

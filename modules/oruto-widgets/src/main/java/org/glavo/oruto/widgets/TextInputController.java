@@ -17,6 +17,8 @@ import org.jetbrains.annotations.Nullable;
 public final class TextInputController {
     /// Authoritative draft text value.
     private final Signal<String> text;
+    /// Guards against re-entrant updates from controlled change callbacks.
+    private boolean updating;
     /// Transactional single-owner attachment manager.
     private final ControllerAttachment<TextInput> attachment = new ControllerAttachment<>("TextInputController");
 
@@ -55,11 +57,17 @@ public final class TextInputController {
     public void setText(String value) {
         attachment.checkThread();
         Objects.requireNonNull(value, "value");
-        @Nullable TextInput input = attachment.target();
-        if (input != null) {
-            input.requestText(value);
+        if (updating) return;
+        updating = true;
+        try {
+            if (!text.peek().equals(value)) text.set(value);
+            @Nullable TextInput input = attachment.target();
+            if (input != null && !input.text().equals(value)) {
+                input.requestText(value);
+            }
+        } finally {
+            updating = false;
         }
-        if (!text.peek().equals(value)) text.set(value);
     }
 
     /// Clears the text field.
