@@ -280,6 +280,21 @@ final class TableColumnLayout<T> {
                 : Math.min(centerCols.length, at(centerEdges, Math.nextDown(x + centerViewportWidth)) + 1);
     }
 
+    /// Returns the viewport-local left edge of original leaf column {@code colIdx}.
+    float leafViewportLeft(int colIdx, float viewportWidth, double scrollX) {
+        for (int k = 0; k < leftCols.length; k++) {
+            if (leftCols[k] == colIdx) return (float) leftEdges[k];
+        }
+        float rightStart = Math.max(leftWidth, viewportWidth - rightWidth);
+        for (int k = 0; k < rightCols.length; k++) {
+            if (rightCols[k] == colIdx) return rightStart + (float) rightEdges[k];
+        }
+        for (int k = 0; k < centerCols.length; k++) {
+            if (centerCols[k] == colIdx) return leftWidth + (float) (centerEdges[k] - scrollX);
+        }
+        return Float.NaN;
+    }
+
     /// Places visible slots for both header and data rows using identical three-zone coordinates.
     void placeZonedColumns(LayoutContext cx, Map<Integer, VirtualTable.Slot> slots,
                            int first, int limit, float viewportWidth, float height, double visualX) {

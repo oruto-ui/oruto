@@ -61,4 +61,12 @@ public final class CollectionUI {
                                                        List<TableColumn<T>> columns) {
         return VirtualTableSpec.of(items, key, columns);
     }
+
+    /// Creates a reusable {@link VirtualTreeTableSpec} supporting flat or grouped column headers.
+    public static <T> VirtualTreeTableSpec<T> virtualTreeTable(
+            TreeDataSource<T> model,
+            List<? extends TableColumnNode<T>> columnNodes
+    ) {
+        return VirtualTreeTableSpec.of(model, columnNodes);
+    }
 }

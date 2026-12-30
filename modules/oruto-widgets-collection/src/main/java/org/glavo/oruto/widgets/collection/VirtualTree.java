@@ -30,12 +30,8 @@ public final class VirtualTree<T> extends VirtualCells<TreeRow<T>, VirtualTree<T
         return this;
     }
 
-    /// Ordered child provider.
-    private final TreeDataSource<T> model;
-    /// Expanded business keys, including those beneath collapsed nodes.
-    private final Signal<Set<Object>> expanded = Signal.of(Set.of());
-    /// Preorder, rebuilt only when data or disclosure changes.
-    private final ReadableSignal<List<TreeRow<T>>> projection;
+    /// Shared preorder tree projection engine.
+    private final TreeProjection<T> projection;
 
     /// Starts collapsed with single selection.
     public VirtualTree(TreeDataSource<T> model) {
@@ -46,8 +42,7 @@ public final class VirtualTree<T> extends VirtualCells<TreeRow<T>, VirtualTree<T
     public VirtualTree(TreeDataSource<T> model, float rowHeight, float overscanExtent,
                        int maxRealizationsPerCommit, SelectionModel<Object> selection) {
         super(rowHeight, 0, overscanExtent, maxRealizationsPerCommit, selection);
-        this.model = Objects.requireNonNull(model);
-        projection = Signal.computed(this::flatten);
+        this.projection = new TreeProjection<>(Objects.requireNonNull(model));
     }
 
     /// Tree role.
@@ -55,52 +50,23 @@ public final class VirtualTree<T> extends VirtualCells<TreeRow<T>, VirtualTree<T
     public SemanticRole semanticRole() { return SemanticRole.TREE; }
 
     /// Replace with immutable sets to programmatically open multiple levels.
-    public Signal<Set<Object>> expandedKeys() { return expanded; }
+    public Signal<Set<Object>> expandedKeys() { return projection.expandedKeys(); }
 
     /// Current preorder excluding collapsed descendants.
-    public @Unmodifiable List<TreeRow<T>> visibleRows() { return projection.get(); }
+    public @Unmodifiable List<TreeRow<T>> visibleRows() {
+        projection.expandedKeys().get();
+        return projection.snapshot();
+    }
 
     /// Changes a single disclosure state and clears hidden selection entries when collapsing.
     public void setExpanded(Object key, boolean open) {
         checkMutation();
-        var keys = new HashSet<>(expanded.peek());
-        if (open) keys.add(key);
-        else keys.remove(key);
-        expanded.set(Set.copyOf(keys));
+        projection.setExpanded(key, open);
         if (!open) {
             var visible = new HashSet<Object>();
-            for (var row : projection.peek()) visible.add(row.key());
+            for (var row : projection.snapshot()) visible.add(row.key());
             selection.retainExisting(visible);
         }
-    }
-
-    /// Iterative traversal supports very deep trees.
-    private @Unmodifiable List<TreeRow<T>> flatten() {
-        var open = expanded.get();
-        var rows = new ArrayList<TreeRow<T>>();
-        var seen = new HashSet<Object>();
-        var stack = new ArrayDeque<Iterator<T>>();
-        var parents = new ArrayDeque<Object>();
-        stack.push(model.roots().iterator());
-        while (!stack.isEmpty()) {
-            var cursor = stack.peek();
-            if (!cursor.hasNext()) {
-                stack.pop();
-                if (!parents.isEmpty()) parents.pop();
-                continue;
-            }
-            T item = cursor.next();
-            Object id = model.keyOf(item);
-            if (!seen.add(id)) throw new IllegalArgumentException("Duplicate tree key or cycle");
-            boolean branch = model.hasChildren(item);
-            boolean show = branch && open.contains(id);
-            rows.add(new TreeRow<>(item, id, parents.size(), branch, show, parents.peek()));
-            if (show) {
-                parents.push(id);
-                stack.push(model.childrenOf(item).iterator());
-            }
-        }
-        return List.copyOf(rows);
     }
 
     /// Visible projection.

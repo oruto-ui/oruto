@@ -50,8 +50,12 @@ import org.jetbrains.annotations.Unmodifiable;
 /// {@link OrderLock}, and interactive dual-axis overlay scrollbars.
 @NotNullByDefault
 public final class VirtualTable<T> extends ContainerWidget implements ScrollableViewport, OverlayPainter, VirtualFocusHost, VisualOrderFreezeable {
-    /// Height of the fixed header bar.
+    /// Height of the total header area (tierHeight * headerDepth).
     private float height;
+    /// Per-tier header height (equals {@link #height} for flat tables).
+    private float tierHeight;
+    /// Optional multi-level grouped header layout (null for flat single-tier tables).
+    private @Nullable GroupedHeaderLayout<T> groupedHeader;
     /// Row height sizing policy (Fixed preserves O(1) arithmetic; Variable uses Fenwick sums).
     private RowExtentPolicy<T> rowExtentPolicy;
     /// Uniform row height cached when {@link #rowExtentPolicy} is {@link RowExtentPolicy.Fixed}.
@@ -152,6 +156,7 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         Objects.requireNonNull(key);
         Objects.requireNonNull(selection);
         height = rowHeight;
+        tierHeight = rowHeight;
         rowExtentPolicy = RowExtentPolicy.fixed(rowHeight);
         fixedRowHeight = rowHeight;
         rowExtents = null;
@@ -370,15 +375,65 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         }
     }
 
-    /// Configures the header bar height before mounting.
+    /// Configures the header bar height (or per-tier height for grouped headers) before mounting.
     public VirtualTable<T> headerHeight(float headerHeight) {
         checkBeforeMount();
         if (!Float.isFinite(headerHeight) || headerHeight <= 0f) {
             throw new IllegalArgumentException("headerHeight must be finite and > 0");
         }
-        height = headerHeight;
+        tierHeight = headerHeight;
+        int depth = groupedHeader == null ? 1 : groupedHeader.depth();
+        height = tierHeight * depth;
         markDirty(DirtyDomain.LAYOUT);
         return this;
+    }
+
+    /// Attaches a multi-level {@link GroupedHeaderLayout} matching this table's leaf columns.
+    public VirtualTable<T> groupedHeader(GroupedHeaderLayout<T> headerLayout) {
+        checkBeforeMount();
+        Objects.requireNonNull(headerLayout, "headerLayout");
+        if (headerLayout.leaves().size() != columnLayout.columns().size()) {
+            throw new IllegalArgumentException("Grouped header leaf count must match table column count");
+        }
+        groupedHeader = headerLayout;
+        height = tierHeight * headerLayout.depth();
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Returns the total rendered header height (spanning all tiers for grouped headers).
+    public float headerHeight() {
+        return height;
+    }
+
+    /// Returns the active {@link GroupedHeaderLayout}, or {@code null} for flat single-tier headers.
+    public @Nullable GroupedHeaderLayout<T> groupedHeaderLayout() {
+        return groupedHeader;
+    }
+
+    /// Computes dynamic table-local bounds for a grouped header cell, or {@code null} when all
+    /// descendant leaf columns are currently hidden.
+    public @Nullable Rect groupHeaderBounds(String groupId) {
+        if (groupedHeader == null) return null;
+        for (var group : groupedHeader.groups()) {
+            if (group.id().equals(groupId)) {
+                return groupedHeader.computeGroupBounds(group, columnLayout, viewportWidth, x, tierHeight);
+            }
+        }
+        return null;
+    }
+
+    /// Creates a table supporting multi-level nested {@link TableColumnGroup} headers.
+    public static <T> VirtualTable<T> grouped(
+            ListDeltaSource<T> source,
+            Function<? super T, ?> key,
+            List<? extends TableColumnNode<T>> columnNodes,
+            float rowHeight,
+            SelectionModel<Object> selection
+    ) {
+        var headerLayout = new GroupedHeaderLayout<T>(columnNodes);
+        var table = new VirtualTable<>(source, key, headerLayout.leaves(), rowHeight, selection);
+        return table.groupedHeader(headerLayout);
     }
 
     /// Configures fixed or variable row height policy before mounting.
@@ -840,8 +895,40 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
                 cx.place(row, 0, (float) (height + rowExtents.top(i++) - visualY));
             }
         }
-        columnLayout.placeZonedColumns(cx, headers, first, limit, viewportWidth, height,
-                horizontalPosition.visualOffset());
+        if (groupedHeader == null || groupedHeader.depth() <= 1) {
+            columnLayout.placeZonedColumns(cx, headers, first, limit, viewportWidth, height,
+                    horizontalPosition.visualOffset());
+        } else {
+            double visualX = horizontalPosition.visualOffset();
+            float rightStart = Math.max(columnLayout.leftWidth, viewportWidth - columnLayout.rightWidth);
+            for (int k = first; k < limit; k++) {
+                int col = columnLayout.centerCols[k];
+                @Nullable var slot = headers.get(col);
+                if (slot == null) continue;
+                float top = groupedHeader.leafTier(col) * tierHeight;
+                float hSpan = groupedHeader.leafRowSpan(col) * tierHeight;
+                cx.layout(slot, BoxConstraints.tightFor(columnLayout.widths[col], hSpan), false);
+                cx.place(slot, columnLayout.leftWidth + (float) (columnLayout.centerEdges[k] - visualX), top);
+            }
+            for (int k = 0; k < columnLayout.leftCols.length; k++) {
+                int col = columnLayout.leftCols[k];
+                @Nullable var slot = headers.get(col);
+                if (slot == null) continue;
+                float top = groupedHeader.leafTier(col) * tierHeight;
+                float hSpan = groupedHeader.leafRowSpan(col) * tierHeight;
+                cx.layout(slot, BoxConstraints.tightFor(columnLayout.widths[col], hSpan), false);
+                cx.place(slot, (float) columnLayout.leftEdges[k], top);
+            }
+            for (int k = 0; k < columnLayout.rightCols.length; k++) {
+                int col = columnLayout.rightCols[k];
+                @Nullable var slot = headers.get(col);
+                if (slot == null) continue;
+                float top = groupedHeader.leafTier(col) * tierHeight;
+                float hSpan = groupedHeader.leafRowSpan(col) * tierHeight;
+                cx.layout(slot, BoxConstraints.tightFor(columnLayout.widths[col], hSpan), false);
+                cx.place(slot, rightStart + (float) columnLayout.rightEdges[k], top);
+            }
+        }
         horizontalPosition.notifyMetricsChanged();
         verticalPosition.notifyMetricsChanged();
         return LayoutMetrics.of(w, h);
@@ -853,6 +940,17 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         double maxX = maxScrollX();
         headerSection.paintOverlay(canvas, bounds, height, first, limit, x,
                 horizontalPosition.visualOffset(), maxX, palette, this::resolveFontChain);
+        if (groupedHeader != null && groupedHeader.depth() > 1 && !bounds.isEmpty()) {
+            double visualX = horizontalPosition.visualOffset();
+            var bg = Brush.solid(palette.surfaceSubtle());
+            var border = Brush.solid(palette.borderSubtle());
+            for (var group : groupedHeader.groups()) {
+                @Nullable Rect gr = groupedHeader.computeGroupBounds(group, columnLayout, viewportWidth, visualX, tierHeight);
+                if (gr == null) continue;
+                canvas.fillRect(gr, bg);
+                canvas.strokeRoundedRect(RoundedRect.of(gr.inset(0.5f, 0.5f), CornerRadii.ZERO), 1f, border);
+            }
+        }
         scrollBars.paint(canvas, bounds, height, body, columnLayout.leftWidth,
                 centerViewportWidth, columnLayout.centerWidth, bodyContentHeight(), x, y, maxX, palette);
         if (!bounds.isEmpty()) {

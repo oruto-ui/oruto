@@ -16,7 +16,7 @@ public record TableColumn<T>(String id, String title, float width, float minWidt
                              boolean resizable, @Nullable Comparator<T> comparator,
                              BiFunction<ReadableSignal<T>, ReadableIntSignal, Widget> cellBuilder,
                              ColumnPin pin, boolean visible, boolean reorderable,
-                             @Nullable TableCellEditor<T> editor) {
+                             @Nullable TableCellEditor<T> editor) implements TableColumnNode<T> {
     /// Requires a positive finite working width inside the permitted interval and non-null metadata.
     public TableColumn {
         Objects.requireNonNull(id);
@@ -39,6 +39,11 @@ public record TableColumn<T>(String id, String title, float width, float minWidt
     /// Returns whether this column supplies an inline cell editor.
     public boolean editable() {
         return editor != null;
+    }
+
+    @Override
+    public @Nullable ColumnPin effectivePin() {
+        return pin;
     }
 
     /// Returns a copy configured with the given initial pin zone.
