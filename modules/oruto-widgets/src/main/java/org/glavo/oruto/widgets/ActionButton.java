@@ -3,6 +3,7 @@ package org.glavo.oruto.widgets;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.control.*;
+import org.glavo.oruto.core.input.KeyboardAccelerator;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.core.style.PseudoState;
@@ -65,6 +66,17 @@ public final class ActionButton extends FormControl<ActionButton> {
         checkMutation();
         click = Objects.requireNonNull(listener);
         return this;
+    }
+
+    /// Attaches a single-source {@link KeyboardAccelerator} that invokes this button when enabled.
+    public ActionButton accelerator(KeyboardAccelerator value) {
+        super.accelerator(Objects.requireNonNull(value, "accelerator"), () -> !isEffectivelyDisabled(), () -> click.run());
+        return this;
+    }
+
+    /// Invokes this button's click action when activated by an access-key mnemonic.
+    @Override public void invokeAccessKey() {
+        if (!isEffectivelyDisabled()) click.run();
     }
 
     /// Color intent for this command.

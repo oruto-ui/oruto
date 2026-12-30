@@ -31,8 +31,13 @@ import org.glavo.oruto.core.internal.TransitionCoordinator;
 import org.glavo.oruto.core.component.WidgetHost;
 import org.glavo.oruto.core.dnd.DragManager;
 import org.glavo.oruto.core.focus.FocusManager;
+import org.glavo.oruto.core.input.AccessKeyManager;
+import org.glavo.oruto.core.input.AcceleratorScope;
 import org.glavo.oruto.core.input.HitTestSnapshot;
 import org.glavo.oruto.core.input.InputDispatcher;
+import org.glavo.oruto.core.input.KeyEvent;
+import org.glavo.oruto.core.input.KeyTipEntry;
+import org.glavo.oruto.core.control.TextInputClient;
 import org.glavo.oruto.core.semantics.SemanticsBus;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.EffectiveViewport;
@@ -393,6 +398,60 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
     private final FocusManager focus = new FocusManager(this, this::restoreAncestorFocus);
     /// Dormant until a consumer subscribes.
     private final SemanticsBus semantics = new SemanticsBus(this);
+    /// Registered mounted widgets owning keyboard accelerators.
+    private final IdentityHashMap<Widget, Boolean> acceleratorOwners = new IdentityHashMap<>();
+    /// Manages standalone-Alt KeyTip discovery mode and collision-avoided badge rects.
+    private final AccessKeyManager accessKeys = new AccessKeyManager(this);
+
+    /// Returns this runtime's access-key and KeyTip manager.
+    public AccessKeyManager accessKeyManager() {
+        checkThread();
+        return accessKeys;
+    }
+
+    /// Synchronizes a widget's accelerator registration with this runtime.
+    public void syncAcceleratorOwner(Widget widget) {
+        checkThread();
+        if (widget.isMounted() && widget.hasAccelerators()) {
+            acceleratorOwners.put(widget, Boolean.TRUE);
+        } else {
+            acceleratorOwners.remove(widget);
+        }
+    }
+
+    /// Attempts to dispatch an unhandled key-down event against registered widget accelerators.
+    public boolean tryDispatchAccelerator(KeyEvent event, @Nullable FocusTarget focus, @Nullable HitTestSnapshot frame) {
+        if (acceleratorOwners.isEmpty() || frame == null) return false;
+        var pose = visualPose();
+        boolean editingText = focus != null && focus.widget() instanceof TextInputClient client && client.acceptsEdits();
+        var candidates = List.copyOf(acceleratorOwners.keySet());
+        for (var owner : candidates) {
+            if (!owner.isMounted() || owner.isDisabled()) continue;
+            @Nullable var hit = frame.entry(owner, null);
+            if (hit == null || frame.isBlocked(owner, null, pose)) continue;
+            int primaryMask = owner.environment().get(Environment.PRIMARY_MODIFIER_MASK);
+            for (var binding : owner.acceleratorBindings()) {
+                var acc = binding.accelerator();
+                if (!acc.matches(event, primaryMask)) continue;
+                if (editingText && acc.isBarePrintable(primaryMask)) continue;
+                if (acc.scope() == AcceleratorScope.FOCUS_SUBTREE) {
+                    if (focus == null || !isDescendantOrSelf(focus.widget(), owner)) continue;
+                }
+                if (binding.enabled() != null && !binding.enabled().getAsBoolean()) continue;
+                binding.action().run();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Reports whether {@code widget} is {@code ancestor} or lies within its subtree.
+    private static boolean isDescendantOrSelf(Widget widget, Widget ancestor) {
+        for (@Nullable Widget cur = widget; cur != null; cur = cur.parent()) {
+            if (cur == ancestor) return true;
+        }
+        return false;
+    }
     /// Per-widget effective-viewport observer state; empty when no widget subscribes.
     private final IdentityHashMap<Widget, EffectiveViewportState> effectiveViewportObservers = new IdentityHashMap<>();
 
@@ -424,6 +483,12 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
     protected void onWidgetMounted(Widget node) {
         if (node.hasEffectiveViewportObserver()) {
             syncEffectiveViewportObserver(node);
+        }
+        if (node.hasAccelerators()) {
+            acceleratorOwners.put(node, Boolean.TRUE);
+        }
+        if (node.accessKey() != null) {
+            accessKeys.syncWidget(node);
         }
     }
 
@@ -561,6 +626,8 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
     @Override
     protected void retireInteraction(Widget widget) {
         effectiveViewportObservers.remove(widget);
+        acceleratorOwners.remove(widget);
+        accessKeys.onUnmount(widget);
         try {
             drag.onUnmount(widget);
         } finally {
@@ -903,7 +970,25 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
                 Math.max(0f, radii.bottomLeft() + delta));
     }
 
-    /// Combines optional focus and drag overlay painters without allocating when fewer than two exist.
+    /// Renders collision-avoided KeyTip badges in the non-hit-testable top overlay when active.
+    private @Nullable Consumer<Canvas> keyTipOverlayPainter() {
+        if (!accessKeys.isActive()) return null;
+        accessKeys.refreshTips();
+        var tips = accessKeys.activeTips();
+        if (tips.isEmpty()) return null;
+        return canvas -> {
+            var bg = Brush.solid(Color.srgb(0.10f, 0.12f, 0.16f, 0.96f));
+            var border = Brush.solid(Color.WHITE);
+            for (KeyTipEntry entry : tips) {
+                if (entry.badgeBounds().isEmpty()) continue;
+                var pill = RoundedRect.of(entry.badgeBounds(), CornerRadii.all(4f));
+                canvas.fillRoundedRect(pill, bg);
+                canvas.strokeRoundedRect(pill, 1f, border);
+            }
+        };
+    }
+
+    /// Combines optional focus, KeyTip, and drag overlay painters without allocating when empty.
     private static @Nullable Consumer<Canvas> combineOverlays(@Nullable Consumer<Canvas> first,
                                                               @Nullable Consumer<Canvas> second) {
         if (first == null) return second;
@@ -945,7 +1030,9 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
                     @Nullable Widget activeRoot = root();
                     try {
                         var order = CoreInternalAccess.buildPaintOrder(this);
-                        var topOverlay = combineOverlays(focusOverlayPainter(size), drag.overlayPainter());
+                        var topOverlay = combineOverlays(
+                                combineOverlays(focusOverlayPainter(size), keyTipOverlayPainter()),
+                                drag.overlayPainter());
                         candidate = CoreInternalAccess.stageScene(projector, activeRoot, commitVersion() + 1, size,
                                 scale, background, topOverlay,
                                 drag.overlayNode(), drag.overlayOffset(), compositionTimeNanos, order);
@@ -1091,6 +1178,8 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
         } finally {
             semantics.close();
             effectiveViewportObservers.clear();
+            acceleratorOwners.clear();
+            accessKeys.deactivate();
             hitHistory.clear();
             hits = null;
             scene = null;

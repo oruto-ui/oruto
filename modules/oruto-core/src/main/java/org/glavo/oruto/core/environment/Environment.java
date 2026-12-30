@@ -14,6 +14,7 @@ import org.glavo.oruto.scene.GlyphHintingMode;
 import org.glavo.oruto.core.focus.FocusVisualStyle;
 import org.glavo.oruto.core.font.FontManager;
 import org.glavo.oruto.core.input.InputModality;
+import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.spi.controller.ControllerGlyphStyle;
 import org.glavo.oruto.spi.host.DesktopLaunchCapability;
 import org.glavo.oruto.spi.host.DisplayMedium;
@@ -94,6 +95,12 @@ public final class Environment {
     public static final EnvironmentKey<Float> RENDER_SCALE = EnvironmentKey.of(() -> 1f);
     /// Dynamic accessibility text scale multiplier applied to text and scaled metrics.
     public static final EnvironmentKey<Float> TEXT_SCALE = EnvironmentKey.of(() -> 1.0f);
+    /// Platform primary shortcut modifier mask (`Ctrl` on Windows/Linux, `Meta` on macOS).
+    public static final EnvironmentKey<Integer> PRIMARY_MODIFIER_MASK = EnvironmentKey.of(
+            () -> System.getProperty("os.name", "").startsWith("Mac") ? KeyEvent.META : KeyEvent.CTRL);
+    /// Whether shortcut labels use macOS glyph symbols (`⌘`, `⇧`, `⌥`, `⌃`).
+    public static final EnvironmentKey<Boolean> USE_MAC_SHORTCUT_SYMBOLS = EnvironmentKey.of(
+            () -> System.getProperty("os.name", "").startsWith("Mac"));
     /// Empty snapshot shared across roots.
     private static final Environment EMPTY = new Environment(Map.of());
     /// Distinguishes an explicit null override from an absent binding in immutable maps.

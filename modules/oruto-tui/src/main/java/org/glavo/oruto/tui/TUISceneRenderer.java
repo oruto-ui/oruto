@@ -692,6 +692,23 @@ public final class TUISceneRenderer implements DisplayListSink {
         return Objects.requireNonNull(clips.peek());
     }
 
+    /// Renders compact inverted-color `[KEY]` KeyTip badges onto a terminal buffer when active.
+    public void renderKeyTips(java.util.List<org.glavo.oruto.core.input.KeyTipEntry> tips,
+                              float cellWidth, float cellHeight, CellBuffer buffer) {
+        Objects.requireNonNull(tips, "tips");
+        Objects.requireNonNull(buffer, "buffer");
+        if (tips.isEmpty() || !(cellWidth > 0f) || !(cellHeight > 0f)) return;
+        for (var entry : tips) {
+            if (!entry.matchesPrefix()) continue;
+            String badge = "[" + entry.sequence() + "]";
+            int col = Math.clamp(Math.round(entry.anchorWorldBounds().x() / cellWidth),
+                    0, Math.max(0, buffer.columns() - badge.length()));
+            int row = Math.clamp(Math.round(entry.anchorWorldBounds().y() / cellHeight),
+                    0, Math.max(0, buffer.rows() - 1));
+            buffer.putText(col, row, badge, 0x111827, 0xFACC15, CellBuffer.ATTR_BOLD);
+        }
+    }
+
     /// Active opacity multiplier at top of stack.
     private float currentOpacity() {
         return Objects.requireNonNull(opacities.peek());

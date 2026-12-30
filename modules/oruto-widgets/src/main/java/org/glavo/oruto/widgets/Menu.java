@@ -97,8 +97,17 @@ public final class Menu extends PopupChoice<Menu> implements HoverBoundary {
         return items.get(i).role() == org.glavo.oruto.theme.ActionRole.DESTRUCTIVE;
     }
 
-    /// Visible accelerator description.
-    @Override String hint(int i) { return items.get(i).shortcut(); }
+    /// Visible accelerator description, formatting structured accelerators using platform conventions.
+    @Override String hint(int i) {
+        var item = items.get(i);
+        if (!item.shortcut().isEmpty()) return item.shortcut();
+        var acc = item.accelerator();
+        if (acc == null) return "";
+        var etiquette = environment().get(org.glavo.oruto.theme.PlatformEtiquette.KEY);
+        return acc.formatDisplay(
+                etiquette.primaryModifierMask(),
+                etiquette.primaryModifierMask() == org.glavo.oruto.core.input.KeyEvent.META);
+    }
 
     /// Executes a command after the popup has closed.
     @Override void choose(int i) { Objects.requireNonNull(items.get(i).action()).run(); }

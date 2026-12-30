@@ -37,6 +37,8 @@ public final class Tooltip extends ContainerWidget implements HoverBoundary {
     private TooltipPlacement placement = TooltipPlacement.AUTO;
     /// Supplies the optional keyboard hint.
     private @Nullable String shortcut;
+    /// Automatically appends the anchor widget's first registered accelerator when no explicit shortcut is set.
+    private boolean showAccelerator = true;
     /// Delay in milliseconds for a cold hover.
     private long openDelay = 450;
     /// Grace period for pointer or focus exit.
@@ -57,8 +59,9 @@ public final class Tooltip extends ContainerWidget implements HoverBoundary {
                 return Box.create().size(text.get().length() * 8 + 20, 28);
             var row = Flex.create(FlexDirection.INLINE).gap(12);
             var label = TextWidget.bind(text);
-            if (shortcut == null) row.children(label);
-            else row.children(label, TextWidget.of(shortcut).style(s -> s.bind(StyleKey.FOREGROUND,
+            @Nullable String resolvedShortcut = effectiveShortcut();
+            if (resolvedShortcut == null) row.children(label);
+            else row.children(label, TextWidget.of(resolvedShortcut).style(s -> s.bind(StyleKey.FOREGROUND,
                     () -> Theme.from(environment()).palette().borderStrong())));
             return Box.create().child(row).style(s -> s.paddingInline(10).paddingBlock(6)
                     .bind(StyleKey.BACKGROUND, () -> Brush.solid(Theme.from(environment()).palette().textPrimary()))
@@ -86,6 +89,19 @@ public final class Tooltip extends ContainerWidget implements HoverBoundary {
     public Tooltip placement(TooltipPlacement value) { placement = Objects.requireNonNull(value); return this; }
     /// Supplies the optional keyboard hint.
     public Tooltip shortcut(@Nullable String value) { shortcut = value; return this; }
+    /// Controls whether the anchor's registered {@link KeyboardAccelerator} is appended automatically.
+    public Tooltip showAccelerator(boolean enabled) { showAccelerator = enabled; return this; }
+    /// Resolves the explicit shortcut string or formats the anchor's first accelerator for the active platform.
+    public @Nullable String effectiveShortcut() {
+        if (shortcut != null) return shortcut;
+        if (!showAccelerator) return null;
+        var accels = target.accelerators();
+        if (accels.isEmpty()) return null;
+        var etiquette = environment().get(PlatformEtiquette.KEY);
+        return accels.getFirst().formatDisplay(
+                etiquette.primaryModifierMask(),
+                etiquette.primaryModifierMask() == KeyEvent.META);
+    }
     /// Sets the cold hover delay in milliseconds.
     public Tooltip openDelayMillis(long value) { openDelay = delay(value); return this; }
     /// Sets the exit delay in milliseconds.

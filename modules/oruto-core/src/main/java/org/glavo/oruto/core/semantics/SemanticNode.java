@@ -16,7 +16,8 @@ public record SemanticNode(long semanticId, long widgetNodeId, MountId mountId, 
                            SemanticRole role, String name, @Nullable String testTag, @Nullable String value,
                            Rect bounds, int flags, @Unmodifiable Set<SemanticAction> actions,
                            @Unmodifiable List<Long> childIds, @Nullable Double valueMin,
-                           @Nullable Double valueMax, @Nullable Double valueNow) {
+                           @Nullable Double valueMax, @Nullable Double valueNow,
+                           @Nullable String acceleratorKey) {
     /// Takes independent snapshots and strips private values before storage.
     public SemanticNode {
         Objects.requireNonNull(mountId);
@@ -29,6 +30,16 @@ public record SemanticNode(long semanticId, long widgetNodeId, MountId mountId, 
             value = null;
             valueNow = null;
         }
+    }
+
+    /// Backward-compatible constructor without an explicit accelerator key string.
+    public SemanticNode(long semanticId, long widgetNodeId, MountId mountId, @Nullable PartId partId,
+                        SemanticRole role, String name, @Nullable String testTag, @Nullable String value,
+                        Rect bounds, int flags, @Unmodifiable Set<SemanticAction> actions,
+                        @Unmodifiable List<Long> childIds, @Nullable Double valueMin,
+                        @Nullable Double valueMax, @Nullable Double valueNow) {
+        this(semanticId, widgetNodeId, mountId, partId, role, name, testTag, value, bounds, flags,
+                actions, childIds, valueMin, valueMax, valueNow, null);
     }
 
     /// Tests one semantic flag.

@@ -151,6 +151,7 @@ public final class InputDispatcher {
 
     /// Routes the sample against one presentation, preserving its viewport coordinates.
     public boolean dispatch(PointerEvent event, @Nullable EvaluatedPose visualPose) {
+        if (event.action() == PointerAction.DOWN) runtime.accessKeyManager().onPointerDown();
         return dispatchEvent(event, visualPose);
     }
 
@@ -713,6 +714,7 @@ public final class InputDispatcher {
 
     /// Semantic cancel needs to distinguish consumed keys from merely delivered ones.
     private boolean keyEvent(KeyEvent event, boolean requireConsumption) {
+        if (runtime.accessKeyManager().onKeyEvent(event)) return true;
         if (event.action() == KeyAction.DOWN && event.physicalKey() == PhysicalKey.ESCAPE) {
             if (runtime.focusManager().exitEditMode()) return true;
             dismissHints();
@@ -730,6 +732,7 @@ public final class InputDispatcher {
         if (focus == null) {
             for (int i = unfocusedKeys.size() - 1; i >= 0; i--)
                 if (unfocusedKeys.get(i).test(event)) return true;
+            if (event.action() == KeyAction.DOWN && runtime.tryDispatchAccelerator(event, null, frame)) return true;
             return navigate(event);
         }
         if (frame.isBlocked(focus.widget(), focus.partId(), activePose)) return navigate(event);
@@ -755,6 +758,11 @@ public final class InputDispatcher {
             if (!keyboard.isDefaultPrevented() && target instanceof Control<?, ?> control) {
                 keyboard.visit(target, EventPhase.AT_TARGET);
                 control.handleKey(keyboard);
+            }
+            if (!keyboard.isDefaultPrevented() && event.action() == KeyAction.DOWN
+                    && runtime.tryDispatchAccelerator(event, focus, frame)) {
+                keyboard.preventDefault();
+                return true;
             }
             if (!keyboard.isDefaultPrevented()) navigate(event);
             return !requireConsumption || keyboard.isDefaultPrevented();

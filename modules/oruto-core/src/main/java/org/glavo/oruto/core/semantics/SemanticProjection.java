@@ -6,6 +6,7 @@ import org.glavo.oruto.core.control.Control;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.control.SubPart;
 import org.glavo.oruto.core.control.TextInput;
+import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.input.HitTestEntry;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.input.HitTestSnapshot;
@@ -197,10 +198,19 @@ final class SemanticProjection {
                 default -> {}
             }
         }
+        @Nullable String acceleratorKey = null;
+        if (part == null) {
+            var accels = widget.accelerators();
+            if (!accels.isEmpty()) {
+                int primaryMask = widget.environment().get(Environment.PRIMARY_MODIFIER_MASK);
+                acceleratorKey = accels.getFirst().formatA11y(primaryMask);
+            }
+        }
         return new SemanticNode(id, widget.nodeId(), hit.mountId(), hit.partId(), role, name,
                 part == null ? widget.testTag() : null, value, hit.worldBounds(), flags, actions, children,
                 part == null ? widget.semanticValueMin() : part.valueMin(),
                 part == null ? widget.semanticValueMax() : part.valueMax(),
-                sensitive ? null : (part == null ? widget.semanticValueNow() : part.valueNow()));
+                sensitive ? null : (part == null ? widget.semanticValueNow() : part.valueNow()),
+                acceleratorKey);
     }
 }

@@ -38,9 +38,11 @@ import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.input.AccessKeyManager;
 import org.glavo.oruto.core.input.EventPhase;
 import org.glavo.oruto.core.input.GestureRecognizer;
 import org.glavo.oruto.core.input.HitTestPolicy;
+import org.glavo.oruto.core.input.KeyboardAccelerator;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
@@ -113,6 +115,18 @@ public abstract class Widget implements LayoutParticipant {
     private static final PropertyKey<Consumer<EffectiveViewport>> EFFECTIVE_VIEWPORT_LISTENER = new PropertyKey<>();
     /// Optional lazily created signal for effective-viewport visibility.
     private static final PropertyKey<Signal<EffectiveViewport>> EFFECTIVE_VIEWPORT_SIGNAL = new PropertyKey<>();
+    /// Optional keyboard accelerator bindings owned by this widget.
+    private static final PropertyKey<List<AcceleratorBinding>> ACCELERATORS = new PropertyKey<>();
+    /// Optional normalized access-key mnemonic sequence.
+    private static final PropertyKey<String> ACCESS_KEY = new PropertyKey<>();
+    /// Marks this widget as a nested access-key scope boundary.
+    private static final PropertyKey<Boolean> ACCESS_KEY_SCOPE = new PropertyKey<>();
+    /// Optional custom handler invoked when this widget's access key matches.
+    private static final PropertyKey<Runnable> ON_ACCESS_KEY = new PropertyKey<>();
+
+    /// Single keyboard accelerator binding attached to a widget.
+    @NotNullByDefault
+    public record AcceleratorBinding(KeyboardAccelerator accelerator, Runnable action, @Nullable BooleanSupplier enabled) {}
     /// Optional pointer registration.
     private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<PointerEvent>>>> POINTER = new PropertyKey<>();
     /// Optional keyboard registration.
@@ -874,6 +888,91 @@ public abstract class Widget implements LayoutParticipant {
     /// Returns the lazily created effective-viewport signal, if any.
     public final @Nullable Signal<EffectiveViewport> localEffectiveViewportSignal() {
         return property(EFFECTIVE_VIEWPORT_SIGNAL);
+    }
+
+    /// Attaches a single-source {@link KeyboardAccelerator} binding to this widget.
+    public final Widget accelerator(KeyboardAccelerator accelerator, Runnable action) {
+        return accelerator(accelerator, null, action);
+    }
+
+    /// Attaches a single-source {@link KeyboardAccelerator} binding with an optional enabled predicate.
+    public final Widget accelerator(KeyboardAccelerator accelerator, @Nullable BooleanSupplier enabled, Runnable action) {
+        checkMutation();
+        Objects.requireNonNull(accelerator, "accelerator");
+        Objects.requireNonNull(action, "action");
+        @Nullable List<AcceleratorBinding> list = property(ACCELERATORS);
+        if (list == null) {
+            list = new ArrayList<>(2);
+            store(ACCELERATORS, list);
+        }
+        list.add(new AcceleratorBinding(accelerator, action, enabled));
+        if (isMounted()) runtime().syncAcceleratorOwner(this);
+        markDirty(DirtyDomain.SEMANTICS);
+        return this;
+    }
+
+    /// Returns all {@link KeyboardAccelerator} declarations attached to this widget.
+    public final @Unmodifiable List<KeyboardAccelerator> accelerators() {
+        @Nullable List<AcceleratorBinding> list = property(ACCELERATORS);
+        if (list == null || list.isEmpty()) return List.of();
+        var result = new ArrayList<KeyboardAccelerator>(list.size());
+        for (var binding : list) result.add(binding.accelerator());
+        return List.copyOf(result);
+    }
+
+    /// Returns the internal accelerator bindings for dispatch.
+    public final @Unmodifiable List<AcceleratorBinding> acceleratorBindings() {
+        @Nullable List<AcceleratorBinding> list = property(ACCELERATORS);
+        return list == null ? List.of() : list;
+    }
+
+    /// Reports whether this widget owns any keyboard accelerator bindings.
+    public final boolean hasAccelerators() {
+        @Nullable List<AcceleratorBinding> list = property(ACCELERATORS);
+        return list != null && !list.isEmpty();
+    }
+
+    /// Assigns or clears a `1..3` character ASCII access-key mnemonic for KeyTip discovery.
+    public final Widget accessKey(@Nullable String sequence) {
+        checkMutation();
+        @Nullable String normalized = sequence == null ? null : AccessKeyManager.normalizeSequence(sequence);
+        store(ACCESS_KEY, normalized);
+        if (isMounted()) runtime().accessKeyManager().syncWidget(this);
+        return this;
+    }
+
+    /// Returns the normalized access-key mnemonic, if any.
+    public final @Nullable String accessKey() {
+        return property(ACCESS_KEY);
+    }
+
+    /// Marks or unmarks this widget as a nested access-key scope boundary.
+    public final Widget accessKeyScope(boolean isScope) {
+        checkMutation();
+        store(ACCESS_KEY_SCOPE, isScope ? Boolean.TRUE : null);
+        return this;
+    }
+
+    /// Reports whether this widget defines a nested access-key scope.
+    public final boolean isAccessKeyScope() {
+        return Boolean.TRUE.equals(property(ACCESS_KEY_SCOPE));
+    }
+
+    /// Installs or clears the callback invoked when this widget's access key is triggered.
+    public final Widget onAccessKeyInvoked(@Nullable Runnable handler) {
+        checkMutation();
+        store(ON_ACCESS_KEY, handler);
+        return this;
+    }
+
+    /// Activates this widget via its access-key handler, falling back to keyboard focus when focusable.
+    public void invokeAccessKey() {
+        @Nullable Runnable handler = property(ON_ACCESS_KEY);
+        if (handler != null) {
+            handler.run();
+        } else if (isMounted() && isFocusable()) {
+            runtime().focusManager().requestFocus(new FocusTarget(this), FocusOrigin.KEYBOARD);
+        }
     }
 
     /// Appends a listener to a sparse per-phase chain.
