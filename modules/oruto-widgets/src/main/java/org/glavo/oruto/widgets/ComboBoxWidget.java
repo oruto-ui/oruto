@@ -11,7 +11,20 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Read-only choices with type-ahead and a non-modal inline popup.
 @NotNullByDefault
-public final class ComboBoxWidget<T> extends PopupChoice<ComboBoxWidget<T>> {
+public final class ComboBoxWidget<T> extends PopupChoice<ComboBoxWidget<T>>
+        implements org.glavo.oruto.core.focus.FocusEditable {
+    @Override public boolean supportsEditMode(@Nullable org.glavo.oruto.core.control.PartId part) {
+        return part == null && !isDisabled() && !options.isEmpty();
+    }
+
+    @Override public boolean handleEditStep(@Nullable org.glavo.oruto.core.control.PartId part, int delta) {
+        if (!supportsEditMode(part)) return false;
+        if (delta == 0) return true;
+        int current = Math.max(0, selectedIndex());
+        int next = Math.clamp(current + delta, 0, options.size() - 1);
+        choose(next);
+        return true;
+    }
     /// Immutable logical values.
     private final @Unmodifiable List<T> options;
     /// Internal selection for uncontrolled hosts.

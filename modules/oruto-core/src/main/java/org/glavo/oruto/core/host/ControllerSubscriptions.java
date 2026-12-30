@@ -119,6 +119,11 @@ final class ControllerSubscriptions implements ControllerListener {
         send(listener -> listener.onNavigationAction(id, action, repeat, time));
     }
 
+    /// Forwards a rotary encoder delta sample.
+    @Override public void onRotaryDelta(long id, float deltaDetents, float velocityDetentsPerSec, long time) {
+        send(listener -> listener.onRotaryDelta(id, deltaDetents, velocityDetentsPerSec, time));
+    }
+
     /// Forwards the device event.
     @Override public void onBatteryChanged(long id, int percent, boolean charging) {
         send(listener -> listener.onBatteryChanged(id, percent, charging));

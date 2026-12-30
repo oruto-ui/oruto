@@ -17,6 +17,8 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
     private final WindowHostSession session;
     /// Per-device analog history.
     private final Map<Long, Stick> sticks = new HashMap<>();
+    /// Independent sub-detent accumulators keyed by controller ID for multi-dial support.
+    private final Map<Long, RotaryDetentAccumulator> rotaries = new HashMap<>();
     /// Current application observer.
     @Nullable ControllerListener observer;
     /// Default activation layout.
@@ -62,17 +64,22 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         }
     }
 
-    /// Clears held directions on focus or device loss.
-    void reset() { sticks.clear(); }
+    /// Clears held directions and buffered rotary residues on focus or device loss.
+    void reset() {
+        sticks.clear();
+        for (var acc : rotaries.values()) acc.reset();
+        rotaries.clear();
+    }
 
     /// Forwards discovery without changing prompts.
     @Override public void onConnected(ControllerInfo info) {
         if (observer != null) observer.onConnected(info);
     }
 
-    /// Cancels pending repeats.
+    /// Cancels pending repeats and clears rotary residue for the disconnected device.
     @Override public void onDisconnected(long id) {
         sticks.remove(id);
+        rotaries.remove(id);
         if (observer != null) observer.onDisconnected(id);
         if (session.inputModality() == InputModality.GAMEPAD && session.connectedControllers().isEmpty()) {
             session.modality(InputModality.MOUSE_KEYBOARD, null);
@@ -145,12 +152,42 @@ final class ControllerRouter implements ControllerListener, FrameTicker {
         if (!focused || !session.acceptsNavigation()) return;
         activate(id);
         if (observer != null) observer.onNavigationAction(id, action, repeat, time);
-        if (enabled) navigate(id, action, repeat, time);
+        if (enabled) navigate(id, action, repeat, time, 1, 0f);
+    }
+
+    /// Routes high-resolution rotary encoder deltas with per-device independent accumulation.
+    @Override public void onRotaryDelta(long id, float deltaDetents, float velocityDetentsPerSec, long time) {
+        if (observer != null) observer.onRotaryDelta(id, deltaDetents, velocityDetentsPerSec, time);
+        if (!focused || !session.acceptsNavigation() || !enabled || deltaDetents == 0f || !Float.isFinite(deltaDetents)) {
+            return;
+        }
+        activate(id);
+        var focusManager = session.runtime().focusManager();
+        boolean editing = focusManager.isEditing();
+        if (editing) {
+            var focus = focusManager.currentFocus();
+            if (focus != null && focus.widget() instanceof org.glavo.oruto.core.focus.FocusEditable editable
+                    && editable.handleRotaryDelta(focus.partId(), deltaDetents)) {
+                return;
+            }
+        }
+        var acc = rotaries.computeIfAbsent(id, _ -> new RotaryDetentAccumulator());
+        var accel = editing ? RotaryAcceleration.PROGRESSIVE : RotaryAcceleration.NONE;
+        int steps = acc.accumulate(deltaDetents, velocityDetentsPerSec, time, accel);
+        if (steps == 0) return;
+        var action = steps > 0 ? STEP_NEXT : STEP_PREV;
+        navigate(id, action, false, time, Math.abs(steps), deltaDetents);
     }
 
     /// Applies feedback only to the originating device.
     private void navigate(long id, UINavigationAction action, boolean repeat, long time) {
-        boolean handled = session.runtime().inputDispatcher().dispatch(new UINavigationEvent(action, repeat, id, time));
+        navigate(id, action, repeat, time, 1, 0f);
+    }
+
+    /// Dispatches a navigation event carrying explicit step count and optional raw rotary delta.
+    private void navigate(long id, UINavigationAction action, boolean repeat, long time, int stepCount, float rawDelta) {
+        boolean handled = session.runtime().inputDispatcher().dispatch(
+                new UINavigationEvent(action, repeat, id, time, stepCount, rawDelta));
         if (!handled && action == CANCEL) session.cancelPopup();
         if (haptics && (action == CONFIRM || !handled && (action == LEFT || action == RIGHT || action == UP || action == DOWN))) {
             @Nullable var driver = session.driverFor(id);

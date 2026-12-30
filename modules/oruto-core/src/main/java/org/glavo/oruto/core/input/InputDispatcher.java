@@ -836,9 +836,10 @@ public final class InputDispatcher {
         focus = manager.currentFocus();
         if (manager.isEditing()) {
             if (focus != null && focus.widget() instanceof FocusEditable editable) {
+                int steps = event.stepCount();
                 return switch (event.action()) {
-                    case STEP_NEXT, RIGHT, UP -> editable.handleEditStep(focus.partId(), 1);
-                    case STEP_PREV, LEFT, DOWN -> editable.handleEditStep(focus.partId(), -1);
+                    case STEP_NEXT, RIGHT, UP -> editable.handleEditStep(focus.partId(), steps);
+                    case STEP_PREV, LEFT, DOWN -> editable.handleEditStep(focus.partId(), -steps);
                     case CONFIRM, CANCEL -> manager.exitEditMode();
                     default -> false;
                 };
@@ -846,8 +847,22 @@ public final class InputDispatcher {
             manager.exitEditMode();
         }
         return switch (event.action()) {
-            case STEP_NEXT -> manager.moveFocusNext(FocusOrigin.ENCODER);
-            case STEP_PREV -> manager.moveFocusPrevious(FocusOrigin.ENCODER);
+            case STEP_NEXT -> {
+                boolean moved = false;
+                for (int i = 0; i < event.stepCount(); i++) {
+                    if (manager.moveFocusNext(FocusOrigin.ENCODER)) moved = true;
+                    else break;
+                }
+                yield moved;
+            }
+            case STEP_PREV -> {
+                boolean moved = false;
+                for (int i = 0; i < event.stepCount(); i++) {
+                    if (manager.moveFocusPrevious(FocusOrigin.ENCODER)) moved = true;
+                    else break;
+                }
+                yield moved;
+            }
             case UP, DOWN, LEFT, RIGHT -> manager.moveFocusDirection(FocusDirection.valueOf(event.action().name()), FocusOrigin.GAMEPAD);
             case CONFIRM -> {
                 if (focus == null) yield manager.moveFocusNext(FocusOrigin.GAMEPAD);

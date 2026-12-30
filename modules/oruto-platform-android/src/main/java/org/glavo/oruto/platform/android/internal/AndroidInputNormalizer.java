@@ -56,6 +56,11 @@ public final class AndroidInputNormalizer {
     /// Creates an empty normalizer with no active pointers.
     public AndroidInputNormalizer() {}
 
+    /// Reports whether an Android motion event source originates from a rotary encoder or digital crown.
+    public static boolean isRotaryEncoder(int inputSource) {
+        return (inputSource & AndroidControllers.SOURCE_ROTARY_ENCODER) == AndroidControllers.SOURCE_ROTARY_ENCODER;
+    }
+
     /// Normalizes a single Android `MotionEvent` batch into zero or more [HostPointerEvent]s.
     public @Unmodifiable List<HostPointerEvent> normalize(
             int actionMasked, int actionIndex, int pointerCount,

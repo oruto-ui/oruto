@@ -37,6 +37,8 @@ final class KMSEventLoop implements HostEventLoop, AutoCloseable {
     private final KMSSession session;
     /// Event translator.
     private final KMSInput input;
+    /// Optional evdev rotary encoder and remote reader sharing the poll set.
+    private final KMSRotaryAndRemoteInput controllers;
     /// Full-screen event target.
     final KMSWindowSurface window;
     /// Exit requested by the client.
@@ -51,11 +53,14 @@ final class KMSEventLoop implements HostEventLoop, AutoCloseable {
     private boolean enabled = true;
 
     /// Allocates stable poll storage and both nonblocking wakeup descriptors.
-    KMSEventLoop(Arena arena, KMSSession session, KMSScanout scanout, KMSInput input) {
+    KMSEventLoop(Arena arena, KMSSession session, KMSScanout scanout, KMSInput input,
+                 KMSRotaryAndRemoteInput controllers) {
         this.session = session;
         this.input = input;
+        this.controllers = controllers;
+        input.setRotaryAndRemoteInput(controllers);
         window = new KMSWindowSurface(this, scanout);
-        descriptors = arena.allocate(POLL, 5);
+        descriptors = arena.allocate(POLL, 9);
         errno = arena.allocate(Linker.Option.captureStateLayout());
         signal = arena.allocate(1);
         drain = arena.allocate(256);
@@ -144,13 +149,25 @@ final class KMSEventLoop implements HostEventLoop, AutoCloseable {
             watch(1, enabled && window.scanout.pending() ? window.scanout.display.fd : -1);
             watch(2, enabled ? input.fd() : -1);
             watch(4, enabled ? input.hotplugFd() : -1);
-            if (!waitReadable(errno, descriptors, 5, timeout)) continue;
+            int[] rotaryFds = enabled ? controllers.pollFds() : new int[0];
+            int rotaryCount = Math.min(4, rotaryFds.length);
+            for (int i = 0; i < 4; i++) {
+                watch(5 + i, i < rotaryCount ? rotaryFds[i] : -1);
+            }
+            if (!waitReadable(errno, descriptors, 5 + rotaryCount, timeout)) continue;
             if (ready(0)) read.length(reader, drain, drain.byteSize());
             if (exit) break;
             if (ready(3)) session.dispatch(this::pause, this::resume);
             if (enabled && ready(1)) window.scanout.dispatch();
             if (enabled && ready(4)) input.dispatchHotplug();
             if (enabled && ready(2)) input.dispatch(window);
+            if (enabled && rotaryCount > 0) {
+                boolean anyReady = false;
+                for (int i = 0; i < rotaryCount; i++) {
+                    if (ready(5 + i)) { anyReady = true; break; }
+                }
+                if (anyReady) controllers.pollReady();
+            }
         }
     }
 

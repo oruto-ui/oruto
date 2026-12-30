@@ -49,7 +49,23 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Popover-backed date and date-range picker sharing chrome and validation semantics with {@link TextFieldWidget}.
 @NotNullByDefault
-public final class DatePickerWidget extends Component {
+public final class DatePickerWidget extends Component implements org.glavo.oruto.core.focus.FocusEditable {
+    @Override public boolean supportsEditMode(@Nullable PartId part) {
+        return !rangeMode && !isEffectivelyDisabled();
+    }
+
+    @Override public boolean handleEditStep(@Nullable PartId part, int delta) {
+        if (!supportsEditMode(part)) return false;
+        if (delta == 0) return true;
+        @Nullable LocalDate current = value();
+        LocalDate base = current != null ? current : (minDate != null ? minDate : LocalDate.now());
+        LocalDate next = base.plusDays(delta);
+        if (minDate != null && next.isBefore(minDate)) next = minDate;
+        if (maxDate != null && next.isAfter(maxDate)) next = maxDate;
+        if (localDate != null) localDate.set(next);
+        dateListener.accept(next);
+        return true;
+    }
     /// Part identifier for the optional clear icon button inside the trigger.
     private static final PartId CLEAR_PART = PartId.of("clear");
 

@@ -20,7 +20,16 @@ import java.text.NumberFormat;
 
 /// Locale-aware numeric editor. Drafts are committed on Enter, stepping or focus loss.
 @NotNullByDefault
-public final class NumberFieldWidget extends Component {
+public final class NumberFieldWidget extends Component implements org.glavo.oruto.core.focus.FocusEditable {
+    @Override public boolean supportsEditMode(@Nullable PartId part) {
+        return part == null && !isDisabled() && !locked.peek();
+    }
+
+    @Override public boolean handleEditStep(@Nullable PartId part, int delta) {
+        if (!supportsEditMode(part) || delta == 0) return supportsEditMode(part);
+        commit(delta);
+        return true;
+    }
     private final ReadableSignal<Double> source;
     private final @Nullable Signal<Double> local;
     private final Signal<@Nullable String> draft = Signal.of(null);

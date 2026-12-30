@@ -21,7 +21,38 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Exclusive choice with one sequential focus stop and individually addressable parts.
 @NotNullByDefault
-public final class SegmentedControlWidget<T> extends FormControl<SegmentedControlWidget<T>> {
+public final class SegmentedControlWidget<T> extends FormControl<SegmentedControlWidget<T>>
+        implements org.glavo.oruto.core.focus.FocusEditable {
+    @Override public boolean supportsEditMode(@Nullable PartId part) {
+        if (isDisabled()) return false;
+        int enabled = 0;
+        for (var option : options) {
+            if (!option.disabled() && ++enabled > 1) return true;
+        }
+        return false;
+    }
+
+    @Override public boolean handleEditStep(@Nullable PartId part, int delta) {
+        if (!supportsEditMode(part)) return false;
+        if (delta == 0) return true;
+        var enabledIndices = new ArrayList<Integer>(options.size());
+        int currentPos = 0;
+        T active = selected();
+        for (int i = 0; i < options.size(); i++) {
+            var option = options.get(i);
+            if (option.disabled()) continue;
+            if (option.value().equals(active)) currentPos = enabledIndices.size();
+            enabledIndices.add(i);
+        }
+        if (enabledIndices.isEmpty()) return false;
+        int targetPos = Math.clamp(currentPos + delta, 0, enabledIndices.size() - 1);
+        T nextValue = options.get(enabledIndices.get(targetPos)).value();
+        if (!nextValue.equals(active)) {
+            if (local != null) local.set(nextValue);
+            change.accept(nextValue);
+        }
+        return true;
+    }
     /// Immutable choices in document order.
     private final @Unmodifiable List<SegmentOption<T>> options;
     /// Stable identity of each choice across value changes.

@@ -65,6 +65,8 @@ public final class KMSInput implements AutoCloseable {
     private final Map<String, MemorySegment> attachedDevices = new HashMap<>();
     /// Linux `inotify` descriptor watching `/dev/input`, or `-1` when unavailable.
     private int inotifyFd = -1;
+    /// Optional sibling rotary/remote evdev reader sharing `/dev/input` hotplug notifications.
+    private @Nullable KMSRotaryAndRemoteInput rotaryInput;
     /// Reusable buffer for draining `inotify_event` records.
     private final MemorySegment hotplugBuffer;
 
@@ -195,6 +197,11 @@ public final class KMSInput implements AutoCloseable {
     /// Linux `inotify` descriptor for `/dev/input` hotplug, or `-1` when unavailable.
     int hotplugFd() { return context.address() == 0 ? -1 : inotifyFd; }
 
+    /// Attaches the sibling rotary/remote reader so `/dev/input` hotplug fans out cleanly.
+    void setRotaryAndRemoteInput(@Nullable KMSRotaryAndRemoteInput rotaryInput) {
+        this.rotaryInput = rotaryInput;
+    }
+
     /// Reads pending `inotify` notifications and dynamically attaches or detaches evdev devices.
     void dispatchHotplug() {
         if (inotifyFd < 0 || context.address() == 0) return;
@@ -204,8 +211,10 @@ public final class KMSInput implements AutoCloseable {
             for (var event : parseInotifyEvents(hotplugBuffer, (int) n)) {
                 if (event.added()) {
                     attachDevice(event.deviceName());
+                    if (rotaryInput != null) rotaryInput.onNodeAdded(event.deviceName());
                 } else {
                     detachDevice(event.deviceName());
+                    if (rotaryInput != null) rotaryInput.detachNode(event.deviceName());
                 }
             }
         }

@@ -17,6 +17,8 @@ public final class KMSPlatformHost implements PlatformHost {
     private final Deque<Runnable> cleanup = new ArrayDeque<>();
     /// Platform dispatcher.
     private final KMSEventLoop loop;
+    /// Optional evdev rotary encoder and remote control reader.
+    private final KMSRotaryAndRemoteInput controllers;
     /// Console restoration hook kept alive until teardown is complete.
     private final Thread restore;
     /// Whether the sole window has been claimed.
@@ -41,7 +43,9 @@ public final class KMSPlatformHost implements PlatformHost {
             cleanup.push(scanout::close);
             var input = new KMSInput(arena, session, scanout);
             cleanup.push(input::close);
-            loop = new KMSEventLoop(arena, session, scanout, input);
+            controllers = new KMSRotaryAndRemoteInput(arena, session);
+            cleanup.push(controllers::close);
+            loop = new KMSEventLoop(arena, session, scanout, input, controllers);
             cleanup.push(loop::close);
             cleanup.push(loop.window::close);
             // Only restore the controller during VM shutdown. EGL may still own borrowed native handles.
@@ -59,9 +63,11 @@ public final class KMSPlatformHost implements PlatformHost {
     @Override public HostEventLoop eventLoop() { return loop; }
     /// Monotonic event clock.
     @Override public long nanoTime() { return System.nanoTime(); }
-    /// Reports the selected output.
+    /// Reports the selected output and optional evdev rotary/remote capability.
     @Override public <C> @Nullable C queryCapability(Class<C> type) {
-        return type == DisplayTopologyCapability.class ? type.cast(loop.window) : null;
+        if (type == DisplayTopologyCapability.class) return type.cast(loop.window);
+        if (type == org.glavo.oruto.spi.controller.ControllerCapability.class) return type.cast(controllers);
+        return null;
     }
     /// Claims the full display for a single window.
     @Override public WindowSurface createWindow(WindowDescriptor descriptor) {

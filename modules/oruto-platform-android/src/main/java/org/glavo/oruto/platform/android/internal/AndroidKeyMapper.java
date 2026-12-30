@@ -1,6 +1,7 @@
 package org.glavo.oruto.platform.android.internal;
 
 import org.glavo.oruto.spi.controller.GamepadButton;
+import org.glavo.oruto.spi.controller.UINavigationAction;
 import org.glavo.oruto.spi.surface.HostKeyAction;
 import org.glavo.oruto.spi.surface.HostKeyEvent;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -107,6 +108,22 @@ public final class AndroidKeyMapper {
             case 20 -> GamepadButton.DPAD_DOWN;      // AKEYCODE_DPAD_DOWN
             case 21 -> GamepadButton.DPAD_LEFT;      // AKEYCODE_DPAD_LEFT
             case 22 -> GamepadButton.DPAD_RIGHT;     // AKEYCODE_DPAD_RIGHT
+            default -> null;
+        };
+    }
+
+    /// Maps Android TV and remote control key codes to semantic {@link UINavigationAction} intents.
+    public static @Nullable UINavigationAction mapRemoteNavigationAction(int keyCode) {
+        return switch (keyCode) {
+            case 19 -> UINavigationAction.UP;          // AKEYCODE_DPAD_UP
+            case 20 -> UINavigationAction.DOWN;        // AKEYCODE_DPAD_DOWN
+            case 21 -> UINavigationAction.LEFT;        // AKEYCODE_DPAD_LEFT
+            case 22 -> UINavigationAction.RIGHT;       // AKEYCODE_DPAD_RIGHT
+            case 23 -> UINavigationAction.CONFIRM;     // AKEYCODE_DPAD_CENTER
+            case 4 -> UINavigationAction.CANCEL;       // AKEYCODE_BACK
+            case 82 -> UINavigationAction.MENU;        // AKEYCODE_MENU
+            case 92, 166 -> UINavigationAction.PAGE_PREV; // PAGE_UP / CHANNEL_UP
+            case 93, 167 -> UINavigationAction.PAGE_NEXT; // PAGE_DOWN / CHANNEL_DOWN
             default -> null;
         };
     }

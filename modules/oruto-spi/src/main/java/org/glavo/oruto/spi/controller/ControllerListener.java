@@ -15,6 +15,8 @@ public interface ControllerListener {
     default void onAxisChanged(long controllerId, GamepadAxis axis, float value, long timestampNanos) {}
     /// A provider supplied an intent directly.
     default void onNavigationAction(long controllerId, UINavigationAction action, boolean repeat, long timestampNanos) {}
+    /// Reports a high-resolution signed rotary movement in fractional detents (positive = clockwise).
+    default void onRotaryDelta(long controllerId, float deltaDetents, float velocityDetentsPerSec, long timestampNanos) {}
     /// Updated battery status, or -1 if unknown.
     default void onBatteryChanged(long controllerId, int batteryPercent, boolean charging) {}
 }

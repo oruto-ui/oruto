@@ -31,7 +31,37 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Single-selection pages with a roving tab stop and lazy page content.
 @NotNullByDefault
-public final class TabsWidget<K> extends Component {
+public final class TabsWidget<K> extends Component implements org.glavo.oruto.core.focus.FocusEditable {
+    @Override public boolean supportsEditMode(@Nullable PartId part) {
+        if (part != null || isDisabled()) return false;
+        int enabled = 0;
+        for (var item : items) {
+            if (!item.disabled() && ++enabled > 1) return true;
+        }
+        return false;
+    }
+
+    @Override public boolean handleEditStep(@Nullable PartId part, int delta) {
+        if (!supportsEditMode(part)) return false;
+        if (delta == 0) return true;
+        var enabledIndices = new ArrayList<Integer>(items.size());
+        int currentPos = 0;
+        var active = selected.peek();
+        for (int i = 0; i < items.size(); i++) {
+            var item = items.get(i);
+            if (item.disabled()) continue;
+            if (item.key().equals(active)) currentPos = enabledIndices.size();
+            enabledIndices.add(i);
+        }
+        if (enabledIndices.isEmpty()) return false;
+        int targetPos = Math.clamp(currentPos + delta, 0, enabledIndices.size() - 1);
+        K nextKey = items.get(enabledIndices.get(targetPos)).key();
+        if (!nextKey.equals(active)) {
+            if (selected == local) local.set(nextKey);
+            listener.accept(nextKey);
+        }
+        return true;
+    }
     /// Current ordered snapshot.
     private @Unmodifiable List<TabItem<K>> items;
     /// Shared source for static and dynamic models.

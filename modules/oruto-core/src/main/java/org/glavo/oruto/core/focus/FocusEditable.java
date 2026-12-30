@@ -12,4 +12,7 @@ public interface FocusEditable {
 
     /// Adjusts by signed steps. A handled step remains consumed at the limits.
     boolean handleEditStep(@Nullable PartId part, int delta);
+
+    /// Optional high-resolution rotary adjustment in fractional detents; returns false to fall back to integer steps.
+    default boolean handleRotaryDelta(@Nullable PartId part, float deltaDetents) { return false; }
 }

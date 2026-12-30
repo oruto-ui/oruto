@@ -51,6 +51,14 @@ public final class SliderWidget extends ThemedControl<SliderWidget> implements F
         return true;
     }
 
+    /// Applies high-resolution continuous rotary adjustment in fractional detents.
+    @Override public boolean handleRotaryDelta(@Nullable PartId part, float deltaDetents) {
+        if (!supportsEditMode(part)) return false;
+        double inc = step == 0 ? (max - min) / 100 : step;
+        update(value() + deltaDetents * inc);
+        return true;
+    }
+
     private final double min, max, step;
     private final ReadableSignal<Double> source;
     private final @Nullable Signal<Double> local;

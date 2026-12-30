@@ -8,6 +8,7 @@ import org.glavo.oruto.platform.android.AndroidHostBridge;
 import org.glavo.oruto.spi.controller.ControllerCapability;
 import org.glavo.oruto.spi.controller.ControllerGlyphStyle;
 import org.glavo.oruto.spi.controller.ControllerInfo;
+import org.glavo.oruto.spi.controller.ControllerKind;
 import org.glavo.oruto.spi.controller.ControllerListener;
 import org.glavo.oruto.spi.controller.GamepadAxis;
 import org.glavo.oruto.spi.controller.GamepadButton;
@@ -38,6 +39,10 @@ public final class AndroidControllers implements ControllerCapability {
     public static final int AXIS_GAS = 22;
     /// Android `AMOTION_EVENT_AXIS_BRAKE`.
     public static final int AXIS_BRAKE = 23;
+    /// Android `AMOTION_EVENT_AXIS_SCROLL` (rotary encoder / crown).
+    public static final int AXIS_SCROLL = 26;
+    /// Android `AINPUT_SOURCE_ROTARY_ENCODER`.
+    public static final int SOURCE_ROTARY_ENCODER = 0x00400000;
 
     /// Outgoing bridge used for motor rumble commands.
     private final AndroidHostBridge bridge;
@@ -55,6 +60,8 @@ public final class AndroidControllers implements ControllerCapability {
         final Map<GamepadButton, Boolean> buttons = new EnumMap<>(GamepadButton.class);
         /// Last reported axis values.
         final Map<GamepadAxis, Float> axes = new EnumMap<>(GamepadAxis.class);
+        /// Previous rotary sample timestamp for velocity estimation.
+        long lastRotaryNanos = Long.MIN_VALUE;
 
         /// Tracks one connected controller.
         DeviceState(ControllerInfo info) {
@@ -91,13 +98,55 @@ public final class AndroidControllers implements ControllerCapability {
 
     /// Registers a newly connected gamepad.
     public void onConnected(long controllerId, String name, int vendorId, int productId, boolean hasRumble) {
+        register(controllerId, name, vendorId, productId, ControllerKind.GAMEPAD, hasRumble);
+    }
+
+    /// Registers a newly connected rotary encoder or digital crown ({@link ControllerKind#ROTARY}).
+    public void onRotaryConnected(long deviceId, String name, int vendorId, int productId) {
+        register(deviceId, name, vendorId, productId, ControllerKind.ROTARY, false);
+    }
+
+    /// Registers a newly connected TV or media directional remote ({@link ControllerKind#REMOTE}).
+    public void onRemoteConnected(long deviceId, String name, int vendorId, int productId) {
+        register(deviceId, name, vendorId, productId, ControllerKind.REMOTE, false);
+    }
+
+    /// Registers a device descriptor with explicit category.
+    private void register(long controllerId, String name, int vendorId, int productId,
+                          ControllerKind kind, boolean hasRumble) {
         var info = new ControllerInfo(
                 controllerId, name, vendorId, productId,
                 Integer.toHexString(vendorId) + ":" + Integer.toHexString(productId),
-                ControllerGlyphStyle.infer(vendorId, productId, name, false),
+                kind, ControllerGlyphStyle.infer(vendorId, productId, name, false),
                 hasRumble, false, false, -1, false, "android");
         devices.put(controllerId, new DeviceState(info));
         if (listener != null) listener.onConnected(info);
+    }
+
+    /// Forwards an Android {@code SOURCE_ROTARY_ENCODER} / {@code AXIS_SCROLL} sample.
+    public void onRotaryMotion(long deviceId, float scrollDelta, long eventTimeNanos) {
+        var state = devices.get(deviceId);
+        if (state == null || scrollDelta == 0f || !Float.isFinite(scrollDelta)) return;
+        float velocity = 0f;
+        if (state.lastRotaryNanos != Long.MIN_VALUE && eventTimeNanos > state.lastRotaryNanos) {
+            float dtSec = (eventTimeNanos - state.lastRotaryNanos) / 1_000_000_000f;
+            if (dtSec > 0f && dtSec < 1f) velocity = scrollDelta / dtSec;
+        }
+        state.lastRotaryNanos = eventTimeNanos;
+        if (listener != null) {
+            listener.onRotaryDelta(state.info.id(), scrollDelta, velocity, eventTimeNanos);
+        }
+    }
+
+    /// Translates an Android TV or D-Pad remote key event into a semantic navigation action.
+    public boolean onRemoteKeyEvent(long deviceId, int action, int keyCode, boolean repeat, long eventTimeNanos) {
+        var state = devices.get(deviceId);
+        @Nullable var nav = AndroidKeyMapper.mapRemoteNavigationAction(keyCode);
+        if (state == null || nav == null || action != AndroidKeyMapper.ACTION_DOWN) return false;
+        if (listener != null) {
+            listener.onNavigationAction(state.info.id(), nav, repeat, eventTimeNanos);
+        }
+        return true;
     }
 
     /// Removes a disconnected gamepad.
