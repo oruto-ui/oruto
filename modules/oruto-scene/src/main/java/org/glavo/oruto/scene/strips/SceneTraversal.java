@@ -118,6 +118,7 @@ public abstract class SceneTraversal implements DisplayListSink {
                 popClip();
             }
             case LayerNode n -> {
+                if (tryReplayCachedLayer(n)) break;
                 beginLayer(n);
                 visit(n.child());
                 popLayer();
@@ -138,6 +139,11 @@ public abstract class SceneTraversal implements DisplayListSink {
                 popTransform();
             }
         }
+    }
+
+    /// Attempts to emit a pre-rasterized representation of {@code node}, returning true to skip visiting its child.
+    protected boolean tryReplayCachedLayer(LayerNode node) {
+        return false;
     }
 
     /// Allows backends to tighten unbounded attachments using retained child geometry.

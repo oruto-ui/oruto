@@ -990,6 +990,34 @@ public abstract class Widget implements LayoutParticipant {
         return property(FIXED);
     }
 
+    /// Opt-in raster cache hint attached only to widgets that request offscreen subtree caching.
+    private static final PropertyKey<org.glavo.oruto.scene.RasterCachePolicy> RASTER_CACHE = new PropertyKey<>();
+
+    /// Returns the opt-in raster cache policy for this widget.
+    public final org.glavo.oruto.scene.RasterCachePolicy rasterCachePolicy() {
+        var policy = property(RASTER_CACHE);
+        return policy == null ? org.glavo.oruto.scene.RasterCachePolicy.NONE : policy;
+    }
+
+    /// Configures the opt-in raster cache hint for this widget's subtree.
+    public final Widget rasterCachePolicy(org.glavo.oruto.scene.RasterCachePolicy policy) {
+        checkMutation();
+        Objects.requireNonNull(policy, "policy");
+        var previous = rasterCachePolicy();
+        if (previous != policy) {
+            setProperty(RASTER_CACHE, policy == org.glavo.oruto.scene.RasterCachePolicy.NONE ? null : policy);
+            markDirty(DirtyDomain.PAINT);
+        }
+        return this;
+    }
+
+    /// Enables or disables static subtree raster caching for this widget.
+    public final Widget cacheStaticRaster(boolean enabled) {
+        return rasterCachePolicy(enabled
+                ? org.glavo.oruto.scene.RasterCachePolicy.STATIC_SUBTREE
+                : org.glavo.oruto.scene.RasterCachePolicy.NONE);
+    }
+
     /// Enables reuse of this immutable scene fragment.
     public final Widget repaintBoundary(boolean enabled) {
         return setProperty(REPAINT, enabled ? Boolean.TRUE : null);

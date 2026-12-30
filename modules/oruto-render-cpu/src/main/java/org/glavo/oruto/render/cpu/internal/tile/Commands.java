@@ -1,6 +1,7 @@
 package org.glavo.oruto.render.cpu.internal.tile;
 
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
@@ -21,6 +22,7 @@ import org.glavo.oruto.scene.GlyphHintingMode;
 import org.glavo.oruto.scene.ImageSampling;
 import org.glavo.oruto.scene.OpticalGlassSpec;
 import org.glavo.oruto.scene.Path;
+import org.glavo.oruto.scene.RasterCachePolicy;
 import org.glavo.oruto.scene.SolidBrush;
 import org.glavo.oruto.scene.Stroke;
 import org.glavo.oruto.scene.SubpixelLayout;
@@ -32,6 +34,7 @@ import org.glavo.oruto.scene.geometry.StrokeExpander;
 import org.glavo.oruto.scene.strips.LineBuffer;
 import org.glavo.oruto.scene.strips.StripRasterizer;
 import org.glavo.oruto.scene.strips.StrokeCoverageCache;
+import org.glavo.oruto.scene.tree.LayerNode;
 import org.glavo.oruto.scene.tree.SceneNode;
 import java.util.Arrays;
 import java.util.Objects;
@@ -81,6 +84,14 @@ final class Commands extends CommandTable {
     GlyphHintingMode hinting = GlyphHintingMode.NONE;
     /// Physical channel layout for this frame, disabled for transparent clears.
     SubpixelLayout order = SubpixelLayout.NONE;
+    /// Active target color space for cache eligibility checks.
+    private ColorSpace targetColorSpace = ColorSpace.SRGB;
+    /// Active color-management policy for cache eligibility checks.
+    private ColorManagementPolicy colorPolicy = ColorManagementPolicy.MANAGED;
+    /// Configured budget for the optional static subtree raster cache (`0` disables caching).
+    long rasterCacheBudgetBytes = StaticSubtreeCache.DEFAULT_BUDGET_BYTES;
+    /// Lazily allocated cache created only when a `STATIC_SUBTREE` layer is encountered.
+    @Nullable StaticSubtreeCache rasterCache;
     /// Root scale used for the text rendering thresholds.
     private float displayScale;
     /// Isolated layers require scalar glyph coverage.
@@ -198,8 +209,16 @@ final class Commands extends CommandTable {
 
     /// Starts a logical frame without borrowing destination storage. Encoding happens at tile output.
     boolean begin(int width, int height, ColorSpace colorSpace, float factor, SceneRenderResources resources, boolean hasText) {
+        return begin(width, height, colorSpace, ColorManagementPolicy.MANAGED, factor, resources, hasText);
+    }
+
+    /// Starts a logical frame with explicit color-management policy for static cache eligibility.
+    boolean begin(int width, int height, ColorSpace colorSpace, ColorManagementPolicy policy,
+                  float factor, SceneRenderResources resources, boolean hasText) {
         if (!(factor > 0) || !Float.isFinite(factor)) throw new IllegalArgumentException("Invalid scale");
         this.resources = resources;
+        this.targetColorSpace = colorSpace;
+        this.colorPolicy = policy;
         this.width = width;
         this.height = height;
         workL = workT = 0;
@@ -597,6 +616,32 @@ final class Commands extends CommandTable {
         if (!visible(dstX, dstY, dstW, dstH, 0)) return;
         image(resources.images().resolve(imageId), dstX, dstY, dstW, dstH, hasSourceRect,
                 srcX, srcY, srcW, srcH, sampling, opacity);
+    }
+
+    /// Replays a cached static subtree bitmap when guardrails allow, skipping child traversal.
+    @Override protected boolean tryReplayCachedLayer(LayerNode node) {
+        if (planning || rasterCacheBudgetBytes <= 0L
+                || node.spec().cachePolicy() != RasterCachePolicy.STATIC_SUBTREE) {
+            return false;
+        }
+        StaticSubtreeCache cache = rasterCache;
+        if (cache == null) {
+            cache = new StaticSubtreeCache();
+            cache.setBudgetBytes(rasterCacheBudgetBytes);
+            cache.beginFrame();
+            rasterCache = cache;
+        }
+        @Nullable var hit = cache.tryResolve(
+                node, pose,
+                matrix[m], matrix[m + 1], matrix[m + 2], matrix[m + 3], matrix[m + 4], matrix[m + 5],
+                workL, workT, workR, workB,
+                targetColorSpace, colorPolicy, hinting, resources, planning);
+        if (hit == null) {
+            return false;
+        }
+        image(hit.image(), hit.dstLocalX(), hit.dstLocalY(), hit.dstLocalW(), hit.dstLocalH(),
+                false, 0f, 0f, 0f, 0f, ImageSampling.NEAREST, effectiveOpacity(node));
+        return true;
     }
 
     /// Uses ordinary image filtering and clip coverage.

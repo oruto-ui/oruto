@@ -79,6 +79,16 @@ public final class CPUSurfacePresenter implements SceneSurfacePresenter {
         this.partialRefreshCount = 0;
     }
 
+    /// Configures the byte budget for the opt-in static subtree raster cache (`0` disables caching).
+    public void configureRasterCache(long maxBudgetBytes) {
+        renderer.configureRasterCache(maxBudgetBytes);
+    }
+
+    /// Returns diagnostic statistics for the opt-in static subtree raster cache.
+    public RasterCacheStats rasterCacheStats() {
+        return renderer.rasterCacheStats();
+    }
+
     /// Releases retained raster scratch storage between presentations.
     @Override public void hibernate() {
         renderer.trimScratchMemory();

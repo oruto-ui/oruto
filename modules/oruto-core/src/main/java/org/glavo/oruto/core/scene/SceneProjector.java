@@ -41,6 +41,7 @@ import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.ImageSampling;
 import org.glavo.oruto.scene.LayerSpec;
 import org.glavo.oruto.scene.NinePatch;
+import org.glavo.oruto.scene.RasterCachePolicy;
 import org.glavo.oruto.scene.RectClip;
 import org.glavo.oruto.scene.Shadow;
 import org.glavo.oruto.spi.host.DisplayMedium;
@@ -461,7 +462,10 @@ public final class SceneProjector {
                 || (flip != null && (flip.transform() != null || flip.clip() != null))
                 || arrival != null;
         boolean clips = widget.isViewportClipBoundary() || widget instanceof Box box && box.clipContent();
-        boolean isBoundary = parentElevated == null || ownRank > 0 || clips || hasOpacityLayer || hasTransformOrClip;
+        RasterCachePolicy cachePolicy = widget.rasterCachePolicy();
+        boolean hasRasterCache = cachePolicy != RasterCachePolicy.NONE;
+        boolean isBoundary = parentElevated == null || ownRank > 0 || clips || hasOpacityLayer
+                || hasTransformOrClip || hasRasterCache;
 
         // Flush extracted overlays after base borders and OverlayPainter chrome, yet inside this node's layers/transforms.
         int flushedMaxRank = 0;
@@ -509,9 +513,11 @@ public final class SceneProjector {
         if (activeOpacity) {
             long slot = widget.styleOpacitySlot();
             tracks.add(new MotionOpacityTrack(slot, Objects.requireNonNull(opacity)));
-            result = new LayerNode(taggedId(id, 8), LayerSpec.opacity(1), result, slot);
+            result = new LayerNode(taggedId(id, 8), LayerSpec.opacity(1).withCachePolicy(cachePolicy), result, slot);
         } else if (alpha != 1f) {
-            result = new LayerNode(id, LayerSpec.opacity(alpha), result);
+            result = new LayerNode(id, LayerSpec.opacity(alpha).withCachePolicy(cachePolicy), result);
+        } else if (hasRasterCache) {
+            result = new LayerNode(taggedId(id, 28), LayerSpec.staticCache(), result);
         }
         if (projected != null && projected.style() != null) {
             var matrix = projected.style();

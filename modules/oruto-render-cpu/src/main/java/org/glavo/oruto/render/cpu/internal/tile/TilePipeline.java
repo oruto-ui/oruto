@@ -12,6 +12,7 @@ import org.glavo.oruto.scene.resource.SceneAlphaMode;
 import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.scene.resource.RenderStats;
 import org.glavo.oruto.render.cpu.CPURenderTarget;
+import org.glavo.oruto.render.cpu.RasterCacheStats;
 import org.glavo.oruto.scene.resource.SceneImageView;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.render.cpu.internal.sdf.BrushEvaluator;
@@ -205,15 +206,42 @@ public final class TilePipeline {
         }
     }
 
+    /// Configures the byte budget for the opt-in static subtree raster cache (`0` disables caching).
+    public void configureRasterCache(long maxBudgetBytes) {
+        if (maxBudgetBytes < 0L) {
+            throw new IllegalArgumentException("Raster cache budget must be non-negative");
+        }
+        t.rasterCacheBudgetBytes = maxBudgetBytes;
+        if (maxBudgetBytes == 0L) {
+            t.rasterCache = null;
+        } else if (t.rasterCache != null) {
+            t.rasterCache.setBudgetBytes(maxBudgetBytes);
+        }
+    }
+
+    /// Returns diagnostic statistics for the opt-in static subtree raster cache.
+    public RasterCacheStats rasterCacheStats() {
+        @Nullable var cache = t.rasterCache;
+        if (cache == null) {
+            return t.rasterCacheBudgetBytes == 0L
+                    ? RasterCacheStats.EMPTY
+                    : new RasterCacheStats(0L, 0L, 0L, 0L, 0, 0L, t.rasterCacheBudgetBytes);
+        }
+        return cache.stats();
+    }
+
     /// Flattens once in full-frame coordinates. Wide bands may need commands outside initial damage.
     private void prepare(@Nullable Scene scene, @Nullable DisplayList list, Color clear, float factor,
                          int width, int height, ColorSpace colorSpace, SceneRenderResources resources,
                          @Nullable EvaluatedPose pose, @Nullable DamageRegion damage, boolean limit) {
         t.usePose(pose);
         t.order = clear.alpha() == 1 ? order : SubpixelLayout.NONE;
+        if (t.rasterCache != null) {
+            t.rasterCache.beginFrame();
+        }
         boolean hasText = scene != null ? !scene.fontDependencies().isEmpty()
                 : !Objects.requireNonNull(list).fontDependencies().isEmpty();
-        boolean bounded = t.begin(width, height, colorSpace, factor, resources, hasText) && limit;
+        boolean bounded = t.begin(width, height, colorSpace, colorPolicy, factor, resources, hasText) && limit;
         bins.select(t, factor, damage);
         if (scene != null) {
             if (bounded) {
@@ -265,6 +293,9 @@ public final class TilePipeline {
 
     /// Drops borrowed references after the final worker joins.
     private void release() {
+        if (t.rasterCache != null) {
+            t.rasterCache.endFrame();
+        }
         t.usePose(null);
         output.release();
         t.release();

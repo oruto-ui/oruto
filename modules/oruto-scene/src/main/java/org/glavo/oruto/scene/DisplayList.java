@@ -30,6 +30,8 @@ public final class DisplayList {
     private final Rect bounds;
     /// Whether a layer can modify the background outside the recorded geometry.
     private final boolean unboundedWrites;
+    /// Whether this fragment or any nested child draws an external surface.
+    private final boolean hasExternalSurfaces;
     /// Source area sampled by optical glass in this fragment.
     private final Rect lensArea;
     /// Maximum blur radius of any unclipped backdrop blur layer inside this fragment.
@@ -50,6 +52,7 @@ public final class DisplayList {
         refs = Arrays.copyOf(tape.refs, tape.references);
         bounds = tape.bounds;
         unboundedWrites = tape.unboundedWrites;
+        hasExternalSurfaces = tape.hasExternalSurfaces;
         lensArea = tape.lensArea;
         unboundedLensRadius = tape.unboundedLensRadius;
         images = Set.copyOf(tape.images);
@@ -83,6 +86,11 @@ public final class DisplayList {
     /// Whether writes may extend to the enclosing clip regardless of [#bounds()].
     public boolean hasUnboundedWrites() {
         return unboundedWrites;
+    }
+
+    /// Whether this fragment or any nested fragment draws an external surface.
+    public boolean hasExternalSurfaces() {
+        return hasExternalSurfaces;
     }
 
     /// Conservative backdrop dependencies, including nested fragments.

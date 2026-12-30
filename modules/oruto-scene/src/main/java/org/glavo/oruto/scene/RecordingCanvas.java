@@ -326,6 +326,7 @@ final class RecordingCanvas implements Canvas {
             if (!child.lensArea().isEmpty())
                 tape.lensArea = tape.lensArea.union(tape.transform.transformBounds(child.lensArea()));
             if (child.hasUnboundedLens()) includeBlur(child.unboundedLensRadius());
+            if (child.hasExternalSurfaces()) tape.hasExternalSurfaces = true;
             tape.emit(DRAW_DISPLAY_LIST);
             tape.ref(child);
             tape.images.addAll(child.imageDependencies());
@@ -369,6 +370,7 @@ final class RecordingCanvas implements Canvas {
         check();
         if (!(opacity >= 0 && opacity <= 1)) throw new IllegalArgumentException("Invalid opacity");
         include(destination);
+        tape.hasExternalSurfaces = true;
         tape.emit(EXTERNAL);
         tape.ref(new Tape.External(Objects.requireNonNull(id), revision, destination,
                 Objects.requireNonNull(sampling), opacity, visible(destination)));

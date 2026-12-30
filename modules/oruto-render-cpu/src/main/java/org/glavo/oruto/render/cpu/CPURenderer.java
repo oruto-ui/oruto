@@ -38,6 +38,8 @@ public final class CPURenderer {
     private ColorManagementPolicy colorPolicy = ColorManagementPolicy.MANAGED;
     /// Active SDR reference white luminance in nits.
     private float sdrWhiteNits = Color.REFERENCE_SDR_WHITE_NITS;
+    /// Byte budget preserved across scratch resets for the opt-in static subtree raster cache.
+    private long rasterCacheBudgetBytes = 16L * 1024 * 1024;
     /// Requested maximum concurrency including the caller.
     private final int parallelism;
     /// Mutable scratch storage retained until trimmed.
@@ -118,6 +120,21 @@ public final class CPURenderer {
         pipeline = new TilePipeline(parallelism);
         pipeline.configureText(order, hinting);
         pipeline.configureColor(targetHeadroom, sdrWhiteNits, toneMapping, colorPolicy);
+        pipeline.configureRasterCache(rasterCacheBudgetBytes);
+    }
+
+    /// Configures the byte budget for the opt-in static subtree raster cache (`0` disables caching).
+    public void configureRasterCache(long maxBudgetBytes) {
+        if (maxBudgetBytes < 0L) {
+            throw new IllegalArgumentException("Raster cache budget must be non-negative");
+        }
+        this.rasterCacheBudgetBytes = maxBudgetBytes;
+        pipeline.configureRasterCache(maxBudgetBytes);
+    }
+
+    /// Returns diagnostic statistics for the opt-in static subtree raster cache.
+    public RasterCacheStats rasterCacheStats() {
+        return pipeline.rasterCacheStats();
     }
 
     /// Selects physical text rasterization for subsequent frames. Repaint the entire target after changes.
