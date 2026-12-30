@@ -13,6 +13,8 @@ import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.style.StyleBuilder;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.core.style.StyleSheet;
+import org.glavo.oruto.scene.ImageSampling;
+import org.glavo.oruto.scene.NinePatch;
 import java.util.Objects;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -35,6 +37,38 @@ public final class Box extends ContainerWidget {
     /// Effective backdrop lens.
     public @Nullable org.glavo.oruto.scene.OpticalGlassSpec opticalGlass() {
         return glass != null ? glass : presented(StyleKey.OPTICAL_GLASS).orElse(null);
+    }
+
+    /// Optional 9-patch background rendered above background fills and below borders and children.
+    private @Nullable NinePatch ninePatchBackground;
+    /// Sampling filter for {@link #ninePatchBackground}.
+    private ImageSampling ninePatchSampling = ImageSampling.LINEAR;
+
+    /// Attaches or clears a 9-patch background using linear filtering.
+    public Box ninePatchBackground(@Nullable NinePatch patch) {
+        return ninePatchBackground(patch, ImageSampling.LINEAR);
+    }
+
+    /// Attaches or clears a 9-patch background with an explicit sampling filter.
+    public Box ninePatchBackground(@Nullable NinePatch patch, ImageSampling sampling) {
+        checkMutation();
+        Objects.requireNonNull(sampling, "sampling");
+        if (!Objects.equals(ninePatchBackground, patch) || ninePatchSampling != sampling) {
+            ninePatchBackground = patch;
+            ninePatchSampling = sampling;
+            markDirty(DirtyDomain.PAINT);
+        }
+        return this;
+    }
+
+    /// Returns the active 9-patch background specification, or `null` when unset.
+    public @Nullable NinePatch ninePatchBackground() {
+        return ninePatchBackground;
+    }
+
+    /// Returns the sampling filter applied to {@link #ninePatchBackground()}.
+    public ImageSampling ninePatchSampling() {
+        return ninePatchSampling;
     }
 
     /// Preferred logical width or NaN for content sizing.

@@ -12,9 +12,14 @@ import org.jetbrains.annotations.Nullable;
 
 /// Freezes a departing branch at a single sample, sharing only immutable display lists and resources.
 @NotNullByDefault
-final class GhostSnapshot {
+public final class GhostSnapshot {
     /// Negative identities are disjoint from live widgets and their positive role tags.
     private long next = Long.MIN_VALUE;
+
+    /// Freezes {@code source} and all of its descendants at {@code pose}, eliminating live composition slots.
+    public static SceneNode freezeSubtree(SceneNode source, EvaluatedPose pose) {
+        return new GhostSnapshot().freeze(source, pose);
+    }
 
     /// Allocates a unique identity even when several generations of the same widget overlap.
     long id() { return next++; }

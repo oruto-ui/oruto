@@ -20,7 +20,9 @@ public final class DragPreview {
         /// Caller-supplied pure-vector drawing callback with fixed logical size.
         CUSTOM,
         /// Lightweight fallback preview sourced from a widget's accessible name.
-        WIDGET
+        WIDGET,
+        /// Frozen vector subtree snapshot captured from a mounted widget when the drag begins.
+        SNAPSHOT
     }
 
     /// Preview mode.
@@ -68,6 +70,16 @@ public final class DragPreview {
         Objects.requireNonNull(hotspot, "hotspot");
         @Nullable String name = previewWidget.semanticName();
         return new DragPreview(Kind.WIDGET, name != null && !name.isBlank() ? name : "Item",
+                new Size(0, 0), hotspot, null, previewWidget);
+    }
+
+    /// Creates a preview capturing a frozen immutable vector snapshot of {@code previewWidget}
+    /// when the drag starts (falling back to a label badge if unmounted or uncommitted).
+    public static DragPreview snapshot(Widget previewWidget, Point hotspot) {
+        Objects.requireNonNull(previewWidget, "previewWidget");
+        Objects.requireNonNull(hotspot, "hotspot");
+        @Nullable String name = previewWidget.semanticName();
+        return new DragPreview(Kind.SNAPSHOT, name != null && !name.isBlank() ? name : "Item",
                 new Size(0, 0), hotspot, null, previewWidget);
     }
 

@@ -40,6 +40,7 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.scene.ImageSampling;
 import org.glavo.oruto.scene.LayerSpec;
+import org.glavo.oruto.scene.NinePatch;
 import org.glavo.oruto.scene.RectClip;
 import org.glavo.oruto.scene.Shadow;
 import org.glavo.oruto.spi.host.DisplayMedium;
@@ -211,7 +212,7 @@ public final class SceneProjector {
     /// Projects all independent motion against one host timestamp.
     public Scene stage(@Nullable Widget root, long version, Size viewport, float scale, Color background,
                        @Nullable Consumer<Canvas> topOverlay, long frameTimeNanos) {
-        return stageWithOrder(root, version, viewport, scale, background, topOverlay, frameTimeNanos, null);
+        return stageWithOrder(root, version, viewport, scale, background, topOverlay, null, null, frameTimeNanos, null);
     }
 
     /// Projection visits and recordings in the latest stage.
@@ -231,8 +232,9 @@ public final class SceneProjector {
 
     /// Uses the host's elevated branches when available.
     private Scene stageWithOrder(@Nullable Widget root, long version, Size viewport, float scale, Color background,
-                                 @Nullable Consumer<Canvas> topOverlay, long frameTimeNanos,
-                                 @Nullable PaintOrder precomputedOrder) {
+                                 @Nullable Consumer<Canvas> topOverlay,
+                                 @Nullable SceneNode overlayNode, @Nullable Point overlayOffset,
+                                 long frameTimeNanos, @Nullable PaintOrder precomputedOrder) {
         lastProjectedNodes = lastRecordedDisplayLists = 0;
         staged.clear();
         pendingTransforms = null;
@@ -248,6 +250,12 @@ public final class SceneProjector {
             if (precomputedOrder == null && root != null) order.index(root);
             var node = root == null ? new GroupNode(0, List.of()) : visit(root, scale, order, null, null);
             if (transitions != null) node = transitions.overlay(node, tracks);
+            if (overlayNode != null && overlayOffset != null) {
+                var moved = new TransformNode(Long.MAX_VALUE - 2,
+                        Affine.translate(overlayOffset.x(), overlayOffset.y()), overlayNode);
+                var translucent = new LayerNode(Long.MAX_VALUE - 3, LayerSpec.opacity(0.88f), moved);
+                node = new GroupNode(Long.MAX_VALUE - 4, List.of(node, translucent));
+            }
             if (topOverlay != null) {
                 var overlayList = recordList(topOverlay);
                 if (!overlayList.isEmpty()) {
@@ -630,18 +638,20 @@ public final class SceneProjector {
             case Component component when component.paintsDecoration() ->
                     new Decoration(RoundedRect.of(area, component.presented(CORNER_RADII)), null,
                             ePaper ? NO_SHADOW : component.presented(SHADOW), component.presented(BACKGROUND),
+                            null, ImageSampling.LINEAR,
                             component.presented(BORDER_WIDTH), component.presented(BORDER_COLOR), true);
             case Box box -> new Decoration(RoundedRect.of(area, box.presented(CORNER_RADII)),
                     ePaper ? null : box.opticalGlass(), ePaper ? NO_SHADOW : box.presented(SHADOW),
-                    box.presented(BACKGROUND),
+                    box.presented(BACKGROUND), box.ninePatchBackground(), box.ninePatchSampling(),
                     box.children().isEmpty() ? box.borderWidth().toLogical(scale) : 0f,
                     box.presented(BORDER_COLOR), box.children().isEmpty());
             case TextWidget text -> new Text(Objects.requireNonNull(text.lastLayoutResult(), "Missing text layout"),
                     text.presented(FOREGROUND), null);
             case RichTextWidget text -> new Text(Objects.requireNonNull(text.lastLayoutResult()),
                     text.presented(FOREGROUND), text.highlights());
-            case ImageWidget image -> new Image(area, image.imageId(), image.intrinsicSize(),
-                    image.fit(), image.sampling());
+            case ImageWidget image -> image.ninePatch() != null
+                    ? new NinePatchImage(area, image.ninePatch(), image.sampling())
+                    : new Image(area, image.imageId(), image.intrinsicSize(), image.fit(), image.sampling());
             default -> null;
         };
     }
@@ -659,7 +669,8 @@ public final class SceneProjector {
     /// Rounded decoration with a border entirely inside the snapped outer bounds.
     @NotNullByDefault
     private record Decoration(RoundedRect shape, @Nullable org.glavo.oruto.scene.OpticalGlassSpec glass, Shadow shadow,
-                              Brush background, float width, Color border, boolean includeForeground)
+                              Brush background, @Nullable NinePatch ninePatch, ImageSampling ninePatchSampling,
+                              float width, Color border, boolean includeForeground)
             implements Consumer<Canvas> {
         /// Keeps inset shadows above the background and outside shadows below it.
         @Override
@@ -670,7 +681,21 @@ public final class SceneProjector {
             if (!(background instanceof SolidBrush solid) || solid.color().alpha() > 0) {
                 canvas.fillRoundedRect(shape, background);
             }
+            if (ninePatch != null) {
+                canvas.drawNinePatch(ninePatch, shape.bounds(), ninePatchSampling, 1f);
+            }
             if (includeForeground) paintForeground(canvas, shape, shadow, width, border);
+        }
+    }
+
+    /// 9-patch border-slice image filling the widget area directly.
+    @NotNullByDefault
+    private record NinePatchImage(Rect area, NinePatch patch, ImageSampling sampling) implements Consumer<Canvas> {
+        /// Expands the 9-patch specification across the allocated widget bounds.
+        @Override
+        public void accept(Canvas canvas) {
+            if (area.isEmpty()) return;
+            canvas.drawNinePatch(patch, area, sampling, 1f);
         }
     }
 

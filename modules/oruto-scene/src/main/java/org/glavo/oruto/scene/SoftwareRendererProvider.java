@@ -1,6 +1,7 @@
 package org.glavo.oruto.scene;
 
 import java.lang.foreign.MemorySegment;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.tree.Scene;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -19,4 +20,11 @@ public interface SoftwareRendererProvider {
     /// Renders {@code scene} into an opaque RGBA8 sRGB memory buffer using the given byte stride.
     void renderToBuffer(Scene scene, SceneRenderResources resources,
                         MemorySegment rgbaBuffer, int width, int height, int strideBytes);
+
+    /// Renders {@code scene} into an RGBA8 sRGB memory buffer using the requested alpha mode.
+    default void renderToBuffer(Scene scene, SceneRenderResources resources,
+                                MemorySegment rgbaBuffer, int width, int height, int strideBytes,
+                                SceneAlphaMode alphaMode) {
+        renderToBuffer(scene, resources, rgbaBuffer, width, height, strideBytes);
+    }
 }

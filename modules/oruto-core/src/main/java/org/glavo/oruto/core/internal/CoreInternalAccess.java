@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetHost;
@@ -11,6 +12,7 @@ import org.glavo.oruto.core.input.HitTestSnapshot;
 import org.glavo.oruto.core.scene.SceneProjector;
 import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.tree.Scene;
+import org.glavo.oruto.scene.tree.SceneNode;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.UnmodifiableView;
@@ -49,8 +51,9 @@ public final class CoreInternalAccess {
     public interface SceneStageAccess {
         /// Stages the next immutable scene snapshot.
         Scene stage(SceneProjector projector, @Nullable Widget root, long version, Size viewport, float scale,
-                    Color background, @Nullable Consumer<Canvas> topOverlay, long frameTimeNanos,
-                    @Nullable PaintOrder precomputedOrder);
+                    Color background, @Nullable Consumer<Canvas> topOverlay,
+                    @Nullable SceneNode overlayNode, @Nullable Point overlayOffset,
+                    long frameTimeNanos, @Nullable PaintOrder precomputedOrder);
     }
 
     /// Hook constructing a {@link HitTestSnapshot} with precomputed order and visual transforms.
@@ -119,9 +122,18 @@ public final class CoreInternalAccess {
     public static Scene stageScene(SceneProjector projector, @Nullable Widget root, long version, Size viewport,
                                    float scale, Color background, @Nullable Consumer<Canvas> topOverlay,
                                    long frameTimeNanos, @Nullable PaintOrder precomputedOrder) {
+        return stageScene(projector, root, version, viewport, scale, background, topOverlay,
+                null, null, frameTimeNanos, precomputedOrder);
+    }
+
+    /// Stages a scene snapshot with an optional frozen subtree overlay node and precomputed paint order.
+    public static Scene stageScene(SceneProjector projector, @Nullable Widget root, long version, Size viewport,
+                                   float scale, Color background, @Nullable Consumer<Canvas> topOverlay,
+                                   @Nullable SceneNode overlayNode, @Nullable Point overlayOffset,
+                                   long frameTimeNanos, @Nullable PaintOrder precomputedOrder) {
         return Objects.requireNonNull(sceneStage, "SceneProjector access not initialized")
-                .stage(projector, root, version, viewport, scale, background, topOverlay, frameTimeNanos,
-                        precomputedOrder);
+                .stage(projector, root, version, viewport, scale, background, topOverlay,
+                        overlayNode, overlayOffset, frameTimeNanos, precomputedOrder);
     }
 
     /// Constructs a hit-test snapshot sharing precomputed ordering, visual transforms, and timestamp.

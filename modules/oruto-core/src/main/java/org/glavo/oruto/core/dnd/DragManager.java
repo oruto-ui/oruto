@@ -2,6 +2,7 @@ package org.glavo.oruto.core.dnd;
 
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Affine;
+import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.reactive.BooleanSignal;
@@ -15,7 +16,9 @@ import org.glavo.oruto.core.DeadlineScheduler;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.FrameTicker;
 import org.glavo.oruto.core.MountId;
+import org.glavo.oruto.core.SubtreeSnapshotOptions;
 import org.glavo.oruto.core.UIRuntime;
+import org.glavo.oruto.core.WidgetSnapshot;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
 import org.glavo.oruto.core.environment.Environment;
@@ -38,6 +41,7 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.Path;
 import org.glavo.oruto.scene.Shadow;
 import org.glavo.oruto.scene.Stroke;
+import org.glavo.oruto.scene.tree.SceneNode;
 import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.text.FontFallbackChain;
 import org.glavo.oruto.text.FontSlant;
@@ -136,6 +140,12 @@ public final class DragManager {
         @Nullable WidgetDropHandler targetHandler;
         /// Effect returned by the latest enter/over call on {@link #target}.
         DragEffect effect = DragEffect.NONE;
+        /// Frozen vector subtree node when previewing {@link DragPreview.Kind#SNAPSHOT}.
+        @Nullable SceneNode snapshotNode;
+        /// Logical dimensions of {@link #snapshotNode}.
+        float snapshotWidth;
+        /// Visual top-left offset of {@link #snapshotNode} relative to the pointer.
+        @Nullable Point snapshotOffset;
 
         /// Initializes an active drag session.
         Active(GestureArenaEntry entry, DragSourceHandler handler, DragStartRequest request, PointerEvent trigger) {
@@ -287,6 +297,21 @@ public final class DragManager {
         return active != null && active.request.preview() != null ? overlayPainter : null;
     }
 
+    /// Returns the frozen vector subtree overlay node while dragging a snapshot preview, or `null`.
+    public @Nullable SceneNode overlayNode() {
+        @Nullable Active session = active;
+        return session == null ? null : session.snapshotNode;
+    }
+
+    /// Returns the logical translation applied to {@link #overlayNode()}, or `null` when absent.
+    public @Nullable Point overlayOffset() {
+        @Nullable Active session = active;
+        if (session == null || session.snapshotNode == null || session.snapshotOffset == null) {
+            return null;
+        }
+        return new Point(session.x - session.snapshotOffset.x(), session.y - session.snapshotOffset.y());
+    }
+
     /// Cancels any active drag operation and notifies both target and source handlers cleanly.
     public void cancel() {
         runtime.checkThread();
@@ -387,6 +412,7 @@ public final class DragManager {
             remove(pending);
             var session = new Active(entry, Objects.requireNonNull(pending.handler),
                     Objects.requireNonNull(pending.request), pending.last);
+            captureSnapshotPreview(session);
             var frame = Objects.requireNonNull(runtime.lastHitTestSnapshot());
             active = session;
             clearCachedLabel();
@@ -766,6 +792,30 @@ public final class DragManager {
         }
     }
 
+    /// Attempts to freeze a live widget subtree for {@link DragPreview.Kind#SNAPSHOT}, falling back silently.
+    private void captureSnapshotPreview(Active session) {
+        @Nullable DragPreview preview = session.request.preview();
+        if (preview == null || preview.kind() != DragPreview.Kind.SNAPSHOT) {
+            return;
+        }
+        @Nullable Widget target = preview.previewWidget();
+        if (target == null || !target.isMounted()) {
+            return;
+        }
+        try {
+            WidgetSnapshot snapshot = runtime.captureSubtreeScene(target, SubtreeSnapshotOptions.visualOverflow());
+            if (!snapshot.isEmpty()) {
+                session.snapshotNode = snapshot.scene().root();
+                session.snapshotWidth = snapshot.captureBounds().width();
+                float dx = snapshot.sourceBounds().x() - snapshot.captureBounds().x();
+                float dy = snapshot.sourceBounds().y() - snapshot.captureBounds().y();
+                session.snapshotOffset = new Point(preview.hotspot().x() + dx, preview.hotspot().y() + dy);
+            }
+        } catch (IllegalArgumentException | IllegalStateException ignored) {
+            // Fall back cleanly to the compact pill label badge.
+        }
+    }
+
     /// Discards cached label shaping state.
     private void clearCachedLabel() {
         cachedLabelText = null;
@@ -783,6 +833,16 @@ public final class DragManager {
         float oy = session.y - preview.hotspot().y();
         boolean dark = isDarkTheme();
         switch (preview.kind()) {
+            case SNAPSHOT -> {
+                if (session.snapshotNode != null && session.snapshotOffset != null) {
+                    float sx = session.x - session.snapshotOffset.x();
+                    float sy = session.y - session.snapshotOffset.y();
+                    canvas.withTransform(Affine.translate(sx, sy), t ->
+                            paintEffectBadge(t, session.snapshotWidth, 0f, session.effect));
+                    return;
+                }
+                paintLabelPreview(canvas, preview, session, ox, oy, dark);
+            }
             case CUSTOM -> {
                 var size = preview.size();
                 var painter = Objects.requireNonNull(preview.painter());
@@ -791,33 +851,37 @@ public final class DragManager {
                     paintEffectBadge(t, size.width(), 0f, session.effect);
                 }));
             }
-            case LABEL, WIDGET -> {
-                String text = preview.labelText() == null ? "Item" : preview.labelText();
-                @Nullable TextLayoutResult layout = shapePreviewLabel(text);
-                float padX = 12f, padY = 6f;
-                float textW = layout == null ? Math.max(48f, Math.min(200f, text.length() * 7.5f)) : layout.extent().width();
-                float textH = layout == null ? 16f : Math.max(16f, layout.extent().height());
-                float w = textW + padX * 2f;
-                float h = textH + padY * 2f;
-                var pill = RoundedRect.of(0, 0, w, h, 8f);
-                Color bg = dark ? Color.argb8(0xEB222733) : Color.argb8(0xEBFFFFFF);
-                Color border = dark ? Color.argb8(0x55FFFFFF) : Color.argb8(0x28101828);
-                Color fg = dark ? Color.argb8(0xFFF3F6FC) : Color.argb8(0xFF182030);
-                var shadow = new Shadow(0f, 6f, 16f, 0f, Color.argb8(dark ? 0x66000000 : 0x260F172A), false);
-                canvas.withOpacity(0.92f, c -> c.withTransform(Affine.translate(ox, oy), t -> {
-                    t.drawShadow(pill, shadow);
-                    t.fillRoundedRect(pill, Brush.solid(bg));
-                    t.strokeRoundedRect(pill, 1f, Brush.solid(border));
-                    if (layout != null) {
-                        var brush = Brush.solid(fg);
-                        for (var span : layout.positionedGlyphRuns()) {
-                            t.drawGlyphRun(span.glyphRun(), padX, padY, brush);
-                        }
-                    }
-                    paintEffectBadge(t, w, 0f, session.effect);
-                }));
-            }
+            case LABEL, WIDGET -> paintLabelPreview(canvas, preview, session, ox, oy, dark);
         }
+    }
+
+    /// Draws the elevated pill badge preview for label, widget, or snapshot-fallback drags.
+    private void paintLabelPreview(Canvas canvas, DragPreview preview, Active session,
+                                   float ox, float oy, boolean dark) {
+        String text = preview.labelText() == null ? "Item" : preview.labelText();
+        @Nullable TextLayoutResult layout = shapePreviewLabel(text);
+        float padX = 12f, padY = 6f;
+        float textW = layout == null ? Math.max(48f, Math.min(200f, text.length() * 7.5f)) : layout.extent().width();
+        float textH = layout == null ? 16f : Math.max(16f, layout.extent().height());
+        float w = textW + padX * 2f;
+        float h = textH + padY * 2f;
+        var pill = RoundedRect.of(0, 0, w, h, 8f);
+        Color bg = dark ? Color.argb8(0xEB222733) : Color.argb8(0xEBFFFFFF);
+        Color border = dark ? Color.argb8(0x55FFFFFF) : Color.argb8(0x28101828);
+        Color fg = dark ? Color.argb8(0xFFF3F6FC) : Color.argb8(0xFF182030);
+        var shadow = new Shadow(0f, 6f, 16f, 0f, Color.argb8(dark ? 0x66000000 : 0x260F172A), false);
+        canvas.withOpacity(0.92f, c -> c.withTransform(Affine.translate(ox, oy), t -> {
+            t.drawShadow(pill, shadow);
+            t.fillRoundedRect(pill, Brush.solid(bg));
+            t.strokeRoundedRect(pill, 1f, Brush.solid(border));
+            if (layout != null) {
+                var brush = Brush.solid(fg);
+                for (var span : layout.positionedGlyphRuns()) {
+                    t.drawGlyphRun(span.glyphRun(), padX, padY, brush);
+                }
+            }
+            paintEffectBadge(t, w, 0f, session.effect);
+        }));
     }
 
     /// Draws a pure-vector transfer effect indicator at the top-right corner of the preview.

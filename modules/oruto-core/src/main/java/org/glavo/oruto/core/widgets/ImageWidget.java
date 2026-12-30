@@ -10,8 +10,10 @@ import org.glavo.oruto.core.layout.IntrinsicKind;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.scene.ImageSampling;
+import org.glavo.oruto.scene.NinePatch;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
 
 /// A logical image reference. The intrinsic size also defines the coordinate space for source crops.
 @NotNullByDefault
@@ -24,6 +26,8 @@ public final class ImageWidget extends Widget {
     private ImageFit fit = ImageFit.CONTAIN;
     /// Reconstruction filter.
     private ImageSampling sampling = ImageSampling.LINEAR;
+    /// Optional 9-patch border-slice specification sharing {@link #imageId}.
+    private @Nullable NinePatch ninePatch;
 
     /// Creates a centered, aspect-preserving image.
     public ImageWidget(ImageResourceId imageId, Size intrinsicSize) {
@@ -34,6 +38,33 @@ public final class ImageWidget extends Widget {
     /// Creates an image without reading its backing resource.
     public static ImageWidget of(ImageResourceId id, Size size) {
         return new ImageWidget(id, size);
+    }
+
+    /// Creates a 9-patch border-slice image widget using the patch's scaled intrinsic size.
+    public static ImageWidget ofNinePatch(NinePatch patch) {
+        Objects.requireNonNull(patch, "patch");
+        var widget = new ImageWidget(patch.imageId(), patch.intrinsicLogicalSize());
+        widget.ninePatch = patch;
+        return widget;
+    }
+
+    /// Returns the active 9-patch specification, or `null` for standard image fitting.
+    public @Nullable NinePatch ninePatch() {
+        return ninePatch;
+    }
+
+    /// Attaches or clears a 9-patch specification referencing the same {@link #imageId()}.
+    public ImageWidget ninePatch(@Nullable NinePatch value) {
+        checkMutation();
+        if (value != null && !value.imageId().equals(imageId)) {
+            throw new IllegalArgumentException("NinePatch imageId must match ImageWidget imageId");
+        }
+        if (!Objects.equals(ninePatch, value)) {
+            ninePatch = value;
+            markDirty(DirtyDomain.LAYOUT);
+            markDirty(DirtyDomain.PAINT);
+        }
+        return this;
     }
 
     /// Renderer resource identity.
@@ -76,9 +107,13 @@ public final class ImageWidget extends Widget {
         return this;
     }
 
-    /// Preserves aspect ratio under loose constraints whenever possible.
+    /// Preserves aspect ratio under loose constraints whenever possible; 9-patch widgets stretch freely.
     @Override
     public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {
+        if (ninePatch != null) {
+            Size size = constraints.constrain(intrinsicSize);
+            return LayoutMetrics.of(size.width(), size.height());
+        }
         Size preferred = intrinsicSize;
         if (!preferred.isEmpty()) {
             float w = preferred.width(), h = preferred.height();

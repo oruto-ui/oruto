@@ -26,8 +26,16 @@ public final class CPUSoftwareRendererProvider implements SoftwareRendererProvid
     @Override
     public void renderToBuffer(Scene scene, SceneRenderResources resources,
                                MemorySegment rgbaBuffer, int width, int height, int strideBytes) {
+        renderToBuffer(scene, resources, rgbaBuffer, width, height, strideBytes, SceneAlphaMode.OPAQUE);
+    }
+
+    /// Renders {@code scene} into an RGBA8 sRGB buffer using the requested alpha mode.
+    @Override
+    public void renderToBuffer(Scene scene, SceneRenderResources resources,
+                               MemorySegment rgbaBuffer, int width, int height, int strideBytes,
+                               SceneAlphaMode alphaMode) {
         var target = CPURenderTarget.of(rgbaBuffer, width, height, strideBytes,
-                ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.OPAQUE, ColorSpace.SRGB);
+                ScenePixelFormat.RGBA8_UNORM, alphaMode, ColorSpace.SRGB);
         new CPURenderer().render(scene, target, resources);
     }
 }

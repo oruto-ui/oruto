@@ -3,6 +3,13 @@ package org.glavo.oruto.core;
 import org.glavo.oruto.core.animation.AnimationTransaction;
 import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.style.TransitionSpec;
+import org.glavo.oruto.base.geometry.Affine;
+import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.core.internal.GhostSnapshot;
+import org.glavo.oruto.scene.composition.EvaluatedPose;
+import org.glavo.oruto.scene.tree.GroupNode;
+import org.glavo.oruto.scene.tree.SceneNode;
+import org.glavo.oruto.scene.tree.TransformNode;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.EffectScope;
@@ -506,6 +513,62 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
         return scene;
     }
 
+    /// Captures a standalone, origin-shifted vector snapshot of {@code target} using default options.
+    public WidgetSnapshot captureSubtreeScene(Widget target) {
+        return captureSubtreeScene(target, null, SubtreeSnapshotOptions.defaults());
+    }
+
+    /// Captures a standalone, origin-shifted vector snapshot of {@code target} using {@code options}.
+    public WidgetSnapshot captureSubtreeScene(Widget target, SubtreeSnapshotOptions options) {
+        return captureSubtreeScene(target, null, options);
+    }
+
+    /// Captures a standalone, origin-shifted, pose-frozen vector snapshot of {@code target}.
+    public WidgetSnapshot captureSubtreeScene(Widget target, @Nullable EvaluatedPose pose,
+                                              SubtreeSnapshotOptions options) {
+        checkThread();
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(options, "options");
+        if (!target.isMounted()) {
+            throw new IllegalArgumentException("Target widget is not mounted");
+        }
+        @Nullable Widget walk = target;
+        while (walk != null && walk.parent() != null) {
+            walk = walk.parent();
+        }
+        if (walk != root()) {
+            throw new IllegalArgumentException("Target widget belongs to a different UIRuntime");
+        }
+        @Nullable Scene currentScene = scene;
+        if (currentScene == null) {
+            throw new IllegalStateException("Target widget has no committed scene node; commit the runtime first");
+        }
+        @Nullable SceneNode source = projector.lastNode(target);
+        if (source == null) {
+            throw new IllegalStateException("Target widget has no committed scene node; commit the runtime first");
+        }
+        EvaluatedPose effectivePose = pose != null ? pose
+                : currentScene.hasCompositionTracks()
+                        ? EvaluatedPose.sample(currentScene.compositionTracks(), compositionTimeNanos)
+                        : EvaluatedPose.EMPTY;
+        SceneNode frozen = GhostSnapshot.freezeSubtree(source, effectivePose);
+        Rect sourceBounds = projector.lastBounds(target);
+        Rect rawBounds = options.includeVisualOverflow()
+                ? sourceBounds.union(frozen.localBounds())
+                : sourceBounds;
+        Rect captureBounds = rawBounds.isEmpty()
+                ? Rect.EMPTY
+                : rawBounds.outset(options.padding(), options.padding());
+        float effectiveScale = options.scaleFactor() > 0f ? options.scaleFactor() : scale;
+        SceneNode shiftedRoot = captureBounds.isEmpty()
+                ? new GroupNode(Long.MIN_VALUE, List.of())
+                : new TransformNode(Long.MIN_VALUE,
+                        Affine.translate(-captureBounds.x(), -captureBounds.y()), frozen);
+        Scene snapshotScene = Scene.of(commitVersion(), captureBounds.size(), effectiveScale,
+                options.backgroundColor(), shiftedRoot);
+        return new WidgetSnapshot(snapshotScene, sourceBounds, captureBounds, effectiveScale);
+    }
+
     /// Supplies retained-node diagnostics for the current surface.
     public SceneProjector sceneProjector() {
         checkThread();
@@ -722,7 +785,8 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
                     try {
                         var order = CoreInternalAccess.buildPaintOrder(this);
                         candidate = CoreInternalAccess.stageScene(projector, activeRoot, commitVersion() + 1, size,
-                                scale, background, drag.overlayPainter(), compositionTimeNanos, order);
+                                scale, background, drag.overlayPainter(),
+                                drag.overlayNode(), drag.overlayOffset(), compositionTimeNanos, order);
                         boolean reuseHits = hits != null && !hitGeometryDirty && !projector.transformsChanged()
                                 && hits.surfaceGeneration() == surfaceGeneration
                                 && (pending & DirtyDomain.STRUCTURE.mask()) == 0

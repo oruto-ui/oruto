@@ -13,10 +13,14 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.base.resource.ImageResourceId;
 import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.SubtreeSnapshotOptions;
+import org.glavo.oruto.core.WidgetSnapshot;
 import org.glavo.oruto.core.animation.AnimationTransaction;
 import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.component.Widget;
@@ -28,6 +32,14 @@ import org.glavo.oruto.core.host.WindowSpec;
 import org.glavo.oruto.core.style.TransitionSpec;
 import org.glavo.oruto.core.toast.ToastController;
 import org.glavo.oruto.core.widgets.TextWidget;
+import org.glavo.oruto.image.AlphaMode;
+import org.glavo.oruto.image.EncodeOptions;
+import org.glavo.oruto.image.ImageFormat;
+import org.glavo.oruto.image.PixelBuffer;
+import org.glavo.oruto.image.PixelFormat;
+import org.glavo.oruto.scene.SoftwareRendererProvider;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.spi.gpu.GPUAdapterInfo;
 import org.glavo.oruto.spi.gpu.GPUBackend;
 import org.glavo.oruto.spi.gpu.GPUBackendProvider;
@@ -219,6 +231,101 @@ public final class AppContext {
     /// Returns the shared font, image, and SVG asset store.
     public AppAssets assets() {
         return assets;
+    }
+
+    /// Captures a standalone vector snapshot of a mounted widget belonging to any open window.
+    public WidgetSnapshot captureSubtreeScene(Widget target) {
+        return captureSubtreeScene(target, SubtreeSnapshotOptions.defaults());
+    }
+
+    /// Captures a standalone vector snapshot of a mounted widget belonging to any open window.
+    public WidgetSnapshot captureSubtreeScene(Widget target, SubtreeSnapshotOptions options) {
+        requirePlatformThread();
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(options, "options");
+        var owner = findOwningWindow(target);
+        return owner.session().runtime().captureSubtreeScene(target, options);
+    }
+
+    /// Renders a mounted widget subtree into an owned RGBA8 sRGB {@link PixelBuffer}.
+    public PixelBuffer snapshotWidget(Widget target) {
+        return snapshotWidget(target, SubtreeSnapshotOptions.defaults());
+    }
+
+    /// Renders a mounted widget subtree into an owned RGBA8 sRGB {@link PixelBuffer}.
+    public PixelBuffer snapshotWidget(Widget target, SubtreeSnapshotOptions options) {
+        requirePlatformThread();
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(options, "options");
+        var owner = findOwningWindow(target);
+        var snapshot = owner.session().runtime().captureSubtreeScene(target, options);
+        if (snapshot.isEmpty()) {
+            throw new IllegalArgumentException("Cannot rasterize an empty widget snapshot");
+        }
+        @Nullable var presenter = windowPresenters.get(owner);
+        @Nullable SoftwareRendererProvider provider = presenter != null ? presenter.cpuProvider() : null;
+        if (provider == null) {
+            provider = ServiceLoader.load(SoftwareRendererProvider.class).findFirst()
+                    .orElseThrow(() -> new IllegalStateException("No SoftwareRendererProvider available"));
+        }
+        int width = snapshot.physicalWidth();
+        int height = snapshot.physicalHeight();
+        boolean opaque = options.backgroundColor().alpha() == 1f;
+        var buffer = PixelBuffer.allocateHeap(width, height, PixelFormat.RGBA8_UNORM,
+                opaque ? AlphaMode.OPAQUE : AlphaMode.PREMULTIPLIED, ColorSpace.SRGB);
+        try {
+            var resources = assets.renderResources(id -> AppRenderResources.image(owner.session(), id));
+            provider.renderToBuffer(snapshot.scene(), resources, buffer.segment(), width, height,
+                    buffer.strideBytes(), opaque ? SceneAlphaMode.OPAQUE : SceneAlphaMode.PREMULTIPLIED);
+            return buffer;
+        } catch (RuntimeException | Error ex) {
+            buffer.close();
+            throw ex;
+        }
+    }
+
+    /// Renders a mounted widget subtree and encodes the result as PNG bytes.
+    public byte[] snapshotWidgetPNG(Widget target) {
+        return snapshotWidgetPNG(target, SubtreeSnapshotOptions.defaults());
+    }
+
+    /// Renders a mounted widget subtree and encodes the result as PNG bytes.
+    public byte[] snapshotWidgetPNG(Widget target, SubtreeSnapshotOptions options) {
+        try (var buffer = snapshotWidget(target, options)) {
+            return assets.codecs().encodeToBytes(ImageFormat.PNG, buffer, EncodeOptions.defaults());
+        }
+    }
+
+    /// Renders a mounted widget subtree and pins the bitmap into {@link #assets()} as a reusable image.
+    public ImageResourceId snapshotWidgetToImage(Widget target) {
+        return snapshotWidgetToImage(target, SubtreeSnapshotOptions.defaults());
+    }
+
+    /// Renders a mounted widget subtree and pins the bitmap into {@link #assets()} as a reusable image.
+    public ImageResourceId snapshotWidgetToImage(Widget target, SubtreeSnapshotOptions options) {
+        try (var buffer = snapshotWidget(target, options)) {
+            var alpha = buffer.alphaMode() == AlphaMode.OPAQUE
+                    ? SceneAlphaMode.OPAQUE : SceneAlphaMode.PREMULTIPLIED;
+            return assets.registerPixels(buffer.width(), buffer.height(), buffer.strideBytes(),
+                    ScenePixelFormat.RGBA8_UNORM, alpha, buffer.segment());
+        }
+    }
+
+    /// Locates the open window whose root widget owns {@code target}.
+    private ManagedWindow findOwningWindow(Widget target) {
+        if (!target.isMounted()) {
+            throw new IllegalArgumentException("Target widget is not mounted");
+        }
+        Widget root = target;
+        while (root.parent() != null) {
+            root = Objects.requireNonNull(root.parent());
+        }
+        for (var window : windows.windows().peek()) {
+            if (window.isOpen() && window.session().runtime().root() == root) {
+                return window;
+            }
+        }
+        throw new IllegalArgumentException("Target widget does not belong to any open window of this AppContext");
     }
 
     /// Returns the shared toast controller.

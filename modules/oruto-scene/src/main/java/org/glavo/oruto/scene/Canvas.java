@@ -77,6 +77,16 @@ public interface Canvas {
         drawImage(imageId, destination, null, ImageSampling.LINEAR, 1);
     }
 
+    /// Draws a 9-patch border-slice image expanding into standard {@link #drawImage} calls.
+    default void drawNinePatch(NinePatch patch, Rect destination, ImageSampling sampling, float opacity) {
+        NinePatchEmitter.emit(this, patch, destination, sampling, opacity);
+    }
+
+    /// Draws a full-opacity 9-patch border-slice image with linear interpolation.
+    default void drawNinePatch(NinePatch patch, Rect destination) {
+        drawNinePatch(patch, destination, ImageSampling.LINEAR, 1f);
+    }
+
     /// Places a pre-positioned glyph run at the given origin.
     void drawGlyphRun(GlyphRun run, float x, float y, Brush brush);
 
