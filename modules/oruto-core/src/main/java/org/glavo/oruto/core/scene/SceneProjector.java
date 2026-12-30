@@ -672,9 +672,9 @@ public final class SceneProjector {
                     box.presented(BORDER_COLOR), box.children().isEmpty());
             case MeshGradientWidget mesh -> new MeshDrawing(mesh.gradient(), area);
             case TextWidget text -> new Text(Objects.requireNonNull(text.lastLayoutResult(), "Missing text layout"),
-                    text.presented(FOREGROUND), null, effectiveRedaction(text));
+                    text.presented(FOREGROUND), null, null, effectiveRedaction(text));
             case RichTextWidget text -> new Text(Objects.requireNonNull(text.lastLayoutResult()),
-                    text.presented(FOREGROUND), text.highlights(), effectiveRedaction(text));
+                    text.presented(FOREGROUND), text.highlights(), text.spanBoxes(), effectiveRedaction(text));
             case ImageWidget image -> {
                 @Nullable var redaction = effectiveRedaction(image);
                 if (redaction != null) {
@@ -795,7 +795,58 @@ public final class SceneProjector {
     @NotNullByDefault
     private record Text(TextLayoutResult layout, Color foreground,
                         java.util.@Nullable @org.jetbrains.annotations.Unmodifiable List<RichTextWidget.Highlight> highlights,
+                        java.util.@Nullable @org.jetbrains.annotations.Unmodifiable List<RichTextWidget.SpanBox> spanBoxes,
                         @Nullable RedactionReason redaction) implements Consumer<Canvas> {
+        /// Kappa constant for circular quarter-arc cubic Bézier approximation.
+        private static final float KAPPA = 0.55228475f;
+
+        /// Emits a sliced border path omitting split interior vertical edges.
+        private static void strokeSlicedBox(Canvas canvas, Rect rect, CornerRadii radii,
+                                            boolean drawLeft, boolean drawRight, float width, Brush brush) {
+            float half = width * 0.5f;
+            float l = rect.x() + (drawLeft ? half : 0f);
+            float r = rect.x() + rect.width() - (drawRight ? half : 0f);
+            float t = rect.y() + half;
+            float b = rect.y() + rect.height() - half;
+            if (r <= l || b <= t) return;
+            float maxR = Math.min(r - l, b - t) * 0.5f;
+            float tl = drawLeft ? Math.min(radii.topLeft(), maxR) : 0f;
+            float tr = drawRight ? Math.min(radii.topRight(), maxR) : 0f;
+            float br = drawRight ? Math.min(radii.bottomRight(), maxR) : 0f;
+            float bl = drawLeft ? Math.min(radii.bottomLeft(), maxR) : 0f;
+            var path = Path.builder();
+            // Top edge + optional right side.
+            path.moveTo(l + tl, t);
+            path.lineTo(r - tr, t);
+            if (drawRight) {
+                if (tr > 0f) {
+                    float c = tr * KAPPA;
+                    path.cubicTo(r - tr + c, t, r, t + tr - c, r, t + tr);
+                }
+                path.lineTo(r, b - br);
+                if (br > 0f) {
+                    float c = br * KAPPA;
+                    path.cubicTo(r, b - br + c, r - br + c, b, r - br, b);
+                }
+                path.lineTo(l + bl, b);
+            } else {
+                path.moveTo(r, b);
+                path.lineTo(l + bl, b);
+            }
+            if (drawLeft) {
+                if (bl > 0f) {
+                    float c = bl * KAPPA;
+                    path.cubicTo(l + bl - c, b, l, b - bl + c, l, b - bl);
+                }
+                path.lineTo(l, t + tl);
+                if (tl > 0f) {
+                    float c = tl * KAPPA;
+                    path.cubicTo(l, t + tl - c, l + tl - c, t, l + tl, t);
+                }
+            }
+            canvas.strokePath(path.build(), Stroke.width(width), brush);
+        }
+
         /// Samples the live foreground even if the layout itself was reused.
         @Override
         public void accept(Canvas canvas) {
@@ -814,6 +865,30 @@ public final class SceneProjector {
                     canvas.fillRoundedRect(RoundedRect.of(bar, CornerRadii.all(radius)), maskBrush);
                 }
                 return;
+            }
+            if (spanBoxes != null) {
+                for (var box : spanBoxes) {
+                    var b = box.bounds();
+                    if (b.isEmpty()) continue;
+                    if (box.background() != null) {
+                        if (box.cornerRadii().isZero()) canvas.fillRect(b, box.background());
+                        else canvas.fillRoundedRect(RoundedRect.of(b, box.cornerRadii()), box.background());
+                    }
+                    if (box.borderColor() != null && box.borderWidth() > 0f) {
+                        var strokeBrush = Brush.solid(box.borderColor());
+                        float bw = box.borderWidth();
+                        if (box.drawLeftBorder() && box.drawRightBorder()) {
+                            float half = bw * 0.5f;
+                            var inner = b.inset(half, half);
+                            if (!inner.isEmpty()) {
+                                canvas.strokeRoundedRect(RoundedRect.of(inner, box.cornerRadii().inset(half)), bw, strokeBrush);
+                            }
+                        } else {
+                            strokeSlicedBox(canvas, b, box.cornerRadii(),
+                                    box.drawLeftBorder(), box.drawRightBorder(), bw, strokeBrush);
+                        }
+                    }
+                }
             }
             if (highlights != null) {
                 for (var h : highlights) canvas.fillRect(h.bounds(), Brush.solid(h.color()));

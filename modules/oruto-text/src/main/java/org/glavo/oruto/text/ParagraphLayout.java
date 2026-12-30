@@ -42,6 +42,8 @@ final class ParagraphLayout {
     final float[] widths;
     /// Logical shaping runs.
     final List<Item> items = new ArrayList<>();
+    /// True when any run reserves inline start/end box padding.
+    private boolean anyInlinePadding;
     /// Lines in reading order.
     final List<Row> rows = new ArrayList<>();
     /// Sum of all line heights or column widths.
@@ -124,6 +126,12 @@ final class ParagraphLayout {
             }
         }
         itemize();
+        for (var item : items) {
+            if (item.style != null && (item.style.inlinePaddingStart() > 0f || item.style.inlinePaddingEnd() > 0f)) {
+                anyInlinePadding = true;
+                break;
+            }
+        }
         if (dictionary == org.glavo.oruto.text.unicode.BuiltInComplexLineBreakProvider.INSTANCE) {
             for (int p = 1; p < text.length(); p++) {
                 int cp = text.charAt(p);
@@ -453,15 +461,58 @@ final class ParagraphLayout {
         return font.face().horizontalAdvance(gid) * (style.fontSize() / font.face().unitsPerEm());
     }
 
+    /// Returns true if {@code item} starts a contiguous inline-boxed span run.
+    boolean isSpanStart(Item item, int idx) {
+        var st = item.style;
+        if (st == null || (st.inlinePaddingStart() == 0f && st.inlinePaddingEnd() == 0f)) return false;
+        if (idx == 0) return true;
+        var prev = items.get(idx - 1).style;
+        return prev == null || prev.styleTag() != st.styleTag()
+                || prev.inlinePaddingStart() != st.inlinePaddingStart()
+                || prev.inlinePaddingEnd() != st.inlinePaddingEnd();
+    }
+
+    /// Returns true if {@code item} ends a contiguous inline-boxed span run.
+    boolean isSpanEnd(Item item, int idx) {
+        var st = item.style;
+        if (st == null || (st.inlinePaddingStart() == 0f && st.inlinePaddingEnd() == 0f)) return false;
+        if (idx + 1 >= items.size()) return true;
+        var next = items.get(idx + 1).style;
+        return next == null || next.styleTag() != st.styleTag()
+                || next.inlinePaddingStart() != st.inlinePaddingStart()
+                || next.inlinePaddingEnd() != st.inlinePaddingEnd();
+    }
+
+    /// Returns extra inline box padding contributed at grapheme {@code p} inside {@code [rowStart, rowEnd)}.
+    private float inlinePaddingAt(int p, int rowStart, int rowEnd) {
+        if (!anyInlinePadding) return 0f;
+        int idx = indexAt(p);
+        var item = items.get(idx);
+        var st = item.style;
+        if (st == null) return 0f;
+        float pad = 0f;
+        if (st.inlinePaddingStart() > 0f
+                && ((p == item.start && isSpanStart(item, idx)) || (st.inlinePaddingClone() && p == rowStart))) {
+            pad += st.inlinePaddingStart();
+        }
+        int after = next(p);
+        if (st.inlinePaddingEnd() > 0f
+                && ((after == item.end && isSpanEnd(item, idx)) || (st.inlinePaddingClone() && after == rowEnd))) {
+            pad += st.inlinePaddingEnd();
+        }
+        return pad;
+    }
+
     /// Computes the effective inline advance of grapheme {@code p} inside {@code [rowStart, rowEnd)}
-    /// accounting for dynamic tab stops and CJK punctuation trimming.
+    /// accounting for dynamic tab stops, inline span padding, and CJK punctuation trimming.
     private float effectiveAdvance(int p, int rowStart, int rowEnd, float currentPen) {
         float w = widths[p];
+        float extraPad = inlinePaddingAt(p, rowStart, rowEnd);
         var format = constraints.paragraphFormat();
         var tabStops = format.tabStops();
         if (tabStops != null && text.charAt(p) == '\t') {
             float spaceAdv = spaceAdvance(items.get(indexAt(p)));
-            return Math.max(0f, tabStops.nextStop(currentPen, spaceAdv) - currentPen);
+            return Math.max(0f, tabStops.nextStop(currentPen, spaceAdv) - currentPen) + extraPad;
         }
         var trim = format.spacingTrim();
         if (trim != TextSpacingTrim.NONE && w > 0f) {
@@ -480,9 +531,9 @@ final class ParagraphLayout {
                     && CjkTypography.shouldTrimTrailing(cp, text.codePointAt(nextPos))) {
                 reduction += 0.5f * w;
             }
-            return Math.max(0f, w - reduction);
+            return Math.max(0f, w - reduction) + extraPad;
         }
-        return w;
+        return w + extraPad;
     }
 
     /// Returns the leading inline indent for a line inside its paragraph.
@@ -529,7 +580,8 @@ final class ParagraphLayout {
     /// Last fitting legal stop against an explicit available inline measure.
     private int fit(int start, int limit, float maxMeasure) {
         var format = constraints.paragraphFormat();
-        boolean fastDefault = format.spacingTrim() == TextSpacingTrim.NONE
+        boolean fastDefault = !anyInlinePadding
+                && format.spacingTrim() == TextSpacingTrim.NONE
                 && format.tabStops() == null
                 && !format.hangingPunctuation();
         int p = start, legal = start;
@@ -811,7 +863,9 @@ final class ParagraphLayout {
             measuredEnd = prev;
         }
         var format = constraints.paragraphFormat();
-        boolean fastDefault = format.spacingTrim() == TextSpacingTrim.NONE && format.tabStops() == null;
+        boolean fastDefault = !anyInlinePadding
+                && format.spacingTrim() == TextSpacingTrim.NONE
+                && format.tabStops() == null;
         float w = 0f;
         for (int p = start; p < measuredEnd; p = next(p)) {
             w += fastDefault ? widths[p] : effectiveAdvance(p, start, measuredEnd, w);
@@ -967,7 +1021,8 @@ final class ParagraphLayout {
             measuredEnd = prev;
         }
         var format = constraints.paragraphFormat();
-        boolean fastDefault = format.spacingTrim() == TextSpacingTrim.NONE
+        boolean fastDefault = !anyInlinePadding
+                && format.spacingTrim() == TextSpacingTrim.NONE
                 && format.tabStops() == null
                 && !format.hangingPunctuation();
         float before = 0, after = 0, width = 0;

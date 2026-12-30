@@ -16,6 +16,7 @@ import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.environment.EnvironmentKey;
 import org.glavo.oruto.core.environment.RedactionReasons;
 import org.glavo.oruto.core.scroll.ScrollController;
+import org.glavo.oruto.core.widgets.FlowTableRow;
 import org.glavo.oruto.core.widgets.GridPlacement;
 import org.glavo.oruto.core.widgets.GridTrack;
 import org.glavo.oruto.core.widgets.TextSpan;
@@ -78,6 +79,15 @@ public final class CoreUI {
     public static GridPlacementSpec cell(WidgetSpec child, GridPlacement placement) {
         return GridPlacementSpec.of(child, placement);
     }
+
+    /// Creates an empty {@link FlowTableSpec}.
+    public static FlowTableSpec flowTable() { return FlowTableSpec.create(); }
+
+    /// Creates a {@link FlowTableSpec} populated with {@code rows}.
+    public static FlowTableSpec flowTable(FlowTableRow... rows) { return FlowTableSpec.of(rows); }
+
+    /// Creates a {@link FlowTableSpec} populated with {@code rows}.
+    public static FlowTableSpec flowTable(List<FlowTableRow> rows) { return FlowTableSpec.of(rows); }
 
     /// Creates a static {@link TextSpec}.
     public static TextSpec text(String value) { return TextSpec.of(value); }

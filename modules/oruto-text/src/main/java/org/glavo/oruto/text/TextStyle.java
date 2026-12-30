@@ -25,6 +25,12 @@ public final class TextStyle {
     private final float letterSpacing;
     /// Extra space added to ASCII space and NBSP clusters.
     private final float wordSpacing;
+    /// Optional inline padding reserved before the start of a span run.
+    private final float inlinePaddingStart;
+    /// Optional inline padding reserved after the end of a span run.
+    private final float inlinePaddingEnd;
+    /// Whether wrapped fragments each reserve start/end inline padding ({@code CLONE} break mode).
+    private final boolean inlinePaddingClone;
     /// Optional OpenType language system.
     private final @Nullable TableTag language;
     /// Overrides in declaration order.
@@ -75,7 +81,10 @@ public final class TextStyle {
     Builder resized(float size) {
         return builder(fonts, size).color(color).styleTag(styleTag).features(features).language(language)
                 .textOrientation(orientation).combineDigits(digits)
-                .letterSpacing(letterSpacing).wordSpacing(wordSpacing).lineHeightMultiplier(lineHeightMultiplier).variations(variations)
+                .letterSpacing(letterSpacing).wordSpacing(wordSpacing)
+                .inlinePaddingStart(inlinePaddingStart).inlinePaddingEnd(inlinePaddingEnd)
+                .inlinePaddingClone(inlinePaddingClone)
+                .lineHeightMultiplier(lineHeightMultiplier).variations(variations)
                 .decoration(decoration);
     }
 
@@ -113,7 +122,9 @@ public final class TextStyle {
         if (!(b.fontSize > 0 && b.lineHeightMultiplier > 0)
                 || !Float.isFinite(b.fontSize * b.lineHeightMultiplier)
                 || !Float.isFinite(b.letterSpacing)
-                || !Float.isFinite(b.wordSpacing)) {
+                || !Float.isFinite(b.wordSpacing)
+                || !(b.inlinePaddingStart >= 0f && Float.isFinite(b.inlinePaddingStart))
+                || !(b.inlinePaddingEnd >= 0f && Float.isFinite(b.inlinePaddingEnd))) {
             throw new IllegalArgumentException("Invalid text metrics");
         }
         fonts = b.fonts;
@@ -121,6 +132,9 @@ public final class TextStyle {
         lineHeightMultiplier = b.lineHeightMultiplier;
         letterSpacing = b.letterSpacing;
         wordSpacing = b.wordSpacing;
+        inlinePaddingStart = b.inlinePaddingStart;
+        inlinePaddingEnd = b.inlinePaddingEnd;
+        inlinePaddingClone = b.inlinePaddingClone;
         language = b.language;
         features = List.copyOf(b.features);
         variations = b.variations;
@@ -162,6 +176,21 @@ public final class TextStyle {
         return wordSpacing;
     }
 
+    /// Extra inline padding reserved before the start of a span run.
+    public float inlinePaddingStart() {
+        return inlinePaddingStart;
+    }
+
+    /// Extra inline padding reserved after the end of a span run.
+    public float inlinePaddingEnd() {
+        return inlinePaddingEnd;
+    }
+
+    /// Whether each wrapped fragment clones inline start/end padding.
+    public boolean inlinePaddingClone() {
+        return inlinePaddingClone;
+    }
+
     /// Optional OpenType language system.
     public @Nullable TableTag language() {
         return language;
@@ -195,6 +224,12 @@ public final class TextStyle {
         private float letterSpacing = 0;
         /// Extra space added to ASCII space and NBSP clusters.
         private float wordSpacing = 0;
+        /// Optional inline padding reserved before the start of a span run.
+        private float inlinePaddingStart = 0;
+        /// Optional inline padding reserved after the end of a span run.
+        private float inlinePaddingEnd = 0;
+        /// Whether each wrapped fragment clones inline start/end padding.
+        private boolean inlinePaddingClone;
         /// Optional OpenType language system.
         private @Nullable TableTag language = null;
         /// Overrides in declaration order.
@@ -262,6 +297,31 @@ public final class TextStyle {
         /// Extra space added to ASCII space and NBSP clusters.
         public Builder wordSpacing(float value) {
             wordSpacing = value;
+            return this;
+        }
+
+        /// Inline padding reserved before the start of a span run.
+        public Builder inlinePaddingStart(float value) {
+            inlinePaddingStart = value;
+            return this;
+        }
+
+        /// Inline padding reserved after the end of a span run.
+        public Builder inlinePaddingEnd(float value) {
+            inlinePaddingEnd = value;
+            return this;
+        }
+
+        /// Sets identical inline start and end padding for a span run.
+        public Builder inlinePadding(float value) {
+            inlinePaddingStart = value;
+            inlinePaddingEnd = value;
+            return this;
+        }
+
+        /// Controls whether wrapped fragments each clone start/end inline padding.
+        public Builder inlinePaddingClone(boolean value) {
+            inlinePaddingClone = value;
             return this;
         }
 

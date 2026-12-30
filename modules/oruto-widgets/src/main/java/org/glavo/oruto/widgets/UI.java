@@ -23,6 +23,7 @@ import org.glavo.oruto.core.spec.CoreUI;
 import org.glavo.oruto.core.spec.EnvironmentSpec;
 import org.glavo.oruto.core.spec.FlexItemSpec;
 import org.glavo.oruto.core.spec.FlexSpec;
+import org.glavo.oruto.core.spec.FlowTableSpec;
 import org.glavo.oruto.core.spec.GridPlacementSpec;
 import org.glavo.oruto.core.spec.GridSpec;
 import org.glavo.oruto.core.spec.ImageSpec;
@@ -37,6 +38,7 @@ import org.glavo.oruto.core.spec.SwitchSpec;
 import org.glavo.oruto.core.spec.TextSpec;
 import org.glavo.oruto.core.spec.ViewThatFitsSpec;
 import org.glavo.oruto.core.spec.WrapSpec;
+import org.glavo.oruto.core.widgets.FlowTableRow;
 import org.glavo.oruto.core.widgets.GridPlacement;
 import org.glavo.oruto.core.widgets.GridTrack;
 import org.glavo.oruto.core.widgets.TextSpan;
@@ -129,6 +131,15 @@ public final class UI {
     public static GridPlacementSpec cell(WidgetSpec child, GridPlacement placement) {
         return CoreUI.cell(child, placement);
     }
+
+    /// Creates an empty {@link FlowTableSpec}.
+    public static FlowTableSpec flowTable() { return CoreUI.flowTable(); }
+
+    /// Creates a {@link FlowTableSpec} populated with {@code rows}.
+    public static FlowTableSpec flowTable(FlowTableRow... rows) { return CoreUI.flowTable(rows); }
+
+    /// Creates a {@link FlowTableSpec} populated with {@code rows}.
+    public static FlowTableSpec flowTable(List<FlowTableRow> rows) { return CoreUI.flowTable(rows); }
 
     /// Creates a static {@link TextSpec}.
     public static TextSpec text(String value) { return CoreUI.text(value); }

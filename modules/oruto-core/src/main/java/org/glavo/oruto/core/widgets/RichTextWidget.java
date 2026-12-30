@@ -3,7 +3,9 @@ package org.glavo.oruto.core.widgets;
 
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.font.FontManager;
@@ -22,6 +24,18 @@ public final class RichTextWidget extends TextBlock {
     @NotNullByDefault
     public record Highlight(Rect bounds, Color color) {}
 
+    /// One decorated inline box fragment in local coordinates.
+    @NotNullByDefault
+    public record SpanBox(
+            Rect bounds,
+            @Nullable Brush background,
+            @Nullable Color borderColor,
+            float borderWidth,
+            CornerRadii cornerRadii,
+            boolean drawLeftBorder,
+            boolean drawRightBorder
+    ) {}
+
     /// Hit target tied to an exact visual fragment of a link.
     @NotNullByDefault
     private record Link(Rect bounds, int start, int end, Runnable action) {}
@@ -37,7 +51,7 @@ public final class RichTextWidget extends TextBlock {
     /// Cached immutable paragraph and its inline targets.
     @NotNullByDefault
     private record Layout(Key key, TextLayoutResult result, @Unmodifiable List<Highlight> highlights,
-                          @Unmodifiable List<Link> links) {}
+                          @Unmodifiable List<SpanBox> spanBoxes, @Unmodifiable List<Link> links) {}
 
     /// Optional reactive source.
     private final @Nullable Supplier<? extends List<TextSpan>> binding;
@@ -130,6 +144,9 @@ public final class RichTextWidget extends TextBlock {
 
     /// Returns the measured local highlight fragments.
     public @Unmodifiable List<Highlight> highlights() { return layout == null ? List.of() : layout.highlights; }
+
+    /// Returns the measured local decorated inline box fragments.
+    public @Unmodifiable List<SpanBox> spanBoxes() { return layout == null ? List.of() : layout.spanBoxes; }
 
     /// Changes the alignment of all lines.
     public RichTextWidget textAlign(TextAlign value) { checkMutation(); align = Objects.requireNonNull(value); return dirty(); }
@@ -240,10 +257,16 @@ public final class RichTextWidget extends TextBlock {
                                 key.locale, s.fontStretch(), scaledSize, key.optical);
                 var mark = Objects.requireNonNull(s.decoration());
                 if (mark.color() == null) mark = mark.withColor(s.foreground());
-                var style = TextStyle.builder(chain, scaledSize).language(TextWidget.language(key.locale))
+                @Nullable var box = s.boxStyle();
+                var styleBuilder = TextStyle.builder(chain, scaledSize).language(TextWidget.language(key.locale))
                         .textOrientation(key.orientation).combineDigits(key.digits)
                         .color(s.foreground()).decoration(mark).features(s.fontFeatures()).styleTag(tag).combineUpright(s.combineUpright())
-                        .letterSpacing(s.letterSpacing()).wordSpacing(key.wordSpacing).lineHeightMultiplier(height).build();
+                        .letterSpacing(s.letterSpacing()).wordSpacing(key.wordSpacing).lineHeightMultiplier(height);
+                if (box != null && box.paddingInline() > 0f) {
+                    styleBuilder.inlinePadding(box.paddingInline())
+                            .inlinePaddingClone(box.decorationBreak() == BoxDecorationBreak.CLONE);
+                }
+                var style = styleBuilder.build();
                 var resolved = key.manager == null ? style.withWeight(s.fontWeight()) : style;
                 if (s.ruby() == null) out.append(s.text(), resolved);
                 else out.appendRuby(s.text(), resolved, s.ruby());
@@ -276,20 +299,48 @@ public final class RichTextWidget extends TextBlock {
         var result = runtime().textLayoutEngine().layout(out.build(), new TextLayoutConstraints(width, key.mode, key.direction, align,
                 revision, 64, limit, overflow, key.hyphens, null, key.locale, TextBaseline.AUTO, key.paragraphFormat));
         var highlights = new ArrayList<Highlight>();
+        var spanBoxes = new ArrayList<SpanBox>();
         var links = new ArrayList<Link>();
         int start = 0;
         int end = result.lines().isEmpty() ? 0 : result.lines().getLast().endUTF16();
+        boolean rtl = result.resolvedBaseDirection() == TextDirection.RTL;
         for (var leaf : leaves) {
             int next = start + leaf.text().length() + (leaf.embed() == null ? 0 : 1);
-            if (start < end && (leaf.background() != null || leaf.onClick() != null)) {
-                for (var rect : result.selectionRects(start, Math.min(end, next))) {
+            @Nullable var box = leaf.boxStyle();
+            if (start < end && (leaf.background() != null || box != null || leaf.onClick() != null)) {
+                var rects = result.selectionRects(start, Math.min(end, next));
+                int count = rects.size();
+                for (int i = 0; i < count; i++) {
+                    var rect = rects.get(i);
                     if (leaf.background() != null) highlights.add(new Highlight(rect, leaf.background()));
+                    if (box != null) {
+                        boolean isFirst = i == 0;
+                        boolean isLast = i == count - 1;
+                        boolean leftEdge = rtl ? isLast : isFirst;
+                        boolean rightEdge = rtl ? isFirst : isLast;
+                        boolean clone = box.decorationBreak() == BoxDecorationBreak.CLONE;
+                        var r = box.cornerRadii();
+                        CornerRadii radii = clone ? r : new CornerRadii(
+                                leftEdge ? r.topLeft() : 0f,
+                                rightEdge ? r.topRight() : 0f,
+                                rightEdge ? r.bottomRight() : 0f,
+                                leftEdge ? r.bottomLeft() : 0f
+                        );
+                        boolean drawLeft = clone || leftEdge;
+                        boolean drawRight = clone || rightEdge;
+                        float pi = box.paddingInline();
+                        float pb = box.paddingBlock();
+                        Rect padded = new Rect(rect.x() - pi, rect.y() - pb,
+                                rect.width() + 2f * pi, rect.height() + 2f * pb);
+                        spanBoxes.add(new SpanBox(padded, box.background(), box.borderColor(),
+                                box.borderWidth(), radii, drawLeft, drawRight));
+                    }
                     if (leaf.onClick() != null) links.add(new Link(rect, start, next, leaf.onClick()));
                 }
             }
             start = next;
         }
-        return new Layout(key, result, List.copyOf(highlights), List.copyOf(links));
+        return new Layout(key, result, List.copyOf(highlights), List.copyOf(spanBoxes), List.copyOf(links));
     }
 
     @Override public LayoutMetrics measure(LayoutContext cx, BoxConstraints constraints) {

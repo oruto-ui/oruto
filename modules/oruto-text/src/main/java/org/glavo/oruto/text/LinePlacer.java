@@ -131,6 +131,20 @@ final class LinePlacer {
         for (int index = rtl ? last : first; index >= first && index <= last; index += rtl ? -1 : 1) {
             var item = layout.items.get(index);
             int a = Math.max(item.start(), start), b = Math.min(item.end(), end);
+            float padBefore = 0f;
+            float padAfter = 0f;
+            if (item.style() != null && (item.style().inlinePaddingStart() > 0f || item.style().inlinePaddingEnd() > 0f)) {
+                var st = item.style();
+                boolean atStart = (a == item.start() && layout.isSpanStart(item, index))
+                        || (st.inlinePaddingClone() && a == currentRowStart);
+                boolean atEnd = (b == item.end() && layout.isSpanEnd(item, index))
+                        || (st.inlinePaddingClone() && b == currentRowEnd);
+                float pStart = atStart ? st.inlinePaddingStart() : 0f;
+                float pEnd = atEnd ? st.inlinePaddingEnd() : 0f;
+                padBefore = rtl ? pEnd : pStart;
+                padAfter = rtl ? pStart : pEnd;
+            }
+            pen += padBefore;
             float origin = pen;
             if (item.group() != null) {
                 if (a == item.start()) {
@@ -196,14 +210,16 @@ final class LinePlacer {
                     i = j;
                 }
             }
-            float pos = rtl ? pen : origin;
+            float glyphEnd = pen;
+            float pos = rtl ? glyphEnd : origin;
             for (int p = a; p < b; p = layout.next(p)) {
                 if (rtl) layout.flags[p] |= ParagraphLayout.RTL;
                 if (layout.widths[p] == 0) layout.flags[lines.getLast().startUTF16()] |= ParagraphLayout.AMBIGUOUS;
                 leading[p] = pos;
                 pos += rtl ? -layout.widths[p] : layout.widths[p];
-                trailing[p] = layout.next(p) == b ? (rtl ? origin : pen) : pos;
+                trailing[p] = layout.next(p) == b ? (rtl ? origin : glyphEnd) : pos;
             }
+            pen = glyphEnd + padAfter;
         }
     }
 
