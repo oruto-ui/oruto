@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.component.ComponentSpec;
 import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.core.data.ListDeltaSource;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Isolated declarative static entry point for {@code oruto-widgets-collection}.
@@ -37,5 +38,23 @@ public final class CollectionUI {
         Objects.requireNonNull(items, "items");
         Objects.requireNonNull(builder, "builder");
         return builder.apply(items);
+    }
+
+    /// Creates a reusable {@link WidgetSpec} wrapping an incremental {@link ListDeltaSource} consumer.
+    public static <T> WidgetSpec filteredItems(ListDeltaSource<T> source,
+                                               Function<ListDeltaSource<T>, ? extends WidgetSpec> builder) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(builder, "builder");
+        return builder.apply(source);
+    }
+
+    /// Creates a reusable {@link WidgetSpec} for a delta-incremental {@link VirtualTable}.
+    public static <T> WidgetSpec virtualTable(ListDeltaSource<T> source,
+                                              Function<? super T, ?> key,
+                                              List<TableColumn<T>> columns) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(columns, "columns");
+        return ComponentSpec.of(() -> new VirtualTable<>(source, key, columns));
     }
 }

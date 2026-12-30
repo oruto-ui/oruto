@@ -26,6 +26,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.time.Duration;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.core.data.ListDeltaSource;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.scroll.AxisScrollPosition;
 import org.glavo.oruto.core.scroll.BringIntoViewEvent;
@@ -114,6 +115,14 @@ public final class VirtualList<T> extends ContainerWidget implements ScrollableV
                                          BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> builder,
                                          float estimatedItemExtent) {
         return new VirtualList<>(items, keyExtractor, builder, estimatedItemExtent);
+    }
+
+    /// Creates a list backed by a {@link ListDeltaSource}.
+    public static <T> VirtualList<T> of(ListDeltaSource<T> source, Function<? super T, ?> keyExtractor,
+                                         BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends Widget> builder,
+                                         float estimatedItemExtent) {
+        return new VirtualList<>(Objects.requireNonNull(source, "source").itemsSignal().map(s -> s),
+                keyExtractor, builder, estimatedItemExtent);
     }
 
     /// Creates a start-anchored list with one estimated row of overscan and a budget of 32.

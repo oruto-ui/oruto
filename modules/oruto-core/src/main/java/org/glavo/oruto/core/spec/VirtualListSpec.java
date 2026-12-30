@@ -10,6 +10,7 @@ import org.glavo.oruto.base.reactive.ReadableIntSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.core.data.ListDeltaSource;
 import org.glavo.oruto.core.scroll.ScrollController;
 import org.glavo.oruto.core.scroll.ScrollMetrics;
 import org.glavo.oruto.core.widgets.VirtualList;
@@ -78,6 +79,15 @@ public final class VirtualListSpec<T> extends AbstractWidgetSpec<VirtualListSpec
                                             BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSpec> itemBuilder) {
         return new VirtualListSpec<>(WidgetModifiers.EMPTY, items, keyOf, itemBuilder,
                 DEFAULT_ITEM_EXTENT, null, List.of());
+    }
+
+    /// Creates a virtual list spec backed by a {@link ListDeltaSource}.
+    public static <T> VirtualListSpec<T> of(ListDeltaSource<T> source,
+                                            Function<? super T, ?> keyOf,
+                                            BiFunction<ReadableSignal<T>, ReadableIntSignal, ? extends WidgetSpec> itemBuilder) {
+        return new VirtualListSpec<>(WidgetModifiers.EMPTY,
+                Objects.requireNonNull(source, "source").itemsSignal().map(s -> s),
+                keyOf, itemBuilder, DEFAULT_ITEM_EXTENT, null, List.of());
     }
 
     @Override

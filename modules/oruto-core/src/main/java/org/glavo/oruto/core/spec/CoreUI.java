@@ -13,6 +13,7 @@ import org.glavo.oruto.core.component.ComponentSpec;
 import org.glavo.oruto.core.component.View;
 import org.glavo.oruto.core.component.WidgetSource;
 import org.glavo.oruto.core.component.WidgetSpec;
+import org.glavo.oruto.core.data.ListDeltaSource;
 import org.glavo.oruto.core.environment.EnvironmentKey;
 import org.glavo.oruto.core.environment.RedactionReasons;
 import org.glavo.oruto.core.scroll.ScrollController;
@@ -171,6 +172,15 @@ public final class CoreUI {
     /// Creates a vertical {@link ScrollViewSpec} bound to {@code controller}.
     public static ScrollViewSpec scrollView(ScrollController controller, WidgetSpec child) {
         return ScrollViewSpec.vertical(controller, child);
+    }
+
+    /// Creates a {@link VirtualListSpec} backed by a {@link ListDeltaSource}.
+    public static <T> VirtualListSpec<T> virtualList(
+            ListDeltaSource<T> source,
+            Function<? super T, ?> keyOf,
+            java.util.function.BiFunction<ReadableSignal<T>, org.glavo.oruto.base.reactive.ReadableIntSignal, ? extends WidgetSpec> itemBuilder
+    ) {
+        return VirtualListSpec.of(source, keyOf, itemBuilder);
     }
 
     /// Creates a {@link ShowSpec} driven by a primitive boolean signal.

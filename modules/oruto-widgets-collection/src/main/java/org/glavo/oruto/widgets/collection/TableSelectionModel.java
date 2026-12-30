@@ -8,6 +8,9 @@ import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.data.ListChange;
+import org.glavo.oruto.core.data.ListDelta;
+import org.glavo.oruto.core.data.ListDeltaSource;
 import org.glavo.oruto.core.focus.FocusDirection;
 import org.glavo.oruto.core.focus.FocusKey;
 import org.glavo.oruto.core.focus.FocusOrigin;
@@ -24,6 +27,8 @@ import org.jetbrains.annotations.Unmodifiable;
 final class TableSelectionModel<T> {
     /// Immutable row snapshot source.
     private final ReadableSignal<List<T>> items;
+    /// Optional structured delta source for O(k) tail appends and in-place row updates.
+    private final @Nullable ListDeltaSource<T> deltaSource;
     /// Unique stable row identity extractor.
     private final Function<? super T, ?> key;
     /// Active row selection model.
@@ -35,16 +40,22 @@ final class TableSelectionModel<T> {
 
     /// Last reconciled items snapshot reference.
     private @Nullable List<T> lastItems;
+    /// Last reconciled delta revision when backed by {@link #deltaSource}.
+    private long lastDeltaRevision = -1;
     /// Last reconciled sort specification list.
     private @Unmodifiable List<SortSpec> lastSorts = List.of();
     /// Last reconciled refresh counter value.
     private int lastRefresh = -1;
     /// Retained business keys in visual order.
     private @Unmodifiable List<Object> order = List.of();
+    /// Mutable backing list for O(1) amortized tail appends when unlocked and unsorted.
+    private final ArrayList<Object> orderMutable = new ArrayList<>();
     /// Latest values by stable identity.
     private Map<Object, T> data = new HashMap<>();
     /// Current visual row index by stable business key, matching {@link #order}.
-    private Map<Object, Integer> rowPositions = Map.of();
+    private Map<Object, Integer> rowPositions = new HashMap<>();
+    /// Keys touched during the latest in-place delta update (null means refresh all visible rows).
+    private @Nullable Set<Object> lastUpdatedKeys;
     /// Outstanding explicit order locks.
     private int locks;
     /// Sorting or membership changes deferred until the last lock and press release.
@@ -62,13 +73,24 @@ final class TableSelectionModel<T> {
     /// Creates a row-selection and reconciliation model for {@link VirtualTable}.
     TableSelectionModel(ReadableSignal<List<T>> items, Function<? super T, ?> key,
                         SelectionModel<Object> selection) {
+        this(items, null, key, selection);
+    }
+
+    /// Creates a row-selection and reconciliation model backed by an optional {@link ListDeltaSource}.
+    TableSelectionModel(ReadableSignal<List<T>> items, @Nullable ListDeltaSource<T> deltaSource,
+                        Function<? super T, ?> key, SelectionModel<Object> selection) {
         this.items = items;
+        this.deltaSource = deltaSource;
         this.key = key;
         this.selection = selection;
     }
 
     /// Returns the items signal.
     ReadableSignal<List<T>> items() { return items; }
+    /// Returns the optional incremental delta source.
+    @Nullable ListDeltaSource<T> deltaSource() { return deltaSource; }
+    /// Returns keys updated in place by the last reconciliation, or {@code null} to refresh all visible rows.
+    @Nullable Set<Object> lastUpdatedKeys() { return lastUpdatedKeys; }
     /// Returns the refresh invalidation signal.
     IntSignal refresh() { return refresh; }
     /// Returns the caller-owned selection model.
@@ -126,11 +148,27 @@ final class TableSelectionModel<T> {
 
     /// Reconciles items and sort order, deferring visual moves while locks or presses remain held.
     boolean reconcile(Widget table, TableColumnLayout<T> layout, @Unmodifiable List<SortSpec> activeSorts) {
-        var currentItems = items.peek();
+        @Nullable ListDelta<T> delta = deltaSource == null ? null : deltaSource.deltaSignal().peek();
+        var currentItems = delta != null ? delta.snapshot() : items.peek();
         int currentRefresh = refresh.peek();
-        if (currentItems == lastItems && activeSorts.equals(lastSorts) && currentRefresh == lastRefresh) {
+        if (delta != null) {
+            if (delta.toRevision() == lastDeltaRevision && activeSorts.equals(lastSorts) && currentRefresh == lastRefresh) {
+                return false;
+            }
+            // Fast path: incremental tail append or in-place key-preserving replacement/update when unsorted & unlocked.
+            if (!pending && locks == 0 && presses.isEmpty()
+                    && activeSorts.isEmpty() && lastSorts.isEmpty() && currentRefresh == lastRefresh
+                    && !delta.isReset() && delta.fromRevision() == lastDeltaRevision && !orderMutable.isEmpty()) {
+                if (tryApplyDeltaFastPath(delta)) {
+                    lastItems = currentItems;
+                    lastDeltaRevision = delta.toRevision();
+                    return true;
+                }
+            }
+        } else if (currentItems == lastItems && activeSorts.equals(lastSorts) && currentRefresh == lastRefresh) {
             return false;
         }
+        lastUpdatedKeys = null;
         var snapshot = new ArrayList<>(currentItems);
         if (!activeSorts.isEmpty()) {
             @Nullable Comparator<T> combined = null;
@@ -152,13 +190,16 @@ final class TableSelectionModel<T> {
         if (pending) {
             for (var id : order) next.putIfAbsent(id, data.get(id));
         } else {
+            orderMutable.clear();
+            orderMutable.addAll(sorted);
             order = List.copyOf(sorted);
             var indexMap = HashMap.<Object, Integer>newHashMap(order.size());
             for (int i = 0; i < order.size(); i++) indexMap.put(order.get(i), i);
             rowPositions = indexMap;
             if (selection.hasMissingKeys(indexMap.keySet())) {
                 table.runtime().scheduleAfterCommit(() -> {
-                    if (rowPositions == indexMap && items.peek() == currentItems) {
+                    if (rowPositions == indexMap && (deltaSource != null
+                            ? deltaSource.revision() == lastDeltaRevision : items.peek() == currentItems)) {
                         selection.retainExisting(indexMap.keySet());
                     }
                 });
@@ -166,8 +207,62 @@ final class TableSelectionModel<T> {
         }
         data = next;
         lastItems = currentItems;
+        if (delta != null) lastDeltaRevision = delta.toRevision();
         lastSorts = activeSorts;
         lastRefresh = currentRefresh;
+        return true;
+    }
+
+    /// Applies tail appends and key-preserving in-place updates directly without rebuilding maps.
+    private boolean tryApplyDeltaFastPath(ListDelta<T> delta) {
+        var updated = new HashSet<Object>();
+        boolean appended = false;
+        for (var change : delta.changes()) {
+            switch (change) {
+                case ListChange.Inserted<T> ins -> {
+                    if (ins.index() != orderMutable.size()) return false;
+                    for (var value : ins.items()) {
+                        var id = Objects.requireNonNull(key.apply(value));
+                        if (data.containsKey(id)) return false;
+                        int pos = orderMutable.size();
+                        orderMutable.add(id);
+                        data.put(id, value);
+                        rowPositions.put(id, pos);
+                        appended = true;
+                    }
+                }
+                case ListChange.Replaced<T> rep -> {
+                    for (int i = 0; i < rep.items().size(); i++) {
+                        int idx = rep.index() + i;
+                        if (idx < 0 || idx >= orderMutable.size()) return false;
+                        var nextVal = rep.items().get(i);
+                        var nextId = Objects.requireNonNull(key.apply(nextVal));
+                        if (!Objects.equals(orderMutable.get(idx), nextId)) return false;
+                        data.put(nextId, nextVal);
+                        updated.add(nextId);
+                    }
+                }
+                case ListChange.Updated<T> upd -> {
+                    var snap = delta.snapshot();
+                    for (int i = 0; i < upd.count(); i++) {
+                        int idx = upd.index() + i;
+                        if (idx < 0 || idx >= orderMutable.size() || idx >= snap.size()) return false;
+                        var nextVal = snap.get(idx);
+                        var nextId = Objects.requireNonNull(key.apply(nextVal));
+                        if (!Objects.equals(orderMutable.get(idx), nextId)) return false;
+                        data.put(nextId, nextVal);
+                        updated.add(nextId);
+                    }
+                }
+                default -> {
+                    return false;
+                }
+            }
+        }
+        if (appended) {
+            order = List.copyOf(orderMutable);
+        }
+        lastUpdatedKeys = appended ? null : updated;
         return true;
     }
 
@@ -230,6 +325,8 @@ final class TableSelectionModel<T> {
         clearTouchBody();
         presses.clear();
         lastItems = null;
+        lastDeltaRevision = -1;
         lastRefresh = -1;
+        lastUpdatedKeys = null;
     }
 }

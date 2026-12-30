@@ -16,6 +16,7 @@ import org.glavo.oruto.core.component.ContainerWidget;
 import org.glavo.oruto.core.component.WidgetSource;
 import org.glavo.oruto.core.component.Widget;
 import org.glavo.oruto.core.control.PartId;
+import org.glavo.oruto.core.data.ListDeltaSource;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.focus.*;
 import org.glavo.oruto.core.font.FontManager;
@@ -111,9 +112,29 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         this(items, key, columns, 32, new SelectionModel<>(SelectionMode.SINGLE));
     }
 
+    /// Creates a delta-incremental table with a single selection and 32 dp rows.
+    public VirtualTable(ListDeltaSource<T> source, Function<? super T, ?> key,
+                        List<TableColumn<T>> columns) {
+        this(source, key, columns, 32, new SelectionModel<>(SelectionMode.SINGLE));
+    }
+
+    /// Creates a delta-incremental table with caller-owned selection and unique column identifiers.
+    public VirtualTable(ListDeltaSource<T> source, Function<? super T, ?> key,
+                        List<TableColumn<T>> columns, float rowHeight, SelectionModel<Object> selection) {
+        this(Objects.requireNonNull(source, "source").itemsSignal().map(s -> s), source,
+                key, columns, rowHeight, selection);
+    }
+
     /// Creates a table with caller-owned selection and unique column identifiers.
     public VirtualTable(ReadableSignal<List<T>> items, Function<? super T, ?> key,
                         List<TableColumn<T>> columns, float rowHeight, SelectionModel<Object> selection) {
+        this(items, null, key, columns, rowHeight, selection);
+    }
+
+    /// Full table constructor accepting an optional incremental {@link ListDeltaSource}.
+    private VirtualTable(ReadableSignal<List<T>> items, @Nullable ListDeltaSource<T> deltaSource,
+                         Function<? super T, ?> key, List<TableColumn<T>> columns,
+                         float rowHeight, SelectionModel<Object> selection) {
         if (columns.isEmpty() || !(rowHeight > 0 && Float.isFinite(rowHeight))) {
             throw new IllegalArgumentException("Missing columns or invalid row height");
         }
@@ -122,7 +143,7 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         Objects.requireNonNull(selection);
         height = rowHeight;
         columnLayout = new TableColumnLayout<>(columns);
-        rowModel = new TableSelectionModel<>(items, key, selection);
+        rowModel = new TableSelectionModel<>(items, deltaSource, key, selection);
         headerSection = new TableHeaderSection<>(this, columnLayout);
         inlineEditor = new TableInlineEditor<>(this, columnLayout);
         focusable(true);
@@ -379,7 +400,9 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         horizontalPosition.mount(runtime(), v -> x = Math.max(0, v));
         verticalPosition.mount(runtime(), v -> y = Math.max(0, v));
         watchLayout(() -> {
-            rowModel.items().get();
+            @Nullable var deltaSrc = rowModel.deltaSource();
+            if (deltaSrc != null) deltaSrc.deltaSignal().get();
+            else rowModel.items().get();
             headerSection.sortsSignal().get();
             rowModel.refresh().get();
         });
@@ -406,11 +429,21 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
     /// Updates live values even when associated row movements are deferred.
     @Override protected void onReconcile() {
         if (!rowModel.reconcile(this, columnLayout, headerSection.sortSpecs())) return;
+        @Nullable var updatedKeys = rowModel.lastUpdatedKeys();
         Signal.batch(() -> {
-            for (var entry : rows.entrySet()) {
-                var id = entry.getKey();
-                int idx = rowModel.rowIndex(id);
-                if (idx >= 0) updateRow(entry.getValue().binding, rowModel.value(id), idx);
+            if (updatedKeys != null) {
+                for (var id : updatedKeys) {
+                    @Nullable var row = rows.get(id);
+                    if (row == null) continue;
+                    int idx = rowModel.rowIndex(id);
+                    if (idx >= 0) updateRow(row.binding, rowModel.value(id), idx);
+                }
+            } else {
+                for (var entry : rows.entrySet()) {
+                    var id = entry.getKey();
+                    int idx = rowModel.rowIndex(id);
+                    if (idx >= 0) updateRow(entry.getValue().binding, rowModel.value(id), idx);
+                }
             }
         });
     }
