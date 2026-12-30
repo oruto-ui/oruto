@@ -490,6 +490,7 @@ abstract class Win32Surface implements Surface, NativeHandleCapability, Hibernat
         if (capabilityType == IMEInputCapability.class) return capabilityType.cast(imeCapability());
         if (capabilityType == AccessibilityCapability.class) return capabilityType.cast(uia);
         if (capabilityType == WindowBackdropCapability.class && this instanceof WindowSurface
+                || capabilityType == WindowFrameStyleCapability.class
                 || capabilityType == OverlayCapability.class
                 || (capabilityType == TitlebarCapability.class && this instanceof WindowSurface)) {
             return capabilityType.cast(frame);

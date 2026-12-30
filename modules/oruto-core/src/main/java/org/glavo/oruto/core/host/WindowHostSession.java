@@ -3,6 +3,7 @@ package org.glavo.oruto.core.host;
 import java.util.*;
 import java.util.function.*;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.EffectScope;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
@@ -368,6 +369,19 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
 
     /// Creates a separate UI writer with the owner's logical environment.
     public PopupSession openPopup(PopupAnchor anchor, Size logicalSize, Widget popupRoot) {
+        return openPopupWithEnvironment(envCoordinator.rawEnvironment(), anchor, logicalSize, popupRoot);
+    }
+
+    /// Creates a separate UI writer inheriting {@code anchorOwner}'s local subtree environment overrides.
+    public PopupSession openPopup(Widget anchorOwner, PopupAnchor anchor, Size logicalSize, Widget popupRoot) {
+        Objects.requireNonNull(anchorOwner, "anchorOwner");
+        var merged = Environment.mergeSurfaceOverrides(anchorOwner.environment(), envCoordinator.rawEnvironment());
+        return openPopupWithEnvironment(merged, anchor, logicalSize, popupRoot);
+    }
+
+    /// Opens a popup window initialized with the given logical environment snapshot.
+    private PopupSession openPopupWithEnvironment(Environment popupEnv, PopupAnchor anchor,
+                                                  Size logicalSize, Widget popupRoot) {
         requireOpen();
         var popup = ownerWindow.createPopup(anchor, logicalSize);
         WindowHostSession child;
@@ -389,11 +403,96 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         child.envCoordinator.initializePopup(envCoordinator.background(), popup.metrics());
         try {
             mirrorCoordinator.propagatePopupOpened(popup, child, child.mirrorCoordinator);
-            child.mount(popupRoot, envCoordinator.rawEnvironment());
+            child.mount(popupRoot, popupEnv);
             return session;
         } catch (RuntimeException | Error ex) {
             try (session) { throw ex; }
         }
+    }
+
+    /// Current high-level window presentation mode.
+    private WindowPresentationMode presentationMode = WindowPresentationMode.OVERLAPPED;
+    /// Saved bounds restored when exiting {@link WindowPresentationMode#COMPACT_OVERLAY}.
+    private @Nullable Rect savedOverlappedBounds;
+    /// Saved titlebar mode restored when exiting {@link WindowPresentationMode#COMPACT_OVERLAY}.
+    private @Nullable TitlebarMode savedTitlebarMode;
+    /// Preferred footprint for {@link WindowPresentationMode#COMPACT_OVERLAY}.
+    private Size compactOverlaySize = new Size(480f, 300f);
+
+    /// Returns the current high-level presentation mode.
+    public WindowPresentationMode presentationMode() {
+        requireOpen();
+        return presentationMode;
+    }
+
+    /// Configures the logical window footprint requested when entering compact overlay mode.
+    public void setCompactOverlaySize(Size size) {
+        requireOpen();
+        Objects.requireNonNull(size, "size");
+        if (size.isEmpty()) throw new IllegalArgumentException("Compact overlay size must be positive");
+        compactOverlaySize = size;
+    }
+
+    /// Transitions between overlapped, compact-overlay (always-on-top PiP), and full-screen modes.
+    public void setPresentationMode(WindowPresentationMode mode) {
+        requireOpen();
+        Objects.requireNonNull(mode, "mode");
+        if (presentationMode == mode) return;
+        @Nullable var stateCap = surface.queryCapability(WindowStateCapability.class);
+        @Nullable var overlayCap = surface.queryCapability(OverlayCapability.class);
+        @Nullable var titlebarCap = surface.queryCapability(TitlebarCapability.class);
+        @Nullable var placementCap = surface.queryCapability(WindowPlacementCapability.class);
+        if (presentationMode == WindowPresentationMode.OVERLAPPED && mode == WindowPresentationMode.COMPACT_OVERLAY) {
+            if (placementCap != null) {
+                try {
+                    savedOverlappedBounds = placementCap.screenBounds();
+                } catch (RuntimeException ignored) {
+                    savedOverlappedBounds = null;
+                }
+            }
+            if (titlebarCap != null) savedTitlebarMode = titlebarCap.titlebarMode();
+        }
+        switch (mode) {
+            case OVERLAPPED -> {
+                if (stateCap != null && stateCap.windowState() == WindowState.FULLSCREEN) {
+                    stateCap.setWindowState(WindowState.NORMAL);
+                }
+                if (overlayCap != null) overlayCap.setAlwaysOnTop(false);
+                if (titlebarCap != null && savedTitlebarMode != null) {
+                    titlebarCap.setTitlebarMode(savedTitlebarMode);
+                    savedTitlebarMode = null;
+                }
+                if (placementCap != null && savedOverlappedBounds != null) {
+                    placementCap.setScreenBounds(savedOverlappedBounds);
+                    savedOverlappedBounds = null;
+                }
+            }
+            case COMPACT_OVERLAY -> {
+                if (stateCap != null && stateCap.windowState() == WindowState.FULLSCREEN) {
+                    stateCap.setWindowState(WindowState.NORMAL);
+                }
+                if (overlayCap != null) overlayCap.setAlwaysOnTop(true);
+                if (titlebarCap != null) titlebarCap.setTitlebarMode(TitlebarMode.MERGED);
+                if (placementCap != null) {
+                    Rect base = savedOverlappedBounds;
+                    if (base == null) {
+                        try {
+                            base = placementCap.screenBounds();
+                        } catch (RuntimeException ignored) {
+                            base = new Rect(0f, 0f, compactOverlaySize.width(), compactOverlaySize.height());
+                        }
+                    }
+                    placementCap.setScreenBounds(new Rect(base.x(), base.y(),
+                            Math.min(compactOverlaySize.width(), Math.max(1f, base.width())),
+                            Math.min(compactOverlaySize.height(), Math.max(1f, base.height()))));
+                }
+            }
+            case FULL_SCREEN -> {
+                if (overlayCap != null) overlayCap.setAlwaysOnTop(false);
+                if (stateCap != null) stateCap.setWindowState(WindowState.FULLSCREEN);
+            }
+        }
+        presentationMode = mode;
     }
 
     /// Installs or clears the application Back action. Return false to allow system navigation.

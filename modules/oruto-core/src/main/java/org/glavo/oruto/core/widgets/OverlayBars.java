@@ -129,10 +129,15 @@ final class OverlayBars {
             horizontal.layout(w, hx.contentExtent(), hx.offset(), vertical.visible, vertical.visible && left());
     }
 
-    /// Paints only visible tracks.
+    /// Paints only visible tracks, honoring dynamic scrollbar auto-hide when enabled.
     void paint(Canvas canvas, Rect b) {
         if (policy == ScrollBarPolicy.NEVER || b.isEmpty()) return;
         layout(b);
+        if (policy == ScrollBarPolicy.AUTO && owner.environment().get(Environment.DYNAMIC_SCROLLBARS)) {
+            if (vertical.visible && (hover == vertical || drag == vertical)) paint(canvas, b, vertical);
+            if (horizontal.visible && (hover == horizontal || drag == horizontal)) paint(canvas, b, horizontal);
+            return;
+        }
         if (vertical.visible) paint(canvas, b, vertical);
         if (horizontal.visible) paint(canvas, b, horizontal);
     }

@@ -12,6 +12,7 @@ import org.glavo.oruto.core.animation.LayoutAnimationSpec;
 import org.glavo.oruto.core.animation.TransactionPolicy;
 import org.glavo.oruto.core.style.SpringTransition;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.internal.CompositionAttachment;
 import org.glavo.oruto.scene.composition.CompositionTrack;
 import org.glavo.oruto.scene.composition.OpacityTrack;
@@ -181,6 +182,17 @@ public abstract class Widget implements LayoutParticipant {
     /// Optional earlier part that groups this part in the accessibility tree.
     public @Nullable PartId semanticParentPart(PartId part) {
         return null;
+    }
+
+    /// Optional local rounded focus indicator geometry for the top-level focus overlay.
+    /// Returning {@code null} uses the widget's bounds and the active style's default radii.
+    public @Nullable RoundedRect focusVisualBounds(Rect localBounds) {
+        return null;
+    }
+
+    /// Whether this widget uses the top-level unclipped dual-ring focus overlay when configured.
+    public boolean usesOverlayFocusRing() {
+        return true;
     }
 
     /// Explicit accessibility role, or null for automatic projection.

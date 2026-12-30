@@ -1,11 +1,13 @@
 package org.glavo.oruto.widgets;
 
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.environment.ScaledMetric;
+import org.glavo.oruto.core.focus.FocusVisualStyle;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.core.style.StyleKey;
 import org.glavo.oruto.scene.Brush;
@@ -124,6 +126,19 @@ public abstract class ThemedControl<C extends ThemedControl<C>> extends Control<
         ring(canvas, bounds, radius, part, current.palette().focusRing());
     }
 
+    /// Builds the default unclipped dual-ring {@link FocusVisualStyle} derived from {@code theme}.
+    public static FocusVisualStyle focusVisualStyle(Theme theme) {
+        var palette = theme.palette();
+        var metrics = theme.metrics();
+        return new FocusVisualStyle(
+                palette.focusRing(),
+                palette.canvas(),
+                metrics.focusRingWidth(),
+                1f,
+                metrics.focusRingOffset(),
+                CornerRadii.all(metrics.radiusMd()));
+    }
+
     /// Draws a focus ring with a skin-specific ink override.
     final void ring(Canvas canvas, Rect bounds, float radius, @Nullable PartId part,
                     Color ink) {
@@ -137,6 +152,8 @@ public abstract class ThemedControl<C extends ThemedControl<C>> extends Control<
             return;
         }
         if ((state & PseudoState.FOCUS_VISIBLE.mask()) == 0) return;
+        // Skip local clipped focus rings when the top-level unclipped focus overlay handles this control.
+        if (environment().get(Environment.FOCUS_VISUAL_STYLE) != null && usesOverlayFocusRing()) return;
         var m = current.metrics();
         float offset = m.focusRingOffset() + m.focusRingWidth() / 2;
         var r = bounds.outset(offset, offset);

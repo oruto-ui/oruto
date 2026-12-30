@@ -37,6 +37,11 @@ final class Win32PopupSurface extends Win32Surface implements PopupSurface {
         this.owner = owner;
         this.popupIme = new Win32PopupIME(owner, this);
         this.anchor = anchor;
+        // Request compact native rounded corners and drop shadow on Windows 11 (ignored on Windows 10).
+        @Nullable var frameStyle = queryCapability(org.glavo.oruto.spi.surface.WindowFrameStyleCapability.class);
+        if (frameStyle != null) {
+            frameStyle.setCornerPreference(org.glavo.oruto.spi.surface.WindowCornerPreference.ROUND_SMALL);
+        }
         owner.popups.add(this);
         try {
             if (IsWindowVisible.number(owner.hwnd) != 0) ShowWindow.number(hwnd, 4);

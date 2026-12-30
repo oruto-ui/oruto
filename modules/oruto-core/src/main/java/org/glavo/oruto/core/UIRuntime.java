@@ -4,7 +4,16 @@ import org.glavo.oruto.core.animation.AnimationTransaction;
 import org.glavo.oruto.core.animation.SpringSpec;
 import org.glavo.oruto.core.style.TransitionSpec;
 import org.glavo.oruto.base.geometry.Affine;
+import org.glavo.oruto.base.geometry.CornerRadii;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.RoundedRect;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.focus.FocusTarget;
+import org.glavo.oruto.core.focus.FocusVisualStyle;
+import org.glavo.oruto.core.internal.PaintOrder;
+import org.glavo.oruto.core.scroll.ScrollableViewport;
+import org.glavo.oruto.scene.Brush;
+import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.core.internal.GhostSnapshot;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.scene.tree.GroupNode;
@@ -822,6 +831,89 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
         return lastMetrics;
     }
 
+    /// Builds a non-hit-testable top-level dual-ring focus overlay painter when active.
+    private @Nullable Consumer<Canvas> focusOverlayPainter(Size viewport) {
+        if (!focus.isFocusVisible()) return null;
+        @Nullable FocusTarget target = focus.currentFocus();
+        if (target == null) return null;
+        Widget widget = target.widget();
+        if (!widget.isMounted() || !widget.usesOverlayFocusRing()) return null;
+        @Nullable FocusVisualStyle style = widget.environment().get(Environment.FOCUS_VISUAL_STYLE);
+        if (style == null || (style.primaryWidth() <= 0f && style.secondaryWidth() <= 0f)) return null;
+        return canvas -> {
+            if (!widget.isMounted() || widget.layoutGeometry() == null) return;
+            Rect widgetBounds = PaintOrder.bounds(widget);
+            Rect local = new Rect(0f, 0f, widgetBounds.width(), widgetBounds.height());
+            if (target.partId() != null && hits != null) {
+                @Nullable var part = hits.part(widget, target.partId());
+                if (part != null) local = part.localBounds();
+            }
+            @Nullable RoundedRect custom = widget.focusVisualBounds(local);
+            RoundedRect localShape = custom != null ? custom : RoundedRect.of(local, style.defaultRadii());
+            float wx = 0f, wy = 0f;
+            for (@Nullable Widget cur = widget; cur != null; cur = cur.parent()) {
+                if (cur.layoutGeometry() != null) {
+                    Rect b = PaintOrder.bounds(cur);
+                    wx += b.x();
+                    wy += b.y();
+                }
+                @Nullable Widget p = cur.parent();
+                if (p instanceof ScrollableViewport vp) {
+                    wx -= (float) vp.scrollTranslationX();
+                    wy -= (float) vp.scrollTranslationY();
+                }
+            }
+            Rect worldBounds = new Rect(
+                    localShape.bounds().x() + wx,
+                    localShape.bounds().y() + wy,
+                    localShape.bounds().width(),
+                    localShape.bounds().height());
+            CornerRadii baseRadii = localShape.radii();
+            if (style.secondaryWidth() > 0f) {
+                float off = style.outset() + style.secondaryWidth() * 0.5f;
+                Rect r = clampRingRect(worldBounds.outset(off, off), style.secondaryWidth(), viewport);
+                canvas.strokeRoundedRect(RoundedRect.of(r, expandRadii(baseRadii, off)),
+                        style.secondaryWidth(), Brush.solid(style.secondaryColor()));
+            }
+            if (style.primaryWidth() > 0f) {
+                float off = style.outset() + style.secondaryWidth() + style.primaryWidth() * 0.5f;
+                Rect r = clampRingRect(worldBounds.outset(off, off), style.primaryWidth(), viewport);
+                canvas.strokeRoundedRect(RoundedRect.of(r, expandRadii(baseRadii, off)),
+                        style.primaryWidth(), Brush.solid(style.primaryColor()));
+            }
+        };
+    }
+
+    /// Clamps a focus ring centerline rectangle so the entire stroke stays inside the viewport.
+    private static Rect clampRingRect(Rect rect, float strokeWidth, Size viewport) {
+        float half = strokeWidth * 0.5f;
+        float x0 = Math.max(half, rect.x());
+        float y0 = Math.max(half, rect.y());
+        float x1 = Math.min(Math.max(x0, viewport.width() - half), rect.maxX());
+        float y1 = Math.min(Math.max(y0, viewport.height() - half), rect.maxY());
+        return new Rect(x0, y0, Math.max(0f, x1 - x0), Math.max(0f, y1 - y0));
+    }
+
+    /// Expands corner radii outward while clamping negative results to zero.
+    private static CornerRadii expandRadii(CornerRadii radii, float delta) {
+        return new CornerRadii(
+                Math.max(0f, radii.topLeft() + delta),
+                Math.max(0f, radii.topRight() + delta),
+                Math.max(0f, radii.bottomRight() + delta),
+                Math.max(0f, radii.bottomLeft() + delta));
+    }
+
+    /// Combines optional focus and drag overlay painters without allocating when fewer than two exist.
+    private static @Nullable Consumer<Canvas> combineOverlays(@Nullable Consumer<Canvas> first,
+                                                              @Nullable Consumer<Canvas> second) {
+        if (first == null) return second;
+        if (second == null) return first;
+        return canvas -> {
+            first.accept(canvas);
+            second.accept(canvas);
+        };
+    }
+
     /// Publishes once after every guarded phase succeeds.
     @SuppressWarnings("try")
     private void publish() {
@@ -853,8 +945,9 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
                     @Nullable Widget activeRoot = root();
                     try {
                         var order = CoreInternalAccess.buildPaintOrder(this);
+                        var topOverlay = combineOverlays(focusOverlayPainter(size), drag.overlayPainter());
                         candidate = CoreInternalAccess.stageScene(projector, activeRoot, commitVersion() + 1, size,
-                                scale, background, drag.overlayPainter(),
+                                scale, background, topOverlay,
                                 drag.overlayNode(), drag.overlayOffset(), compositionTimeNanos, order);
                         boolean reuseHits = hits != null && !hitGeometryDirty && !projector.transformsChanged()
                                 && hits.surfaceGeneration() == surfaceGeneration

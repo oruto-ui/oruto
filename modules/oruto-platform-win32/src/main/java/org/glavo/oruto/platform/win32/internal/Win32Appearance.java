@@ -14,7 +14,7 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
 
 /// Application theme and accessibility settings of the current Windows user.
 @NotNullByDefault
-final class Win32Appearance implements SystemAppearanceCapability {
+public final class Win32Appearance implements SystemAppearanceCapability {
     /// Last observed settings.
     private SystemAppearance current = read();
     /// Optional platform-thread observer.
@@ -25,6 +25,7 @@ final class Win32Appearance implements SystemAppearanceCapability {
         try (var arena = Arena.ofConfined();
              @Nullable var key = Win32Registry.open(0x80000001, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", arena)) {
             boolean dark = key != null && key.number("AppsUseLightTheme", 1, arena) == 0;
+            boolean transparency = key == null || parseRegistryFlag(key.number("EnableTransparency", 1, arena));
             var value = arena.allocate(JAVA_INT);
             var contrast = arena.allocate(Win32ABI.CURRENT.contrast);
             int size = (int) contrast.byteSize();
@@ -34,7 +35,22 @@ final class Win32Appearance implements SystemAppearanceCapability {
             boolean reduced = SystemParametersInfoW.number(0x1042, 0, value, 0) != 0 && value.get(JAVA_INT, 0) == 0;
             @Nullable Color accent = readAccentColor(arena);
             float textScale = readTextScale(arena);
-            return new SystemAppearance(dark ? ColorScheme.DARK : ColorScheme.LIGHT, high, reduced, accent, textScale);
+            boolean dynamicScrollbars = readDynamicScrollbars(arena);
+            return new SystemAppearance(dark ? ColorScheme.DARK : ColorScheme.LIGHT, high, reduced, accent,
+                    textScale, transparency, dynamicScrollbars);
+        }
+    }
+
+    /// Interprets a Windows registry boolean DWORD (`0` = disabled, nonzero = enabled).
+    public static boolean parseRegistryFlag(int rawValue) {
+        return rawValue != 0;
+    }
+
+    /// Reads the Windows dynamic scrollbars accessibility preference without adding native symbols.
+    private static boolean readDynamicScrollbars(Arena arena) {
+        try (@Nullable var access = Win32Registry.open(0x80000001, "Control Panel\\Accessibility", arena)) {
+            if (access == null) return true;
+            return parseRegistryFlag(access.number("DynamicScrollbars", 1, arena));
         }
     }
 

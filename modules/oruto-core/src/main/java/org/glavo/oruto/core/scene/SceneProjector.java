@@ -664,7 +664,8 @@ public final class SceneProjector {
                             null, ImageSampling.LINEAR, null,
                             component.presented(BORDER_WIDTH), component.presented(BORDER_COLOR), true);
             case Box box -> new Decoration(RoundedRect.of(area, box.resolvedCornerRadii(scale)),
-                    ePaper ? null : box.opticalGlass(), ePaper ? NO_SHADOW : box.presented(SHADOW),
+                    ePaper || !box.environment().get(Environment.TRANSPARENCY_ENABLED) ? null : box.opticalGlass(),
+                    ePaper ? NO_SHADOW : box.presented(SHADOW),
                     box.presented(BACKGROUND), box.ninePatchBackground(), box.ninePatchSampling(),
                     box.meshGradientBackground(),
                     box.children().isEmpty() ? box.borderWidth().toLogical(scale) : 0f,

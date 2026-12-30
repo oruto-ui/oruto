@@ -34,6 +34,7 @@ public final class NumberField extends Component {
     private ControlSize size = ControlSize.M;
     private final Signal<Boolean> locked = Signal.of(false);
     private ReadableSignal<Boolean> invalid = Signal.of(false);
+    private boolean evaluateExpressions = true;
     private @Nullable TextField field;
 
     private NumberField(double initial, @Nullable ReadableSignal<Double> external, Consumer<Double> listener) {
@@ -89,6 +90,17 @@ public final class NumberField extends Component {
         if (field != null) field.invalid(signal);
         return this;
     }
+    /// Enables or disables safe arithmetic expression evaluation (`+ - * / ( )`) on commit.
+    public NumberField evaluateExpressions(boolean enabled) {
+        evaluateExpressions = enabled;
+        return this;
+    }
+
+    /// Reports whether safe arithmetic expression evaluation is enabled.
+    public boolean evaluatesExpressions() {
+        return evaluateExpressions;
+    }
+
     public NumberField onChange(Consumer<Double> listener) { change = listener; return this; }
     public double value() { return Math.clamp(source.peek(), min, max); }
 
@@ -120,10 +132,26 @@ public final class NumberField extends Component {
             raw = raw.replace(symbols.getDecimalSeparator(), '.').replace(symbols.getMinusSign(), '-').replace('−', '-');
             try {
                 if (raw.indexOf('e') >= 0 || raw.indexOf('E') >= 0) throw new NumberFormatException();
-                number = new BigDecimal(raw);
+                if (evaluateExpressions && ArithmeticExpressionParser.looksLikeExpression(raw)) {
+                    @Nullable BigDecimal evaluated = ArithmeticExpressionParser.evaluate(raw);
+                    if (evaluated == null) throw new NumberFormatException();
+                    number = evaluated;
+                } else {
+                    number = new BigDecimal(raw);
+                }
             } catch (NumberFormatException ignored) {
-                draft.set(null);
-                if (steps == 0) return;
+                if (evaluateExpressions) {
+                    @Nullable BigDecimal evaluated = ArithmeticExpressionParser.evaluate(raw);
+                    if (evaluated != null) {
+                        number = evaluated;
+                    } else {
+                        draft.set(null);
+                        if (steps == 0) return;
+                    }
+                } else {
+                    draft.set(null);
+                    if (steps == 0) return;
+                }
             }
         }
         double result = number.add(BigDecimal.valueOf(step).multiply(BigDecimal.valueOf(steps)))

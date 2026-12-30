@@ -3,6 +3,7 @@ package org.glavo.oruto.platform.win32.internal;
 import static org.glavo.oruto.platform.win32.internal.Call.*;
 import static java.lang.foreign.MemorySegment.NULL;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
+import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.spi.surface.*;
 import java.lang.foreign.Arena;
@@ -16,7 +17,7 @@ import org.jetbrains.annotations.Unmodifiable;
 
 /// Non-client geometry and transparent input regions for one HWND.
 @NotNullByDefault
-public final class WindowFrame implements TitlebarCapability, OverlayCapability, WindowBackdropCapability {
+public final class WindowFrame implements TitlebarCapability, OverlayCapability, WindowBackdropCapability, WindowFrameStyleCapability {
     /// Window owning the native frame.
     private final Win32Surface window;
     /// Most recently accepted compositor policy.
@@ -56,13 +57,47 @@ public final class WindowFrame implements TitlebarCapability, OverlayCapability,
         }
     }
 
-    /// Follows the current system color scheme.
+    /// Follows the current system color scheme even when no backdrop material is active.
     void refreshAppearance() {
-        if (material == WindowBackdrop.NONE || !DwmSetWindowAttribute.available()) return;
+        if (!DwmSetWindowAttribute.available()) return;
         try (var arena = Arena.ofConfined()) {
             boolean dark = window.loop.appearance().currentAppearance().colorScheme() == org.glavo.oruto.spi.host.ColorScheme.DARK;
             DwmSetWindowAttribute.number(window.hwnd, 20, arena.allocateFrom(JAVA_INT, dark ? 1 : 0), 4);
         }
+    }
+
+    /// Requests a Windows 11 DWM rounded-corner policy (`DWMWA_WINDOW_CORNER_PREFERENCE = 33`).
+    @Override
+    public boolean setCornerPreference(WindowCornerPreference preference) {
+        window.requireLive();
+        Objects.requireNonNull(preference, "preference");
+        if (!DwmSetWindowAttribute.available()) return false;
+        try (var arena = Arena.ofConfined()) {
+            return DwmSetWindowAttribute.number(window.hwnd, 33,
+                    arena.allocateFrom(JAVA_INT, preference.dwmValue()), 4) == 0;
+        }
+    }
+
+    /// Requests a Windows 11 DWM frame border color (`DWMWA_BORDER_COLOR = 34`).
+    @Override
+    public boolean setBorderColor(@Nullable Color color) {
+        window.requireLive();
+        if (!DwmSetWindowAttribute.available()) return false;
+        try (var arena = Arena.ofConfined()) {
+            return DwmSetWindowAttribute.number(window.hwnd, 34,
+                    arena.allocateFrom(JAVA_INT, toDwmColorRef(color)), 4) == 0;
+        }
+    }
+
+    /// Encodes a border color as a DWM COLORREF (`0xFFFFFFFF` default, `0xFFFFFFFE` none, or `0x00BBGGRR`).
+    public static int toDwmColorRef(@Nullable Color color) {
+        if (color == null) return 0xFFFFFFFF;
+        if (color.alpha() <= 0f) return 0xFFFFFFFE;
+        var srgb = color.toSRGB();
+        int r = Math.clamp(Math.round(srgb.c0() * 255f), 0, 255);
+        int g = Math.clamp(Math.round(srgb.c1() * 255f), 0, 255);
+        int b = Math.clamp(Math.round(srgb.c2() * 255f), 0, 255);
+        return r | (g << 8) | (b << 16);
     }
 
     /// Controls whether the system draws the caption.

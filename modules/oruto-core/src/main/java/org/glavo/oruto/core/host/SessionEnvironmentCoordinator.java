@@ -480,6 +480,9 @@ final class SessionEnvironmentCoordinator {
         if (activeDisplayMedium == DisplayMedium.E_PAPER) {
             result = result.with(Environment.REDUCED_MOTION, true);
         }
+        if (activeDisplayMedium == DisplayMedium.E_PAPER || powerState.powerSaver()) {
+            result = result.with(Environment.TRANSPARENCY_ENABLED, false);
+        }
         if (privacyRedacted || (autoRedactWhenUnfocused && !isWindowFocused.getAsBoolean())) {
             result = result.with(Environment.REDACTION_REASONS,
                     result.get(Environment.REDACTION_REASONS).with(RedactionReason.PRIVACY));
@@ -501,6 +504,12 @@ final class SessionEnvironmentCoordinator {
         }
         if (!environment.containsLocal(Environment.TEXT_SCALE)) {
             result = result.with(Environment.TEXT_SCALE, value.textScale());
+        }
+        if (!environment.containsLocal(Environment.TRANSPARENCY_ENABLED)) {
+            result = result.with(Environment.TRANSPARENCY_ENABLED, value.transparencyEnabled());
+        }
+        if (!environment.containsLocal(Environment.DYNAMIC_SCROLLBARS)) {
+            result = result.with(Environment.DYNAMIC_SCROLLBARS, value.dynamicScrollbars());
         }
         return result;
     }

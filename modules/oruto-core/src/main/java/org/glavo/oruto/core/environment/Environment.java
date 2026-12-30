@@ -11,6 +11,7 @@ import org.glavo.oruto.spi.host.NavigationHistoryCapability;
 import org.glavo.oruto.scene.SubpixelLayout;
 import org.glavo.oruto.scene.GlyphHintingMode;
 
+import org.glavo.oruto.core.focus.FocusVisualStyle;
 import org.glavo.oruto.core.font.FontManager;
 import org.glavo.oruto.core.input.InputModality;
 import org.glavo.oruto.spi.controller.ControllerGlyphStyle;
@@ -72,6 +73,12 @@ public final class Environment {
     public static final EnvironmentKey<TextDirection> TEXT_DIRECTION = EnvironmentKey.of(() -> TextDirection.AUTO);
     /// Suppresses motion where requested.
     public static final EnvironmentKey<Boolean> REDUCED_MOTION = EnvironmentKey.of(() -> false);
+    /// Enables translucent optical glass materials when supported by the system and display.
+    public static final EnvironmentKey<Boolean> TRANSPARENCY_ENABLED = EnvironmentKey.of(() -> true);
+    /// Enables dynamic auto-hiding scrollbars when supported by the scroll container.
+    public static final EnvironmentKey<Boolean> DYNAMIC_SCROLLBARS = EnvironmentKey.of(() -> false);
+    /// Optional dual-ring keyboard focus indicator rendered in the top-level unclipped overlay.
+    public static final EnvironmentKey<@Nullable FocusVisualStyle> FOCUS_VISUAL_STYLE = EnvironmentKey.of(() -> null);
     /// Active redaction reasons applied to descendants (placeholders and privacy masks).
     public static final EnvironmentKey<RedactionReasons> REDACTION_REASONS =
             EnvironmentKey.of(() -> RedactionReasons.NONE);
