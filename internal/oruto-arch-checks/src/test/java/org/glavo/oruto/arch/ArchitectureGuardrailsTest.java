@@ -191,7 +191,7 @@ class ArchitectureGuardrailsTest {
                 "org.glavo.oruto.platform.kms", "org.glavo.oruto.platform.win32", "org.glavo.oruto.platform.android", "org.glavo.oruto.gpu.d3d11",
                 "org.glavo.oruto.gpu.vulkan", "org.glavo.oruto.gpu.metal", "org.glavo.oruto.gpu.gl",
                 "org.glavo.oruto.output.spout", "org.glavo.oruto.webview.system", "org.glavo.oruto.media.mpv",
-                "org.glavo.oruto.media.system",
+                "org.glavo.oruto.media.system", "org.glavo.oruto.image.system",
                 "org.glavo.oruto.terminal.pty", "org.glavo.oruto.tui.nativeio"), modules);
     }
 

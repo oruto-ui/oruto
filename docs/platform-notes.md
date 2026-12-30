@@ -65,3 +65,18 @@ Oruto enforces modality using a **dual-layer architecture**:
 - **Android (`oruto-platform-android`)**: Maps `SOURCE_ROTARY_ENCODER` + `AXIS_SCROLL` (Wear OS crowns, Android Automotive dials) to `ControllerListener.onRotaryDelta(...)` (`ControllerKind.ROTARY`), and Android TV D-Pad/Back/Menu/Channel keys to `UINavigationAction` (`ControllerKind.REMOTE`).
 - **Windows (`oruto-platform-win32`)**: `Win32RemoteCommands` maps consumer remote `WM_APPCOMMAND` codes cleanly without extra native dependencies. Surface Dial (`IRadialControllerInterop`) requires WinRT interop and is intentionally left outside the default host so it can be supplied as an optional `ControllerProvider` plugin without pulling WinRT projection bloat.
 - **Multi-Provider Coexistence (`ControllerSelectionPolicy`)**: `automatic()` resolves `ControllerProvider` implementations by category (`supportedKinds()` / `suppressedNativeKinds()`), so an exclusive gamepad provider (e.g., SDL3) suppresses only native `GAMEPAD` devices while leaving native `ROTARY` dials and `REMOTE` controls active alongside it. `CompositeControllerCapability` remaps per-driver local IDs into session-unique global IDs and rolls back atomically on partial listener failure. Applications can also opt into deterministic AOT-friendly wiring via `ControllerSelectionPolicy.withProviders(includeHostNative, providers...)` or custom filtering via `ControllerSelectionPolicy.combining(...)`, and observe live hot-plug/battery updates declaratively through `WindowHostSession.connectedControllersSignal()` / `ManagedWindow.connectedControllersSignal()`.
+
+## System Image Format Matrix (`oruto-image-system`)
+
+`oruto-image-system` is an optional FFM plugin (`priority = -100`) with zero bundled native binaries. When deterministic pure-Java codecs (`oruto-image-png`, `oruto-image-qoi`, `oruto-image-jpeg` at `priority = 100`) are present on the classpath/module-path, they take precedence automatically.
+
+| Format | Windows (WIC) | macOS (ImageIO) | Android (`AImageDecoder`) | Linux (`GdkPixbuf`) |
+| --- | --- | --- | --- | --- |
+| BMP | Built-in | Built-in | Built-in | Optional loader |
+| ICO | Built-in (multi-image) | Built-in | Built-in | Optional loader |
+| GIF | Built-in (animated) | Built-in (animated) | Built-in | Optional loader |
+| WebP | Built-in (Win10+) | Built-in | Built-in | Optional loader |
+| AVIF | Store extension required | Built-in (macOS 13+) | Built-in (API 31+) | Not bundled |
+| HEIF / HEIC | Store extension required | Built-in | Built-in (API 30+) | Not bundled |
+| JPEG XL | Store extension required | Built-in (macOS 14+) | Not guaranteed | Not bundled |
+| JPEG / PNG | Fallback only | Fallback only | Fallback only | Fallback only |

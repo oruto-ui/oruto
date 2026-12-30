@@ -36,7 +36,7 @@ dependencies {
     desktopBridgeClasses(project(path = ":oruto-platform-swing", configuration = "architectureClasses"))
     abiClasses(project(path = ":oruto-win32-abi", configuration = "architectureClasses"))
     for (module in listOf("platform-macos", "platform-xdg", "platform-sdl3", "platform-kms", "platform-win32", "platform-android",
-            "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system", "media-mpv", "media-system", "tui-native", "terminal-pty")) {
+            "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system", "media-mpv", "media-system", "tui-native", "terminal-pty", "image-system")) {
         platformClasses(project(path = ":oruto-$module", configuration = "architectureClasses"))
     }
     for (module in listOf("base", "spi", "font", "text", "image", "image-png", "image-qoi", "image-jpeg", "scene", "svg", "font-svg", "shader", "print", "render-cpu", "render-gpu",
@@ -102,6 +102,7 @@ tasks.test {
             "modules/oruto-webview-system/src/main/java/**/*.java",
             "modules/oruto-media-mpv/src/main/java/**/*.java",
             "modules/oruto-media-system/src/main/java/**/*.java",
+            "modules/oruto-image-system/src/main/java/**/*.java",
             "modules/oruto-tui-native/src/main/java/**/*.java",
             "modules/oruto-terminal-pty/src/main/java/**/*.java",
             "modules/oruto-*/src/main/resources/META-INF/native-image/**/reachability-metadata.json",
