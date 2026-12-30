@@ -313,7 +313,7 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         try (var pixels = PixelBuffer.wrapBorrowed(
                 image.segment(), image.width(), image.height(), image.strideBytes(),
                 format, AlphaMode.STRAIGHT, ColorSpace.SRGB)) {
-            return ImageCodecRegistry.withBuiltins().encodeToBytes(ImageFormat.PNG, pixels, EncodeOptions.defaults());
+            return ImageCodecRegistry.createDefault().encodeToBytes(ImageFormat.PNG, pixels, EncodeOptions.defaults());
         }
     }
 

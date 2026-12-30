@@ -21,6 +21,14 @@ public record ImageFormat(String id, String mimeType, @Unmodifiable List<String>
     public static final ImageFormat GIF = new ImageFormat("gif", "image/gif", List.of("gif"));
     /// ICO format.
     public static final ImageFormat ICO = new ImageFormat("ico", "image/vnd.microsoft.icon", List.of("ico"));
+    /// BMP format.
+    public static final ImageFormat BMP = new ImageFormat("bmp", "image/bmp", List.of("bmp"));
+    /// AVIF format.
+    public static final ImageFormat AVIF = new ImageFormat("avif", "image/avif", List.of("avif"));
+    /// HEIF / HEIC format.
+    public static final ImageFormat HEIF = new ImageFormat("heif", "image/heif", List.of("heif", "heic"));
+    /// JPEG XL format.
+    public static final ImageFormat JXL = new ImageFormat("jxl", "image/jxl", List.of("jxl"));
 
     /// Normalizes the ID and snapshots extensions.
     public ImageFormat {

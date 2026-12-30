@@ -6,6 +6,7 @@ module org.glavo.oruto.platform.win32 {
     requires transitive org.glavo.oruto.spi;
     requires org.glavo.oruto.font;
     requires org.glavo.oruto.image;
+    requires org.glavo.oruto.image.png;
 
     exports org.glavo.oruto.platform.win32;
     provides org.glavo.oruto.spi.host.PlatformHostProvider with org.glavo.oruto.platform.win32.Win32PlatformHostProvider;

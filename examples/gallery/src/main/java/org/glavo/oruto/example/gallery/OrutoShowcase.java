@@ -641,7 +641,7 @@ public final class OrutoShowcase {
                      frame.strideBytes(), frame.bgraOrder() ? PixelFormat.BGRA8_UNORM : PixelFormat.RGBA8_UNORM,
                      AlphaMode.OPAQUE, ColorSpace.SRGB);
              var out = Files.newOutputStream(path)) {
-            ImageCodecRegistry.withBuiltins().encode(ImageFormat.PNG, pixels, EncodeOptions.defaults(), out);
+            ImageCodecRegistry.createDefault().encode(ImageFormat.PNG, pixels, EncodeOptions.defaults(), out);
         }
     }
 }

@@ -310,7 +310,7 @@ class SparseStripsTest {
         for (int i = 0; i < 10000; i++) assertEquals(mask[i], mask[9999-i], 0.01);
         try (var image = PixelBuffer.allocateHeap(100, 100, PixelFormat.R8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB)) {
             for (int i = 0; i < mask.length; i++) image.segment().set(JAVA_BYTE, i, (byte) Math.round(mask[i]*255));
-            var codecs = ImageCodecRegistry.withBuiltins();
+            var codecs = ImageCodecRegistry.createDefault();
             var bytes = codecs.encodeToBytes(ImageFormat.PNG, image, EncodeOptions.defaults());
             try (var decoded = codecs.decode(MemorySegment.ofArray(bytes))) {
                 assertEquals(-1, image.segment().mismatch(decoded.segment()));

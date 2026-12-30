@@ -159,7 +159,7 @@ final class DemoImageStore implements ImageResourceResolver, AutoCloseable {
         try (var source = PixelBuffer.wrapBorrowed(
                 MemorySegment.ofArray(generateArtworkPixels()), ARTWORK_WIDTH, ARTWORK_HEIGHT, ARTWORK_WIDTH * 4,
                 PixelFormat.RGBA8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB)) {
-            return roundTrip(ImageCodecRegistry.withBuiltins(), format, source, id);
+            return roundTrip(ImageCodecRegistry.createDefault(), format, source, id);
         }
     }
 

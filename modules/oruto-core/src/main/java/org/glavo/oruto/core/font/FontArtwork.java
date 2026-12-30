@@ -83,8 +83,13 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
     private final Map<ImageResourceId, GlyphBitmap> sources = new HashMap<>();
     /// Only decoded image storage is retained in the LRU.
     private final LinkedHashMap<ImageResourceId, SceneImageView> images = new LinkedHashMap<>(64, .75f, true);
-    /// Built-in codecs require no desktop toolkit.
-    private final ImageCodecRegistry codecs = ImageCodecRegistry.withBuiltins();
+    /// Resolved via ServiceLoader so core stays decoupled from concrete codec modules.
+    private volatile ImageCodecRegistry codecs = ImageCodecRegistry.createDefault();
+
+    /// Replaces the codec registry used to decode bitmap color emoji (for example in zero-ServiceLoader AOT builds).
+    public void setImageCodecs(ImageCodecRegistry codecs) {
+        this.codecs = java.util.Objects.requireNonNull(codecs);
+    }
 
     /// Publishes a design before exposing its id to layout.
     void add(FontResourceId id, FontFace face) {

@@ -13,6 +13,7 @@ dependencies {
     api(project(":oruto-spi"))
     implementation(project(":oruto-font"))
     implementation(project(":oruto-image"))
+    implementation(project(":oruto-image-png"))
     testImplementation(project(":oruto-core"))
     testImplementation(project(":oruto-widgets"))
     testRuntimeOnly(project(":oruto-widgets-svg"))

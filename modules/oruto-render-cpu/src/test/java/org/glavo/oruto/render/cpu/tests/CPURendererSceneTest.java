@@ -49,7 +49,7 @@ class CPURendererSceneTest {
         try (var pixels = PixelBuffer.allocateHeap(96, 48, PixelFormat.RGBA8_UNORM, AlphaMode.STRAIGHT, ColorSpace.SRGB)) {
             new CPURenderer().render(cards(1), CPURenderTarget.of(pixels.segment(), 96, 48, pixels.strideBytes(),
                     ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB), resources());
-            var registry = ImageCodecRegistry.withBuiltins();
+            var registry = ImageCodecRegistry.createDefault();
             byte[] png = registry.encodeToBytes(ImageFormat.PNG, pixels, EncodeOptions.defaults());
             try (var decoded = registry.decode(MemorySegment.ofArray(png))) {
                 assertEquals(-1L, pixels.segment().mismatch(decoded.segment()));

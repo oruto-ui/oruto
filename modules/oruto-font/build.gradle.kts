@@ -6,6 +6,7 @@ dependencies {
     api(project(":oruto-base"))
     testImplementation(project(":oruto-render-cpu"))
     testImplementation(project(":oruto-image"))
+    testRuntimeOnly(project(":oruto-image-png"))
     testImplementation(project(":oruto-core"))
 }
 

@@ -29,7 +29,7 @@ final class GalleryPWAAssetsTest {
         assertTrue(Files.isRegularFile(iconsDir.resolve("oruto-icon.rgba")));
         assertTrue(Files.isRegularFile(iconsDir.resolve("favicon.ico")));
 
-        var codecs = ImageCodecRegistry.withBuiltins();
+        var codecs = ImageCodecRegistry.createDefault();
         for (int size : List.of(180, 192, 512)) {
             Path pngPath = iconsDir.resolve("icon-" + size + ".png");
             assertTrue(Files.isRegularFile(pngPath), "Missing " + pngPath);

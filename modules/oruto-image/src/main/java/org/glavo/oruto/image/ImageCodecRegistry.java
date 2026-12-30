@@ -1,9 +1,5 @@
 package org.glavo.oruto.image;
 
-import org.glavo.oruto.image.internal.png.PNGImageDecoder;
-import org.glavo.oruto.image.internal.png.PNGImageEncoder;
-import org.glavo.oruto.image.internal.qoi.QOIImageDecoder;
-import org.glavo.oruto.image.internal.qoi.QOIImageEncoder;
 import org.glavo.oruto.image.spi.*;
 import java.io.*;
 import java.lang.foreign.MemorySegment;
@@ -13,7 +9,8 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.UnmodifiableView;
 
-/// Immutable codec snapshot. Probing follows registration order.
+/// Immutable codec snapshot. Probing follows registration order (with discovered providers
+/// ordered by descending {@link ImageCodecProvider#priority()} then ascending {@link ImageCodecProvider#id()}).
 @NotNullByDefault
 public final class ImageCodecRegistry {
     /// Signature readers in stable order.
@@ -26,7 +23,7 @@ public final class ImageCodecRegistry {
 
     /// Exposes a private builder's live tables until configuration finishes.
     private ImageCodecRegistry() {
-        var builder = builder().registerBuiltins().discoverServiceProviders();
+        var builder = builder().discoverServiceProviders();
         decoders = Collections.unmodifiableMap(builder.decoders);
         encoders = Collections.unmodifiableMap(builder.encoders);
         configuration = builder;
@@ -38,6 +35,11 @@ public final class ImageCodecRegistry {
         encoders = Map.copyOf(builder.encoders);
     }
 
+    /// Deterministic ordering for discovered providers: higher priority first, then ID ascending.
+    private static final Comparator<ImageCodecProvider> PROVIDER_ORDER =
+            Comparator.comparingInt(ImageCodecProvider::priority).reversed()
+                    .thenComparing(ImageCodecProvider::id);
+
     /// Explicit registration and opt-in service discovery.
     @NotNullByDefault
     public static final class Builder {
@@ -48,12 +50,6 @@ public final class ImageCodecRegistry {
 
         /// Starts empty.
         public Builder() {
-        }
-
-        /// Registers QOI and static PNG reading and writing.
-        public Builder registerBuiltins() {
-            return register(new QOIImageDecoder()).register(new QOIImageEncoder())
-                    .register(new PNGImageDecoder()).register(new PNGImageEncoder());
         }
 
         /// Replaces any reader with the same format ID.
@@ -68,23 +64,38 @@ public final class ImageCodecRegistry {
             return this;
         }
 
-        /// Registers all codecs from the provider.
+        /// Registers all codecs from the provider, replacing any existing entries for the same formats.
         public Builder register(ImageCodecProvider provider) {
             provider.decoders().forEach(this::register);
             provider.encoders().forEach(this::register);
             return this;
         }
 
+        /// Registers discovered providers sorted descending by {@code (priority, id)} using {@code putIfAbsent}
+        /// so higher-priority providers win deterministically and probe first without clobbering explicit registrations.
+        private Builder registerDiscovered(Iterable<ImageCodecProvider> discovered) {
+            var sorted = new ArrayList<ImageCodecProvider>();
+            discovered.forEach(sorted::add);
+            sorted.sort(PROVIDER_ORDER);
+            for (var provider : sorted) {
+                for (var decoder : provider.decoders()) {
+                    decoders.putIfAbsent(decoder.format(), decoder);
+                }
+                for (var encoder : provider.encoders()) {
+                    encoders.putIfAbsent(encoder.format(), encoder);
+                }
+            }
+            return this;
+        }
+
         /// Discovers providers visible to the current context loader.
         public Builder discoverServiceProviders() {
-            ServiceLoader.load(ImageCodecProvider.class).forEach(this::register);
-            return this;
+            return registerDiscovered(ServiceLoader.load(ImageCodecProvider.class));
         }
 
         /// Discovers providers in a layer and its ancestors.
         public Builder discoverServiceProviders(ModuleLayer layer) {
-            ServiceLoader.load(layer, ImageCodecProvider.class).forEach(this::register);
-            return this;
+            return registerDiscovered(ServiceLoader.load(layer, ImageCodecProvider.class));
         }
 
         /// Returns an immutable snapshot.
@@ -107,14 +118,14 @@ public final class ImageCodecRegistry {
         return new Builder();
     }
 
-    /// Registers built-ins without service discovery.
-    public static ImageCodecRegistry withBuiltins() {
-        return builder().registerBuiltins().build();
+    /// Returns an immutable registry with no registered codecs.
+    public static ImageCodecRegistry empty() {
+        return builder().build();
     }
 
-    /// Allows discovered providers to override built-ins.
+    /// Builds a registry populated purely from discovered {@link ImageCodecProvider} services.
     public static ImageCodecRegistry createDefault() {
-        return builder().registerBuiltins().discoverServiceProviders().build();
+        return builder().discoverServiceProviders().build();
     }
 
     /// Allows synchronous registration after discovery. The returned registry is frozen.

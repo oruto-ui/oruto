@@ -45,7 +45,7 @@ public final class GlyphScene {
 
     /// Prepares a real font, decodes the bitmap from its table and records every glyph mode.
     public GlyphScene() {
-        var codecs = ImageCodecRegistry.withBuiltins();
+        var codecs = ImageCodecRegistry.createDefault();
         byte[] png;
         try (var source = PixelBuffer.wrapBorrowed(MemorySegment.ofArray(bytes(0,255,0,255)),1,1,4,
                 PixelFormat.RGBA8_UNORM, AlphaMode.STRAIGHT, ColorSpace.SRGB)) {
@@ -133,7 +133,7 @@ public final class GlyphScene {
             if (i == 2) assertTrue(sum[0] > 0 && sum[2] > 0);
             if (i == 3) assertTrue(sum[1] > 0 && sum[0] == 0);
         }
-        var codecs = ImageCodecRegistry.withBuiltins();
+        var codecs = ImageCodecRegistry.createDefault();
         try (var source = PixelBuffer.wrapBorrowed(data,W,H,W*4,PixelFormat.RGBA8_UNORM,AlphaMode.OPAQUE,ColorSpace.SRGB);
              var decoded = codecs.decode(MemorySegment.ofArray(codecs.encodeToBytes(ImageFormat.PNG,source,EncodeOptions.defaults())))) {
             assertEquals(-1,data.mismatch(decoded.segment()));

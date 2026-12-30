@@ -33,7 +33,7 @@ final class BitmapEmojiEndToEndRenderTest {
         for (int p = 0; p < bytes.length; p += 4) bytes[p] = bytes[p + 3] = (byte) 255;
         try (var image = PixelBuffer.wrapBorrowed(MemorySegment.ofArray(bytes), 8, 8, 32,
                 PixelFormat.RGBA8_UNORM, AlphaMode.STRAIGHT, ColorSpace.SRGB)) {
-            return ImageCodecRegistry.withBuiltins().encodeToBytes(ImageFormat.PNG, image, EncodeOptions.defaults());
+            return ImageCodecRegistry.createDefault().encodeToBytes(ImageFormat.PNG, image, EncodeOptions.defaults());
         }
     }
 

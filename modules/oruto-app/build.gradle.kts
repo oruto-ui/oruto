@@ -12,6 +12,7 @@ dependencies {
     testImplementation(project(":oruto-gpu-d3d11"))
     testImplementation(project(":oruto-platform-win32"))
     testImplementation(project(":oruto-platform-web"))
+    testRuntimeOnly(project(":oruto-image-png"))
     for (module in listOf(
         "base", "spi", "font", "text", "image", "scene", "core", "theme"
     )) {

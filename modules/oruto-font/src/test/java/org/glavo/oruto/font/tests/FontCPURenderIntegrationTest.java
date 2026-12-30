@@ -109,7 +109,7 @@ class FontCPURenderIntegrationTest {
                 }
             }
             assertEquals(800 * 255, area);
-            var codecs = ImageCodecRegistry.withBuiltins();
+            var codecs = ImageCodecRegistry.createDefault();
             var png = codecs.encodeToBytes(ImageFormat.PNG, image, EncodeOptions.defaults());
             try (var decoded = codecs.decode(MemorySegment.ofArray(png))) {
                 assertEquals(-1L, image.segment().mismatch(decoded.segment()));

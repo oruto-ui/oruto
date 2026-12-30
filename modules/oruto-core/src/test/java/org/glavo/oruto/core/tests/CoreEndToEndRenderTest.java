@@ -163,7 +163,7 @@ final class CoreEndToEndRenderTest {
             var stable = Objects.requireNonNull(ui.sceneProjector().lastNode(cards.stable));
             var binding = cards.label.mountId();
             renderer.render(first, target(prior), resources);
-            var codecs = ImageCodecRegistry.withBuiltins();
+            var codecs = ImageCodecRegistry.createDefault();
             var png = codecs.encodeToBytes(ImageFormat.PNG, prior, EncodeOptions.defaults());
             try (var decoded = codecs.decode(MemorySegment.ofArray(png))) {
                 assertEquals(-1L, prior.segment().mismatch(decoded.segment()));

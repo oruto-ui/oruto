@@ -6,6 +6,7 @@ dependencies {
     implementation(project(":oruto-widgets"))
     implementation(project(":oruto-widgets-editor"))
     implementation(project(":oruto-render-cpu"))
+    runtimeOnly(project(":oruto-image-png"))
     testImplementation(project(":oruto-test"))
 }
 

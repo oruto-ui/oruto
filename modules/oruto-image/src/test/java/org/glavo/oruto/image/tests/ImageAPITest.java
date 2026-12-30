@@ -61,7 +61,7 @@ class ImageAPITest {
     void discovery() {
         var format = new ImageFormat("DEMO", "image/test", List.of());
         assertEquals(TestCodecProvider.FORMAT, format);
-        assertNull(ImageCodecRegistry.withBuiltins().findDecoder(format));
+        assertNull(ImageCodecRegistry.empty().findDecoder(format));
         assertNotNull(ImageCodecRegistry.createDefault().findEncoder(format));
         var builder = ImageCodecRegistry.builder().discoverServiceProviders(ModuleLayer.boot());
         var discovered = builder.build();

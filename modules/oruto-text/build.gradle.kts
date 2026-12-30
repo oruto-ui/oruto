@@ -8,6 +8,7 @@ dependencies {
     testImplementation(project(":oruto-scene"))
     testImplementation(project(":oruto-render-cpu"))
     testImplementation(project(":oruto-image"))
+    testRuntimeOnly(project(":oruto-image-png"))
 }
 
 // Run :oruto-text:compileUcd or :oruto-text:checkUcd with --args="../../build/ucd".

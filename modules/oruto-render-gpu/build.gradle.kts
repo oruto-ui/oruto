@@ -8,6 +8,7 @@ dependencies {
     testImplementation(project(":oruto-render-cpu"))
     testImplementation(project(":oruto-core"))
     testImplementation(project(":oruto-image"))
+    testRuntimeOnly(project(":oruto-image-png"))
 }
 
 val stripTests = "org.glavo.oruto.scene/org.glavo.oruto.scene.strips=org.glavo.oruto.render.gpu.tests"

@@ -313,10 +313,13 @@ public final class HeadlessTestPlatform implements AutoCloseable {
         }
     }
 
-    /// Encodes the latest published scene with the built-in PNG codec.
+    /// Encodes the latest published scene with the pure-Java PNG codec.
     public byte[] renderPNG(SceneRenderResources resources) {
         try (var pixels = renderPixels(resources)) {
-            return ImageCodecRegistry.withBuiltins().encodeToBytes(ImageFormat.PNG, pixels, EncodeOptions.defaults());
+            return ImageCodecRegistry.builder()
+                    .register(new org.glavo.oruto.image.png.PNGImageCodecProvider())
+                    .build()
+                    .encodeToBytes(ImageFormat.PNG, pixels, EncodeOptions.defaults());
         }
     }
 

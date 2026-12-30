@@ -109,6 +109,20 @@ final class DeclarativePruningGuardrailsTest {
         }
     }
 
+    /// Ensures {@code ImageCodecRegistry} contains zero constant-pool references to concrete codec plugins.
+    @Test
+    void imageCodecRegistryReferencesNoConcreteCodecs() throws IOException {
+        var index = indexClasses();
+        assertIsolated(index, "org/glavo/oruto/image/ImageCodecRegistry", List.of(), List.of(
+                "org/glavo/oruto/image/internal/png/",
+                "org/glavo/oruto/image/internal/qoi/",
+                "org/glavo/oruto/image/png/",
+                "org/glavo/oruto/image/qoi/",
+                "org/glavo/oruto/image/jpeg/",
+                "org/glavo/oruto/image/system/"
+        ));
+    }
+
     /// Proves representative declarative widgets do not fan out into unrelated sibling controls.
     @Test
     void declarativeWidgetsHaveZeroSiblingFanOut() throws IOException {

@@ -1,5 +1,6 @@
 package org.glavo.oruto.image.tests;
 
+import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.image.*;
 import org.glavo.oruto.image.spi.*;
 import java.io.IOException;
@@ -10,14 +11,28 @@ import java.util.Set;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Test-only alternate ID backed by the built-in codecs.
+/// Self-contained test-only format provider backed by a trivial raw wire format.
 @NotNullByDefault
 public final class TestCodecProvider implements ImageCodecProvider {
     /// Service-only format ID.
     static final ImageFormat FORMAT = new ImageFormat("demo", "image/demo", List.of("demo"));
+    /// Four-byte magic prefix.
+    private static final byte[] MAGIC = {'D', 'E', 'M', 'O'};
 
     /// Instantiates a layer-discovered provider.
     public TestCodecProvider() {
+    }
+
+    /// Stable test provider identifier.
+    @Override
+    public String id() {
+        return "test-demo";
+    }
+
+    /// Standard test priority.
+    @Override
+    public int priority() {
+        return 10;
     }
 
     /// Returns one service reader.
@@ -32,63 +47,79 @@ public final class TestCodecProvider implements ImageCodecProvider {
         return List.of(new Writer());
     }
 
-    /// Reuses the QOI wire format for discovery tests.
+    /// Reads the minimal 1x1 DEMO wire representation (`DEMO` + 4 RGBA bytes).
     @NotNullByDefault
     private static final class Reader implements ImageDecoder {
-        /// Underlying built-in reader.
-        private final ImageDecoder reader =
-                java.util.Objects.requireNonNull(ImageCodecRegistry.withBuiltins().findDecoder(ImageFormat.QOI));
-
-        /// Uses the service ID.
         @Override
         public ImageFormat format() {
             return FORMAT;
         }
 
-        /// Delegates capabilities.
         @Override
         public @Unmodifiable Set<CodecCapability> capabilities() {
-            return reader.capabilities();
+            return Set.of();
         }
 
-        /// Delegates signature length.
         @Override
         public int maxSignatureBytes() {
-            return reader.maxSignatureBytes();
+            return 4;
         }
 
-        /// Checks the wire signature.
         @Override
         public boolean matchesSignature(MemorySegment prefix) {
-            return reader.matchesSignature(prefix);
+            if (prefix.byteSize() < 4) return false;
+            for (int i = 0; i < 4; i++) {
+                if (prefix.get(java.lang.foreign.ValueLayout.JAVA_BYTE, i) != MAGIC[i]) return false;
+            }
+            return true;
         }
 
-        /// Inspects QOI metadata.
         @Override
         public ImageHeader readHeader(MemorySegment source) {
-            return reader.readHeader(source);
+            return new ImageHeader(FORMAT, ContainerKind.SINGLE, 1, 1,
+                    PixelFormat.RGBA8_UNORM, AlphaMode.STRAIGHT, ImageOrientation.NORMAL,
+                    ImageColorInfo.SRGB, 1, 0, List.of(), List.of());
         }
 
-        /// Opens the QOI cursor.
         @Override
         public ImageDecodeSession open(MemorySegment source, DecodeOptions options) {
-            return reader.open(source, options);
+            var data = source.asReadOnly();
+            var header = readHeader(data);
+            return new ImageDecodeSession() {
+                private boolean done;
+                @Override public ImageHeader header() { return header; }
+                @Override public ImageFrame decodeFrame(int index) {
+                    if (index != 0) throw new IndexOutOfBoundsException(index);
+                    var pixels = options.allocator().allocate(1, 1, PixelFormat.RGBA8_UNORM,
+                            AlphaMode.STRAIGHT, ColorSpace.SRGB);
+                    MemorySegment.copy(data, 4, pixels.segment(), 0, 4);
+                    return new ImageFrame(pixels, 0, 0);
+                }
+                @Override public ImageFrame decodeNextFrame() {
+                    if (done) return null;
+                    done = true;
+                    return decodeFrame(0);
+                }
+                @Override public void reset() { done = false; }
+                @Override public void close() {}
+            };
         }
     }
 
-    /// Encodes the alternate format.
+    /// Writes the minimal 1x1 DEMO wire representation (`DEMO` + 4 RGBA bytes).
     @NotNullByDefault
     private static final class Writer implements ImageEncoder {
-        /// Uses the service ID.
         @Override
         public ImageFormat format() {
             return FORMAT;
         }
 
-        /// Uses QOI as the wire representation.
         @Override
         public void encode(PixelBuffer source, EncodeOptions options, OutputStream output) throws IOException {
-            ImageCodecRegistry.withBuiltins().encode(ImageFormat.QOI, source, options, output);
+            byte[] rgba = new byte[4];
+            MemorySegment.copy(source.segment(), java.lang.foreign.ValueLayout.JAVA_BYTE, 0, rgba, 0, 4);
+            output.write(MAGIC);
+            output.write(rgba);
         }
     }
 }

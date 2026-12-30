@@ -56,7 +56,7 @@ public final class GenerateGalleryIcons {
         var mark = SVGDocument.parse(Files.readAllBytes(lightPath));
         var output = Files.createDirectories(Path.of(args[1]));
         var renderer = new CPURenderer(1);
-        var codecs = ImageCodecRegistry.withBuiltins();
+        var codecs = ImageCodecRegistry.createDefault();
         var images = new ArrayList<byte[]>();
         for (int edge : SIZES) {
             var rgba = new byte[edge * edge * 4];

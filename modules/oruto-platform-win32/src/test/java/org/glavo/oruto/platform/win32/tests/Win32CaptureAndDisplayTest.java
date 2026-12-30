@@ -94,7 +94,7 @@ class Win32CaptureAndDisplayTest {
                 assertEquals(frame.width()*4,frame.strideBytes());
                 try (var pixels = PixelBuffer.wrapBorrowed(frame.pixels(),frame.width(),frame.height(),
                         frame.strideBytes(),PixelFormat.BGRA8_UNORM,AlphaMode.STRAIGHT,org.glavo.oruto.base.color.ColorSpace.SRGB)) {
-                    assertTrue(ImageCodecRegistry.withBuiltins().encodeToBytes(ImageFormat.PNG,pixels,
+                    assertTrue(ImageCodecRegistry.createDefault().encodeToBytes(ImageFormat.PNG,pixels,
                             EncodeOptions.defaults()).length > 8);
                 }
                 for (long i=3;i<frame.pixels().byteSize();i+=4)

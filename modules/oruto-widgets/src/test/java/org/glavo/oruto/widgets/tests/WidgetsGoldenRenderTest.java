@@ -57,7 +57,7 @@ final class WidgetsGoldenRenderTest {
             assertNull(app.runtime().lastFailure());
             double mean;
             try (var pixels = app.renderPixels(SceneRenderResources.EMPTY);
-                 var png = ImageCodecRegistry.withBuiltins().decode(MemorySegment.ofArray(app.renderPNG(SceneRenderResources.EMPTY)),
+                 var png = ImageCodecRegistry.createDefault().decode(MemorySegment.ofArray(app.renderPNG(SceneRenderResources.EMPTY)),
                          DecodeOptions.builder().preferredPixelFormat(PixelFormat.RGBA8_UNORM).build())) {
                 assertEquals(-1, png.segment().mismatch(pixels.segment()));
                 int different = 0;

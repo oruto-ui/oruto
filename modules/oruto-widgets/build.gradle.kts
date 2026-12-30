@@ -9,6 +9,7 @@ dependencies {
     testImplementation(project(":oruto-widgets-editor"))
     testImplementation(project(":oruto-test"))
     testImplementation(project(":oruto-render-cpu"))
+    testRuntimeOnly(project(":oruto-image-png"))
 }
 
 sourceSets.test {

@@ -30,8 +30,9 @@ final class WebFrames implements SoftwarePresentCapability {
     private static final int MAX_BATCH_RECTS = 8;
     /// Minimum covered-to-bounds ratio that collapses a multi-rect batch to its bounding box.
     private static final double BOUND_COLLAPSE_RATIO = 0.70;
-    /// Reusable PNG codec registry.
-    private static final ImageCodecRegistry CODECS = ImageCodecRegistry.withBuiltins();
+    /// Explicit pure-Java PNG codec registry.
+    private static final ImageCodecRegistry CODECS =
+            ImageCodecRegistry.builder().register(new org.glavo.oruto.image.png.PNGImageCodecProvider()).build();
     /// Active surface identity.
     private final long surfaceId;
     /// Per-host encoder settings.

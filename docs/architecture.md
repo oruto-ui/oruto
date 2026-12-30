@@ -215,10 +215,11 @@ For a one-, two- or three-pane layout, build a `ListDetailPane` inside the scaff
 - **Differential testing** lives in [oruto-font-conformance](../internal/oruto-font-conformance/README.md). Its isolated LWJGL classpath compares FreeType outlines and coverage, plus HarfBuzz glyphs, clusters and positions on bundled and synthetic fonts. System font collections, named designs and external HarfBuzz test trees are opt-in. The deterministic consistency sweep exercises unchanged font data and fresh versus reused layout workspaces.
 - **Raster Policy**: `configureText` enables vertical grid fitting up to 24 ppem and horizontal RGB/BGR LCD coverage up to 32 ppem below 1.5× scale, resolved safely via `DisplayCapabilities.resolveSubpixelLayout` from reported `SubpixelLayout` and panel characteristics. Isolated layers, vertical text, WebGPU, OLED/e-paper media where inappropriate, and unsupported devices fall back to grayscale; policy changes require a full repaint.
 
-### 4.3 Pluggable Image Codecs (`oruto-image`)
+### 4.3 Pluggable Image Codecs (`oruto-image`, `oruto-image-*`)
 
-- Stateless `ImageCodecRegistry` decodes read-only `MemorySegment` inputs into poolable `PixelBuffer`s with explicit pixel, alpha, color, and orientation metadata, pixel-bomb limits, and cancellation.
-- Ships zero-dependency built-in `PNG` and `QOI` codecs; external codecs register directly or via `ServiceLoader`. Supports progressive `IncrementalDecodeSession` decoding and zero-copy auxiliary container slices (motion video, HDR gain maps, thumbnails, depth maps, alpha mattes).
+- `oruto-image` is a pure-contract, codec-free API and SPI module defining `PixelBuffer`, `ImageFormat`, `ImageHeader`, `ImageFrame`, `DecodeOptions`, `EncodeOptions`, `GainMapComposer`, `ImageCodecRegistry`, and `ImageCodecProvider` (ordered deterministically by descending `priority()` then ascending `id()`).
+- Concrete codecs live in independent plugin modules (`oruto-image-png`, `oruto-image-qoi`, and future format plugins) supporting both `ServiceLoader` discovery (`ImageCodecRegistry.createDefault()`) and explicit zero-`ServiceLoader` AOT registration (`ImageCodecRegistry.builder().register(...)`).
+- Supports progressive `IncrementalDecodeSession` decoding, pixel-bomb limits, cancellation, and zero-copy auxiliary container slices (motion video, HDR gain maps, thumbnails, depth maps, alpha mattes). `oruto-core` resolves bitmap emoji decoders via `ImageCodecRegistry` so pure-vector and TUI builds can omit all image codecs cleanly.
 
 ---
 

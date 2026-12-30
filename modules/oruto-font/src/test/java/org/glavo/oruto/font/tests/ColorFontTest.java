@@ -78,7 +78,7 @@ class ColorFontTest implements COLRPainter {
         var rgba = MemorySegment.ofArray(bytes(255,0,0,255));
         try (var image = PixelBuffer.wrapBorrowed(rgba,1,1,4,PixelFormat.RGBA8_UNORM,
                 AlphaMode.STRAIGHT,ColorSpace.SRGB)) {
-            return ImageCodecRegistry.withBuiltins().encodeToBytes(ImageFormat.PNG,image,EncodeOptions.defaults());
+            return ImageCodecRegistry.createDefault().encodeToBytes(ImageFormat.PNG,image,EncodeOptions.defaults());
         }
     }
 
@@ -93,7 +93,7 @@ class ColorFontTest implements COLRPainter {
         assertTrue(bitmap.data().isReadOnly());
         assertTrue(bitmap.data().asOverlappingSlice(Objects.requireNonNull(face.tableData(table))).isPresent());
         assertEquals(-1, bitmap.data().mismatch(MemorySegment.ofArray(png)));
-        try (var decoded = ImageCodecRegistry.withBuiltins().decode(bitmap.data())) {
+        try (var decoded = ImageCodecRegistry.createDefault().decode(bitmap.data())) {
             assertEquals(-1, decoded.segment().mismatch(MemorySegment.ofArray(bytes(255,0,0,255))));
         }
     }

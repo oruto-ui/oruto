@@ -57,7 +57,9 @@ public final class PortalScreenshot implements ScreenCaptureCapability {
                 var bytes = Files.readAllBytes(path);
                 var options = DecodeOptions.builder().preferredPixelFormat(PixelFormat.RGBA8_UNORM)
                         .preferredAlphaMode(AlphaMode.STRAIGHT).build();
-                try (var pixels = ImageCodecRegistry.withBuiltins().decode(MemorySegment.ofArray(bytes),options)) {
+                try (var pixels = org.glavo.oruto.image.ImageCodecRegistry.builder()
+                        .register(new org.glavo.oruto.image.png.PNGImageCodecProvider())
+                        .build().decode(MemorySegment.ofArray(bytes), options)) {
                     float sx = pixels.width()/desktop.width(), sy = pixels.height()/desktop.height();
                     int x = Math.round((region.x()-desktop.x())*sx), y = Math.round((region.y()-desktop.y())*sy);
                     int w = Math.min(pixels.width(),Math.round((region.maxX()-desktop.x())*sx))-x;

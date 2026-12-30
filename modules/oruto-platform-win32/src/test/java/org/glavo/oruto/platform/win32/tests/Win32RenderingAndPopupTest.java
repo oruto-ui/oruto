@@ -82,7 +82,7 @@ class Win32RenderingAndPopupTest {
                         assertEquals(x < 13 ? 0xffff0000 : 0xff0000ff, pixel);
                     }
                 }
-                var codecs = ImageCodecRegistry.withBuiltins();
+                var codecs = ImageCodecRegistry.createDefault();
                 try (var pixels = PixelBuffer.wrapBorrowed(dib, 25, 10, frame.strideBytes(),
                         PixelFormat.BGRA8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB)) {
                     var bytes = codecs.encodeToBytes(ImageFormat.PNG, pixels, EncodeOptions.defaults());

@@ -106,7 +106,7 @@ public abstract class CPUParitySuite {
         assertTrue(ink > 500);
         assertTrue(max <= limit && mse <= mseLimit && high < W * H / 100, label);
         if (label.equals("Card")) {
-            var codecs = ImageCodecRegistry.withBuiltins();
+            var codecs = ImageCodecRegistry.createDefault();
             try (var source = PixelBuffer.wrapBorrowed(MemorySegment.ofArray(actual), W, H, W * 4,
                     PixelFormat.RGBA8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB);
                  var decoded = codecs.decode(MemorySegment.ofArray(

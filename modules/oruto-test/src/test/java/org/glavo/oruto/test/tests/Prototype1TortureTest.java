@@ -197,7 +197,7 @@ final class Prototype1TortureTest {
         var resources = new SceneRenderResources(ImageResourceResolver.EMPTY, (id, glyph, size, sink) ->
                 TestFonts.face().emitOutline(glyph, size, true, new Outline(sink)));
         try (var pixels = host.renderPixels(resources);
-             var decoded = ImageCodecRegistry.withBuiltins().decode(MemorySegment.ofArray(host.renderPNG(resources)))) {
+             var decoded = ImageCodecRegistry.createDefault().decode(MemorySegment.ofArray(host.renderPNG(resources)))) {
             GoldenAssert.assertPixelBufferEquals(pixels, decoded, 0);
             long painted = 0;
             for (int y = 0; y < pixels.height(); y++) {

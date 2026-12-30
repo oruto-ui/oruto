@@ -66,7 +66,7 @@ final class WebEndToEndRenderTest {
             var rect = new IntRect(b.getInt(), b.getInt(), b.getInt(), b.getInt());
             int len = b.getInt();
             assertTrue(len > 0);
-            try (var pixels = ImageCodecRegistry.withBuiltins().decode(seg.asSlice(b.position(), len))) {
+            try (var pixels = ImageCodecRegistry.createDefault().decode(seg.asSlice(b.position(), len))) {
                 assertEquals(rect.width(), pixels.width());
                 assertEquals(rect.height(), pixels.height());
             }
@@ -85,7 +85,7 @@ final class WebEndToEndRenderTest {
         var tile = new Tile(b.getLong(), b.getLong(), b.getInt(), b.getInt(),
                 new IntRect(b.getInt(), b.getInt(), b.getInt(), b.getInt()), b.get() == 1);
         assertEquals(42, b.position());
-        try (var pixels = ImageCodecRegistry.withBuiltins().decode(MemorySegment.ofArray(packet).asSlice(b.position()))) {
+        try (var pixels = ImageCodecRegistry.createDefault().decode(MemorySegment.ofArray(packet).asSlice(b.position()))) {
             assertEquals(tile.rect.width(), pixels.width());
             assertEquals(tile.rect.height(), pixels.height());
             if (tile.full) assertEquals(new IntRect(0, 0, tile.width, tile.height), tile.rect);
@@ -238,7 +238,7 @@ final class WebEndToEndRenderTest {
                         var r = new IntRect(buf.getInt(), buf.getInt(), buf.getInt(), buf.getInt());
                         assertEquals(expectedRects[i], r);
                         int len = buf.getInt();
-                        try (var decoded = ImageCodecRegistry.withBuiltins().decode(seg.asSlice(buf.position(), len))) {
+                        try (var decoded = ImageCodecRegistry.createDefault().decode(seg.asSlice(buf.position(), len))) {
                             assertEquals(32, decoded.width());
                             assertEquals(32, decoded.height());
                             assertEquals(expectedPixels[i],

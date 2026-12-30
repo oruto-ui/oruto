@@ -4,6 +4,7 @@ module org.glavo.oruto.test {
     requires transitive org.glavo.oruto.core;
     requires transitive org.glavo.oruto.render.cpu;
     requires transitive org.glavo.oruto.image;
+    requires org.glavo.oruto.image.png;
 
     exports org.glavo.oruto.test;
 }

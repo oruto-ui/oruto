@@ -117,7 +117,7 @@ final class TextEndToEndRenderTest {
                     ScenePixelFormat.RGBA8_UNORM, SceneAlphaMode.STRAIGHT, ColorSpace.SRGB);
             new CPURenderer().renderDisplayList(display, Color.TRANSPARENT, 1, target,
                     new SceneRenderResources(ImageResourceResolver.EMPTY, resolver));
-            var codecs = ImageCodecRegistry.withBuiltins();
+            var codecs = ImageCodecRegistry.createDefault();
             var png = codecs.encodeToBytes(ImageFormat.PNG, pixels, EncodeOptions.defaults());
             try (var decoded = codecs.decode(MemorySegment.ofArray(png))) {
                 assertEquals(-1L, pixels.segment().mismatch(decoded.segment()));

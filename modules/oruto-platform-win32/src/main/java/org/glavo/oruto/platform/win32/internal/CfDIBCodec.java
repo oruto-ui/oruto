@@ -3,6 +3,7 @@ package org.glavo.oruto.platform.win32.internal;
 import org.jetbrains.annotations.*;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.image.*;
+import org.glavo.oruto.image.png.PNGImageCodecProvider;
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
 import static java.nio.ByteOrder.LITTLE_ENDIAN;
@@ -10,8 +11,9 @@ import static java.nio.ByteOrder.LITTLE_ENDIAN;
 /// Packed Windows clipboard bitmaps without a BITMAPFILEHEADER.
 @NotNullByDefault
 public final class CfDIBCodec {
-    /// Built-in, lossless image codecs.
-    private static final ImageCodecRegistry CODECS = ImageCodecRegistry.withBuiltins();
+    /// Explicit pure-Java PNG codec registry without service discovery overhead.
+    private static final ImageCodecRegistry CODECS =
+            ImageCodecRegistry.builder().register(new PNGImageCodecProvider()).build();
 
     /// Static utility.
     private CfDIBCodec() {}

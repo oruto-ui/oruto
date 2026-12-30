@@ -5,6 +5,7 @@ plugins {
 dependencies {
     api(project(":oruto-scene"))
     testImplementation(project(":oruto-image"))
+    testRuntimeOnly(project(":oruto-image-png"))
     testImplementation(project(":oruto-core"))
 }
 

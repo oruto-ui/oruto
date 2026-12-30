@@ -61,7 +61,7 @@ final class HeadlessOutputRunner {
             if (dir != null) {
                 if (dir.isBlank()) throw new IllegalArgumentException("Missing output directory");
                 var folder = Files.createDirectories(Path.of(dir));
-                var codecs = ImageCodecRegistry.withBuiltins();
+                var codecs = ImageCodecRegistry.createDefault();
                 boolean check = smoke, alpha = transparent;
                 window.setFrameSink((id, w, h, stride, bgra, pixels, damage) -> {
                     var path = folder.resolve(String.format(Locale.ROOT, "frame-%04d.png", id));

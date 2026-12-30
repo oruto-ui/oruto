@@ -261,7 +261,7 @@ class OrutoApp40ATest {
         };
         try (var buffer = PixelBuffer.wrapBorrowed(MemorySegment.ofArray(rgba), 2, 2, 8,
                 PixelFormat.RGBA8_UNORM, AlphaMode.OPAQUE, ColorSpace.SRGB)) {
-            return ImageCodecRegistry.withBuiltins().encodeToBytes(ImageFormat.PNG, buffer, EncodeOptions.defaults());
+            return ImageCodecRegistry.createDefault().encodeToBytes(ImageFormat.PNG, buffer, EncodeOptions.defaults());
         }
     }
 
