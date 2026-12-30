@@ -74,7 +74,7 @@ dependencies {
     for (module in listOf("platform-web", "app", "core", "widgets", "widgets-svg", "widgets-collection", "widgets-editor", "charts", "charts-3d", "3d", "render-cpu", "render-gpu", "font", "text", "image", "image-png", "image-qoi", "print", "spi")) {
         implementation(project(":oruto-$module"))
     }
-    for (backend in listOf("font-svg", "platform-macos", "platform-xdg", "platform-sdl3", "platform-kms", "platform-win32", "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system", "media-mpv", "media-system", "terminal-pty")) {
+    for (backend in listOf("platform-macos", "platform-xdg", "platform-sdl3", "platform-kms", "platform-win32", "gpu-d3d11", "gpu-vulkan", "gpu-metal", "gpu-gl", "output-spout", "webview-system", "media-mpv", "media-system", "terminal-pty")) {
         runtimeOnly(project(":oruto-$backend"))
     }
 }

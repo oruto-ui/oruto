@@ -73,8 +73,8 @@ final class FontArtwork implements GlyphOutlineResolver, GlyphColorResolver, Aut
     private volatile Object outlineKey = new Object();
     /// Thread-confined path extraction state.
     private final ThreadLocal<State> outlines = ThreadLocal.withInitial(State::new);
-    /// Optional OpenType SVG renderer shared by the catalog.
-    private volatile @Nullable SVGGlyphRenderer svgRenderer;
+    /// Optional OpenType SVG renderer shared by the catalog, auto-enabled when {@code oruto-svg} is present.
+    private volatile @Nullable SVGGlyphRenderer svgRenderer = SVGGlyphRenderer.createDefault();
     /// Frequently used vector fragments.
     private final LinkedHashMap<Vector, DisplayList> vectors = new LinkedHashMap<>(64, .75f, true);
     /// Lightweight identities survive pixel eviction and keep cached display lists valid.

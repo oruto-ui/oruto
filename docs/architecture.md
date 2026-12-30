@@ -67,8 +67,7 @@ Core & Linker-Free (44 modules and the gallery Wasm source set guarded by :oruto
   print            ──► base, font, scene, spi
   render-cpu       ──► scene                           (provides SoftwareRendererProvider)
   render-gpu       ──► scene, spi                      (provides GPUSceneRendererProvider)
-  core             ──► base, font, text, image, scene
-  font-svg         ──► core, svg                       (provides SVGGlyphRendererProvider)
+  core             ──► base, font, text, image, scene (+ static optional svg for OpenType SVG glyphs)
   theme            ──► core                            (design-system-neutral tokens, skins & adaptive policies)
   widgets          ──► core, theme
   widgets-svg      ──► widgets, svg
@@ -96,12 +95,12 @@ Core & Linker-Free (44 modules and the gallery Wasm source set guarded by :oruto
   platform-web     ──► spi, image, shader, gpu-web
   platform-wasm    ──► spi, gpu-web (compile-only Web Image API)
   examples/common  ──► i18n, app
-  examples/chat    ──► examples/common, widgets, widgets-editor (+ runtime render-cpu, render-gpu, font-svg)
+  examples/chat    ──► examples/common, widgets, widgets-editor (+ runtime render-cpu, render-gpu)
   examples/android-demo ──► examples/common, widgets, widgets-editor, theme-material3, platform-android
   examples/gallery ──► app, core, i18n, widgets, widgets-svg, widgets-collection, widgets-editor,
                        theme-spectrum2, theme-material3, charts, charts-3d, 3d, print,
                        devtools, media, terminal, webview, render-cpu, render-gpu, platform-web,
-                       font, text, image, spi (+ runtime font-svg)
+                       font, text, image, spi
   gallery (wasm)   ──► gallery classes, app-wasm (compile-only Web Image API)
 
 Optional Desktop Bridge:
@@ -140,11 +139,11 @@ Supporting & Internal Projects:
 
 | Profile | Gradle Dependencies | Omitted Heavy Subsystems |
 | :--- | :--- | :--- |
-| **Minimal Core / Custom Canvas / Embedded HUD** | `oruto-app`, `oruto-core`, `oruto-theme`, plus `runtimeOnly(oruto-render-cpu)` or `runtimeOnly(oruto-render-gpu)` | `oruto-widgets*`, `oruto-svg`, `oruto-font-svg`, unused renderer, `oruto-charts*`, `oruto-3d` |
+| **Minimal Core / Custom Canvas / Embedded HUD** | `oruto-app`, `oruto-core`, `oruto-theme`, plus `runtimeOnly(oruto-render-cpu)` or `runtimeOnly(oruto-render-gpu)` | `oruto-widgets*`, `oruto-svg`, unused renderer, `oruto-charts*`, `oruto-3d` |
 | **Pure Terminal TUI** | `oruto-core`, `oruto-theme`, `oruto-tui`, `runtimeOnly(oruto-tui-native)` | `oruto-render-cpu`, `oruto-render-gpu`, `oruto-widgets*`, `oruto-svg`, `oruto-3d` |
 | **Lightweight CPU-Only Desktop (Haiku / 32-bit Windows / Headless)** | `oruto-app`, `oruto-widgets` (optional), `runtimeOnly(oruto-render-cpu)`, `runtimeOnly(oruto-platform-sdl3)` | `oruto-render-gpu`, `oruto-shader`, `oruto-gpu-*`, `oruto-svg`, `oruto-charts-3d`, `oruto-3d` |
 | **Lean Wasm / Android Mobile** | `oruto-app-wasm` (or `oruto-app` + `oruto-platform-android`), selected renderer (`oruto-render-gpu` or `oruto-render-cpu`), core `oruto-widgets` | Unused renderer, `oruto-svg`, `oruto-widgets-editor`, `oruto-widgets-collection`, `oruto-charts*` |
-| **Full Desktop Studio (Gallery)** | Full suite (`oruto-app`, `oruto-widgets*`, `oruto-charts*`, `oruto-3d`, `oruto-render-cpu`, `oruto-render-gpu`, `oruto-font-svg`, themes, media, webview, terminal, devtools) | None |
+| **Full Desktop Studio (Gallery)** | Full suite (`oruto-app`, `oruto-widgets*`, `oruto-charts*`, `oruto-3d`, `oruto-render-cpu`, `oruto-render-gpu`, themes, media, webview, terminal, devtools) | None |
 
 ### 2.4 Platform Support Tiers
 
@@ -199,7 +198,7 @@ For a one-, two- or three-pane layout, build a `ListDetailPane` inside the scaff
 ### 4.1 Fonts, Web Formats, and Subsetting (`oruto-font`, `oruto-core`)
 
 - **Zero-Copy Font Engine**: Lock-free readers over immutable `MemorySegment` views handle `TTF`/`OTF`/`TTC`/`OTC`, `glyf`, `CFF`/`CFF2`, variable fonts, color fonts (`COLRv0`/`COLRv1`, `CPAL`, `CBDT`/`CBLC`, `sbix`), and `OS/2.fsType` checks. `FontManager` maps files on demand, caches directory metadata, matches width/slant/weight (`FONT_STRETCH`, `FONT_OPTICAL_SIZING`, `FONT_SYNTHESIS`), and builds grapheme-cluster fallback chains with system font links.
-- **OpenType SVG artwork** uses a bounded `SVG ` range directory with optional gzip compression (16 MiB decoded limit per document). `FontManager` tries COLR, then the installed `SVGGlyphRenderer`, then a bitmap strike. `AppAssets`, `WasmApplication.createFontManager`, and `DemoFonts` discover `SVGGlyphRendererProvider` via `ServiceLoader` when the optional `:oruto-font-svg` module is present on the module path. Headless callers can also call `setSVGGlyphRenderer`. The renderer shares parsed XML across glyphs, selects `#glyphN` and resolves `var(--colorN, fallback)` against CPAL and `currentColor` against the foreground. Supplying the color resolver in `PDFResources` keeps SVG paths vector-based in PDF.
+- **OpenType SVG artwork** uses a bounded `SVG ` range directory with optional gzip compression (16 MiB decoded limit per document). `FontManager` tries COLR, then the installed `SVGGlyphRenderer`, then a bitmap strike. `oruto-core` declares a zero-reflection JPMS `requires static org.glavo.oruto.svg` optional dependency; `SVGGlyphRenderer.createDefault()` automatically activates the isolated `OpenTypeSVGGlyphRenderer` whenever `org.glavo.oruto.svg` is present at runtime and cleanly returns `null` when absent. Headless callers can still call `setSVGGlyphRenderer` to override or disable SVG rendering. The renderer shares parsed XML across glyphs, selects `#glyphN` and resolves `var(--colorN, fallback)` against CPAL and `currentColor` against the foreground. Supplying the color resolver in `PDFResources` keeps SVG paths vector-based in PDF.
 - **Baseline coordinates** come from horizontal and vertical OpenType `BASE` 1.0 or 1.1 script records, with `DFLT` fallback and instance-specific variation deltas. `FontFace` returns unhinted design units.
 - **Web Fonts (`WOFF`/`WOFF2`)**: Pure-Java `WOFF` and `WOFF2` decoding (internal RFC 7932 Brotli decoder adapted from Google Brotli Java 0.1.2, MIT; lazy dictionary load; 128 MiB decoded cap) supports CSS `unicode-range` lazy loading via `FontManager.registerWebFont`.
 - **Static Subsetting**: Produces `OS/2.fsType`-compliant subsets at default variation coordinates for PDF export (`oruto-print`) and remote streaming (dense or retained glyph IDs for TrueType; retained slots with `endchar` replacement for CFF1; rejects bitmap-only and no-subsetting fonts).

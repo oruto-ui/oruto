@@ -4,7 +4,6 @@ module org.glavo.oruto.app.tests {
     requires org.junit.jupiter.api;
     requires org.glavo.oruto.widgets;
     requires org.glavo.oruto.svg;
-    requires org.glavo.oruto.font.svg;
     requires org.glavo.oruto.render.cpu;
     requires org.glavo.oruto.render.gpu;
     requires org.glavo.oruto.gpu.web;
@@ -13,8 +12,6 @@ module org.glavo.oruto.app.tests {
     requires org.glavo.oruto.platform.web;
     requires java.net.http;
     requires org.glavo.oruto.app;
-
-    uses org.glavo.oruto.core.font.SVGGlyphRendererProvider;
 
     provides org.glavo.oruto.spi.gpu.GPUBackendProvider with
             org.glavo.oruto.app.tests.BackendSelectionTest.Adapters,

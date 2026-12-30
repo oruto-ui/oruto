@@ -12,7 +12,6 @@ module org.glavo.oruto.app {
 
     uses org.glavo.oruto.spi.host.PlatformHostProvider;
     uses org.glavo.oruto.spi.gpu.GPUBackendProvider;
-    uses org.glavo.oruto.core.font.SVGGlyphRendererProvider;
     uses org.glavo.oruto.scene.SoftwareRendererProvider;
     uses org.glavo.oruto.scene.GPUSceneRendererProvider;
 

@@ -7,7 +7,5 @@ module org.glavo.oruto.app.wasm {
     requires transitive org.glavo.oruto.render.gpu;
     requires transitive org.glavo.oruto.platform.wasm;
 
-    uses org.glavo.oruto.core.font.SVGGlyphRendererProvider;
-
     exports org.glavo.oruto.app.wasm;
 }

@@ -65,7 +65,7 @@ class ArchitectureGuardrailsTest {
             checkPortableClasses(root, failures);
         }
         assertEquals(Set.of("org.glavo.oruto.base", "org.glavo.oruto.spi", "org.glavo.oruto.font", "org.glavo.oruto.text",
-                "org.glavo.oruto.image", "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi", "org.glavo.oruto.image.jpeg", "org.glavo.oruto.scene", "org.glavo.oruto.svg", "org.glavo.oruto.font.svg", "org.glavo.oruto.shader", "org.glavo.oruto.print", "org.glavo.oruto.render.cpu", "org.glavo.oruto.core",
+                "org.glavo.oruto.image", "org.glavo.oruto.image.png", "org.glavo.oruto.image.qoi", "org.glavo.oruto.image.jpeg", "org.glavo.oruto.scene", "org.glavo.oruto.svg", "org.glavo.oruto.shader", "org.glavo.oruto.print", "org.glavo.oruto.render.cpu", "org.glavo.oruto.core",
                 "org.glavo.oruto.theme", "org.glavo.oruto.render.gpu", "org.glavo.oruto.widgets", "org.glavo.oruto.widgets.svg", "org.glavo.oruto.widgets.collection", "org.glavo.oruto.widgets.editor", "org.glavo.oruto.widgets.osk", "org.glavo.oruto.widgets.docking",
                 "org.glavo.oruto.charts", "org.glavo.oruto.charts.scene3d", "org.glavo.oruto.scene3d", "org.glavo.oruto.canvas", "org.glavo.oruto.devtools", "org.glavo.oruto.media", "org.glavo.oruto.webview", "org.glavo.oruto.i18n", "org.glavo.oruto.test",
                 "org.glavo.oruto.app", "org.glavo.oruto.app.wasm", "org.glavo.oruto.android.entry", "org.glavo.oruto.tui", "org.glavo.oruto.tui.widgets",

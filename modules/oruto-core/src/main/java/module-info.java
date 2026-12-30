@@ -1,6 +1,7 @@
 /// Single-writer UI commits and retained component lifetimes.
 module org.glavo.oruto.core {
     requires static org.jetbrains.annotations;
+    requires static org.glavo.oruto.svg;
     requires transitive org.glavo.oruto.base;
     requires transitive org.glavo.oruto.font;
     requires transitive org.glavo.oruto.text;

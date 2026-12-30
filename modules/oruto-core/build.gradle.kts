@@ -5,6 +5,7 @@ plugins {
 description = "Single-writer UI commits, component lifetimes, styles and animation"
 
 dependencies {
+    compileOnly(project(":oruto-svg"))
     api(project(":oruto-base"))
     api(project(":oruto-font"))
     api(project(":oruto-text"))

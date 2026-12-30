@@ -11,7 +11,7 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.geometry.Size;
-import org.glavo.oruto.core.font.SVGGlyphRendererProvider;
+import org.glavo.oruto.core.font.SVGGlyphRenderer;
 import org.glavo.oruto.core.host.VirtualOutputHost;
 import org.glavo.oruto.gpu.web.WebGPUDevice;
 import org.glavo.oruto.gpu.web.WebGPUTransport;
@@ -119,12 +119,11 @@ public final class AppRendererDiscoveryTest {
         }
     }
 
-    /// Confirms optional OpenType SVG glyph provider discovery succeeds via ServiceLoader.
+    /// Confirms optional OpenType SVG glyph renderer auto-activates when oruto-svg is present.
     @Test
-    void discoversOptionalSVGGlyphProvider() {
-        var provider = ServiceLoader.load(SVGGlyphRendererProvider.class).findFirst();
-        assertTrue(provider.isPresent(), "Expected oruto-font-svg provider on test module path");
-        assertNotNull(provider.get().create());
+    void discoversOptionalSVGGlyphRenderer() {
+        assertNotNull(SVGGlyphRenderer.createDefault(),
+                "Expected optional org.glavo.oruto.svg renderer to activate when oruto-svg is on the module path");
     }
 
     /// Builds a minimal software renderer provider counting presented frames.

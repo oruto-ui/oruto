@@ -1,10 +1,9 @@
-package org.glavo.oruto.font.svg;
+package org.glavo.oruto.core.font;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.resource.FontResourceId;
-import org.glavo.oruto.core.font.SVGGlyphRenderer;
 import org.glavo.oruto.font.color.SVGGlyphDocument;
 import org.glavo.oruto.scene.DisplayList;
 import org.glavo.oruto.svg.SVGDocument;
@@ -15,9 +14,10 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 
-/// Shares parsed OpenType SVG documents across glyphs, sizes, and palettes in a font catalog.
+/// Isolated OpenType SVG glyph renderer confining all optional {@code org.glavo.oruto.svg} linkage
+/// to this single class so core callers never load SVG types unless the module is present at runtime.
 @NotNullByDefault
-public final class OpenTypeSVGGlyphRenderer implements SVGGlyphRenderer {
+final class OpenTypeSVGGlyphRenderer implements SVGGlyphRenderer {
     /// A range is unique within a font resource.
     @NotNullByDefault
     private record Range(FontResourceId font, int first) {}
@@ -26,7 +26,16 @@ public final class OpenTypeSVGGlyphRenderer implements SVGGlyphRenderer {
     private final LinkedHashMap<Range, SVGDocument.OpenTypeGlyphs> documents = new LinkedHashMap<>(16, .75f, true);
 
     /// Creates an empty document cache.
-    public OpenTypeSVGGlyphRenderer() {}
+    private OpenTypeSVGGlyphRenderer() {}
+
+    /// Eagerly probes optional SVG linkage before returning a new renderer instance.
+    static SVGGlyphRenderer createIfAvailable() {
+        // Trigger linkage eagerly so absent-classpath NoClassDefFoundError is caught during discovery.
+        if (SVGParseOptions.DEFAULT == null) {
+            throw new AssertionError("SVGParseOptions.DEFAULT must be non-null");
+        }
+        return new OpenTypeSVGGlyphRenderer();
+    }
 
     /// Records only the selected glyph, leaving unsupported artwork to the catalog fallback.
     @Override

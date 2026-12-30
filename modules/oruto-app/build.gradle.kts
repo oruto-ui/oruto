@@ -5,7 +5,6 @@ plugins {
 dependencies {
     testImplementation(project(":oruto-widgets"))
     testImplementation(project(":oruto-svg"))
-    testImplementation(project(":oruto-font-svg"))
     testImplementation(project(":oruto-render-cpu"))
     testImplementation(project(":oruto-render-gpu"))
     testImplementation(project(":oruto-gpu-web"))
