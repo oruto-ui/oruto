@@ -746,6 +746,7 @@ ty-hinting-native = 原生 TrueType v40
 
 ## Material Design 3
 theme-material3 = Material 3
+theme-fluent2 = Fluent 2
 m3-tab = Material 3
 m3-title = Material Design 3
 m3-subtitle = 纯 Java HCT 动态取色、46 个语义色板角色、18 套 MD3 控件皮肤与自适应导航。

@@ -164,7 +164,8 @@ final class ControlsPage {
         var packs = SegmentedControlWidget.controlled(List.of(
                         SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),
                         SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum()),
-                        SegmentOption.of(GalleryState.ThemePack.MATERIAL3, m.themeMaterial3())),
+                        SegmentOption.of(GalleryState.ThemePack.MATERIAL3, m.themeMaterial3()),
+                        SegmentOption.of(GalleryState.ThemePack.FLUENT2, m.themeFluent2())),
                 state.themePack, state.themePack::set).size(ControlSize.S);
         packs.testTag("gallery.themePack");
         packs.semanticName(m.menuTheme());
@@ -190,6 +191,29 @@ final class ControlsPage {
                         .children(FlexItemWidget.grow(1).applyTo(BoxWidget.create()),
                                 GalleryComponents.fieldLabel(m.m3Variant()), variant,
                                 GalleryComponents.fieldLabel(m.m3Contrast()), contrast, motion);
+            }
+            if (pack == GalleryState.ThemePack.FLUENT2) {
+                var showcase = org.glavo.oruto.theme.fluent2.Fluent2Surface.of(
+                        org.glavo.oruto.theme.fluent2.Fluent2SurfaceKind.ACRYLIC_DEFAULT,
+                        () -> FlexWidget.create(FlexDirection.BLOCK).gap(8f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                                .children(
+                                        org.glavo.oruto.theme.fluent2.component.Fluent2InfoBar.of(
+                                                org.glavo.oruto.theme.fluent2.component.Fluent2InfoBar.Severity.INFORMATIONAL,
+                                                "Fluent 2", "Reactive Acrylic surface with automatic fallback")
+                                                .materialize(),
+                                        org.glavo.oruto.theme.fluent2.component.Fluent2SettingsCard.of("System appearance")
+                                                .description("Adapts contrast, density, and transparency live")
+                                                .icon(StandardIcon.EYE)
+                                                .onClick(() -> {})
+                                                .materialize(),
+                                        org.glavo.oruto.theme.fluent2.component.Fluent2Expander.of(
+                                                "Elevation & Materials",
+                                                org.glavo.oruto.core.widgets.Text.of("1px top-light gradient borders and 2dp bottom Accent focus bars"))
+                                                .icon(StandardIcon.INFO)
+                                                .materialize()))
+                        .padding(10f)
+                        .materialize();
+                return showcase;
             }
             var appearance = ComboBoxWidget.controlled(List.of(Spectrum2Appearance.values()),
                     value -> GalleryState.appearanceLabel(value, m), state.appearance, state::selectAppearance);

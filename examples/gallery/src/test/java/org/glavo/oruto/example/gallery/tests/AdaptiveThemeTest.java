@@ -7,6 +7,7 @@ import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.test.HeadlessTestPlatform;
+import org.glavo.oruto.theme.fluent2.Fluent2Themes;
 import org.glavo.oruto.theme.material3.Material3Theme;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Theme;
 import org.glavo.oruto.widgets.*;
@@ -15,7 +16,7 @@ import org.jetbrains.annotations.NotNullByDefault;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/// Exercises both gallery themes without a dependency from widgets to theme modules.
+/// Exercises all gallery theme packs without a dependency from widgets to theme modules.
 @NotNullByDefault
 class AdaptiveThemeTest {
     /// The installed theme selects navigation without resizing or application overrides.
@@ -30,6 +31,12 @@ class AdaptiveThemeTest {
             theme.set(Material3Theme.light());
             app.commit();
             assertEquals(AdaptiveNavigationMode.BOTTOM_BAR, shell.activeMode().peek());
+            theme.set(Fluent2Themes.light());
+            app.commit();
+            assertEquals(AdaptiveNavigationMode.DRAWER, shell.activeMode().peek());
+            theme.set(Fluent2Themes.dark());
+            app.commit();
+            assertEquals(AdaptiveNavigationMode.DRAWER, shell.activeMode().peek());
         }
     }
 }

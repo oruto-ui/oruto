@@ -2,6 +2,7 @@ package org.glavo.oruto.theme.fluent2;
 
 import java.util.Objects;
 import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.core.component.WidgetSpec;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.widgets.BoxWidget;
 import org.glavo.oruto.scene.Brush;
@@ -52,6 +53,18 @@ public final class Fluent2Acrylic {
     /// Helper factory only.
     private Fluent2Acrylic() {}
 
+    /// Creates a reactive declarative {@link Fluent2Surface} configured with the given Acrylic density.
+    public static Fluent2Surface of(AcrylicKind kind, WidgetSpec child) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(child, "child");
+        var surfaceKind = switch (kind) {
+            case DEFAULT -> Fluent2SurfaceKind.ACRYLIC_DEFAULT;
+            case THIN -> Fluent2SurfaceKind.ACRYLIC_THIN;
+            case ACCENT -> Fluent2SurfaceKind.ACRYLIC_ACCENT;
+        };
+        return Fluent2Surface.of(surfaceKind, child);
+    }
+
     /// Reports whether live Acrylic translucency is permitted in {@code env}.
     public static boolean isAcrylicActive(Environment env) {
         return env.get(Environment.WINDOW_FOCUSED)
@@ -60,7 +73,7 @@ public final class Fluent2Acrylic {
                 && !env.get(Environment.SYSTEM_POWER).powerSaver();
     }
 
-    /// Applies reactive Fluent 2 Acrylic styling (or solid fallback) to {@code box}.
+    /// Applies one-shot Fluent 2 Acrylic styling (or solid fallback) to {@code box}.
     public static BoxWidget apply(BoxWidget box, AcrylicKind kind, Environment env) {
         Objects.requireNonNull(box, "box");
         Objects.requireNonNull(kind, "kind");

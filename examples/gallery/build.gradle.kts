@@ -66,6 +66,7 @@ dependencies {
     implementation(project(":oruto-devtools"))
     implementation(project(":oruto-theme-spectrum2"))
     implementation(project(":oruto-theme-material3"))
+    implementation(project(":oruto-theme-fluent2"))
     implementation(project(":oruto-webview"))
     implementation(project(":oruto-media"))
     implementation(project(":oruto-terminal"))

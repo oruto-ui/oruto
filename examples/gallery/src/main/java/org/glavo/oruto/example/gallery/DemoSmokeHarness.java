@@ -255,6 +255,15 @@ final class DemoSmokeHarness {
                 }
                 continue;
             }
+            if (pack == GalleryState.ThemePack.FLUENT2) {
+                if (!input.isMounted() || !mount.equals(input.mountId()) || !"Edited project".equals(input.text())
+                        || current.density() != Density.COMPACT
+                        || current.skins() != org.glavo.oruto.theme.fluent2.Fluent2Themes.skins()
+                        || ui.lastFailure() != null) {
+                    throw new AssertionError("Theme pack switch failed: " + pack, ui.lastFailure());
+                }
+                continue;
+            }
             var expected = pack == GalleryState.ThemePack.ORUTO
                     ? Themes.dark() : Spectrum2Theme.darkest(Spectrum2Accent.PURPLE);
             if (!input.isMounted() || !mount.equals(input.mountId()) || !"Edited project".equals(input.text())

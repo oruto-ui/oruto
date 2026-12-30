@@ -62,7 +62,8 @@ final class AppearanceStudio {
         var packs = SegmentedControlWidget.controlled(List.of(
                         SegmentOption.of(GalleryState.ThemePack.ORUTO, m.themeOruto()),
                         SegmentOption.of(GalleryState.ThemePack.SPECTRUM2, m.themeSpectrum()),
-                        SegmentOption.of(GalleryState.ThemePack.MATERIAL3, m.themeMaterial3())),
+                        SegmentOption.of(GalleryState.ThemePack.MATERIAL3, m.themeMaterial3()),
+                        SegmentOption.of(GalleryState.ThemePack.FLUENT2, m.themeFluent2())),
                 state.themePack, state.themePack::set).size(ControlSize.S).fullWidth(true);
 
         var appearances = SegmentedControlWidget.controlled(List.of(
@@ -138,6 +139,17 @@ final class AppearanceStudio {
                         GalleryComponents.fieldLabel(m.m3Contrast()),
                         contrast,
                         motion);
+            }
+            if (pack == GalleryState.ThemePack.FLUENT2) {
+                var swatches = new ArrayList<Widget>(GalleryState.FLUENT2_ACCENTS.size());
+                for (var accent : GalleryState.FLUENT2_ACCENTS) {
+                    swatches.add(fluent2AccentSwatch(state, accent));
+                }
+                var swatchRow = FlexWidget.create(FlexDirection.INLINE).gap(6f)
+                        .crossAxisAlignment(CrossAxisAlignment.CENTER)
+                        .children(swatches.toArray(Widget[]::new));
+                return FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
+                        .children(GalleryComponents.fieldLabel(m.ctColorPicker()), swatchRow);
             }
             return FlexWidget.create(FlexDirection.BLOCK).gap(6f).crossAxisAlignment(CrossAxisAlignment.STRETCH)
                     .children(GalleryComponents.fieldLabel(m.ctColorPicker()), accentRow);
@@ -218,6 +230,28 @@ final class AppearanceStudio {
         dot.onPointer(EventPhase.AT_TARGET, cx -> {
             if (cx.event().action() == PointerAction.DOWN && cx.event().button() <= 1) {
                 state.selectM3Seed(color);
+                cx.preventDefault();
+                cx.stopPropagation();
+            }
+        });
+        return dot;
+    }
+
+    /// Creates a circular Windows accent swatch for selecting a Fluent 2 seed color.
+    private static Widget fluent2AccentSwatch(GalleryState state, Color color) {
+        var active = Signal.computed(() -> state.themePack.get() == GalleryState.ThemePack.FLUENT2
+                && color.equals(state.fluent2Accent.get()));
+        var dot = BoxWidget.create().size(22f, 22f);
+        dot.focusable(true);
+        dot.semanticName(String.format(Locale.ROOT, "#%06X", color.toARGB8() & 0xFFFFFF));
+        dot.style(s -> s.rounded(999f).bg(color)
+                .bind(StyleKey.BORDER_WIDTH, () -> active.get() ? 2.5f : 1f)
+                .bind(StyleKey.BORDER_COLOR, () -> active.get()
+                        ? Theme.from(dot.environment()).palette().textPrimary()
+                        : Theme.from(dot.environment()).palette().borderSubtle()));
+        dot.onPointer(EventPhase.AT_TARGET, cx -> {
+            if (cx.event().action() == PointerAction.DOWN && cx.event().button() <= 1) {
+                state.selectFluent2Accent(color);
                 cx.preventDefault();
                 cx.stopPropagation();
             }

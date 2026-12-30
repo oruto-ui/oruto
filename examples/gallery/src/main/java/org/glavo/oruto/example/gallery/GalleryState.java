@@ -18,6 +18,7 @@ import org.glavo.oruto.devtools.reload.ReloadableStateRegistry;
 import org.glavo.oruto.image.ImageFormat;
 import org.glavo.oruto.scene.ImageSampling;
 import org.glavo.oruto.spi.gpu.SwapchainColorMode;
+import org.glavo.oruto.theme.fluent2.Fluent2Themes;
 import org.glavo.oruto.theme.material3.Material3MotionScheme;
 import org.glavo.oruto.theme.material3.Material3Theme;
 import org.glavo.oruto.theme.material3.color.Material3SchemeVariant;
@@ -243,7 +244,9 @@ final class GalleryState {
         /// Adobe Spectrum 2 styles.
         SPECTRUM2,
         /// Material Design 3 styles and dynamic HCT color tokens.
-        MATERIAL3;
+        MATERIAL3,
+        /// Microsoft Fluent 2 styles, elevation borders, and reactive Acrylic surfaces.
+        FLUENT2;
 
         /// Localized family name for menus and pickers.
         String label(StudioMessages m) {
@@ -251,9 +254,20 @@ final class GalleryState {
                 case ORUTO -> m.themeOruto();
                 case SPECTRUM2 -> m.themeSpectrum();
                 case MATERIAL3 -> m.themeMaterial3();
+                case FLUENT2 -> m.themeFluent2();
             };
         }
     }
+
+    /// Preset Windows accent swatches exposed when Fluent 2 is selected.
+    static final @Unmodifiable List<Color> FLUENT2_ACCENTS = List.of(
+            Color.argb8(0xFF0067C0), // Windows Blue
+            Color.argb8(0xFF0078D4), // Fluent Azure
+            Color.argb8(0xFF008272), // Teal
+            Color.argb8(0xFF107C10), // Green
+            Color.argb8(0xFF744DA9), // Iris
+            Color.argb8(0xFFC42B1C)  // Crimson
+    );
 
     /// Preset Material 3 seed color swatches exposed in theme pickers.
     static final @Unmodifiable List<Color> M3_SEEDS = List.of(
@@ -295,6 +309,13 @@ final class GalleryState {
     final BooleanSignal m3Expressive = Signal.ofBoolean(false);
     /// Active Material 3 continuous contrast level (`0.0` Standard, `0.5` Medium, `1.0` High).
     final Signal<Double> m3Contrast = Signal.of(0.0);
+    /// Active custom Windows accent seed for Fluent 2 (null uses preset default).
+    final Signal<@Nullable Color> fluent2Accent = Signal.of(null);
+    /// Updates the Fluent 2 accent color and switches into the Fluent 2 theme pack.
+    void selectFluent2Accent(@Nullable Color accent) {
+        fluent2Accent.set(accent);
+        themePack.set(ThemePack.FLUENT2);
+    }
     /// Target size is shared across theme packs.
     final Signal<Density> density = Signal.of(Density.COMFORTABLE);
     /// One live theme binding shared by shell chrome, workspace and inspector.
@@ -314,6 +335,9 @@ final class GalleryState {
             double contrast = mode == ThemeAppearance.HIGH_CONTRAST ? 1.0 : m3Contrast.get();
             var motion = m3Expressive.get() ? Material3MotionScheme.EXPRESSIVE : Material3MotionScheme.STANDARD;
             return Material3Theme.of(mode, seed, m3Variant.get(), contrast, motion, density.get());
+        }
+        if (pack == ThemePack.FLUENT2) {
+            return Fluent2Themes.of(mode, fluent2Accent.get(), density.get());
         }
         Theme preset = switch (mode) {
             case LIGHT -> Themes.light();

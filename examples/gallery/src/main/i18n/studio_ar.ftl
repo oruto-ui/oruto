@@ -753,6 +753,7 @@ ty-hinting-native = TrueType v40 أصلي
 
 ## Material Design 3
 theme-material3 = Material 3
+theme-fluent2 = Fluent 2
 m3-tab = Material 3
 m3-title = Material Design 3
 m3-subtitle = ألوان HCT الديناميكية بلغة Java و46 دورًا دلاليًا و18 مظهرًا وملاحة متكيفة.
