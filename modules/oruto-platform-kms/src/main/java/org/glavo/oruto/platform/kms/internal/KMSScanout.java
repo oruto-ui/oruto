@@ -2,6 +2,7 @@ package org.glavo.oruto.platform.kms.internal;
 
 import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.geometry.IntRect;
+import org.glavo.oruto.spi.surface.SurfaceRotation;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandles;
 import java.util.*;
@@ -83,7 +84,7 @@ final class KMSScanout implements AutoCloseable {
         pollfd.set(JAVA_INT, 0, fd);
         pollfd.set(JAVA_SHORT, 4, (short) 1);
         errno = arena.allocate(Linker.Option.captureStateLayout());
-        gbm = GBMBridge.create(fd, width, height);
+        gbm = display.rotation == SurfaceRotation.DEGREES_0 ? GBMBridge.create(fd, width, height) : null;
     }
 
     /// Records completion without reentering the native library from an upcall.

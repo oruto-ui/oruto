@@ -3,6 +3,7 @@ package org.glavo.oruto.render.cpu;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.scene.resource.SceneAlphaMode;
 import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.spi.surface.SurfaceRotation;
 import java.lang.foreign.MemorySegment;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -12,11 +13,11 @@ import org.jetbrains.annotations.NotNullByDefault;
 public final class CPURenderTarget {
     /// Borrowed writable storage.
     private final MemorySegment segment;
-    /// Width in physical pixels.
+    /// Rendered width in physical pixels.
     private final int width;
-    /// Height in physical pixels.
+    /// Rendered height in physical pixels.
     private final int height;
-    /// Byte distance between scanlines.
+    /// Byte distance between physical scanout rows.
     private final int strideBytes;
     /// Byte order of pixel channels.
     private final ScenePixelFormat pixelFormat;
@@ -24,6 +25,8 @@ public final class CPURenderTarget {
     private final SceneAlphaMode alphaMode;
     /// Transfer curve for stored RGB.
     private final ColorSpace colorSpace;
+    /// Clockwise rotation applied when flushing rendered tiles into scanout storage.
+    private final SurfaceRotation rotation;
 
     /// Ordered dithering for reduced precision outputs.
     private final boolean dither;
@@ -31,11 +34,16 @@ public final class CPURenderTarget {
     /// Whether ordered dithering was requested.
     public boolean dither() { return dither; }
 
+    /// Clockwise rotation applied when writing rendered pixels into {@link #segment()}.
+    public SurfaceRotation rotation() { return rotation; }
+
     /// Validates the packed span before borrowing it.
     private CPURenderTarget(MemorySegment segment, int width, int height, int strideBytes,
-                        ScenePixelFormat pixelFormat, SceneAlphaMode alphaMode, ColorSpace colorSpace, boolean dither) {
+                        ScenePixelFormat pixelFormat, SceneAlphaMode alphaMode, ColorSpace colorSpace,
+                        boolean dither, SurfaceRotation rotation) {
         this.dither = dither;
-        validate(segment, width, height, strideBytes, pixelFormat, alphaMode, colorSpace);
+        this.rotation = Objects.requireNonNull(rotation);
+        validate(segment, width, height, strideBytes, pixelFormat, alphaMode, colorSpace, rotation);
         if (segment.isReadOnly()) throw new IllegalArgumentException("Read-only target");
         this.segment = segment;
         this.width = width;
@@ -49,11 +57,25 @@ public final class CPURenderTarget {
     /// Checks a source or destination image without creating a slice.
     static void validate(MemorySegment segment, int width, int height, int strideBytes,
                         ScenePixelFormat pixelFormat, SceneAlphaMode alphaMode, ColorSpace colorSpace) {
+        validate(segment, width, height, strideBytes, pixelFormat, alphaMode, colorSpace, SurfaceRotation.DEGREES_0);
+    }
+
+    /// Checks storage capacity for the rotated scanout extent of a rendered frame.
+    static void validate(MemorySegment segment, int width, int height, int strideBytes,
+                        ScenePixelFormat pixelFormat, SceneAlphaMode alphaMode, ColorSpace colorSpace,
+                        SurfaceRotation rotation) {
         Objects.requireNonNull(pixelFormat);
         Objects.requireNonNull(alphaMode);
+        Objects.requireNonNull(rotation);
         if (!pixelFormat.hasAlpha() && alphaMode != SceneAlphaMode.OPAQUE)
             throw new IllegalArgumentException("Opaque alpha mode required for " + pixelFormat);
-        if (width <= 0 || height <= 0 || strideBytes < (long) pixelFormat.bytesPerPixel() * width || segment.byteSize() < (long) strideBytes * height) {
+        if (width <= 0 || height <= 0) {
+            throw new IllegalArgumentException("Invalid pixel storage");
+        }
+        int scanoutWidth = rotation.scanoutWidth(width, height);
+        int scanoutHeight = rotation.scanoutHeight(width, height);
+        if (strideBytes < (long) pixelFormat.bytesPerPixel() * scanoutWidth
+                || segment.byteSize() < (long) strideBytes * scanoutHeight) {
             throw new IllegalArgumentException("Invalid pixel storage");
         }
         Objects.requireNonNull(colorSpace);
@@ -62,17 +84,27 @@ public final class CPURenderTarget {
         }
     }
 
-    /// Borrows storage with dithering enabled by default only for RGB565.
+    /// Borrows storage with dithering enabled by default for RGB565 and RGB565_SWAPPED.
     public static CPURenderTarget of(MemorySegment segment, int width, int height, int strideBytes,
                         ScenePixelFormat pixelFormat, SceneAlphaMode alphaMode, ColorSpace colorSpace) {
         return of(segment, width, height, strideBytes, pixelFormat, alphaMode, colorSpace,
-                pixelFormat == ScenePixelFormat.RGB565);
+                pixelFormat == ScenePixelFormat.RGB565 || pixelFormat == ScenePixelFormat.RGB565_SWAPPED,
+                SurfaceRotation.DEGREES_0);
     }
 
-    /// Wraps storage with explicit ordered dithering for RGB565 or luminance output.
+    /// Wraps storage with explicit ordered dithering for reduced-precision outputs.
     public static CPURenderTarget of(MemorySegment segment, int width, int height, int strideBytes,
                         ScenePixelFormat pixelFormat, SceneAlphaMode alphaMode, ColorSpace colorSpace, boolean dither) {
-        return new CPURenderTarget(segment, width, height, strideBytes, pixelFormat, alphaMode, colorSpace, dither);
+        return new CPURenderTarget(segment, width, height, strideBytes, pixelFormat, alphaMode, colorSpace,
+                dither, SurfaceRotation.DEGREES_0);
+    }
+
+    /// Wraps storage with explicit ordered dithering and clockwise scanout rotation.
+    public static CPURenderTarget of(MemorySegment segment, int width, int height, int strideBytes,
+                        ScenePixelFormat pixelFormat, SceneAlphaMode alphaMode, ColorSpace colorSpace,
+                        boolean dither, SurfaceRotation rotation) {
+        return new CPURenderTarget(segment, width, height, strideBytes, pixelFormat, alphaMode, colorSpace,
+                dither, rotation);
     }
 
     /// Borrowed writable storage.

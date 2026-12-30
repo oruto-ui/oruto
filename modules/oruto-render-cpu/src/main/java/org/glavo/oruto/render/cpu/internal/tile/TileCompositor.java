@@ -11,6 +11,7 @@ import org.glavo.oruto.render.cpu.internal.sdf.SDF;
 import org.glavo.oruto.scene.BlendMode;
 import org.glavo.oruto.scene.OpticalGlassSpec;
 import org.glavo.oruto.scene.SubpixelLayout;
+import org.glavo.oruto.spi.surface.SurfaceRotation;
 import java.lang.foreign.MemorySegment;
 import java.util.Arrays;
 import java.util.Objects;
@@ -45,6 +46,8 @@ final class TileCompositor {
     private double[] sums = new double[0];
     /// One output row.
     private byte[] row = new byte[128];
+    /// L1-resident scratch buffer used to transpose a single tile before flushing rotated scanlines.
+    private byte[] rotatedTile = new byte[0];
     /// Current work rectangle including the optional blur halo.
     private int x0, y0, width, height, pixels, channels;
     /// Stack depths.
@@ -67,7 +70,8 @@ final class TileCompositor {
         int tile = y * bins.pitch + x;
         if (bins.backdrop.owner(tile) != tile) return;
         int w = bins.backdrop.width(tile), h = bins.backdrop.height(tile);
-        if (target.format.hasAlpha() && bins.backdrop.margin(tile) == 0 && uniform(target, tile, x * 32, y * 32, w, h)) return;
+        if (target.rotation == SurfaceRotation.DEGREES_0 && target.format.hasAlpha()
+                && bins.backdrop.margin(tile) == 0 && uniform(target, tile, x * 32, y * 32, w, h)) return;
         renderTile(x * 32, y * 32, tile, w, h);
         write(target, x * 32, y * 32, w, h);
     }
@@ -1213,12 +1217,17 @@ final class TileCompositor {
     private void packedRow(TileOutput target, float[] data, int p, int x, int y, int bytes) {
         for (int i = 0; i < bytes; x++, p += 4) {
             float d = target.dither ? BAYER4[((y & 3) << 2) | (x & 3)] : 0;
-            if (target.format == ScenePixelFormat.RGB565) {
+            if (target.format == ScenePixelFormat.RGB565 || target.format == ScenePixelFormat.RGB565_SWAPPED) {
                 int packed = quantize(data[p], target.srgb, 31, d) << 11
                         | quantize(data[p + 1], target.srgb, 63, d) << 5
                         | quantize(data[p + 2], target.srgb, 31, d);
-                row[i++] = (byte) packed;
-                row[i++] = (byte) (packed >>> 8);
+                if (target.format == ScenePixelFormat.RGB565_SWAPPED) {
+                    row[i++] = (byte) (packed >>> 8);
+                    row[i++] = (byte) packed;
+                } else {
+                    row[i++] = (byte) packed;
+                    row[i++] = (byte) (packed >>> 8);
+                }
             } else {
                 float luma = 0.2126f * data[p] + 0.7152f * data[p + 1] + 0.0722f * data[p + 2];
                 row[i++] = (byte) quantize(luma, target.srgb, 255, d);
@@ -1239,6 +1248,10 @@ final class TileCompositor {
 
     /// Encodes one contiguous portion of the central output.
     private void writeRect(TileOutput target, int x, int y, int w, int h) {
+        if (target.rotation != SurfaceRotation.DEGREES_0) {
+            writeRotatedRect(target, x, y, w, h);
+            return;
+        }
         int bpp = target.format.bytesPerPixel();
         int end = Math.min(x + w, target.right);
         x = Math.max(x, target.left);
@@ -1252,6 +1265,136 @@ final class TileCompositor {
             else if (bpp == 4) encodeRow(target, data, p, bytes);
             else packedRow(target, data, p, x, j, bytes);
             MemorySegment.copy(row, 0, target.storage, JAVA_BYTE, target.offset + (long) j * target.stride + (long) x * bpp, bytes);
+        }
+    }
+
+    /// Transposes or flips a rendered tile inside L1-resident scratch storage before copying scanout rows.
+    private void writeRotatedRect(TileOutput target, int x, int y, int w, int h) {
+        int bpp = target.format.bytesPerPixel();
+        int startX = Math.max(x, target.left);
+        int endX = Math.min(x + w, target.right);
+        int startY = Math.max(y, target.top);
+        int endY = Math.min(y + h, target.bottom);
+        if (endX <= startX || endY <= startY) return;
+        int rw = endX - startX;
+        int rh = endY - startY;
+        int rowBytes = rw * bpp;
+        if (row.length < rowBytes) row = new byte[rowBytes];
+        int totalBytes = rowBytes * rh;
+        if (rotatedTile.length < totalBytes) rotatedTile = new byte[totalBytes];
+        var data = layers[0];
+        var rot = target.rotation;
+        int scanRowBytes;
+        int scanRows;
+        int scanX;
+        int scanY;
+        switch (rot) {
+            case DEGREES_90 -> {
+                scanRowBytes = rh * bpp;
+                scanRows = rw;
+                scanX = target.height - endY;
+                scanY = startX;
+                for (int j = startY; j < endY; j++) {
+                    encodeOutputRow(target, data, startX, j, rowBytes, bpp);
+                    int dstColByte = (endY - 1 - j) * bpp;
+                    copyColumn(row, rotatedTile, rw, bpp, scanRowBytes, dstColByte, false);
+                }
+            }
+            case DEGREES_180 -> {
+                scanRowBytes = rowBytes;
+                scanRows = rh;
+                scanX = target.width - endX;
+                scanY = target.height - endY;
+                for (int j = startY; j < endY; j++) {
+                    encodeOutputRow(target, data, startX, j, rowBytes, bpp);
+                    int dstRowOffset = (endY - 1 - j) * scanRowBytes;
+                    copyReversedRow(row, rotatedTile, rw, bpp, dstRowOffset);
+                }
+            }
+            case DEGREES_270 -> {
+                scanRowBytes = rh * bpp;
+                scanRows = rw;
+                scanX = startY;
+                scanY = target.width - endX;
+                for (int j = startY; j < endY; j++) {
+                    encodeOutputRow(target, data, startX, j, rowBytes, bpp);
+                    int dstColByte = (j - startY) * bpp;
+                    copyColumn(row, rotatedTile, rw, bpp, scanRowBytes, dstColByte, true);
+                }
+            }
+            default -> throw new AssertionError(rot);
+        }
+        long base = target.offset + (long) scanY * target.stride + (long) scanX * bpp;
+        for (int r = 0; r < scanRows; r++) {
+            MemorySegment.copy(rotatedTile, r * scanRowBytes, target.storage, JAVA_BYTE,
+                    base + (long) r * target.stride, scanRowBytes);
+        }
+    }
+
+    /// Encodes one rendered scanline segment into {@link #row}.
+    private void encodeOutputRow(TileOutput target, float[] data, int x, int y, int bytes, int bpp) {
+        int p = 4 * ((y - y0) * width + x - x0);
+        if (bpp == 8) encodeFloat16Row(target, data, p, bytes);
+        else if (bpp == 4) encodeRow(target, data, p, bytes);
+        else packedRow(target, data, p, x, y, bytes);
+    }
+
+    /// Scatters one encoded horizontal row into a transposed column of the L1 tile buffer.
+    private static void copyColumn(byte[] src, byte[] dst, int pixels, int bpp,
+                                   int dstStride, int dstColByte, boolean reverseRows) {
+        if (bpp == 4) {
+            for (int k = 0; k < pixels; k++) {
+                int s = k << 2;
+                int d = (reverseRows ? pixels - 1 - k : k) * dstStride + dstColByte;
+                dst[d] = src[s];
+                dst[d + 1] = src[s + 1];
+                dst[d + 2] = src[s + 2];
+                dst[d + 3] = src[s + 3];
+            }
+        } else if (bpp == 2) {
+            for (int k = 0; k < pixels; k++) {
+                int s = k << 1;
+                int d = (reverseRows ? pixels - 1 - k : k) * dstStride + dstColByte;
+                dst[d] = src[s];
+                dst[d + 1] = src[s + 1];
+            }
+        } else if (bpp == 1) {
+            for (int k = 0; k < pixels; k++) {
+                dst[(reverseRows ? pixels - 1 - k : k) * dstStride + dstColByte] = src[k];
+            }
+        } else {
+            for (int k = 0; k < pixels; k++) {
+                System.arraycopy(src, k * bpp, dst, (reverseRows ? pixels - 1 - k : k) * dstStride + dstColByte, bpp);
+            }
+        }
+    }
+
+    /// Reverses one encoded row horizontally into the rotated L1 tile buffer.
+    private static void copyReversedRow(byte[] src, byte[] dst, int pixels, int bpp, int dstRowOffset) {
+        if (bpp == 4) {
+            for (int k = 0; k < pixels; k++) {
+                int s = k << 2;
+                int d = dstRowOffset + ((pixels - 1 - k) << 2);
+                dst[d] = src[s];
+                dst[d + 1] = src[s + 1];
+                dst[d + 2] = src[s + 2];
+                dst[d + 3] = src[s + 3];
+            }
+        } else if (bpp == 2) {
+            for (int k = 0; k < pixels; k++) {
+                int s = k << 1;
+                int d = dstRowOffset + ((pixels - 1 - k) << 1);
+                dst[d] = src[s];
+                dst[d + 1] = src[s + 1];
+            }
+        } else if (bpp == 1) {
+            for (int k = 0; k < pixels; k++) {
+                dst[dstRowOffset + (pixels - 1 - k)] = src[k];
+            }
+        } else {
+            for (int k = 0; k < pixels; k++) {
+                System.arraycopy(src, k * bpp, dst, dstRowOffset + (pixels - 1 - k) * bpp, bpp);
+            }
         }
     }
 }

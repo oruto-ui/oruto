@@ -27,8 +27,18 @@ public final class KMSLayouts {
             JAVA_INT.withName("type"), JAVA_INT.withName("index"), JAVA_INT.withName("connection"),
             JAVA_INT.withName("mmWidth"), JAVA_INT.withName("mmHeight"), JAVA_INT,
             JAVA_INT.withName("countModes"), paddingLayout(4), JAVA_LONG.withName("modes"),
-            sequenceLayout(3, JAVA_LONG), JAVA_INT.withName("countEncoders"), paddingLayout(4),
+            JAVA_INT.withName("countProps"), paddingLayout(4), JAVA_LONG.withName("props"),
+            JAVA_LONG.withName("propValues"), JAVA_INT.withName("countEncoders"), paddingLayout(4),
             JAVA_LONG.withName("encoders"));
+    /// DRM connector property metadata (`drmModePropertyRes`).
+    public static final MemoryLayout PROPERTY = structLayout(JAVA_INT.withName("id"), JAVA_INT.withName("flags"),
+            sequenceLayout(32, JAVA_BYTE).withName("name"),
+            JAVA_INT.withName("countValues"), paddingLayout(4), JAVA_LONG.withName("values"),
+            JAVA_INT.withName("countEnums"), paddingLayout(4), JAVA_LONG.withName("enums"),
+            JAVA_INT.withName("countBlobs"), paddingLayout(4), JAVA_LONG.withName("blobs"));
+    /// Single DRM enum entry (`drm_mode_property_enum`).
+    public static final MemoryLayout PROPERTY_ENUM = structLayout(JAVA_LONG.withName("value"),
+            sequenceLayout(32, JAVA_BYTE).withName("name"));
     /// Packed scanout timings.
     public static final MemoryLayout MODE = structLayout(JAVA_INT, JAVA_SHORT.withName("width"),
             sequenceLayout(4, JAVA_SHORT), JAVA_SHORT.withName("height"), sequenceLayout(4, JAVA_SHORT),

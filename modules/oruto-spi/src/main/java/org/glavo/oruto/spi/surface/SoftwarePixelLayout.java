@@ -11,6 +11,8 @@ public enum SoftwarePixelLayout {
     BGRA8_UNORM(4, true),
     /// Opaque little-endian red, green and blue with five, six and five bits.
     RGB565(2, false),
+    /// Opaque big-endian byte-swapped red, green and blue with five, six and five bits.
+    RGB565_SWAPPED(2, false),
     /// Opaque eight-bit Rec. 709 luminance.
     L8_UNORM(1, false);
 

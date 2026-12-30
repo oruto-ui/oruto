@@ -55,7 +55,7 @@ final class KMSEventLoop implements HostEventLoop, AutoCloseable {
         this.session = session;
         this.input = input;
         window = new KMSWindowSurface(this, scanout);
-        descriptors = arena.allocate(POLL, 4);
+        descriptors = arena.allocate(POLL, 5);
         errno = arena.allocate(Linker.Option.captureStateLayout());
         signal = arena.allocate(1);
         drain = arena.allocate(256);
@@ -143,11 +143,13 @@ final class KMSEventLoop implements HostEventLoop, AutoCloseable {
             if (exit) break;
             watch(1, enabled && window.scanout.pending() ? window.scanout.display.fd : -1);
             watch(2, enabled ? input.fd() : -1);
-            if (!waitReadable(errno, descriptors, 4, timeout)) continue;
+            watch(4, enabled ? input.hotplugFd() : -1);
+            if (!waitReadable(errno, descriptors, 5, timeout)) continue;
             if (ready(0)) read.length(reader, drain, drain.byteSize());
             if (exit) break;
             if (ready(3)) session.dispatch(this::pause, this::resume);
             if (enabled && ready(1)) window.scanout.dispatch();
+            if (enabled && ready(4)) input.dispatchHotplug();
             if (enabled && ready(2)) input.dispatch(window);
         }
     }

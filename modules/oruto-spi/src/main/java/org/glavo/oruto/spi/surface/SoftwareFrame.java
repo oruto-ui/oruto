@@ -7,22 +7,37 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.NotNullByDefault;
 
 /// Exclusive writable sRGB frame. Close on the acquiring thread, even if presentation fails.
+///
+/// {@link #width()} and {@link #height()} report the rendered scene pixel extents matching
+/// {@link SoftwarePresentCapability#acquireFrame(int, int)}, while {@link #strideBytes()} and
+/// {@link #pixels()} describe the underlying physical scanout buffer of dimensions
+/// `(rotation.scanoutWidth(width, height), rotation.scanoutHeight(width, height))`.
 @NotNullByDefault
 public interface SoftwareFrame extends AutoCloseable {
-    /// Writable top-down four-byte pixels, valid only while this lease is open.
+    /// Writable top-down scanout pixels, valid only while this lease is open.
     MemorySegment pixels();
 
-    /// Physical width.
+    /// Rendered scene width in physical pixels.
     int width();
 
-    /// Physical height.
+    /// Rendered scene height in physical pixels.
     int height();
 
-    /// Byte distance between successive rows.
+    /// Byte distance between successive physical scanout rows.
     int strideBytes();
 
     /// True for BGRA, false for RGBA.
     boolean bgraOrder();
+
+    /// Packed pixel layout of the underlying scanout buffer.
+    default SoftwarePixelLayout pixelLayout() {
+        return bgraOrder() ? SoftwarePixelLayout.BGRA8_UNORM : SoftwarePixelLayout.RGBA8_UNORM;
+    }
+
+    /// Clockwise rotation applied when writing rendered scene pixels into {@link #pixels()}.
+    default SurfaceRotation rotation() {
+        return SurfaceRotation.DEGREES_0;
+    }
 
     /// Surface-local frame identifier.
     long frameId();
@@ -44,6 +59,11 @@ public interface SoftwareFrame extends AutoCloseable {
     /// A backend may skip restoring those pixels. Null requests a full frame, empty means no writes.
     default void presentExact(@Nullable IntDamageRegion physicalDamage) {
         present(physicalDamage);
+    }
+
+    /// Submits exact writes along with a refresh waveform hint for e-paper and low-power panels.
+    default void presentExact(@Nullable IntDamageRegion physicalDamage, SoftwareRefreshHint hint) {
+        presentExact(physicalDamage);
     }
 
     /// Bytes synchronized between buffers during the most recent submission.

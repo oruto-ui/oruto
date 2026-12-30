@@ -1,8 +1,10 @@
 package org.glavo.oruto.platform.kms.internal;
 
+import org.glavo.oruto.spi.surface.SurfaceRotation;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -28,6 +30,44 @@ public final class KMSModeSelector {
 
     /// Selection only.
     private KMSModeSelector() {}
+
+    /// Parses a DRM `"panel orientation"` enum label into a clockwise {@link SurfaceRotation}.
+    public static SurfaceRotation parsePanelOrientation(@Nullable String label) {
+        if (label == null || label.isBlank()) {
+            return SurfaceRotation.DEGREES_0;
+        }
+        return switch (label.strip().toLowerCase(Locale.ROOT)) {
+            case "right side up" -> SurfaceRotation.DEGREES_90;
+            case "upside down" -> SurfaceRotation.DEGREES_180;
+            case "left side up" -> SurfaceRotation.DEGREES_270;
+            default -> SurfaceRotation.DEGREES_0;
+        };
+    }
+
+    /// Parses an explicit rotation degree override (`0`, `90`, `180`, or `270`), or returns `null` if unset or invalid.
+    public static @Nullable SurfaceRotation parseRotationOverride(@Nullable String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return SurfaceRotation.fromDegrees(Integer.parseInt(value.strip()));
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
+    /// Resolves rotation from `ORUTO_KMS_ROTATION`, `-Doruto.kms.rotation`, or the DRM panel orientation label.
+    public static SurfaceRotation resolveRotation(@Nullable String panelOrientation) {
+        @Nullable SurfaceRotation env = parseRotationOverride(System.getenv("ORUTO_KMS_ROTATION"));
+        if (env != null) {
+            return env;
+        }
+        @Nullable SurfaceRotation prop = parseRotationOverride(System.getProperty("oruto.kms.rotation"));
+        if (prop != null) {
+            return prop;
+        }
+        return parsePanelOrientation(panelOrientation);
+    }
 
     /// Prefers an existing route, otherwise uses a free compatible CRTC.
     public static @Nullable Selection select(List<Connector> connectors, List<Integer> controllers,

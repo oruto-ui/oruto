@@ -5,6 +5,7 @@ import org.glavo.oruto.base.color.ColorManagementPolicy;
 import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.color.ToneMappingMode;
 import org.glavo.oruto.base.geometry.DamageRegion;
+import org.glavo.oruto.base.geometry.IntDamageRegion;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.scene.SceneSurfacePresenter;
 import org.glavo.oruto.scene.composition.EvaluatedPose;
@@ -14,7 +15,9 @@ import org.glavo.oruto.scene.resource.SceneAlphaMode;
 import org.glavo.oruto.scene.resource.ScenePixelFormat;
 import org.glavo.oruto.scene.resource.SceneRenderResources;
 import org.glavo.oruto.scene.tree.Scene;
+import org.glavo.oruto.spi.host.DisplayMedium;
 import org.glavo.oruto.spi.surface.SoftwarePresentCapability;
+import org.glavo.oruto.spi.surface.SoftwareRefreshHint;
 import org.glavo.oruto.spi.surface.SoftwareRegionPresentCapability;
 import org.glavo.oruto.spi.surface.Surface;
 import java.util.Objects;
@@ -24,10 +27,19 @@ import org.jetbrains.annotations.Nullable;
 /// Renders translucent scenes with premultiplied alpha. Use one presenter per render thread.
 @NotNullByDefault
 public final class CPUSurfacePresenter implements SceneSurfacePresenter {
+    /// Default number of consecutive partial e-paper updates before requesting a ghost-clearing refresh.
+    public static final int DEFAULT_FULL_CLEAN_THRESHOLD = 16;
+
     /// Reusable tile storage.
     private final CPURenderer renderer;
     /// Borrowed resource resolvers.
     private final SceneRenderResources resources;
+    /// Target panel medium controlling refresh hints.
+    private DisplayMedium displayMedium = DisplayMedium.STANDARD;
+    /// Maximum partial e-paper refreshes before emitting {@link SoftwareRefreshHint#FULL_CLEAN}.
+    private int fullCleanThreshold = DEFAULT_FULL_CLEAN_THRESHOLD;
+    /// Consecutive partial e-paper refreshes submitted since the last full clean cycle.
+    private int partialRefreshCount;
 
     /// Snapshot from the last successful presentation.
     private RenderStats lastStats = RenderStats.EMPTY;
@@ -50,6 +62,21 @@ public final class CPUSurfacePresenter implements SceneSurfacePresenter {
     public CPUSurfacePresenter(SceneRenderResources resources, int parallelism) {
         this.resources = Objects.requireNonNull(resources);
         renderer = new CPURenderer(parallelism);
+    }
+
+    /// Configures refresh waveform hinting for the target display medium using the default threshold.
+    public void configureDisplayMedium(DisplayMedium medium) {
+        configureDisplayMedium(medium, DEFAULT_FULL_CLEAN_THRESHOLD);
+    }
+
+    /// Configures refresh waveform hinting and the partial-refresh limit before requesting a full clean cycle.
+    public void configureDisplayMedium(DisplayMedium medium, int fullCleanThreshold) {
+        this.displayMedium = Objects.requireNonNull(medium);
+        if (fullCleanThreshold < 1) {
+            throw new IllegalArgumentException("fullCleanThreshold must be >= 1");
+        }
+        this.fullCleanThreshold = fullCleanThreshold;
+        this.partialRefreshCount = 0;
     }
 
     /// Releases retained raster scratch storage between presentations.
@@ -101,14 +128,23 @@ public final class CPUSurfacePresenter implements SceneSurfacePresenter {
         long acquireWaitNanos = System.nanoTime() - acquireStart;
         if (frame == null) return false;
         try (frame) {
-            var format = frame.bgraOrder() ? ScenePixelFormat.BGRA8_UNORM : ScenePixelFormat.RGBA8_UNORM;
+            var format = switch (frame.pixelLayout()) {
+                case RGBA8_UNORM -> ScenePixelFormat.RGBA8_UNORM;
+                case BGRA8_UNORM -> ScenePixelFormat.BGRA8_UNORM;
+                case RGB565 -> ScenePixelFormat.RGB565;
+                case RGB565_SWAPPED -> ScenePixelFormat.RGB565_SWAPPED;
+                case L8_UNORM -> ScenePixelFormat.L8_UNORM;
+            };
+            var alpha = !format.hasAlpha() || scene.backgroundColor().alpha() == 1f
+                    ? SceneAlphaMode.OPAQUE : SceneAlphaMode.PREMULTIPLIED;
+            boolean dither = format == ScenePixelFormat.RGB565 || format == ScenePixelFormat.RGB565_SWAPPED;
             var target = CPURenderTarget.of(frame.pixels(), frame.width(), frame.height(), frame.strideBytes(),
-                    format, scene.backgroundColor().alpha() == 1f ? SceneAlphaMode.OPAQUE : SceneAlphaMode.PREMULTIPLIED,
-                    ColorSpace.SRGB);
+                    format, alpha, ColorSpace.SRGB, dither, frame.rotation());
             renderer.render(scene, pose, target, resources, logicalDamage);
             @Nullable var physical = renderer.lastRenderedPhysicalDamageRegion();
+            var hint = nextRefreshHint(physical, frame.width(), frame.height());
             long submitStart = System.nanoTime();
-            frame.presentExact(physical);
+            frame.presentExact(physical, hint);
             long submitNanos = System.nanoTime() - submitStart;
             var stats = renderer.lastRenderStats();
             int transferRegions = physical == null ? 1 : physical.size();
@@ -116,6 +152,22 @@ public final class CPUSurfacePresenter implements SceneSurfacePresenter {
                     stats.renderNanos(), frame.lastSyncedBytes(), acquireWaitNanos, submitNanos, transferRegions);
             return true;
         }
+    }
+
+    /// Selects the refresh waveform hint for the completed frame based on display medium and damage ratio.
+    private SoftwareRefreshHint nextRefreshHint(@Nullable IntDamageRegion physical, int width, int height) {
+        if (displayMedium != DisplayMedium.E_PAPER) {
+            return SoftwareRefreshHint.AUTO;
+        }
+        long area = (long) width * height;
+        if (physical == null || physical.totalPixels() * 5L >= area * 3L || partialRefreshCount >= fullCleanThreshold) {
+            partialRefreshCount = 0;
+            return SoftwareRefreshHint.FULL_CLEAN;
+        }
+        if (!physical.isEmpty()) {
+            partialRefreshCount++;
+        }
+        return SoftwareRefreshHint.FAST_PARTIAL;
     }
 
     /// Configures text on the owning presentation thread.

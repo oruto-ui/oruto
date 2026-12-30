@@ -27,6 +27,10 @@ public enum KMSCall {
     fcntl(Library.C, FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT)),
     /// poll entry point.
     poll(Library.C, FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG, JAVA_INT)),
+    /// Optional Linux inotify_init1 entry point.
+    inotify_init1(Library.C, FunctionDescriptor.of(JAVA_INT, JAVA_INT)),
+    /// Optional Linux inotify_add_watch entry point.
+    inotify_add_watch(Library.C, FunctionDescriptor.of(JAVA_INT, JAVA_INT, ADDRESS, JAVA_INT)),
     /// ioctl entry point.
     ioctl(Library.C, FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_LONG, ADDRESS)),
     /// mmap entry point.
@@ -41,6 +45,10 @@ public enum KMSCall {
     drmModeGetConnector(Library.DRM, FunctionDescriptor.of(ADDRESS, JAVA_INT, JAVA_INT)),
     /// drmModeFreeConnector entry point.
     drmModeFreeConnector(Library.DRM, FunctionDescriptor.ofVoid(ADDRESS)),
+    /// Optional drmModeGetProperty entry point.
+    drmModeGetProperty(Library.DRM, FunctionDescriptor.of(ADDRESS, JAVA_INT, JAVA_INT)),
+    /// Optional drmModeFreeProperty entry point.
+    drmModeFreeProperty(Library.DRM, FunctionDescriptor.ofVoid(ADDRESS)),
     /// drmModeGetEncoder entry point.
     drmModeGetEncoder(Library.DRM, FunctionDescriptor.of(ADDRESS, JAVA_INT, JAVA_INT)),
     /// drmModeFreeEncoder entry point.
@@ -107,6 +115,8 @@ public enum KMSCall {
     libinput_path_create_context(Library.INPUT, FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS)),
     /// libinput_path_add_device entry point.
     libinput_path_add_device(Library.INPUT, FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS)),
+    /// Optional libinput_path_remove_device entry point.
+    libinput_path_remove_device(Library.INPUT, FunctionDescriptor.ofVoid(ADDRESS)),
     /// libinput_unref entry point.
     libinput_unref(Library.INPUT, FunctionDescriptor.of(ADDRESS, ADDRESS)),
     /// libinput_suspend entry point.
@@ -211,7 +221,7 @@ public enum KMSCall {
                 for (var call : KMSCall.values()) {
                     if (call.library != this) continue;
                     var address = symbols.find(call.name());
-                    if (address.isEmpty() && call == libinput_event_pointer_get_axis_source) continue;
+                    if (address.isEmpty() && call.optional()) continue;
                     if (address.isEmpty()) return Map.of();
                     var descriptor = call == poll && KMSOperatingSystem.current() == KMSOperatingSystem.FREEBSD ? BSD_POLL : call.descriptor;
                     var handle = call.variadic()
@@ -308,6 +318,25 @@ public enum KMSCall {
             }
         } catch (Throwable failure) {
             throw new IllegalStateException("poll", failure);
+        }
+    }
+
+    /// Whether this symbol may be absent on older libraries or non-Linux hosts without disabling the library.
+    private boolean optional() {
+        return this == libinput_event_pointer_get_axis_source
+                || this == libinput_path_remove_device
+                || this == inotify_init1
+                || this == inotify_add_watch
+                || this == drmModeGetProperty
+                || this == drmModeFreeProperty;
+    }
+
+    /// Calls a function returning an integer.
+    int result(int a0, MemorySegment a1, int a2) {
+        try {
+            return (int) handle().invokeExact(a0, a1, a2);
+        } catch (Throwable failure) {
+            throw new IllegalStateException(name(), failure);
         }
     }
 

@@ -35,6 +35,14 @@ final class KMSWindowSurface implements WindowSurface, DisplayTopologyCapability
     final KMSScanout scanout;
     /// Fixed scanout dimensions.
     private final SurfaceMetrics metrics;
+    /// Active clockwise rotation between rendered scene pixels and physical scanout pixels.
+    final SurfaceRotation rotation;
+    /// Rendered pixel width matching {@link #acquireFrame(int, int)}.
+    final int renderedWidth;
+    /// Rendered pixel height matching {@link #acquireFrame(int, int)}.
+    final int renderedHeight;
+    /// Most recent refresh waveform hint reported by a software presenter.
+    private volatile SoftwareRefreshHint lastRefreshHint = SoftwareRefreshHint.AUTO;
     /// Initial topology.
     private final @Unmodifiable List<DisplayInfo> outputs;
     /// Coalesces cross-thread paint requests.
@@ -60,10 +68,13 @@ final class KMSWindowSurface implements WindowSurface, DisplayTopologyCapability
     KMSWindowSurface(KMSEventLoop loop, KMSScanout scanout) {
         this.loop = loop;
         this.scanout = scanout;
+        rotation = scanout.display.rotation;
+        renderedWidth = rotation.swapsAxes() ? scanout.height : scanout.width;
+        renderedHeight = rotation.swapsAxes() ? scanout.width : scanout.height;
         var selection = scanout.display.selection;
         float scale = selection.scale();
-        var logical = new Size(scanout.width / scale, scanout.height / scale);
-        metrics = new SurfaceMetrics(logical, new IntSize(scanout.width, scanout.height), scale, Rect.EMPTY);
+        var logical = new Size(renderedWidth / scale, renderedHeight / scale);
+        metrics = new SurfaceMetrics(logical, new IntSize(renderedWidth, renderedHeight), scale, Rect.EMPTY);
         var bounds = new Rect(0, 0, logical.width(), logical.height());
         float hz = Math.max(0f, (float) selection.mode().refresh());
         var capabilities = new DisplayCapabilities(hz,
@@ -73,6 +84,9 @@ final class KMSWindowSurface implements WindowSurface, DisplayTopologyCapability
         outputs = List.of(new DisplayInfo(selection.connector().id(), selection.connector().name(), true,
                 bounds, bounds, IntRect.ofSize(metrics.physicalSize()), scale, capabilities));
     }
+
+    /// Most recent refresh waveform hint submitted via software presentation.
+    SoftwareRefreshHint lastRefreshHint() { return lastRefreshHint; }
 
     /// Parses an optional `-Doruto.display.medium` override for embedded OLED or e-paper panels.
     private static DisplayMedium parseDisplayMedium(@Nullable String value) {
@@ -198,7 +212,7 @@ final class KMSWindowSurface implements WindowSurface, DisplayTopologyCapability
     /// Provides the mapped back buffer with its actual kernel row pitch.
     @Override public synchronized @Nullable SoftwareFrame acquireFrame(int width, int height) {
         if (writer != null || state != SurfaceLifecycleState.ACTIVE
-                || width != scanout.width || height != scanout.height) return null;
+                || width != renderedWidth || height != renderedHeight) return null;
         writer = new Frame(scanout.acquire(), ++sequence);
         return writer;
     }
@@ -217,14 +231,16 @@ final class KMSWindowSurface implements WindowSurface, DisplayTopologyCapability
         Frame(KMSDumbBuffer storage, long id) { this.storage = storage; this.id = id; }
         /// Top-down XRGB data.
         @Override public MemorySegment pixels() { return storage.pixels; }
-        /// Physical width.
-        @Override public int width() { return scanout.width; }
-        /// Physical height.
-        @Override public int height() { return scanout.height; }
+        /// Rendered scene width.
+        @Override public int width() { return renderedWidth; }
+        /// Rendered scene height.
+        @Override public int height() { return renderedHeight; }
         /// Bytes including row padding.
         @Override public int strideBytes() { return storage.pitch; }
         /// Little-endian BGRX.
         @Override public boolean bgraOrder() { return true; }
+        /// Clockwise rotation applied when flushing rendered tiles to scanout storage.
+        @Override public SurfaceRotation rotation() { return rotation; }
         /// Lease sequence.
         @Override public long frameId() { return id; }
         /// Submits full damage.
@@ -237,16 +253,22 @@ final class KMSWindowSurface implements WindowSurface, DisplayTopologyCapability
         private long synced;
         /// Captures the completed submission before another lease can start.
         @Override public long lastSyncedBytes() { return synced; }
+        /// Records the latest refresh hint before delegating to exact damage submission.
+        @Override public void presentExact(@Nullable IntDamageRegion dirty, SoftwareRefreshHint hint) {
+            lastRefreshHint = hint;
+            presentExact(dirty);
+        }
         /// Submits the exact set of completed writes.
         @Override public void present(@Nullable IntDamageRegion dirty) {
             synchronized (KMSWindowSurface.this) {
                 if (submitted || writer != this) throw new IllegalStateException("Inactive software frame");
                 if (state == SurfaceLifecycleState.ACTIVE) {
-                    scanout.present(storage, dirty);
+                    @Nullable var scanoutDirty = rotation.toScanoutDamage(dirty, renderedWidth, renderedHeight);
+                    scanout.present(storage, scanoutDirty);
                     synced = scanout.lastSyncedBytes();
                     if (!loop.isPlatformThread()) loop.wakeUp();
                 } else {
-                    storage.pending = IntDamageRegion.of(new IntRect(0, 0, width(), height()));
+                    storage.pending = IntDamageRegion.of(new IntRect(0, 0, scanout.width, scanout.height));
                 }
                 submitted = true;
             }
@@ -256,7 +278,7 @@ final class KMSWindowSurface implements WindowSurface, DisplayTopologyCapability
             synchronized (KMSWindowSurface.this) {
                 if (writer != this) return;
                 // An aborted render can have overwritten arbitrary pixels.
-                if (!submitted) storage.pending = IntDamageRegion.of(new IntRect(0, 0, width(), height()));
+                if (!submitted) storage.pending = IntDamageRegion.of(new IntRect(0, 0, scanout.width, scanout.height));
                 writer = null;
             }
         }

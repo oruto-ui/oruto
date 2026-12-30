@@ -11,6 +11,8 @@ public enum ScenePixelFormat {
     BGRA8_UNORM(4, true),
     /// Opaque little-endian red, green, and blue in 5, 6, and 5 bits.
     RGB565(2, false),
+    /// Opaque big-endian byte-swapped red, green, and blue in 5, 6, and 5 bits.
+    RGB565_SWAPPED(2, false),
     /// Opaque Rec. 709 luminance.
     L8_UNORM(1, false),
     /// Four little-endian IEEE 754 binary16 channels (RGBA).

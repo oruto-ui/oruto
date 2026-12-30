@@ -149,6 +149,7 @@ public final class TilePipeline {
             case RGBA8_UNORM -> ScenePixelFormat.RGBA8_UNORM;
             case BGRA8_UNORM -> ScenePixelFormat.BGRA8_UNORM;
             case RGB565 -> ScenePixelFormat.RGB565;
+            case RGB565_SWAPPED -> ScenePixelFormat.RGB565_SWAPPED;
             case L8_UNORM -> ScenePixelFormat.L8_UNORM;
         };
         var alpha = !format.hasAlpha() || clear.alpha() == 1f ? SceneAlphaMode.OPAQUE : SceneAlphaMode.PREMULTIPLIED;
