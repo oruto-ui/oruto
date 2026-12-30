@@ -4,6 +4,10 @@ import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.animation.SpringSpec;
+import org.glavo.oruto.core.animation.SpringState;
+import org.glavo.oruto.core.FrameTicker;
+import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.component.*;
 import org.glavo.oruto.core.control.*;
 import org.glavo.oruto.core.environment.Environment;
@@ -285,7 +289,7 @@ public final class Tabs<K> extends Component {
 
     /// Header control. Each item owns a stable independent part.
     @NotNullByDefault
-    public static final class Bar<K> extends ThemedControl<Bar<K>> {
+    public static final class Bar<K> extends ThemedControl<Bar<K>> implements HoverBoundary {
         /// Owning page model.
         private final Tabs<K> owner;
         /// Independent focus identities in logical order.
@@ -306,6 +310,120 @@ public final class Tabs<K> extends Component {
         private boolean dragging;
         /// Current roving position.
         private int active;
+        /// Anti-misclick width lock active after a pointer click on a tab close button.
+        private boolean closeWidthLocked;
+        /// Locked per-tab width preserved until the pointer leaves the tab bar.
+        private float lockedTabWidth;
+        /// Last measured natural segment span (equal-width mode or average workspace width).
+        private float lastSpan;
+        /// Spring animating locked tab width back to natural width after pointer exit.
+        private @Nullable SpringState widthSpring;
+        /// Springs gliding the active indicator pill edges (leading slightly snappier).
+        private @Nullable SpringState pillStartSpring;
+        private @Nullable SpringState pillEndSpring;
+        /// Last tick timestamp for spring advancement.
+        private long lastTickNanos = Long.MIN_VALUE;
+        /// Cached mount-scoped ticker deactivated immediately when springs settle.
+        private @Nullable FrameTicker motionTicker;
+
+        /// Reports whether pointer-initiated close-button width locking is currently active.
+        public boolean isCloseWidthLocked() {
+            return closeWidthLocked;
+        }
+
+        /// Returns the current locked tab width in logical pixels (or `0` when unlocked).
+        public float lockedTabWidth() {
+            return closeWidthLocked ? lockedTabWidth : 0f;
+        }
+
+        /// Returns the current sliding indicator leading position in logical bar coordinates.
+        public float indicatorStart() {
+            return pillStartSpring == null ? Float.NaN : pillStartSpring.position();
+        }
+
+        /// Returns the current sliding indicator trailing position in logical bar coordinates.
+        public float indicatorEnd() {
+            return pillEndSpring == null ? Float.NaN : pillEndSpring.position();
+        }
+
+        /// Releases the close-width lock once the pointer leaves the tab bar.
+        @Override public void onHoverWithin(boolean inside) {
+            if (!inside && closeWidthLocked) {
+                closeWidthLocked = false;
+                if (environment().get(Environment.REDUCED_MOTION)) {
+                    widthSpring = null;
+                    markDirty(DirtyDomain.LAYOUT);
+                } else {
+                    widthSpring = new SpringState(SpringSpec.SNAPPY, lockedTabWidth, 0f, Math.max(1f, lastSpan));
+                    ensureTicker();
+                }
+                markDirty(DirtyDomain.PAINT);
+            }
+        }
+
+        /// Engages close-width lock before a pointer-initiated close action executes.
+        private void lockWidthForClose(float currentWidth) {
+            if (items().size() <= 1) return;
+            lockedTabWidth = currentWidth;
+            closeWidthLocked = true;
+            widthSpring = null;
+        }
+
+        /// Ensures the mount-scoped spring ticker is registered and active.
+        private void ensureTicker() {
+            if (!isMounted()) return;
+            if (motionTicker == null) {
+                motionTicker = new FrameTicker() {
+                    @Override public boolean isActive() {
+                        return (widthSpring != null && !widthSpring.isAtRest())
+                                || (pillStartSpring != null && !pillStartSpring.isAtRest())
+                                || (pillEndSpring != null && !pillEndSpring.isAtRest());
+                    }
+
+                    @Override public void tick(long now) {
+                        if (lastTickNanos == Long.MIN_VALUE) lastTickNanos = now;
+                        float dt = Math.clamp((now - lastTickNanos) / 1_000_000_000f, 0f, 0.05f);
+                        lastTickNanos = now;
+                        if (widthSpring != null && !widthSpring.isAtRest()) {
+                            widthSpring.advance(dt);
+                            if (widthSpring.isAtRest()) widthSpring = null;
+                            runtime().invalidateTickerOwner(Bar.this, DirtyDomain.LAYOUT);
+                        }
+                        if (pillStartSpring != null && !pillStartSpring.isAtRest()) {
+                            pillStartSpring.advance(dt);
+                        }
+                        if (pillEndSpring != null && !pillEndSpring.isAtRest()) {
+                            pillEndSpring.advance(dt);
+                        }
+                        runtime().invalidateTickerOwner(Bar.this, DirtyDomain.PAINT);
+                        if (!isActive()) lastTickNanos = Long.MIN_VALUE;
+                    }
+                };
+                runtime().addTicker(mountScope(), motionTicker);
+            }
+            runtime().notifyTickerActive();
+        }
+
+        /// Retargets the sliding selection indicator pill toward `[targetStart, targetEnd]`.
+        private void updatePillTarget(float targetStart, float targetEnd) {
+            if (environment().get(Environment.REDUCED_MOTION) || pillStartSpring == null || pillEndSpring == null) {
+                pillStartSpring = new SpringState(SpringSpec.SNAPPY, targetStart, 0f, targetStart);
+                pillEndSpring = new SpringState(SpringSpec.SMOOTH, targetEnd, 0f, targetEnd);
+                return;
+            }
+            if (Math.abs(pillStartSpring.target() - targetStart) < 0.01f
+                    && Math.abs(pillEndSpring.target() - targetEnd) < 0.01f) {
+                return;
+            }
+            boolean movingForward = targetStart >= pillStartSpring.target();
+            var startSpec = movingForward ? SpringSpec.SMOOTH : SpringSpec.SNAPPY;
+            var endSpec = movingForward ? SpringSpec.SNAPPY : SpringSpec.SMOOTH;
+            pillStartSpring = new SpringState(startSpec, pillStartSpring.position(), pillStartSpring.velocity(), targetStart);
+            pillEndSpring = new SpringState(endSpec, pillEndSpring.position(), pillEndSpring.velocity(), targetEnd);
+            if (!pillStartSpring.isAtRest() || !pillEndSpring.isAtRest()) {
+                ensureTicker();
+            }
+        }
 
         /// Starts on the selected item.
         private Bar(Tabs<K> owner) {
@@ -475,6 +593,10 @@ public final class Tabs<K> extends Component {
                 int i = close < 0 ? c.ids.indexOf(cx.targetPartId()) : close;
                 if (i < 0 || c.items().get(i).disabled()) return;
                 if ((close >= 0 && event.button() <= 1 || event.button() == 3) && c.isClosable(i)) {
+                    float currentWidth = c.owner.workspace()
+                            ? c.starts[i + 1] - c.starts[i]
+                            : (c.vertical() ? c.world().height() : c.world().width()) / Math.max(1, c.ids.size());
+                    c.lockWidthForClose(currentWidth);
                     Objects.requireNonNull(c.owner.close).accept(c.items().get(i).key());
                 } else if (event.button() <= 1 && c.owner.reorder != null) {
                     c.pointer = event.pointerId();
@@ -611,17 +733,34 @@ public final class Tabs<K> extends Component {
             return index >= 0 && index < labels.size() ? labels.get(index) : null;
         }
 
-        /// Uses the same subdivision for painting and hit testing.
+        /// Uses the same subdivision for painting and hit testing, respecting close-width locking.
         protected Rect segment(Bar<K> c, Rect box, int i) {
+            int n = Math.max(1, c.ids.size());
+            float total = c.vertical() ? box.height() : box.width();
             if (c.owner.workspace()) {
                 float start = c.starts[i] - c.offset, span = c.starts[i + 1] - c.starts[i];
+                if (c.closeWidthLocked && c.lockedTabWidth > 0f) {
+                    float maxSpan = Math.min(c.lockedTabWidth, total / n);
+                    span = maxSpan;
+                    start = i * maxSpan - c.offset;
+                } else if (c.widthSpring != null) {
+                    float springSpan = Math.min(c.widthSpring.position(), total / n);
+                    span = Math.max(span, springSpan);
+                    start = i * span - c.offset;
+                }
                 return c.vertical() ? new Rect(box.x(), box.y() + start, box.width(), span)
                         : new Rect(c.rtl() ? box.maxX() - start - span : box.x() + start, box.y(), span, box.height());
             }
-            int n = c.ids.size();
-            float length = (c.vertical() ? box.height() : box.width()) / n;
+            float natural = total / n;
+            c.lastSpan = natural;
+            float length = natural;
+            if (c.closeWidthLocked && c.lockedTabWidth > 0f) {
+                length = Math.min(c.lockedTabWidth, natural);
+            } else if (c.widthSpring != null) {
+                length = Math.min(c.widthSpring.position(), natural);
+            }
             return c.vertical() ? new Rect(box.x(), box.y() + i * length, box.width(), length)
-                    : new Rect(box.x() + (c.rtl() ? n - 1 - i : i) * length, box.y(), length, box.height());
+                    : new Rect(box.x() + (c.rtl() ? total - (i + 1) * length : i * length), box.y(), length, box.height());
         }
 
         /// Excludes the docked overflow trigger.
@@ -682,10 +821,17 @@ public final class Tabs<K> extends Component {
                 else if (!disabled && (mask & PseudoState.HOVERED.mask()) != 0)
                     canvas.fillRect(r, Brush.solid(p.surfaceHover()));
                 if (selected) {
+                    float segStart = c.vertical() ? r.y() - b.y() : r.x() - b.x();
+                    float segEnd = c.vertical() ? r.maxY() - b.y() : r.maxX() - b.x();
+                    c.updatePillTarget(segStart, segEnd);
+                    float pStart = c.indicatorStart();
+                    float pEnd = c.indicatorEnd();
+                    float drawStart = Float.isFinite(pStart) ? pStart : segStart;
+                    float drawEnd = Float.isFinite(pEnd) ? Math.max(drawStart + 2f, pEnd) : segEnd;
                     float x = c.environment().get(Environment.WRITING_MODE) == WritingMode.VERTICAL_RL
-                            ? r.x() : r.maxX() - 2;
-                    canvas.fillRect(c.vertical() ? new Rect(x, r.y(), 2, r.height())
-                            : new Rect(r.x(), r.maxY() - 2, r.width(), 2), Brush.solid(color));
+                            ? b.x() : b.maxX() - 2;
+                    canvas.fillRect(c.vertical() ? new Rect(x, b.y() + drawStart, 2, drawEnd - drawStart)
+                            : new Rect(b.x() + drawStart, b.maxY() - 2, drawEnd - drawStart, 2), Brush.solid(color));
                 }
                 if (c.dragging && i == c.from) canvas.fillRect(r, Brush.solid(p.selectionFill()));
                 var textBox = !c.isClosable(i) ? full : c.vertical()

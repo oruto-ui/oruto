@@ -1,0 +1,88 @@
+package org.glavo.oruto.widgets.tests;
+
+import java.util.concurrent.atomic.AtomicInteger;
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.core.UIRuntime;
+import org.glavo.oruto.core.component.EnvironmentProvider;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.widgets.Box;
+import org.glavo.oruto.core.widgets.Flex;
+import org.glavo.oruto.core.widgets.FlexDirection;
+import org.glavo.oruto.core.widgets.TextWidget;
+import org.glavo.oruto.theme.ActionRole;
+import org.glavo.oruto.theme.PlatformEtiquette;
+import org.glavo.oruto.widgets.PopoverPlacement;
+import org.glavo.oruto.widgets.TeachingTip;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Tests {@link TeachingTip} edge flipping, light-dismiss modes, and platform action ordering.
+@NotNullByDefault
+final class TeachingTipTest {
+    /// Bottom-edge target flips to TOP placement; lightDismiss=false keeps tip open on outside press.
+    @Test void flipsPlacementAndRespectsLightDismiss() {
+        var anchor = Box.create().fixedSize(80f, 30f);
+        var tip = new TeachingTip()
+                .title("New shortcut")
+                .subtitle("Press Ctrl+K to jump anywhere.")
+                .target(anchor)
+                .preferredPlacement(PopoverPlacement.BOTTOM_START)
+                .actionButton("Got it", () -> {})
+                .closeButton("Dismiss")
+                .lightDismiss(false);
+        var root = Flex.create(FlexDirection.BLOCK).children(
+                Box.create().fixedSize(100f, 260f),
+                anchor,
+                tip);
+
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(400f, 300f), 1f, Color.WHITE);
+            ui.mount(new EnvironmentProvider(
+                    Environment.empty()
+                            .with(PlatformEtiquette.KEY, PlatformEtiquette.WINDOWS_LINUX)
+                            .with(TextWidget.FONTS, TestFonts.chain()),
+                    root));
+            ui.commitFrame(0L);
+
+            tip.open();
+            ui.commitFrame(16_000_000L);
+            assertTrue(tip.isOpen());
+            assertEquals(PopoverPlacement.TOP_START, tip.resolvedPlacement());
+            // Windows/Linux places PRIMARY before CANCEL.
+            assertEquals(ActionRole.PRIMARY, tip.orderedButtons().getFirst().role());
+
+            tip.onOutsidePress();
+            assertTrue(tip.isOpen(), "lightDismiss=false must keep tip open");
+
+            tip.lightDismiss(true);
+            tip.onOutsidePress();
+            assertFalse(tip.isOpen(), "lightDismiss=true must close tip");
+        }
+    }
+
+    /// macOS etiquette orders CANCEL before PRIMARY on TeachingTip buttons.
+    @Test void macOsOrdersCancelFirst() {
+        var clicks = new AtomicInteger();
+        var tip = new TeachingTip()
+                .title("Tip")
+                .actionButton("Try it", clicks::incrementAndGet)
+                .closeButton("Later");
+
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(400f, 300f), 1f, Color.WHITE);
+            ui.mount(new EnvironmentProvider(
+                    Environment.empty()
+                            .with(PlatformEtiquette.KEY, PlatformEtiquette.MACOS)
+                            .with(TextWidget.FONTS, TestFonts.chain()),
+                    tip));
+            ui.commitFrame(0L);
+            tip.open();
+            ui.commitFrame(16_000_000L);
+            assertEquals(ActionRole.CANCEL, tip.orderedButtons().getFirst().role());
+            assertEquals(ActionRole.PRIMARY, tip.orderedButtons().getLast().role());
+        }
+    }
+}
