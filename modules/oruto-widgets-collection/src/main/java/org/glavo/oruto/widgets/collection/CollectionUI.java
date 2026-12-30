@@ -48,13 +48,17 @@ public final class CollectionUI {
         return builder.apply(source);
     }
 
-    /// Creates a reusable {@link WidgetSpec} for a delta-incremental {@link VirtualTable}.
-    public static <T> WidgetSpec virtualTable(ListDeltaSource<T> source,
-                                              Function<? super T, ?> key,
-                                              List<TableColumn<T>> columns) {
-        Objects.requireNonNull(source, "source");
-        Objects.requireNonNull(key, "key");
-        Objects.requireNonNull(columns, "columns");
-        return ComponentSpec.of(() -> new VirtualTable<>(source, key, columns));
+    /// Creates a reusable {@link VirtualTableSpec} for a delta-incremental {@link VirtualTable}.
+    public static <T> VirtualTableSpec<T> virtualTable(ListDeltaSource<T> source,
+                                                       Function<? super T, ?> key,
+                                                       List<TableColumn<T>> columns) {
+        return VirtualTableSpec.of(source, key, columns);
+    }
+
+    /// Creates a reusable {@link VirtualTableSpec} for a snapshot-backed {@link VirtualTable}.
+    public static <T> VirtualTableSpec<T> virtualTable(ReadableSignal<List<T>> items,
+                                                       Function<? super T, ?> key,
+                                                       List<TableColumn<T>> columns) {
+        return VirtualTableSpec.of(items, key, columns);
     }
 }

@@ -1,86 +1,215 @@
 package org.glavo.oruto.core.scroll;
 
-import org.jetbrains.annotations.NotNullByDefault;
-import org.jetbrains.annotations.Nullable;
-import org.jetbrains.annotations.Unmodifiable;
-
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
+import org.glavo.oruto.base.reactive.ToFloatFunction;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.UnmodifiableView;
 
-/// Keyed variable-length items with double-precision Fenwick sums and logarithmic seeks.
+/// Keyed variable-length items with double-precision Fenwick sums, logarithmic seeks,
+/// and amortized O(log N) incremental tail appends.
 @NotNullByDefault
 public final class VariableExtentIndex {
-    /// Source order including off-screen business keys.
-    private final @Unmodifiable List<Object> keys;
-    /// Stable key to current document index.
-    private final @Unmodifiable Map<Object, Integer> positions;
-    /// Estimated or measured height of each row.
-    private final float[] extents;
-    /// One-based tree of partial sums in logical units.
-    private final double[] sums;
+    /// Minimum backing array capacity allocated for mutable indices.
+    private static final int MIN_CAPACITY = 16;
 
-    /// Empty document with no mutable slots.
-    public static final VariableExtentIndex EMPTY = new VariableExtentIndex(List.of(), Function.identity(), 1f, null);
+    /// Source order including off-screen business keys.
+    private final ArrayList<Object> keys;
+    /// Stable key to current document index.
+    private final HashMap<Object, Integer> positions;
+    /// Estimated or measured height of each row (length may exceed {@link #size}).
+    private float[] extents;
+    /// One-based Fenwick tree of partial sums over {@code [0, size)} (index {@code size + 1} valid).
+    private double[] sums;
+    /// Logical item count currently stored in this index.
+    private int size;
+    /// True only for {@link #EMPTY}, preventing accidental mutation of the shared sentinel.
+    private final boolean immutable;
+
+    /// Empty immutable document with no mutable slots.
+    public static final VariableExtentIndex EMPTY = new VariableExtentIndex();
+
+    /// Creates the immutable empty sentinel.
+    private VariableExtentIndex() {
+        this.keys = new ArrayList<>(0);
+        this.positions = new HashMap<>(0);
+        this.extents = new float[0];
+        this.sums = new double[1];
+        this.size = 0;
+        this.immutable = true;
+    }
 
     /// Builds the index in linear time, carrying extents across reorders by unique business key.
     public static <T> VariableExtentIndex rebuild(List<T> values, Function<? super T, ?> keyExtractor,
-                                                   float estimatedExtent, @Nullable VariableExtentIndex previous) {
-        Objects.requireNonNull(keyExtractor);
-        if (!Float.isFinite(estimatedExtent) || estimatedExtent <= 0) {
+                                                  float estimatedExtent, @Nullable VariableExtentIndex previous) {
+        return rebuild(values, keyExtractor, estimatedExtent, null, previous);
+    }
+
+    /// Builds the index in linear time using an optional per-item {@code heightHint}, carrying
+    /// previously measured extents across reorders by unique business key.
+    public static <T> VariableExtentIndex rebuild(List<T> values, Function<? super T, ?> keyExtractor,
+                                                  float estimatedExtent,
+                                                  @Nullable ToFloatFunction<? super T> heightHint,
+                                                  @Nullable VariableExtentIndex previous) {
+        Objects.requireNonNull(keyExtractor, "keyExtractor");
+        if (!Float.isFinite(estimatedExtent) || estimatedExtent <= 0f) {
             throw new IllegalArgumentException("Invalid estimated extent");
         }
-        return values.isEmpty() ? EMPTY : new VariableExtentIndex(values, keyExtractor, estimatedExtent, previous);
+        return values.isEmpty() ? EMPTY
+                : new VariableExtentIndex(values, keyExtractor, estimatedExtent, heightHint, previous);
     }
 
     /// Accumulates each completed Fenwick node into its parent once.
     private <T> VariableExtentIndex(List<T> values, Function<? super T, ?> key, float estimate,
+                                    @Nullable ToFloatFunction<? super T> heightHint,
                                     @Nullable VariableExtentIndex old) {
-        var order = new ArrayList<Object>(values.size());
-        var byKey = HashMap.<Object, Integer>newHashMap(values.size());
-        extents = new float[values.size()];
-        sums = new double[values.size() + 1];
+        int n = values.size();
+        int cap = Math.max(MIN_CAPACITY, n);
+        this.keys = new ArrayList<>(cap);
+        this.positions = HashMap.newHashMap(cap);
+        this.extents = new float[cap];
+        this.sums = new double[cap + 1];
+        this.size = n;
+        this.immutable = false;
         int i = 0;
         for (T value : values) {
             Object id = Objects.requireNonNull(key.apply(value));
-            if (byKey.put(id, i) != null) throw new IllegalArgumentException("Duplicate business key");
-            order.add(id);
+            if (positions.put(id, i) != null) throw new IllegalArgumentException("Duplicate business key");
+            keys.add(id);
             @Nullable Integer prior = old == null ? null : old.positions.get(id);
-            extents[i] = old == null || prior == null ? estimate : old.extents[prior];
-            int slot = i + 1;
-            sums[slot] += extents[i];
-            int parent = slot + Integer.lowestOneBit(slot);
-            if (parent < sums.length) sums[parent] += sums[slot];
+            float est;
+            if (old != null && prior != null) {
+                est = old.extents[prior];
+            } else if (heightHint != null) {
+                float hinted = heightHint.applyAsFloat(value);
+                est = Float.isFinite(hinted) && hinted >= 0f ? hinted : estimate;
+            } else {
+                est = estimate;
+            }
+            extents[i] = est;
+            sums[i + 1] = est;
             i++;
         }
-        keys = List.copyOf(order);
-        positions = Map.copyOf(byKey);
+        for (int slot = 1; slot < sums.length; slot++) {
+            int parent = slot + Integer.lowestOneBit(slot);
+            if (parent < sums.length) sums[parent] += sums[slot];
+        }
+    }
+
+    /// Single-element constructor used when appending to {@link #EMPTY}.
+    private VariableExtentIndex(Object businessKey, float estimatedExtent) {
+        this.keys = new ArrayList<>(MIN_CAPACITY);
+        this.positions = HashMap.newHashMap(MIN_CAPACITY);
+        this.extents = new float[MIN_CAPACITY];
+        this.sums = new double[MIN_CAPACITY + 1];
+        this.size = 0;
+        this.immutable = false;
+        appendInPlace(businessKey, estimatedExtent);
+    }
+
+    /// Appends one keyed item at the tail in amortized O(log N) time.
+    /// Returns {@code this} for mutable indices or a new mutable index when called on {@link #EMPTY}.
+    public VariableExtentIndex append(Object businessKey, float estimatedExtent) {
+        Objects.requireNonNull(businessKey, "businessKey");
+        if (!Float.isFinite(estimatedExtent) || estimatedExtent < 0f) {
+            throw new IllegalArgumentException("Invalid estimated extent");
+        }
+        if (immutable) {
+            return new VariableExtentIndex(businessKey, estimatedExtent);
+        }
+        appendInPlace(businessKey, estimatedExtent);
+        return this;
+    }
+
+    /// Appends multiple keyed items at the tail in amortized O(k log N) time.
+    public VariableExtentIndex appendAll(List<?> businessKeys, float[] estimatedExtents) {
+        Objects.requireNonNull(businessKeys, "businessKeys");
+        Objects.requireNonNull(estimatedExtents, "estimatedExtents");
+        if (businessKeys.size() != estimatedExtents.length) {
+            throw new IllegalArgumentException("Key and extent counts must match");
+        }
+        if (businessKeys.isEmpty()) return this;
+        VariableExtentIndex target = this;
+        for (int i = 0; i < businessKeys.size(); i++) {
+            target = target.append(businessKeys.get(i), estimatedExtents[i]);
+        }
+        return target;
+    }
+
+    /// Internal mutable tail append with capacity doubling.
+    private void appendInPlace(Object businessKey, float estimatedExtent) {
+        if (positions.containsKey(businessKey)) {
+            throw new IllegalArgumentException("Duplicate business key");
+        }
+        int idx = size;
+        if (idx == extents.length) {
+            int nextCap = Math.max(MIN_CAPACITY, extents.length * 2);
+            extents = Arrays.copyOf(extents, nextCap);
+            sums = new double[nextCap + 1];
+            size = idx + 1;
+            extents[idx] = estimatedExtent;
+            keys.add(businessKey);
+            positions.put(businessKey, idx);
+            rebuildTree();
+            return;
+        }
+        size = idx + 1;
+        extents[idx] = estimatedExtent;
+        keys.add(businessKey);
+        positions.put(businessKey, idx);
+        for (int i = idx + 1; i < sums.length; i += Integer.lowestOneBit(i)) {
+            sums[i] += estimatedExtent;
+        }
+    }
+
+    /// Recomputes Fenwick partial sums across the full capacity so future tail appends stay O(log N).
+    private void rebuildTree() {
+        Arrays.fill(sums, 0d);
+        for (int i = 0; i < size; i++) {
+            sums[i + 1] = extents[i];
+        }
+        for (int slot = 1; slot < sums.length; slot++) {
+            int parent = slot + Integer.lowestOneBit(slot);
+            if (parent < sums.length) sums[parent] += sums[slot];
+        }
     }
 
     /// Number of indexed items.
-    public int size() { return extents.length; }
+    public int size() { return size; }
 
     /// Whether the document contains no items.
-    public boolean isEmpty() { return extents.length == 0; }
+    public boolean isEmpty() { return size == 0; }
+
+    /// Read-only view of business keys in document order.
+    public @UnmodifiableView List<Object> keys() { return Collections.unmodifiableList(keys); }
 
     /// Stable business identity at a document index.
-    public Object keyAt(int index) { return keys.get(index); }
+    public Object keyAt(int index) {
+        Objects.checkIndex(index, size);
+        return keys.get(index);
+    }
 
     /// Current index of a business key, or null if absent.
     public @Nullable Integer indexOf(Object businessKey) { return positions.get(businessKey); }
 
     /// Measured or estimated logical length of one item.
-    public float extentAt(int index) { return extents[index]; }
+    public float extentAt(int index) {
+        Objects.checkIndex(index, size);
+        return extents[index];
+    }
 
     /// Sum of all measured and estimated lengths.
-    public double totalExtent() { return top(size()); }
+    public double totalExtent() { return top(size); }
 
     /// Returns the logical top of a row or the end of the document for the trailing sentinel.
     public double top(int index) {
-        Objects.checkIndex(index, sums.length);
+        Objects.checkIndex(index, size + 1);
         double sum = 0;
         for (int i = index; i > 0; i &= i - 1) sum += sums[i];
         return sum;
@@ -88,11 +217,11 @@ public final class VariableExtentIndex {
 
     /// Finds the first row whose bottom is strictly beyond the supplied coordinate.
     public int indexAt(double coordinate) {
-        if (coordinate <= 0) return 0;
+        if (coordinate <= 0 || size == 0) return 0;
         int index = 0;
-        for (int step = Integer.highestOneBit(extents.length); step != 0; step >>>= 1) {
+        for (int step = Integer.highestOneBit(size); step != 0; step >>>= 1) {
             int next = index + step;
-            if (next < sums.length && sums[next] <= coordinate) {
+            if (next <= size && sums[next] <= coordinate) {
                 index = next;
                 coordinate -= sums[next];
             }
@@ -110,11 +239,12 @@ public final class VariableExtentIndex {
     /// Finds an absolute stop within a section starting at the given document coordinate.
     public double findSnapStop(double reference, int direction, double fraction, double viewportExtent,
                                double maxScroll, double documentStart) {
+        if (size == 0) return reference;
         int count = 0;
         double bottom = documentStart;
-        for (int step = Integer.highestOneBit(extents.length); step != 0; step >>>= 1) {
+        for (int step = Integer.highestOneBit(size); step != 0; step >>>= 1) {
             int next = count + step;
-            if (next >= sums.length) continue;
+            if (next > size) continue;
             double end = bottom + sums[next];
             double point = Math.clamp(end - (1 - fraction) * extents[next - 1]
                     - fraction * viewportExtent, 0, maxScroll);
@@ -125,15 +255,17 @@ public final class VariableExtentIndex {
         }
         double before = count == 0 ? reference : Math.clamp(bottom - (1 - fraction) * extents[count - 1]
                 - fraction * viewportExtent, 0, maxScroll);
-        double after = count == extents.length ? reference
+        double after = count == size ? reference
                 : Math.clamp(bottom + fraction * (extents[count] - viewportExtent), 0, maxScroll);
-        if (direction < 0 || direction == 0 && count == extents.length) return before;
+        if (direction < 0 || direction == 0 && count == size) return before;
         if (direction > 0 || count == 0) return after;
         return reference - before <= after - reference ? before : after;
     }
 
     /// Updates one measured extent without walking the suffix.
     public boolean setMeasuredExtent(int index, float extent) {
+        Objects.checkIndex(index, size);
+        if (immutable) throw new UnsupportedOperationException("Cannot mutate empty sentinel");
         if (!Float.isFinite(extent) || extent < 0) throw new IllegalArgumentException("Invalid measured extent");
         double delta = (double) extent - extents[index];
         if (delta == 0) return false;

@@ -50,8 +50,18 @@ import org.jetbrains.annotations.Unmodifiable;
 /// {@link OrderLock}, and interactive dual-axis overlay scrollbars.
 @NotNullByDefault
 public final class VirtualTable<T> extends ContainerWidget implements ScrollableViewport, OverlayPainter, VirtualFocusHost, VisualOrderFreezeable {
-    /// Height of both the header and a data row.
-    private final float height;
+    /// Height of the fixed header bar.
+    private float height;
+    /// Row height sizing policy (Fixed preserves O(1) arithmetic; Variable uses Fenwick sums).
+    private RowExtentPolicy<T> rowExtentPolicy;
+    /// Uniform row height cached when {@link #rowExtentPolicy} is {@link RowExtentPolicy.Fixed}.
+    private float fixedRowHeight;
+    /// Fenwick variable-height index; strictly {@code null} when using {@link RowExtentPolicy.Fixed}.
+    private @Nullable VariableExtentIndex rowExtents;
+    /// Extra vertical realization distance beyond the viewport in variable-height mode.
+    private float overscanExtent;
+    /// True after a column width change in variable mode so wrapped heights re-measure.
+    private boolean variableWidthsDirty;
     /// Three-zone column layout and auto-fit state.
     private final TableColumnLayout<T> columnLayout;
     /// Row reconciliation, visual order locks, selection, and touch tap tracking.
@@ -142,6 +152,9 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         Objects.requireNonNull(key);
         Objects.requireNonNull(selection);
         height = rowHeight;
+        rowExtentPolicy = RowExtentPolicy.fixed(rowHeight);
+        fixedRowHeight = rowHeight;
+        rowExtents = null;
         columnLayout = new TableColumnLayout<>(columns);
         rowModel = new TableSelectionModel<>(items, deltaSource, key, selection);
         headerSection = new TableHeaderSection<>(this, columnLayout);
@@ -357,8 +370,87 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         }
     }
 
+    /// Configures the header bar height before mounting.
+    public VirtualTable<T> headerHeight(float headerHeight) {
+        checkBeforeMount();
+        if (!Float.isFinite(headerHeight) || headerHeight <= 0f) {
+            throw new IllegalArgumentException("headerHeight must be finite and > 0");
+        }
+        height = headerHeight;
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Configures fixed or variable row height policy before mounting.
+    public VirtualTable<T> rowExtentPolicy(RowExtentPolicy<T> policy) {
+        checkBeforeMount();
+        rowExtentPolicy = Objects.requireNonNull(policy, "policy");
+        if (policy instanceof RowExtentPolicy.Fixed<T> fixed) {
+            fixedRowHeight = fixed.rowHeight();
+            rowExtents = null;
+        } else {
+            rowExtents = VariableExtentIndex.EMPTY;
+        }
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Configures vertical overscan realization distance in logical pixels.
+    public VirtualTable<T> overscanExtent(float overscan) {
+        checkMutation();
+        if (!Float.isFinite(overscan) || overscan < 0f) {
+            throw new IllegalArgumentException("overscanExtent must be finite and >= 0");
+        }
+        overscanExtent = overscan;
+        markDirty(DirtyDomain.LAYOUT);
+        return this;
+    }
+
+    /// Reports whether this table allocated a {@link VariableExtentIndex} (false for fixed-height mode).
+    public boolean hasVariableExtentIndex() {
+        return rowExtents != null;
+    }
+
+    /// Rebuilds the variable row extent index directly from {@link TableSelectionModel#order()}.
+    private VariableExtentIndex syncRowExtents(@Nullable VariableExtentIndex previous) {
+        var varPolicy = (RowExtentPolicy.Variable<T>) rowExtentPolicy;
+        var order = rowModel.order();
+        if (order.isEmpty()) return VariableExtentIndex.EMPTY;
+        var data = rowModel.data();
+        var hint = varPolicy.heightHint();
+        return VariableExtentIndex.rebuild(
+                order,
+                k -> k,
+                varPolicy.estimatedRowHeight(),
+                hint == null ? null : k -> {
+                    @Nullable T item = data.get(k);
+                    return item == null ? varPolicy.estimatedRowHeight() : hint.applyAsFloat(item);
+                },
+                previous
+        );
+    }
+
+    /// Logical top offset of {@code rowIdx} relative to the start of the scrollable body.
+    private double rowTop(int rowIdx) {
+        return rowExtents == null ? rowIdx * (double) fixedRowHeight : rowExtents.top(rowIdx);
+    }
+
+    /// Logical height of {@code rowIdx}.
+    private float rowHeightAt(int rowIdx) {
+        return rowExtents == null ? fixedRowHeight : rowExtents.extentAt(rowIdx);
+    }
+
+    /// Row index intersecting body coordinate {@code coord}, or {@code -1} if negative.
+    private int rowIndexAt(double coord) {
+        if (coord < 0d) return -1;
+        return rowExtents == null ? (int) Math.floor(coord / fixedRowHeight) : rowExtents.indexAt(coord);
+    }
+
     /// Invalidates realized row windows and requests layout after any column geometry mutation.
     private void onColumnLayoutChanged() {
+        if (rowExtents != null) {
+            variableWidthsDirty = true;
+        }
         invalidateRows();
         markDirty(DirtyDomain.LAYOUT);
     }
@@ -374,16 +466,18 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
 
     /// Scrolls a target row and (if unpinned) column completely into view.
     private void scrollCellIntoView(int rowIdx, int colIdx) {
-        double top = rowIdx * (double) height;
-        double nextY = body > 0 ? (top < y ? top : Math.max(y, top + height - body)) : y;
+        double top = rowTop(rowIdx);
+        float rh = rowHeightAt(rowIdx);
+        double nextY = body > 0 ? (top < y ? top : Math.max(y, top + rh - body)) : y;
         double nextX = columnLayout.scrollXIntoView(colIdx, x, centerViewportWidth);
         scrollTo(nextX, nextY);
     }
 
     /// Scrolls row {@code rowIdx} completely into vertical view.
     private void scrollRowIntoView(int rowIdx) {
-        double top = rowIdx * (double) height;
-        scrollTo(x, top < y ? top : Math.max(y, top + height - body));
+        double top = rowTop(rowIdx);
+        float rh = rowHeightAt(rowIdx);
+        scrollTo(x, top < y ? top : Math.max(y, top + rh - body));
     }
 
     /// Total width of the horizontally scrolling center column zone.
@@ -391,7 +485,11 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
     /// Maximum horizontal scroll offset of the center scrollable zone.
     private double maxScrollX() { return Math.max(0d, columnLayout.centerWidth - centerViewportWidth); }
     /// Total height of data rows excluding the fixed header.
-    private double bodyContentHeight() { return rowModel.order().size() * (double) height; }
+    private double bodyContentHeight() {
+        return rowExtents == null
+                ? rowModel.order().size() * (double) fixedRowHeight
+                : rowExtents.totalExtent();
+    }
     /// Maximum vertical scroll offset of the data body.
     private double maxScrollY() { return Math.max(0d, bodyContentHeight() - body); }
 
@@ -430,13 +528,36 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
     @Override protected void onReconcile() {
         if (!rowModel.reconcile(this, columnLayout, headerSection.sortSpecs())) return;
         @Nullable var updatedKeys = rowModel.lastUpdatedKeys();
+        if (rowExtents != null) {
+            int appended = rowModel.lastAppendedCount();
+            if (appended > 0) {
+                var varPolicy = (RowExtentPolicy.Variable<T>) rowExtentPolicy;
+                var order = rowModel.order();
+                int start = order.size() - appended;
+                var hint = varPolicy.heightHint();
+                var extents = rowExtents;
+                for (int i = start; i < order.size(); i++) {
+                    var k = order.get(i);
+                    @Nullable T item = rowModel.value(k);
+                    float est = (hint == null || item == null) ? varPolicy.estimatedRowHeight()
+                            : hint.applyAsFloat(item);
+                    extents = extents.append(k, Float.isFinite(est) && est >= 0f ? est : varPolicy.estimatedRowHeight());
+                }
+                rowExtents = extents;
+            } else if (updatedKeys == null) {
+                rowExtents = syncRowExtents(rowExtents);
+            }
+        }
         Signal.batch(() -> {
             if (updatedKeys != null) {
                 for (var id : updatedKeys) {
                     @Nullable var row = rows.get(id);
                     if (row == null) continue;
                     int idx = rowModel.rowIndex(id);
-                    if (idx >= 0) updateRow(row.binding, rowModel.value(id), idx);
+                    if (idx >= 0) {
+                        updateRow(row.binding, rowModel.value(id), idx);
+                        if (rowExtents != null) row.markDirty(DirtyDomain.LAYOUT);
+                    }
                 }
             } else {
                 for (var entry : rows.entrySet()) {
@@ -568,9 +689,42 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
                 }
             });
             cells = next;
-            columnLayout.placeZonedColumns(cx, cells, first, limit, viewportWidth, height,
-                    horizontalPosition.visualOffset());
-            return LayoutMetrics.of(constraints.maxWidth(), height);
+            if (rowExtents == null) {
+                columnLayout.placeZonedColumns(cx, cells, first, limit, viewportWidth, fixedRowHeight,
+                        horizontalPosition.visualOffset());
+                return LayoutMetrics.of(constraints.maxWidth(), fixedRowHeight);
+            }
+            var varPolicy = (RowExtentPolicy.Variable<T>) rowExtentPolicy;
+            float minH = varPolicy.minRowHeight();
+            float maxH = varPolicy.maxRowHeight();
+            float rightStart = Math.max(columnLayout.leftWidth, viewportWidth - columnLayout.rightWidth);
+            double visualX = horizontalPosition.visualOffset();
+            float rowH = minH;
+            for (int k = first; k < limit; k++) {
+                int col = columnLayout.centerCols[k];
+                @Nullable var slot = cells.get(col);
+                if (slot == null) continue;
+                var m = cx.layout(slot, new BoxConstraints(columnLayout.widths[col], columnLayout.widths[col], minH, maxH), false);
+                rowH = Math.max(rowH, m.height());
+                cx.place(slot, columnLayout.leftWidth + (float) (columnLayout.centerEdges[k] - visualX), 0);
+            }
+            for (int k = 0; k < columnLayout.leftCols.length; k++) {
+                int col = columnLayout.leftCols[k];
+                @Nullable var slot = cells.get(col);
+                if (slot == null) continue;
+                var m = cx.layout(slot, new BoxConstraints(columnLayout.widths[col], columnLayout.widths[col], minH, maxH), false);
+                rowH = Math.max(rowH, m.height());
+                cx.place(slot, (float) columnLayout.leftEdges[k], 0);
+            }
+            for (int k = 0; k < columnLayout.rightCols.length; k++) {
+                int col = columnLayout.rightCols[k];
+                @Nullable var slot = cells.get(col);
+                if (slot == null) continue;
+                var m = cx.layout(slot, new BoxConstraints(columnLayout.widths[col], columnLayout.widths[col], minH, maxH), false);
+                rowH = Math.max(rowH, m.height());
+                cx.place(slot, rightStart + (float) columnLayout.rightEdges[k], 0);
+            }
+            return LayoutMetrics.of(constraints.maxWidth(), Math.clamp(rowH, minH, maxH));
         }
     }
 
@@ -581,18 +735,51 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         viewportWidth = w;
         body = Math.max(0, h - height);
         centerViewportWidth = Math.max(0f, w - columnLayout.leftWidth - columnLayout.rightWidth);
+        var order = rowModel.order();
+        if (rowExtents != null) {
+            if (variableWidthsDirty || rowExtents.size() != order.size()) {
+                rowExtents = syncRowExtents(variableWidthsDirty ? null : rowExtents);
+                variableWidthsDirty = false;
+            }
+        }
         x = Math.min(x, maxScrollX());
         y = Math.min(y, maxScrollY());
         first = columnLayout.visibleCenterStart(x);
         limit = columnLayout.visibleCenterLimit(x, centerViewportWidth, first);
-        var order = rowModel.order();
-        int start = (int) (y / height);
-        int end = body == 0 || w == 0 ? start : Math.min(order.size(), (int) Math.ceil((y + body) / height));
+        int start;
+        int end;
+        @Nullable Object anchorKey = null;
+        double anchorOffset = 0d;
+        if (rowExtents == null) {
+            start = (int) (y / fixedRowHeight);
+            end = body == 0 || w == 0 ? start : Math.min(order.size(), (int) Math.ceil((y + body) / fixedRowHeight));
+        } else {
+            int anchorIdx = order.isEmpty() ? 0 : Math.min(order.size() - 1, rowExtents.indexAt(y));
+            if (!order.isEmpty()) {
+                anchorKey = order.get(anchorIdx);
+                anchorOffset = rowExtents.top(anchorIdx) - y;
+            }
+            if (body == 0 || w == 0 || order.isEmpty()) {
+                start = 0;
+                end = 0;
+            } else {
+                start = rowExtents.indexAt(Math.max(0d, y - overscanExtent));
+                double bottomLimit = y + body + overscanExtent;
+                double cursor = rowExtents.top(start);
+                end = start;
+                while (end < order.size() && cursor < bottomLimit) {
+                    cursor += rowExtents.extentAt(end);
+                    end++;
+                }
+            }
+        }
+        final int winStart = start;
+        final int winEnd = end;
         var nextRows = new LinkedHashMap<Object, Row>();
         var nextHeaders = new LinkedHashMap<Integer, Slot>();
         runtime().withVirtualization(this, scope -> {
             var slots = new ArrayList<Widget>();
-            for (int i = start; i < end; i++) {
+            for (int i = winStart; i < winEnd; i++) {
                 var id = order.get(i);
                 @Nullable Row row = rows.get(id);
                 if (row == null) row = new Row(i);
@@ -623,11 +810,35 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
         headers = nextHeaders;
         rows = nextRows;
         if (focusKey.value() != null) focusKey.realized(runtime(), rows.get(focusKey.value()));
-        double visualY = verticalPosition.visualOffset();
-        int i = start;
-        for (var row : rows.values()) {
-            cx.layout(row, BoxConstraints.tightFor(w, height), false);
-            cx.place(row, 0, (float) (++i * (double) height - visualY));
+        if (rowExtents == null) {
+            double visualY = verticalPosition.visualOffset();
+            int i = start;
+            for (var row : rows.values()) {
+                cx.layout(row, BoxConstraints.tightFor(w, fixedRowHeight), false);
+                cx.place(row, 0, (float) (height + (i++) * (double) fixedRowHeight - visualY));
+            }
+        } else {
+            var varPolicy = (RowExtentPolicy.Variable<T>) rowExtentPolicy;
+            float minH = varPolicy.minRowHeight();
+            float maxH = varPolicy.maxRowHeight();
+            int i = start;
+            for (var row : rows.values()) {
+                var m = cx.layout(row, new BoxConstraints(w, w, minH, maxH), false);
+                rowExtents.setMeasuredExtent(i, m.height());
+                i++;
+            }
+            // Anchor-stable scroll compensation: keep anchor row pinned at identical viewport Y.
+            if (anchorKey != null && y > 0d) {
+                @Nullable Integer newAnchorIdx = rowExtents.indexOf(anchorKey);
+                if (newAnchorIdx != null) {
+                    y = Math.clamp(rowExtents.top(newAnchorIdx) - anchorOffset, 0d, maxScrollY());
+                }
+            }
+            double visualY = y + driver.overscrollY();
+            i = start;
+            for (var row : rows.values()) {
+                cx.place(row, 0, (float) (height + rowExtents.top(i++) - visualY));
+            }
         }
         columnLayout.placeZonedColumns(cx, headers, first, limit, viewportWidth, height,
                 horizontalPosition.visualOffset());
@@ -739,7 +950,7 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
                             () -> autoFitColumn(columnLayout.column(i).id()));
                     return;
                 }
-                int row = (int) Math.floor((vy - height + y) / height);
+                int row = rowIndexAt(vy - height + y);
                 if (row < 0 || row >= rowModel.order().size()) return;
                 Object rowKey = rowModel.order().get(row);
                 if (e.kind() == PointerKind.TOUCH) {
@@ -788,7 +999,9 @@ public final class VirtualTable<T> extends ContainerWidget implements Scrollable
             }
             return;
         }
-        if (rowModel.handleNavigationKey(this, e, body, height, this::scrollRowIntoView)) cx.preventDefault();
+        float pageRowHeight = rowExtents == null ? fixedRowHeight
+                : Math.max(1f, ((RowExtentPolicy.Variable<T>) rowExtentPolicy).estimatedRowHeight());
+        if (rowModel.handleNavigationKey(this, e, body, pageRowHeight, this::scrollRowIntoView)) cx.preventDefault();
     }
 
     /// Intercepts Escape, Enter, and Tab/Shift+Tab bubbling out of an active inline cell editor.

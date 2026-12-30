@@ -23,7 +23,7 @@ final class TableColumnLayout<T> {
     /// Column identifiers mapped to original indices in {@link #columns}.
     private final Map<String, Integer> positions = new HashMap<>();
     /// Runtime column widths indexed by original column position.
-    private final float[] widths;
+    final float[] widths;
     /// Runtime column pin zones indexed by original column position.
     private final ColumnPin[] pins;
     /// Runtime column visibility flags indexed by original column position.

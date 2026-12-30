@@ -56,6 +56,8 @@ final class TableSelectionModel<T> {
     private Map<Object, Integer> rowPositions = new HashMap<>();
     /// Keys touched during the latest in-place delta update (null means refresh all visible rows).
     private @Nullable Set<Object> lastUpdatedKeys;
+    /// Count of newly appended rows from the latest tail-append delta fast path (0 otherwise).
+    private int lastAppendedCount;
     /// Outstanding explicit order locks.
     private int locks;
     /// Sorting or membership changes deferred until the last lock and press release.
@@ -91,6 +93,8 @@ final class TableSelectionModel<T> {
     @Nullable ListDeltaSource<T> deltaSource() { return deltaSource; }
     /// Returns keys updated in place by the last reconciliation, or {@code null} to refresh all visible rows.
     @Nullable Set<Object> lastUpdatedKeys() { return lastUpdatedKeys; }
+    /// Returns the number of rows appended by the last tail-append delta fast path.
+    int lastAppendedCount() { return lastAppendedCount; }
     /// Returns the refresh invalidation signal.
     IntSignal refresh() { return refresh; }
     /// Returns the caller-owned selection model.
@@ -169,6 +173,7 @@ final class TableSelectionModel<T> {
             return false;
         }
         lastUpdatedKeys = null;
+        lastAppendedCount = 0;
         var snapshot = new ArrayList<>(currentItems);
         if (!activeSorts.isEmpty()) {
             @Nullable Comparator<T> combined = null;
@@ -216,7 +221,7 @@ final class TableSelectionModel<T> {
     /// Applies tail appends and key-preserving in-place updates directly without rebuilding maps.
     private boolean tryApplyDeltaFastPath(ListDelta<T> delta) {
         var updated = new HashSet<Object>();
-        boolean appended = false;
+        int appendedCount = 0;
         for (var change : delta.changes()) {
             switch (change) {
                 case ListChange.Inserted<T> ins -> {
@@ -228,7 +233,7 @@ final class TableSelectionModel<T> {
                         orderMutable.add(id);
                         data.put(id, value);
                         rowPositions.put(id, pos);
-                        appended = true;
+                        appendedCount++;
                     }
                 }
                 case ListChange.Replaced<T> rep -> {
@@ -259,10 +264,11 @@ final class TableSelectionModel<T> {
                 }
             }
         }
-        if (appended) {
+        if (appendedCount > 0) {
             order = List.copyOf(orderMutable);
         }
-        lastUpdatedKeys = appended ? null : updated;
+        lastAppendedCount = appendedCount;
+        lastUpdatedKeys = appendedCount > 0 ? null : updated;
         return true;
     }
 
@@ -328,5 +334,6 @@ final class TableSelectionModel<T> {
         lastDeltaRevision = -1;
         lastRefresh = -1;
         lastUpdatedKeys = null;
+        lastAppendedCount = 0;
     }
 }
