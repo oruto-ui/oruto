@@ -296,6 +296,23 @@ final class GalleryState {
     final Signal<@Nullable PresentationDetent> m3SheetDetent = Signal.of(null);
     /// Current floating notification, empty while hidden.
     final Signal<String> m3SnackbarMessage = Signal.of("");
+    /// Whether the Material 3 modal date picker is open.
+    final BooleanSignal m3DatePickerOpen = Signal.ofBoolean(false);
+    /// Whether the Material 3 modal date range picker is open.
+    final BooleanSignal m3RangePickerOpen = Signal.ofBoolean(false);
+    /// Selected single date for the Material 3 date picker showcase.
+    final Signal<@Nullable LocalDate> m3SelectedDate = Signal.of(LocalDate.of(2026, 10, 14));
+    /// Selected date range for the Material 3 range picker showcase.
+    final Signal<@Nullable DateRange> m3SelectedRange = Signal.of(
+            new DateRange(LocalDate.of(2026, 10, 10), LocalDate.of(2026, 10, 18)));
+    /// Whether the Material 3 modal time picker is open.
+    final BooleanSignal m3TimePickerOpen = Signal.ofBoolean(false);
+    /// Whether the Material 3 time picker uses 24-hour dial mode.
+    final BooleanSignal m3Time24h = Signal.ofBoolean(false);
+    /// Selected time for the Material 3 time picker showcase.
+    final Signal<java.time.LocalTime> m3SelectedTime = Signal.of(java.time.LocalTime.of(9, 30));
+    /// Whether the Material 3 modal side sheet is open.
+    final BooleanSignal m3ModalSideSheetOpen = Signal.ofBoolean(false);
 
     /// Active Material 3 seed color when not following the OS accent.
     final Signal<Color> m3Seed = Signal.of(Material3Theme.DEFAULT_SEED);

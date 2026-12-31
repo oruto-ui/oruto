@@ -384,7 +384,8 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
                 launcher,
                 Material3Page.snackbar(state),
                 Material3Page.sheet(state),
-                Material3Page.dialog(state));
+                Material3Page.dialog(state),
+                Material3Page.overlays(state));
     }
 
     /// Reserves divider space only for themes using wireframe separation.

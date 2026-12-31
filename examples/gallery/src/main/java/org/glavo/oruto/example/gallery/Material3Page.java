@@ -3,6 +3,8 @@ package org.glavo.oruto.example.gallery;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -47,22 +49,48 @@ import org.glavo.oruto.theme.material3.component.M3AdaptiveNavigationScaffold;
 import org.glavo.oruto.theme.material3.component.M3BottomSheet;
 import org.glavo.oruto.theme.material3.component.M3Card;
 import org.glavo.oruto.theme.material3.component.M3CardVariant;
+import org.glavo.oruto.theme.material3.component.M3Carousel;
+import org.glavo.oruto.theme.material3.component.M3CarouselController;
+import org.glavo.oruto.theme.material3.component.M3CarouselStrategy;
+import org.glavo.oruto.theme.material3.component.M3DatePicker;
 import org.glavo.oruto.theme.material3.component.M3Dialog;
+import org.glavo.oruto.theme.material3.component.M3Divider;
 import org.glavo.oruto.theme.material3.component.M3ExtendedFab;
 import org.glavo.oruto.theme.material3.component.M3Fab;
+import org.glavo.oruto.theme.material3.component.M3FabMenu;
+import org.glavo.oruto.theme.material3.component.M3FabMenuItem;
 import org.glavo.oruto.theme.material3.component.M3ListItem;
+import org.glavo.oruto.theme.material3.component.M3LoadingIndicator;
 import org.glavo.oruto.theme.material3.component.M3NavigationItem;
+import org.glavo.oruto.theme.material3.component.M3SearchBar;
+import org.glavo.oruto.theme.material3.component.M3SearchSuggestion;
+import org.glavo.oruto.theme.material3.component.M3SearchView;
+import org.glavo.oruto.theme.material3.component.M3SearchViewWidget;
+import org.glavo.oruto.theme.material3.component.M3SideSheet;
+import org.glavo.oruto.theme.material3.component.M3SideSheetController;
 import org.glavo.oruto.theme.material3.component.M3Snackbar;
+import org.glavo.oruto.theme.material3.component.M3SplitButton;
+import org.glavo.oruto.theme.material3.component.M3SplitButtonVariant;
 import org.glavo.oruto.theme.material3.component.M3TextField;
 import org.glavo.oruto.theme.material3.component.M3TextFieldVariant;
+import org.glavo.oruto.theme.material3.component.M3TimeFormat;
+import org.glavo.oruto.theme.material3.component.M3TimePicker;
+import org.glavo.oruto.theme.material3.component.M3Toolbar;
+import org.glavo.oruto.theme.material3.component.M3ToolbarColor;
+import org.glavo.oruto.theme.material3.component.M3ToolbarStyle;
+import org.glavo.oruto.theme.material3.component.M3Tooltip;
+import org.glavo.oruto.theme.material3.component.M3TooltipAction;
 import org.glavo.oruto.theme.material3.component.M3TopAppBar;
 import org.glavo.oruto.theme.spectrum2.Spectrum2Appearance;
 import org.glavo.oruto.widgets.ActionButton;
 import org.glavo.oruto.widgets.Badge;
 import org.glavo.oruto.widgets.Checkbox;
 import org.glavo.oruto.widgets.ComboBox;
+import org.glavo.oruto.widgets.CommandBarItem;
+import org.glavo.oruto.widgets.DateRange;
 import org.glavo.oruto.widgets.IconButton;
 import org.glavo.oruto.widgets.IconButtonWidget;
+import org.glavo.oruto.widgets.MenuItem;
 import org.glavo.oruto.widgets.PresentationDetent;
 import org.glavo.oruto.widgets.ProgressBar;
 import org.glavo.oruto.widgets.RadioGroup;
@@ -181,8 +209,9 @@ final class Material3Page {
                         row().children(GalleryComponents.fieldLabel(state.theme, m.m3Variant()), variant)).gap(12f),
                 row().children(expressive, dark), imageSeedCard(state))))
                 .testTag("gallery.material3.hero");
-        return column().children(hero, controlsAndChipsCard(state), signatureComponentsCard(state),
-                adaptivePreviewCard(state), colorRolesCard(state));
+        return column().children(hero, controlsAndChipsCard(state), expressiveAndMotionCard(state),
+                searchAndPickersCard(state), chromeTooltipsSheetsCard(state), carouselShowcaseCard(state),
+                signatureComponentsCard(state), adaptivePreviewCard(state), colorRolesCard(state));
     }
 
     /// Binds live type and ink roles from the active theme tokens.
@@ -354,6 +383,189 @@ final class Material3Page {
         return M3Card.of(variant, content).cornerRadius(16f);
     }
 
+    /// Expressive split buttons, shape-morphing loading indicators, and FAB menu showcase.
+    private static WidgetSpec expressiveAndMotionCard(GalleryState state) {
+        var notice = state.m3SnackbarMessage;
+        var splitFilled = M3SplitButton.of(StandardIcon.PLUS, "Create",
+                        () -> notice.set("Created item"),
+                        List.of(MenuItem.of("Duplicate", () -> notice.set("Duplicated")),
+                                MenuItem.of("Archive", () -> notice.set("Archived"))))
+                .variant(M3SplitButtonVariant.FILLED)
+                .trailingAccessibleName("Create options")
+                .testTag("gallery.material3.splitButton");
+        var splitTonal = M3SplitButton.of("Share",
+                        () -> notice.set("Shared link"),
+                        List.of(MenuItem.of("Copy URL", () -> notice.set("URL copied"))))
+                .variant(M3SplitButtonVariant.TONAL)
+                .trailingAccessibleName("Share options");
+        var splitOutlined = M3SplitButton.of("Export",
+                        () -> notice.set("Exported PDF"),
+                        List.of(MenuItem.of("Export PNG", () -> notice.set("Exported PNG"))))
+                .variant(M3SplitButtonVariant.OUTLINED)
+                .trailingAccessibleName("Export options");
+
+        // Keep paused by default so resting Gallery rooms maintain zero active idle tickers.
+        var loadingActive = Signal.ofBoolean(false);
+        var loadingToggle = ToggleSwitch.controlled("Animate indicator", loadingActive, loadingActive::set);
+        var loadingRow = row().gap(16f).children(
+                M3LoadingIndicator.controlled(loadingActive).size(48f),
+                M3LoadingIndicator.controlled(loadingActive).contained(true).size(48f),
+                loadingToggle);
+
+        var fabMenu = M3FabMenu.of(Icon.of(StandardIcon.PLUS), "Quick actions", List.of(
+                M3FabMenuItem.of(StandardIcon.PLUS, "Create Note", () -> notice.set("New note")),
+                M3FabMenuItem.of(StandardIcon.CHECK, "Upload File", () -> notice.set("Upload queued")),
+                M3FabMenuItem.of(StandardIcon.CALENDAR, "New Folder", () -> notice.set("Folder created"))));
+
+        var splitRow = ResponsiveGrid.of(148f, splitFilled, splitTonal, splitOutlined)
+                .gap(8f).uniformRowHeight(false);
+        return GalleryComponents.surfaceCard(column().children(
+                title(state, "Expressive actions and motion", Material3TypeScale::titleLarge),
+                AdaptivePair.of(640f,
+                        column().children(splitRow, loadingRow),
+                        Box.of(fabMenu).padding(12f, 12f)).gap(16f)));
+    }
+
+    /// Search bar/view, single & range date pickers, and 12h/24h time picker showcase.
+    private static WidgetSpec searchAndPickersCard(GalleryState state) {
+        var notice = state.m3SnackbarMessage;
+        var searchOpen = Signal.ofBoolean(false);
+        var query = Signal.of("");
+        var catalog = List.of(
+                M3SearchSuggestion.of("carousel", "M3Carousel", "Dynamic keyline masking", StandardIcon.SEARCH, "New"),
+                M3SearchSuggestion.of("date", "M3DatePicker", "Modal, docked, and range", StandardIcon.CALENDAR, "New"),
+                M3SearchSuggestion.of("time", "M3TimePicker", "12h/24h radial clock dial", StandardIcon.INFO, "New"),
+                M3SearchSuggestion.of("search", "M3SearchView", "Docked & full-screen", StandardIcon.SEARCH, "New"));
+        var filtered = Signal.of(catalog);
+        var search = M3SearchView.<String>of(searchOpen, searchOpen::set, query, q -> {
+                    query.set(q);
+                    filtered.set(catalog.stream()
+                            .filter(s -> s.headline().toLowerCase(Locale.ROOT).contains(q.toLowerCase(Locale.ROOT)))
+                            .toList());
+                }, M3SearchBar.of("Search M3 components", () -> searchOpen.set(true)).elevated(true))
+                .mode(M3SearchViewWidget.Mode.DOCKED)
+                .suggestions(filtered, key -> notice.set("Selected " + key));
+
+        var pickerButtons = ResponsiveGrid.of(156f,
+                ActionButton.of("Open Date Picker", () -> state.m3DatePickerOpen.set(true))
+                        .testTag("gallery.material3.openDatePicker"),
+                ActionButton.of("Range Picker", () -> state.m3RangePickerOpen.set(true)),
+                ActionButton.of("Open Time Picker", () -> state.m3TimePickerOpen.set(true))
+                        .testTag("gallery.material3.openTimePicker"),
+                ToggleSwitch.controlled("24h dial", state.m3Time24h, state.m3Time24h::set))
+                .gap(8f).uniformRowHeight(false);
+
+        return GalleryComponents.surfaceCard(column().children(
+                title(state, "Search and pickers", Material3TypeScale::titleLarge),
+                search,
+                AdaptivePair.of(760f,
+                        M3DatePicker.docked(state.m3SelectedDate, state.m3SelectedDate::set).title("Docked date"),
+                        pickerButtons).gap(12f)));
+    }
+
+    /// Divider variants, plain & rich tooltips, docked/floating toolbars, and standard/modal side sheets.
+    private static WidgetSpec chromeTooltipsSheetsCard(GalleryState state) {
+        var notice = state.m3SnackbarMessage;
+        var dividers = column().gap(8f).children(
+                M3Divider.horizontal(),
+                M3Divider.inset(),
+                M3Divider.middleInset(),
+                M3Divider.horizontal().subheader("Subheader divider"));
+
+        var tooltips = row().gap(12f).children(
+                M3Tooltip.plain(ActionButton.of("Plain tooltip", () -> {}), "Quick help label").shortcut("Ctrl+H"),
+                M3Tooltip.rich(ActionButton.of("Rich tooltip", () -> {}).controlStyle(ControlStyle.OUTLINE),
+                                "Rich tooltips support subheads, longer copy, and inline actions.")
+                        .subhead("Material Design 3")
+                        .actions(List.of(M3TooltipAction.of("Learn more", () -> notice.set("Tooltip action")))));
+
+        var toolbarMode = Signal.of("docked");
+        var toolbarSwitcher = SegmentedControl.controlled(List.of(
+                SegmentOption.of("docked", "Docked"),
+                SegmentOption.of("floating", "Floating"),
+                SegmentOption.of("vibrant", "Vibrant")), toolbarMode, toolbarMode::set).size(ControlSize.S);
+        var toolbarItems = List.of(
+                CommandBarItem.of("Add", StandardIcon.PLUS, () -> notice.set("Added")),
+                CommandBarItem.of("Check", StandardIcon.CHECK, () -> notice.set("Checked")),
+                CommandBarItem.of("Find", StandardIcon.SEARCH, () -> notice.set("Finding")));
+        var toolbarPreview = Switch.of(toolbarMode, mode -> switch (mode) {
+            case "floating" -> M3Toolbar.floating(toolbarItems).colorStyle(M3ToolbarColor.STANDARD);
+            case "vibrant" -> M3Toolbar.floating(toolbarItems).colorStyle(M3ToolbarColor.VIBRANT);
+            default -> M3Toolbar.docked(toolbarItems).style(M3ToolbarStyle.DOCKED);
+        });
+
+        var standardOpen = Signal.ofBoolean(false);
+        var sheetControls = row().children(
+                ActionButton.of("Toggle Standard Sheet", () -> standardOpen.set(!standardOpen.peek()))
+                        .controlStyle(ControlStyle.OUTLINE),
+                ActionButton.of("Open Modal Sheet", () -> state.m3ModalSideSheetOpen.set(true)));
+        var sideSheetStage = M3SideSheet.standard(
+                "Inspector", standardOpen, standardOpen::set,
+                Box.of(GalleryComponents.text(state.theme, "Primary workspace surface", 13f, 400, true))
+                        .padding(16f, 24f),
+                Box.of(GalleryComponents.text(state.theme, "Standard co-planar sheet details.", 13f, 400, true))
+                        .padding(16f, 16f));
+
+        return GalleryComponents.surfaceCard(column().children(
+                title(state, "Dividers, tooltips, toolbars, and side sheets", Material3TypeScale::titleLarge),
+                dividers,
+                tooltips,
+                toolbarSwitcher,
+                toolbarPreview,
+                sheetControls,
+                Box.of(sideSheetStage).height(132f).clipContent(true).cornerRadius(12f)));
+    }
+
+    /// Interactive MD3 Carousel showcasing keyline masking, strategy switching, and revealFraction captions.
+    private static WidgetSpec carouselShowcaseCard(GalleryState state) {
+        record CarouselCard(String id, String title, String subtitle, int rgbA, int rgbB) {}
+        var cards = Signal.of(List.of(
+                new CarouselCard("c1", "Pacific Ridge", "Multi-browse focal card", 0x6750A4, 0x2F6690),
+                new CarouselCard("c2", "Desert Dusk", "Dynamic rounded mask", 0xA33A51, 0xE58152),
+                new CarouselCard("c3", "Alpine Mist", "Smooth reveal captions", 0x006A6A, 0x4EA8DE),
+                new CarouselCard("c4", "Cedar Trail", "Keyed virtualization", 0x4F772D, 0x90A955),
+                new CarouselCard("c5", "Harbor Light", "Momentum fling & snap", 0x275CB3, 0x5E60CE),
+                new CarouselCard("c6", "Amber Basin", "RTL & vertical ready", 0x7C5800, 0xD4A373)));
+        var strategy = Signal.of(M3CarouselStrategy.MULTI_BROWSE);
+        var controller = new M3CarouselController();
+        var strategySwitch = SegmentedControl.controlled(List.of(
+                SegmentOption.of(M3CarouselStrategy.MULTI_BROWSE, "Multi-browse"),
+                SegmentOption.of(M3CarouselStrategy.HERO, "Hero"),
+                SegmentOption.of(M3CarouselStrategy.CENTER_ALIGNED_HERO, "Center Hero"),
+                SegmentOption.of(M3CarouselStrategy.UNCONTAINED, "Uncontained")),
+                strategy, strategy::set)
+                .size(ControlSize.S)
+                .testTag("gallery.material3.carouselStrategy");
+        var navRow = row().children(
+                ActionButton.of("Previous", controller::previous).controlStyle(ControlStyle.OUTLINE).size(ControlSize.S),
+                ActionButton.of("Next", controller::next).controlStyle(ControlStyle.OUTLINE).size(ControlSize.S));
+
+        var carousel = Switch.of(strategy, active -> M3Carousel.of(cards, CarouselCard::id,
+                (itemSig, infoSig) -> {
+                    var item = itemSig.peek();
+                    var caption = column().gap(2f).children(
+                            Text.of(item.title()).fontSize(16f).fontWeight(600f).color(Color.WHITE).maxLines(1),
+                            Text.of(item.subtitle()).fontSize(12f).fontWeight(400f).color(Color.argb8(0xDDFFFFFF)).maxLines(1));
+                    var bg = new LinearGradient(new Point(0, 0), new Point(260, 200),
+                            List.of(new ColorStop(0, Color.argb8(0xff000000 | item.rgbA())),
+                                    new ColorStop(1, Color.argb8(0xff000000 | item.rgbB()))),
+                            GradientSpread.CLAMP, GradientInterpolation.SRGB);
+                    return Box.of(Box.of(caption).padding(16f, 16f)
+                                    .styleConfigurer(s -> s.bind(
+                                            org.glavo.oruto.core.style.StyleKey.OPACITY,
+                                            () -> infoSig.get().revealFraction())))
+                            .background(bg);
+                })
+                .controller(controller)
+                .strategy(active)
+                .viewportHeight(200f));
+
+        return GalleryComponents.surfaceCard(column().children(
+                title(state, "MD3 Carousel", Material3TypeScale::titleLarge),
+                AdaptivePair.of(520f, strategySwitch, navRow).gap(12f),
+                carousel));
+    }
+
     /// Composes cards, settings and window overlay triggers.
     private static WidgetSpec signatureComponentsCard(GalleryState state) {
         var expanded = Signal.ofBoolean(true);
@@ -385,6 +597,34 @@ final class Material3Page {
                 .gap(16f).weights(1f, 1.6f);
         return GalleryComponents.surfaceCard(column().children(
                 title(state, "Library", Material3TypeScale::titleLarge), cards, list, actions));
+    }
+
+    /// Modal date/time pickers and modal side sheet mounted at the window root for full-viewport scrims.
+    static WidgetSpec overlays(GalleryState state) {
+        var notice = state.m3SnackbarMessage;
+        return org.glavo.oruto.core.widgets.Stack.of(
+                M3DatePicker.modal(state.m3DatePickerOpen, state.m3DatePickerOpen::set, state.m3SelectedDate, d -> {
+                    if (d != null) {
+                        state.m3SelectedDate.set(d);
+                        notice.set("Date: " + d);
+                    }
+                }),
+                M3DatePicker.rangeModal(state.m3RangePickerOpen, state.m3RangePickerOpen::set, state.m3SelectedRange, r -> {
+                    if (r != null) {
+                        state.m3SelectedRange.set(r);
+                        notice.set("Range: " + r.start() + " – " + r.end());
+                    }
+                }),
+                Switch.of(Signal.computed(() -> state.m3Time24h.get()),
+                        h24 -> M3TimePicker.modal(state.m3TimePickerOpen, state.m3TimePickerOpen::set,
+                                state.m3SelectedTime, t -> {
+                                    state.m3SelectedTime.set(t);
+                                    notice.set("Time: " + t);
+                                }).format(h24 ? M3TimeFormat.HOUR_24 : M3TimeFormat.HOUR_12)),
+                M3SideSheet.modal("Modal side sheet", state.m3ModalSideSheetOpen, state.m3ModalSideSheetOpen::set,
+                        Box.of(GalleryComponents.text(state.theme,
+                                "Modal side sheet content with scrim & Escape.", 13f, 400, true))
+                                .padding(16f, 16f)));
     }
 
     /// Confirmation mounted at the window root.

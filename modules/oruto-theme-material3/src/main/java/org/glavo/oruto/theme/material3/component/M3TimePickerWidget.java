@@ -663,9 +663,11 @@ public final class M3TimePickerWidget extends ContainerWidget {
         @Override
         public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
             float pad = 24f;
-            float maxW = Math.min(360f, limits.maxWidth());
+            float maxW = Float.isFinite(limits.maxWidth()) ? Math.min(360f, limits.maxWidth()) : 360f;
+            float innerMaxH = Float.isFinite(limits.maxHeight()) ? Math.max(0f, limits.maxHeight() - pad * 2f)
+                    : Float.POSITIVE_INFINITY;
             var m = cx.layout(children().getFirst(),
-                    BoxConstraints.loose(new Size(Math.max(0f, maxW - pad * 2f), Math.max(0f, limits.maxHeight() - pad * 2f))),
+                    new BoxConstraints(0f, Math.max(0f, maxW - pad * 2f), 0f, innerMaxH),
                     false);
             var size = limits.constrain(new Size(Math.max(304f, m.width() + pad * 2f), m.height() + pad * 2f));
             cx.place(children().getFirst(), (size.width() - m.width()) * 0.5f, pad);

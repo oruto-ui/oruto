@@ -733,9 +733,9 @@ public final class M3DatePickerWidget extends ContainerWidget {
 
         @Override
         public LayoutMetrics measure(LayoutContext cx, BoxConstraints limits) {
-            float targetW = Math.min(CARD_WIDTH, limits.maxWidth());
+            float targetW = Float.isFinite(limits.maxWidth()) ? Math.min(CARD_WIDTH, limits.maxWidth()) : CARD_WIDTH;
             var m = cx.layout(children().getFirst(),
-                    BoxConstraints.loose(new Size(targetW, limits.maxHeight())), false);
+                    new BoxConstraints(0f, targetW, 0f, limits.maxHeight()), false);
             var size = limits.constrain(new Size(targetW, m.height()));
             cx.place(children().getFirst(), 0f, 0f);
             return LayoutMetrics.of(size.width(), size.height());

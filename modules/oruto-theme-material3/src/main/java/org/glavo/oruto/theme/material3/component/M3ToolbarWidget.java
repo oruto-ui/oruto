@@ -392,7 +392,7 @@ public final class M3ToolbarWidget extends ContainerWidget {
         if (child == null) return LayoutMetrics.of(limits.minWidth(), limits.minHeight());
         var childLimits = toolbarStyle == M3ToolbarStyle.DOCKED && Float.isFinite(limits.maxWidth())
                 ? new BoxConstraints(limits.maxWidth(), limits.maxWidth(), 0f, limits.maxHeight())
-                : BoxConstraints.loose(new Size(limits.maxWidth(), limits.maxHeight()));
+                : new BoxConstraints(0f, limits.maxWidth(), 0f, limits.maxHeight());
         var m = cx.layout(child, childLimits, false);
         var total = limits.constrain(new Size(m.width(), m.height()));
         cx.place(child, 0f, 0f);
