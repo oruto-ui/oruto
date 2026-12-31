@@ -250,6 +250,28 @@ final class DeclarativePruningGuardrailsTest {
                 "org/glavo/oruto/media/MediaPlayerView",
                 "org/glavo/oruto/media/MediaPlayerWidget"
         ), List.of());
+
+        assertIsolated(index, "org/glavo/oruto/widgets/ControllerGlyph", List.of(
+                "org/glavo/oruto/widgets/ActionButton",
+                "org/glavo/oruto/widgets/Dialog",
+                "org/glavo/oruto/widgets/Tabs",
+                "org/glavo/oruto/widgets/Slider",
+                "org/glavo/oruto/widgets/TextField",
+                "org/glavo/oruto/widgets/ComboBox",
+                "org/glavo/oruto/widgets/Calendar",
+                "org/glavo/oruto/widgets/ColorPicker"
+        ), List.of());
+
+        assertIsolated(index, "org/glavo/oruto/widgets/GamepadPromptBar", List.of(
+                "org/glavo/oruto/widgets/ActionButton",
+                "org/glavo/oruto/widgets/Dialog",
+                "org/glavo/oruto/widgets/Tabs",
+                "org/glavo/oruto/widgets/Slider",
+                "org/glavo/oruto/widgets/TextField",
+                "org/glavo/oruto/widgets/ComboBox",
+                "org/glavo/oruto/widgets/Calendar",
+                "org/glavo/oruto/widgets/ColorPicker"
+        ), List.of());
     }
 
     /// Walks bytecode superclasses to check whether {@code internalName} extends {@code targetSuper}.

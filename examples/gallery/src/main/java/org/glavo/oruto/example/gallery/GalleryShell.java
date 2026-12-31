@@ -335,6 +335,11 @@ record GalleryShell(GalleryState state, WindowHostSession session, WindowSurface
             }
             return () -> {
                 var widget = body.materialize();
+                widget.focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, List.of(
+                        org.glavo.oruto.core.focus.GamepadHint.of(
+                                org.glavo.oruto.spi.controller.UINavigationAction.PAGE_PREV, "Prev Page"),
+                        org.glavo.oruto.core.focus.GamepadHint.of(
+                                org.glavo.oruto.spi.controller.UINavigationAction.PAGE_NEXT, "Next Page")));
                 widget.onNavigation(cx -> {
                     if (cx.isDefaultPrevented()) return;
                     int step = switch (cx.event().action()) {

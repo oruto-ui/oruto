@@ -645,29 +645,9 @@ final class CaptureUtility implements ImageResourceResolver, AutoCloseable {
         return new TrayIconImage(16, 16, rgba);
     }
 
-    /// Displays controller-specific navigation hints while gamepad input is active.
+    /// Displays live contextual controller button prompts while gamepad input is active.
     org.glavo.oruto.core.component.WidgetSpec promptBar() {
-        return org.glavo.oruto.core.widgets.Show.when(() -> inputMode.get() == InputModality.GAMEPAD, () -> {
-            var bar = org.glavo.oruto.core.widgets.Box.of(
-                    org.glavo.oruto.core.widgets.Text.of(
-                            org.glavo.oruto.base.reactive.Signal.computed(this::prompt))
-                            .color(Color.WHITE))
-                    .background(Color.argb8(0xff192337))
-                    .padding(12f, 10f);
-            return state.vertical() ? bar.height(136f) : bar;
-        });
-    }
-
-    /// Formats localized glyph button names for the most recently used gamepad.
-    private String prompt() {
-        var m = state.messages();
-        return switch (glyphs.get()) {
-            case PLAYSTATION -> m.dkPrompt("[×]", "[○]", "[L1/R1]");
-            case NINTENDO -> m.dkPrompt("[B]", "[A]", "[L/R]");
-            case STEAM_DECK -> m.dkPrompt("[A]", "[B]", "[L1/R1]");
-            case XBOX -> m.dkPrompt("[A]", "[B]", "[LB/RB]");
-            case GENERIC -> m.dkPrompt(m.dkPadSouth(), m.dkPadEast(), "[L/R]");
-        };
+        return org.glavo.oruto.widgets.GamepadPromptBar.automatic();
     }
 
     /// Releases tray icon, shortcut, floating pin, and pinned snapshot resources.

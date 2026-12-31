@@ -29,13 +29,20 @@ import org.glavo.oruto.scene.Canvas;
 import org.glavo.oruto.scene.SolidBrush;
 import org.glavo.oruto.spi.host.ColorScheme;
 import org.glavo.oruto.text.TextLayoutResult;
+import java.util.List;
 import java.util.Objects;
+import org.glavo.oruto.core.focus.FocusedValues;
+import org.glavo.oruto.core.focus.GamepadHint;
+import org.glavo.oruto.spi.controller.UINavigationAction;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 
 /// A press-and-release action with a centered label and replaceable skin.
 @NotNullByDefault
 public final class Button extends Control<Button, ControlBehavior<Button>> {
+    /// Default contextual gamepad prompt for focused buttons.
+    private static final List<GamepadHint> DEFAULT_HINTS =
+            List.of(GamepadHint.of(UINavigationAction.CONFIRM, "Activate"));
     /// Shared immutable default keybinding table.
     public static final InputMap<Button> DEFAULT_INPUT_MAP = InputMap.<Button>builder()
             .bind(KeyPattern.down(PhysicalKey.ENTER, ModifierSpec.NONE.withShift(ModifierMatch.ANY)), c -> c.click.run())
@@ -62,6 +69,7 @@ public final class Button extends Control<Button, ControlBehavior<Button>> {
             if (cx.event().action() != org.glavo.oruto.spi.controller.UINavigationAction.CONFIRM || isDisabled()) return;
             setPseudoState(PseudoState.PRESSED, cx.event().isPressedOrRepeat());
         });
+        focusedValue(FocusedValues.GAMEPAD_HINTS, DEFAULT_HINTS);
     }
 
     /// Creates a button without a listener.

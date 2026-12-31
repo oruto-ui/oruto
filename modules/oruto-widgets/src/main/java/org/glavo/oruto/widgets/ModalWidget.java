@@ -78,6 +78,9 @@ public final class ModalWidget extends Component {
         this.change = change;
         this.content = content;
         hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+        focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, java.util.List.of(
+                org.glavo.oruto.core.focus.GamepadHint.of(
+                        org.glavo.oruto.spi.controller.UINavigationAction.CANCEL, "Close")));
     }
 
     /// Presents an existing widget.

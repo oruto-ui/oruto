@@ -99,6 +99,19 @@ public final class DialogWidget extends Component {
     private DialogWidget(String title, Widget body) {
         this.title = title;
         this.body = body;
+        syncGamepadHints();
+    }
+
+    /// Publishes default confirm and optional cancel prompts for the dialog subtree.
+    private void syncGamepadHints() {
+        var list = new ArrayList<org.glavo.oruto.core.focus.GamepadHint>(2);
+        list.add(org.glavo.oruto.core.focus.GamepadHint.of(
+                org.glavo.oruto.spi.controller.UINavigationAction.CONFIRM, accept));
+        if (cancel != null) {
+            list.add(org.glavo.oruto.core.focus.GamepadHint.of(
+                    org.glavo.oruto.spi.controller.UINavigationAction.CANCEL, cancel));
+        }
+        focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, List.copyOf(list));
     }
 
     /// Uses local visibility.
@@ -127,6 +140,7 @@ public final class DialogWidget extends Component {
         checkBeforeMount();
         this.accept = Objects.requireNonNull(confirm, "confirm");
         this.cancel = cancel;
+        syncGamepadHints();
         return this;
     }
 

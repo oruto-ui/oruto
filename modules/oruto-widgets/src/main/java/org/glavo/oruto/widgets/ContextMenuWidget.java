@@ -26,6 +26,9 @@ public final class ContextMenuWidget extends Component {
         menu.focusScope(new FocusScopeConfig(false, -1));
         menu.touchSlopEnabled(false);
         stack = StackWidget.create().children(content, menu);
+        focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, List.of(
+                org.glavo.oruto.core.focus.GamepadHint.of(
+                        org.glavo.oruto.spi.controller.UINavigationAction.SECONDARY, "Options")));
         stack.onPointer(EventPhase.CAPTURING, event -> {
             if (isDisabled() || event.target() == menu
                     || event.event().action() != PointerAction.DOWN || event.event().button() != 2) return;

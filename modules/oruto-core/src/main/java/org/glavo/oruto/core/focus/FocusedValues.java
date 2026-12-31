@@ -2,6 +2,7 @@ package org.glavo.oruto.core.focus;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -13,6 +14,9 @@ import org.jetbrains.annotations.Unmodifiable;
 public final class FocusedValues {
     /// Shared empty snapshot when no focused values are active.
     public static final FocusedValues EMPTY = new FocusedValues(Map.of());
+    /// Merged contextual gamepad hints collected along the focus chain (innermost wins per trigger).
+    public static final FocusedValueKey<@Unmodifiable List<GamepadHint>> GAMEPAD_HINTS =
+            FocusedValueKey.of("oruto.gamepadHints");
 
     /// Identity-keyed immutable map of resolved values.
     private final @Unmodifiable Map<FocusedValueKey<?>, Object> values;

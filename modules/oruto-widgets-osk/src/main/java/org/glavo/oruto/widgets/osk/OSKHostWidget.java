@@ -42,6 +42,18 @@ public final class OSKHostWidget extends ContainerWidget {
     private final BooleanSignal visible = Signal.ofBoolean(false);
     /// Active trigger policy controlling automatic opening.
     private OSKTriggerPolicy triggerPolicy = OSKTriggerPolicy.AUTO_WHEN_NO_NATIVE_IME;
+    /// Contextual gamepad hints surfaced while the on-screen keyboard tray is visible.
+    private static final List<org.glavo.oruto.core.focus.GamepadHint> OPEN_HINTS = List.of(
+            org.glavo.oruto.core.focus.GamepadHint.of(
+                    org.glavo.oruto.spi.controller.UINavigationAction.CONFIRM, "Type"),
+            org.glavo.oruto.core.focus.GamepadHint.of(
+                    org.glavo.oruto.spi.controller.UINavigationAction.SECONDARY, "Backspace"),
+            org.glavo.oruto.core.focus.GamepadHint.of(
+                    org.glavo.oruto.spi.controller.UINavigationAction.TERTIARY, "Space"),
+            org.glavo.oruto.core.focus.GamepadHint.of(
+                    org.glavo.oruto.spi.controller.UINavigationAction.MENU, "Done"),
+            org.glavo.oruto.core.focus.GamepadHint.of(
+                    org.glavo.oruto.spi.controller.UINavigationAction.CANCEL, "Close"));
     /// Controls whether gamepad focus opens the tray immediately or waits for CONFIRM.
     private OSKGamepadTriggerMode gamepadTriggerMode = OSKGamepadTriggerMode.ON_CONFIRM;
     /// Maps focused input modes to keyboard layouts.
@@ -121,6 +133,7 @@ public final class OSKHostWidget extends ContainerWidget {
             return;
         }
         visible.set(true);
+        focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, OPEN_HINTS);
         registerBackHandler();
         if (isMounted()) {
             markDirty(DirtyDomain.LAYOUT);
@@ -131,6 +144,7 @@ public final class OSKHostWidget extends ContainerWidget {
     public void hide() {
         unregisterBackHandler();
         keyboard.resetComposition();
+        focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, null);
         if (!visible.peek()) {
             return;
         }

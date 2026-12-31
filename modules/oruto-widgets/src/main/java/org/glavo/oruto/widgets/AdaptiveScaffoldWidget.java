@@ -73,6 +73,11 @@ public final class AdaptiveScaffoldWidget extends ContainerWidget {
         this.body = Objects.requireNonNull(body);
         modes = BreakpointSwitchWidget.ofContext(new Layout(AdaptiveNavigationMode.RAIL, 76), this::resolve, this::build);
         children(modes);
+        focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, List.of(
+                org.glavo.oruto.core.focus.GamepadHint.of(
+                        org.glavo.oruto.spi.controller.UINavigationAction.PAGE_PREV, "Prev Section"),
+                org.glavo.oruto.core.focus.GamepadHint.of(
+                        org.glavo.oruto.spi.controller.UINavigationAction.PAGE_NEXT, "Next Section")));
         onNavigation(cx -> {
             if (cx.isDefaultPrevented() || !cx.event().isPressedOrRepeat()) return;
             switch (cx.event().action()) {

@@ -155,6 +155,14 @@ public final class Viewport3DWidget extends Widget implements OverlayPainter {
         onKey(EventPhase.AT_TARGET, this::handleKey);
         onGamepadAxis(EventPhase.AT_TARGET, this::handleGamepadAxis);
         onGamepadButton(EventPhase.AT_TARGET, this::handleGamepadButton);
+        focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, List.of(
+                org.glavo.oruto.core.focus.GamepadHint.of(GamepadButton.LEFT_STICK, "Reset View"),
+                org.glavo.oruto.core.focus.GamepadHint.of(
+                        org.glavo.oruto.spi.controller.GamepadAxis.LEFT_TRIGGER, "Zoom Out"),
+                org.glavo.oruto.core.focus.GamepadHint.of(
+                        org.glavo.oruto.spi.controller.GamepadAxis.RIGHT_TRIGGER, "Zoom In"),
+                org.glavo.oruto.core.focus.GamepadHint.of(
+                        org.glavo.oruto.spi.controller.UINavigationAction.CANCEL, "Back")));
     }
 
     /// Creates a viewport displaying a static {@link Scene3D}.

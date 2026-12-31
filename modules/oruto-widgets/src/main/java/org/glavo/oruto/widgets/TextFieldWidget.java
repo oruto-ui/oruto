@@ -61,6 +61,8 @@ public sealed class TextFieldWidget extends Component implements FormInputContai
                 .pseudo(PseudoState.DISABLED, d -> d.borderWidth(1).bind(StyleKey.BORDER_COLOR,
                         () -> palette().borderSubtle())));
         onPointer(EventPhase.AT_TARGET, this::focusPadding);
+        input.focusedValue(FocusedValues.GAMEPAD_HINTS, java.util.List.of(
+                GamepadHint.of(org.glavo.oruto.spi.controller.UINavigationAction.CONFIRM, "Type")));
     }
 
     /// Paints the themed field surface without changing the editor's layout or focus target.

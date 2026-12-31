@@ -123,6 +123,11 @@ public final class TabsWidget<K> extends Component implements FocusEditable {
         selected = external == null ? local : external;
         this.listener = listener;
         bar = new Bar<>(this);
+        focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, List.of(
+                org.glavo.oruto.core.focus.GamepadHint.of(
+                        org.glavo.oruto.spi.controller.UINavigationAction.PAGE_PREV, "Prev Tab"),
+                org.glavo.oruto.core.focus.GamepadHint.of(
+                        org.glavo.oruto.spi.controller.UINavigationAction.PAGE_NEXT, "Next Tab")));
     }
 
     /// Writes local selection (when uncontrolled) and emits the change listener.

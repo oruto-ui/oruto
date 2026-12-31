@@ -64,6 +64,8 @@ public final class NumberFieldWidget extends Component implements org.glavo.orut
             }
             if (isMounted()) commit(0);
         });
+        focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, java.util.List.of(
+                org.glavo.oruto.core.focus.GamepadHint.of(org.glavo.oruto.spi.controller.UINavigationAction.CONFIRM, "Adjust")));
     }
 
     public static NumberFieldWidget of(double initial) { return new NumberFieldWidget(initial, null, ignored -> {}); }

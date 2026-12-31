@@ -228,6 +228,9 @@ public final class TextEditorWidget extends Control<TextEditorWidget, ControlBeh
         this.undoStack = new UndoStack();
         this.undoStack.setUndoLimit(DEFAULT_UNDO_LIMIT);
         focusedValue(UndoGroup.FOCUSED_STACK, this.undoStack);
+        focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, List.of(
+                org.glavo.oruto.core.focus.GamepadHint.of(
+                        org.glavo.oruto.spi.controller.UINavigationAction.CONFIRM, "Type")));
     }
 
     /// Returns the active {@link UndoStack} published on {@link UndoGroup#FOCUSED_STACK}.

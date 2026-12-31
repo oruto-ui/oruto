@@ -106,6 +106,8 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     private @Nullable PointerEvent hover;
     /// Most recent shape sent to the surface.
     private CursorShape lastCursor = CursorShape.DEFAULT;
+    /// Hides the mouse cursor automatically while {@link InputModality#GAMEPAD} is active.
+    private boolean hideCursorInGamepadMode = true;
     /// Current prompt mode.
     private InputModality modality = InputModality.MOUSE_KEYBOARD;
     /// Active device glyphs.
@@ -642,22 +644,27 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
         imeCoordinator.onVisualPoseChanged(visual);
     }
 
-    /// Capture wins over geometry until release, even when the pointer crosses another control.
+    /// Capture wins over geometry until release; gamepad mode hides the cursor when enabled.
     private void syncCursor(PresentedVisualPose visual) {
         if (cursor == null || isPointerLocked()) return;
-        var next = CursorShape.DEFAULT;
-        var drag = ui.dragManager();
-        if (drag.isDragging().peek()) {
-            next = drag.activeEffect().toCursorShape();
+        CursorShape next;
+        if (hideCursorInGamepadMode && modality == InputModality.GAMEPAD) {
+            next = CursorShape.NONE;
         } else {
-            @Nullable var hits = presentedHits(visual);
-            if (hover != null && hits != null) {
-                @Nullable var capture = ui.inputDispatcher().capturedTarget(hover.pointerId());
-                @Nullable var entry = capture == null
-                        ? hits.hitTest(hover.x(), hover.y(), hover.kind(), visual.pose())
-                        : hits.entry(capture.widget(), capture.partId());
-                if (entry != null && entry.widget().isMounted() && entry.mountId().equals(entry.widget().mountId())) {
-                    next = entry.widget().cursorShape(entry.partId(), entry.disabled(), capture != null);
+            next = CursorShape.DEFAULT;
+            var drag = ui.dragManager();
+            if (drag.isDragging().peek()) {
+                next = drag.activeEffect().toCursorShape();
+            } else {
+                @Nullable var hits = presentedHits(visual);
+                if (hover != null && hits != null) {
+                    @Nullable var capture = ui.inputDispatcher().capturedTarget(hover.pointerId());
+                    @Nullable var entry = capture == null
+                            ? hits.hitTest(hover.x(), hover.y(), hover.kind(), visual.pose())
+                            : hits.entry(capture.widget(), capture.partId());
+                    if (entry != null && entry.widget().isMounted() && entry.mountId().equals(entry.widget().mountId())) {
+                        next = entry.widget().cursorShape(entry.partId(), entry.disabled(), capture != null);
+                    }
                 }
             }
         }
@@ -956,13 +963,23 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
     public void setControllerNavigationEnabled(boolean enabled) { requireOpen(); router.enabled = enabled; router.reset(); }
     /// Opts into confirmation and boundary feedback.
     public void setControllerHapticsEnabled(boolean enabled) { requireOpen(); router.haptics = enabled; }
-    /// Publishes prompt changes in the current event batch.
+    /// Returns whether the mouse cursor is automatically hidden in {@link InputModality#GAMEPAD} mode.
+    public boolean hideCursorInGamepadMode() { requireOpen(); return hideCursorInGamepadMode; }
+    /// Enables or disables automatic cursor hiding in {@link InputModality#GAMEPAD} mode.
+    public void setHideCursorInGamepadMode(boolean enabled) {
+        requireOpen();
+        if (hideCursorInGamepadMode == enabled) return;
+        hideCursorInGamepadMode = enabled;
+        syncCursor(pump.presentedVisualPose());
+    }
+    /// Publishes prompt changes in the current event batch and updates cursor visibility immediately.
     void modality(InputModality next, @Nullable ControllerGlyphStyle style) {
         if (next == modality && (style == null || style == glyphs)) return;
         modality = next;
         if (style != null) glyphs = style;
         if (next != InputModality.GAMEPAD) router.reset();
         envCoordinator.updateModality(next, glyphs);
+        syncCursor(pump.presentedVisualPose());
         if (modalityListener != null) modalityListener.accept(next);
     }
     /// Stops repeated navigation before closing surfaces.

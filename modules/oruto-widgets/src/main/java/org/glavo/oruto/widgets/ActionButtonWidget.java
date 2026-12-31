@@ -3,14 +3,18 @@ package org.glavo.oruto.widgets;
 import org.glavo.oruto.base.geometry.*;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.control.*;
+import org.glavo.oruto.core.focus.FocusedValues;
+import org.glavo.oruto.core.focus.GamepadHint;
 import org.glavo.oruto.core.input.KeyboardAccelerator;
 import org.glavo.oruto.core.layout.*;
 import org.glavo.oruto.core.semantics.*;
 import org.glavo.oruto.core.style.PseudoState;
 import org.glavo.oruto.scene.*;
+import org.glavo.oruto.spi.controller.UINavigationAction;
 import org.glavo.oruto.text.TextLayoutResult;
 import org.glavo.oruto.widgets.icon.*;
 import org.glavo.oruto.theme.*;
+import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
@@ -18,6 +22,9 @@ import org.jetbrains.annotations.Nullable;
 /// A command with optional leading and trailing icons.
 @NotNullByDefault
 public final class ActionButtonWidget extends FormControl<ActionButtonWidget> {
+    /// Default contextual gamepad prompt for focused action buttons.
+    private static final List<GamepadHint> DEFAULT_HINTS =
+            List.of(GamepadHint.of(UINavigationAction.CONFIRM, "Activate"));
     /// Accessible command label.
     private String label;
     /// Command invoked by all activation paths.
@@ -44,6 +51,7 @@ public final class ActionButtonWidget extends FormControl<ActionButtonWidget> {
         super(new Skin());
         this.label = Objects.requireNonNull(label);
         semanticName(label);
+        focusedValue(FocusedValues.GAMEPAD_HINTS, DEFAULT_HINTS);
     }
 
     /// Creates an unbound command.

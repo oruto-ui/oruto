@@ -96,7 +96,8 @@ public final class FocusManager {
         return focused != null && within(focused.widget(), widget);
     }
 
-    /// Recomputes focused values from the focused widget upward (nearest ancestor wins).
+    /// Recomputes focused values from the focused widget upward (nearest ancestor wins;
+    /// {@link FocusedValues#GAMEPAD_HINTS} merges additively with innermost winning per trigger).
     public void refreshFocusedValues() {
         var current = focused;
         FocusedValues next;
@@ -104,13 +105,30 @@ public final class FocusManager {
             next = FocusedValues.EMPTY;
         } else {
             var resolved = new IdentityHashMap<FocusedValueKey<?>, Object>();
+            @Nullable java.util.LinkedHashMap<PromptTrigger, GamepadHint> mergedHints = null;
             for (@Nullable Widget w = current.widget(); w != null; w = w.parent()) {
                 var local = w.localFocusedValuesMap();
                 if (!local.isEmpty()) {
                     for (var entry : local.entrySet()) {
-                        resolved.putIfAbsent(entry.getKey(), entry.getValue());
+                        if (entry.getKey() == FocusedValues.GAMEPAD_HINTS) {
+                            @SuppressWarnings("unchecked")
+                            var hints = (List<GamepadHint>) entry.getValue();
+                            if (!hints.isEmpty()) {
+                                if (mergedHints == null) {
+                                    mergedHints = new java.util.LinkedHashMap<>();
+                                }
+                                for (var hint : hints) {
+                                    mergedHints.putIfAbsent(hint.trigger(), hint);
+                                }
+                            }
+                        } else {
+                            resolved.putIfAbsent(entry.getKey(), entry.getValue());
+                        }
                     }
                 }
+            }
+            if (mergedHints != null && !mergedHints.isEmpty()) {
+                resolved.put(FocusedValues.GAMEPAD_HINTS, List.copyOf(mergedHints.values()));
             }
             next = FocusedValues.snapshot(resolved);
         }

@@ -164,6 +164,9 @@ public final class ButtonMatrixWidget extends ThemedControl<ButtonMatrixWidget>
         this.entries = List.copyOf(list);
         focusable(false);
         touchSlopEnabled(false);
+        focusedValue(org.glavo.oruto.core.focus.FocusedValues.GAMEPAD_HINTS, List.of(
+                org.glavo.oruto.core.focus.GamepadHint.of(
+                        org.glavo.oruto.spi.controller.UINavigationAction.CONFIRM, "Activate")));
         onNavigation(org.glavo.oruto.core.input.EventPhase.AT_TARGET, cx -> {
             if (cx.event().action() != org.glavo.oruto.spi.controller.UINavigationAction.CONFIRM || isDisabled()) return;
             @Nullable PartId part = cx.targetPartId();
