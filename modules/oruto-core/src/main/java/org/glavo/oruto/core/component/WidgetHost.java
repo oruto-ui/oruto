@@ -19,6 +19,8 @@ import org.glavo.oruto.core.layout.LayoutEngine;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.internal.CoreInternalAccess;
 import org.glavo.oruto.core.internal.PaintOrder;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -70,6 +72,8 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
     final IntSignal environmentRevision = Signal.ofInt(0);
     /// Environment for the next root.
     private Environment requestedEnvironment = Environment.empty();
+    /// Lazily created root portal registry shared by shells without an enclosing {@code PortalScope}.
+    private @Nullable PortalRegistry rootPortalRegistry;
     /// A newly staged root is reversible until publication.
     private @Nullable Widget previous;
     /// Distinguishes first mount from an unchanged tree.
@@ -197,13 +201,34 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
         bumpEnvironmentRevision();
     }
 
-    /// Recomputes inherited snapshots in document order.
+    /// Returns the lazily initialized root portal registry for this host.
+    final PortalRegistry rootPortalRegistry() {
+        if (rootPortalRegistry == null) {
+            rootPortalRegistry = new PortalRegistry(this);
+        }
+        return rootPortalRegistry;
+    }
+
+    /// Recomputes inherited snapshots in document order, respecting logical portal ownership.
     private void refreshEnvironment(Widget node, Environment environment) {
         node.environment = environment;
         dirty(node, DirtyDomain.STYLE.mask() | DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask());
         if (!node.children.isEmpty()) {
             var inherited = node.childEnvironment();
-            for (int ci = 0, count = node.children.size(); ci < count; ci++) refreshEnvironment(node.children.get(ci), inherited);
+            for (int ci = 0, count = node.children.size(); ci < count; ci++) {
+                var child = node.children.get(ci);
+                // Do not let a PortalTarget's local environment overwrite a projected subtree's logical context.
+                if (child instanceof MovableContent mc && mc.logicalOwner() != null && mc.logicalOwner() != node) {
+                    continue;
+                }
+                refreshEnvironment(child, inherited);
+            }
+        }
+        if (node instanceof PortalWidget portal) {
+            @Nullable MovableContent projected = portal.remoteProjectedCarrier();
+            if (projected != null) {
+                refreshEnvironment(projected, portal.childEnvironment());
+            }
         }
     }
 
@@ -492,6 +517,76 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
     /// Transfers a live branch without changing its mount scope or retained environment.
     final void move(MovableContent node, ContainerWidget destination) {
         virtualSlots.move(this, node, destination);
+    }
+
+    /// Removes and disposes a remotely projected portal carrier when its logical owner unmounts.
+    final void disposePortalCarrier(ContainerWidget hostContainer, MovableContent carrier) {
+        var next = new ArrayList<Widget>(hostContainer.children.size());
+        for (int i = 0, count = hostContainer.children.size(); i < count; i++) {
+            var child = hostContainer.children.get(i);
+            if (child != carrier) next.add(child);
+        }
+        hostContainer.children = next.isEmpty() ? List.of() : List.copyOf(next);
+        carrier.parent = null;
+        markHitGeometryDirty();
+        dirty(hostContainer, DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask() | DirtyDomain.SEMANTICS.mask());
+        if (hostContainer instanceof PortalTargetWidget target) {
+            target.onProjectedChanged();
+        }
+        @Nullable Throwable error = dispose(carrier, null);
+        rethrow(error);
+    }
+
+    /// Parks a live projected carrier back into its logical portal owner without disposing it.
+    final void parkPortalCarrier(ContainerWidget fromTarget, PortalWidget logicalOwner, MovableContent carrier) {
+        var remaining = new ArrayList<Widget>(fromTarget.children.size());
+        for (int i = 0, count = fromTarget.children.size(); i < count; i++) {
+            var child = fromTarget.children.get(i);
+            if (child != carrier) remaining.add(child);
+        }
+        fromTarget.children = remaining.isEmpty() ? List.of() : List.copyOf(remaining);
+
+        var ownerChildren = new ArrayList<Widget>(logicalOwner.children.size() + 1);
+        ownerChildren.addAll(logicalOwner.children);
+        if (!ownerChildren.contains(carrier)) {
+            ownerChildren.add(carrier);
+        }
+        logicalOwner.children = List.copyOf(ownerChildren);
+        carrier.parent = logicalOwner;
+        updateSubtreeDepth(carrier, logicalOwner.depth + 1);
+        markHitGeometryDirty();
+        dirty(fromTarget, DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask() | DirtyDomain.SEMANTICS.mask());
+        dirty(logicalOwner, DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask() | DirtyDomain.SEMANTICS.mask());
+    }
+
+    /// Replaces a container's child ordering after validating that the exact same node identities are retained.
+    final void reorderContainerChildren(ContainerWidget container, @Unmodifiable List<Widget> reordered) {
+        if (reordered.size() != container.children.size()) {
+            throw new IllegalArgumentException("Reorder must preserve exact child count");
+        }
+        var existing = new IdentityHashMap<Widget, Boolean>(Math.max(4, container.children.size() * 2));
+        for (int i = 0, count = container.children.size(); i < count; i++) {
+            existing.put(container.children.get(i), Boolean.TRUE);
+        }
+        for (int i = 0, count = reordered.size(); i < count; i++) {
+            if (existing.remove(reordered.get(i)) == null) {
+                throw new IllegalArgumentException("Reorder must retain exact child identities");
+            }
+        }
+        if (!existing.isEmpty()) {
+            throw new IllegalArgumentException("Reorder must retain exact child identities");
+        }
+        container.children = reordered;
+        markHitGeometryDirty();
+        dirty(container, DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask() | DirtyDomain.SEMANTICS.mask());
+    }
+
+    /// Restores parent-first depth values across a parked subtree.
+    private static void updateSubtreeDepth(Widget node, int depth) {
+        node.depth = depth;
+        for (int i = 0, count = node.children.size(); i < count; i++) {
+            updateSubtreeDepth(node.children.get(i), depth + 1);
+        }
     }
 
     /// Package-private bridge forwarding internal dirty marking to collaborators.
@@ -840,7 +935,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
         } finally {
             callbackOwner = enclosing;
         }
-        for (int ci = 0, count = node.children.size(); ci < count; ci++) visit(node.children.get(ci));
+        for (int ci = 0; ci < node.children.size(); ci++) visit(node.children.get(ci));
     }
 
     /// Allows a layout hook to realize only its own unmeasured direct slots.

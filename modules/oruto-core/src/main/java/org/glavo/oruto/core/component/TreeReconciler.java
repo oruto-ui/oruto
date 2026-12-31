@@ -149,6 +149,7 @@ final class TreeReconciler {
         node.mountId = new MountId(node.nodeId(), node.mountId.generation() + 1);
         owners.remove(scope);
         selectors.remove(node);
+        node.beforeDisposeChildren();
         for (int ci = 0, count = node.children.size(); ci < count; ci++) {
             error = dispose(host, stylePass, dirtyTracker, node.children.get(ci), error);
         }

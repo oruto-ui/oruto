@@ -1605,6 +1605,9 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         onUnmount();
     }
 
+    /// Hook invoked immediately before {@link TreeReconciler} disposes this node's physical children.
+    void beforeDisposeChildren() {}
+
     /// Releases generated descriptions after the mount scope closes.
     protected void onUnmount() {}
 

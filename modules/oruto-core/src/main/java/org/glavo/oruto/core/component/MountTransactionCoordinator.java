@@ -154,11 +154,19 @@ final class MountTransactionCoordinator {
         }
     }
 
+    /// Resolves the logical parent of {@code widget}, crossing portal boundaries back to the owning portal.
+    static @Nullable Widget logicalParent(Widget widget) {
+        if (widget instanceof MovableContent mc && mc.logicalOwner() != null) {
+            return mc.logicalOwner();
+        }
+        return widget.parent;
+    }
+
     /// Resolves the nearest eligible ancestor {@link ErrorBoundary} without retrying exhausted fallbacks.
     void handle(WidgetHost host, LayoutEngine engine, @Nullable Widget stopRoot, boolean staged,
                 Widget node, RuntimeException failure) {
         boolean attempted = false;
-        for (@Nullable Widget p = node.parent; p != null && p != stopRoot; p = p.parent) {
+        for (@Nullable Widget p = logicalParent(node); p != null && p != stopRoot; p = logicalParent(p)) {
             if (p instanceof ErrorBoundary boundary) {
                 attempted = true;
                 if (boundary.recovering) {
