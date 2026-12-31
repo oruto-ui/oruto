@@ -87,6 +87,8 @@ final class GalleryState {
     static final int DATA_TAB_EDITOR = 3;
     /// Data & Editing interactive charts tab index.
     static final int DATA_TAB_CHARTS = 4;
+    /// Data & Editing Rich Writer document showcase tab index.
+    static final int DATA_TAB_WRITER = 5;
 
     /// Graphics & 3D tab indices.
     static final int GRAPHICS_TAB_MOTION = 0;

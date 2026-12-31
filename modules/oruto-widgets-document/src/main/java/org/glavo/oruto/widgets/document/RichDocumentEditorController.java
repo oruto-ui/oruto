@@ -2,6 +2,7 @@ package org.glavo.oruto.widgets.document;
 
 import java.util.List;
 import java.util.Objects;
+import org.glavo.oruto.base.reactive.FloatSignal;
 import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.ReadableIntSignal;
 import org.glavo.oruto.base.reactive.ReadableSignal;
@@ -36,6 +37,16 @@ public final class RichDocumentEditorController {
     private final ReadableIntSignal characterCount;
     /// Whether the inline find bar is currently visible.
     private final org.glavo.oruto.base.reactive.BooleanSignal findOpen = Signal.ofBoolean(false);
+    /// Active view mode (pageless stream vs print-layout paginated sheets).
+    private final Signal<RichDocumentViewMode> viewMode = Signal.of(RichDocumentViewMode.PAGELESS);
+    /// Physical page setup shared with pagination, ruler, and vector PDF export.
+    private final Signal<PageSetup> pageSetup = Signal.of(PageSetup.DEFAULT);
+    /// Zoom scale factor applied in paginated view mode (`0.25f..4.0f`).
+    private final FloatSignal zoom = Signal.ofFloat(1.0f);
+    /// Zero-based page index currently centered near the viewport top.
+    private final IntSignal currentPageIndex = Signal.ofInt(0);
+    /// Total number of paginated sheets in the latest layout pass.
+    private final IntSignal totalPageCount = Signal.ofInt(1);
 
     /// Creates a controller wrapping a new session initialized from {@code initialDocument}.
     public RichDocumentEditorController(RichDocument initialDocument) {
@@ -115,6 +126,38 @@ public final class RichDocumentEditorController {
 
     /// Reactive find-bar visibility signal.
     public org.glavo.oruto.base.reactive.BooleanSignal findOpen() { return findOpen; }
+
+    /// Reactive editor view mode (`PAGELESS` or `PAGINATED`).
+    public Signal<RichDocumentViewMode> viewMode() { return viewMode; }
+
+    /// Reactive physical page setup.
+    public Signal<PageSetup> pageSetup() { return pageSetup; }
+
+    /// Reactive zoom scale factor (`0.25f..4.0f`).
+    public FloatSignal zoom() { return zoom; }
+
+    /// Sets zoom clamped safely to `[0.25f, 4.0f]`.
+    public void setZoom(float factor) {
+        zoom.set(Math.clamp(factor, 0.25f, 4.0f));
+    }
+
+    /// Zero-based page index currently visible at the viewport top.
+    public ReadableIntSignal currentPageIndex() { return currentPageIndex; }
+
+    /// Total number of paginated sheets computed for the current document and setup.
+    public ReadableIntSignal totalPageCount() { return totalPageCount; }
+
+    /// Scrolls the mounted editor to zero-based {@code pageIndex} in paginated mode.
+    public void scrollToPage(int pageIndex) {
+        @Nullable var widget = attachment.target();
+        if (widget != null) widget.scrollToPage(pageIndex);
+    }
+
+    /// Updates pagination telemetry published by {@link RichDocumentEditorWidget}.
+    void setPaginationStats(int current, int total) {
+        currentPageIndex.set(Math.max(0, current));
+        totalPageCount.set(Math.max(1, total));
+    }
 
     /// Opens the inline find bar.
     public void openFind() { findOpen.set(true); }

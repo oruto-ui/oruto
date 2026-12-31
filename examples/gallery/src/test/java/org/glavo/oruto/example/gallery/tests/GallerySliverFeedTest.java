@@ -25,7 +25,7 @@ final class GallerySliverFeedTest {
         platform.commit();
         var bar = platform.requireByTestTag("collection-tabs");
         var tabs = platform.findAll(node -> node.role() == SemanticRole.TAB && node.widgetNodeId() == bar.widgetNodeId());
-        assertEquals(5, tabs.size());
+        assertEquals(6, tabs.size());
         platform.click(tabs.get(1));
         platform.advanceTime(Duration.ofMillis(250));
         var snapshot = Objects.requireNonNull(platform.runtime().lastHitTestSnapshot());

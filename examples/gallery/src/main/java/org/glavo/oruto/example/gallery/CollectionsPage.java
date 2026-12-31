@@ -87,6 +87,7 @@ final class CollectionsPage {
         var statusBadge = GalleryComponents.boundText(state.theme, () -> switch (state.dataTab.get()) {
             case GalleryState.DATA_TAB_EDITOR -> m.edRevBadge(state.documentRevision.get());
             case GalleryState.DATA_TAB_CHARTS -> m.chEyebrow();
+            case GalleryState.DATA_TAB_WRITER -> "Rich Writer";
             case GalleryState.DATA_TAB_WORKSPACE -> m.coStreamTotal(state.streamEvents.get().size());
             default -> {
                 int visible = state.filteredEntries.get().size();
@@ -108,7 +109,8 @@ final class CollectionsPage {
                 TabItem.of(GalleryState.DATA_TAB_CHARTS, m.navCharts(), () -> {
                     var stage = ReadableStage.of(1160f, ChartsPage.embed(state, exportChart)).compact(false);
                     return state.vertical() ? ScrollView.horizontal(stage) : ScrollView.vertical(stage);
-                })),
+                }),
+                TabItem.of(GalleryState.DATA_TAB_WRITER, "Writer", () -> DocumentShowcase.build(state))),
                 state.dataTab, state.dataTab::set)
                 .barTestTag("collection-tabs");
 

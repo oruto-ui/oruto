@@ -9,8 +9,11 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Affine;
 import org.glavo.oruto.base.geometry.Point;
 import org.glavo.oruto.base.geometry.Rect;
+import org.glavo.oruto.base.geometry.RoundedRect;
 import org.glavo.oruto.base.geometry.Size;
 import org.glavo.oruto.base.reactive.ReadableBooleanSignal;
 import org.glavo.oruto.base.resource.ImageResourceId;
@@ -48,6 +51,7 @@ import org.glavo.oruto.core.semantics.SemanticRole;
 import org.glavo.oruto.core.undo.UndoGroup;
 import org.glavo.oruto.scene.Brush;
 import org.glavo.oruto.scene.Canvas;
+import org.glavo.oruto.scene.Shadow;
 import org.glavo.oruto.spi.clipboard.DataTransfer;
 import org.glavo.oruto.spi.ime.IMEAnchor;
 import org.glavo.oruto.spi.ime.IMEEvent;
@@ -151,13 +155,55 @@ public final class RichDocumentEditorWidget
             () -> contentHeightPx,
             this::setScrollOffsetY);
 
-    /// Updates clamped vertical scroll offset and requests repaint.
+    /// Updates clamped vertical scroll offset, updates pagination telemetry, and requests repaint.
     private void setScrollOffsetY(double next) {
         double max = Math.max(0d, contentHeightPx - viewportSize.height());
         double clamped = Math.clamp(next, 0d, max);
         if (clamped == scrollOffsetY) return;
         scrollOffsetY = clamped;
+        updateCurrentPageTelemetry();
         schedulePartialPaint();
+    }
+
+    /// Whether a post-commit pagination telemetry sync is already queued.
+    private boolean telemetryFlushScheduled;
+    /// Latest computed zero-based page index awaiting post-commit signal publication.
+    private int pendingPageIndex;
+    /// Latest computed total page count awaiting post-commit signal publication.
+    private int pendingPageCount = 1;
+
+    /// Computes pagination telemetry and publishes it safely outside the layout/commit phase.
+    private void updateCurrentPageTelemetry() {
+        var paged = paginatedDoc;
+        if (paged == null || controller.viewMode().peek() != RichDocumentViewMode.PAGINATED) return;
+        float zoom = controller.zoom().peek();
+        float stride = (paged.setup().pageHeightPx() + PAGE_GAP) * zoom;
+        int idx = stride > 0f ? Math.clamp((int) Math.floor((scrollOffsetY + PAGE_GAP * zoom * 0.5f) / stride),
+                0, Math.max(0, paged.pageCount() - 1)) : 0;
+        pendingPageIndex = idx;
+        pendingPageCount = Math.max(1, paged.pageCount());
+        if (!isMounted()) return;
+        if (!telemetryFlushScheduled) {
+            telemetryFlushScheduled = true;
+            var guard = mountGuard();
+            runtime().scheduleAfterCommit(() -> {
+                telemetryFlushScheduled = false;
+                if (guard.isAlive()) {
+                    controller.setPaginationStats(pendingPageIndex, pendingPageCount);
+                }
+            });
+        }
+    }
+
+    /// Scrolls vertically to zero-based {@code pageIndex} in paginated mode.
+    public void scrollToPage(int pageIndex) {
+        var paged = paginatedDoc;
+        if (paged == null || paged.pageCount() == 0) return;
+        int clamped = Math.clamp(pageIndex, 0, paged.pageCount() - 1);
+        float zoom = controller.zoom().peek();
+        float gap = PAGE_GAP * zoom;
+        float targetY = clamped * (paged.setup().pageHeightPx() * zoom + gap);
+        setScrollOffsetY(targetY);
     }
 
     /// Read-only flag source.
@@ -209,6 +255,12 @@ public final class RichDocumentEditorWidget
     private long editRevision;
     /// Cached count of blocks painted during the most recent frame (exposed for performance tests).
     private int lastPaintedRootBlockCount;
+    /// Cached paginated snapshot when {@link RichDocumentViewMode#PAGINATED} is active.
+    private @Nullable PaginatedDocument paginatedDoc;
+    /// Logical desk gap separating consecutive sheets in paginated mode at 100% zoom.
+    private static final float PAGE_GAP = 24f;
+    /// Paper drop shadow painted behind visible sheets in paginated mode.
+    private static final Shadow PAPER_SHADOW = Shadow.outer(0f, 3f, 10f, Color.srgb(0f, 0f, 0f, 0.16f));
 
     /// Hit result locating a table cell under a pointer.
     private record TableCellHit(int[] tablePath, int row, int col) {}
@@ -383,6 +435,9 @@ public final class RichDocumentEditorWidget
         watchLayoutChange(() -> {
             var doc = controller.document().get();
             controller.searchMatches().get();
+            controller.viewMode().get();
+            controller.pageSetup().get();
+            controller.zoom().get();
             if (readOnlySignal != null) readOnlySignal.get();
             return doc.revision() >= 0L;
         });
@@ -570,19 +625,36 @@ public final class RichDocumentEditorWidget
         }
     }
 
-    /// Measures and lays out root blocks incrementally using {@link DocumentLayoutCache}.
+    /// Measures and lays out root blocks (pageless) or discrete pages (paginated).
     private LayoutMetrics measureSelf(BoxConstraints limits) {
         float w = Float.isFinite(limits.maxWidth()) ? limits.maxWidth() : 800f;
         float h = Float.isFinite(limits.maxHeight()) ? limits.maxHeight() : 600f;
         var resolved = limits.constrain(new Size(w, h));
         this.viewportSize = resolved;
 
+        var theme = Theme.from(environment());
+        var doc = controller.document().peek();
+        if (controller.viewMode().peek() == RichDocumentViewMode.PAGINATED) {
+            var setup = controller.pageSetup().peek();
+            float zoom = controller.zoom().peek();
+            this.paginatedDoc = DocumentPaginator.paginate(doc, setup, theme, environment(), activePreedit);
+            float gap = PAGE_GAP * zoom;
+            int count = Math.max(1, paginatedDoc.pageCount());
+            this.contentHeightPx = count * (setup.pageHeightPx() * zoom + gap) + gap;
+            double maxScroll = Math.max(0d, contentHeightPx - resolved.height());
+            if (scrollOffsetY > maxScroll) scrollOffsetY = maxScroll;
+            this.columnWidth = setup.contentRectPx().width();
+            this.columnOriginX = Math.max(0f, (resolved.width() - setup.pageWidthPx() * zoom) * 0.5f)
+                    + setup.marginLeftPx() * zoom;
+            updateCurrentPageTelemetry();
+            return LayoutMetrics.of(resolved.width(), resolved.height());
+        }
+
+        this.paginatedDoc = null;
         float innerAvailable = Math.max(24f, resolved.width() - paddingInline * 2f);
         this.columnWidth = Math.min(innerAvailable, contentMaxWidth);
         this.columnOriginX = paddingInline + Math.max(0f, (innerAvailable - columnWidth) * 0.5f);
 
-        var theme = Theme.from(environment());
-        var doc = controller.document().peek();
         layoutCache.layoutRootBlocks(doc, columnWidth, theme, environment(), FieldResolver.PAGELESS, activePreedit);
 
         this.contentHeightPx = layoutCache.totalHeight() + paddingBlock * 2f;
@@ -591,11 +663,9 @@ public final class RichDocumentEditorWidget
         return LayoutMetrics.of(resolved.width(), resolved.height());
     }
 
-    /// Paints only visible blocks from the Fenwick tree plus overlays and localized blinking caret.
+    /// Paints only visible blocks (pageless) or visible sheets (paginated) plus overlays and blinking caret.
     private void paintSelf(Canvas canvas, Rect bounds) {
         var theme = Theme.from(environment());
-        canvas.fillRect(bounds, Brush.solid(theme.palette().canvas()));
-
         double scrollY = verticalScroll.offset();
         var doc = controller.document().peek();
         var sel = controller.selection().peek().clampTo(doc);
@@ -603,22 +673,27 @@ public final class RichDocumentEditorWidget
                 doc, sel, controller.searchMatches().peek(), controller.activeSearchMatchIndex().peek(),
                 sel.cellRange(), caretVisible && hasEditorFocus() && !isReadOnly(), hasEditorFocus(), spellCheckProvider);
 
-        var rootBlocks = layoutCache.rootBlocks();
-        var extents = layoutCache.extentIndex();
-        int painted = 0;
-        if (!rootBlocks.isEmpty()) {
-            int first = Math.max(0, extents.indexAt(Math.max(0d, scrollY - paddingBlock)));
-            double maxDocY = scrollY + bounds.height() - paddingBlock;
-            int last = Math.min(rootBlocks.size() - 1, extents.indexAt(Math.max(0d, maxDocY)) + 1);
-            for (int i = first; i <= last; i++) {
-                var block = rootBlocks.get(i);
-                float docY = (float) extents.top(i);
-                float screenY = (float) (bounds.y() + paddingBlock + docY - scrollY);
-                DocumentBlockPainter.paintBlock(block, canvas, bounds.x() + columnOriginX, screenY, theme, options);
-                painted++;
+        if (controller.viewMode().peek() == RichDocumentViewMode.PAGINATED && paginatedDoc != null) {
+            paintPaginated(canvas, bounds, theme, scrollY, options, paginatedDoc);
+        } else {
+            canvas.fillRect(bounds, Brush.solid(theme.palette().canvas()));
+            var rootBlocks = layoutCache.rootBlocks();
+            var extents = layoutCache.extentIndex();
+            int painted = 0;
+            if (!rootBlocks.isEmpty()) {
+                int first = Math.max(0, extents.indexAt(Math.max(0d, scrollY - paddingBlock)));
+                double maxDocY = scrollY + bounds.height() - paddingBlock;
+                int last = Math.min(rootBlocks.size() - 1, extents.indexAt(Math.max(0d, maxDocY)) + 1);
+                for (int i = first; i <= last; i++) {
+                    var block = rootBlocks.get(i);
+                    float docY = (float) extents.top(i);
+                    float screenY = (float) (bounds.y() + paddingBlock + docY - scrollY);
+                    DocumentBlockPainter.paintBlock(block, canvas, bounds.x() + columnOriginX, screenY, theme, options);
+                    painted++;
+                }
             }
+            this.lastPaintedRootBlockCount = painted;
         }
-        this.lastPaintedRootBlockCount = painted;
 
         // Blinking caret drawn strictly inside the active viewport clip.
         if (hasEditorFocus() && !isReadOnly()) {
@@ -633,18 +708,50 @@ public final class RichDocumentEditorWidget
         }
     }
 
+    /// Renders only physical sheets intersecting the vertical viewport (+1 overscan).
+    private void paintPaginated(
+            Canvas canvas, Rect bounds, Theme theme, double scrollY,
+            DocumentBlockPainter.PaintOptions options, PaginatedDocument paged
+    ) {
+        canvas.fillRect(bounds, Brush.solid(theme.palette().surfaceSubtle()));
+        var setup = paged.setup();
+        float zoom = controller.zoom().peek();
+        float gap = PAGE_GAP * zoom;
+        float pageW = setup.pageWidthPx() * zoom;
+        float pageH = setup.pageHeightPx() * zoom;
+        float stride = pageH + gap;
+        float pageX = bounds.x() + Math.max(gap, (bounds.width() - pageW) * 0.5f);
+
+        int first = Math.max(0, (int) Math.floor((scrollY - gap) / stride) - 1);
+        int last = Math.min(paged.pageCount() - 1, (int) Math.floor((scrollY + bounds.height()) / stride) + 1);
+        int painted = 0;
+        for (int p = first; p <= last; p++) {
+            var page = paged.pages().get(p);
+            float pageY = (float) (bounds.y() + gap + p * stride - scrollY);
+            var paperRect = RoundedRect.of(pageX, pageY, pageW, pageH, 2f);
+            canvas.drawShadow(paperRect, PAPER_SHADOW);
+            var transform = Affine.translate(pageX, pageY).multiply(Affine.scale(zoom, zoom));
+            canvas.withTransform(transform, c -> DocumentPagePainter.paint(page, setup, c, theme, options));
+            painted++;
+        }
+        this.lastPaintedRootBlockCount = painted;
+    }
+
     /// Computes editor-local bounding rectangle of the active caret (or empty rect when hidden/detached).
     private Rect computeCaretLocalRect() {
         var doc = controller.document().peek();
         var sel = controller.selection().peek().clampTo(doc);
         var caretPos = sel.focus();
-        @Nullable var located = layoutCache.locate(caretPos.blockPath());
-        if (located == null) return Rect.EMPTY;
-        double scrollY = verticalScroll.offset();
         int offset = caretPos.inlineOffset();
         if (activePreedit != null && Arrays.equals(activePreedit.blockPath(), caretPos.blockPath())) {
             offset = activePreedit.endOffset();
         }
+        if (controller.viewMode().peek() == RichDocumentViewMode.PAGINATED && paginatedDoc != null) {
+            return computePaginatedCaretRect(caretPos.blockPath(), offset, paginatedDoc);
+        }
+        @Nullable var located = layoutCache.locate(caretPos.blockPath());
+        if (located == null) return Rect.EMPTY;
+        double scrollY = verticalScroll.offset();
         if (located.block() instanceof LaidOutBlock.LaidOutText text) {
             int max = text.layout().lines().getLast().endUTF16();
             var metrics = text.layout().caretFor(new TextPosition(Math.clamp(offset, 0, max), CaretAffinity.DOWNSTREAM));
@@ -823,12 +930,185 @@ public final class RichDocumentEditorWidget
 
     /// Maps editor-local pointer coordinates to the closest {@link DocumentPosition}.
     private @Nullable DocumentPosition hitTestDocument(float lx, float ly) {
+        if (controller.viewMode().peek() == RichDocumentViewMode.PAGINATED && paginatedDoc != null) {
+            return hitTestPaginated(lx, ly, paginatedDoc);
+        }
         var rootBlocks = layoutCache.rootBlocks();
         if (rootBlocks.isEmpty()) return null;
         double docY = Math.max(0d, ly - paddingBlock + verticalScroll.offset());
         int rootIdx = Math.clamp(layoutCache.extentIndex().indexAt(docY), 0, rootBlocks.size() - 1);
         float blockTopY = (float) layoutCache.extentIndex().top(rootIdx);
         return hitTestBlock(rootBlocks.get(rootIdx), lx - columnOriginX, (float) docY - blockTopY);
+    }
+
+    /// Computes the viewport-local caret rectangle across fragmented paginated sheets.
+    private Rect computePaginatedCaretRect(int[] path, int offset, PaginatedDocument paged) {
+        var setup = paged.setup();
+        float zoom = controller.zoom().peek();
+        float gap = PAGE_GAP * zoom;
+        float pageW = setup.pageWidthPx() * zoom;
+        float pageH = setup.pageHeightPx() * zoom;
+        float stride = pageH + gap;
+        float pageX = Math.max(gap, (viewportSize.width() - pageW) * 0.5f);
+        double scrollY = verticalScroll.offset();
+
+        for (int p = 0; p < paged.pageCount(); p++) {
+            float pageY = (float) (gap + p * stride - scrollY);
+            for (var frag : paged.pages().get(p).bodyFragments()) {
+                @Nullable var local = caretInFragment(frag, path, offset);
+                if (local != null) {
+                    return new Rect(
+                            pageX + local.x() * zoom,
+                            pageY + local.y() * zoom,
+                            Math.max(1.5f, local.width() * zoom),
+                            Math.max(10f, local.height() * zoom));
+                }
+            }
+        }
+        return Rect.EMPTY;
+    }
+
+    /// Finds a caret rect in page-local coordinates inside {@code frag} when it owns {@code path}/{@code offset}.
+    private static @Nullable Rect caretInFragment(PageFragment frag, int[] path, int offset) {
+        var r = frag.bounds();
+        return switch (frag) {
+            case PageFragment.TextFragment tf when Arrays.equals(tf.source().blockPath(), path) -> {
+                var layout = tf.source().layout();
+                var lines = layout.lines();
+                int startChar = lines.get(tf.firstLine()).startUTF16();
+                int endChar = lines.get(tf.endLine() - 1).endUTF16();
+                boolean lastFrag = tf.endLine() == lines.size();
+                if (offset >= startChar && (offset < endChar || (lastFrag && offset <= endChar))) {
+                    int clamped = Math.clamp(offset, startChar, endChar);
+                    var m = layout.caretFor(new TextPosition(clamped, CaretAffinity.DOWNSTREAM));
+                    float shiftY = tf.firstLine() == 0 ? 0f : -lines.get(tf.firstLine()).bounds().y();
+                    float x = r.x() + tf.source().contentX() + m.start().x();
+                    float y = r.y() + tf.source().contentY() + shiftY + m.start().y();
+                    yield new Rect(x, y, 1.8f, Math.max(12f, m.end().y() - m.start().y()));
+                }
+                yield null;
+            }
+            case PageFragment.CodeFragment cf when Arrays.equals(cf.source().blockPath(), path) -> {
+                var layout = cf.source().layout();
+                var lines = layout.lines();
+                int startChar = lines.get(cf.firstLine()).startUTF16();
+                int endChar = lines.get(cf.endLine() - 1).endUTF16();
+                boolean lastFrag = cf.endLine() == lines.size();
+                if (offset >= startChar && (offset < endChar || (lastFrag && offset <= endChar))) {
+                    var m = layout.caretFor(new TextPosition(Math.clamp(offset, startChar, endChar), CaretAffinity.DOWNSTREAM));
+                    float topY = lines.get(cf.firstLine()).bounds().y();
+                    yield new Rect(r.x() + cf.source().contentX() + m.start().x(),
+                            r.y() + cf.source().contentY() - topY + m.start().y(),
+                            1.8f, Math.max(12f, m.end().y() - m.start().y()));
+                }
+                yield null;
+            }
+            case PageFragment.TableFragment tb -> {
+                var table = tb.source();
+                float cursorY = r.y();
+                if (tb.repeatHeaderRow() && tb.firstRow() > 0 && table.rowH().length > 0) cursorY += table.rowH()[0];
+                float bodyShift = tb.firstRow() < table.rowY().length ? -table.rowY()[tb.firstRow()] : 0f;
+                for (var cell : table.cells()) {
+                    if (cell.row() < tb.firstRow() || cell.row() >= tb.endRow()) continue;
+                    for (int bi = 0; bi < cell.blocks().size(); bi++) {
+                        var child = cell.blocks().get(bi);
+                        if (Arrays.equals(child.blockPath(), path) && child instanceof LaidOutBlock.LaidOutText ct) {
+                            int max = ct.layout().lines().getLast().endUTF16();
+                            var m = ct.layout().caretFor(new TextPosition(Math.clamp(offset, 0, max), CaretAffinity.DOWNSTREAM));
+                            yield new Rect(
+                                    r.x() + cell.rect().x() + DocumentBlockLayouter.CELL_PAD_X + ct.contentX() + m.start().x(),
+                                    cursorY + bodyShift + cell.rect().y() + cell.blockY()[bi] + ct.contentY() + m.start().y(),
+                                    1.8f, Math.max(12f, m.end().y() - m.start().y()));
+                        }
+                    }
+                }
+                yield null;
+            }
+            case PageFragment.BlockquoteFragment qf -> {
+                for (var child : qf.children()) {
+                    var hit = caretInFragment(child, path, offset);
+                    if (hit != null) yield hit;
+                }
+                yield null;
+            }
+            default -> null;
+        };
+    }
+
+    /// Maps editor-local pointer coordinates onto the closest {@link DocumentPosition} across paginated sheets.
+    private @Nullable DocumentPosition hitTestPaginated(float lx, float ly, PaginatedDocument paged) {
+        var setup = paged.setup();
+        float zoom = controller.zoom().peek();
+        float gap = PAGE_GAP * zoom;
+        float pageW = setup.pageWidthPx() * zoom;
+        float pageH = setup.pageHeightPx() * zoom;
+        float stride = pageH + gap;
+        float pageX = Math.max(gap, (viewportSize.width() - pageW) * 0.5f);
+        double docY = Math.max(0d, ly + verticalScroll.offset() - gap);
+        int pageIdx = Math.clamp((int) Math.floor(docY / stride), 0, paged.pageCount() - 1);
+        float px = (lx - pageX) / zoom;
+        float py = (float) ((docY - pageIdx * stride) / zoom);
+
+        var body = paged.pages().get(pageIdx).bodyFragments();
+        @Nullable PageFragment best = null;
+        float bestDist = Float.POSITIVE_INFINITY;
+        for (var frag : body) {
+            if (frag instanceof PageFragment.ImageFragment || frag instanceof PageFragment.RuleFragment) continue;
+            var r = frag.bounds();
+            float dist = py < r.y() ? r.y() - py : py > r.maxY() ? py - r.maxY() : 0f;
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = frag;
+            }
+        }
+        return best == null ? null : hitTestFragment(best, px, py);
+    }
+
+    /// Hit-tests one {@link PageFragment} using page-local coordinates.
+    private static @Nullable DocumentPosition hitTestFragment(PageFragment frag, float px, float py) {
+        var r = frag.bounds();
+        return switch (frag) {
+            case PageFragment.TextFragment tf -> {
+                var layout = tf.source().layout();
+                float shiftY = tf.firstLine() == 0 ? 0f : -layout.lines().get(tf.firstLine()).bounds().y();
+                float relY = py - (r.y() + tf.source().contentY() + shiftY);
+                float minY = layout.lines().get(tf.firstLine()).bounds().y();
+                float maxY = layout.lines().get(tf.endLine() - 1).bounds().maxY() - 0.5f;
+                var hit = layout.hitTest(px - (r.x() + tf.source().contentX()), Math.clamp(relY, minY, maxY));
+                yield new DocumentPosition(tf.source().blockPath(), hit.utf16Offset());
+            }
+            case PageFragment.CodeFragment cf -> {
+                var layout = cf.source().layout();
+                float topY = layout.lines().get(cf.firstLine()).bounds().y();
+                float relY = py - (r.y() + cf.source().contentY() - topY);
+                var hit = layout.hitTest(px - (r.x() + cf.source().contentX()), relY);
+                yield new DocumentPosition(cf.source().blockPath(), hit.utf16Offset());
+            }
+            case PageFragment.TableFragment tb -> {
+                var table = tb.source();
+                float cursorY = r.y();
+                if (tb.repeatHeaderRow() && tb.firstRow() > 0 && table.rowH().length > 0) cursorY += table.rowH()[0];
+                float bodyShift = tb.firstRow() < table.rowY().length ? -table.rowY()[tb.firstRow()] : 0f;
+                for (var cell : table.cells()) {
+                    if (cell.row() < tb.firstRow() || cell.row() >= tb.endRow()) continue;
+                    var rect = DocumentBlockPainter.shift(cell.rect(), r.x(), cursorY + bodyShift);
+                    if (rect.contains(px, py) && !cell.blocks().isEmpty()) {
+                        yield hitTestBlock(cell.blocks().getFirst(),
+                                px - rect.x() - DocumentBlockLayouter.CELL_PAD_X,
+                                py - rect.y() - cell.blockY()[0]);
+                    }
+                }
+                yield null;
+            }
+            case PageFragment.BlockquoteFragment qf -> {
+                for (var child : qf.children()) {
+                    var hit = hitTestFragment(child, px, py);
+                    if (hit != null) yield hit;
+                }
+                yield null;
+            }
+            default -> null;
+        };
     }
 
     /// Recursively hit-tests a laid-out block tree.
@@ -1039,16 +1319,70 @@ public final class RichDocumentEditorWidget
         scrollToSelection();
     }
 
-    /// Moves caret vertically across lines and blocks preserving {@link #preferredInlineX}.
+    /// Finds the previous or next editable line/position across page fragments preserving {@code targetX}.
+    private @Nullable DocumentPosition findAdjacentPaginatedPosition(
+            DocumentPosition current, boolean down, float targetX, PaginatedDocument paged
+    ) {
+        var setup = paged.setup();
+        float zoom = controller.zoom().peek();
+        float gap = PAGE_GAP * zoom;
+        float pageW = setup.pageWidthPx() * zoom;
+        float pageX = Math.max(gap, (viewportSize.width() - pageW) * 0.5f);
+        float px = (targetX - pageX) / zoom;
+
+        var doc = controller.document().peek();
+        var paths = doc.linearEditablePaths();
+        int idx = doc.editablePathIndex(current.blockPath());
+        int targetIdx = down ? idx + 1 : idx - 1;
+        if (targetIdx < 0 || targetIdx >= paths.size()) return null;
+        int[] targetPath = paths.get(targetIdx);
+        for (int p = 0; p < paged.pageCount(); p++) {
+            var frags = paged.pages().get(p).bodyFragments();
+            int start = down ? 0 : frags.size() - 1;
+            int step = down ? 1 : -1;
+            for (int i = start; i >= 0 && i < frags.size(); i += step) {
+                var frag = frags.get(i);
+                if (frag instanceof PageFragment.TextFragment tf
+                        && Arrays.equals(tf.source().blockPath(), targetPath)) {
+                    var layout = tf.source().layout();
+                    var line = down ? layout.lines().get(tf.firstLine()) : layout.lines().get(tf.endLine() - 1);
+                    float localX = px - (frag.bounds().x() + tf.source().contentX());
+                    var hit = layout.hitTest(localX, line.bounds().centerY());
+                    return new DocumentPosition(targetPath, hit.utf16Offset());
+                }
+            }
+        }
+        return new DocumentPosition(targetPath, down ? 0 : doc.blockInlineLength(targetPath));
+    }
+
+    /// Moves caret vertically across lines, blocks, and page boundaries preserving {@link #preferredInlineX}.
     void moveVertical(boolean down, boolean extend) {
         var doc = controller.document().peek();
         var sel = controller.selection().peek().clampTo(doc);
         var focus = sel.focus();
-        @Nullable var located = layoutCache.locate(focus.blockPath());
-        if (located == null) return;
         var caretLocal = computeCaretLocalRect();
         float targetX = Float.isNaN(preferredInlineX) ? caretLocal.x() : preferredInlineX;
         preferredInlineX = targetX;
+
+        if (controller.viewMode().peek() == RichDocumentViewMode.PAGINATED && paginatedDoc != null) {
+            float probeY = down ? caretLocal.maxY() + 6f : caretLocal.y() - 6f;
+            var hit = hitTestPaginated(targetX, probeY, paginatedDoc);
+            if (hit != null && !hit.equals(focus)) {
+                setCaret(hit, extend);
+                scrollToSelection();
+                return;
+            }
+            // Cross page boundaries cleanly even across large blank margins or sparse pages.
+            var adjacent = findAdjacentPaginatedPosition(focus, down, targetX, paginatedDoc);
+            if (adjacent != null) {
+                setCaret(adjacent, extend);
+                scrollToSelection();
+            }
+            return;
+        }
+
+        @Nullable var located = layoutCache.locate(focus.blockPath());
+        if (located == null) return;
 
         if (located.block() instanceof LaidOutBlock.LaidOutText text) {
             var layout = text.layout();
