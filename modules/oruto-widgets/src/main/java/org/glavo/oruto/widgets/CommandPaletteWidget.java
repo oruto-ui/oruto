@@ -21,6 +21,10 @@ public final class CommandPaletteWidget extends Component {
     private final ReadableSignal<List<CommandItem>> commands;
     /// Optional reactive action catalog (when present, {@link #commands} reads live action signals).
     private final @Nullable ReadableSignal<List<UIAction>> actions;
+    /// Active shortcut platform synced dynamically from {@link Environment#SHORTCUT_PLATFORM}.
+    private final Signal<ShortcutPlatform> activePlatform;
+    /// Optional prefix-continuation snapshot displayed when opened via {@link #openForActiveSequence()}.
+    private @Nullable ActiveKeySequence activeSequenceSnapshot;
     /// Owns the focus trap and restoration guard.
     private final ModalWidget modal;
     /// Optional window shortcut host.
@@ -41,11 +45,23 @@ public final class CommandPaletteWidget extends Component {
     /// Binds an external command list and presentation state.
     private CommandPaletteWidget(ReadableSignal<List<CommandItem>> commands,
                                  @Nullable ReadableSignal<List<UIAction>> actions,
+                                 Signal<ShortcutPlatform> activePlatform,
                                  ReadableBooleanSignal open, Consumer<Boolean> change) {
         this.commands = commands;
         this.actions = actions;
-        modal = ModalWidget.controlled(open, change, Session::new).framed(false).topAnchor(.12f);
+        this.activePlatform = activePlatform;
+        modal = ModalWidget.controlled(open, next -> {
+            if (!next) activeSequenceSnapshot = null;
+            change.accept(next);
+        }, Session::new).framed(false).topAnchor(.12f);
         hitTestPolicy(HitTestPolicy.PASSTHROUGH);
+        attachMountEffect(scope -> scope.effect(() -> {
+            var next = environment().get(Environment.SHORTCUT_PLATFORM);
+            if (activePlatform.peek() != next) {
+                if (runtime().currentPhase() == org.glavo.oruto.core.CommitPhase.IDLE) activePlatform.set(next);
+                else runtime().scheduleAfterCommit(() -> activePlatform.set(next));
+            }
+        }));
         if (actions != null) {
             var source = actions;
             attachMountEffect(scope -> scope.effect(() -> {
@@ -72,7 +88,7 @@ public final class CommandPaletteWidget extends Component {
     /// Delegates presentation state to the caller.
     public static CommandPaletteWidget controlled(ReadableSignal<List<CommandItem>> items,
             ReadableBooleanSignal open, Consumer<Boolean> change) {
-        return new CommandPaletteWidget(items, null, open, change);
+        return new CommandPaletteWidget(items, null, Signal.of(ShortcutPlatform.current()), open, change);
     }
     /// Creates a launcher observing a fixed list of live {@link UIAction}s.
     public static CommandPaletteWidget ofActions(List<UIAction> actions) {
@@ -83,19 +99,23 @@ public final class CommandPaletteWidget extends Component {
         var open = Signal.ofBoolean(false);
         return controlledActions(actions, open, open::set);
     }
-    /// Creates a controlled launcher observing live {@link UIAction} signals.
+    /// Creates a controlled launcher observing live {@link UIAction} signals resolved against {@link Environment#SHORTCUT_PLATFORM}.
     public static CommandPaletteWidget controlledActions(ReadableSignal<List<UIAction>> actions,
             ReadableBooleanSignal open, Consumer<Boolean> change) {
         Objects.requireNonNull(actions, "actions");
+        var platformSignal = Signal.of(ShortcutPlatform.current());
         var items = Signal.computed(() -> {
             var list = actions.get();
-            var etiquette = PlatformEtiquette.current();
+            var platform = platformSignal.get();
             var out = new ArrayList<CommandItem>(list.size());
             for (var action : list) {
-                var acc = action.accelerator().get();
+                action.standardShortcut().get();
+                action.accelerators().get();
+                action.accelerator().get();
+                @Nullable var acc = action.primaryAccelerator(platform);
                 String shortcut = acc == null ? null : acc.formatDisplay(
-                        etiquette.primaryModifierMask(),
-                        etiquette.primaryModifierMask() == KeyEvent.META);
+                        platform.primaryModifierMask(),
+                        platform.usesMacSymbols());
                 out.add(new CommandItem(
                         action.id(),
                         action.label().get(),
@@ -109,12 +129,21 @@ public final class CommandPaletteWidget extends Component {
             }
             return List.copyOf(out);
         });
-        return new CommandPaletteWidget(items, actions, open, change);
+        return new CommandPaletteWidget(items, actions, platformSignal, open, change);
     }
     /// Starts a fresh search.
-    public void open() { modal.open(); }
+    public void open() { activeSequenceSnapshot = null; modal.open(); }
+    /// Opens the palette pre-filtered to the active multi-step key sequence's eligible continuations.
+    public void openForActiveSequence() {
+        if (!isMounted()) {
+            open();
+            return;
+        }
+        activeSequenceSnapshot = runtime().activeKeySequenceSignal().peek();
+        modal.open();
+    }
     /// Dismisses the launcher.
-    public void close() { modal.close(); }
+    public void close() { activeSequenceSnapshot = null; modal.close(); }
     /// Changes visibility.
     public void toggle() { if (isOpen()) close(); else open(); }
     /// Authoritative visibility.
@@ -188,6 +217,43 @@ public final class CommandPaletteWidget extends Component {
         /// Ranks enabled and disabled entries together without reordering ties.
         private @Unmodifiable List<PickerResults.Row<CommandItem>> matches() {
             var q = query.get();
+            @Nullable var active = activeSequenceSnapshot;
+            if (active != null) {
+                var platform = activePlatform.get();
+                int primaryMask = platform.primaryModifierMask();
+                boolean macSymbols = platform.usesMacSymbols();
+                var seqItems = new ArrayList<CommandItem>(active.continuations().size());
+                for (var cont : active.continuations()) {
+                    String remaining = KeyboardAccelerator.sequence(cont.remainingSteps())
+                            .formatDisplay(primaryMask, macSymbols);
+                    String label = cont.label() != null ? cont.label()
+                            : cont.owner().semanticName() != null ? cont.owner().semanticName() : remaining;
+                    var matchingBindings = cont.owner().acceleratorBindings();
+                    Runnable action = () -> {
+                        for (var b : matchingBindings) {
+                            if (b.accelerator().equals(cont.accelerator())) {
+                                b.action().run();
+                                break;
+                            }
+                        }
+                    };
+                    seqItems.add(new CommandItem(
+                            "seq:" + label + ":" + remaining,
+                            label,
+                            null,
+                            null,
+                            remaining,
+                            null,
+                            List.of(),
+                            cont.owner().isDisabled(),
+                            action));
+                }
+                return PickerResults.rank(seqItems, item -> {
+                    @Nullable var match = FuzzyMatcher.matchCommand(item, q);
+                    return match == null ? null : new PickerResults.Row<>(item, item.label(), item.description(),
+                            item.group(), item.icon(), item.shortcut(), item.disabled(), false, match);
+                }, !q.isBlank());
+            }
             return PickerResults.rank(commands.get(), item -> {
                 @Nullable var match = FuzzyMatcher.matchCommand(item, q);
                 return match == null ? null : new PickerResults.Row<>(item, item.label(), item.description(),
@@ -223,7 +289,12 @@ public final class CommandPaletteWidget extends Component {
 
         /// Keeps the input mounted above a bounded scroll region.
         @Override protected Widget build(BuildContext cx) {
-            var search = SearchFieldWidget.controlled(query, query::set).placeholder(placeholder);
+            @Nullable var active = activeSequenceSnapshot;
+            var platform = activePlatform.get();
+            String prefixPrompt = active == null ? placeholder
+                    : KeyboardAccelerator.sequence(active.enteredPrefix())
+                            .formatDisplay(platform.primaryModifierMask(), platform.usesMacSymbols()) + " …";
+            var search = SearchFieldWidget.controlled(query, query::set).placeholder(prefixPrompt);
             search.input().focusScope(org.glavo.oruto.core.focus.FocusScopeConfig.autoFocusScope());
             search.style(s -> s.borderWidth(0));
             var list = SwitchWidget.of(Signal.computed(this::matches), rows -> {

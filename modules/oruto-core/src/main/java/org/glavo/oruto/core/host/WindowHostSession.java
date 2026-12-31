@@ -730,6 +730,7 @@ public final class WindowHostSession implements AutoCloseable, SurfaceEventListe
             if (focused) ui.focusManager().restoreWindowFocus();
             else {
                 hover = null;
+                ui.cancelPendingKeySequence();
                 ui.inputDispatcher().cancelAllInteractions();
                 ui.focusManager().suspendWindowFocus();
             }

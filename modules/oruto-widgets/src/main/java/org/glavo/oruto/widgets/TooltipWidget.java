@@ -121,10 +121,10 @@ public final class TooltipWidget extends ContainerWidget implements HoverBoundar
         if (!showAccelerator) return null;
         var accels = target.accelerators();
         if (accels.isEmpty()) return null;
-        var etiquette = environment().get(PlatformEtiquette.KEY);
+        var env = environment();
         return accels.getFirst().formatDisplay(
-                etiquette.primaryModifierMask(),
-                etiquette.primaryModifierMask() == KeyEvent.META);
+                env.get(Environment.PRIMARY_MODIFIER_MASK),
+                env.get(Environment.USE_MAC_SHORTCUT_SYMBOLS));
     }
     /// Sets the cold hover delay in milliseconds.
     public TooltipWidget openDelayMillis(long value) { checkMutation(); openDelay = delay(value); return this; }

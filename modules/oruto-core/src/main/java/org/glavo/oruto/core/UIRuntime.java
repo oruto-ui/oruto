@@ -65,7 +65,7 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
     /// Sparse effective-viewport observer coordinator.
     private final SubtreeSnapshotter snapshotter = new SubtreeSnapshotter();
     /// Keyboard accelerator registration and conflict-aware dispatcher.
-    private final AcceleratorRouter acceleratorRouter = new AcceleratorRouter();
+    private final AcceleratorRouter acceleratorRouter = new AcceleratorRouter(this);
     /// Receives successful publications and their execution time in nanoseconds.
     private @Nullable ObjLongConsumer<CommitSnapshot> commitListener;
     /// Optional coalesced callback fired once per idle-to-pending transition.
@@ -262,6 +262,40 @@ public final class UIRuntime extends WidgetHost implements AutoCloseable {
     /// Attempts to dispatch an unhandled key-down event against registered widget accelerators.
     public boolean tryDispatchAccelerator(KeyEvent event, @Nullable FocusTarget focus, @Nullable HitTestSnapshot frame) {
         return acceleratorRouter.tryDispatch(event, focus, frame, visualPose());
+    }
+
+    /// Reports whether an incomplete multi-step key sequence is currently awaiting follow-up keys.
+    public boolean hasPendingKeySequence() {
+        return acceleratorRouter.hasPendingSequence();
+    }
+
+    /// Attempts to advance or abort an active multi-step key sequence before normal key routing.
+    public boolean tryContinuePendingKeySequence(KeyEvent event, @Nullable FocusTarget focus,
+                                                 @Nullable HitTestSnapshot frame) {
+        return acceleratorRouter.tryContinuePendingSequence(event, focus, frame, visualPose());
+    }
+
+    /// Cancels any active multi-step key sequence and clears its one-shot timeout handle.
+    public void cancelPendingKeySequence() {
+        checkThread();
+        acceleratorRouter.cancelPendingSequence();
+    }
+
+    /// Configures the timeout before an incomplete multi-step key sequence resets automatically.
+    public void setKeySequenceTimeout(java.time.Duration timeout) {
+        checkThread();
+        acceleratorRouter.setSequenceTimeout(timeout);
+    }
+
+    /// Returns the active multi-step key sequence timeout.
+    public java.time.Duration keySequenceTimeout() {
+        checkThread();
+        return acceleratorRouter.sequenceTimeout();
+    }
+
+    /// Returns the reactive signal exposing the active multi-step chord prefix and eligible continuations.
+    public org.glavo.oruto.base.reactive.ReadableSignal<org.glavo.oruto.core.input.@Nullable ActiveKeySequence> activeKeySequenceSignal() {
+        return acceleratorRouter.activeKeySequenceSignal();
     }
 
     /// Registers or removes a widget from opt-in effective-viewport tracking.

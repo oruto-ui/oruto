@@ -3,8 +3,7 @@ package org.glavo.oruto.widgets;
 import java.util.Objects;
 import java.util.function.Function;
 import org.glavo.oruto.base.reactive.EffectScope;
-import org.glavo.oruto.core.input.KeyboardAccelerator;
-import org.glavo.oruto.core.input.PhysicalKey;
+import org.glavo.oruto.core.input.StandardShortcut;
 import org.glavo.oruto.core.undo.UndoGroup;
 import org.glavo.oruto.core.undo.UndoStack;
 import org.jetbrains.annotations.NotNullByDefault;
@@ -26,7 +25,7 @@ public final class UndoActions {
         Objects.requireNonNull(stack, "stack");
         Objects.requireNonNull(formatter, "formatter");
         var action = UIAction.of("edit.undo", formatter.apply(stack.undoTextSignal().peek()), stack::undo)
-                .accelerator(KeyboardAccelerator.primary(PhysicalKey.Z))
+                .shortcut(StandardShortcut.UNDO)
                 .enabled(stack.canUndoSignal().peek());
         scope.effect(() -> {
             action.enabled().set(stack.canUndoSignal().get());
@@ -46,7 +45,7 @@ public final class UndoActions {
         Objects.requireNonNull(stack, "stack");
         Objects.requireNonNull(formatter, "formatter");
         var action = UIAction.of("edit.redo", formatter.apply(stack.redoTextSignal().peek()), stack::redo)
-                .accelerator(KeyboardAccelerator.primaryShift(PhysicalKey.Z))
+                .shortcut(StandardShortcut.REDO)
                 .enabled(stack.canRedoSignal().peek());
         scope.effect(() -> {
             action.enabled().set(stack.canRedoSignal().get());
@@ -66,7 +65,7 @@ public final class UndoActions {
         Objects.requireNonNull(group, "group");
         Objects.requireNonNull(formatter, "formatter");
         var action = UIAction.of("edit.undo", formatter.apply(group.undoTextSignal().peek()), group::undo)
-                .accelerator(KeyboardAccelerator.primary(PhysicalKey.Z))
+                .shortcut(StandardShortcut.UNDO)
                 .enabled(group.canUndoSignal().peek());
         scope.effect(() -> {
             action.enabled().set(group.canUndoSignal().get());
@@ -86,7 +85,7 @@ public final class UndoActions {
         Objects.requireNonNull(group, "group");
         Objects.requireNonNull(formatter, "formatter");
         var action = UIAction.of("edit.redo", formatter.apply(group.redoTextSignal().peek()), group::redo)
-                .accelerator(KeyboardAccelerator.primaryShift(PhysicalKey.Z))
+                .shortcut(StandardShortcut.REDO)
                 .enabled(group.canRedoSignal().peek());
         scope.effect(() -> {
             action.enabled().set(group.canRedoSignal().get());

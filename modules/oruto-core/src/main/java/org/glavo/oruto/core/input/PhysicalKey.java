@@ -363,9 +363,10 @@ public enum PhysicalKey {
         return this == META_LEFT || this == META_RIGHT;
     }
 
-    /// Reports whether this key is a positional modifier key.
+    /// Reports whether this key is a modifier or lock key that should not interrupt multi-step key sequences.
     public boolean isModifier() {
-        return isShift() || isControl() || isAlt() || isMeta();
+        return isShift() || isControl() || isAlt() || isMeta()
+                || this == CAPS_LOCK || this == NUM_LOCK || this == SCROLL_LOCK;
     }
 
     /// Reports whether this key is a function key ({@code F1}–{@code F24}).

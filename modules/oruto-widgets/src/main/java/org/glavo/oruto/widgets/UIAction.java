@@ -1,5 +1,6 @@
 package org.glavo.oruto.widgets;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -14,6 +15,8 @@ import org.glavo.oruto.core.focus.FocusedValueKey;
 import org.glavo.oruto.core.focus.FocusedValues;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.KeyboardAccelerator;
+import org.glavo.oruto.core.input.ShortcutPlatform;
+import org.glavo.oruto.core.input.StandardShortcut;
 import org.glavo.oruto.core.semantics.CommandId;
 import org.glavo.oruto.core.semantics.CommandRegistry;
 import org.glavo.oruto.spi.host.AppMenuItem;
@@ -23,6 +26,7 @@ import org.glavo.oruto.theme.PlatformEtiquette;
 import org.glavo.oruto.widgets.icon.StandardIcon;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.Unmodifiable;
 
 /// First-class observable command synchronizing buttons, menus, command bars, palettes, and native app menus.
 @NotNullByDefault
@@ -33,8 +37,12 @@ public final class UIAction {
     private final Signal<String> label;
     /// Observable leading icon.
     private final Signal<@Nullable StandardIcon> icon = Signal.of(null);
-    /// Observable structured keyboard shortcut.
+    /// Observable structured keyboard shortcut (primary accelerator when multiple are registered).
     private final Signal<@Nullable KeyboardAccelerator> accelerator = Signal.of(null);
+    /// Observable explicit accelerator list when multiple bindings are attached directly.
+    private final Signal<@Unmodifiable List<KeyboardAccelerator>> accelerators = Signal.of(List.of());
+    /// Observable platform-resolved standard shortcut.
+    private final Signal<@Nullable StandardShortcut> standardShortcut = Signal.of(null);
     /// Observable semantic action role.
     private final Signal<ActionRole> role = Signal.of(ActionRole.DEFAULT);
     /// Observable OS-native application menu relocation role.
@@ -175,6 +183,29 @@ public final class UIAction {
     /// Returns the observable structured accelerator signal.
     public Signal<@Nullable KeyboardAccelerator> accelerator() { return accelerator; }
 
+    /// Returns the observable explicit multi-accelerator signal.
+    public Signal<@Unmodifiable List<KeyboardAccelerator>> accelerators() { return accelerators; }
+
+    /// Returns the observable platform-resolved standard shortcut signal.
+    public Signal<@Nullable StandardShortcut> standardShortcut() { return standardShortcut; }
+
+    /// Resolves all active accelerators for {@code platform} (index `0` is the primary display shortcut).
+    public @Unmodifiable List<KeyboardAccelerator> resolvedAccelerators(ShortcutPlatform platform) {
+        Objects.requireNonNull(platform, "platform");
+        @Nullable var std = standardShortcut.peek();
+        if (std != null) return std.resolve(platform);
+        var explicit = accelerators.peek();
+        if (!explicit.isEmpty()) return explicit;
+        @Nullable var single = accelerator.peek();
+        return single == null ? List.of() : List.of(single);
+    }
+
+    /// Returns the primary display accelerator for {@code platform}, or {@code null} when unbound.
+    public @Nullable KeyboardAccelerator primaryAccelerator(ShortcutPlatform platform) {
+        var resolved = resolvedAccelerators(platform);
+        return resolved.isEmpty() ? null : resolved.getFirst();
+    }
+
     /// Returns the observable semantic role signal.
     public Signal<ActionRole> role() { return role; }
 
@@ -204,7 +235,26 @@ public final class UIAction {
 
     /// Convenience structured accelerator setter.
     public UIAction accelerator(@Nullable KeyboardAccelerator value) {
+        standardShortcut.set(null);
+        accelerators.set(value == null ? List.of() : List.of(value));
         accelerator.set(value);
+        return this;
+    }
+
+    /// Convenience setter binding multiple ordered explicit accelerators (index `0` is primary display).
+    public UIAction accelerators(List<KeyboardAccelerator> values) {
+        var copy = List.copyOf(Objects.requireNonNull(values, "values"));
+        standardShortcut.set(null);
+        accelerators.set(copy);
+        accelerator.set(copy.isEmpty() ? null : copy.getFirst());
+        return this;
+    }
+
+    /// Convenience setter binding a platform-aware {@link StandardShortcut}.
+    public UIAction shortcut(@Nullable StandardShortcut value) {
+        accelerators.set(List.of());
+        standardShortcut.set(value);
+        accelerator.set(value == null ? null : value.primary(ShortcutPlatform.current()));
         return this;
     }
 
@@ -341,10 +391,17 @@ public final class UIAction {
     /// Prefer {@link CommandPaletteWidget#ofActions} / {@link CommandPalette#ofActions} for live reactive updates.
     public CommandItem toCommandItem(PlatformEtiquette etiquette) {
         Objects.requireNonNull(etiquette, "etiquette");
-        var acc = accelerator.peek();
+        var platform = etiquette.primaryModifierMask() == KeyEvent.META ? ShortcutPlatform.MACOS : ShortcutPlatform.current();
+        return toCommandItem(platform);
+    }
+
+    /// Creates a point-in-time immutable {@link CommandItem} snapshot resolved for {@code platform}.
+    public CommandItem toCommandItem(ShortcutPlatform platform) {
+        Objects.requireNonNull(platform, "platform");
+        @Nullable var acc = primaryAccelerator(platform);
         String shortcut = acc == null ? null : acc.formatDisplay(
-                etiquette.primaryModifierMask(),
-                etiquette.primaryModifierMask() == KeyEvent.META);
+                platform.primaryModifierMask(),
+                platform.usesMacSymbols());
         return new CommandItem(
                 id,
                 label.peek(),
@@ -360,10 +417,11 @@ public final class UIAction {
     /// Creates a point-in-time immutable {@link AppMenuItem} snapshot suitable for native OS menu relocation.
     public AppMenuItem toAppMenuItem(PlatformEtiquette etiquette) {
         Objects.requireNonNull(etiquette, "etiquette");
-        var acc = accelerator.peek();
+        var platform = etiquette.primaryModifierMask() == KeyEvent.META ? ShortcutPlatform.MACOS : ShortcutPlatform.current();
+        @Nullable var acc = primaryAccelerator(platform);
         String shortcut = acc == null ? "" : acc.formatDisplay(
-                etiquette.primaryModifierMask(),
-                etiquette.primaryModifierMask() == KeyEvent.META);
+                platform.primaryModifierMask(),
+                platform.usesMacSymbols());
         return new AppMenuItem(
                 id,
                 label.peek(),

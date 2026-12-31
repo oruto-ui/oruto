@@ -1,178 +1,218 @@
 package org.glavo.oruto.core.input;
 
-import java.util.Locale;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Unmodifiable;
 
-/// Structured keyboard shortcut declaration supporting both hardware-positional ({@link PhysicalKey})
-/// and layout-dependent ({@link LogicalKey}) matching, driving dispatch, tooltip hints, menu labels,
-/// and semantics.
+/// Structured single- or multi-step (`1..4` chord) keyboard shortcut declaration supporting both
+/// hardware-positional ({@link PhysicalKey}) and layout-dependent ({@link LogicalKey}) matching,
+/// driving dispatch, tooltip hints, menu labels, and semantics.
 @NotNullByDefault
 public record KeyboardAccelerator(
-        KeyTarget target,
-        ModifierSpec modifierSpec,
+        @Unmodifiable List<KeyChord> steps,
         AcceleratorScope scope) {
-    /// Validates required fields.
+    /// Maximum supported chord count per sequence.
+    public static final int MAX_SEQUENCE_LENGTH = 4;
+
+    /// Validates step bounds and freezes the step list.
     public KeyboardAccelerator {
-        Objects.requireNonNull(target, "target");
-        Objects.requireNonNull(modifierSpec, "modifierSpec");
+        steps = List.copyOf(Objects.requireNonNull(steps, "steps"));
         Objects.requireNonNull(scope, "scope");
+        if (steps.isEmpty() || steps.size() > MAX_SEQUENCE_LENGTH) {
+            throw new IllegalArgumentException(
+                    "Accelerator step count must be in [1, " + MAX_SEQUENCE_LENGTH + "], got " + steps.size());
+        }
     }
 
-    /// Creates a window-scoped shortcut using the platform primary modifier (`Ctrl` or `Cmd`).
+    /// Creates a window-scoped single-step shortcut using the platform primary modifier (`Ctrl` or `Cmd`).
     public static KeyboardAccelerator primary(PhysicalKey key) {
-        return new KeyboardAccelerator(KeyTarget.physical(key), ModifierSpec.PRIMARY, AcceleratorScope.WINDOW);
+        return new KeyboardAccelerator(List.of(KeyChord.primary(key)), AcceleratorScope.WINDOW);
     }
 
-    /// Creates a window-scoped layout-dependent shortcut using the platform primary modifier.
+    /// Creates a window-scoped single-step layout-dependent shortcut using the platform primary modifier.
     public static KeyboardAccelerator primaryChar(char ch) {
         return character(ch, ModifierSpec.PRIMARY);
     }
 
-    /// Creates a window-scoped layout-dependent character shortcut.
+    /// Creates a window-scoped single-step layout-dependent character shortcut.
     public static KeyboardAccelerator character(char ch, ModifierSpec modifierSpec) {
-        Objects.requireNonNull(modifierSpec, "modifierSpec");
-        return new KeyboardAccelerator(KeyTarget.logical(LogicalKey.of(ch)), modifierSpec, AcceleratorScope.WINDOW);
+        return new KeyboardAccelerator(List.of(KeyChord.character(ch, modifierSpec)), AcceleratorScope.WINDOW);
     }
 
-    /// Creates a window-scoped shortcut using `Primary+Shift`.
+    /// Creates a window-scoped single-step shortcut using `Primary+Shift`.
     public static KeyboardAccelerator primaryShift(PhysicalKey key) {
-        return new KeyboardAccelerator(KeyTarget.physical(key), ModifierSpec.PRIMARY_SHIFT, AcceleratorScope.WINDOW);
+        return new KeyboardAccelerator(List.of(KeyChord.primaryShift(key)), AcceleratorScope.WINDOW);
     }
 
-    /// Creates a window-scoped shortcut using `Primary+Alt`.
+    /// Creates a window-scoped single-step shortcut using `Primary+Alt`.
     public static KeyboardAccelerator primaryAlt(PhysicalKey key) {
-        return new KeyboardAccelerator(KeyTarget.physical(key), ModifierSpec.PRIMARY_ALT, AcceleratorScope.WINDOW);
+        return new KeyboardAccelerator(List.of(KeyChord.primaryAlt(key)), AcceleratorScope.WINDOW);
     }
 
-    /// Creates a window-scoped shortcut with explicit modifier flags.
+    /// Creates a window-scoped single-step shortcut with explicit modifier flags.
     public static KeyboardAccelerator of(PhysicalKey key, int modifiersMask) {
-        return new KeyboardAccelerator(KeyTarget.physical(key),
-                ModifierSpec.exact(modifiersMask, false), AcceleratorScope.WINDOW);
+        return new KeyboardAccelerator(List.of(KeyChord.of(key, modifiersMask)), AcceleratorScope.WINDOW);
     }
 
-    /// Creates a window-scoped shortcut backed by a three-state {@link ModifierSpec}.
+    /// Creates a window-scoped single-step shortcut backed by a three-state {@link ModifierSpec}.
     public static KeyboardAccelerator of(PhysicalKey key, ModifierSpec modifierSpec) {
-        return new KeyboardAccelerator(KeyTarget.physical(key), modifierSpec, AcceleratorScope.WINDOW);
+        return new KeyboardAccelerator(List.of(KeyChord.of(key, modifierSpec)), AcceleratorScope.WINDOW);
     }
 
-    /// Creates a window-scoped unmodified shortcut (for function or navigation keys).
+    /// Creates a window-scoped single-step unmodified shortcut (for function or navigation keys).
     public static KeyboardAccelerator of(PhysicalKey key) {
-        return new KeyboardAccelerator(KeyTarget.physical(key), ModifierSpec.NONE, AcceleratorScope.WINDOW);
+        return new KeyboardAccelerator(List.of(KeyChord.of(key)), AcceleratorScope.WINDOW);
+    }
+
+    /// Creates a window-scoped sequence from `1..4` {@link KeyChord} steps.
+    public static KeyboardAccelerator sequence(KeyChord... steps) {
+        Objects.requireNonNull(steps, "steps");
+        return new KeyboardAccelerator(List.of(steps), AcceleratorScope.WINDOW);
+    }
+
+    /// Creates a window-scoped sequence from a non-empty list of `1..4` {@link KeyChord} steps.
+    public static KeyboardAccelerator sequence(List<KeyChord> steps) {
+        return new KeyboardAccelerator(steps, AcceleratorScope.WINDOW);
+    }
+
+    /// Returns the first step's target for single-step callers.
+    public KeyTarget target() {
+        return steps.getFirst().target();
+    }
+
+    /// Returns the first step's modifier spec for single-step callers.
+    public ModifierSpec modifierSpec() {
+        return steps.getFirst().modifierSpec();
+    }
+
+    /// Returns the leading chord of this shortcut.
+    public KeyChord firstStep() {
+        return steps.getFirst();
+    }
+
+    /// Returns the number of chords in this sequence (`1..4`).
+    public int stepCount() {
+        return steps.size();
+    }
+
+    /// Reports whether this accelerator requires multiple sequential chords.
+    public boolean isMultiStep() {
+        return steps.size() > 1;
+    }
+
+    /// Appends another chord step to produce a multi-step accelerator.
+    public KeyboardAccelerator then(KeyChord nextStep) {
+        Objects.requireNonNull(nextStep, "nextStep");
+        if (steps.size() >= MAX_SEQUENCE_LENGTH) {
+            throw new IllegalArgumentException("Cannot exceed " + MAX_SEQUENCE_LENGTH + " chords in a key sequence");
+        }
+        var combined = new ArrayList<KeyChord>(steps.size() + 1);
+        combined.addAll(steps);
+        combined.add(nextStep);
+        return new KeyboardAccelerator(combined, scope);
+    }
+
+    /// Appends all steps from {@code next} to produce a multi-step accelerator.
+    public KeyboardAccelerator then(KeyboardAccelerator next) {
+        Objects.requireNonNull(next, "next");
+        if (steps.size() + next.steps.size() > MAX_SEQUENCE_LENGTH) {
+            throw new IllegalArgumentException("Cannot exceed " + MAX_SEQUENCE_LENGTH + " chords in a key sequence");
+        }
+        var combined = new ArrayList<KeyChord>(steps.size() + next.steps.size());
+        combined.addAll(steps);
+        combined.addAll(next.steps);
+        return new KeyboardAccelerator(combined, scope);
+    }
+
+    /// Appends an unmodified physical key as the next step in this sequence.
+    public KeyboardAccelerator then(PhysicalKey unmodifiedKey) {
+        return then(KeyChord.of(unmodifiedKey));
     }
 
     /// Returns a copy targeting {@code scope}.
     public KeyboardAccelerator withScope(AcceleratorScope scope) {
-        return this.scope == scope ? this : new KeyboardAccelerator(target, modifierSpec, scope);
+        return this.scope == scope ? this : new KeyboardAccelerator(steps, scope);
     }
 
-    /// Returns a copy overriding the Shift modifier match state.
+    /// Replaces the first step of this accelerator.
+    private KeyboardAccelerator withFirstStep(KeyChord updated) {
+        if (steps.size() == 1) return new KeyboardAccelerator(List.of(updated), scope);
+        var copy = new ArrayList<>(steps);
+        copy.set(0, updated);
+        return new KeyboardAccelerator(copy, scope);
+    }
+
+    /// Returns a copy overriding the Shift modifier match state of the first step.
     public KeyboardAccelerator withShift(ModifierMatch match) {
-        return new KeyboardAccelerator(target, modifierSpec.withShift(match), scope);
+        return withFirstStep(steps.getFirst().withShift(match));
     }
 
-    /// Returns a copy overriding the Ctrl modifier match state.
+    /// Returns a copy overriding the Ctrl modifier match state of the first step.
     public KeyboardAccelerator withCtrl(ModifierMatch match) {
-        return new KeyboardAccelerator(target, modifierSpec.withCtrl(match), scope);
+        return withFirstStep(steps.getFirst().withCtrl(match));
     }
 
-    /// Returns a copy overriding the Alt modifier match state.
+    /// Returns a copy overriding the Alt modifier match state of the first step.
     public KeyboardAccelerator withAlt(ModifierMatch match) {
-        return new KeyboardAccelerator(target, modifierSpec.withAlt(match), scope);
+        return withFirstStep(steps.getFirst().withAlt(match));
     }
 
-    /// Returns a copy overriding the Meta modifier match state.
+    /// Returns a copy overriding the Meta modifier match state of the first step.
     public KeyboardAccelerator withMeta(ModifierMatch match) {
-        return new KeyboardAccelerator(target, modifierSpec.withMeta(match), scope);
+        return withFirstStep(steps.getFirst().withMeta(match));
     }
 
-    /// Resolves the exact required modifier bitmask for a host's primary modifier.
+    /// Resolves the exact required modifier bitmask for the first step under a host's primary modifier.
     public int effectiveModifiers(int primaryModifierMask) {
-        return modifierSpec.requiredMask(primaryModifierMask);
+        return steps.getFirst().effectiveModifiers(primaryModifierMask);
     }
 
-    /// Reports whether {@code event} activates this accelerator under {@code primaryModifierMask}.
+    /// Reports whether {@code event} directly activates a single-step accelerator under {@code primaryModifierMask}.
     public boolean matches(KeyEvent event, int primaryModifierMask) {
-        return event.action() == KeyAction.DOWN
-                && modifierSpec.matches(event.modifiersMask(), primaryModifierMask)
-                && target.matches(event, modifierSpec, primaryModifierMask);
+        return steps.size() == 1 && steps.getFirst().matches(event, primaryModifierMask);
     }
 
-    /// Formats a human-readable shortcut label (`Ctrl+Shift+S` on Windows/Linux or `⇧⌘S` on macOS).
-    /// Only modifiers explicitly required to be {@link ModifierMatch#DOWN} are included.
-    public String formatDisplay(int primaryModifierMask, boolean macSymbols) {
-        int mods = effectiveModifiers(primaryModifierMask);
-        var sb = new StringBuilder();
-        String keyLabel = formatTarget();
-        if (macSymbols) {
-            if ((mods & KeyEvent.CTRL) != 0) sb.append('⌃');
-            if ((mods & KeyEvent.ALT) != 0) sb.append('⌥');
-            if ((mods & KeyEvent.SHIFT) != 0) sb.append('⇧');
-            if ((mods & KeyEvent.META) != 0) sb.append('⌘');
-            sb.append(keyLabel);
-            return sb.toString();
+    /// Evaluates a prefix plus current key-down event against this accelerator's chord sequence.
+    public SequenceMatch matchSequence(List<KeyEvent> prefixAndCurrent, int primaryModifierMask) {
+        Objects.requireNonNull(prefixAndCurrent, "prefixAndCurrent");
+        int count = prefixAndCurrent.size();
+        if (count == 0 || count > steps.size()) return SequenceMatch.NO_MATCH;
+        for (int i = 0; i < count; i++) {
+            if (!steps.get(i).matches(prefixAndCurrent.get(i), primaryModifierMask)) {
+                return SequenceMatch.NO_MATCH;
+            }
         }
-        if ((mods & KeyEvent.CTRL) != 0) appendPart(sb, "Ctrl");
-        if ((mods & KeyEvent.ALT) != 0) appendPart(sb, "Alt");
-        if ((mods & KeyEvent.SHIFT) != 0) appendPart(sb, "Shift");
-        if ((mods & KeyEvent.META) != 0) appendPart(sb, "Meta");
-        appendPart(sb, keyLabel);
-        return sb.toString();
+        return count == steps.size() ? SequenceMatch.EXACT_MATCH : SequenceMatch.PARTIAL_MATCH;
     }
 
-    /// Formats a standardized accessibility accelerator string (`Control+Shift+S` / `Meta+Shift+S`).
-    /// Only modifiers explicitly required to be {@link ModifierMatch#DOWN} are included.
-    public String formatA11y(int primaryModifierMask) {
-        int mods = effectiveModifiers(primaryModifierMask);
+    /// Formats a human-readable shortcut label (`Ctrl+K, Ctrl+C` on Windows/Linux or `⌘K ⌘C` on macOS).
+    public String formatDisplay(int primaryModifierMask, boolean macSymbols) {
+        if (steps.size() == 1) return steps.getFirst().formatDisplay(primaryModifierMask, macSymbols);
+        String delimiter = macSymbols ? " " : ", ";
         var sb = new StringBuilder();
-        if ((mods & KeyEvent.CTRL) != 0) appendPart(sb, "Control");
-        if ((mods & KeyEvent.ALT) != 0) appendPart(sb, "Alt");
-        if ((mods & KeyEvent.SHIFT) != 0) appendPart(sb, "Shift");
-        if ((mods & KeyEvent.META) != 0) appendPart(sb, "Meta");
-        appendPart(sb, formatTarget());
+        for (int i = 0; i < steps.size(); i++) {
+            if (i > 0) sb.append(delimiter);
+            sb.append(steps.get(i).formatDisplay(primaryModifierMask, macSymbols));
+        }
         return sb.toString();
     }
 
-    private String formatTarget() {
-        return switch (target) {
-            case KeyTarget.Physical p -> formatKey(p.key());
-            case KeyTarget.Logical l -> switch (l.key()) {
-                case LogicalKey.Character ch -> ch.character().toUpperCase(Locale.ROOT);
-                case LogicalKey.Named named -> formatKey(named.key());
-            };
-        };
+    /// Formats a standardized accessibility accelerator string (`Control+K, Control+C`).
+    public String formatA11y(int primaryModifierMask) {
+        if (steps.size() == 1) return steps.getFirst().formatA11y(primaryModifierMask);
+        var sb = new StringBuilder();
+        for (int i = 0; i < steps.size(); i++) {
+            if (i > 0) sb.append(", ");
+            sb.append(steps.get(i).formatA11y(primaryModifierMask));
+        }
+        return sb.toString();
     }
 
-    /// Returns whether this accelerator is a bare or Shift-only printable key that would collide with text entry.
+    /// Returns whether the first chord is a bare or Shift-only printable key that would collide with text entry.
     public boolean isBarePrintable(int primaryModifierMask) {
-        int mods = effectiveModifiers(primaryModifierMask);
-        if ((mods & (KeyEvent.CTRL | KeyEvent.ALT | KeyEvent.META)) != 0) return false;
-        return switch (target) {
-            case KeyTarget.Physical p -> isBarePrintablePhysical(p.key());
-            case KeyTarget.Logical l -> switch (l.key()) {
-                case LogicalKey.Character ignored -> true;
-                case LogicalKey.Named named -> isBarePrintablePhysical(named.key());
-            };
-        };
-    }
-
-    private static boolean isBarePrintablePhysical(PhysicalKey key) {
-        String name = key.name();
-        if (name.length() == 1 || name.startsWith("DIGIT_") || key == PhysicalKey.SPACE) return true;
-        return switch (key) {
-            case BACKQUOTE, MINUS, EQUAL, BRACKET_LEFT, BRACKET_RIGHT, BACKSLASH,
-                    SEMICOLON, QUOTE, COMMA, PERIOD, SLASH, INTL_BACKSLASH, INTL_RO, INTL_YEN,
-                    NUMPAD_0, NUMPAD_1, NUMPAD_2, NUMPAD_3, NUMPAD_4, NUMPAD_5, NUMPAD_6, NUMPAD_7,
-                    NUMPAD_8, NUMPAD_9, NUMPAD_DECIMAL, NUMPAD_COMMA, NUMPAD_ADD, NUMPAD_SUBTRACT,
-                    NUMPAD_MULTIPLY, NUMPAD_DIVIDE, NUMPAD_EQUAL -> true;
-            default -> false;
-        };
-    }
-
-    /// Appends a `+`-delimited token.
-    private static void appendPart(StringBuilder sb, String part) {
-        if (!sb.isEmpty()) sb.append('+');
-        sb.append(part);
+        return steps.getFirst().isBarePrintable(primaryModifierMask);
     }
 
     /// Formats a {@link PhysicalKey} into a concise display label.

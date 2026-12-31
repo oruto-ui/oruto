@@ -22,6 +22,7 @@ import org.glavo.oruto.core.input.GamepadButtonEvent;
 import org.glavo.oruto.core.input.HitShape;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.KeyboardAccelerator;
+import org.glavo.oruto.core.input.StandardShortcut;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.input.ShortcutOverrideEvent;
@@ -45,13 +46,25 @@ public final class WidgetModifiers {
             List.of(), List.of(), List.of(), List.of(), null, null, null, null, null, null
     );
 
-    /// Single immutable keyboard accelerator binding entry.
+    /// Single immutable keyboard accelerator or standard-shortcut binding entry.
     @NotNullByDefault
-    public record AcceleratorEntry(KeyboardAccelerator accelerator, @Nullable BooleanSupplier enabled, Runnable action) {
-        /// Validates non-null accelerator and action.
+    public record AcceleratorEntry(
+            @Nullable KeyboardAccelerator accelerator,
+            @Nullable StandardShortcut standardShortcut,
+            @Nullable BooleanSupplier enabled,
+            Runnable action,
+            @Nullable String description) {
+        /// Validates that exactly one shortcut source is specified alongside a non-null action.
         public AcceleratorEntry {
-            Objects.requireNonNull(accelerator, "accelerator");
+            if ((accelerator == null) == (standardShortcut == null)) {
+                throw new IllegalArgumentException("Expected either accelerator or standardShortcut");
+            }
             Objects.requireNonNull(action, "action");
+        }
+
+        /// Creates an explicit accelerator entry without a description.
+        public AcceleratorEntry(KeyboardAccelerator accelerator, @Nullable BooleanSupplier enabled, Runnable action) {
+            this(Objects.requireNonNull(accelerator, "accelerator"), null, enabled, action, null);
         }
     }
 
@@ -384,8 +397,26 @@ public final class WidgetModifiers {
     /// Returns a copy appending an accelerator binding.
     public WidgetModifiers withAccelerator(KeyboardAccelerator accelerator, @Nullable BooleanSupplier enabled,
                                            Runnable action) {
+        return withAccelerator(accelerator, enabled, action, null);
+    }
+
+    /// Returns a copy appending an accelerator binding with an optional prefix-hint description.
+    public WidgetModifiers withAccelerator(KeyboardAccelerator accelerator, @Nullable BooleanSupplier enabled,
+                                           Runnable action, @Nullable String description) {
         var next = new ArrayList<>(accelerators);
-        next.add(new AcceleratorEntry(accelerator, enabled, action));
+        next.add(new AcceleratorEntry(Objects.requireNonNull(accelerator, "accelerator"), null, enabled, action, description));
+        return copy(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
+                tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, List.copyOf(next),
+                cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
+                pointerListeners, keyListeners, onBringIntoView, onEffectiveViewportChanged,
+                onShortcutOverride, fixedSize);
+    }
+
+    /// Returns a copy appending a platform-resolved {@link StandardShortcut} binding.
+    public WidgetModifiers withStandardShortcut(StandardShortcut shortcut, @Nullable BooleanSupplier enabled,
+                                                Runnable action, @Nullable String description) {
+        var next = new ArrayList<>(accelerators);
+        next.add(new AcceleratorEntry(null, Objects.requireNonNull(shortcut, "shortcut"), enabled, action, description));
         return copy(styleSheet, disabled, opacity, semanticName, sensitive, unredacted,
                 tag, focusHandle, focusScope, focusedValues, accessKey, accessKeyScope, List.copyOf(next),
                 cacheStaticRaster, enterTransition, exitTransition, sharedElement, layoutAnimation,
@@ -564,7 +595,11 @@ public final class WidgetModifiers {
         if (accessKey != null) target.accessKey(accessKey);
         if (accessKeyScope) target.accessKeyScope(true);
         for (var acc : accelerators) {
-            target.accelerator(acc.accelerator(), acc.enabled(), acc.action());
+            if (acc.standardShortcut() != null) {
+                target.standardShortcut(acc.standardShortcut(), acc.enabled(), acc.action(), acc.description());
+            } else {
+                target.accelerator(Objects.requireNonNull(acc.accelerator()), acc.enabled(), acc.action(), acc.description());
+            }
         }
         if (cacheStaticRaster) target.cacheStaticRaster(true);
         if (enterTransition != null || exitTransition != null) {

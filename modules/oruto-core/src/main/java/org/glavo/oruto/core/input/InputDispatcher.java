@@ -98,7 +98,10 @@ public final class InputDispatcher {
 
     /// Routes the sample against one presentation, preserving its viewport coordinates.
     public boolean dispatch(PointerEvent event, @Nullable EvaluatedPose visualPose) {
-        if (event.action() == PointerAction.DOWN) runtime.accessKeyManager().onPointerDown();
+        if (event.action() == PointerAction.DOWN) {
+            runtime.accessKeyManager().onPointerDown();
+            runtime.cancelPendingKeySequence();
+        }
         return dispatchEvent(event, visualPose);
     }
 

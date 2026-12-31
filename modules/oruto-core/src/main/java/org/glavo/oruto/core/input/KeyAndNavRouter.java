@@ -75,9 +75,16 @@ final class KeyAndNavRouter {
         for (int i = snapshot.size() - 1; i >= 0; i--) snapshot.get(i).run();
     }
 
-    /// Routes a key event through access keys, IME composition, shortcuts, controls, accelerators, and traversal.
+    /// Routes a key event through access keys, active key sequences, IME composition, shortcuts, controls, accelerators, and traversal.
     boolean keyEvent(KeyEvent event, boolean requireConsumption) {
         if (runtime.accessKeyManager().onKeyEvent(event)) return true;
+        if (runtime.hasPendingKeySequence()) {
+            @Nullable FocusTarget pendingFocus = runtime.focusManager().currentFocus();
+            @Nullable HitTestSnapshot pendingFrame = runtime.lastHitTestSnapshot();
+            @Nullable HitTestSnapshot validFrame = pendingFrame != null && pendingFrame.surfaceGeneration() == runtime.surfaceGeneration()
+                    ? pendingFrame : null;
+            if (runtime.tryContinuePendingKeySequence(event, pendingFocus, validFrame)) return true;
+        }
         if (event.action() == KeyAction.DOWN && event.physicalKey() == PhysicalKey.ESCAPE) {
             if (runtime.focusManager().exitEditMode()) return true;
             dismissHints();

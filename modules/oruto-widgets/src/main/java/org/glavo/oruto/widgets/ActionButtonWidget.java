@@ -73,9 +73,21 @@ public final class ActionButtonWidget extends FormControl<ActionButtonWidget> {
         button.role(action.role().peek());
         button.disabled(!action.enabled().peek());
         button.onClick(action::trigger);
-        var acc = action.accelerator().peek();
-        if (acc != null) {
-            button.accelerator(acc, action::isEnabled, action::trigger);
+        @Nullable var std = action.standardShortcut().peek();
+        if (std != null) {
+            button.standardShortcut(std, action::isEnabled, action::trigger, action.label().peek());
+        } else {
+            var explicit = action.accelerators().peek();
+            if (!explicit.isEmpty()) {
+                for (var acc : explicit) {
+                    button.accelerator(acc, action::isEnabled, action::trigger, action.label().peek());
+                }
+            } else {
+                var acc = action.accelerator().peek();
+                if (acc != null) {
+                    button.accelerator(acc, action::isEnabled, action::trigger, action.label().peek());
+                }
+            }
         }
         if (action.isFocusedValueAction()) {
             button.attachMountEffect(scope ->

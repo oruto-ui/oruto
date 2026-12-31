@@ -16,6 +16,7 @@ import org.glavo.oruto.core.focus.FocusVisualStyle;
 import org.glavo.oruto.core.font.FontManager;
 import org.glavo.oruto.core.input.InputModality;
 import org.glavo.oruto.core.input.KeyEvent;
+import org.glavo.oruto.core.input.ShortcutPlatform;
 import org.glavo.oruto.spi.controller.ConfirmButtonPolicy;
 import org.glavo.oruto.spi.controller.ControllerGlyphStyle;
 import org.glavo.oruto.spi.host.DesktopLaunchCapability;
@@ -107,12 +108,17 @@ public final class Environment {
     public static final EnvironmentKey<Float> RENDER_SCALE = EnvironmentKey.of(() -> 1f);
     /// Dynamic accessibility text scale multiplier applied to text and scaled metrics.
     public static final EnvironmentKey<Float> TEXT_SCALE = EnvironmentKey.of(() -> 1.0f);
+    /// Operating-system convention governing {@link org.glavo.oruto.core.input.StandardShortcut} mappings and formatting.
+    public static final EnvironmentKey<ShortcutPlatform> SHORTCUT_PLATFORM =
+            EnvironmentKey.of(ShortcutPlatform::current);
     /// Platform primary shortcut modifier mask (`Ctrl` on Windows/Linux, `Meta` on macOS).
+    /// Defaults to {@link #SHORTCUT_PLATFORM}'s primary modifier when not explicitly bound.
     public static final EnvironmentKey<Integer> PRIMARY_MODIFIER_MASK = EnvironmentKey.of(
-            () -> System.getProperty("os.name", "").startsWith("Mac") ? KeyEvent.META : KeyEvent.CTRL);
+            () -> ShortcutPlatform.current().primaryModifierMask());
     /// Whether shortcut labels use macOS glyph symbols (`⌘`, `⇧`, `⌥`, `⌃`).
+    /// Defaults to {@link #SHORTCUT_PLATFORM}'s symbol convention when not explicitly bound.
     public static final EnvironmentKey<Boolean> USE_MAC_SHORTCUT_SYMBOLS = EnvironmentKey.of(
-            () -> System.getProperty("os.name", "").startsWith("Mac"));
+            () -> ShortcutPlatform.current().usesMacSymbols());
     /// Empty snapshot shared across roots.
     private static final Environment EMPTY = new Environment(Map.of());
     /// Distinguishes an explicit null override from an absent binding in immutable maps.
@@ -155,8 +161,16 @@ public final class Environment {
     @SuppressWarnings("unchecked")
     public <T> T get(EnvironmentKey<T> key) {
         @Nullable Object value = values.get(key);
-        if (value == null) return key.defaultValue();
-        return value == NULL_SENTINEL ? (T) null : (T) value;
+        if (value != null) {
+            return value == NULL_SENTINEL ? (T) null : (T) value;
+        }
+        if (key == PRIMARY_MODIFIER_MASK) {
+            return (T) Integer.valueOf(get(SHORTCUT_PLATFORM).primaryModifierMask());
+        }
+        if (key == USE_MAC_SHORTCUT_SYMBOLS) {
+            return (T) Boolean.valueOf(get(SHORTCUT_PLATFORM).usesMacSymbols());
+        }
+        return key.defaultValue();
     }
 
     /// Whether the snapshot explicitly contains this key.

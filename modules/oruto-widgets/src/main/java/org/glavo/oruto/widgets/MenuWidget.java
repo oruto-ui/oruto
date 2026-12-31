@@ -48,6 +48,8 @@ public final class MenuWidget extends PopupChoice<MenuWidget> implements HoverBo
                     action.enabled().get();
                     action.checkState().get();
                     action.role().get();
+                    action.standardShortcut().get();
+                    action.accelerators().get();
                     action.accelerator().get();
                 }
             });
@@ -172,17 +174,18 @@ public final class MenuWidget extends PopupChoice<MenuWidget> implements HoverBo
         return items.get(i).role() == org.glavo.oruto.theme.ActionRole.DESTRUCTIVE;
     }
 
-    /// Visible accelerator description, formatting structured accelerators using platform conventions.
+    /// Visible accelerator description, formatting structured and standard shortcuts using active platform conventions.
     @Override String hint(int i) {
+        var env = environment();
+        var platform = env.get(org.glavo.oruto.core.environment.Environment.SHORTCUT_PLATFORM);
         var item = items.get(i);
-        var acc = boundActions != null && i >= 0 && i < boundActions.size() && boundActions.get(i) != null
-                ? boundActions.get(i).accelerator().peek()
+        @Nullable var acc = boundActions != null && i >= 0 && i < boundActions.size() && boundActions.get(i) != null
+                ? boundActions.get(i).primaryAccelerator(platform)
                 : item.accelerator();
         if (acc == null) return "";
-        var etiquette = environment().get(org.glavo.oruto.theme.PlatformEtiquette.KEY);
         return acc.formatDisplay(
-                etiquette.primaryModifierMask(),
-                etiquette.primaryModifierMask() == org.glavo.oruto.core.input.KeyEvent.META);
+                env.get(org.glavo.oruto.core.environment.Environment.PRIMARY_MODIFIER_MASK),
+                env.get(org.glavo.oruto.core.environment.Environment.USE_MAC_SHORTCUT_SYMBOLS));
     }
 
     /// Executes a command after the popup has closed.

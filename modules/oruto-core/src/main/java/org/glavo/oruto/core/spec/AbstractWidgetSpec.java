@@ -22,6 +22,7 @@ import org.glavo.oruto.core.input.GamepadButtonEvent;
 import org.glavo.oruto.core.input.HitShape;
 import org.glavo.oruto.core.input.KeyEvent;
 import org.glavo.oruto.core.input.KeyboardAccelerator;
+import org.glavo.oruto.core.input.StandardShortcut;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.RoutedEventContext;
 import org.glavo.oruto.core.input.ShortcutOverrideEvent;
@@ -149,6 +150,22 @@ public abstract class AbstractWidgetSpec<S extends AbstractWidgetSpec<S>> implem
     /// Attaches a conditionally enabled keyboard accelerator binding.
     public final S accelerator(KeyboardAccelerator accelerator, @Nullable BooleanSupplier enabled, Runnable action) {
         return withModifiers(modifiers.withAccelerator(accelerator, enabled, action));
+    }
+
+    /// Attaches a conditionally enabled keyboard accelerator binding with a prefix-hint description.
+    public final S accelerator(KeyboardAccelerator accelerator, @Nullable BooleanSupplier enabled,
+                               Runnable action, @Nullable String description) {
+        return withModifiers(modifiers.withAccelerator(accelerator, enabled, action, description));
+    }
+
+    /// Attaches a platform-resolved {@link StandardShortcut} binding.
+    public final S standardShortcut(StandardShortcut shortcut, Runnable action) {
+        return withModifiers(modifiers.withStandardShortcut(shortcut, null, action, null));
+    }
+
+    /// Attaches a conditionally enabled platform-resolved {@link StandardShortcut} binding.
+    public final S standardShortcut(StandardShortcut shortcut, @Nullable BooleanSupplier enabled, Runnable action) {
+        return withModifiers(modifiers.withStandardShortcut(shortcut, enabled, action, null));
     }
 
     /// Enables or disables static subtree raster caching.

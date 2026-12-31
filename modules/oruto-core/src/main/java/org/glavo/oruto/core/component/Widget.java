@@ -50,6 +50,7 @@ import org.glavo.oruto.core.input.GestureRecognizer;
 import org.glavo.oruto.core.input.HitShape;
 import org.glavo.oruto.core.input.HitTestPolicy;
 import org.glavo.oruto.core.input.KeyboardAccelerator;
+import org.glavo.oruto.core.input.StandardShortcut;
 import org.glavo.oruto.core.input.ShortcutOverrideEvent;
 import org.glavo.oruto.core.input.PointerEvent;
 import org.glavo.oruto.core.input.KeyEvent;
@@ -135,6 +136,8 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     private static final PropertyKey<Signal<EffectiveViewport>> EFFECTIVE_VIEWPORT_SIGNAL = new PropertyKey<>();
     /// Optional keyboard accelerator bindings owned by this widget.
     private static final PropertyKey<List<AcceleratorBinding>> ACCELERATORS = new PropertyKey<>();
+    /// Optional platform-resolved standard shortcut bindings owned by this widget.
+    private static final PropertyKey<List<StandardShortcutBinding>> STANDARD_SHORTCUTS = new PropertyKey<>();
     /// Optional normalized access-key mnemonic sequence.
     private static final PropertyKey<String> ACCESS_KEY = new PropertyKey<>();
     /// Marks this widget as a nested access-key scope boundary.
@@ -148,7 +151,24 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Single keyboard accelerator binding attached to a widget.
     @NotNullByDefault
-    public record AcceleratorBinding(KeyboardAccelerator accelerator, Runnable action, @Nullable BooleanSupplier enabled) {}
+    public record AcceleratorBinding(
+            KeyboardAccelerator accelerator,
+            Runnable action,
+            @Nullable BooleanSupplier enabled,
+            @Nullable String description) {
+        /// Creates a binding without a prefix-hint description.
+        public AcceleratorBinding(KeyboardAccelerator accelerator, Runnable action, @Nullable BooleanSupplier enabled) {
+            this(accelerator, action, enabled, null);
+        }
+    }
+
+    /// Platform-resolved {@link StandardShortcut} binding attached to a widget.
+    @NotNullByDefault
+    public record StandardShortcutBinding(
+            StandardShortcut shortcut,
+            Runnable action,
+            @Nullable BooleanSupplier enabled,
+            @Nullable String description) {}
     /// Optional pointer registration.
     private static final PropertyKey<EnumMap<EventPhase, Consumer<RoutedEventContext<PointerEvent>>>> POINTER = new PropertyKey<>();
     /// Optional keyboard registration.
@@ -908,6 +928,12 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
 
     /// Attaches a single-source {@link KeyboardAccelerator} binding with an optional enabled predicate.
     public final Widget accelerator(KeyboardAccelerator accelerator, @Nullable BooleanSupplier enabled, Runnable action) {
+        return accelerator(accelerator, enabled, action, null);
+    }
+
+    /// Attaches a single-source {@link KeyboardAccelerator} binding with an optional enabled predicate and label.
+    public final Widget accelerator(KeyboardAccelerator accelerator, @Nullable BooleanSupplier enabled,
+                                    Runnable action, @Nullable String description) {
         checkMutation();
         Objects.requireNonNull(accelerator, "accelerator");
         Objects.requireNonNull(action, "action");
@@ -916,31 +942,78 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
             list = new ArrayList<>(2);
             store(ACCELERATORS, list);
         }
-        list.add(new AcceleratorBinding(accelerator, action, enabled));
+        list.add(new AcceleratorBinding(accelerator, action, enabled, description));
         if (isMounted()) runtime().syncAcceleratorOwner(this);
         markDirty(DirtyDomain.SEMANTICS);
         return this;
     }
 
-    /// Returns all {@link KeyboardAccelerator} declarations attached to this widget.
+    /// Attaches a platform-aware {@link StandardShortcut} resolved dynamically from {@link Environment#SHORTCUT_PLATFORM}.
+    public final Widget standardShortcut(StandardShortcut shortcut, Runnable action) {
+        return standardShortcut(shortcut, null, action, null);
+    }
+
+    /// Attaches a conditionally enabled platform-aware {@link StandardShortcut} binding.
+    public final Widget standardShortcut(StandardShortcut shortcut, @Nullable BooleanSupplier enabled, Runnable action) {
+        return standardShortcut(shortcut, enabled, action, null);
+    }
+
+    /// Attaches a conditionally enabled platform-aware {@link StandardShortcut} with an optional prefix-hint label.
+    public final Widget standardShortcut(StandardShortcut shortcut, @Nullable BooleanSupplier enabled,
+                                         Runnable action, @Nullable String description) {
+        checkMutation();
+        Objects.requireNonNull(shortcut, "shortcut");
+        Objects.requireNonNull(action, "action");
+        @Nullable List<StandardShortcutBinding> list = property(STANDARD_SHORTCUTS);
+        if (list == null) {
+            list = new ArrayList<>(2);
+            store(STANDARD_SHORTCUTS, list);
+        }
+        list.add(new StandardShortcutBinding(shortcut, action, enabled, description));
+        if (isMounted()) runtime().syncAcceleratorOwner(this);
+        markDirty(DirtyDomain.SEMANTICS);
+        return this;
+    }
+
+    /// Returns all {@link KeyboardAccelerator} declarations attached to this widget, resolving standard shortcuts
+    /// against {@link Environment#SHORTCUT_PLATFORM}.
     public final @Unmodifiable List<KeyboardAccelerator> accelerators() {
         @Nullable List<AcceleratorBinding> list = property(ACCELERATORS);
-        if (list == null || list.isEmpty()) return List.of();
-        var result = new ArrayList<KeyboardAccelerator>(list.size());
-        for (var binding : list) result.add(binding.accelerator());
+        @Nullable List<StandardShortcutBinding> std = property(STANDARD_SHORTCUTS);
+        if ((list == null || list.isEmpty()) && (std == null || std.isEmpty())) return List.of();
+        var result = new ArrayList<KeyboardAccelerator>((list == null ? 0 : list.size()) + (std == null ? 0 : std.size()));
+        if (list != null) {
+            for (var binding : list) result.add(binding.accelerator());
+        }
+        if (std != null && !std.isEmpty()) {
+            var platform = environment().get(Environment.SHORTCUT_PLATFORM);
+            for (var binding : std) result.addAll(binding.shortcut().resolve(platform));
+        }
         return List.copyOf(result);
     }
 
-    /// Returns the internal accelerator bindings for dispatch.
+    /// Returns all active accelerator bindings including platform-resolved {@link StandardShortcut} entries.
     public final @Unmodifiable List<AcceleratorBinding> acceleratorBindings() {
         @Nullable List<AcceleratorBinding> list = property(ACCELERATORS);
-        return list == null ? List.of() : list;
+        @Nullable List<StandardShortcutBinding> std = property(STANDARD_SHORTCUTS);
+        if (std == null || std.isEmpty()) return list == null ? List.of() : list;
+        var platform = environment().get(Environment.SHORTCUT_PLATFORM);
+        var combined = new ArrayList<AcceleratorBinding>((list == null ? 0 : list.size()) + std.size() * 2);
+        if (list != null) combined.addAll(list);
+        for (var binding : std) {
+            for (var acc : binding.shortcut().resolve(platform)) {
+                combined.add(new AcceleratorBinding(acc, binding.action(), binding.enabled(), binding.description()));
+            }
+        }
+        return List.copyOf(combined);
     }
 
-    /// Reports whether this widget owns any keyboard accelerator bindings.
+    /// Reports whether this widget owns any explicit or standard keyboard accelerator bindings.
     public final boolean hasAccelerators() {
         @Nullable List<AcceleratorBinding> list = property(ACCELERATORS);
-        return list != null && !list.isEmpty();
+        if (list != null && !list.isEmpty()) return true;
+        @Nullable List<StandardShortcutBinding> std = property(STANDARD_SHORTCUTS);
+        return std != null && !std.isEmpty();
     }
 
     /// Assigns or clears a `1..3` character ASCII access-key mnemonic for KeyTip discovery.
