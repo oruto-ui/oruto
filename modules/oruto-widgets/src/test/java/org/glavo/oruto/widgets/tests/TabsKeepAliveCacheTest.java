@@ -1,0 +1,293 @@
+package org.glavo.oruto.widgets.tests;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.geometry.Size;
+import org.glavo.oruto.base.reactive.Signal;
+import org.glavo.oruto.core.MountId;
+import org.glavo.oruto.core.UIRuntime;
+import org.glavo.oruto.core.component.ContainerWidget;
+import org.glavo.oruto.core.component.Widget;
+import org.glavo.oruto.core.environment.Environment;
+import org.glavo.oruto.core.widgets.KeepAliveController;
+import org.glavo.oruto.core.widgets.Text;
+import org.glavo.oruto.core.widgets.TextWidget;
+import org.glavo.oruto.theme.Themes;
+import org.glavo.oruto.widgets.TabItem;
+import org.glavo.oruto.widgets.Tabs;
+import org.glavo.oruto.widgets.TabsWidget;
+import org.glavo.oruto.widgets.TextField;
+import org.glavo.oruto.widgets.TextFieldWidget;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Tests bounded LRU caching, selective {@code cacheIf}, read-path safety, and {@link KeepAliveController} on {@link Tabs}.
+@NotNullByDefault
+final class TabsKeepAliveCacheTest {
+    /// Returns a light-theme test environment with test fonts installed.
+    private static Environment testEnv() {
+        return Themes.light().environment()
+                .with(Environment.ANIMATIONS_ENABLED, true)
+                .with(TextWidget.FONTS, TestFonts.chain());
+    }
+
+    /// Records mount/unmount counts and mount identities for one tab panel.
+    @NotNullByDefault
+    private static final class PanelStats {
+        final AtomicInteger mounts = new AtomicInteger();
+        final AtomicInteger unmounts = new AtomicInteger();
+        final List<MountId> mountIds = new ArrayList<>();
+    }
+
+    /// Creates a panel probe widget tracking lifecycle events.
+    private static ContainerWidget panelProbe(PanelStats stats, Widget... children) {
+        return new ContainerWidget() {
+            {
+                if (children.length > 0) children(children);
+            }
+
+            @Override
+            protected void onMount() {
+                stats.mounts.incrementAndGet();
+                stats.mountIds.add(mountId());
+            }
+
+            @Override
+            protected void onUnmount() {
+                stats.unmounts.incrementAndGet();
+            }
+        };
+    }
+
+    /// Returns or initializes stats for {@code key}.
+    private static PanelStats statsFor(Map<String, PanelStats> map, String key) {
+        return map.computeIfAbsent(key, _ -> new PanelStats());
+    }
+
+    /// Verifies maxCached(2) evicts LRU inactive tab panels while preserving MRU text drafts and MountId.
+    @Test
+    void tabsMaxCachedEvictsLruAndPreservesMruDraft() {
+        var selected = Signal.of("a");
+        var controller = new KeepAliveController<String>();
+        var stats = new HashMap<String, PanelStats>();
+        var draftA = (TextFieldWidget) TextField.of("initial").materialize();
+
+        @SuppressWarnings("unchecked")
+        var tabs = (TabsWidget<String>) Tabs.controlled(
+                List.of(
+                        TabItem.of("a", "A", () -> panelProbe(statsFor(stats, "a"), draftA)),
+                        TabItem.of("b", "B", () -> panelProbe(statsFor(stats, "b"))),
+                        TabItem.of("c", "C", () -> panelProbe(statsFor(stats, "c")))),
+                selected, selected::set)
+                .maxCached(2)
+                .cacheController(controller)
+                .materialize();
+        tabs.bar().animationsEnabled(false);
+
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(420f, 240f), 1f, Color.WHITE);
+            ui.mount(tabs, testEnv());
+            ui.commitFrame(1_000_000L);
+            ui.commitFrame(2_000_000L);
+
+            assertTrue(controller.isAttached());
+            assertEquals(List.of("a"), controller.cachedKeys());
+            MountId mountA = stats.get("a").mountIds.getFirst();
+            draftA.input().requestText("kept draft");
+
+            selected.set("b");
+            ui.commitFrame(16_000_000L);
+            ui.commitFrame(17_000_000L);
+            assertEquals(List.of("a", "b"), controller.cachedKeys());
+            assertEquals(0, stats.get("a").unmounts.get());
+
+            // Return to A so A becomes MRU and B becomes eldest.
+            selected.set("a");
+            ui.commitFrame(32_000_000L);
+            ui.commitFrame(33_000_000L);
+            assertEquals(List.of("b", "a"), controller.cachedKeys());
+            assertEquals(mountA, stats.get("a").mountIds.getLast());
+            assertEquals("kept draft", draftA.text());
+
+            // Layout/viewport changes must not mutate access-order LRU key order.
+            ui.configureViewport(new Size(460f, 260f), 1f, Color.WHITE);
+            ui.commitFrame(40_000_000L);
+            assertEquals(List.of("b", "a"), controller.cachedKeys());
+
+            // Visit C: B must be evicted while A stays mounted with its draft intact.
+            selected.set("c");
+            ui.commitFrame(48_000_000L);
+            ui.commitFrame(49_000_000L);
+            assertEquals(List.of("a", "c"), controller.cachedKeys());
+            assertEquals(1, stats.get("b").unmounts.get());
+            assertEquals(0, stats.get("a").unmounts.get());
+
+            selected.set("a");
+            ui.commitFrame(64_000_000L);
+            ui.commitFrame(65_000_000L);
+            assertEquals(1, stats.get("a").mounts.get());
+            assertEquals(mountA, stats.get("a").mountIds.getLast());
+            assertEquals("kept draft", draftA.text());
+            assertEquals(List.of("c", "a"), controller.cachedKeys());
+        }
+        assertFalse(controller.isAttached());
+    }
+
+    /// Verifies cacheIf excludes a heavy tab from caching and unmounts it immediately on switch without evicting others.
+    @Test
+    void tabsCacheIfUnmountsHeavyTabImmediatelyWithoutEvictingOthers() {
+        var selected = Signal.of("a");
+        var controller = new KeepAliveController<String>();
+        var stats = new HashMap<String, PanelStats>();
+
+        @SuppressWarnings("unchecked")
+        var tabs = (TabsWidget<String>) Tabs.controlled(
+                List.of(
+                        TabItem.of("a", "A", () -> panelProbe(statsFor(stats, "a"))),
+                        TabItem.of("b", "B", () -> panelProbe(statsFor(stats, "b"))),
+                        TabItem.of("heavy", "Heavy", () -> panelProbe(statsFor(stats, "heavy")))),
+                selected, selected::set)
+                .maxCached(2)
+                .cacheIf(k -> !"heavy".equals(k))
+                .cacheController(controller)
+                .materialize();
+        tabs.bar().animationsEnabled(false);
+
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(420f, 240f), 1f, Color.WHITE);
+            ui.mount(tabs, testEnv());
+            ui.commitFrame(1_000_000L);
+            ui.commitFrame(2_000_000L);
+            MountId mountA = stats.get("a").mountIds.getFirst();
+
+            selected.set("b");
+            ui.commitFrame(16_000_000L);
+            ui.commitFrame(17_000_000L);
+            assertEquals(List.of("a", "b"), controller.cachedKeys());
+
+            selected.set("heavy");
+            ui.commitFrame(32_000_000L);
+            ui.commitFrame(33_000_000L);
+            assertEquals(2, controller.cachedCount());
+            assertEquals(List.of("a", "b"), controller.cachedKeys());
+            assertEquals(1, stats.get("heavy").mounts.get());
+            assertEquals(0, stats.get("heavy").unmounts.get());
+            MountId heavy1 = stats.get("heavy").mountIds.getFirst();
+
+            selected.set("a");
+            ui.commitFrame(48_000_000L);
+            ui.commitFrame(49_000_000L);
+            assertEquals(1, stats.get("heavy").unmounts.get());
+            assertEquals(1, stats.get("a").mounts.get());
+            assertEquals(mountA, stats.get("a").mountIds.getLast());
+            assertEquals(List.of("b", "a"), controller.cachedKeys());
+
+            selected.set("heavy");
+            ui.commitFrame(64_000_000L);
+            ui.commitFrame(65_000_000L);
+            assertEquals(2, stats.get("heavy").mounts.get());
+            assertNotEquals(heavy1, stats.get("heavy").mountIds.getLast());
+        }
+    }
+
+    /// Verifies KeepAliveController works alongside dynamic tab removal and rejects invalid maxCached values.
+    @Test
+    void tabsKeepAliveControllerWorksWithDynamicTabs() {
+        var stats = new HashMap<String, PanelStats>();
+        var tabA = TabItem.of("a", "A", () -> panelProbe(statsFor(stats, "a")));
+        var tabB = TabItem.of("b", "B", () -> panelProbe(statsFor(stats, "b")));
+        var tabC = TabItem.of("c", "C", () -> panelProbe(statsFor(stats, "c")));
+        var items = Signal.of(List.of(tabA, tabB, tabC));
+        var selected = Signal.of("a");
+        var controller = new KeepAliveController<String>();
+
+        assertThrows(IllegalArgumentException.class,
+                () -> Tabs.dynamic(items, selected, selected::set).maxCached(0));
+        assertThrows(IllegalArgumentException.class,
+                () -> TabsWidget.dynamic(items, selected, selected::set).maxCached(-1));
+
+        @SuppressWarnings("unchecked")
+        var tabs = (TabsWidget<String>) Tabs.dynamic(items, selected, selected::set)
+                .maxCached(4)
+                .cacheController(controller)
+                .materialize();
+        tabs.bar().animationsEnabled(false);
+
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(420f, 240f), 1f, Color.WHITE);
+            ui.mount(tabs, testEnv());
+            ui.commitFrame(1_000_000L);
+            ui.commitFrame(2_000_000L);
+
+            selected.set("b");
+            ui.commitFrame(16_000_000L);
+            ui.commitFrame(17_000_000L);
+            selected.set("c");
+            ui.commitFrame(32_000_000L);
+            ui.commitFrame(33_000_000L);
+            assertEquals(List.of("a", "b", "c"), controller.cachedKeys());
+
+            // Dynamically remove tab B; it must prune cleanly from cache.
+            items.set(List.of(tabA, tabC));
+            ui.commitFrame(48_000_000L);
+            ui.commitFrame(49_000_000L);
+            assertEquals(List.of("a", "c"), controller.cachedKeys());
+            assertEquals(1, stats.get("b").unmounts.get());
+
+            // Evict inactive tab A.
+            assertTrue(controller.evict("a"));
+            assertEquals(List.of("c"), controller.cachedKeys());
+            ui.commitFrame(64_000_000L);
+            assertEquals(1, stats.get("a").unmounts.get());
+
+            // Evict active tab C; it must rebuild cleanly with a fresh MountId.
+            MountId mountC1 = stats.get("c").mountIds.getFirst();
+            assertTrue(controller.evict("c"));
+            ui.commitFrame(80_000_000L);
+            assertEquals(1, stats.get("c").unmounts.get());
+            assertEquals(2, stats.get("c").mounts.get());
+            assertNotEquals(mountC1, stats.get("c").mountIds.getLast());
+
+            // Re-add B, visit it, and verify evictInactive clears C while keeping B.
+            items.set(List.of(tabA, tabB, tabC));
+            selected.set("b");
+            ui.commitFrame(96_000_000L);
+            ui.commitFrame(97_000_000L);
+            assertEquals(List.of("c", "b"), controller.cachedKeys());
+            assertEquals(1, controller.evictInactive());
+            assertEquals(List.of("b"), controller.cachedKeys());
+            ui.commitFrame(112_000_000L);
+            assertEquals(2, stats.get("c").unmounts.get());
+
+            // evictAll clears and rebuilds active tab B.
+            MountId mountB2 = stats.get("b").mountIds.getLast();
+            assertEquals(1, controller.evictAll());
+            ui.commitFrame(128_000_000L);
+            assertEquals(2, stats.get("b").unmounts.get());
+            assertNotEquals(mountB2, stats.get("b").mountIds.getLast());
+            assertEquals(List.of("b"), controller.cachedKeys());
+        }
+    }
+
+    /// Verifies static Tabs.of(...).maxCached(2) compiles and mounts cleanly without keep-alive conflicts.
+    @Test
+    void staticTabsMaxCachedMountsCleanly() {
+        var tabs = Tabs.of(
+                List.of(
+                        TabItem.of("one", "One", () -> Text.of("One").materialize()),
+                        TabItem.of("two", "Two", () -> Text.of("Two").materialize())),
+                "one").maxCached(2);
+        try (var ui = new UIRuntime()) {
+            ui.configureViewport(new Size(320f, 160f), 1f, Color.WHITE);
+            ui.mount(tabs, testEnv());
+            ui.commitFrame(1_000_000L);
+            assertEquals(1, ui.root().children().size());
+        }
+    }
+}

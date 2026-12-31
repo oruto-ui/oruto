@@ -1,15 +1,18 @@
 package org.glavo.oruto.core.component;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.glavo.oruto.base.reactive.ReadableSignal;
 import org.glavo.oruto.core.DeferredSignal;
 import org.glavo.oruto.core.DirtyDomain;
+import org.glavo.oruto.core.MountId;
 import org.glavo.oruto.core.internal.CoreInternalAccess;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.IntrinsicContext;
@@ -18,6 +21,7 @@ import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutMetrics;
 import org.glavo.oruto.core.widgets.ActivityMode;
 import org.glavo.oruto.core.widgets.ActivityWidget;
+import org.glavo.oruto.core.widgets.KeepAliveController;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
@@ -37,10 +41,22 @@ public final class SwitchWidget<K> extends Widget {
     private @Nullable Consumer<Boolean> onStale;
     /// Deferred wrapper active while mounted when {@link #deferred} is enabled.
     private @Nullable DeferredSignal<K> deferredSelector;
-    /// Cached hibernating wrappers keyed by visited selector value when {@link #keepAlive} is enabled.
-    private final Map<K, ActivityWidget> cachedBranches = new LinkedHashMap<>();
-    /// Currently visible branch wrapper when {@link #keepAlive} is enabled.
-    private @Nullable ActivityWidget activeBranch;
+    /// Access-order LRU map of cached hibernating wrappers keyed by visited selector value.
+    private final LinkedHashMap<K, ActivityWidget> cachedBranches = new LinkedHashMap<>(16, 0.75f, true);
+    /// Maximum number of cacheable branches retained simultaneously (always {@code >= 1}).
+    private int maxCached = Integer.MAX_VALUE;
+    /// Predicate deciding whether a given selector key may occupy a keep-alive cache slot.
+    private Predicate<? super K> cacheIf = _ -> true;
+    /// Optional imperative controller attached while this switch is mounted.
+    private @Nullable KeepAliveController<K> cacheController;
+    /// Currently visible branch (cached {@link ActivityWidget} or direct uncached {@link Widget}).
+    private @Nullable Widget activeBranch;
+    /// Currently mounted non-cacheable branch, disposed immediately upon switching away.
+    private @Nullable Widget uncachedBranch;
+    /// Forces the active branch to rebuild on the next reconciliation even if its key is unchanged.
+    private boolean forceRebuildActive;
+    /// Marks that {@link #children} must be reconciled against {@link #cachedBranches} and {@link #uncachedBranch}.
+    private boolean childrenSyncNeeded;
     /// Last successfully mounted key.
     private @Nullable K key;
 
@@ -84,6 +100,32 @@ public final class SwitchWidget<K> extends Widget {
         return this;
     }
 
+    /// Limits cached branches to {@code maxCached} using LRU eviction and implicitly enables keep-alive.
+    public SwitchWidget<K> maxCached(int maxCached) {
+        checkBeforeMount();
+        if (maxCached < 1) {
+            throw new IllegalArgumentException("maxCached must be >= 1, got " + maxCached);
+        }
+        this.maxCached = maxCached;
+        this.keepAlive = true;
+        return this;
+    }
+
+    /// Filters which keys may occupy the keep-alive cache and implicitly enables keep-alive.
+    public SwitchWidget<K> cacheIf(Predicate<? super K> predicate) {
+        checkBeforeMount();
+        this.cacheIf = Objects.requireNonNull(predicate, "predicate");
+        this.keepAlive = true;
+        return this;
+    }
+
+    /// Binds an optional {@link KeepAliveController} for imperative eviction and inspection.
+    public SwitchWidget<K> cacheController(@Nullable KeepAliveController<K> controller) {
+        checkBeforeMount();
+        this.cacheController = controller;
+        return this;
+    }
+
     /// Configures whether selector transitions defer branch reconciliation to the next frame.
     public SwitchWidget<K> deferred(boolean enabled) {
         checkBeforeMount();
@@ -124,9 +166,16 @@ public final class SwitchWidget<K> extends Widget {
         return activeBranch == null ? 0f : cx.intrinsic(activeBranch);
     }
 
-    /// Marks the branch for structural evaluation.
+    /// Marks the branch for structural evaluation and attaches any configured cache controller.
     @Override
     void attach() {
+        if (cacheController != null) {
+            var controller = cacheController;
+            MountId attachedId = mountId();
+            controller.attach(this, new CacheTarget());
+            // Capture the active mount generation before TreeReconciler increments mountId on dispose.
+            mountScope().onDispose(() -> controller.detach(this, attachedId));
+        }
         if (deferred) {
             var ds = DeferredSignal.of(host().runtime(), mountScope(), selector);
             deferredSelector = ds;
@@ -146,7 +195,17 @@ public final class SwitchWidget<K> extends Widget {
         }
     }
 
-    /// Changes the branch only when its key changes.
+    /// Collects all currently retained cached wrappers plus any active uncached branch.
+    private @Unmodifiable List<Widget> buildMountedChildrenList() {
+        int size = cachedBranches.size() + (uncachedBranch != null ? 1 : 0);
+        if (size == 0) return List.of();
+        var nextChildren = new ArrayList<Widget>(size);
+        nextChildren.addAll(cachedBranches.values());
+        if (uncachedBranch != null) nextChildren.add(uncachedBranch);
+        return List.copyOf(nextChildren);
+    }
+
+    /// Changes the branch only when its key changes, enforcing bounded LRU and selective caching.
     @Override
     void reconcile() {
         K next = deferredSelector != null ? deferredSelector.peek() : selector.peek();
@@ -158,34 +217,137 @@ public final class SwitchWidget<K> extends Widget {
             }
             return;
         }
-        if (activeBranch != null && Objects.equals(key, next)) {
+        if (!forceRebuildActive && activeBranch != null && Objects.equals(key, next)) {
+            if (childrenSyncNeeded) {
+                childrenSyncNeeded = false;
+                host().replace(this, buildMountedChildrenList());
+            }
             return;
         }
-        @Nullable ActivityWidget target = cachedBranches.get(next);
-        if (target == null) {
+        @Nullable Widget previousActive = activeBranch;
+        boolean cacheable = cacheIf.test(next);
+        boolean structuralChange = childrenSyncNeeded || forceRebuildActive || uncachedBranch != null;
+        childrenSyncNeeded = false;
+        forceRebuildActive = false;
+        if (cacheable) {
+            @Nullable ActivityWidget target = cachedBranches.get(next);
+            if (target == null) {
+                var branch = host().initialize(() -> builder.apply(next).materialize());
+                target = ActivityWidget.of(ActivityMode.VISIBLE, branch);
+                cachedBranches.put(next, target);
+                structuralChange = true;
+                var it = cachedBranches.entrySet().iterator();
+                while (cachedBranches.size() > maxCached && it.hasNext()) {
+                    var eldest = it.next();
+                    // Never evict the branch currently being activated during automatic LRU trimming.
+                    if (!Objects.equals(eldest.getKey(), next)) {
+                        it.remove();
+                    }
+                }
+            }
+            uncachedBranch = null;
+            if (structuralChange) {
+                host().replace(this, buildMountedChildrenList());
+            }
+            if (previousActive instanceof ActivityWidget prevAct && prevAct != target && prevAct.isMounted()) {
+                CoreInternalAccess.setActivityVisible(prevAct, false);
+            }
+            CoreInternalAccess.setActivityVisible(target, true);
+            activeBranch = target;
+            key = next;
+        } else {
             var branch = host().initialize(() -> builder.apply(next).materialize());
-            target = ActivityWidget.of(ActivityMode.VISIBLE, branch);
-            var nextChildren = new java.util.ArrayList<Widget>(cachedBranches.size() + 1);
-            nextChildren.addAll(cachedBranches.values());
-            nextChildren.add(target);
-            host().replace(this, List.copyOf(nextChildren));
-            cachedBranches.put(next, target);
+            uncachedBranch = branch;
+            host().replace(this, buildMountedChildrenList());
+            if (previousActive instanceof ActivityWidget prevAct && prevAct.isMounted()) {
+                CoreInternalAccess.setActivityVisible(prevAct, false);
+            }
+            activeBranch = branch;
+            key = next;
         }
-        for (var entry : cachedBranches.entrySet()) {
-            CoreInternalAccess.setActivityVisible(entry.getValue(), Objects.equals(entry.getKey(), next));
-        }
-        activeBranch = target;
-        key = next;
         host().markDirtyInternal(this, DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask() | DirtyDomain.SEMANTICS.mask());
     }
 
-    /// Releases the selection, cached branches, and generated description.
+    /// Releases the selection, cached branches, uncached slot, and generated description.
     @Override
     void detach() {
         deferredSelector = null;
         cachedBranches.clear();
+        uncachedBranch = null;
         activeBranch = null;
         key = null;
+        forceRebuildActive = false;
+        childrenSyncNeeded = false;
         clearGenerated();
+    }
+
+    /// Imperative keep-alive cache binding exposed through {@link KeepAliveController}.
+    @NotNullByDefault
+    private final class CacheTarget implements KeepAliveController.Target<K> {
+        /// Evicts {@code targetKey}, scheduling a fresh remount if it is currently active.
+        @Override
+        public boolean evict(K targetKey) {
+            checkMutation();
+            boolean isActive = activeBranch != null && Objects.equals(key, targetKey);
+            boolean removed = cachedBranches.remove(targetKey) != null;
+            if (!removed && !isActive) return false;
+            if (isActive) {
+                forceRebuildActive = true;
+            }
+            childrenSyncNeeded = true;
+            host().structure(SwitchWidget.this);
+            return true;
+        }
+
+        /// Evicts all cached branches except the currently active key.
+        @Override
+        public int evictInactive() {
+            checkMutation();
+            int evicted = 0;
+            var it = cachedBranches.entrySet().iterator();
+            while (it.hasNext()) {
+                var entry = it.next();
+                if (activeBranch == null || !Objects.equals(entry.getKey(), key)) {
+                    it.remove();
+                    evicted++;
+                }
+            }
+            if (evicted > 0) {
+                childrenSyncNeeded = true;
+                host().structure(SwitchWidget.this);
+            }
+            return evicted;
+        }
+
+        /// Evicts all cached branches and schedules a fresh remount of the active branch.
+        @Override
+        public int evictAll() {
+            checkMutation();
+            int evicted = cachedBranches.size();
+            cachedBranches.clear();
+            if (activeBranch != null) {
+                if (uncachedBranch != null) {
+                    evicted++;
+                }
+                forceRebuildActive = true;
+            }
+            if (evicted > 0) {
+                childrenSyncNeeded = true;
+                host().structure(SwitchWidget.this);
+            }
+            return evicted;
+        }
+
+        /// Returns the number of cached branches, excluding any non-cacheable active branch.
+        @Override
+        public int cachedCount() {
+            return cachedBranches.size();
+        }
+
+        /// Returns a snapshot of cached keys in LRU-to-MRU order.
+        @Override
+        public @Unmodifiable List<K> cachedKeys() {
+            return List.copyOf(cachedBranches.keySet());
+        }
     }
 }
