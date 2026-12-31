@@ -1,0 +1,408 @@
+package org.glavo.oruto.render.cpu.internal.tile;
+
+import java.lang.foreign.MemorySegment;
+import org.glavo.oruto.base.color.Color;
+import org.glavo.oruto.base.color.ColorManagementPolicy;
+import org.glavo.oruto.base.color.ColorMapping;
+import org.glavo.oruto.base.color.ColorSpace;
+import org.glavo.oruto.scene.resource.SceneAlphaMode;
+import org.glavo.oruto.scene.resource.ScenePixelFormat;
+import org.glavo.oruto.spi.surface.SurfaceRotation;
+import org.jetbrains.annotations.NotNullByDefault;
+import org.jetbrains.annotations.Unmodifiable;
+
+import static java.lang.foreign.ValueLayout.JAVA_BYTE;
+
+/// Encodes composited linear RGBA tile planes into 8-bit, FP16, or packed target formats with
+/// optional color management, Bayer dithering, and L1-resident rotated scanout writeback.
+@NotNullByDefault
+final class TilePixelOutput {
+    /// Centered thresholds in units of one output code.
+    private static final float @Unmodifiable [] BAYER4 = thresholds();
+
+    /// One encoded output row scratch buffer.
+    private byte[] row = new byte[128];
+    /// L1-resident scratch buffer used to transpose a single tile before flushing rotated scanlines.
+    private byte[] rotatedTile = new byte[0];
+    /// Reusable RGB triplet for zero-allocation color-managed output encoding.
+    private final float[] rgbScratch = new float[3];
+
+    /// Builds a zero-mean 4 by 4 Bayer matrix.
+    private static float @Unmodifiable [] thresholds() {
+        float[] matrix = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+        for (int i = 0; i < matrix.length; i++) matrix[i] = (matrix[i] + 0.5f) / 16 - 0.5f;
+        return matrix;
+    }
+
+    /// Fills a uniform-color tile directly into the destination segment.
+    void writeUniform(TileOutput target, float[] color, int x, int y, int right, int bottom) {
+        int bpp = target.format.bytesPerPixel();
+        if (bpp == 8) encodeFloat16Row(target, color, 0, 8);
+        else encodeRow(target, color, 0, 4);
+        int bytes = (right - x) * bpp;
+        if (row.length < bytes) {
+            byte[] grown = new byte[bytes];
+            System.arraycopy(row, 0, grown, 0, bpp);
+            row = grown;
+        }
+        for (int n = bpp; n < bytes; n *= 2) System.arraycopy(row, 0, row, n, Math.min(n, bytes - n));
+        long offset = target.offset + (long) y * target.stride + (long) x * bpp;
+        for (int j = y; j < bottom; j++, offset += target.stride) {
+            MemorySegment.copy(row, 0, target.storage, JAVA_BYTE, offset, bytes);
+        }
+    }
+
+    /// Copies only the central output rectangle to the borrowed strided target.
+    void write(TileOutput target, float[] data, int x0, int y0, int tileWidth, int x, int y, int w, int h) {
+        if (!target.format.hasAlpha() && target.damage != null && target.damage.size() > 1) {
+            for (var clip : target.damage.rects()) {
+                int l = Math.max(x, clip.x()), a = Math.max(y, clip.y());
+                int r = Math.min(x + w, clip.right()), b = Math.min(y + h, clip.bottom());
+                if (l < r && a < b) writeRect(target, data, x0, y0, tileWidth, l, a, r - l, b - a);
+            }
+        } else {
+            writeRect(target, data, x0, y0, tileWidth, x, y, w, h);
+        }
+    }
+
+    /// Encodes one contiguous portion of the central output.
+    private void writeRect(TileOutput target, float[] data, int x0, int y0, int tileWidth,
+                           int x, int y, int w, int h) {
+        if (target.rotation != SurfaceRotation.DEGREES_0) {
+            writeRotatedRect(target, data, x0, y0, tileWidth, x, y, w, h);
+            return;
+        }
+        int bpp = target.format.bytesPerPixel();
+        int end = Math.min(x + w, target.right);
+        x = Math.max(x, target.left);
+        if (end <= x) return;
+        int bytes = (end - x) * bpp;
+        if (row.length < bytes) row = new byte[bytes];
+        for (int j = Math.max(y, target.top); j < Math.min(y + h, target.bottom); j++) {
+            int p = 4 * ((j - y0) * tileWidth + x - x0);
+            if (bpp == 8) encodeFloat16Row(target, data, p, bytes);
+            else if (bpp == 4) encodeRow(target, data, p, bytes);
+            else packedRow(target, data, p, x, j, bytes);
+            MemorySegment.copy(row, 0, target.storage, JAVA_BYTE,
+                    target.offset + (long) j * target.stride + (long) x * bpp, bytes);
+        }
+    }
+
+    /// Transposes or flips a rendered tile inside L1-resident scratch storage before copying scanout rows.
+    private void writeRotatedRect(TileOutput target, float[] data, int x0, int y0, int tileWidth,
+                                  int x, int y, int w, int h) {
+        int bpp = target.format.bytesPerPixel();
+        int startX = Math.max(x, target.left);
+        int endX = Math.min(x + w, target.right);
+        int startY = Math.max(y, target.top);
+        int endY = Math.min(y + h, target.bottom);
+        if (endX <= startX || endY <= startY) return;
+        int rw = endX - startX;
+        int rh = endY - startY;
+        int rowBytes = rw * bpp;
+        if (row.length < rowBytes) row = new byte[rowBytes];
+        int totalBytes = rowBytes * rh;
+        if (rotatedTile.length < totalBytes) rotatedTile = new byte[totalBytes];
+        var rot = target.rotation;
+        int scanRowBytes;
+        int scanRows;
+        int scanX;
+        int scanY;
+        switch (rot) {
+            case DEGREES_90 -> {
+                scanRowBytes = rh * bpp;
+                scanRows = rw;
+                scanX = target.height - endY;
+                scanY = startX;
+                for (int j = startY; j < endY; j++) {
+                    encodeOutputRow(target, data, x0, y0, tileWidth, startX, j, rowBytes, bpp);
+                    int dstColByte = (endY - 1 - j) * bpp;
+                    copyColumn(row, rotatedTile, rw, bpp, scanRowBytes, dstColByte, false);
+                }
+            }
+            case DEGREES_180 -> {
+                scanRowBytes = rowBytes;
+                scanRows = rh;
+                scanX = target.width - endX;
+                scanY = target.height - endY;
+                for (int j = startY; j < endY; j++) {
+                    encodeOutputRow(target, data, x0, y0, tileWidth, startX, j, rowBytes, bpp);
+                    int dstRowOffset = (endY - 1 - j) * scanRowBytes;
+                    copyReversedRow(row, rotatedTile, rw, bpp, dstRowOffset);
+                }
+            }
+            case DEGREES_270 -> {
+                scanRowBytes = rh * bpp;
+                scanRows = rw;
+                scanX = startY;
+                scanY = target.width - endX;
+                for (int j = startY; j < endY; j++) {
+                    encodeOutputRow(target, data, x0, y0, tileWidth, startX, j, rowBytes, bpp);
+                    int dstColByte = (j - startY) * bpp;
+                    copyColumn(row, rotatedTile, rw, bpp, scanRowBytes, dstColByte, true);
+                }
+            }
+            default -> throw new AssertionError(rot);
+        }
+        long base = target.offset + (long) scanY * target.stride + (long) scanX * bpp;
+        for (int r = 0; r < scanRows; r++) {
+            MemorySegment.copy(rotatedTile, r * scanRowBytes, target.storage, JAVA_BYTE,
+                    base + (long) r * target.stride, scanRowBytes);
+        }
+    }
+
+    /// Encodes one rendered scanline segment into {@link #row}.
+    private void encodeOutputRow(TileOutput target, float[] data, int x0, int y0, int tileWidth,
+                                 int x, int y, int bytes, int bpp) {
+        int p = 4 * ((y - y0) * tileWidth + x - x0);
+        if (bpp == 8) encodeFloat16Row(target, data, p, bytes);
+        else if (bpp == 4) encodeRow(target, data, p, bytes);
+        else packedRow(target, data, p, x, y, bytes);
+    }
+
+    /// Encodes additive excess separately from the associated contribution.
+    private static byte encodePremul(float premul, float alpha) {
+        if (alpha == 1 || alpha == 0) return (byte) Color.linearToSRGB8(premul);
+        if (premul <= alpha) return (byte) Color.linearToPremultipliedSRGB8(premul / alpha, alpha);
+        return (byte) Math.round(Math.min(1f, alpha + Color.linearToSRGB(premul - alpha)) * 255);
+    }
+
+    /// Quantizes a linear channel, saturating out-of-gamut output.
+    private static byte linear(float v) {
+        return (byte) Math.round(Math.clamp(v, 0f, 1f) * 255);
+    }
+
+    /// Encodes one opaque row without consulting the alpha plane.
+    private void opaqueRow(float[] data, int p, int bytes, int red, boolean srgb) {
+        int blue = 2 - red;
+        for (int i = 0; i < bytes; i += 4, p += 4) {
+            row[i] = srgb ? (byte) Color.linearToSRGB8(data[p + red]) : linear(data[p + red]);
+            row[i + 1] = srgb ? (byte) Color.linearToSRGB8(data[p + 1]) : linear(data[p + 1]);
+            row[i + 2] = srgb ? (byte) Color.linearToSRGB8(data[p + blue]) : linear(data[p + blue]);
+            row[i + 3] = (byte) 255;
+        }
+    }
+
+    /// Preserves premultiplication in the target transfer space.
+    private void associatedRow(float[] data, int p, int bytes, int red, boolean srgb) {
+        int blue = 2 - red;
+        if (!srgb) {
+            for (int i = 0; i < bytes; i += 4, p += 4) {
+                row[i] = linear(data[p + red]);
+                row[i + 1] = linear(data[p + 1]);
+                row[i + 2] = linear(data[p + blue]);
+                row[i + 3] = linear(data[p + 3]);
+            }
+            return;
+        }
+        for (int i = 0; i < bytes; i += 4, p += 4) {
+            float alpha = Math.clamp(data[p + 3], 0f, 1f);
+            row[i] = encodePremul(data[p + red], alpha);
+            row[i + 1] = encodePremul(data[p + 1], alpha);
+            row[i + 2] = encodePremul(data[p + blue], alpha);
+            row[i + 3] = (byte) Math.round(alpha * 255);
+        }
+    }
+
+    /// Removes linear premultiplication before converting to the output color space.
+    private void straightRow(float[] data, int p, int bytes, int red, boolean srgb) {
+        int blue = 2 - red;
+        for (int i = 0; i < bytes; i += 4, p += 4) {
+            float alpha = Math.clamp(data[p + 3], 0f, 1f);
+            float k = alpha == 0 ? 0 : 1 / alpha;
+            float r = data[p + red] * k, g = data[p + 1] * k, b = data[p + blue] * k;
+            row[i] = srgb ? (byte) Color.linearToSRGB8(r) : linear(r);
+            row[i + 1] = srgb ? (byte) Color.linearToSRGB8(g) : linear(g);
+            row[i + 2] = srgb ? (byte) Color.linearToSRGB8(b) : linear(b);
+            row[i + 3] = (byte) Math.round(alpha * 255);
+        }
+    }
+
+    /// Encodes the requested number of 4-byte pixels in the target layout.
+    private void encodeRow(TileOutput target, float[] data, int p, int bytes) {
+        if (target.needsColorResolve) {
+            managedRow8(target, data, p, bytes);
+            return;
+        }
+        switch (target.alpha) {
+            case OPAQUE -> opaqueRow(data, p, bytes, target.red, target.srgb);
+            case PREMULTIPLIED -> associatedRow(data, p, bytes, target.red, target.srgb);
+            case STRAIGHT -> straightRow(data, p, bytes, target.red, target.srgb);
+        }
+    }
+
+    /// Encodes 4-byte rows through {@link ColorMapping} for wide-gamut, HDR, or bypass targets.
+    private void managedRow8(TileOutput target, float[] data, int p, int bytes) {
+        int red = target.red;
+        boolean opaque = target.alpha == SceneAlphaMode.OPAQUE;
+        boolean premul = target.alpha == SceneAlphaMode.PREMULTIPLIED;
+        float headroom = target.targetHeadroom;
+        float peak = target.contentPeak;
+        float whiteNits = target.sdrWhiteNits;
+        var mode = target.toneMapping;
+        var policy = target.policy;
+        var space = target.colorSpace;
+        for (int i = 0; i < bytes; i += 4, p += 4) {
+            float a = opaque ? 1f : Math.clamp(data[p + 3], 0f, 1f);
+            float invA = (opaque || a == 1f) ? 1f : (a > 0f ? 1f / a : 0f);
+            float r = data[p] * invA;
+            float g = data[p + 1] * invA;
+            float b = data[p + 2] * invA;
+            ColorMapping.encodeExtendedLinearToTarget(r, g, b, space, headroom, peak, whiteNits,
+                    mode, policy, rgbScratch, 0);
+            float outR = rgbScratch[0], outG = rgbScratch[1], outB = rgbScratch[2];
+            if (policy == ColorManagementPolicy.EXACT_BYPASS
+                    && (space == ColorSpace.SRGB || space == ColorSpace.DISPLAY_P3)) {
+                outR = Color.linearToSRGB(Math.clamp(outR, 0f, 1f));
+                outG = Color.linearToSRGB(Math.clamp(outG, 0f, 1f));
+                outB = Color.linearToSRGB(Math.clamp(outB, 0f, 1f));
+            }
+            if (premul && a < 1f) {
+                outR *= a;
+                outG *= a;
+                outB *= a;
+            }
+            if (red == 0) {
+                row[i] = linear(outR);
+                row[i + 1] = linear(outG);
+                row[i + 2] = linear(outB);
+            } else {
+                row[i] = linear(outB);
+                row[i + 1] = linear(outG);
+                row[i + 2] = linear(outR);
+            }
+            row[i + 3] = opaque ? (byte) 255 : (byte) Math.round(a * 255);
+        }
+    }
+
+    /// Encodes IEEE 754 binary16 RGBA rows without clamping extended-range channels to [0, 1].
+    private void encodeFloat16Row(TileOutput target, float[] data, int p, int bytes) {
+        boolean opaque = target.alpha == SceneAlphaMode.OPAQUE;
+        boolean premul = target.alpha == SceneAlphaMode.PREMULTIPLIED;
+        float headroom = target.targetHeadroom;
+        float peak = target.contentPeak;
+        float whiteNits = target.sdrWhiteNits;
+        var mode = target.toneMapping;
+        var policy = target.policy;
+        var space = target.colorSpace;
+        for (int i = 0; i < bytes; i += 8, p += 4) {
+            float a = opaque ? 1f : Math.clamp(data[p + 3], 0f, 1f);
+            float invA = (opaque || a == 1f) ? 1f : (a > 0f ? 1f / a : 0f);
+            float r = data[p] * invA;
+            float g = data[p + 1] * invA;
+            float b = data[p + 2] * invA;
+            if (policy == ColorManagementPolicy.MANAGED || space != ColorSpace.EXTENDED_LINEAR_SRGB) {
+                ColorMapping.encodeExtendedLinearToTarget(r, g, b, space, headroom, peak, whiteNits,
+                        mode, policy, rgbScratch, 0);
+                r = rgbScratch[0];
+                g = rgbScratch[1];
+                b = rgbScratch[2];
+            }
+            if (premul && a < 1f) {
+                r *= a;
+                g *= a;
+                b *= a;
+            }
+            short hr = Float.floatToFloat16(r);
+            short hg = Float.floatToFloat16(g);
+            short hb = Float.floatToFloat16(b);
+            short ha = Float.floatToFloat16(a);
+            row[i] = (byte) hr;
+            row[i + 1] = (byte) (hr >>> 8);
+            row[i + 2] = (byte) hg;
+            row[i + 3] = (byte) (hg >>> 8);
+            row[i + 4] = (byte) hb;
+            row[i + 5] = (byte) (hb >>> 8);
+            row[i + 6] = (byte) ha;
+            row[i + 7] = (byte) (ha >>> 8);
+        }
+    }
+
+    /// Quantizes in the destination transfer space.
+    private static int quantize(float linear, boolean srgb, int max, float dither) {
+        float value = Math.clamp(linear, 0f, 1f);
+        if (srgb) value = Color.linearToSRGB(value);
+        return Math.clamp(Math.round(value * max + dither), 0, max);
+    }
+
+    /// Keeps dither phase anchored to the physical display across damage and tile boundaries.
+    private void packedRow(TileOutput target, float[] data, int p, int x, int y, int bytes) {
+        for (int i = 0; i < bytes; x++, p += 4) {
+            float d = target.dither ? BAYER4[((y & 3) << 2) | (x & 3)] : 0;
+            if (target.format == ScenePixelFormat.RGB565 || target.format == ScenePixelFormat.RGB565_SWAPPED) {
+                int packed = quantize(data[p], target.srgb, 31, d) << 11
+                        | quantize(data[p + 1], target.srgb, 63, d) << 5
+                        | quantize(data[p + 2], target.srgb, 31, d);
+                if (target.format == ScenePixelFormat.RGB565_SWAPPED) {
+                    row[i++] = (byte) (packed >>> 8);
+                    row[i++] = (byte) packed;
+                } else {
+                    row[i++] = (byte) packed;
+                    row[i++] = (byte) (packed >>> 8);
+                }
+            } else {
+                float luma = 0.2126f * data[p] + 0.7152f * data[p + 1] + 0.0722f * data[p + 2];
+                row[i++] = (byte) quantize(luma, target.srgb, 255, d);
+            }
+        }
+    }
+
+    /// Scatters one encoded horizontal row into a transposed column of the L1 tile buffer.
+    private static void copyColumn(byte[] src, byte[] dst, int pixels, int bpp,
+                                   int dstStride, int dstColByte, boolean reverseRows) {
+        if (bpp == 4) {
+            for (int k = 0; k < pixels; k++) {
+                int s = k << 2;
+                int d = (reverseRows ? pixels - 1 - k : k) * dstStride + dstColByte;
+                dst[d] = src[s];
+                dst[d + 1] = src[s + 1];
+                dst[d + 2] = src[s + 2];
+                dst[d + 3] = src[s + 3];
+            }
+        } else if (bpp == 2) {
+            for (int k = 0; k < pixels; k++) {
+                int s = k << 1;
+                int d = (reverseRows ? pixels - 1 - k : k) * dstStride + dstColByte;
+                dst[d] = src[s];
+                dst[d + 1] = src[s + 1];
+            }
+        } else if (bpp == 1) {
+            for (int k = 0; k < pixels; k++) {
+                dst[(reverseRows ? pixels - 1 - k : k) * dstStride + dstColByte] = src[k];
+            }
+        } else {
+            for (int k = 0; k < pixels; k++) {
+                System.arraycopy(src, k * bpp, dst, (reverseRows ? pixels - 1 - k : k) * dstStride + dstColByte, bpp);
+            }
+        }
+    }
+
+    /// Reverses one encoded row horizontally into the rotated L1 tile buffer.
+    private static void copyReversedRow(byte[] src, byte[] dst, int pixels, int bpp, int dstRowOffset) {
+        if (bpp == 4) {
+            for (int k = 0; k < pixels; k++) {
+                int s = k << 2;
+                int d = dstRowOffset + ((pixels - 1 - k) << 2);
+                dst[d] = src[s];
+                dst[d + 1] = src[s + 1];
+                dst[d + 2] = src[s + 2];
+                dst[d + 3] = src[s + 3];
+            }
+        } else if (bpp == 2) {
+            for (int k = 0; k < pixels; k++) {
+                int s = k << 1;
+                int d = dstRowOffset + ((pixels - 1 - k) << 1);
+                dst[d] = src[s];
+                dst[d + 1] = src[s + 1];
+            }
+        } else if (bpp == 1) {
+            for (int k = 0; k < pixels; k++) {
+                dst[dstRowOffset + (pixels - 1 - k)] = src[k];
+            }
+        } else {
+            for (int k = 0; k < pixels; k++) {
+                System.arraycopy(src, k * bpp, dst, dstRowOffset + (pixels - 1 - k) * bpp, bpp);
+            }
+        }
+    }
+}

@@ -5,37 +5,21 @@ import org.glavo.oruto.base.reactive.IntSignal;
 import org.glavo.oruto.base.reactive.ReactiveContext;
 import org.glavo.oruto.base.reactive.Signal;
 import org.glavo.oruto.core.animation.AnimationTransaction;
-import org.glavo.oruto.core.animation.TransactionPolicy;
 import org.glavo.oruto.core.CommitPhase;
 import org.glavo.oruto.core.CommitPhaseViolationException;
 import org.glavo.oruto.core.CommitScheduler;
 import org.glavo.oruto.core.DirtyDomain;
 import org.glavo.oruto.core.LayoutPhaseHook;
-import org.glavo.oruto.core.MountId;
 import org.glavo.oruto.core.ProjectionPhaseHook;
 import org.glavo.oruto.core.UIRuntime;
 import org.glavo.oruto.core.environment.Environment;
 import org.glavo.oruto.core.layout.BoxConstraints;
 import org.glavo.oruto.core.layout.LayoutContext;
 import org.glavo.oruto.core.layout.LayoutEngine;
-import org.glavo.oruto.core.layout.LayoutGeometry;
 import org.glavo.oruto.core.layout.LayoutMetrics;
-import org.glavo.oruto.core.scroll.AxisScrollPosition;
-import org.glavo.oruto.core.scroll.ScrollableViewport;
-import org.glavo.oruto.core.style.StyleKey;
-import org.glavo.oruto.core.style.StyleResolver;
-import org.glavo.oruto.core.style.StyleSheet;
-import org.glavo.oruto.core.widgets.RichTextWidget;
-import org.glavo.oruto.core.internal.CompositionAttachment;
 import org.glavo.oruto.core.internal.CoreInternalAccess;
 import org.glavo.oruto.core.internal.PaintOrder;
-import org.glavo.oruto.core.input.HitTestPolicy;
-import java.util.Comparator;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -47,44 +31,21 @@ import static org.glavo.oruto.core.CommitPhase.*;
 /// Tree ownership and reconciliation shared by the commit phases. Only UIRuntime can drive them.
 @NotNullByDefault
 public abstract sealed class WidgetHost implements CommitScheduler permits UIRuntime {
-    /// Work captured for a particular mount, never for a later reuse of the same node.
-    @NotNullByDefault
-    private record Job(Widget widget, MountId id, Runnable action, @Nullable AnimationTransaction transaction) {}
-
-    /// Origins of tree mutations awaiting publication. Null shadows an unrelated ancestor mutation.
-    private final Map<Widget, @Nullable AnimationTransaction> commitTransactions = new IdentityHashMap<>();
+    /// Coordinates dirty queues, subtree paint flags, overlay stacking ranks, and hit-geometry invalidation.
+    private final DirtyTracker dirtyTracker = new DirtyTracker();
+    /// Coordinates style dirty queues, incremental inheritance, active transitions, and transactions.
+    private final StyleResolutionPass stylePass = new StyleResolutionPass();
+    /// Owns mount attachment, generation-safe disposal, effect/edit draining, and selector reconciliation.
+    private final TreeReconciler reconciler = new TreeReconciler();
 
     /// The current reactive origin follows nested batches and scheduler callbacks on this writer.
     private static @Nullable AnimationTransaction activeTransaction() {
-        return ReactiveContext.mutationCause() instanceof AnimationTransaction tx ? tx : null;
-    }
-
-    /// An ancestor may suppress implicit motion even when a descendant owns the changed binding.
-    private static TransactionPolicy effectivePolicy(Widget node) {
-        var result = TransactionPolicy.INHERIT;
-        for (@Nullable Widget current = node; current != null; current = current.parent) {
-            var policy = current.transactionPolicy();
-            if (policy == TransactionPolicy.DISABLE_ALL) return policy;
-            if (policy == TransactionPolicy.IGNORE_IMPLICIT) result = policy;
-        }
-        return result;
+        return StyleResolutionPass.activeTransaction();
     }
 
     /// Finds the closest tagged mutation, applying all policy boundaries above it.
     final @Nullable AnimationTransaction effectiveTransaction(Widget node) {
-        return transactionFor(node, effectivePolicy(node));
-    }
-
-    /// Suppression crosses an implicit-motion boundary while transition specifications do not.
-    private @Nullable AnimationTransaction transactionFor(Widget node, TransactionPolicy policy) {
-        if (policy == TransactionPolicy.DISABLE_ALL) return AnimationTransaction.DISABLED;
-        if (commitTransactions.isEmpty()) return null;
-        for (@Nullable Widget current = node; current != null; current = current.parent) {
-            if (!commitTransactions.containsKey(current)) continue;
-            @Nullable var tx = commitTransactions.get(current);
-            return tx == null || tx.disablesAnimation() || policy == TransactionPolicy.INHERIT ? tx : null;
-        }
-        return null;
+        return stylePass.effectiveTransaction(node);
     }
 
     /// A new suppression boundary must also retire previously cached descendant transitions.
@@ -97,10 +58,6 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
     private final Thread writer = Thread.currentThread();
     /// The shared parent allows mounted scopes to move independently of tree links.
     private final EffectScope lifetime = new EffectScope();
-    /// Invalidated leaf jobs and deferred tree mutations.
-    private final ArrayDeque<Job> effects = new ArrayDeque<>(), edits = new ArrayDeque<>();
-    /// Node to subscription ownership for phase-two failures.
-    private final Map<EffectScope, Widget> owners = new IdentityHashMap<>();
     /// Current logical root.
     private @Nullable Widget root;
     /// Pending root request, including explicit unmount.
@@ -117,22 +74,18 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
     private @Nullable Widget previous;
     /// Distinguishes first mount from an unchanged tree.
     private boolean staged;
-    /// Restored if staging a new root fails.
-    private boolean previousStyleActive;
     /// A failed live root cannot be published again until explicitly replaced.
     private boolean blocked;
-    /// Reference counts of subtrees currently being retired by active replace() calls.
-    private final Map<Widget, Integer> retiringCounts = new IdentityHashMap<>();
-    /// Stack of rollback callback lists for nested replace() transactions.
-    private final ArrayDeque<List<Runnable>> replaceRollbacks = new ArrayDeque<>();
+    /// Coordinates transactional replace() staging, rollback hooks, and ErrorBoundary recovery.
+    private final MountTransactionCoordinator mountTx = new MountTransactionCoordinator();
+    /// Coordinates budgeted virtualization realization, slot recycling, and MovableContent reparenting.
+    private final VirtualSlotCoordinator virtualSlots = new VirtualSlotCoordinator();
     /// Mount currently registering work for phase eight.
     private @Nullable EffectScope callbackOwner;
     /// The only framework source permitted to update a retained keyed row.
     private @Nullable Object authorized;
     /// A component may only initialize sources born inside its own build.
     private boolean building;
-    /// Whether dormant style transitions still require a sample.
-    protected boolean styleActive;
     /// Current guarded phase.
     protected CommitPhase phase = IDLE;
     /// Union of pending domains, consumed only on successful publication.
@@ -143,14 +96,8 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
     protected long compositionTimeNanos;
     /// Active node in phase five.
     private @Nullable Widget measuring;
-    /// Prevents nested viewport capabilities.
-    private boolean realizing;
-    /// Active viewport whose newly realized style failures may not escape to outer boundaries.
-    private @Nullable Widget realizingRoot;
-    /// Continuations from budgeted viewports are activated only after clearing this frame.
-    private final List<Widget> continuations = new ArrayList<>();
     /// Retains measurement caches for the active bindings.
-    private final LayoutEngine engine = new LayoutEngine(this::measureNode, continuations::add, this::recoverMeasurement, this::markSubtreePaintDirty);
+    private final LayoutEngine engine = new LayoutEngine(this::measureNode, virtualSlots::enqueueContinuation, this::recoverMeasurement, this::markSubtreePaintDirty);
     /// Installed layout seam.
     private LayoutPhaseHook layout = (node, time) -> {};
     /// Whether a non-default layout hook is installed.
@@ -159,8 +106,6 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
     private ProjectionPhaseHook projection = (node, time) -> {};
     /// Whether a non-default projection hook is installed.
     private boolean hasProjectionHook;
-    /// Host cleanup, for example releasing focus and pointer capture.
-    private Consumer<Widget> release = node -> {};
 
     /// Creates an empty tree on the current thread.
     protected WidgetHost() {}
@@ -259,7 +204,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
     /// Called once per retiring binding, including rollback.
     public final void setUnmountHook(Consumer<Widget> hook) {
         checkExternalMutation();
-        release = Objects.requireNonNull(hook);
+        reconciler.setReleaseHook(hook);
     }
 
     /// Installs the phase-five callback.
@@ -326,14 +271,14 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
     /// Bindings may be registered only for the mount under construction.
     final void checkBinding(Widget widget) {
         checkThread();
-        if (callbackOwner != widget.mountScope || !(phase == STRUCTURAL_RECONCILIATION || realizing)) {
+        if (callbackOwner != widget.mountScope || !(phase == STRUCTURAL_RECONCILIATION || virtualSlots.isRealizing())) {
             throw new CommitPhaseViolationException(phase, "Registering a binding outside mount");
         }
     }
 
     /// Internal binding invalidation, including retained row updates before measurement.
     final void bindingChanged(Widget widget) {
-        selectors.put(widget, true);
+        reconciler.markSelectorDirty(widget);
         dirty(widget, DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask());
     }
 
@@ -405,7 +350,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
                 return;
             }
             if (building && local) return;
-        } else if (realizing && building && local) {
+        } else if (virtualSlots.isRealizing() && building && local) {
             return;
         }
         throw new CommitPhaseViolationException(phase, "Reactive mutation");
@@ -446,86 +391,44 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
     /// Framework scheduling preserves unrelated domains through recovery.
     private void dirty(Widget node, int mask) {
         if (mask == 0) return;
-        // Scheduling alone is tentative. The eventual effect can still coalesce further writes.
-        if (!ticking && phase != STYLE_RESOLUTION && phase != LAYOUT_AND_SNAP && mask != DirtyDomain.REACTIVE.mask()) {
-            @Nullable var tx = activeTransaction();
-            int mutations = DirtyDomain.STYLE.mask() | DirtyDomain.LAYOUT.mask() | DirtyDomain.STRUCTURE.mask();
-            if (tx != null || phase != STRUCTURAL_RECONCILIATION && (mask & mutations) != 0) {
-                commitTransactions.put(node, tx);
-            }
-        }
-        if (node.isViewportClipBoundary()
-                || node instanceof org.glavo.oruto.core.control.Control<?, ?> control && control.hasDynamicHitGeometry()) {
-            hitGeometryDirty = true;
-        }
-        if (!node.queuedDirty) {
-            node.queuedDirty = true;
-            dirtyNodes.add(node);
-        }
-        if ((mask & DirtyDomain.STYLE.mask()) != 0 && !node.queuedStyle) {
-            node.queuedStyle = true;
-            dirtyStyleNodes.add(node);
-        }
-        if ((mask & (DirtyDomain.LAYOUT.mask() | DirtyDomain.STRUCTURE.mask())) != 0) engine.markNeedsLayout(node);
-        if ((mask & (DirtyDomain.PAINT.mask() | DirtyDomain.LAYOUT.mask() | DirtyDomain.STRUCTURE.mask())) != 0) {
-            markSubtreePaintDirty(node);
-        }
-        syncOverlayRank(node);
-        node.dirtyMask |= mask;
+        stylePass.recordMutation(node, mask, ticking, phase);
+        dirtyTracker.mark(node, mask, stylePass, engine);
         markPending(mask);
     }
 
-    /// Mounts with pending domain bits.
-    private final ArrayList<Widget> dirtyNodes = new ArrayList<>();
-    /// Paths requiring projection.
-    private final ArrayList<Widget> paintDirtyNodes = new ArrayList<>();
-    /// Mounts awaiting style resolution.
-    private final ArrayList<Widget> dirtyStyleNodes = new ArrayList<>();
-    /// Active style transitions.
-    private final Map<Widget, Boolean> animatingStyleNodes = new IdentityHashMap<>();
-    /// Elevated branches, excluding ordinary content.
-    private final Map<Widget, Integer> rankedOverlayNodes = new IdentityHashMap<>();
-    /// Parent-first work shared between phases.
-    private final ArrayList<Widget> workScratch = new ArrayList<>();
-    /// Distinguishes overlapping style invalidations.
-    private long stylePass;
-    /// Nodes considered in this style phase.
-    protected int lastStyleResolvedNodes;
-
     /// Invalidates the next input projection.
     final void markHitGeometryDirty() {
-        hitGeometryDirty = true;
+        dirtyTracker.hitGeometryDirty = true;
+    }
+
+    /// Whether input geometry must be rebuilt on the next projection.
+    protected final boolean isHitGeometryDirty() {
+        return dirtyTracker.hitGeometryDirty;
+    }
+
+    /// Marks input geometry clean after publishing a projection.
+    protected final void clearHitGeometryDirty() {
+        dirtyTracker.hitGeometryDirty = false;
+    }
+
+    /// Whether dormant style transitions still require a sample.
+    protected final boolean isStyleActive() {
+        return stylePass.styleActive;
+    }
+
+    /// Nodes considered in the most recent style resolution pass.
+    protected final int lastStyleResolvedNodes() {
+        return stylePass.lastStyleResolvedNodes;
     }
 
     /// Marks each affected ancestor once.
     protected final void markSubtreePaintDirty(Widget node) {
-        for (@Nullable Widget w = node; w != null && !w.subtreePaintDirty; w = w.parent) {
-            w.subtreePaintDirty = true;
-            paintDirtyNodes.add(w);
-        }
-    }
-
-    /// Computes the direct overlay stacking rank for a widget (`0` normal, `1` overlay, `2` high overlay, `3` modal).
-    private static int ownOverlayRank(Widget node) {
-        if (node.hitTestPolicy() == HitTestPolicy.MODAL_BARRIER) return 3;
-        if (!node.isOverlay()) return 0;
-        return node.overlayPriority() > 0 ? 2 : 1;
+        dirtyTracker.markSubtreePaintDirty(node);
     }
 
     /// Keeps visual and input elevation in sync.
     private void syncOverlayRank(Widget node) {
-        if (!node.isMounted()) {
-            if (rankedOverlayNodes.remove(node) != null) hitGeometryDirty = true;
-            return;
-        }
-        boolean overlay = node.isOverlay();
-        int rank = ownOverlayRank(node);
-        if (rank == rankedOverlayNodes.getOrDefault(node, 0) && node.overlay == overlay) return;
-        node.overlay = overlay;
-        if (rank == 0) rankedOverlayNodes.remove(node);
-        else rankedOverlayNodes.put(node, rank);
-        hitGeometryDirty = true;
-        markSubtreePaintDirty(node);
+        dirtyTracker.syncOverlayRank(node);
     }
 
     static {
@@ -535,152 +438,95 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
 
     /// Captures elevation once per projection attempt after refreshing dirty ancestor chains.
     private PaintOrder buildPaintOrderInternal() {
-        for (int i = 0; i < paintDirtyNodes.size(); i++) {
-            syncOverlayRank(paintDirtyNodes.get(i));
-        }
-        return root == null ? PaintOrder.EMPTY : PaintOrder.fromRanked(root, rankedOverlayNodes);
+        return dirtyTracker.buildPaintOrder(root);
     }
-
-    /// Only dirty selectors need to be reconciled, even on the first traversal.
-    private final Map<Widget, Boolean> selectors = new IdentityHashMap<>();
 
     /// A tracked selector requests a top-down reconciliation.
     final void structure(Widget node) {
-        selectors.put(node, true);
+        reconciler.markSelectorDirty(node);
         dirty(node, DirtyDomain.STRUCTURE.mask());
     }
 
     /// Buffers explicit structural edits until phase three.
     final void queue(Widget node, Runnable edit) {
         checkExternalMutation();
-        edits.add(new Job(node, node.mountId, edit, activeTransaction()));
+        reconciler.enqueueEdit(node, edit, activeTransaction());
         dirty(node, DirtyDomain.STRUCTURE.mask());
     }
 
     /// Checks all children before changing any retained links.
     static void validate(Widget parent, List<Widget> next) {
-        var seen = new IdentityHashMap<Widget, Boolean>();
-        for (var child : next) {
-            if (child.parent != null && child.parent != parent || child.mountScope != null && child.parent == null
-                    || seen.put(child, true) != null) throw new IllegalArgumentException("Child already attached");
-            for (@Nullable Widget p = parent; p != null; p = p.parent) {
-                if (p == child) throw new IllegalArgumentException("Tree cycle");
-            }
-        }
+        MountTransactionCoordinator.validate(parent, next);
     }
 
     /// Reports whether {@code widget} or any ancestor is currently retiring inside an active {@link #replace}.
     final boolean isRetiring(Widget widget) {
-        if (retiringCounts.isEmpty()) return false;
-        for (@Nullable Widget current = widget; current != null; current = current.parent) {
-            if (retiringCounts.containsKey(current)) return true;
-        }
-        return false;
+        return mountTx.isRetiring(widget);
     }
 
     /// Registers a rollback hook executed in reverse order if the enclosing {@link #replace} fails during attach.
     final void onReplaceRollback(Runnable action) {
-        Objects.requireNonNull(action, "action");
-        @Nullable List<Runnable> top = replaceRollbacks.peek();
-        if (top != null) top.add(action);
+        mountTx.onReplaceRollback(action);
     }
 
     /// Stages new children first. A failed builder leaves existing rows untouched.
     final void replace(Widget parent, @Unmodifiable List<Widget> next) {
-        validate(parent, next);
-        var keep = new IdentityHashMap<Widget, Boolean>();
-        for (var child : next) keep.put(child, true);
-        var retiring = new ArrayList<Widget>();
-        for (var old : parent.children) {
-            if (!keep.containsKey(old)) {
-                retiring.add(old);
-                retiringCounts.merge(old, 1, Integer::sum);
-            }
-        }
-        var rollbacks = new ArrayList<Runnable>();
-        replaceRollbacks.push(rollbacks);
-        var additions = new ArrayList<Widget>();
-        try {
-            for (var child : next) {
-                if (child.mountScope == null) {
-                    child.parent = parent;
-                    additions.add(child);
-                    attach(child, parent.childEnvironment());
-                }
-            }
-        } catch (RuntimeException | Error failure) {
-            // Restore controller handoffs before disposing newly staged children.
-            for (int i = rollbacks.size() - 1; i >= 0; i--) {
-                try {
-                    rollbacks.get(i).run();
-                } catch (RuntimeException | Error rollbackFailure) {
-                    failure.addSuppressed(rollbackFailure);
-                }
-            }
-            for (var child : additions) {
-                dispose(child, failure);
-                child.parent = null;
-            }
-            throw failure;
-        } finally {
-            replaceRollbacks.pop();
-            for (var old : retiring) {
-                @Nullable Integer count = retiringCounts.get(old);
-                if (count != null) {
-                    if (count <= 1) retiringCounts.remove(old);
-                    else retiringCounts.put(old, count - 1);
-                }
-            }
-        }
-        @Nullable Throwable error = null;
-        for (var old : parent.children) {
-            if (!keep.containsKey(old)) {
-                error = dispose(old, error);
-                old.parent = null;
-            }
-        }
-        parent.children = next;
-        dirty(parent, DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask() | DirtyDomain.SEMANTICS.mask());
-        rethrow(error);
+        mountTx.replace(this, parent, next);
     }
 
     /// Transfers a live branch without changing its mount scope or retained environment.
     final void move(MovableContent node, ContainerWidget destination) {
-        if (!(node.parent instanceof ContainerWidget from) || !destination.isMounted() || destination.host() != this) {
-            throw new IllegalArgumentException("Move requires two live containers in the same runtime");
-        }
-        if (from == destination) return;
-        if (destination instanceof org.glavo.oruto.core.widgets.BoxWidget && !destination.children.isEmpty()) {
-            throw new IllegalArgumentException("A box accepts only one child");
-        }
-        if (destination instanceof org.glavo.oruto.core.widgets.ScrollViewWidget && !destination.children.isEmpty()) {
-            throw new IllegalArgumentException("Only one scroll child is supported");
-        }
-        if (destination.isViewportClipBoundary() && !(destination instanceof org.glavo.oruto.core.widgets.ScrollViewWidget)) {
-            throw new IllegalArgumentException("Cannot move content into a virtualized viewport");
-        }
-        for (@Nullable Widget p = destination; p != null; p = p.parent) {
-            if (p == node) throw new IllegalArgumentException("Tree cycle");
-        }
-        onBeforeMove(node, transitionCause(node, activeTransaction()));
-        var old = new ArrayList<>(from.children);
-        var next = new ArrayList<>(destination.children);
-        old.removeIf(w -> w == node);
-        next.add(node);
-        from.children = List.copyOf(old);
-        destination.children = List.copyOf(next);
-        node.parent = destination;
-        updateDepth(node, destination.depth + 1);
-        hitGeometryDirty = true;
-        dirty(node, DirtyDomain.STYLE.mask() | DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask());
-        dirty(from, DirtyDomain.LAYOUT.mask());
-        dirty(destination, DirtyDomain.LAYOUT.mask());
+        virtualSlots.move(this, node, destination);
     }
 
-    /// Restores parent-first ordering after reparenting.
-    private static void updateDepth(Widget node, int depth) {
-        node.depth = depth;
-        for (var child : node.children) updateDepth(child, depth + 1);
+    /// Package-private bridge forwarding internal dirty marking to collaborators.
+    void markDirtyInternal(Widget node, int mask) {
+        dirty(node, mask);
+    }
+
+    /// Package-private bridge forwarding attach to {@link MountTransactionCoordinator}.
+    void attachNode(Widget node, Environment env) {
+        attach(node, env);
+    }
+
+    /// Package-private bridge forwarding dispose to {@link MountTransactionCoordinator}.
+    @Nullable Throwable disposeNode(Widget node, @Nullable Throwable error) {
+        return dispose(node, error);
+    }
+
+    /// Package-private bridge forwarding {@link #visit} to collaborators.
+    void visitNode(Widget node) {
+        visit(node);
+    }
+
+    /// Package-private bridge capturing move transitions for {@link VirtualSlotCoordinator}.
+    void captureMove(MovableContent node) {
+        onBeforeMove(node, stylePass.transitionCause(node, activeTransaction()));
+    }
+
+    /// Package-private accessor for the current callback scope owner.
+    @Nullable EffectScope callbackOwner() {
+        return callbackOwner;
+    }
+
+    /// Package-private mutator for the current callback scope owner.
+    void setCallbackOwner(@Nullable EffectScope scope) {
+        callbackOwner = scope;
+    }
+
+    /// Package-private helper flagging an exhausted root boundary.
+    void markRootBlocked() {
+        blocked = true;
+    }
+
+    /// Package-private bridge exposing error aggregation to collaborators.
+    static Throwable combineErrors(@Nullable Throwable first, Throwable next) {
+        return combine(first, next);
+    }
+
+    /// Package-private bridge exposing unchecked rethrow to collaborators.
+    static void rethrowUnchecked(@Nullable Throwable failure) {
+        rethrow(failure);
     }
 
     /// Hook for runtime-level bookkeeping immediately after a widget mount commits.
@@ -688,64 +534,17 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
 
     /// Binds a node with a tentative lifetime and rolls back descendants before propagating an error.
     private void attach(Widget node, Environment env) {
-        node.host = this;
-        node.depth = node.parent == null ? 0 : node.parent.depth + 1;
-        node.subtreePaintDirty = false;
-        node.environment = env;
-        MountId id = node.mountId;
-        try (var attempt = lifetime.beginTentativeChild(job -> {
-            effects.add(new Job(node, id, job, activeTransaction()));
-            dirty(node, DirtyDomain.REACTIVE.mask());
-        })) {
-            node.mountScope = attempt.scope();
-            owners.put(attempt.scope(), node);
-            @Nullable EffectScope enclosing = callbackOwner;
-            callbackOwner = attempt.scope();
-            try {
-                try {
-                    @Nullable var motion = node.property(CompositionAttachment.KEY);
-                    if (motion != null) motion.mount().run();
-                    node.attach();
-                    node.bindMountEffects(attempt.scope());
-                    if (selectors.remove(node) != null) node.reconcile();
-                    for (int ci = 0, count = node.children.size(); ci < count; ci++) {
-                        var child = node.children.get(ci);
-                        if (child.mountScope == null) attach(child, node.childEnvironment());
-                    }
-                } catch (RuntimeException failure) {
-                    if (!(node instanceof ErrorBoundary boundary)) throw failure;
-                    recover(boundary, failure);
-                }
-                attempt.commit();
-                onWidgetMounted(node);
-                dirty(node, DirtyDomain.STYLE.mask() | DirtyDomain.LAYOUT.mask() | DirtyDomain.PAINT.mask());
-            } catch (RuntimeException | Error failure) {
-                dispose(node, failure);
-                throw failure;
-            } finally {
-                callbackOwner = enclosing;
-            }
-        }
+        reconciler.attach(this, lifetime, stylePass, node, env, f -> recover(f.boundary(), f.failure()));
     }
 
     /// Aggregates teardown errors while ensuring every lifetime is retired.
     private static Throwable combine(@Nullable Throwable first, Throwable next) {
-        if (first == null) return next;
-        if (next != first) first.addSuppressed(next);
-        return first;
+        return TreeReconciler.combine(first, next);
     }
 
     /// Restores the original unchecked failure after cleanup.
     private static void rethrow(@Nullable Throwable failure) {
-        if (failure instanceof RuntimeException ex) throw ex;
-        if (failure instanceof Error ex) throw ex;
-    }
-
-    /// Applies the departure's original policy before detaching its ancestors.
-    private @Nullable AnimationTransaction transitionCause(Widget node, @Nullable AnimationTransaction cause) {
-        var policy = effectivePolicy(node);
-        if (cause == null || policy == TransactionPolicy.DISABLE_ALL) return transactionFor(node, policy);
-        return cause.disablesAnimation() || policy == TransactionPolicy.INHERIT ? cause : null;
+        TreeReconciler.rethrow(failure);
     }
 
     /// Captures projected content before disposal removes its retained fragment.
@@ -754,64 +553,9 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
     /// Captures the source coordinates of a state-preserving transfer.
     protected abstract void onBeforeMove(MovableContent node, @Nullable AnimationTransaction transaction);
 
-    /// A root swap retires its previous tree after publication, too late to capture its scene then.
-    private void captureRoot(Widget node) {
-        if (node.exitTransition() != null || node.sharedElement() != null) {
-            onBeforeUnmount(node, transitionCause(node, rootTransaction));
-        }
-        for (var child : node.children) captureRoot(child);
-    }
-
     /// Invalidates the generation before any unmount callbacks are allowed to run.
     private @Nullable Throwable dispose(Widget node, @Nullable Throwable error) {
-        @Nullable EffectScope scope = node.mountScope;
-        if (scope == null) return error;
-        if (phase != POST_COMMIT_EFFECTS && (node.exitTransition() != null || node.sharedElement() != null)) {
-            try {
-                onBeforeUnmount(node, transitionCause(node, activeTransaction()));
-            } catch (RuntimeException | Error failure) {
-                error = combine(error, failure);
-            }
-        }
-        try {
-            retireInteraction(node);
-        } catch (RuntimeException | Error failure) {
-            error = combine(error, failure);
-        }
-        commitTransactions.remove(node);
-        node.resetInteraction();
-        node.mountId = new MountId(node.nodeId(), node.mountId.generation() + 1);
-        owners.remove(scope);
-        selectors.remove(node);
-        for (int ci = 0, count = node.children.size(); ci < count; ci++) error = dispose(node.children.get(ci), error);
-        try {
-            scope.close();
-        } catch (RuntimeException | Error failure) {
-            error = combine(error, failure);
-        }
-        try {
-            release.accept(node);
-        } catch (RuntimeException | Error failure) {
-            error = combine(error, failure);
-        }
-        node.store(Widget.RESOLVER, null);
-        node.mountScope = null;
-        animatingStyleNodes.remove(node);
-        if (rankedOverlayNodes.remove(node) != null) hitGeometryDirty = true;
-        node.queuedDirty = node.queuedStyle = false;
-        node.subtreePaintDirty = true;
-        node.overlay = false;
-        node.depth = 0;
-        node.styleResolvedPass = 0;
-        node.dirtyMask = 0;
-        try {
-            node.detach();
-        } catch (RuntimeException | Error failure) {
-            error = combine(error, failure);
-        } finally {
-            node.host = null;
-        }
-        return error;
+        return reconciler.dispose(this, stylePass, dirtyTracker, node, error);
     }
 
     /// A failed final fallback aborts publication without overwriting the last good snapshot.
@@ -825,78 +569,12 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
 
     /// Only the failed branch is replaced. Catch up the new subtree through the interrupted phase.
     private void recover(ErrorBoundary boundary, RuntimeException failure) {
-        var interrupted = phase;
-        @Nullable EffectScope enclosing = callbackOwner;
-        callbackOwner = boundary.mountScope;
-        try {
-            phase = STRUCTURAL_RECONCILIATION;
-            boundary.recover(failure);
-            var replacement = boundary.children.getFirst();
-            if (interrupted.ordinal() >= STYLE_RESOLUTION.ordinal()) {
-                phase = STYLE_RESOLUTION;
-                visit(replacement);
-            }
-            if (interrupted.ordinal() >= LAYOUT_AND_SNAP.ordinal()) {
-                phase = LAYOUT_AND_SNAP;
-                visit(replacement);
-            }
-            if (interrupted == SCENE_PROJECTION) {
-                @Nullable LayoutGeometry slot = boundary.layoutGeometry();
-                if (slot != null) engine.layoutReplacement(replacement, slot);
-                phase = SCENE_PROJECTION;
-                visit(replacement);
-            }
-        } catch (RuntimeException fallback) {
-            if (boundary.isMounted() && !boundary.children.isEmpty()) {
-                phase = STRUCTURAL_RECONCILIATION;
-                try {
-                    replace(boundary, List.of());
-                } catch (RuntimeException cleanup) {
-                    combine(fallback, cleanup);
-                }
-            }
-            if (fallback instanceof RecoveryFailure rejected) throw rejected;
-            if (fallback != failure) fallback.addSuppressed(failure);
-            throw new RecoveryFailure(fallback);
-        } finally {
-            callbackOwner = enclosing;
-            phase = interrupted;
-        }
+        mountTx.recover(this, engine, boundary, failure);
     }
 
     /// Resolves the nearest eligible ancestor without retrying an already failed fallback.
     protected final void handle(Widget node, RuntimeException failure) {
-        boolean attempted = false;
-        @Nullable Widget stop = realizingRoot;
-        for (@Nullable Widget p = node.parent; p != null && p != stop; p = p.parent) {
-            if (p instanceof ErrorBoundary boundary) {
-                attempted = true;
-                if (boundary.recovering) {
-                    // A mounted fallback that fails in a later phase also loses its subscriptions.
-                    var interrupted = phase;
-                    try {
-                        phase = STRUCTURAL_RECONCILIATION;
-                        replace(boundary, List.of());
-                    } catch (RuntimeException cleanup) {
-                        combine(failure, cleanup);
-                    } finally {
-                        phase = interrupted;
-                    }
-                    continue;
-                }
-                try {
-                    recover(boundary, failure);
-                    return;
-                } catch (RecoveryFailure rejected) {
-                    failure = rejected;
-                }
-            }
-        }
-        if (attempted) {
-            if (!staged) blocked = true;
-            if (!(failure instanceof RecoveryFailure)) throw new RecoveryFailure(failure);
-        }
-        throw failure;
+        mountTx.handle(this, engine, virtualSlots.realizingRoot(), staged, node, failure);
     }
 
     /// True only inside an active ticker callback.
@@ -922,7 +600,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
 
     /// Associates runtime activity with an owning subtree where possible.
     protected final void tick(EffectScope scope, Runnable action) {
-        @Nullable Widget owner = owners.get(scope);
+        @Nullable Widget owner = reconciler.owner(scope);
         if (owner == null) {
             action.run();
             return;
@@ -931,7 +609,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
     }
 
     /// Runs a mounted action with ancestor fault isolation.
-    private void run(Widget node, Runnable action) {
+    void runMountAction(Widget node, Runnable action) {
         run(node, action, false);
     }
 
@@ -954,18 +632,8 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
         }
     }
 
-    /// Captured jobs cannot follow a widget into a new binding.
-    private void drain(ArrayDeque<Job> jobs) {
-        while (!jobs.isEmpty()) {
-            var job = jobs.removeFirst();
-            if (!job.id.equals(job.widget.mountId) || !activeMount(job.widget)) continue;
-            if (job.transaction == activeTransaction()) run(job.widget, job.action);
-            else ReactiveContext.withMutationCause(job.transaction, () -> run(job.widget, job.action));
-        }
-    }
-
     /// A staged replacement leaves the previous root mounted until publication.
-    private boolean activeMount(Widget node) {
+    boolean isActiveMount(Widget node) {
         if (!node.isMounted()) return false;
         if (staged && previous != null) {
             while (node.parent != null) node = node.parent;
@@ -976,7 +644,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
 
     /// Settles invalidated component subscriptions.
     protected final void propagate() {
-        drain(effects);
+        reconciler.propagate(this);
     }
 
     /// Reconciles invalidated selectors after pending edits.
@@ -987,8 +655,8 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
                 requested = null;
                 throw new IllegalStateException("Pending root has already been attached");
             }
-            previousStyleActive = styleActive;
-            if (root != null) captureRoot(root);
+            stylePass.previousStyleActive = stylePass.styleActive;
+            if (root != null) reconciler.captureRoot(this, stylePass, rootTransaction, root);
             previous = root;
             resetTracking();
             engine.invalidateAll();
@@ -1003,69 +671,12 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
                 else ReactiveContext.withMutationCause(tx, () -> attach(nextRoot, requestedEnvironment));
             }
         }
-        drain(edits);
-        // Local initialization may update a source after its first subscription.
-        drain(effects);
-        while (!selectors.isEmpty()) {
-            workScratch.addAll(selectors.keySet());
-            selectors.clear();
-            workScratch.sort(Comparator.comparingInt(Widget::depth));
-            for (var node : workScratch) {
-                if (!activeMount(node)) continue;
-                @Nullable EffectScope enclosing = callbackOwner;
-                callbackOwner = node.mountScope;
-                try {
-                    selectors.remove(node);
-                    @Nullable var tx = effectiveTransaction(node);
-                    if (tx == activeTransaction()) node.reconcile();
-                    else ReactiveContext.withMutationCause(tx, node::reconcile);
-                    syncOverlayRank(node);
-                    drain(effects);
-                } catch (RuntimeException failure) {
-                    handle(node, failure);
-                } finally {
-                    callbackOwner = enclosing;
-                }
-            }
-            workScratch.clear();
-        }
+        reconciler.reconcilePending(this, stylePass, dirtyTracker);
     }
 
     /// Resolves pending declarations and samples only active transitions.
     protected final void resolveDirtyStyles() {
-        lastStyleResolvedNodes = 0;
-        stylePass++;
-        for (var node : dirtyStyleNodes) {
-            node.queuedStyle = false;
-            if (node.isMounted()) workScratch.add(node);
-        }
-        dirtyStyleNodes.clear();
-        if (!animatingStyleNodes.isEmpty()) workScratch.addAll(animatingStyleNodes.keySet());
-        workScratch.sort(Comparator.comparingInt(Widget::depth));
-        for (var node : workScratch) resolveIncremental(node, false);
-        workScratch.clear();
-        styleActive = !animatingStyleNodes.isEmpty();
-    }
-
-    /// Stops inheritance at unchanged local winners.
-    private void resolveIncremental(Widget node, boolean inherited) {
-        if (!node.isMounted() || node.styleResolvedPass == stylePass) return;
-        node.styleResolvedPass = stylePass;
-        boolean existing = node.property(Widget.RESOLVER) != null;
-        @Nullable EffectScope enclosing = callbackOwner;
-        callbackOwner = node.mountScope;
-        try {
-            resolve(node);
-        } catch (RuntimeException failure) {
-            handle(node, failure);
-            return;
-        } finally {
-            callbackOwner = enclosing;
-        }
-        @Nullable var resolver = node.property(Widget.RESOLVER);
-        if (resolver == null ? inherited : !existing || resolver.inheritedChanged()) {
-            for (var child : node.children) resolveIncremental(child, true);
-        }
+        stylePass.resolveDirty(this, dirtyTracker);
     }
 
     /// Runs optional host hooks in document order.
@@ -1083,10 +694,7 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
         callbackOwner = node.mountScope;
         try {
             switch (phase) {
-                case STYLE_RESOLUTION -> {
-                    node.styleResolvedPass = stylePass;
-                    resolve(node);
-                }
+                case STYLE_RESOLUTION -> stylePass.resolve(this, dirtyTracker, node);
                 case LAYOUT_AND_SNAP -> {
                     measuring = node;
                     try {
@@ -1107,184 +715,59 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
         for (int ci = 0, count = node.children.size(); ci < count; ci++) visit(node.children.get(ci));
     }
 
-    /// Binds styles lazily and propagates presented-value changes to the affected domains.
-    private void resolve(Widget node) {
-        lastStyleResolvedNodes++;
-        @Nullable StyleResolver parent = node.parent == null ? null : node.parent.property(Widget.RESOLVER);
-        @Nullable StyleResolver resolver = node.property(Widget.RESOLVER);
-        if (resolver == null) {
-            @Nullable StyleSheet sheet = node.property(Widget.SHEET);
-            var defaults = node.defaultStyle();
-            if (defaults == StyleSheet.EMPTY && sheet == null && parent == null && !node.environment.containsLocal(StyleSheet.THEME)
-                    && !node.environment.containsLocal(StyleSheet.FORCED_COLORS)) {
-                syncOverlayRank(node);
-                return;
-            }
-            resolver = new StyleResolver(sheet == null ? StyleSheet.EMPTY : sheet, node.mountScope(),
-                    () -> dirty(node, DirtyDomain.STYLE.mask()), defaults);
-            node.store(Widget.RESOLVER, resolver);
-        }
-        // Rich text stores resolved span and decoration colors in its measured paragraph.
-        @Nullable var ink = node instanceof RichTextWidget ? resolver.presented(StyleKey.FOREGROUND) : null;
-        var policy = effectivePolicy(node);
-        @Nullable var transaction = transactionFor(node, policy);
-        // A lazily created resolver may belong to an already presented, previously unstyled widget.
-        if (transaction != null && runtime().sceneProjector().lastNode(node) == null) transaction = null;
-        int changes = resolver.resolve(node.environment, node.pseudoStateMask(), frameTime, compositionTimeNanos, parent,
-                resolver.needsPartStates(node.environment) ? node::effectivePartPseudoStateMask : null,
-                transaction, policy);
-        if (ink != null && !ink.equals(resolver.presented(StyleKey.FOREGROUND))) {
-            changes |= DirtyDomain.LAYOUT.mask();
-        }
-        if (node instanceof org.glavo.oruto.core.widgets.BoxWidget && !node.children.isEmpty()) {
-            var nextEnv = node.childEnvironment();
-            var nextRadii = nextEnv.get(org.glavo.oruto.core.environment.Environment.CONTAINER_CORNER_RADII);
-            var firstChild = node.children.getFirst();
-            if (!Objects.equals(firstChild.environment.get(
-                    org.glavo.oruto.core.environment.Environment.CONTAINER_CORNER_RADII), nextRadii)) {
-                propagateContainerRadii(firstChild, nextEnv);
-            }
-        }
-        dirty(node, changes);
-        syncOverlayRank(node);
-        if (resolver.isAnimating()) animatingStyleNodes.put(node, true);
-        else animatingStyleNodes.remove(node);
-        styleActive = !animatingStyleNodes.isEmpty();
-    }
-
-    /// Propagates updated container corner radii down descendants without dirtying hit tests for unrelated style updates.
-    private void propagateContainerRadii(Widget node, Environment env) {
-        node.environment = env;
-        dirty(node, DirtyDomain.STYLE.mask() | DirtyDomain.PAINT.mask());
-        if (!node.children.isEmpty()) {
-            var inherited = node.childEnvironment();
-            for (int i = 0, n = node.children.size(); i < n; i++) {
-                propagateContainerRadii(node.children.get(i), inherited);
-            }
-        }
-    }
-
     /// Allows a layout hook to realize only its own unmeasured direct slots.
     public final void withVirtualization(ContainerWidget viewport, Consumer<VirtualizationScope> operation) {
-        checkThread();
-        if (phase != LAYOUT_AND_SNAP || measuring != viewport || realizing || engine.probing()) {
-            throw new CommitPhaseViolationException(phase, "Viewport is outside the active layout slot");
-        }
-        var scope = new VirtualizationScope(this, viewport);
-        realizing = true;
-        try {
-            operation.accept(scope);
-        } finally {
-            realizing = false;
-            scope.revoke();
-        }
+        virtualSlots.withVirtualization(this, engine, measuring, viewport, operation);
     }
 
     /// Permits an already mounted slot to be rebound only by its own active viewport.
     final void recycleSlot(EffectScope owner, Widget row) {
-        if (!realizing || measuring == null || row.parent != measuring || owner != measuring.mountScope) {
-            throw new IllegalStateException("Foreign virtual slot");
-        }
-        resetSlotMotion(row);
-    }
-
-    /// Revisits cached descendants even when recycling preserves their geometry.
-    private void resetSlotMotion(Widget node) {
-        markSubtreePaintDirty(node);
-        for (var child : node.children) resetSlotMotion(child);
+        virtualSlots.recycleSlot(measuring, owner, row, this);
     }
 
     /// Styles new slots before their first measurement, without revisiting measured siblings.
     final void realize(ContainerWidget viewport, @Unmodifiable List<Widget> slots) {
-        var retained = new IdentityHashMap<Widget, Boolean>();
-        for (var child : viewport.children) retained.put(child, true);
-        replace(viewport, slots);
-        @Nullable Widget previousRoot = realizingRoot;
-        realizingRoot = viewport;
-        try {
-            phase = STYLE_RESOLUTION;
-            for (var child : slots) if (!retained.containsKey(child)) visit(child);
-        } finally {
-            realizingRoot = previousRoot;
-            phase = LAYOUT_AND_SNAP;
-        }
+        virtualSlots.realize(this, viewport, slots);
     }
 
     /// Drops queues belonging to a discarded tree or attempt.
     private void resetTracking() {
-        dirtyNodes.clear();
-        dirtyStyleNodes.clear();
-        paintDirtyNodes.clear();
-        workScratch.clear();
-        animatingStyleNodes.clear();
-        rankedOverlayNodes.clear();
-        hitGeometryDirty = true;
-    }
-
-    /// Reconstructs only on the exceptional rollback path.
-    private void restoreTracking(Widget node) {
-        if (node instanceof ScrollableViewport viewport) {
-            if (viewport.horizontalScrollPosition() instanceof AxisScrollPosition axis) axis.resetPendingPublication();
-            if (viewport.verticalScrollPosition() instanceof AxisScrollPosition axis) axis.resetPendingPublication();
-        }
-        node.queuedDirty = node.queuedStyle = true;
-        dirtyNodes.add(node);
-        dirtyStyleNodes.add(node);
-        node.subtreePaintDirty = true;
-        paintDirtyNodes.add(node);
-        syncOverlayRank(node);
-        @Nullable var resolver = node.property(Widget.RESOLVER);
-        if (resolver != null && resolver.isAnimating()) animatingStyleNodes.put(node, true);
-        for (var child : node.children) restoreTracking(child);
-    }
-
-    /// Recovers pending work on the original tree without propagating flags from rejected nodes.
-    private static int outstanding(Widget node) {
-        int mask = node.dirtyMask;
-        for (int ci = 0, count = node.children.size(); ci < count; ci++) mask |= outstanding(node.children.get(ci));
-        return mask;
+        dirtyTracker.reset();
+        stylePass.reset();
+        reconciler.clearScratch();
     }
 
     /// Finalizes the new root without invoking any user callbacks during publication.
     protected final void publishTree() {
-        commitTransactions.clear();
         if (staged) blocked = false;
         staged = false;
-        for (var node : dirtyNodes) {
-            node.dirtyMask = 0;
-            node.queuedDirty = node.queuedStyle = false;
-        }
-        dirtyNodes.clear();
-        dirtyStyleNodes.clear();
-        for (var node : paintDirtyNodes) if (node.isMounted()) node.subtreePaintDirty = false;
-        paintDirtyNodes.clear();
-        styleActive = !animatingStyleNodes.isEmpty();
+        dirtyTracker.publish();
+        stylePass.publish();
     }
 
     /// Schedules only the requesting viewport, without dirtying its ancestors.
     protected final void resumeViewports() {
-        for (var node : continuations) if (node.isMounted()) dirty(node, DirtyDomain.LAYOUT.mask());
-        continuations.clear();
+        virtualSlots.resume(this);
     }
 
     /// Restores the original tree before disposing an unpublished candidate.
     protected final void rollbackTree(boolean exhausted) {
-        commitTransactions.clear();
+        stylePass.clearTransactions();
         if (!staged && exhausted) blocked = true;
-        continuations.clear();
+        virtualSlots.clearContinuations();
         resetTracking();
         engine.invalidateAll();
         if (!staged) {
-            if (root != null) restoreTracking(root);
+            if (root != null) dirtyTracker.restore(root, stylePass);
             return;
         }
         @Nullable Widget rejected = root;
         root = previous;
         previous = rejected;
         staged = false;
-        styleActive = previousStyleActive;
-        if (root != null) restoreTracking(root);
-        pending = root == null ? 0 : outstanding(root);
+        stylePass.styleActive = stylePass.previousStyleActive;
+        if (root != null) dirtyTracker.restore(root, stylePass);
+        pending = root == null ? 0 : DirtyTracker.outstanding(root);
         retirePrevious();
     }
 
@@ -1306,16 +789,12 @@ public abstract sealed class WidgetHost implements CommitScheduler permits UIRun
             root.host = null;
             root = null;
         }
-        commitTransactions.clear();
-        effects.clear();
-        edits.clear();
+        stylePass.clearTransactions();
+        reconciler.clearAll();
         resetTracking();
         engine.invalidateAll();
         requested = null;
         lifetime.close();
         rethrow(error);
     }
-
-    /// Paint invalidations that also affect input geometry.
-    protected boolean hitGeometryDirty = true;
 }

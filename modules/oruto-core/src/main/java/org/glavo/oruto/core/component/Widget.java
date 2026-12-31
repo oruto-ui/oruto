@@ -602,7 +602,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
         checkMutation();
         if (!Objects.equals(property(key), value)) {
             store(key, value);
-            if (isMounted()) host().hitGeometryDirty = true;
+            if (isMounted()) host().markHitGeometryDirty();
             markDirty(DirtyDomain.PAINT);
         }
         return this;
@@ -1124,7 +1124,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     /// Refreshes the implicit hit policy after the first addition or last removal.
     private void invalidateGestureTarget() {
         if (isMounted()) {
-            host().hitGeometryDirty = true;
+            host().markHitGeometryDirty();
             markDirty(DirtyDomain.SEMANTICS);
         }
     }
@@ -1144,7 +1144,7 @@ public abstract non-sealed class Widget implements WidgetSource, LayoutParticipa
     public final Widget onPointer(EventPhase phase, Consumer<RoutedEventContext<PointerEvent>> listener) {
         boolean first = property(POINTER) == null;
         listen(POINTER, phase, listener);
-        if (first && isMounted()) host().hitGeometryDirty = true;
+        if (first && isMounted()) host().markHitGeometryDirty();
         return this;
     }
 

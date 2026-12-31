@@ -4,22 +4,17 @@ import org.glavo.oruto.scene.composition.EvaluatedPose;
 import org.glavo.oruto.base.resource.ExternalSurfaceId;
 import org.glavo.oruto.base.color.Color;
 import org.glavo.oruto.base.color.ColorManagementPolicy;
-import org.glavo.oruto.base.color.ColorSpace;
 import org.glavo.oruto.base.geometry.Rect;
 import org.glavo.oruto.base.resource.*;
 import org.glavo.oruto.scene.*;
 import org.glavo.oruto.scene.geometry.*;
-import org.glavo.oruto.scene.resource.SceneAlphaMode;
-import org.glavo.oruto.scene.resource.SceneImageView;
 import org.glavo.oruto.scene.strips.*;
 import org.glavo.oruto.scene.tree.*;
 import org.glavo.oruto.spi.gpu.*;
 import org.glavo.oruto.spi.host.DisplayColorSpace;
 import java.util.Arrays;
-import java.util.Objects;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.annotations.Nullable;
-import org.jetbrains.annotations.Unmodifiable;
 
 import static org.glavo.oruto.spi.gpu.GPUBlendState.SRC_OVER_PREMULTIPLIED;
 import static org.glavo.oruto.spi.gpu.GPUFilterMode.*;
@@ -32,6 +27,11 @@ final class SceneBatcher extends SceneTraversal {
     private static final GPULoadOp CLEAR = GPULoadOp.clear(Color.TRANSPARENT);
     /// Coverage brush for isolation masks.
     private static final Brush WHITE = Brush.solid(Color.WHITE);
+    /// Maps explicitly so changes in either enumeration cannot silently change blending.
+    static GPUBlendState mapBlendMode(BlendMode mode) {
+        return blend(mode);
+    }
+
     /// Maps explicitly so changes in either enumeration cannot silently change blending.
     private static GPUBlendState blend(BlendMode mode) {
         return switch (mode) {
@@ -62,6 +62,10 @@ final class SceneBatcher extends SceneTraversal {
     final ExternalTextureCache external;
     /// Isolated layer attachments.
     final OffscreenLayerPool pool;
+    /// Nested clip/layer scope stack and offscreen attachment leasing helper.
+    private final BatcherIsolationPool isolation = new BatcherIsolationPool();
+    /// Glyph atlas miss rasterization, LCD packing, and quad batching helper.
+    private final BatcherGlyphEmitter glyphEmitter = new BatcherGlyphEmitter();
     /// Borrowed frame callbacks.
     private GPURenderResources resources = GPURenderResources.EMPTY;
     /// Shared geometry workspaces.
@@ -74,45 +78,18 @@ final class SceneBatcher extends SceneTraversal {
     private final StrokeExpander strokes = new StrokeExpander();
     /// Paint-independent coverage for dense, retained outlines.
     private final StrokeCoverageCache strokeCache = new StrokeCoverageCache(lines);
-    /// Current attachment and origin.
-    private @Nullable GPUTexture target;
-    /// Attachment origin and full frame bounds.
-    private int ox, oy, width, height, validW, validH;
+    /// Full frame bounds.
+    private int width, height;
     /// True when the current render pass actually recorded work (not skipped for empty damage).
     private boolean rendered;
     /// Cached full repaint operation.
     private GPULoadOp background = CLEAR;
-    /// Nested clip and layer state.
-    private @Nullable Scope[] scopes = new Scope[16];
-    /// Current stack depth.
-    private int depth;
     /// Unbounded retained layers and cached conservative child bounds.
     private @Nullable LayerNode[] layers = new LayerNode[16];
     /// Bounds for corresponding retained layers.
     private @Nullable Rect[] bounds = new Rect[16];
     /// Retained bounds cursor.
     private int layerCount;
-
-    /// One saved scissor with optional isolated target.
-    @NotNullByDefault
-    private static final class Scope {
-        /// Device-space deferred rounded clip.
-        boolean pending;
-        /// True when this scope holds a backdrop-blurred layer whose contents already include the backdrop.
-        boolean backdropBlur;
-        /// Edges and radii in pixels.
-        float l, t, r, b, tl, tr, br, bl;
-        /// Parent scissor and origin.
-        int left, top, right, bottom, x, y, w, h;
-        /// Parent attachment when isolated.
-        @Nullable GPUTexture parent;
-        /// Optional mask attachment.
-        @Nullable GPUTexture mask;
-        /// Group opacity.
-        float opacity;
-        /// Composition operator.
-        GPUBlendState blend = SRC_OVER_PREMULTIPLIED;
-    }
 
     /// Allocates frame workspaces without creating GPU storage.
     SceneBatcher(PagedAtlasCache atlas) {
@@ -166,9 +143,9 @@ final class SceneBatcher extends SceneTraversal {
         setPose(pose);
         resources = services;
         displayScale = scene.scaleFactor();
-        width = validW = destination.width();
-        height = validH = destination.height();
-        ox = oy = depth = layerCount = 0;
+        width = destination.width();
+        height = destination.height();
+        layerCount = 0;
         rendered = false;
         sawWideOrHdrMedia = false;
         sawHdrFloatMedia = false;
@@ -193,7 +170,7 @@ final class SceneBatcher extends SceneTraversal {
         @Nullable GPUTexture intermediate = resolve ? pool.acquire(width, height, GPUTextureFormat.RGBA16_FLOAT) : null;
         GPUTexture renderTarget = intermediate != null ? intermediate : destination;
         opaqueTarget = scene.backgroundColor().alpha() == 1 ? renderTarget : null;
-        target = renderTarget;
+        isolation.beginFrame(renderTarget, width, height);
         if (damage != null) {
             stream.begin(renderTarget, resolve ? GPULoadOp.dontCare() : GPULoadOp.load(), 0, 0, width, height);
             int i = stream.add(SDF_BOX, GPUBlendState.SRC, null, NEAREST, null);
@@ -207,8 +184,8 @@ final class SceneBatcher extends SceneTraversal {
         visit(scene.root());
         if (!resolve && sawWideOrHdrMedia) {
             // Abort the direct SDR stream so the caller immediately re-records in RGBA16_FLOAT.
-            for (int i = 0; i < depth; i++) scopes[i].parent = scopes[i].mask = null;
-            depth = layerCount = 0;
+            isolation.clearReferences();
+            layerCount = 0;
             stream.reset();
             rendered = false;
             return stream.fence;
@@ -218,21 +195,8 @@ final class SceneBatcher extends SceneTraversal {
             stream.top = dt;
             stream.right = dr;
             stream.bottom = db;
-            stream.begin(destination, damage != null ? GPULoadOp.load() : GPULoadOp.dontCare(), 0, 0, width, height);
-            int i = stream.add(OUTPUT_RESOLVE, GPUBlendState.SRC, intermediate, NEAREST, null);
-            stream.put(i, 0, 0, width, height);
-            stream.put(i + 4, 0, 0, (float) width / intermediate.width(), (float) height / intermediate.height());
-            int encoding = colorConfig.pqOutput() ? 3
-                    : (destination.format() == GPUTextureFormat.RGBA16_FLOAT
-                            || colorConfig.targetColorSpace() == DisplayColorSpace.EXTENDED_LINEAR_SRGB) ? 2
-                    : colorConfig.targetColorSpace() == DisplayColorSpace.DISPLAY_P3 ? 1
-                    : colorConfig.targetColorSpace() == DisplayColorSpace.REC_2020 ? 4 : 0;
-            int modeFlags = colorConfig.toneMapping().ordinal()
-                    | (colorConfig.policy() == ColorManagementPolicy.EXACT_BYPASS ? 4 : 0)
-                    | (encoding << 3);
-            float contentPeak = sawHdrFloatMedia ? Float.MAX_VALUE : scene.peakLuminance();
-            stream.put(i + 8, colorConfig.targetHeadroom(), contentPeak, colorConfig.sdrWhiteScale(), modeFlags);
-            stream.put(i + 12, colorConfig.sdrWhiteNits(), 0f, 0f, 0f);
+            BatcherMediaEmitter.emitOutputResolve(stream, destination, intermediate,
+                    damage != null, width, height, colorConfig, sawHdrFloatMedia, scene.peakLuminance());
         }
         if (damage == null) external.sweep();
         long fence = stream.submit(strips, external.drainPending3D());
@@ -246,10 +210,9 @@ final class SceneBatcher extends SceneTraversal {
     /// Drops references to borrowed targets and ends scratch reservations.
     void release() {
         setPose(null);
-        target = null;
         opaqueTarget = null;
         resources = GPURenderResources.EMPTY;
-        for (int i = 0; i < depth; i++) scopes[i].parent = scopes[i].mask = null;
+        isolation.clearReferences();
         stream.reset();
         external.finish(stream.fence);
         if (rendered) pool.endFrame(stream.fence);
@@ -265,9 +228,43 @@ final class SceneBatcher extends SceneTraversal {
         strokeCache.clear();
         Arrays.fill(layers, null);
         Arrays.fill(bounds, null);
-        coverage = new float[0];
-        pixels = new byte[0];
-        lcdCoverage = new float[0];
+        glyphEmitter.purge();
+    }
+
+    /// Projects a local point after double precision accumulation.
+    float projectX(float x, float y) {
+        return x(x, y);
+    }
+
+    /// Projects the vertical coordinate.
+    float projectY(float x, float y) {
+        return y(x, y);
+    }
+
+    /// Projects a horizontal vector component under the active transform.
+    float scaleX(float w) {
+        return (float) (matrix[m] * w);
+    }
+
+    /// Projects a vertical vector component under the active transform.
+    float scaleY(float h) {
+        return (float) (matrix[m + 4] * h);
+    }
+
+    /// Projects a horizontal shear term under the active transform.
+    float skewX(float h) {
+        return (float) (matrix[m + 1] * h);
+    }
+
+    /// Projects a vertical shear term under the active transform.
+    float skewY(float w) {
+        return (float) (matrix[m + 3] * w);
+    }
+
+    /// Records that the active frame encountered wide-gamut or HDR media.
+    void markWideOrHdr(boolean hdrFloat) {
+        sawWideOrHdrMedia = true;
+        if (hdrFloat) sawHdrFloatMedia = true;
     }
 
     /// Projects a local point after double precision accumulation.
@@ -304,6 +301,52 @@ final class SceneBatcher extends SceneTraversal {
     }
 
     /// Whether the current clip has no visible pixels.
+    boolean isClipEmpty() {
+        return empty();
+    }
+
+    /// Intersects a transformed local bounding box with the current scissor.
+    void intersectClip(float x, float y, float w, float h) {
+        intersect(x, y, w, h);
+    }
+
+    /// Writes a linear premultiplied color operand.
+    void writeColor(int i, Color c) {
+        color(i, c);
+    }
+
+    /// Projects an axis-aligned box and its radii.
+    void writeBox(int i, float x, float y, float w, float h, float tl, float tr, float br, float bl) {
+        box(i, x, y, w, h, tl, tr, br, bl);
+    }
+
+    /// Streams sparse coverage rectangles sharing a paint operand.
+    void emitStrips(int first, Brush brush) {
+        emit(first, brush);
+    }
+
+    /// Flattens and emits a rounded box contour into the strip rasterizer.
+    void emitContour(float x, float y, float w, float h, float tl, float tr, float br, float bl,
+                     float expand, FillRule rule, Brush brush, GPUBlendState blend) {
+        start();
+        contour(flat, x, y, w, h, tl, tr, br, bl, expand);
+        emit(finish(rule), brush, blend);
+    }
+
+    /// Materializes a deferred rounded clip scope into an offscreen coverage mask.
+    void materializeRoundedMask(BatcherIsolationPool.Scope s) {
+        lines.reset(0, 0, width, height);
+        flat.begin(1, 0, 0, 0, 1, 0, 0.003f, true, lines);
+        contour(flat, s.l, s.t, s.r - s.l, s.b - s.t, s.tl, s.tr, s.br, s.bl, 0);
+        isolation.mask(this, s, finish(FillRule.NON_ZERO), strips.size(), activeLayerFormat);
+    }
+
+    /// Checks whether a primitive intersects the curved corners of a deferred rounded clip.
+    void checkCorners(float l, float t, float r, float b) {
+        isolation.corners(this, l, t, r, b);
+    }
+
+    /// Whether the current clip has no visible pixels.
     private boolean empty() {
         return stream.left >= stream.right || stream.top >= stream.bottom;
     }
@@ -323,22 +366,8 @@ final class SceneBatcher extends SceneTraversal {
     }
 
     /// Saves scissor and attachment coordinates.
-    private Scope save() {
-        materialize();
-        if (depth == scopes.length) scopes = Arrays.copyOf(scopes, depth * 2);
-        if (scopes[depth] == null) scopes[depth] = new Scope();
-        Scope s = scopes[depth++];
-        s.pending = false;
-        s.backdropBlur = false;
-        s.x = ox;
-        s.y = oy;
-        s.w = validW;
-        s.h = validH;
-        s.left = stream.left;
-        s.top = stream.top;
-        s.right = stream.right;
-        s.bottom = stream.bottom;
-        return s;
+    private BatcherIsolationPool.Scope save() {
+        return isolation.save(this);
     }
 
     /// Starts a vector primitive in the full device grid.
@@ -470,149 +499,51 @@ final class SceneBatcher extends SceneTraversal {
     /// Streams glyph outlines with the requested per-run orientation.
     @Override
     public void drawGlyphRun(GlyphRun run, float x, float y, Brush brush) {
-        if (empty()) return;
-        for (int j = 0; j < run.glyphCount(); j++) {
-            double px = (double) x + run.xOffset(j), py = (double) y + run.yOffset(j);
-            if (paintGlyph(resources.colors(), run, j, brush, px, py)) continue;
-            boolean eligible = uniformDirect() && run.syntheticObliqueSkew() == 0;
-            pushGlyph(run, px, py);
-            float size = glyphSize(run);
-            boolean upright = run.orientation() == org.glavo.oruto.base.resource.GlyphOrientation.HORIZONTAL_0;
-            var effective = GlyphHintingMode.NONE;
-            if (upright && direct() && hinting.active(displayScale, size)) {
-                boolean nativeFit = eligible && (hinting.prefersNative(displayScale, size)
-                        ? resources.glyphs().supportsNativeHinting(run.fontId(), size)
-                        : resources.glyphs().supportsNativeLightHinting(run.fontId()));
-                effective = nativeFit ? GlyphHintingMode.NATIVE : GlyphHintingMode.AUTO_VERTICAL;
-            }
-            boolean light = eligible && effective == GlyphHintingMode.AUTO_VERTICAL
-                    && resources.glyphs().supportsAutoLightHinting(run.fontId());
-            boolean raster = eligible && upright && effective == GlyphHintingMode.NONE && size > 0 && size <= 128
-                    && resources.glyphs().supportsUnhintedRasterOutlines();
-            if (brush instanceof SolidBrush solid && eligible && size <= 128
-                    && cachedGlyph(run, j, solid, effective, light, raster)) {
-                popTransform();
-                continue;
-            }
-            materialize();
-            boolean found;
-            if (raster) {
-                lines.reset(0, 0, width, height);
-                flat.begin(1, 0, matrix[m+2], 0, 1, matrix[m+5], 0.003f, true, lines);
-                found = resources.glyphs().emitUnhintedRasterOutline(run.fontId(), run.glyphId(j), size,
-                        run.variations(), flat.hintedGlyph(false));
-            } else if (light || effective == GlyphHintingMode.NATIVE) {
-                lines.reset(0, 0, width, height);
-                flat.begin(1, 0, matrix[m+2], 0, 1, Math.round(matrix[m+5]), 0.003f, true, lines);
-                found = light ? resources.glyphs().emitAutoLightOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat.hintedGlyph(false))
-                        : resources.glyphs().emitHintedOutline(run.fontId(), run.glyphId(j), size, run.variations(), flat.hintedGlyph(false));
-            } else {
-                start();
-                if (effective == GlyphHintingMode.AUTO_VERTICAL)
-                    resources.glyphs().beginHinting(run.fontId(), size, (float) matrix[m+5], lines);
-                found = resources.glyphs().emitOutline(run.fontId(), run.glyphId(j), run.fontSize(), run.variations(), flat);
-            }
-            popTransform();
-            if (found) emit(finish(FillRule.NON_ZERO, raster || light || effective == GlyphHintingMode.NATIVE),
-                    brush, SRC_OVER_PREMULTIPLIED, glyphSize(run));
-            else flat.finish();
-        }
+        glyphEmitter.drawRun(this, run, x, y, brush, lines, flat, resources);
     }
 
-    /// Converts a renderer-agnostic image view into a GPU texel upload descriptor.
-    private static @Nullable GPUImageData toGPUImage(@Nullable SceneImageView view) {
-        if (view == null) return null;
-        @Nullable GPUTextureFormat format = switch (view.pixelFormat()) {
-            case RGBA8_UNORM -> GPUTextureFormat.RGBA8_UNORM;
-            case BGRA8_UNORM -> GPUTextureFormat.BGRA8_UNORM;
-            case RGBA16_FLOAT -> GPUTextureFormat.RGBA16_FLOAT;
-            default -> null;
-        };
-        return format == null ? null : new GPUImageData(view.segment(), view.width(), view.height(),
-                view.strideBytes(), format, view.alphaMode() == SceneAlphaMode.PREMULTIPLIED,
-                view.colorSpace());
+    /// Package-private bridge invoking color glyph painting from {@link BatcherGlyphEmitter}.
+    boolean paintGlyphRunItem(GlyphRun run, int j, Brush brush, double px, double py) {
+        return paintGlyph(resources.colors(), run, j, brush, px, py);
+    }
+
+    /// Package-private bridge pushing one glyph's transform.
+    void pushGlyphTransform(GlyphRun run, double px, double py) {
+        pushGlyph(run, px, py);
+    }
+
+    /// Package-private bridge computing effective glyph pixel size.
+    float computeGlyphSize(GlyphRun run) {
+        return glyphSize(run);
+    }
+
+    /// Package-private transform/target accessors for {@link BatcherGlyphEmitter}.
+    boolean isDirect() { return direct(); }
+    boolean isUniformDirect() { return uniformDirect(); }
+    float displayScale() { return displayScale; }
+    int frameWidth() { return width; }
+    int frameHeight() { return height; }
+    double translateX() { return matrix[m + 2]; }
+    double translateY() { return matrix[m + 5]; }
+    boolean isOpaqueActiveTarget() { return opaqueTarget == isolation.target(); }
+    boolean hasPendingRoundedClip() { return isolation.hasPendingRoundedClip(); }
+    void materializeClip() { materialize(); }
+    void beginOutline(LineSegmentSink sink) { start(sink); }
+    void emitOutline(boolean deviceGlyph, Brush brush, float ppem) {
+        emit(finish(FillRule.NON_ZERO, deviceGlyph), brush, SRC_OVER_PREMULTIPLIED, ppem);
     }
 
     /// Streams each triangle as a four-vertex strip ending in a degenerate triangle.
-    @Override public void drawTriangleMesh(TriangleMesh mesh) {
+    @Override
+    public void drawTriangleMesh(TriangleMesh mesh) {
         materialize();
-        if (empty()) return;
-        @Nullable var id = mesh.textureId();
-        @Nullable PagedAtlasCache.Region region = null;
-        if (id != null) {
-            region = atlas.lookup(id);
-            if (region == null || region.width() != region.texture().width() || region.height() != region.texture().height()) {
-                @Nullable var data = toGPUImage(resources.images().resolve(id));
-                if (data == null) return;
-                region = atlas.mesh(id, data);
-            }
-        }
-        for (int j = 0; j < mesh.triangleCount(); j++) {
-            int a = mesh.index(j*3), b = mesh.index(j*3+1), c = mesh.index(j*3+2);
-            int i = stream.add(TRIANGLE_MESH, blend(mesh.blendMode()), region == null ? null : region.texture(),
-                    mesh.sampling() == ImageSampling.NEAREST ? NEAREST : LINEAR, null);
-            stream.straight[i/16] = region != null && !region.premultiplied();
-            stream.put(i, x(mesh.x(a), mesh.y(a)), y(mesh.x(a), mesh.y(a)),
-                    x(mesh.x(b), mesh.y(b)), y(mesh.x(b), mesh.y(b)));
-            stream.put(i+4, x(mesh.x(c), mesh.y(c)), y(mesh.x(c), mesh.y(c)), mesh.u(c), mesh.v(c));
-            stream.put(i+8, mesh.u(a), mesh.v(a), mesh.u(b), mesh.v(b));
-            stream.put(i+12, Float.intBitsToFloat(mesh.rgba8(a)), Float.intBitsToFloat(mesh.rgba8(b)),
-                    Float.intBitsToFloat(mesh.rgba8(c)), mesh.opacity());
-        }
+        BatcherMediaEmitter.drawTriangleMesh(this, mesh, resources);
     }
 
     /// Captures a halo around the lens with multi-pass Gaussian tent blurring in attachment-relative coordinates.
-    @Override public void drawOpticalGlass(org.glavo.oruto.base.geometry.RoundedRect bounds, OpticalGlassSpec spec) {
-        materialize();
-        if (empty()) return;
-        var r = bounds.bounds();
-        var radii = bounds.normalizedRadii();
-        var parent = target;
-        save();
-        stream.left = ox;
-        stream.top = oy;
-        stream.right = ox + validW;
-        stream.bottom = oy + validH;
-        float pad = spec.halo() + 2 / Math.max(0.001f, scale());
-        intersect(r.x()-pad, r.y()-pad, r.width()+2*pad, r.height()+2*pad);
-        if (empty()) {
-            popClip();
-            return;
-        }
-        float blurPx = spec.blurRadius() * scale();
-        GPUTexture snapshot;
-        if (blurPx <= 0.05f) {
-            snapshot = pool.acquire(validW, validH, activeLayerFormat);
-            stream.begin(snapshot, CLEAR, ox, oy, validW, validH);
-            composite(parent, null, ox, oy, validW, validH, 1, 0, GPUBlendState.SRC);
-        } else {
-            float[] weights = OpticalGlassSpec.glassBlurSchedule(blurPx);
-            GPUTexture dst = pool.acquire(validW, validH, activeLayerFormat);
-            @Nullable GPUTexture alt = weights.length > 1 ? pool.acquire(validW, validH, activeLayerFormat) : null;
-            stream.begin(dst, CLEAR, ox, oy, validW, validH);
-            composite(parent, null, ox, oy, validW, validH, 1, blurPx * weights[0], GPUBlendState.SRC);
-            GPUTexture src = dst;
-            float scMinX = stream.left - ox, scMinY = stream.top - oy;
-            float scMaxX = stream.right - ox, scMaxY = stream.bottom - oy;
-            for (int p = 1; p < weights.length; p++) {
-                dst = Objects.requireNonNull(alt);
-                alt = src;
-                stream.begin(dst, CLEAR, ox, oy, validW, validH);
-                compositeClamped(src, ox, oy, scMinX, scMinY, scMaxX, scMaxY, blurPx * weights[p]);
-                src = dst;
-            }
-            if (alt != null) pool.release(alt);
-            snapshot = src;
-        }
-        popClip();
-        stream.begin(parent, GPULoadOp.load(), ox, oy, validW, validH);
-        int i = stream.add(OPTICAL_GLASS, SRC_OVER_PREMULTIPLIED, snapshot, LINEAR, null);
-        box(i, r.x(), r.y(), r.width(), r.height(), radii.topLeft(), radii.topRight(),
-                radii.bottomRight(), radii.bottomLeft());
-        color(i+8, spec.tint());
-        stream.put(i+12, spec.refractionStrength()*scale(), spec.dispersion()*scale(), spec.rimHighlight(),
-                Math.max(6*scale(), Math.min(stream.data[i+2], stream.data[i+3])*0.30f));
-        pool.release(snapshot);
+    @Override
+    public void drawOpticalGlass(org.glavo.oruto.base.geometry.RoundedRect bounds, OpticalGlassSpec spec) {
+        BatcherGlassEmitter.draw(this, isolation, bounds, spec, scale(), activeLayerFormat);
     }
 
     /// Packs a parallelogram and source texel edges. Bicubic requests use linear filtering.
@@ -620,46 +551,7 @@ final class SceneBatcher extends SceneTraversal {
     public void drawImage(ImageResourceId id, float x, float y, float w, float h, boolean source,
                           float sx, float sy, float sw, float sh, ImageSampling sampling, float opacity) {
         checkClip(x, y, w, h, 0);
-        if (empty() || w <= 0 || h <= 0 || (source && (sw <= 0 || sh <= 0))) return;
-        @Nullable PagedAtlasCache.Region region = atlas.lookup(id);
-        if (region == null) {
-            @Nullable GPUImageData data = toGPUImage(resources.images().resolve(id));
-            if (data == null) return;
-            region = atlas.put(id, data);
-        }
-        GPUTexture page = region.texture();
-        ColorSpace space = region.colorSpace();
-        if (space.isWideGamut() || space.isHDR() || page.format() == GPUTextureFormat.RGBA16_FLOAT) {
-            sawWideOrHdrMedia = true;
-            if (space.isHDR() || page.format() == GPUTextureFormat.RGBA16_FLOAT) sawHdrFloatMedia = true;
-        }
-        int colorMode = switch (space) {
-            case SRGB -> 0;
-            case LINEAR_SRGB -> 1;
-            case DISPLAY_P3 -> 2;
-            case REC2020 -> 3;
-            case EXTENDED_LINEAR_SRGB -> 4;
-            case REC2100_PQ -> 5;
-            case REC2100_HLG -> 6;
-        };
-        float srcX0 = source ? sx : 0f;
-        float srcY0 = source ? sy : 0f;
-        float srcW = source ? sw : region.width();
-        float srcH = source ? sh : region.height();
-        float u0 = Math.clamp(region.x() + srcX0, region.x(), region.x() + region.width());
-        float v0 = Math.clamp(region.y() + srcY0, region.y(), region.y() + region.height());
-        float u1 = Math.clamp(region.x() + srcX0 + srcW, region.x(), region.x() + region.width());
-        float v1 = Math.clamp(region.y() + srcY0 + srcH, region.y(), region.y() + region.height());
-        if (u1 <= u0 || v1 <= v0) return;
-        // Pass exact source bounds; OrutoUIShaders.safeUV()/sampleImage() already clamp bilinear taps to texel centers.
-        int i = stream.add(IMAGE_QUAD, SRC_OVER_PREMULTIPLIED, page,
-                sampling == ImageSampling.NEAREST ? NEAREST : LINEAR, null);
-        stream.put(i, x(x, y), y(x, y), (float) (matrix[m] * w), (float) (matrix[m + 4] * h));
-        stream.put(i + 4, u0 / page.width(), v0 / page.height(), u1 / page.width(), v1 / page.height());
-        stream.put(i + 8, 1, 1, 1, 1);
-        int flags = (region.premultiplied() ? 0 : GPUInstanceLayout.STRAIGHT_ALPHA) | (colorMode << 2);
-        stream.put(i + 12, opacity, flags,
-                (float) (matrix[m + 1] * h), (float) (matrix[m + 3] * w));
+        BatcherMediaEmitter.drawImage(this, id, x, y, w, h, source, sx, sy, sw, sh, sampling, opacity, resources);
     }
 
     /// Projects an axis-aligned box and its radii.
@@ -722,95 +614,8 @@ final class SceneBatcher extends SceneTraversal {
     /// Blurs transformed coverage, then subtracts the original silhouette or its inverse.
     private void transformedShadow(float x, float y, float w, float h, float tl, float tr, float br, float bl,
                                    float dx, float dy, float blur, float spread, Color tint, boolean inset) {
-        Scope scope = save();
-        float pad = inset ? 0 : Math.max(0, spread) + 3 * blur;
-        intersect(inset ? x : x + dx - pad, inset ? y : y + dy - pad, w + pad * 2, h + pad * 2);
-        if (!empty()) {
-            isolate(scope, 1, SRC_OVER_PREMULTIPLIED);
-            start();
-            contour(flat, x + dx, y + dy, w, h, tl, tr, br, bl, inset ? -spread : spread);
-            emit(finish(FillRule.NON_ZERO), WHITE);
-            if (blur > 0) {
-                GPUTexture src = target;
-                int srcW = validW, srcH = validH;
-                attachment();
-                composite(src, null, ox, oy, srcW, srcH, 1, blur * scale() / 2, GPUBlendState.SRC);
-                pool.release(src);
-            }
-            GPUTexture blurred = target;
-            int blurW = validW, blurH = validH;
-            attachment();
-            if (inset) {
-                start();
-                contour(flat, x, y, w, h, tl, tr, br, bl, 0);
-                emit(finish(FillRule.NON_ZERO), WHITE);
-                composite(blurred, null, ox, oy, blurW, blurH, 1, 0, GPUBlendState.DST_OUT);
-            } else {
-                composite(blurred, null, ox, oy, blurW, blurH, 1, 0, GPUBlendState.SRC);
-                start();
-                contour(flat, x, y, w, h, tl, tr, br, bl, 0);
-                emit(finish(FillRule.NON_ZERO), WHITE, GPUBlendState.DST_OUT);
-            }
-            pool.release(blurred);
-            int i = stream.add(SDF_BOX, GPUBlendState.SRC_IN, null, NEAREST, null);
-            stream.put(i, ox, oy, stream.right - ox, stream.bottom - oy);
-            color(i + 8, tint);
-        }
-        popClip();
-    }
-
-    /// Allocates only the current clipped region.
-    private void attachment() {
-        ox = stream.left;
-        oy = stream.top;
-        validW = stream.right - ox;
-        validH = stream.bottom - oy;
-        target = pool.acquire(validW, validH, activeLayerFormat);
-        stream.begin(target, CLEAR, ox, oy, validW, validH);
-    }
-
-    /// Starts a group with an independent color attachment.
-    private void isolate(Scope s, float opacity, GPUBlendState blend) {
-        s.parent = target;
-        s.opacity = opacity;
-        s.blend = blend;
-        attachment();
-    }
-
-    /// Samples a previously completed attachment in its own coordinate system, clamping blur taps to valid content.
-    private void composite(GPUTexture src, @Nullable GPUTexture mask, int x, int y, int srcValidW, int srcValidH,
-                           float opacity, float blur, GPUBlendState mode) {
-        int i = stream.add(blur > 0 ? KAWASE_BLUR : LAYER_COMPOSITE, mode, src, LINEAR, mask);
-        stream.put(i, stream.left, stream.top, stream.right - stream.left, stream.bottom - stream.top);
-        stream.put(i + 4, (float) (stream.left - x) / src.width(), (float) (stream.top - y) / src.height(),
-                (float) (stream.right - x) / src.width(), (float) (stream.bottom - y) / src.height());
-        stream.put(i + 8, opacity, blur / src.width(), blur / src.height(), mask == null ? 0 : GPUInstanceLayout.MASKED);
-        if (blur > 0) {
-            stream.put(i + 12, 0f, 0f, (float) srcValidW / src.width(), (float) srcValidH / src.height());
-        }
-    }
-
-    /// Blurs a populated sub-rectangle of an intermediate attachment while clamping taps to its edges.
-    private void compositeClamped(GPUTexture src, int x, int y, float minX, float minY, float maxX, float maxY,
-                                  float blur) {
-        int i = stream.add(KAWASE_BLUR, GPUBlendState.SRC, src, LINEAR, null);
-        stream.put(i, stream.left, stream.top, stream.right - stream.left, stream.bottom - stream.top);
-        stream.put(i + 4, (float) (stream.left - x) / src.width(), (float) (stream.top - y) / src.height(),
-                (float) (stream.right - x) / src.width(), (float) (stream.bottom - y) / src.height());
-        stream.put(i + 8, 1f, blur / src.width(), blur / src.height(), 0f);
-        stream.put(i + 12, minX / src.width(), minY / src.height(), maxX / src.width(), maxY / src.height());
-    }
-
-    /// Starts a masked group. The mask and color attachment use identical buckets.
-    private void mask(Scope scope, int first) {
-        if (first == strips.size()) stream.right = stream.left;
-        if (empty()) return;
-        isolate(scope, 1, SRC_OVER_PREMULTIPLIED);
-        emit(first, WHITE);
-        scope.mask = target;
-        attachment();
-        // Clips preserve the backdrop for destination-dependent blends inside the mask.
-        composite(scope.parent, null, scope.x, scope.y, scope.w, scope.h, 1, 0, GPUBlendState.SRC);
+        isolation.drawTransformedShadow(this, x, y, w, h, tl, tr, br, bl, dx, dy, blur, spread, tint,
+                inset, scale(), activeLayerFormat);
     }
 
     /// Uses scissors for integral aligned edges and coverage masks elsewhere.
@@ -822,7 +627,7 @@ final class SceneBatcher extends SceneTraversal {
     /// Clips to a normalized rounded shape.
     @Override
     public void pushRoundedRectClip(float x, float y, float w, float h, float tl, float tr, float br, float bl) {
-        Scope scope = save();
+        BatcherIsolationPool.Scope scope = save();
         intersect(x, y, w, h);
         if (empty()) return;
         if ((uniformDirect() || direct() && tl + tr + br + bl == 0) && integral(x(x, y)) && integral(y(x, y))
@@ -848,7 +653,7 @@ final class SceneBatcher extends SceneTraversal {
         }
         start();
         contour(flat, x, y, w, h, tl, tr, br, bl, 0);
-        mask(scope, finish(FillRule.NON_ZERO));
+        isolation.mask(this, scope, finish(FillRule.NON_ZERO), strips.size(), activeLayerFormat);
     }
 
     /// Treats floating-point noise at snapped edges as integral.
@@ -859,52 +664,19 @@ final class SceneBatcher extends SceneTraversal {
     /// Clips all child content with the path's analytic coverage.
     @Override
     public void pushPathClip(Path path, FillRule rule) {
-        Scope scope = save();
+        BatcherIsolationPool.Scope scope = save();
         Rect rect = path.controlBounds();
         intersect(rect.x(), rect.y(), rect.width(), rect.height());
         if (empty()) return;
         start();
         path.forEach(flat);
-        mask(scope, finish(rule));
+        isolation.mask(this, scope, finish(rule), strips.size(), activeLayerFormat);
     }
 
     /// Restores the enclosing attachment and scissor.
     @Override
     public void popClip() {
-        Scope s = scopes[--depth];
-        if (s.parent != null) {
-            GPUTexture src = target;
-            int srcW = validW, srcH = validH;
-            target = s.parent;
-            ox = s.x;
-            oy = s.y;
-            validW = s.w;
-            validH = s.h;
-            stream.begin(target, GPULoadOp.load(), ox, oy, validW, validH);
-            if (s.mask != null) {
-                // Replace only covered pixels, including when the original backdrop is translucent.
-                composite(s.mask, null, stream.left, stream.top, srcW, srcH, 1, 0, GPUBlendState.DST_OUT);
-                s.blend = GPUBlendState.PLUS;
-            } else if (s.backdropBlur && s.blend == SRC_OVER_PREMULTIPLIED) {
-                // Interpolate instead of double-blending the already-blurred backdrop over translucent parents.
-                if (s.opacity >= 1f) {
-                    s.blend = GPUBlendState.SRC;
-                } else {
-                    int fade = stream.add(SDF_BOX, GPUBlendState.DST_OUT, null, NEAREST, null);
-                    stream.put(fade, stream.left, stream.top, stream.right - stream.left, stream.bottom - stream.top);
-                    stream.put(fade + 8, 0, 0, 0, s.opacity);
-                    s.blend = GPUBlendState.PLUS;
-                }
-            }
-            composite(src, s.mask, stream.left, stream.top, srcW, srcH, s.opacity, 0, s.blend);
-            pool.release(src);
-            if (s.mask != null) pool.release(s.mask);
-            s.parent = s.mask = null;
-        }
-        stream.left = s.left;
-        stream.top = s.top;
-        stream.right = s.right;
-        stream.bottom = s.bottom;
+        isolation.popClip(this);
     }
 
     /// Caches implicit retained layer bounds across repeated submissions.
@@ -938,12 +710,15 @@ final class SceneBatcher extends SceneTraversal {
     @Override
     public void pushLayer(float opacity, BlendMode mode, boolean bounded, float x, float y, float w, float h,
                           float blur) {
-        Scope scope = save();
+        BatcherIsolationPool.Scope scope = save();
         if (bounded) intersect(x, y, w, h);
         if (empty()) return;
-        isolate(scope, opacity, blend(mode));
+        isolation.isolate(this, scope, opacity, blend(mode), activeLayerFormat);
         scope.backdropBlur = blur > 0;
-        if (blur > 0) composite(scope.parent, null, scope.x, scope.y, scope.w, scope.h, 1, blur * scale() * 0.5f, GPUBlendState.SRC);
+        if (blur > 0) {
+            BatcherIsolationPool.composite(stream, scope.parent, null, scope.x, scope.y, scope.w, scope.h,
+                    1, blur * scale() * 0.5f, GPUBlendState.SRC);
+        }
     }
 
     /// Composites the completed layer.
@@ -953,185 +728,27 @@ final class SceneBatcher extends SceneTraversal {
     }
 
     /// Samples the entire standalone texture using the image pipeline.
-    @Override public void drawExternalSurface(ExternalSurfaceId id, long revision, org.glavo.oruto.base.geometry.Rect dst,
-                                               ImageSampling sampling, float opacity) {
+    @Override
+    public void drawExternalSurface(ExternalSurfaceId id, long revision, org.glavo.oruto.base.geometry.Rect dst,
+                                    ImageSampling sampling, float opacity) {
         materialize();
-        if (empty() || dst.isEmpty()) return;
-        @Nullable var frame = external.resolve(id, resources.externals().resolve(id));
-        if (frame == null) return;
-        if (frame.texture().format() == GPUTextureFormat.RGBA16_FLOAT) {
-            sawWideOrHdrMedia = true;
-            sawHdrFloatMedia = true;
-        }
-        int i = stream.add(IMAGE_QUAD, SRC_OVER_PREMULTIPLIED, frame.texture(),
-                sampling == ImageSampling.NEAREST ? NEAREST : LINEAR, null);
-        box(i, dst.x(), dst.y(), dst.width(), dst.height(), 0, 0, 0, 0);
-        stream.put(i + 4, 0, 0, 1, 1);
-        stream.put(i + 8, 1, 1, 1, 1);
-        // Shared sRGB render targets encode RGB after linear premultiplication: skip both unpremultiply and premultiply.
-        int encoding = !frame.premultiplied() ? GPUInstanceLayout.STRAIGHT_ALPHA
-                : frame.imported() != null && frame.texture().format() != org.glavo.oruto.spi.gpu.GPUTextureFormat.RGBA16_FLOAT
-                ? (GPUInstanceLayout.STRAIGHT_ALPHA | 2) : 0;
-        stream.put(i + 12, opacity, encoding,
-                (float) (matrix[m + 1] * dst.height()), (float) (matrix[m + 3] * dst.width()));
-    }
-
-    /// Independent coverage workspace so atlas misses never disturb queued strip draws.
-    private final StripRasterizer glyphs = new StripRasterizer();
-    /// Coverage and padded upload pixels allocated lazily on first atlas miss.
-    private float[] coverage = new float[0];
-    /// Shared upload buffer allocated lazily on first atlas miss.
-    private byte[] pixels = new byte[0];
-
-    /// Emits one device-aligned instance per resident monochrome glyph.
-    private boolean cachedGlyph(GlyphRun run, int j, SolidBrush solid, GlyphHintingMode effective,
-                                boolean light, boolean raster) {
-        double x = matrix[m + 2], y = matrix[m + 5];
-        boolean deviceFit = light || effective == GlyphHintingMode.NATIVE;
-        float size = deviceFit ? glyphSize(run) : Math.round(glyphSize(run) * 4) * 0.25f;
-        if (size <= 0) return false;
-        double inline = run.orientation() == org.glavo.oruto.base.resource.GlyphOrientation.HORIZONTAL_0 ? x : y;
-        int phase = Math.clamp((int) ((inline - Math.floor(inline)) * 4), 0, 3);
-        boolean upright = run.orientation() == org.glavo.oruto.base.resource.GlyphOrientation.HORIZONTAL_0;
-        boolean lcd = upright && !run.verticalLayout() && displayScale < 1.5f && order != SubpixelLayout.NONE && size <= 32
-                && opaqueTarget == target && (depth == 0 || !scopes[depth - 1].pending);
-        var layout = lcd ? order : SubpixelLayout.NONE;
-        int index = ((run.glyphId(j) * 31 + (int) (size * 4)) * 4 + phase) & 4095;
-        var key = keys[index];
-        if (key == null || !key.fontId().equals(run.fontId()) || key.glyphId() != run.glyphId(j)
-                || key.orientation() != run.orientation() || key.layout() != layout || key.hinting() != effective || key.autoLight() != light || key.pixelSize() != size || key.subpixelPhase() != phase || !key.variations().equals(run.variations())) {
-            keys[index] = key = new GlyphCacheKey(run.fontId(), run.glyphId(j), size, phase, run.variations(), layout, effective, run.orientation(), light);
-        }
-        var region = atlas.lookup(key);
-        if (region == null) {
-            lines.reset(0, 0, 512, 512);
-            if (!light && effective == GlyphHintingMode.AUTO_VERTICAL) resources.glyphs().beginHinting(run.fontId(), size, 256, lines);
-            boolean mask = raster && !lcd;
-            float scale = deviceFit || mask ? 1 : size / run.fontSize();
-            if (upright) flat.begin(scale, 0, 256 + phase * 0.25f, 0, scale, 256, 0.003f, true, lines);
-            else flat.begin(0, -scale, 256, scale, 0, 256 + phase * 0.25f, 0.003f, true, lines);
-            boolean found = mask
-                    ? resources.glyphs().emitUnhintedRasterOutline(run.fontId(), key.glyphId(), size,
-                            run.variations(), flat.hintedGlyph(false))
-                    : light
-                    ? resources.glyphs().emitAutoLightOutline(run.fontId(), key.glyphId(), size, run.variations(), flat.hintedGlyph(lcd))
-                    : deviceFit
-                    ? resources.glyphs().emitHintedOutline(run.fontId(), key.glyphId(), size, run.variations(), flat.hintedGlyph(lcd))
-                    : resources.glyphs().emitOutline(run.fontId(), key.glyphId(), run.fontSize(), run.variations(), flat);
-            flat.finish();
-            glyphs.reset();
-            boolean resolved = found && (mask || deviceFit)
-                    && glyphs.appendHintedGlyph(lines, lcd, flat.oversampledGlyph());
-            if (found && !resolved) {
-                lines.finishGlyph(lcd);
-                glyphs.append(lines, FillRule.NON_ZERO);
-            }
-            if (glyphs.size() == 0) return true;
-            int l = lcd ? 1536 : 512, t = 512, r = 0, b = 0;
-            for (int k = 0; k < glyphs.size(); k++) {
-                l = Math.min(l, glyphs.left(k));
-                r = Math.max(r, glyphs.right(k));
-                t = Math.min(t, glyphs.top(k));
-                b = Math.max(b, glyphs.top(k) + 4);
-            }
-            if (lcd) {
-                l = (l - 1) / 3;
-                r = (r + 3) / 3;
-            }
-            if (l <= 0 || t <= 0 || r >= 512 || b >= 512 || r - l > 254 || b - t > 254) return false;
-            int w = Math.max(1, r - l + 2), h = Math.max(1, b - t + 2);
-            if (lcd) {
-                if (pixels.length < w * h * 4) pixels = new byte[w * h * 4];
-                packLcd(l - 1, t - 1, w, h, resolved);
-            } else {
-                int needed = w * h;
-                if (coverage.length < needed) coverage = new float[needed];
-                if (pixels.length < needed) pixels = new byte[needed];
-                glyphs.copy(0, glyphs.size(), l - 1, t - 1, w, h, coverage);
-                for (int k = 0; k < needed; k++) pixels[k] = (byte) Math.round(coverage[k] * 255);
-            }
-            region = atlas.put(key, new GPUImageData(java.lang.foreign.MemorySegment.ofArray(pixels),
-                    w, h, lcd ? w * 4 : w, lcd ? GPUTextureFormat.RGBA8_UNORM : GPUTextureFormat.R8_UNORM,
-                    true), l - 257, t - 257);
-        }
-        if (region.width() == 1) return true;
-        float left = (upright ? (float) Math.floor(x) : Math.round(x)) + region.offsetX();
-        float top = (upright ? Math.round(y) : (float) Math.floor(y)) + region.offsetY();
-        if (left >= stream.right || top >= stream.bottom || left + region.width() <= stream.left
-                || top + region.height() <= stream.top) return true;
-        corners(left, top, left + region.width(), top + region.height());
-        var page = region.texture();
-        float w = page.width(), h = page.height();
-        int i = stream.add(lcd ? GLYPH_LCD : GLYPH_QUAD,
-                lcd ? GPUBlendState.DUAL_SOURCE_LCD : SRC_OVER_PREMULTIPLIED, page, NEAREST, null);
-        stream.put(i, left, top, region.width(), region.height());
-        stream.put(i + 4, region.x() / w, region.y() / h, (region.x() + region.width()) / w,
-                (region.y() + region.height()) / h);
-        color(i + 8, solid.color());
-        stream.put(i + 12, 1, size, 0, 0);
-        return true;
+        BatcherMediaEmitter.drawExternalSurface(this, id, dst, sampling, opacity, resources);
     }
 
     /// Tests an analytic box in device coordinates.
     private void checkClip(float x, float y, float w, float h, float stroke) {
-        if (depth == 0 || !scopes[depth - 1].pending) return;
+        if (!isolation.hasPendingRoundedClip()) return;
         if (!direct()) materialize();
-        else corners(x(x - stroke, y), y(x, y - stroke), x(x + w + stroke, y), y(x, y + h + stroke));
-    }
-
-    /// Scissoring alone suffices outside the four curved corners.
-    private void corners(float l, float t, float r, float b) {
-        if (depth == 0) return;
-        var s = scopes[depth - 1];
-        if (!s.pending) return;
-        l = Math.max(l, stream.left);
-        t = Math.max(t, stream.top);
-        r = Math.min(r, stream.right);
-        b = Math.min(b, stream.bottom);
-        if (r <= l || b <= t) return;
-        if (l < s.l + s.tl && t < s.t + s.tl || r > s.r - s.tr && t < s.t + s.tr
-                || l < s.l + s.bl && b > s.b - s.bl || r > s.r - s.br && b > s.b - s.br) materialize();
+        else isolation.corners(this, x(x - stroke, y), y(x, y - stroke), x(x + w + stroke, y), y(x, y + h + stroke));
     }
 
     /// Copies the current backdrop including any previously emitted interior draws.
     private void materialize() {
-        if (depth == 0) return;
-        var s = scopes[depth - 1];
-        if (!s.pending) return;
-        s.pending = false;
-        s.backdropBlur = false;
-        lines.reset(0, 0, width, height);
-        flat.begin(1, 0, 0, 0, 1, 0, 0.003f, true, lines);
-        contour(flat, s.l, s.t, s.r - s.l, s.b - s.t, s.tl, s.tr, s.br, s.bl, 0);
-        mask(s, finish(FillRule.NON_ZERO));
+        isolation.materialize(this);
     }
-
-    /// Interns recent lookup keys without retaining texture references.
-    private final @Nullable GlyphCacheKey[] keys = new GlyphCacheKey[4096];
 
     SubpixelLayout order = SubpixelLayout.NONE;
     GlyphHintingMode hinting = GlyphHintingMode.NONE;
     private float displayScale;
     private @Nullable GPUTexture opaqueTarget;
-    private float[] lcdCoverage = new float[0];
-
-    /// Packs either resolved physical apertures or oversampled strips into the atlas.
-    private void packLcd(int l, int t, int w, int h, boolean resolved) {
-        int stride = w * 3 + 2;
-        if (lcdCoverage.length < stride * h) lcdCoverage = new float[stride * h];
-        glyphs.copy(0, glyphs.size(), l * 3 - 1, t, stride, h, lcdCoverage);
-        int step = order == SubpixelLayout.RGB_HORIZONTAL ? 1 : -1;
-        for (int y = 0, out = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                int mid = y * stride + x * 3 + 2;
-                int red = resolved ? Math.round(lcdCoverage[mid - step] * 255) : SubpixelLayout.filter(lcdCoverage, mid - step);
-                int green = resolved ? Math.round(lcdCoverage[mid] * 255) : SubpixelLayout.filter(lcdCoverage, mid);
-                int blue = resolved ? Math.round(lcdCoverage[mid + step] * 255) : SubpixelLayout.filter(lcdCoverage, mid + step);
-                pixels[out++] = (byte) red;
-                pixels[out++] = (byte) green;
-                pixels[out++] = (byte) blue;
-                pixels[out++] = (byte) Math.max(red, Math.max(green, blue));
-            }
-        }
-    }
 }
