@@ -12,10 +12,12 @@ final class Dependency {
     final Computation observer;
     /// Source version observed during evaluation.
     long version;
-    /// Last evaluation that actually read the source.
-    long seen;
     /// Intrusive links in the source's subscriber list.
     @Nullable Dependency previous, next;
+    /// Intrusive links in the observer's read-order dependency list.
+    @Nullable Dependency prevDep, nextDep;
+    /// Prior {@link Node#activeLink} restored when the owning evaluation exits.
+    @Nullable Dependency prevActiveLink;
 
     /// Starts detached until the consuming node has a live observer.
     Dependency(Node source, Computation observer) {

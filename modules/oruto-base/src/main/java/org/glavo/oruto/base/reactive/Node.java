@@ -14,6 +14,8 @@ abstract class Node {
     long version;
     /// Intrusive subscriber list, absent when no live observer needs this value.
     @Nullable Dependency first;
+    /// Dependency link owned by the innermost active evaluation that read this node, or {@code null}.
+    @Nullable Dependency activeLink;
 
     /// Validates writer and phase before any change.
     final void beforeWrite() {
